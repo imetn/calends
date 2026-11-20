@@ -1034,6 +1034,10 @@ test('accounts belong to person × plan: API/MCP persistence, independent update
   }
 });
 
+// 夹具订阅从今天开始，车的收款日即今天的日号；用例的加入日须避开它，否则首期本来完整（每月 20 日曾失败）
+const joinDay = todayIn('UTC').slice(8, 10) === '20' ? '21' : '20';
+const joinedOct = `2026-10-${joinDay}`;
+
 test('collect_day=joined: MCP pins the anchor only for whole first periods and moves it with the join date', async () => {
   const f = await setup();
   try {
@@ -1043,15 +1047,15 @@ test('collect_day=joined: MCP pins the anchor only for whole first periods and m
     assert.equal((await f.call('set_share', { subscription: 's', role: 'owner', seats: 8 })).isError, undefined);
     // 实际保存：钉在加入日，之前给的首期方式不再适用；不分摊的不钉；改加入日时基准日跟着挪
     assert.equal(
-      (await f.call('save_share_member', { subscription: 's', name: 'Own day', joined: '2026-10-20', collect_day: 'joined', first_period: 'full' })).isError,
+      (await f.call('save_share_member', { subscription: 's', name: 'Own day', joined: joinedOct, collect_day: 'joined', first_period: 'full' })).isError,
       undefined,
     );
-    assert.equal((await member('Own day')).anchor, '2026-10-20');
+    assert.equal((await member('Own day')).anchor, joinedOct);
     assert.equal((await member('Own day')).firstPeriod, undefined);
     assert.equal((await f.call('save_share_member', { subscription: 's', member: 'Own day', joined: '2026-10-25' })).isError, undefined);
     assert.equal((await member('Own day')).anchor, '2026-10-25');
     assert.equal(
-      (await f.call('save_share_member', { subscription: 's', name: 'Free rider', joined: '2026-10-20', exempt: true, collect_day: 'joined' })).isError,
+      (await f.call('save_share_member', { subscription: 's', name: 'Free rider', joined: joinedOct, exempt: true, collect_day: 'joined' })).isError,
       undefined,
     );
     assert.equal((await member('Free rider')).anchor, undefined);
@@ -1081,17 +1085,17 @@ test('carpool collection rule: MCP reads, sets, follows and customizes member fe
     assert.equal((await member('Newcomer')).fee, 3);
     assert.equal((await member('Newcomer')).feeCurrency, 'USD');
     // issue #9：新成员从加入日起收，基准日钉在加入日；非法取值报错
-    const ownDay = await f.call('save_share_member', { subscription: 's', name: 'Own day', joined: '2026-10-20', collect_day: 'joined', dry_run: true });
+    const ownDay = await f.call('save_share_member', { subscription: 's', name: 'Own day', joined: joinedOct, collect_day: 'joined', dry_run: true });
     assert.equal(ownDay.isError, undefined);
     assert.deepEqual(ownDay.structuredContent.member.first_collection, {
-      from: '2026-10-20',
-      until: '2026-11-19',
-      next: '2026-11-20',
+      from: joinedOct,
+      until: `2026-11-${Number(joinDay) - 1}`,
+      next: `2026-11-${joinDay}`,
       amount: 3,
       currency: 'USD',
       partial: false,
     });
-    const carDay = await f.call('save_share_member', { subscription: 's', name: 'Car day', joined: '2026-10-20', dry_run: true });
+    const carDay = await f.call('save_share_member', { subscription: 's', name: 'Car day', joined: joinedOct, dry_run: true });
     assert.equal(carDay.structuredContent.member.first_collection.partial, true);
     assert.equal((await f.call('save_share_member', { subscription: 's', name: 'Bad', collect_day: 'x', dry_run: true })).isError, true);
 
