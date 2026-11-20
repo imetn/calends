@@ -4,13 +4,13 @@ import { base } from '../base.ts';
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toCsv } from '../../../shared/csv.ts';
+import { exportSubscriptionsCsv } from '../../../shared/csv.ts';
 import type { ImportSource } from '../../../shared/import-ledger.ts';
 import { readImportFile } from '../import-file.ts';
 import { ImportSheet } from './ImportSheet.tsx';
 import { AutoBackupCell, UnlockSheet } from './AutoBackup.tsx';
 import { isEncryptedBackup, type EncryptedBackup } from '../../../shared/backup-crypto.ts';
-import { avatarOf, REMIND_DAYS, type AppState, type Subscription } from '../../../shared/types.ts';
+import { avatarOf, REMIND_DAYS, type AppState } from '../../../shared/types.ts';
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
 import { Icon } from '../components/icons.tsx';
 import { LoadFailed, Sheet } from '../components/overlays.tsx';
@@ -28,8 +28,8 @@ import { FlagBox } from '../components/marks.tsx';
 import { timeZones } from '../timezones.ts';
 import { zoneCountry } from '../zone-countries.ts';
 import { preferredLocale } from '../i18n.ts';
-import { APP_VERSION, availableUpdate, checkUpdateNow, useUpdateState } from '../update-check.ts';
-import type { ReleaseInfo } from '../../../shared/version.ts';
+import { APP_VERSION, autoCheckUpdate, availableUpdate, checkUpdateNow, useUpdateState } from '../update-check.ts';
+import { SETTINGS_CHECK_INTERVAL, type ReleaseInfo } from '../../../shared/version.ts';
 
 /** 可设为启动页的页面（标签取 app.nav.*） */
 const START_PAGES: Array<[string, string]> = [
@@ -241,29 +241,7 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
     }
   };
 
-  const exportCsv = () => {
-    const head = ['Name', 'Currency', 'Price', 'Category', 'Cycle', 'Starts', 'Ends', 'Tags', 'Payment Account', 'URL', 'Notes'];
-    const cyc = (x: Subscription) =>
-      x.cycle.unit === 'lifetime'
-        ? 'Lifetime'
-        : x.cycle.every === 1
-          ? { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }[x.cycle.unit]
-          : `Every ${x.cycle.every} ${x.cycle.unit}s`;
-    const rows = state.subscriptions.map((x) => [
-      x.name,
-      x.currency,
-      x.price,
-      x.category,
-      cyc(x),
-      x.start,
-      x.end ?? '',
-      x.tags.join(' '),
-      state.methods.find((m) => m.id === x.methodId)?.name ?? '',
-      x.url ?? '',
-      x.notes ?? '',
-    ]);
-    download(`subscriptions-${today}.csv`, toCsv([head, ...rows]), 'text/csv');
-  };
+  const exportCsv = () => download(`subscriptions-${today}.csv`, exportSubscriptionsCsv(state), 'text/csv');
 
   const hour = (h: number) => `${String(h).padStart(2, '0')}:00`;
   return (
@@ -688,6 +666,8 @@ function TelemetryGroup() {
 function VersionCells() {
   const u = useUpdateState();
   const update = availableUpdate(u);
+  // 打开设置页时结果超过几分钟就重查，不让版本行停在过时的「已是最新」
+  useEffect(() => autoCheckUpdate(SETTINGS_CHECK_INTERVAL), []);
   // 已检查过且没有新版：显示「最新」徽标；从未检查过才显示「检查更新」
   const status = u.checking ? (
     '…'
@@ -800,7 +780,6 @@ export function AvatarField({
   linkHint?: string;
   onChange: (v: string | null) => void | Promise<unknown>;
 }) {
-  const [link, setLink] = useState(false);
   const linkOf = (v?: string) => (v?.startsWith('data:') ? '' : (v ?? ''));
   const [url, setUrl] = useState(linkOf(avatar));
   // 头像被外部改掉（如恢复默认）时跟上，否则失焦会把旧链接写回去
@@ -825,13 +804,13 @@ export function AvatarField({
       c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, n, n);
       URL.revokeObjectURL(img.src);
       setUrl('');
-      setLink(false);
       void set(c.toDataURL('image/webp', 0.9));
     };
     img.src = URL.createObjectURL(fl);
   };
   let source = defaultLabel;
-  if (avatar) source = avatar.startsWith('data:') ? t('wallet.logo.uploaded') : t('wallet.logo.link');
+  // 用了外部链接时，标签下换成链接的隐私说明（公开页头像会被访客浏览器直接请求）
+  if (avatar) source = avatar.startsWith('data:') ? t('wallet.logo.uploaded') : (linkHint ?? t('wallet.logo.link'));
   return (
     <>
       <div className="cell logo-field">
@@ -839,15 +818,20 @@ export function AvatarField({
           {t('settings.general.avatar')}
           <small>{source}</small>
         </span>
+        {/* 和订阅图标一样一行写完：图片链接在行内输入（失焦保存），右边是预览与上传；上传的图片输入框里没有内容，单独给清除 */}
         <span className="cell-r">
+          <input
+            value={url}
+            placeholder="https://"
+            aria-label={t('wallet.logo.link')}
+            onChange={(e) => setUrl((e.target as HTMLInputElement).value)}
+            onBlur={() => url.trim() !== linkOf(avatar) && void set(url.trim() || null)}
+          />
           <img className="avatar-preview" src={base(avatarOf({ avatar: avatar ?? fallback }))} alt="" />
           <button type="button" className="chip-btn" onClick={() => file.current?.click()}>
             {t('wallet.logo.upload')}
           </button>
-          <button type="button" className={`chip-btn ${link ? 'on' : ''}`} onClick={() => setLink(!link)}>
-            {t('wallet.logo.linkBtn')}
-          </button>
-          {avatar && (
+          {avatar?.startsWith('data:') && (
             <button type="button" className="chip-btn" onClick={() => (setUrl(''), void set(null))}>
               {t('wallet.logo.clear')}
             </button>
@@ -855,16 +839,6 @@ export function AvatarField({
           <input ref={file} type="file" accept="image/*" hidden onChange={onFile} />
         </span>
       </div>
-      {link && (
-        <Cell label={t('wallet.logo.link')} sub={linkHint}>
-          <input
-            value={url}
-            placeholder="https://…/avatar.png"
-            onChange={(e) => setUrl((e.target as HTMLInputElement).value)}
-            onBlur={() => url.trim() !== (avatar ?? '') && void set(url.trim() || null)}
-          />
-        </Cell>
-      )}
     </>
   );
 }

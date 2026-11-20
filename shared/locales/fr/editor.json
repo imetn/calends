@@ -102,9 +102,16 @@
     "notesPlaceholder": "Notes (facultatif)",
     "pausedAt": "Date de pause",
     "plan": "Formule",
-    "iconImported": "Image importée ; saisissez une URL ou un emoji pour la remplacer",
+    "iconImported": "URL ou emoji pour remplacer",
+    "iconImage": "Icône image",
+    "iconUpload": "Importer",
+    "iconChange": "Changer l'icône",
+    "iconUploadHelp": "Importez un PNG/JPEG/WebP (8 Mo max.), réduit à 128 px ; vous pouvez aussi glisser ou coller une image",
+    "iconClear": "Effacer",
+    "iconUploadInvalid": "Image inutilisable : choisissez un PNG/JPEG/WebP de 8 Mo maximum",
+    "iconUploadTooLarge": "L’image dépasse encore 64 Ko après compression : essayez une image plus simple, comme un logo sur fond transparent",
     "billing": "Paiement",
-    "settlement": "Suivre factures et paiements séparément"
+    "settlement": "Factures et paiements"
   },
   "share": {
     "none": "Moi seul",
@@ -272,5 +279,9 @@
   "billing": {
     "prepaid": "Prépayé",
     "postpaid": "Postpayé"
+  },
+  "settlement": {
+    "together": "Ensemble",
+    "separate": "Séparés"
   }
 }

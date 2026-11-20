@@ -104,11 +104,16 @@ function navOf(st: AppState['settings']) {
 
 function useRoute() {
   const [r, setR] = useState(currentRoute());
+  const last = useRef(r);
   useEffect(
     () =>
       onRoute(() => {
-        setR(currentRoute());
-        window.scrollTo({ top: 0 });
+        const next = currentRoute();
+        // 再点一次当前页回到起点；助手的起点是底部的最新对话，由助手页自己定位（见 Assistant 的 jump）
+        const same = last.current === next;
+        last.current = next;
+        setR(next);
+        if (!(same && next === 'assistant')) window.scrollTo({ top: 0 });
       }),
     [],
   );
@@ -524,7 +529,14 @@ function App() {
   // 检查更新只在登录后的应用里做（公开页是另一个入口，不引入）；只读演示没有设置页，不查
   const checkUpdates = loaded && !state.readonly;
   useEffect(() => {
-    if (checkUpdates) autoCheckUpdate();
+    if (!checkUpdates) return;
+    autoCheckUpdate();
+    // 标签页或 PWA 长时间开着：回到前台时再按间隔查一次
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') autoCheckUpdate();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [checkUpdates]);
   // 匿名使用统计：同样只在登录后的应用里记；开关和发送在服务端
   useEffect(() => {

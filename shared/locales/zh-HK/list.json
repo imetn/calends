@@ -68,6 +68,7 @@
   },
   "notCounted": "不計入",
   "endedOn": "結束 {date}",
+  "serviceUntil": "服務至 {date}",
   "change": {
     "noMethod": "付款方式未定",
     "planned": "計劃\n",
@@ -99,6 +100,7 @@
     "introShort": "首期 ",
     "planned": "計劃中",
     "gap": "中斷",
+    "free": "試用 / 贈送",
     "earlier": "往前",
     "later": "往後",
     "backToNow": "回到現在",

@@ -1102,7 +1102,7 @@
 
 /*
  * 扣款记录与代付、合租的收付款表同一套（.ld-table / .ld-receipts）：
- * 扣款日 · 支付方式 · 卡上实扣 · 当时成本；支付方式多是图标，让出宽度给卡上实扣，
+ * 扣款日 · 支付方式 · 卡上实扣，第四列动态（当时成本、用量、缴费日或服务期，都没有时只三列）；支付方式多是图标，让出宽度给卡上实扣，
  * 年份行多币种合计（如 −₱44,598.20 −$200.34）一行放得下；窄时去掉支付方式一列
  */
 .dt-ledger .ld-row:not(.car-more) {
@@ -1136,6 +1136,66 @@
   align-items: flex-end;
   justify-content: flex-end;
 }
+/* 全是本位币又没有服务期（买断）时只有三列：扣款日 · 支付方式 · 卡上实扣 */
+.ld-table.dt-ledger.dt-ledger-3 .ld-row:not(.car-more) {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+/* 第四列是服务期或缴费日这类文字：年份行写服务到哪天，不当合计加粗 */
+.ld-table.ld-receipts.dt-ledger.dt-ledger-text .ld-year > span:nth-child(4) {
+  color: var(--label-2);
+  font-weight: 400;
+}
+/*
+ * 各列按内容取宽，列间空白相等：固定比例下日期与支付方式之间、支付方式与金额之间空出一大片，
+ * 后两列却挤在一起，窄屏时服务期还会压到金额上。行是表格的直接子元素，用 subgrid 共用同一套列，
+ * 间隔列 1fr 均分余下宽度。窄时支付方式收起，可见的列少一列
+ */
+@container detail-charges (min-width: 0px) {
+  .ld-table.dt-ledger:not(.dt-ledger-5) {
+    --ld-c: minmax(0, max-content);
+    --ld-g: minmax(12px, 1fr);
+    display: grid;
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger.dt-ledger-3:not(.dt-ledger-5) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row.ld-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: 0;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span:nth-child(2) {
+    grid-column: 3;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span:nth-child(3) {
+    grid-column: 5;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span:nth-child(4) {
+    grid-column: 7;
+  }
+}
+@container detail-charges (max-width: 480px) {
+  .ld-table.dt-ledger:not(.dt-ledger-5) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger.dt-ledger-3:not(.dt-ledger-5) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger.dt-ledger-3:not(.dt-ledger-5):has(> .ld-row > .dt-ledger-keep) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span.dt-ledger-pay ~ span:nth-child(3) {
+    grid-column: 3;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span.dt-ledger-pay ~ span:nth-child(4) {
+    grid-column: 5;
+  }
+  /* 转账表窄时留第二列、收起第四列 */
+  .ld-table.dt-ledger:not(.dt-ledger-5):not(.dt-ledger-3) > .ld-row > span.dt-ledger-keep ~ span:nth-child(3) {
+    grid-column: 5;
+  }
+}
 @container detail-charges (max-width: 480px) {
   .dt-ledger .ld-row:not(.car-more) {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -1146,6 +1206,10 @@
   /* 扣款记录多了用量列时，窄屏支付方式与用量都收起，剩三列 */
   .ld-table.dt-ledger.dt-ledger-5 .ld-row:not(.car-more):has(> .dt-ledger-pay) {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  /* 三列表窄时收起支付方式，剩日期与金额 */
+  .ld-table.dt-ledger.dt-ledger-3 .ld-row:not(.car-more) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .dt-ledger-extra {
     display: none !important;
@@ -1170,10 +1234,10 @@
 .dt-period {
   --fill-c: var(--chart-ink);
 }
-/* 我发起的合租：订阅周期与收费周期左右并排；日期放不下时到期日折到下一行靠右 */
+/* 订阅周期与收费周期、合同期并排，放不下时折行；日期放不下时到期日折到下一行靠右 */
 .dt-period-pair {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 24px;
 }
 .dt-period-pair .dt-period-ends {

@@ -71,6 +71,7 @@
   },
   "notCounted": "Nicht mitgezählt",
   "endedOn": "Beendet am {date}",
+  "serviceUntil": "Läuft bis {date}",
   "change": {
     "noMethod": "Zahlungsmethode offen",
     "planned": "Geplant\n",
@@ -114,6 +115,7 @@
     "introShort": "Angebot ",
     "planned": "Geplant",
     "gap": "Unterbrochen",
+    "free": "Testphase / Bonus",
     "earlier": "Früher",
     "later": "Später",
     "backToNow": "Zurück zu heute",

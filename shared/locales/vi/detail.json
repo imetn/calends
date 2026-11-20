@@ -77,7 +77,12 @@
       "adjust": "Điều chỉnh",
       "failed": "Thất bại"
     },
-    "add": "Thêm bản ghi (hoàn tiền, điều chỉnh, trừ tiền thất bại, số tiền trên thẻ…)"
+    "add": "Thêm bản ghi (hoàn tiền, điều chỉnh, trừ tiền thất bại, số tiền trên thẻ…)",
+    "head": {
+      "service": "Kỳ dịch vụ",
+      "paid": "Ngày thanh toán"
+    },
+    "to": "Đến {date}"
   },
   "stats": {
     "spent": "Tổng chi",

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { transformSync } from 'oxc-transform-react';
 import { DEFAULT_SETTINGS } from './types.ts';
-import { FALLBACK_FX, todayIn, addDays } from './billing.ts';
+import { FALLBACK_FX, todayIn, addDays, contractFits, contractError } from './billing.ts';
 import { TRANSLATED_LOCALES } from './i18n.ts';
 import { buildIcs } from '../worker/ics.ts';
 
@@ -481,4 +481,122 @@ test('登录与首次设置表单为密码管理器提供同一账号和正确�
   // 登录页输入框与按钮同高
   assert.match(rule('.login-card .btn'), /height: \d+px/);
   assert.equal(rule('.login-card input').match(/height: (\w+)/)?.[1], rule('.login-card .btn').match(/height: (\w+)/)?.[1]);
+});
+
+test('编辑器图标行：网址 / emoji 在行内直接输入，预览与上传跟在后面，不再展开第二行', () => {
+  const css = read('../app/src/styles.css');
+  assert.match(css, /\.icon-field \.icon-actions > input \{\s*flex: 1 1 0;/);
+  assert.doesNotMatch(css, /\.icon-field \{\s*flex-wrap: wrap/);
+  const field = read('../app/src/views/editor/Sections.tsx');
+  const icon = field.slice(field.indexOf('function IconField'), field.indexOf('function IconField') + 2500);
+  assert.match(icon, /<span className="cell-r icon-actions">\s*\{\/\*[^]*?\*\/\}\s*<input/);
+  assert.doesNotMatch(icon, /setLink|icon-input/);
+});
+
+test('编辑器「账单与缴费」：收在更多选项的续费规则组，和「付费方式」一样用小号胶囊切换', () => {
+  const field = read('../app/src/views/editor/Sections.tsx');
+  const more = field.slice(field.indexOf('export function MoreFields'));
+  assert.match(more, /<Cell label=\{t\('editor\.field\.settlement'\)\}>\s*<Seg\s+small/);
+  assert.doesNotMatch(field.slice(0, field.indexOf('export function MoreFields')), /editor\.field\.settlement/);
+});
+
+test('编辑器合同期：独立成组，期限选项与订阅周期菜单一致（去掉每周与买断）并可自定义', () => {
+  const field = read('../app/src/views/editor/Sections.tsx');
+  assert.match(field, /const CONTRACT_TERMS = RENEW_CYCLES\.filter\(\(\[, c\]\) => c\.unit === 'month' \|\| c\.unit === 'year'\)/);
+  assert.match(field, /<Group title=\{t\('core\.contract\.title'\)\}>/);
+  assert.match(field, /\{ value: 'custom', label: cycleName\('custom'\) \}/);
+  // 合同期不再塞在续费规则组里
+  const renewal = field.slice(field.indexOf("<Group title={t('core.renewal.title')}"));
+  assert.ok(renewal.indexOf('<ContractFields') > renewal.indexOf('</Group>'));
+});
+
+test('钱包 Logo 与头像：图片链接行内输入，不再点「链接」展开一行', () => {
+  const css = read('../app/src/styles.css');
+  assert.match(css, /\.logo-field \.cell-r > input:not\(\[type='file'\]\) \{\s*flex: 1 1 0;/);
+  for (const file of ['../app/src/views/Wallet.tsx', '../app/src/views/Settings.tsx']) {
+    const src = read(file);
+    assert.doesNotMatch(src, /setLink|linkBtn/, file);
+    assert.match(src, /<span className="cell-r">\s*<input\s/, file);
+  }
+});
+
+test('上传头像的空链接框未编辑时失焦保留头像，编辑链接与清除仍生效', () => {
+  const source = read('../app/src/views/Settings.tsx').split('export function AvatarField')[1];
+  const result = transformSync('AvatarField.tsx', `function AvatarField${source}`, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
+  assert.equal(result.fatal, false);
+  const React = { Fragment: 'fragment', createElement: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }) };
+  for (const avatar of [undefined, 'data:image/webp;base64,AAAA', 'https://example.test/avatar.png']) {
+    for (const edit of [undefined, '', ' https://example.test/new.png ']) {
+      const states: unknown[] = [];
+      let cursor = 0;
+      const changes: unknown[] = [];
+      const useState = (initial: unknown) => {
+        const i = cursor++;
+        if (!(i in states)) states[i] = initial;
+        return [states[i], (v: unknown) => (states[i] = v)];
+      };
+      const AvatarField = new Function('React', 'useState', 'useRef', 't', 'base', 'avatarOf', `${result.code}; return AvatarField;`)(
+        React,
+        useState,
+        () => ({ current: null }),
+        (k: string) => k,
+        (v: unknown) => v,
+        (v: { avatar?: string }) => v.avatar,
+      );
+      const render = () => {
+        cursor = 0;
+        return aiNodes(AvatarField({ avatar, onChange: (v: unknown) => changes.push(v) }));
+      };
+      let nodes = render();
+      let input = nodes.find((n) => n.type === 'input' && n.props.placeholder === 'https://')!;
+      if (edit !== undefined) {
+        input.props.onChange({ target: { value: edit } });
+        nodes = render();
+        input = nodes.find((n) => n.type === 'input' && n.props.placeholder === 'https://')!;
+      }
+      input.props.onBlur();
+      const initial = avatar?.startsWith('data:') ? '' : (avatar ?? '');
+      assert.deepEqual(changes, edit === undefined || edit.trim() === initial ? [] : [edit.trim() || null]);
+      if (avatar?.startsWith('data:')) {
+        changes.length = 0;
+        nodes.find((n) => n.type === 'button' && n.children.includes('wallet.logo.clear' as any))!.props.onClick();
+        assert.deepEqual(changes, [null]);
+      }
+    }
+  }
+});
+
+test('自定义合同切换月年单位保留可用数值，并限制目标单位范围', () => {
+  const source = read('../app/src/views/editor/Sections.tsx').split('const CONTRACT_TERMS =')[1];
+  const result = transformSync('ContractFields.tsx', `const CONTRACT_TERMS =${source}`, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
+  assert.equal(result.fatal, false);
+  const React = { Fragment: 'fragment', createElement: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }) };
+  const deps = {
+    React,
+    useState: () => [true, () => {}],
+    RENEW_CYCLES: [],
+    contractFits,
+    t: (k: string) => k,
+    cycleName: (k: string) => k,
+    Group: 'Group',
+    Cell: 'Cell',
+    Picker: 'Picker',
+    Stepper: 'Stepper',
+    DatePicker: 'DatePicker',
+    Toggle: 'Toggle',
+  };
+  const ContractFields = new Function(...Object.keys(deps), `${result.code}; return ContractFields;`)(...Object.values(deps));
+  for (const [unit, every, next, expected] of [
+    ['month', 120, 'year', 100],
+    ['month', 1200, 'year', 100],
+    ['month', 18, 'year', 18],
+    ['year', 100, 'month', 100],
+  ] as const) {
+    let saved: any;
+    const f = { cycle: { unit: 'month', every: 1 }, contract: { start: '2026-01-01', term: { unit, every } } };
+    const nodes = aiNodes(ContractFields({ f, today: '2026-11-19', up: (v: unknown) => (saved = v) }));
+    nodes.find((n) => n.type === 'Picker' && n.props.ariaLabel === 'editor.unit.label')!.props.onChange(next);
+    assert.deepEqual(saved.contract.term, { unit: next, every: expected });
+    assert.equal(contractError(saved.contract, f.cycle as any), undefined);
+  }
 });

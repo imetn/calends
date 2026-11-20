@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { activePhases, currentPhase, diffDays, effectiveStatus, monthlyMine, nextCharge, priceAt, upcomingPhase, isStopped } from '../../../shared/billing.ts';
 import { cnDate, cnDateAuto, money, nearDate, relDays } from '../../../shared/format.ts';
 import { toBaseOrNaN } from '../../../shared/fx.ts';
+import { registrarIcon } from '../../../shared/icon.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { IconButton, Toolbar } from '../components/ui.tsx';
 import { Amount, Seg } from '../components/inputs.tsx';
@@ -377,9 +378,11 @@ export function List({
                         ? s.start.slice(0, 7)
                         : n && !isStopped(st)
                           ? nearDate(n, today)
-                          : s.end && (isStopped(st) || st === 'ending')
+                          : s.end && isStopped(st)
                             ? cnDateAuto(s.end, today)
-                            : ''}
+                            : s.end && st === 'ending'
+                              ? t('list.serviceUntil', { date: cnDateAuto(s.end, today) })
+                              : ''}
                     </span>
                   </div>
                 </button>
@@ -486,12 +489,14 @@ export function List({
                         t('list.status.lifetime')
                       ) : isStopped(st) ? (
                         <>{tx('list.endedOn', { date: <small>{s.end ? cnDateAuto(s.end, today) : '—'}</small> })}</>
-                      ) : n || (st === 'ending' && s.end) ? (
-                        // 不续订、已无下次扣款时显示停止日，与网格卡片一致
+                      ) : n ? (
                         <>
-                          {cnDate(n ?? s.end!)}
-                          <small>{relDays(left!)}</small>
+                          {cnDate(n)}
+                          <small>{relDays(d!)}</small>
                         </>
+                      ) : st === 'ending' && s.end ? (
+                        // 不续订、已无下次扣款时显示停止日（含当天的最后服务日），与网格卡片一致
+                        <>{tx('list.serviceUntil', { date: <small>{cnDateAuto(s.end, today)}</small> })}</>
                       ) : (
                         '—'
                       )}
@@ -705,13 +710,7 @@ function FacetRow({
  * 域名类用注册商图标（默认 Cloudflare）；取不到颜色时退回分类色的单色光晕
  */
 function CardGlow({ sub }: { sub: Subscription }) {
-  const src = isDomainCat(sub.category)
-    ? sub.icon?.startsWith('http')
-      ? sub.icon
-      : base('/brands/cloudflare.svg')
-    : sub.icon?.startsWith('/')
-      ? sub.icon
-      : subImage(sub);
+  const src = isDomainCat(sub.category) ? base(registrarIcon(sub.icon)) : sub.icon?.startsWith('/') ? sub.icon : subImage(sub);
   const palette = useIconPalette(src);
   if (!palette) return <div className="sc-glow" style={{ '--glow': catColor(sub.category) } as Record<string, string>} />;
   let h = 0;

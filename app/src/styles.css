@@ -563,14 +563,19 @@ a {
   box-shadow: inset 0 0 0 var(--hairline) var(--line);
 }
 
+/*
+ * 胶囊两端是半圆，会吃掉视觉空间：文字离端头至少 9px 才不显挤，与地区胶囊文字一侧相同；
+ * 高度也与地区胶囊一致（22px），同一行并排时大小、松紧看起来一样
+ */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  height: 22px;
   font-size: var(--fs-1);
   font-weight: 600;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
   background: var(--fill-2);
   color: var(--label-2);
   white-space: nowrap;
@@ -4425,13 +4430,30 @@ button.h-price-row:focus-visible {
 .sc-foot {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0 8px;
   font-size: var(--fs-1);
   color: var(--label-3);
   font-variant-numeric: tabular-nums;
   /* 贴卡片底边：同一行有卡片因多一行说明被拉高时，各卡底部信息仍在同一高度 */
   margin-top: auto;
   padding-top: 2px;
+}
+/* 窄卡放不下时右侧日期整段换到下一行并靠右（如「Service until 7 Aug 2027」），两段各自不折行 */
+.scard .sc-foot {
+  flex-wrap: wrap;
+}
+.scard .sc-foot > span {
+  white-space: nowrap;
+}
+.scard .sc-foot > span:last-child {
+  margin-left: auto;
+}
+/* 最窄屏两列卡片连一整行都放不下时，右侧日期允许折行，不被裁掉 */
+@media (max-width: 359px) {
+  .scard .sc-foot > span:last-child {
+    white-space: normal;
+    text-align: right;
+  }
 }
 .sc-foot .soon {
   color: var(--orange);
@@ -7258,6 +7280,10 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   background: var(--unpaid-hatch);
   box-shadow: var(--unpaid-border);
 }
+/* 试用 / 赠送：与条上的竖条纹同一画法，底色不跟某种支付方式 */
+.gt-legend .lg-free {
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--white-a12) 45%, transparent) 0 2px, transparent 2px 4px), var(--label-3);
+}
 .gt-legend .lg-gap {
   height: 0;
   border-top: var(--hairline) dashed var(--label-3);
@@ -7424,6 +7450,10 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   background: var(--ink);
   color: var(--on-ink);
 }
+.chip-btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
 
 .topup-rate {
   display: flex;
@@ -7524,6 +7554,47 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
 }
 .ed-id > .ico {
   flex-shrink: 0;
+}
+/* 图标本身是上传入口：悬停 / 键盘聚焦时盖一层半透明底，中间显示铅笔 */
+.ed-id-icon {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ed-id-icon:disabled {
+  cursor: wait;
+}
+/* 图标 36px，四周透明扩出 3px，点击区 42px（粗指针下不小于 40px） */
+.ed-id-icon::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
+.ed-id-edit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--black-a8);
+  color: var(--white-a12);
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease);
+  pointer-events: none;
+}
+.ed-id-icon:hover .ed-id-edit,
+.ed-id-icon:focus-visible .ed-id-edit,
+.ed-id-icon:disabled .ed-id-edit {
+  opacity: 1;
+}
+.ed-id-icon:focus-visible {
+  outline: var(--hairline) solid var(--focus-ring);
+  outline-offset: 3px;
 }
 .ed-id-main {
   flex: 1;
@@ -7999,6 +8070,25 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
 }
 .logo-field .cell-r {
   gap: 8px;
+}
+/* 钱包 Logo、头像：链接输入框吃掉剩余宽度，预览和按钮不被挤压 */
+.logo-field .cell-r > input:not([type='file']) {
+  flex: 1 1 0;
+  min-width: 4em;
+}
+.logo-field .cell-r > :not(input) {
+  flex: none;
+}
+/* 订阅图标：标签、行内网址/emoji 输入、预览与上传同一行 */
+.icon-field .cell-l {
+  flex: 0 0 auto;
+}
+/* 输入框吃掉剩余宽度，预览和上传按钮不被挤压 */
+.icon-field .icon-actions > input {
+  flex: 1 1 0;
+}
+.icon-field .icon-actions > :not(input) {
+  flex: none;
 }
 
 /* 年度海报：所有订阅图标按花费分三档铺满，6 列整齐对齐 */

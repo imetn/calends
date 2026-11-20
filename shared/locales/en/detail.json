@@ -80,7 +80,12 @@
       "adjust": "Adjustment",
       "failed": "Failed"
     },
-    "add": "Add a record (refund, adjustment, failed charge, card amount…)"
+    "add": "Add a record (refund, adjustment, failed charge, card amount…)",
+    "head": {
+      "service": "Service period",
+      "paid": "Paid on"
+    },
+    "to": "Until {date}"
   },
   "stats": {
     "spent": "Total spent",

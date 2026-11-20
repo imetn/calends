@@ -70,6 +70,7 @@
   },
   "notCounted": "Không tính",
   "endedOn": "Kết thúc {date}",
+  "serviceUntil": "Dịch vụ đến {date}",
   "change": {
     "noMethod": "Chưa chọn phương thức thanh toán",
     "planned": "Dự định\n",
@@ -109,6 +110,7 @@
     "introShort": "Ưu đãi ",
     "planned": "Dự định",
     "gap": "Gián đoạn",
+    "free": "Dùng thử / tặng",
     "earlier": "Trước",
     "later": "Sau",
     "backToNow": "Về hiện tại",

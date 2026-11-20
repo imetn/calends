@@ -77,7 +77,12 @@
       "adjust": "Penyesuaian",
       "failed": "Gagal"
     },
-    "add": "Tambah catatan (refund, penyesuaian, tagihan gagal, jumlah di kartu…)"
+    "add": "Tambah catatan (refund, penyesuaian, tagihan gagal, jumlah di kartu…)",
+    "head": {
+      "service": "Periode layanan",
+      "paid": "Dibayar pada"
+    },
+    "to": "Sampai {date}"
   },
   "stats": {
     "spent": "Total pengeluaran",
