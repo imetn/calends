@@ -75,12 +75,12 @@
     "addShort": "Registrar",
     "title": "Cobranças",
     "paidOn": "Pago em {date}",
-    "kind": {
-      "refund": "Reembolso",
-      "adjust": "Ajuste",
-      "failed": "Falhou"
+    "add": "Adicionar registro (reembolso, ajuste, cobrança com falha, valor no cartão…)",
+    "head": {
+      "service": "Período de serviço",
+      "paid": "Pago em"
     },
-    "add": "Adicionar registro (reembolso, ajuste, cobrança com falha, valor no cartão…)"
+    "to": "Até {date}"
   },
   "stats": {
     "spent": "Total gasto",
@@ -133,6 +133,7 @@
     "m6": "6 meses",
     "period": "Período",
     "converted": "Convertido",
+    "net": "Após reembolso",
     "average": "Média",
     "method": "Pagamento",
     "paidOn": "Pago",
@@ -163,7 +164,9 @@
       "one": "Ver {count} anterior",
       "other": "Ver {count} anteriores"
     },
-    "shareStart": "Compartilhamento iniciado"
+    "shareStart": "Compartilhamento iniciado",
+    "list": "Lista",
+    "trend": "Tendência"
   },
   "stop": {
     "title": "Encerramento e reembolso",
@@ -271,5 +274,18 @@
       "one": "{count} conta em aberto",
       "other": "{count} contas em aberto"
     }
+  },
+  "bundle": {
+    "title": "Assinaturas vinculadas ({count})",
+    "add": "Adicionar assinatura vinculada",
+    "parentMissing": "Principal ausente",
+    "parentPeriod": "Período da principal",
+    "modeFollow": "Segue a principal",
+    "modeIndependent": "Ciclo independente",
+    "upcoming": "Em breve",
+    "withParent": "com {name}",
+    "fromFree": "Incluso com {name}",
+    "fromAddon": "Complemento de {name}",
+    "parentStatus": "Principal: {status}"
   }
 }

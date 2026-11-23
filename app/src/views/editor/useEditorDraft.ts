@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
-import { migrateRenewalRules } from '../../../../shared/billing.ts';
+import { contractFits, migrateRenewalRules } from '../../../../shared/billing.ts';
 import { toEditForm } from '../../../../shared/phases.ts';
 import { stopForm, type StopForm } from '../../../../shared/stop-form.ts';
 import { newSub } from './new-sub.ts';
@@ -12,8 +12,12 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
   // 有多个阶段时，表单显示今天所在的阶段
   const [initialForm] = useState(() => toEditForm(migrateRenewalRules(structuredClone(sub)), today));
   const [initial] = useState(() => sig(initialForm));
-  // 新建的草稿不看 base（每次新建 id 都不同）；编辑的要求订阅没被别处改过
-  const [draft] = useState(() => readDraft(key, isNew ? 'new' : initial));
+  // 新建的草稿不看 base（每次新建 id 都不同）；预填关联主订阅时不套无关的旧新建草稿；编辑的要求订阅没被别处改过
+  const [draft] = useState(() => {
+    const saved = readDraft(key, isNew ? 'new' : initial);
+    if (isNew && initialForm.bundle?.parentId && saved?.form.bundle?.parentId !== initialForm.bundle.parentId) return undefined;
+    return saved;
+  });
   const [restored, setRestored] = useState(!!draft);
   const [priceValid, setPriceValid] = useState(true);
   const [historyReset, setHistoryReset] = useState(0);
@@ -32,7 +36,12 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
       setStop(form.stop || form.end || ['cancelled', 'terminated'].includes(form.status) ? stopForm(form, today, state) : undefined);
     }
   };
-  const up = (p: Partial<Subscription>) => setFRaw((x) => ({ ...x, ...p }));
+  // 改周期（如改成买断）后合同期不再成立时一并清掉，否则字段被隐藏却拦住保存
+  const up = (p: Partial<Subscription>) =>
+    setFRaw((x) => {
+      const next = { ...x, ...p };
+      return p.cycle && !('contract' in p) && next.contract && !contractFits(next.contract.term, p.cycle) ? { ...next, contract: undefined } : next;
+    });
   const dirty =
     sig(f) !== initial ||
     !priceValid ||
@@ -43,13 +52,14 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
     writeDraft(key, dirty ? { form: f, basePrice, stop, base: isNew ? 'new' : initial } : undefined);
     onClose();
   };
-  /** 新建：清空成一张新表；编辑：回到保存过的样子 */
+  /** 新建：清空成一张新表（从主订阅入口新建时保留预填的主订阅关联）；编辑：回到保存过的样子 */
   const reset = () => {
     writeDraft(key, undefined);
     setRestored(false);
     setPriceValid(true);
     setHistoryReset((n) => n + 1);
-    const fresh = isNew ? toEditForm(newSub(today, state.settings.defaultMethodId, state.settings.baseCurrency), today) : initialForm;
+    const fresh =
+      isNew && !initialForm.bundle?.parentId ? toEditForm(newSub(today, state.settings.defaultMethodId, state.settings.baseCurrency), today) : initialForm;
     setFRaw(fresh);
     setBasePrice(fresh.price);
     setStop(fresh.stop || fresh.end || ['cancelled', 'terminated'].includes(fresh.status) ? stopForm(fresh, today, state) : undefined);

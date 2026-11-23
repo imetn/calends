@@ -1,31 +1,48 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { IconButton } from '../../components/ui.tsx';
-import { effectiveStatus, memberAboard, phaseSubs } from '../../../../shared/billing.ts';
+import { currentPhase, effectiveStatus, memberAboard, phaseSubs } from '../../../../shared/billing.ts';
+import { bundleSource, followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { cnDateFull } from '../../../../shared/format.ts';
 import type { AppState, ShareMember, Subscription } from '../../../../shared/types.ts';
 import { CarMembers } from '../carpool/Members.tsx';
 import { carRule } from '../../../../shared/carpool.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { detailHistoryEnd } from '../detail-data.ts';
-import { collectNow, PeriodBar, PeriodPair } from './Periods.tsx';
+import { collectNow, contractNow, PeriodBar, PeriodPair, periodLive } from './Periods.tsx';
 import { Note, Panel, Prop } from '../../components/DetailKit.tsx';
 
 /** 详情：本期进度（我发起的合租另并排收费周期）、订阅期间、试用截止与付给谁；账号只在编辑里，备注放在详情最下面 */
 export function Summary({ sub, state, today }: { sub: Subscription; state: AppState; today: string }) {
   const st = effectiveStatus(sub, today);
+  const cur = currentPhase(sub, today);
   const lifetime = sub.cycle.unit === 'lifetime' && phaseSubs(sub).length === 1;
-  const live = !['ended', 'terminated', 'lifetime', 'paused'].includes(st);
+  const live = periodLive(sub, today);
   const end = detailHistoryEnd(sub, today);
   const collect = collectNow(sub, state, today);
+  const contract = contractNow(sub, today);
+  const parentInfo = bundleSource(sub, state.subscriptions, today);
+  const freeFollow = isFreeBundlePhase(cur) && followsParent(cur);
+  // 免费跟随主订阅的权益本身没有扣款期，本期进度直接展示主订阅当前周期
+  const barSub = freeFollow && parentInfo && periodLive(parentInfo.parent, today) ? parentInfo.parent : sub;
+  const barTitle = barSub !== sub ? t('detail.bundle.parentPeriod') : undefined;
   return (
     <Panel className="dt-about">
-      {collect ? <PeriodPair sub={sub} today={today} collect={collect} /> : live && <PeriodBar sub={sub} today={today} />}
+      {collect || contract ? (
+        <PeriodPair sub={sub} today={today} collect={collect} contract={contract} />
+      ) : (
+        live && <PeriodBar sub={barSub} today={today} titleOverride={barTitle} />
+      )}
       <dl className="dt-about-grid">
-        {/* 计费中只画当前这一期；买断、已结束、暂停写订阅期间（买断的开始日就是那一笔扣款，不再重复） */}
+        {/* 计费中只画当前这一期；买断、未开始、已结束、暂停写订阅期间（买断的开始日就是那一笔扣款，不再重复） */}
         {!lifetime && !live && (
           <Prop className="dt-period-text" k={t('detail.field.period')}>
-            {cnDateFull(sub.start)} – {end.unknown ? t('detail.field.endedUnknown') : end.date ? cnDateFull(end.date) : t('detail.field.present')}
+            {/* 还没开始：有停止日写到停止日，没有就只写开始日，不写「至今」 */}
+            {st === 'upcoming'
+              ? sub.end
+                ? `${cnDateFull(sub.start)} – ${cnDateFull(sub.end)}`
+                : cnDateFull(sub.start)
+              : `${cnDateFull(sub.start)} – ${end.unknown ? t('detail.field.endedUnknown') : end.date ? cnDateFull(end.date) : t('detail.field.present')}`}
           </Prop>
         )}
         {/* 试用中顶部已写试用结束后的首次扣款，这里不再单列试用截止 */}

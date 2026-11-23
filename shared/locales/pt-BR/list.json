@@ -56,7 +56,9 @@
     "proxy": "Pago para outros",
     "proxyFor": "Pago para {name}",
     "someone": "alguém",
-    "parallel": "Em paralelo"
+    "parallel": "Em paralelo",
+    "included": "Inclusa",
+    "addon": "Adicional"
   },
   "col": {
     "name": "Assinatura",
@@ -71,6 +73,7 @@
   },
   "notCounted": "Não contabilizada",
   "endedOn": "Encerrada em {date}",
+  "serviceUntil": "Serviço até {date}",
   "change": {
     "noMethod": "Forma de pagamento a definir",
     "planned": "Planejada\n",
@@ -114,6 +117,7 @@
     "introShort": "Promo ",
     "planned": "Planejada",
     "gap": "Interrupção",
+    "free": "Teste / bônus",
     "earlier": "Anterior",
     "later": "Próximo",
     "backToNow": "Voltar para hoje",
@@ -136,5 +140,8 @@
   "network": {
     "unionpay": "UnionPay"
   },
-  "monthlySame": "Igual ao preço"
+  "monthlySame": "Igual ao preço",
+  "bundle": {
+    "followsParent": "Segue a principal"
+  }
 }

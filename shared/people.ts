@@ -4,6 +4,7 @@ import { memberCashFlows, memberFlowValue, memberPaidThrough } from './carpool.t
 // 成员、代付上存 personId 指向名册；原来的称呼、联系方式保留为镜像副本，老数据和只认副本的地方（提醒邮件、导出）照常工作。
 // 应收按人汇总时，直接复用合租（memberDues）与代付（proxyRows）各自的算法，只是换个维度加起来。
 import { collectCurrencyOf, effectiveStatus, fnv1a, isStopped, memberDues, memberAboard } from './billing.ts';
+import { bundleView } from './bundle.ts';
 import { toBaseOrNaN } from './fx.ts';
 import { proxyRows, proxyTotals } from './proxy.ts';
 import { PERSON_COLORS, type AppState, type CustomColor, type Person, type PersonColor, type ShareMember, type Subscription } from './types.ts';
@@ -12,6 +13,24 @@ import { PERSON_COLORS, type AppState, type CustomColor, type Person, type Perso
 
 /** 称呼：全角半角统一、去首尾空白、合并空格、不分大小写 */
 export const normName = (s: string | undefined): string => (s ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * 反向兜底：查询里包含已有称呼时认出这个人，比如「小柏刚转了我」认出「小柏」。
+ * 只用于 list_people 这类读取，且只在正向匹配落空时用；写入不靠它定人，「老王媳妇」不能记到老王头上。称呼至少 2 个字，纯 ASCII 称呼须整词出现；多个命中只留最长的。
+ */
+export function namesInQuery<T>(items: T[], nameOf: (x: T) => string | undefined, query: string): T[] {
+  const q = normName(query);
+  const hits = items.filter((x) => {
+    const n = normName(nameOf(x));
+    if ([...n].length < 2 || n === q) return false;
+    if ([...n].every((c) => c.codePointAt(0)! <= 0x7f))
+      return new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(q);
+    return q.includes(n);
+  });
+  const len = (x: T) => [...normName(nameOf(x))].length;
+  const top = Math.max(0, ...hits.map(len));
+  return hits.filter((x) => len(x) === top);
+}
 
 /** 联系方式：渠道 + 账号；Telegram、X 去掉 @，手机、WhatsApp 只留数字。没有账号时为空串 */
 export function normContact(via?: string, contact?: string, tg?: string): string {
@@ -254,6 +273,7 @@ export interface PersonLedger {
 
 /** 一笔合租关系的账：欠款来自 memberDues，收回来自成员的收款记录 */
 function shareItem(state: AppState, s: Subscription, m: ShareMember, today: string, dues: ReturnType<typeof memberDues>): PersonItem {
+  const vs = bundleView(s, state.subscriptions);
   const d = dues.find((x) => x.member.id === m.id);
   const flows = memberCashFlows(m);
   return {
@@ -264,8 +284,8 @@ function shareItem(state: AppState, s: Subscription, m: ShareMember, today: stri
     periodsOwed: d && !m.exempt ? d.periodsOwed : 0,
     received: flows.reduce((a, p) => a + memberFlowValue(state, p), 0),
     lastPaid: flows.filter((p) => p.kind === 'receipt').reduce<string | undefined>((a, p) => (!a || p.date > a ? p.date : a), undefined),
-    paidUntil: memberPaidThrough(s, m, today, collectCurrencyOf(state.settings)),
-    active: !!d && memberAboard(m, today) && ['active', 'ending', 'trial'].includes(effectiveStatus(s, today)),
+    paidUntil: memberPaidThrough(vs, m, today, collectCurrencyOf(state.settings)),
+    active: !!d && memberAboard(m, today) && ['active', 'ending', 'trial'].includes(effectiveStatus(vs, today)),
   };
 }
 
@@ -300,7 +320,8 @@ export function peopleLedger(state: AppState, today: string): PersonLedger[] {
     if (!person.id && !normName(person.name)) continue;
     const key = person.id || `~${personKey(person.name, person.contactVia, person.contact)}`;
     if (!book.has(key)) book.set(key, { person, items: [], owed: 0, periodsOwed: 0, received: 0 });
-    if (r.kind === 'member' && !dues.has(r.sub.id)) dues.set(r.sub.id, memberDues(r.sub, today, collectCurrencyOf(state.settings), state));
+    if (r.kind === 'member' && !dues.has(r.sub.id))
+      dues.set(r.sub.id, memberDues(bundleView(r.sub, state.subscriptions), today, collectCurrencyOf(state.settings), state));
     const item = r.kind === 'member' ? shareItem(state, r.sub, r.member, today, dues.get(r.sub.id)!) : proxyItem(state, r.sub, today);
     const l = book.get(key)!;
     l.items.push(item);
@@ -347,7 +368,7 @@ export function personAmounts(state: AppState, ledger: Pick<PersonLedger, 'items
   const parts = ledger.items.map((i) => {
     if (i.kind === 'proxy') return proxyTotals(proxyRows(target, i.sub, today)).partial;
     const m = i.member!;
-    const due = memberDues(i.sub, today, collectCurrencyOf(state.settings), state).find((d) => d.member.id === m.id);
+    const due = memberDues(bundleView(i.sub, state.subscriptions), today, collectCurrencyOf(state.settings), state).find((d) => d.member.id === m.id);
     return {
       owed: due && !m.exempt ? dueTotal(state, due, undefined, to) : emptyTotal(),
       received: sumTotals(memberCashFlows(m).map((p) => convertedTotal(state, p.amount, p.currency, p.date, to))),

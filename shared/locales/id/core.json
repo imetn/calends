@@ -56,7 +56,12 @@
     "reading": "Catatan penggunaan tidak valid: perlu id unik, tanggal valid, dan nilai angka",
     "meterLink": "Meteran yang ditautkan tidak ada atau juga merupakan tautan ke meteran lain",
     "meterLinkUsed": "“{meter}” ditautkan oleh “{name}”; hapus tautan di sana terlebih dahulu",
-    "readingMeter": "Catatan penggunaan merujuk ke meteran yang belum ditentukan"
+    "readingMeter": "Catatan penggunaan merujuk ke meteran yang belum ditentukan",
+    "bundle": "Tautan langganan tidak valid",
+    "bundleLink": "Langganan utama tidak ada, merupakan pembayaran talangan, atau sudah tertaut ke langganan lain",
+    "bundleProxy": "Pembayaran talangan tidak dapat ditautkan ke langganan utama",
+    "bundleUsed": "Ditautkan oleh {names}; lepaskan tautannya terlebih dahulu",
+    "bundleHistory": "Menautkan akan mengubah tagihan atau masa layanan sebelumnya. Tautkan mulai tanggal tautan lewat Riwayat → Ganti paket."
   },
   "phase": {
     "switchTooEarly": "Tanggal berlaku harus setelah fase saat ini dimulai",
@@ -218,6 +223,24 @@
     "cancelReminder": "Batalkan sebelum {date} untuk menghindari tagihan berikutnya.",
     "none": "Tidak ada"
   },
+  "contract": {
+    "title": "Kontrak",
+    "term": "Masa kontrak",
+    "start": "Mulai kontrak",
+    "renews": "Perpanjang otomatis saat berakhir",
+    "noticeDays": "Pengingat perpanjangan",
+    "noticeOff": "Mati",
+    "off": "Tidak ada",
+    "renewsOn": "Kontrak diperpanjang {date}",
+    "endsOn": "Kontrak berakhir {date}",
+    "renewNotice": "Pengingat perpanjangan",
+    "endNotice": "Pengingat berakhir",
+    "renewed": "Kontrak diperpanjang",
+    "renewing": "Kontrak akan diperpanjang",
+    "ended": "Kontrak berakhir",
+    "ending": "Kontrak akan berakhir",
+    "invalid": "Masa kontrak tidak valid: perlu tanggal mulai dan tidak boleh lebih pendek dari siklus tagihan."
+  },
   "import": {
     "invalid": "File ini tidak dapat dibaca sebagai data langganan.",
     "tooLarge": "Pilih file maksimal 32 MB.",
@@ -237,5 +260,10 @@
   },
   "fxIncomplete": "Beberapa jumlah tidak dapat dikonversi karena kurs tidak tersedia, jadi hasil ini tidak lengkap.",
   "fxUnconverted": "Belum dikonversi: {amount}",
-  "fxOther": "dan {count} mata uang lainnya"
+  "fxOther": "dan {count} mata uang lainnya",
+  "paymentKind": {
+    "refund": "Refund",
+    "adjust": "Penyesuaian",
+    "failed": "Gagal"
+  }
 }

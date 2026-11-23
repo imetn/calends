@@ -72,12 +72,12 @@
     "addShort": "Ghi",
     "title": "Khoản phí",
     "paidOn": "Trả ngày {date}",
-    "kind": {
-      "refund": "Hoàn tiền",
-      "adjust": "Điều chỉnh",
-      "failed": "Thất bại"
+    "add": "Thêm bản ghi (hoàn tiền, điều chỉnh, trừ tiền thất bại, số tiền trên thẻ…)",
+    "head": {
+      "service": "Kỳ dịch vụ",
+      "paid": "Ngày thanh toán"
     },
-    "add": "Thêm bản ghi (hoàn tiền, điều chỉnh, trừ tiền thất bại, số tiền trên thẻ…)"
+    "to": "Đến {date}"
   },
   "stats": {
     "spent": "Tổng chi",
@@ -125,6 +125,7 @@
     "m6": "6 tháng",
     "period": "Kỳ",
     "converted": "Quy đổi",
+    "net": "Sau hoàn tiền",
     "average": "Trung bình",
     "method": "Thanh toán",
     "paidOn": "Đã trả",
@@ -149,7 +150,9 @@
     "ending": "Sắp kết thúc",
     "phases": "{count} giai đoạn",
     "more": "Xem {count} mục trước",
-    "shareStart": "Bắt đầu dùng chung"
+    "shareStart": "Bắt đầu dùng chung",
+    "list": "Danh sách",
+    "trend": "Xu hướng"
   },
   "stop": {
     "title": "Dừng dịch vụ và hoàn tiền",
@@ -254,5 +257,18 @@
     "this": "Khoản này",
     "earliest": "Chưa trả lâu nhất",
     "owed": "Nợ {count} kỳ"
+  },
+  "bundle": {
+    "title": "Gói liên kết ({count})",
+    "add": "Thêm gói liên kết",
+    "parentMissing": "Không thấy gói chính",
+    "parentPeriod": "Chu kỳ gói chính",
+    "modeFollow": "Theo gói chính",
+    "modeIndependent": "Chu kỳ độc lập",
+    "upcoming": "Sắp áp dụng",
+    "withParent": "cùng {name}",
+    "fromFree": "Đi kèm {name}",
+    "fromAddon": "Gói thêm của {name}",
+    "parentStatus": "Gói chính: {status}"
   }
 }

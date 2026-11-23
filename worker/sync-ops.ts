@@ -488,7 +488,7 @@ export class SyncExec {
       const s = st.subscriptions.find((x) => x.id === id);
       if (!s) return reject('target_deleted', `sub/${id}`);
       const phase = isDate(a.phase) ? a.phase : undefined;
-      const i = pick(paymentsOn(s, today, l.date, phase), 'payment');
+      const i = pick(paymentsOn(s, today, l.date, phase, st.subscriptions), 'payment');
       if (typeof i !== 'number') return i;
       if (name === 'record_payment') a.replace = { date: l.date, index: i };
       else Object.assign(a, { date: l.date, index: i });

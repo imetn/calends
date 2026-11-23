@@ -20,6 +20,7 @@ import {
   servedTime,
   type Charge,
 } from '../../../../shared/billing.ts';
+import { hasFinancialHistory, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { flow, cnDateAuto, cnDateFull, relDays } from '../../../../shared/format.ts';
 import { netCost, transfersOf } from '../../../../shared/transfers.ts';
 import { chargeBaseOrNaN } from '../../../../shared/fx.ts';
@@ -116,8 +117,11 @@ export function Kpis({
   // 后付费账单随用量起落（电费头几期可能只有几块），首末两期之比不是涨价，不画走势
   const perTrend =
     !cost.incomplete && !young && !phaseSubs(sub).some(isPostpaid) && per.length > 1 && per[0] > 0 ? per[per.length - 1] / per[0] - 1 : undefined;
-  const duration =
-    active < 1
+  // 还没到开始日：没有已订时长，写「—」；顶部已标未开始、下方已写生效日，这里不重复
+  const upcoming = st === 'upcoming';
+  const duration = upcoming
+    ? '—'
+    : active < 1
       ? t('detail.kpi.startedToday')
       : years
         ? months
@@ -189,23 +193,39 @@ export function Kpis({
   // 账单与缴费分开记且有欠缴时，第一格换成最早未缴的那期：欠几期、共欠多少
   const owed = overdueBills(sub, today);
   // 停止的订阅由下方停止卡片写停止日，这里不再重复
-  const ended = isStopped(st) && sub.end && !phaseSubs(sub).some((p) => p.stop);
+  const cur = currentPhase(sub, today);
+  const endedDate = sub.end ?? (!end.unknown ? end.date : undefined);
+  const ended = isStopped(st) && !!endedDate && !phaseSubs(sub).some((p) => p.stop);
+  const pureFreePerk = isFreeBundlePhase(cur) && !hasFinancialHistory(sub, history);
   const durationCell = (
     <Metric
       label={transferred ? t('detail.transfer.held') : lifetime ? t('detail.stats.owned') : t('detail.stats.subscribed')}
       value={undated ? '—' : duration}
       note={
         undated
-          ? copyParts([t('detail.field.endedUnknown'), t('detail.stats.count', { count: history.length })].join('\n'))
+          ? copyParts([t('detail.field.endedUnknown'), ...(pureFreePerk ? [] : [t('detail.stats.count', { count: history.length })])].join('\n'))
           : copyParts(
               [
-                gaps > 0 ? t('detail.stats.gaps', { count: gaps }) : t('detail.period.since', { date: cnDateFull(transferred ? cost.from : sub.start) }),
-                t('detail.stats.count', { count: history.length }),
+                ...(upcoming
+                  ? []
+                  : [gaps > 0 ? t('detail.stats.gaps', { count: gaps }) : t('detail.period.since', { date: cnDateFull(transferred ? cost.from : sub.start) })]),
+                ...(pureFreePerk && !history.length ? [] : [t('detail.stats.count', { count: history.length })]),
               ].join('\n'),
             )
       }
     />
   );
+
+  // 纯免费附赠且无真实财务历史：只留已用多久，不堆 $0 指标
+  if (pureFreePerk) {
+    // 主订阅与周期模式在顶部「主订阅」卡里，「附赠 / 周期」在标题下，这里只留已用多久
+    return (
+      <Panel className="dt-metrics metric-stack">
+        <MetricCards inline>{durationCell}</MetricCards>
+        {usage && <MetricCards inline>{usage}</MetricCards>}
+      </Panel>
+    );
+  }
 
   const firstCell = owed.length ? (
     <Metric
@@ -225,7 +245,7 @@ export function Kpis({
       )}
     />
   ) : ended ? (
-    <Metric label={t('detail.field.endedOn')} value={cnDateAuto(sub.end!, today)} note={relDays(diffDays(today, sub.end!))} />
+    <Metric label={t('detail.field.endedOn')} value={cnDateAuto(endedDate!, today)} note={relDays(diffDays(today, endedDate!))} />
   ) : (
     durationCell
   );

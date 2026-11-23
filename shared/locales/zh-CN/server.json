@@ -33,7 +33,9 @@
   "ics": {
     "calName": "订阅扣款",
     "method": "支付：{name}",
-    "alarm": "{name} 即将扣款"
+    "alarm": "{name} 即将扣款",
+    "contract": "{name} 合同续约",
+    "contractEnd": "{name} 合同到期"
   },
   "invalidPerson": "称呼不能为空",
   "personNotFound": "找不到这个人",
@@ -61,5 +63,7 @@
     "interrupted": "上次备份没有完成",
     "beforeRestoreFailed": "恢复前的自动备份失败，账本未改动：{error}"
   },
-  "writeConflict": "数据已在别处更新，已载入最新内容，请重试"
+  "writeConflict": "数据已在别处更新，已载入最新内容，请重试",
+  "conflict": "账本刚被别处改过，请刷新后重试",
+  "duplicateId": "导入的订阅 id 重复：{id}"
 }

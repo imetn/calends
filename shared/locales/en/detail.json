@@ -75,12 +75,12 @@
     "addShort": "Add",
     "title": "Charges",
     "paidOn": "Paid {date}",
-    "kind": {
-      "refund": "Refund",
-      "adjust": "Adjustment",
-      "failed": "Failed"
+    "add": "Add a record (refund, adjustment, failed charge, card amount…)",
+    "head": {
+      "service": "Service period",
+      "paid": "Paid on"
     },
-    "add": "Add a record (refund, adjustment, failed charge, card amount…)"
+    "to": "Until {date}"
   },
   "stats": {
     "spent": "Total spent",
@@ -133,6 +133,7 @@
     "m6": "6M",
     "period": "Period",
     "converted": "Converted",
+    "net": "After refund",
     "average": "Average",
     "method": "Payment",
     "paidOn": "Paid",
@@ -163,7 +164,9 @@
       "one": "Show {count} earlier",
       "other": "Show {count} earlier"
     },
-    "shareStart": "Sharing started"
+    "shareStart": "Sharing started",
+    "list": "List",
+    "trend": "Trend"
   },
   "stop": {
     "title": "Stop & refund",
@@ -271,5 +274,18 @@
       "one": "{count} bill owed",
       "other": "{count} bills owed"
     }
+  },
+  "bundle": {
+    "title": "Linked subscriptions ({count})",
+    "add": "Add linked subscription",
+    "parentMissing": "Parent missing",
+    "parentPeriod": "Parent billing period",
+    "modeFollow": "Follows parent",
+    "modeIndependent": "Independent cycle",
+    "upcoming": "Upcoming",
+    "withParent": "with {name}",
+    "fromFree": "Included with {name}",
+    "fromAddon": "Add-on to {name}",
+    "parentStatus": "Parent: {status}"
   }
 }

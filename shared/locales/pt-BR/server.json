@@ -39,7 +39,9 @@
   "ics": {
     "calName": "Cobranças de assinaturas",
     "method": "Pagamento: {name}",
-    "alarm": "{name} renova em breve"
+    "alarm": "{name} renova em breve",
+    "contract": "Contrato de {name} renova",
+    "contractEnd": "Contrato de {name} termina"
   },
   "invalidPerson": "O nome é obrigatório",
   "personNotFound": "Pessoa não encontrada",
@@ -70,5 +72,7 @@
     "interrupted": "O último backup não terminou",
     "beforeRestoreFailed": "O backup antes da restauração falhou; o registro não foi alterado: {error}"
   },
-  "writeConflict": "Os dados foram atualizados em outro lugar. A versão mais recente foi carregada; tente novamente."
+  "writeConflict": "Os dados foram atualizados em outro lugar. A versão mais recente foi carregada; tente novamente.",
+  "conflict": "O registro acabou de ser alterado em outro lugar. Atualize e tente novamente.",
+  "duplicateId": "ID de assinatura duplicado na importação: {id}"
 }

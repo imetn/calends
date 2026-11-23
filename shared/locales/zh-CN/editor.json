@@ -89,9 +89,16 @@
     "notesPlaceholder": "备注，可选",
     "pausedAt": "暂停日",
     "plan": "套餐",
-    "iconImported": "已导入图片，输入网址或 emoji 可替换",
+    "iconImported": "输入网址或 emoji 可替换",
+    "iconImage": "图片图标",
+    "iconUpload": "上传",
+    "iconChange": "更换图标",
+    "iconUploadHelp": "上传 PNG/JPEG/WebP（最大 8 MB），会缩成 128px；也可拖入或粘贴图片",
+    "iconClear": "清除",
+    "iconUploadInvalid": "无法使用这张图片：请选择 8 MB 以内的 PNG/JPEG/WebP",
+    "iconUploadTooLarge": "图片压缩后仍超过 64 KB：换一张更简单的图片（如透明底 logo）试试",
     "billing": "付费方式",
-    "settlement": "账单与缴费分开记"
+    "settlement": "账单与缴费"
   },
   "share": {
     "none": "自用",
@@ -236,7 +243,9 @@
   "ai": {
     "title": "用 AI 识别",
     "hint": "粘贴收据、截图或一段文字，自动整理好",
-    "go": "粘贴识别"
+    "go": "粘贴识别",
+    "open": "前往助手",
+    "setup": "配置 AI 助手后可粘贴账单识别"
   },
   "plan": {
     "choose": {
@@ -246,5 +255,17 @@
   "billing": {
     "prepaid": "先付费",
     "postpaid": "后付费"
+  },
+  "settlement": {
+    "together": "一起记",
+    "separate": "分开记"
+  },
+  "bundle": {
+    "parent": "关联主订阅",
+    "none": "无（独立订阅）",
+    "mode": "周期模式",
+    "follow": "跟随主订阅",
+    "independent": "独立周期",
+    "followsCycle": "跟随主订阅（{cycle}）"
   }
 }

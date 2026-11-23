@@ -10,6 +10,7 @@ import {
   isPostpaid,
   isSeparate,
   nextCharge,
+  phaseSubs,
   renewalDates,
   memberAboard,
   memberUnpaidFrom,
@@ -22,6 +23,8 @@ import {
   chargeMethodId,
   type Runway,
 } from '../shared/billing.ts';
+import { contractEvents } from '../shared/contract.ts';
+import { resolveState } from '../shared/bundle.ts';
 import { toBaseOrNaN } from '../shared/fx.ts';
 import { billLabel, cnDate, money, monthLabel, relDays } from '../shared/format.ts';
 import { t } from '../shared/i18n.ts';
@@ -104,6 +107,8 @@ function balanceNote(r: Runway, m: PaymentMethod, today: string): string {
 
 /** 计算 today 应发出的提醒；不产生副作用，供 cron、预览与测试共用 */
 export function buildDaily(state: AppState, today: string): Digest | undefined {
+  const rawById = new Map(state.subscriptions.map((s) => [s.id, s]));
+  state = resolveState(state);
   const { settings, fx } = state;
   const base = settings.baseCurrency;
   const renew: Row[] = [];
@@ -113,18 +118,39 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
   const carpool: Row[] = [];
   const proxy: Row[] = [];
   const balance: Row[] = [];
+  const contracts: Row[] = [];
   const headline: string[] = [];
 
   for (const s of state.subscriptions) {
+    const raw = rawById.get(s.id) ?? s;
     const st = effectiveStatus(s, today);
     const remind = s.remindDays ?? settings.remindDays;
+    // 合同续约（或到期）提醒只看合同期自己的提前天数，与扣款提醒互不影响
+    const notice = Math.max(-1, ...phaseSubs(s).map((p) => p.contract?.noticeDays ?? -1));
+    // 续约按续约日倒数，到期按合同最后一天倒数，与详情页的提醒日一致
+    for (const e of notice < 0 ? [] : contractEvents(s, today, addDays(today, notice + 1), today)) {
+      const end = e.kind === 'end';
+      const day = end ? e.until : e.date;
+      const d = diffDays(today, day);
+      const n = e.noticeDays;
+      if (n == null || !(d === n || (n > 1 && d === 1))) continue;
+      contracts.push({
+        title: s.name,
+        sub: t(end ? 'notify.contract.endSub' : 'notify.contract.sub', { when: relDays(d), date: cnDate(day, true) }),
+        amount: cnDate(day),
+        tone: end ? 'muted' : undefined,
+        icon: iconOf(s),
+        days: d,
+      });
+      headline.push(t(end ? 'notify.contract.endHeadline' : 'notify.contract.headline', { name: s.name, when: relDays(d) }));
+    }
     if (remind < 0) continue;
-    if (st === 'trial' && s.trialEnd) {
-      const d = diffDays(today, s.trialEnd);
+    if (st === 'trial' && raw.status === 'trial' && raw.trialEnd) {
+      const d = diffDays(today, raw.trialEnd);
       if (d === remind || d === 1 || d === 0) {
         trials.push({
           title: s.name,
-          sub: t('notify.trial.sub', { when: relDays(d), date: cnDate(s.trialEnd), price: money(s.price, s.currency) }),
+          sub: t('notify.trial.sub', { when: relDays(d), date: cnDate(raw.trialEnd), price: money(s.price, s.currency) }),
           amount: money(s.price, s.currency),
           tone: 'warn',
           icon: iconOf(s),
@@ -276,6 +302,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
     { heading: t('notify.section.renew'), rows: renew },
     { heading: t('notify.section.trials'), rows: trials },
     { heading: t('core.renewal.cancelBy'), rows: cancellation },
+    { heading: t('notify.section.contract'), rows: contracts },
     { heading: t('notify.section.balance'), rows: balance },
     { heading: t('notify.section.carpool'), rows: carpool },
     { heading: t('notify.section.proxy'), rows: proxy },
@@ -302,13 +329,15 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
 
 export function buildMonthly(state: AppState, today: string): Digest | undefined {
   if (!state.settings.monthlyDigest || !today.endsWith('-01')) return undefined;
+  state = resolveState(state);
   const base = state.settings.baseCurrency;
   const end = addMonths(today, 1);
   // 月度账单只列我自己的订阅；代付在「代付待收」里单独提醒
   const charges = state.subscriptions
     .filter((s) => !s.proxy)
     // 分开记时已预缴的账单不再列入本月要付
-    .flatMap((s) => chargesBetween(s, today, end, today).filter((c) => c.date < end && !c.paidOn))
+    // 退款、补差、失败记录不是要付的账单，不进本月清单、笔数与合计
+    .flatMap((s) => chargesBetween(s, today, end, today).filter((c) => c.date < end && !c.paidOn && !c.kind))
     .sort((a, b) => a.date.localeCompare(b.date));
   // 有一笔折算不了，本月合计就显示「—」，不把它当 0 少算
   const sum = charges.reduce((acc, c) => acc + convert(c.amount, c.currency, base, state.fx), 0);

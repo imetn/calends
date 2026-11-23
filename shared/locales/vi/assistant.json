@@ -5,6 +5,7 @@
   "clearChatsConfirm": "Xóa mọi cuộc trò chuyện? Không thể hoàn tác.",
   "clearChatsDone": "Đã xóa mọi cuộc trò chuyện",
   "title": "Trợ lý AI",
+  "backToAdd": "Quay lại thêm gói đăng ký",
   "new": "Cuộc trò chuyện mới",
   "settings": "Cài đặt AI",
   "toBottom": "Xuống cuối",
@@ -243,7 +244,8 @@
     "payments": "Khoản đã ghi",
     "spent": "Đã chi đến nay",
     "changes": "Trường thay đổi",
-    "funding": "Nguồn thanh toán"
+    "funding": "Nguồn thanh toán",
+    "bundle": "Liên kết với"
   },
   "v": {
     "exempt": "Không trả tiền",
@@ -256,7 +258,8 @@
     "charge": "Trừ tiền",
     "deleteAll": "Xóa gói đăng ký và toàn bộ lần trừ tiền. Không thể hoàn tác.",
     "dateUnknown": "Không rõ ngày",
-    "terminate": "Bị nhà cung cấp dừng"
+    "terminate": "Bị nhà cung cấp dừng",
+    "unlinked": "Độc lập (đã gỡ liên kết)"
   },
   "interrupted": "Câu trả lời bị ngắt giữa chừng.",
   "saveUnknown": "Không thể xác nhận thay đổi đã được lưu. Hãy kiểm tra sổ trước khi thử lại.",

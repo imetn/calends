@@ -20,6 +20,8 @@ import {
   chargeMethodId,
   isStopped,
 } from '../../../shared/billing.ts';
+import { contractEvents } from '../../../shared/contract.ts';
+import { bundleView } from '../../../shared/bundle.ts';
 import { flow, cnDate, cnDateAuto, monthLabel, relDays, weekdayShort } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
@@ -227,7 +229,9 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                               // 同一订阅同一天可能既扣款又返佣，订阅 ID 会重复
                               key={`${c.sub.id}-${i}`}
                               style={{ '--i': i } as Record<string, number>}
-                              {...tipProps(() => `${c.sub.name}\n${flow(-c.amount, c.currency)}`)}
+                              {...tipProps(() =>
+                                [c.sub.name, c.kind && t(`core.paymentKind.${c.kind}`), flow(-c.amount, c.currency)].filter(Boolean).join('\n'),
+                              )}
                             >
                               <SubIcon sub={c.sub} size={24} />
                             </span>
@@ -250,19 +254,28 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                     {selList.map((c, i) => {
                       const amt = pair(-c.amount, c.currency, { value: -chargeBaseOrNaN(state, c) });
                       const sub = state.subscriptions.find((s) => s.id === c.sub.id) ?? c.sub;
-                      const cur = currentPhase(sub, today);
-                      const status = effectiveStatus(sub, today);
-                      const next = nextCharge(sub, today);
+                      const view = bundleView(sub, state.subscriptions);
+                      const cur = currentPhase(view, today);
+                      const status = effectiveStatus(view, today);
+                      const next = nextCharge(view, today);
                       // 后付费账单写它所属的已用服务期；先付费写本期付到哪天
                       const postpaid = isPostpaid(c.sub);
+                      // 退款、补差不是一期扣款：不写周期、付到哪天、下次扣款这些续费信息，只写类型和金额
+                      const extra = !!c.kind;
                       const period =
-                        c.kind === 'refund' || c.sub.cycle.unit === 'lifetime'
+                        extra || c.sub.cycle.unit === 'lifetime'
                           ? undefined
                           : postpaid
                             ? (({ from, until }) => ({ from, paidThrough: addDays(until, -1) }))(chargeServicePeriod(c.sub, c.date, c.serviceDate))
                             : billingPeriod(c.sub, c.date);
+                      // 这一期服务里有合同续约或到期时顺带标出
+                      const renewal =
+                        period &&
+                        contractEvents(sub, period.from, addDays(period.paidThrough, 1), today).find((e) =>
+                          e.kind === 'end' ? e.until >= period.from && e.until <= period.paidThrough : e.date <= period.paidThrough,
+                        );
                       const endedOn = cur.stop?.date ?? cur.end;
-                      const stopped = !state.readonly && c.kind !== 'refund' && stopLabel(cur, today);
+                      const stopped = !state.readonly && !extra && stopLabel(cur, today);
                       return (
                         <button key={`${c.sub.id}-${i}`} className="card cal-daycard" onClick={() => onOpen(sub)}>
                           <SubIcon sub={sub} size={48} />
@@ -276,15 +289,15 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                                   state.methods.find((m) => m.id === chargeMethodId(c)),
                                 )}
                               />
-                              <span>{cycleLabel(c.sub.cycle)}</span>
-                              {status !== 'active' && !(status === 'lifetime' && c.sub.cycle.unit === 'lifetime') && (
+                              {!extra && <span>{cycleLabel(c.sub.cycle)}</span>}
+                              {!extra && status !== 'active' && !(status === 'lifetime' && c.sub.cycle.unit === 'lifetime') && (
                                 <span className="badge">{t(`list.status.${status}`)}</span>
                               )}
-                              {c.kind === 'refund' && <span className="badge green">{t('detail.charges.kind.refund')}</span>}
+                              {extra && <span className={`badge ${c.kind === 'refund' ? 'green' : 'orange'}`}>{t(`core.paymentKind.${c.kind}`)}</span>}
                             </span>
                           </span>
                           <span className="cal-dc-info">
-                            {c.sub.cycle.unit === 'lifetime' && c.kind !== 'refund' && (
+                            {c.sub.cycle.unit === 'lifetime' && !extra && (
                               <small>
                                 {t('editor.field.purchased')} <span className="copy-gap" aria-hidden="true" /> {cnDateAuto(c.sub.start, today)}
                               </small>
@@ -294,7 +307,7 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                                 {cnDateAuto(period.from, today)} – {cnDateAuto(period.paidThrough, today)}
                               </small>
                             )}
-                            {status === 'paused' ? (
+                            {extra ? null : status === 'paused' ? (
                               cur.pausedAt && (
                                 <small>
                                   {t('detail.ev.paused')} <span className="copy-gap" aria-hidden="true" /> {cnDateAuto(cur.pausedAt, today)}
@@ -312,6 +325,13 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                               // 下次扣款就是选中的这一天时，标题已写明日期，不再重复
                               <small>{copyParts(t(isPostpaid(cur) ? 'calendar.nextBill' : 'calendar.nextCharge', { date: cnDateAuto(next, today) }))}</small>
                             ) : null}
+                            {renewal && (
+                              <small>
+                                {renewal.kind === 'end'
+                                  ? t('core.contract.endsOn', { date: cnDateAuto(renewal.until, today) })
+                                  : t('core.contract.renewsOn', { date: cnDateAuto(renewal.date, today) })}
+                              </small>
+                            )}
                             {stopped && (
                               <small title={stopDescription(cur, today)}>
                                 <StopText sub={cur} today={today} />
@@ -321,11 +341,9 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                           <span className="cal-dc-amt">
                             {amt.main}
                             {/* 已扣/预计与原币合成一行：「预计 · −₺499.99」 */}
-                            {(amt.alt || c.kind !== 'refund') && (
+                            {(amt.alt || !extra) && (
                               <small>
-                                {copyParts(
-                                  [c.kind !== 'refund' && (c.projected ? t('calendar.projected') : t('calendar.charged')), amt.alt].filter(Boolean).join('\n'),
-                                )}
+                                {copyParts([!extra && (c.projected ? t('calendar.projected') : t('calendar.charged')), amt.alt].filter(Boolean).join('\n'))}
                               </small>
                             )}
                           </span>
@@ -470,7 +488,11 @@ function YearHeat({
                     {...tipProps(() => (
                       <TipTable
                         head={[cnDate(d, true), list.length > 1 ? formatTotal(sumOf(list), base, { direction: -1, compact: true }) : '']}
-                        rows={list.map((c, i) => ({ key: `${c.sub.id}-${i}`, label: c.sub.name, value: flow(-c.amount, c.currency) }))}
+                        rows={list.map((c, i) => ({
+                          key: `${c.sub.id}-${i}`,
+                          label: c.sub.name,
+                          value: [c.kind && t(`core.paymentKind.${c.kind}`), flow(-c.amount, c.currency)].filter(Boolean).join(' '),
+                        }))}
                       />
                     ))}
                   >

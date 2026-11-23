@@ -55,7 +55,9 @@
     "proxy": "Talangan",
     "proxyFor": "Ditalangi untuk {name}",
     "someone": "seseorang",
-    "parallel": "Paralel"
+    "parallel": "Paralel",
+    "included": "Termasuk",
+    "addon": "Tambahan"
   },
   "col": {
     "name": "Langganan",
@@ -70,6 +72,7 @@
   },
   "notCounted": "Tidak dihitung",
   "endedOn": "Berakhir {date}",
+  "serviceUntil": "Layanan sampai {date}",
   "change": {
     "noMethod": "Metode pembayaran belum ditentukan",
     "planned": "Rencana\n",
@@ -109,6 +112,7 @@
     "introShort": "Promo ",
     "planned": "Rencana",
     "gap": "Terputus",
+    "free": "Uji coba / bonus",
     "earlier": "Sebelumnya",
     "later": "Berikutnya",
     "backToNow": "Kembali ke sekarang",
@@ -131,5 +135,8 @@
   "network": {
     "unionpay": "UnionPay"
   },
-  "monthlySame": "Sama dengan harga"
+  "monthlySame": "Sama dengan harga",
+  "bundle": {
+    "followsParent": "Ikuti utama"
+  }
 }

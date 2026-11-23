@@ -58,7 +58,9 @@
     "proxy": "Оплата за других",
     "proxyFor": "Оплата за {name}",
     "someone": "кого-то",
-    "parallel": "Параллельно"
+    "parallel": "Параллельно",
+    "included": "Включена",
+    "addon": "Дополнение"
   },
   "col": {
     "name": "Подписка",
@@ -73,6 +75,7 @@
   },
   "notCounted": "Не учитывается",
   "endedOn": "Завершена {date}",
+  "serviceUntil": "Доступ до {date}",
   "change": {
     "noMethod": "Способ оплаты не выбран",
     "planned": "В планах\n",
@@ -124,6 +127,7 @@
     "introShort": "Вводная ",
     "planned": "В планах",
     "gap": "Перерыв",
+    "free": "Пробный / бонус",
     "earlier": "Раньше",
     "later": "Позже",
     "backToNow": "Вернуться к сегодня",
@@ -146,5 +150,8 @@
   "network": {
     "unionpay": "UnionPay"
   },
-  "monthlySame": "Равно цене"
+  "monthlySame": "Равно цене",
+  "bundle": {
+    "followsParent": "По основной"
+  }
 }

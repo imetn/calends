@@ -39,7 +39,9 @@
   "ics": {
     "calName": "Cobros de suscripciones",
     "method": "Pago: {name}",
-    "alarm": "{name} se renueva pronto"
+    "alarm": "{name} se renueva pronto",
+    "contract": "Se renueva el contrato de {name}",
+    "contractEnd": "Termina el contrato de {name}"
   },
   "invalidPerson": "El nombre es obligatorio",
   "personNotFound": "Persona no encontrada",
@@ -70,5 +72,7 @@
     "interrupted": "La última copia no terminó",
     "beforeRestoreFailed": "Falló la copia previa a la restauración; el registro no ha cambiado: {error}"
   },
-  "writeConflict": "Los datos se actualizaron en otro lugar. Se cargó la versión más reciente; inténtalo de nuevo."
+  "writeConflict": "Los datos se actualizaron en otro lugar. Se cargó la versión más reciente; inténtalo de nuevo.",
+  "conflict": "El registro acaba de cambiar en otro lugar. Actualiza e inténtalo de nuevo.",
+  "duplicateId": "ID de suscripción duplicado en la importación: {id}"
 }

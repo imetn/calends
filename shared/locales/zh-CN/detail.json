@@ -72,12 +72,12 @@
     "addShort": "记一笔",
     "title": "扣款记录",
     "paidOn": "{date} 付款",
-    "kind": {
-      "refund": "退款",
-      "adjust": "补差",
-      "failed": "失败"
+    "add": "记一笔（退款、补差、扣款失败、卡上实扣…）",
+    "head": {
+      "service": "服务期",
+      "paid": "缴费日"
     },
-    "add": "记一笔（退款、补差、扣款失败、卡上实扣…）"
+    "to": "至 {date}"
   },
   "stats": {
     "spent": "累计花了",
@@ -115,6 +115,7 @@
     "m6": "6 个月",
     "period": "周期",
     "converted": "折合",
+    "net": "实际花费",
     "average": "平均",
     "method": "支付",
     "paidOn": "付于",
@@ -139,7 +140,9 @@
     "ending": "将结束",
     "phases": "{count} 段",
     "more": "显示更早的 {count} 条",
-    "shareStart": "开始合租"
+    "shareStart": "开始合租",
+    "list": "列表",
+    "trend": "走势"
   },
   "stop": {
     "title": "停止与退款",
@@ -244,5 +247,18 @@
     "this": "本笔",
     "earliest": "最早未缴",
     "owed": "欠 {count} 期"
+  },
+  "bundle": {
+    "title": "关联订阅（{count}）",
+    "add": "添加关联订阅",
+    "parentMissing": "主订阅不存在",
+    "parentPeriod": "主订阅周期",
+    "modeFollow": "跟随主订阅",
+    "modeIndependent": "独立周期",
+    "upcoming": "即将生效",
+    "withParent": "随 {name}",
+    "fromFree": "由 {name} 附赠",
+    "fromAddon": "{name} 的加购",
+    "parentStatus": "主订阅{status}"
   }
 }
