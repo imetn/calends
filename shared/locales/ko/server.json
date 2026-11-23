@@ -37,7 +37,9 @@
   "ics": {
     "calName": "구독 결제",
     "method": "결제 수단: {name}",
-    "alarm": "{name} 곧 갱신"
+    "alarm": "{name} 곧 갱신",
+    "contract": "{name} 계약 갱신",
+    "contractEnd": "{name} 계약 만료"
   },
   "invalidPerson": "이름을 입력하세요",
   "personNotFound": "사람을 찾을 수 없어요",
@@ -65,5 +67,7 @@
     "interrupted": "마지막 백업이 완료되지 않았습니다",
     "beforeRestoreFailed": "복원 전 자동 백업에 실패해 장부는 변경되지 않았습니다: {error}"
   },
-  "writeConflict": "다른 곳에서 데이터가 업데이트되었습니다. 최신 내용을 불러왔으니 다시 시도하세요"
+  "writeConflict": "다른 곳에서 데이터가 업데이트되었습니다. 최신 내용을 불러왔으니 다시 시도하세요",
+  "conflict": "다른 곳에서 장부가 방금 변경되었습니다. 새로고침 후 다시 시도하세요",
+  "duplicateId": "가져온 구독 id가 중복됩니다: {id}"
 }

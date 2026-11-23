@@ -1,6 +1,7 @@
 import { validatePeopleAvatars } from '../shared/avatar.ts';
-import { FALLBACK_FX, migrateRenewalRules } from '../shared/billing.ts';
+import { FALLBACK_FX, migrateStored } from '../shared/billing.ts';
 import { DEFAULT_SETTINGS, type AppState, type FxTable, type PaymentMethod, type Person, type Settings, type Subscription } from '../shared/types.ts';
+import { t } from '../shared/i18n.ts';
 import { pruneSettingsRefs } from '../shared/ledger-edit.ts';
 import { linkPeople } from '../shared/people.ts';
 import { migrateReceivables } from '../shared/receivables-legacy.ts';
@@ -23,23 +24,49 @@ export interface Revision {
   rev: number;
 }
 
-async function mutate(env: Env, stmts: D1PreparedStatement[]): Promise<Revision> {
+/** Raised when a guarded write loses a race against a concurrent ledger commit. */
+export class RevConflictError extends Error {
+  constructor() {
+    super(t('server.conflict'));
+  }
+}
+
+/**
+ * 乐观锁语句：只在 kv.rev 与 expectedRev 不一致时尝试插入重复主键 'rev'，触发约束错误使整批 D1/SQLite 事务回滚；
+ * 版本一致时 SELECT 为空，不插入任何行、不触发触发器。
+ */
+const revGuardStmt = (env: Env, expectedRev: number): D1PreparedStatement =>
+  env.DB.prepare("INSERT INTO kv (key, value, updated_at) SELECT 'rev', value, updated_at FROM kv WHERE key = 'rev' AND CAST(value AS INTEGER) != ?1").bind(
+    expectedRev,
+  );
+
+async function mutate(env: Env, stmts: D1PreparedStatement[], expectedRev?: number): Promise<Revision> {
   // 守卫作用域里（网页 REST、MCP、助手的读改写）首条核对读时的序号，别处抢先写入则整批回滚（write-guard.ts）
   const g = currentGuard();
-  if (!g) {
-    const results = await env.DB.batch<{ rev: number }>([env.DB.prepare(revSql), ...stmts, env.DB.prepare(revSql)]);
-    return { from: results[0].results[0].rev, rev: results[results.length - 1].results[0].rev };
-  }
-  const { head, tail } = guardStmts(env, g);
+  const scoped = g ? guardStmts(env, g) : undefined;
+  // 调用方显式给出的 expectedRev 再加一道乐观锁
+  const guard = expectedRev == null ? [] : [revGuardStmt(env, expectedRev)];
   let results: D1Result<{ rev: number }>[];
   try {
-    results = await env.DB.batch<{ rev: number }>([head, env.DB.prepare(revSql), ...stmts, env.DB.prepare(revSql), tail]);
-  } catch (e) {
-    if (isConflictError(e)) throw new WriteConflict();
-    throw e;
+    results = await env.DB.batch<{ rev: number }>([
+      ...(scoped ? [scoped.head] : []),
+      env.DB.prepare(revSql),
+      ...guard,
+      ...stmts,
+      env.DB.prepare(revSql),
+      ...(scoped ? [scoped.tail] : []),
+    ]);
+  } catch (err) {
+    if (g && isConflictError(err)) throw new WriteConflict();
+    if (expectedRev != null && /UNIQUE|PRIMARY KEY|constraint/i.test(String((err as { message?: unknown })?.message ?? err))) {
+      const current = await getRev(env).catch(() => expectedRev);
+      if (current !== expectedRev) throw new RevConflictError();
+    }
+    throw err;
   }
-  const rev = { from: results[1].results[0].rev, rev: results[results.length - 2].results[0].rev };
-  g.expected = rev.rev;
+  const off = scoped ? 1 : 0;
+  const rev = { from: results[off].results[0].rev, rev: results[results.length - 1 - off].results[0].rev };
+  if (g) g.expected = rev.rev;
   return rev;
 }
 
@@ -82,11 +109,11 @@ const putPeopleStmt = (env: Env, people: Person[]): D1PreparedStatement =>
  * 把名册和改动过的订阅一起写入：一个 batch 即一个事务，不会只写进一半。
  * D1 不限制一次 batch 的语句数（整个 batch 只算一次查询），单条语句、单行各有 100 KB / 2 MB 的上限。
  */
-export async function writePeople(env: Env, people: Person[] | undefined, subs: Subscription[]): Promise<Revision | undefined> {
+export async function writePeople(env: Env, people: Person[] | undefined, subs: Subscription[], expectedRev?: number): Promise<Revision | undefined> {
   if (people) validatePeopleAvatars(people);
   const now = new Date().toISOString();
   const stmts = [...(people ? [putPeopleStmt(env, people)] : []), ...subs.map((s) => upsertStmt(env, 'subscriptions', s.id, stamp(s, now)))];
-  return stmts.length ? mutate(env, stmts) : undefined;
+  return stmts.length ? mutate(env, stmts, expectedRev) : undefined;
 }
 
 /**
@@ -96,7 +123,7 @@ export async function writePeople(env: Env, people: Person[] | undefined, subs: 
 async function ensurePeople(env: Env, state: AppState): Promise<boolean> {
   const r = linkPeople(state.people ?? [], state.subscriptions);
   if (!r.created.length && !r.subs.length) return false;
-  await writePeople(env, r.created.length ? r.people : undefined, r.subs);
+  await writePeople(env, r.created.length ? r.people : undefined, r.subs, state.rev);
   state.people = r.people;
   return true;
 }
@@ -132,7 +159,7 @@ function derive(rows: LedgerRows): { state: AppState; migrated: Subscription[] }
   if (typeof kv.rev !== 'number') throw new Error('Missing ledger revision');
   const state: AppState = {
     rev: kv.rev,
-    subscriptions: rows.subscriptions.map((d) => migrateRenewalRules(JSON.parse(d) as Subscription)),
+    subscriptions: rows.subscriptions.map((d) => migrateStored(JSON.parse(d) as Subscription)),
     // 按用户在钱包里拖出来的顺序；没排过的保持原有先后
     methods: rows.methods
       .map((d) => JSON.parse(d) as PaymentMethod)
@@ -161,16 +188,21 @@ export function deriveState(rows: LedgerRows): AppState {
   return derive(rows).state;
 }
 
-export async function loadState(env: Env, migratePeople = true): Promise<AppState> {
+export async function loadState(env: Env, migratePeople = true, attempts = 0): Promise<AppState> {
   // D1 batch reads one transactional snapshot: never pair stale data with a newer rev.
   const { state, migrated } = derive(ledgerRows(await env.DB.batch(ledgerReadStmts(env))));
   if (!migratePeople) return state;
-  // 旧版应收转换、自动建档写回后重读（一次性迁移，可重复执行）
-  if (migrated.length) {
-    await writePeople(env, undefined, migrated);
-    return loadState(env);
+  // 旧版应收转换、自动建档带 rev 写回后重读（一次性迁移，可重复执行）；与别处写入撞车时重读重试
+  try {
+    if (migrated.length) {
+      await writePeople(env, undefined, migrated, state.rev);
+      return loadState(env, true, attempts);
+    }
+    if (await ensurePeople(env, state)) return loadState(env, true, attempts);
+  } catch (e) {
+    if (e instanceof RevConflictError && attempts < 5) return loadState(env, true, attempts + 1);
+    throw e;
   }
-  if (await ensurePeople(env, state)) return loadState(env);
   return state;
 }
 
@@ -191,9 +223,9 @@ function upsertStmt(env: Env, table: Table, id: string, data: unknown): D1Prepar
   ).bind(id, JSON.stringify(data));
 }
 
-export async function upsert(env: Env, table: Table, id: string, data: unknown): Promise<Revision> {
+export async function upsert(env: Env, table: Table, id: string, data: unknown, expectedRev?: number): Promise<Revision> {
   if (table === 'subscriptions') stamp(data as Subscription, new Date().toISOString());
-  return mutate(env, [upsertStmt(env, table, id, data)]);
+  return mutate(env, [upsertStmt(env, table, id, data)], expectedRev);
 }
 
 export async function remove(env: Env, table: Table, id: string): Promise<Revision> {
@@ -207,14 +239,14 @@ export async function remove(env: Env, table: Table, id: string): Promise<Revisi
 export const rotateGenerationStmt = (env: Env): D1PreparedStatement =>
   env.DB.prepare("UPDATE sync_meta SET value = lower(hex(randomblob(8))) WHERE key = 'generation'");
 
-export async function replaceAll(env: Env, subs: Subscription[], methods: PaymentMethod[], mode: 'merge' | 'replace'): Promise<Revision> {
+export async function replaceAll(env: Env, subs: Subscription[], methods: PaymentMethod[], mode: 'merge' | 'replace', expectedRev?: number): Promise<Revision> {
   const stmts: D1PreparedStatement[] = [];
   if (mode === 'replace') {
     stmts.push(env.DB.prepare('DELETE FROM subscriptions'), env.DB.prepare('DELETE FROM methods'), rotateGenerationStmt(env));
   }
   for (const m of methods) stmts.push(upsertStmt(env, 'methods', m.id, m));
   for (const s of subs) stmts.push(upsertStmt(env, 'subscriptions', s.id, s));
-  return mutate(env, stmts);
+  return mutate(env, stmts, expectedRev);
 }
 
 /** 支付方式原样读取（不排序）；网页、导入写入前的校验用 */
@@ -224,9 +256,16 @@ export async function loadMethods(env: Env): Promise<PaymentMethod[]> {
 
 /** 订阅（续费规则按旧数据兼容转换，与 loadState 同一口径） */
 export async function loadSubs(env: Env): Promise<Subscription[]> {
-  return (await env.DB.prepare('SELECT data FROM subscriptions').all<{ data: string }>()).results.map((r) =>
-    migrateRenewalRules(JSON.parse(r.data) as Subscription),
-  );
+  return (await env.DB.prepare('SELECT data FROM subscriptions').all<{ data: string }>()).results.map((r) => migrateStored(JSON.parse(r.data) as Subscription));
+}
+
+/** 在同一个 D1 batch 快照中读取 rev 与全部订阅，供校验 + 版本守卫写入使用 */
+export async function loadSubsWithRev(env: Env): Promise<{ rev: number; subscriptions: Subscription[] }> {
+  const rows = await env.DB.batch([env.DB.prepare(revSql), env.DB.prepare('SELECT data FROM subscriptions')]);
+  const revRow = (rows[0] as D1Result<{ rev: number }>).results[0];
+  if (!revRow) throw new Error('Missing ledger revision');
+  const subscriptions = (rows[1] as D1Result<{ data: string }>).results.map((r) => migrateStored(JSON.parse(r.data) as Subscription));
+  return { rev: revRow.rev, subscriptions };
 }
 
 /**
@@ -259,9 +298,9 @@ export async function restoreLedger(
 }
 
 /** 设置和改动的订阅在同一个 batch 里写入（D1 batch 是一个事务）：分类改名时不会只改了一半 */
-export async function saveSettingsWithSubs(env: Env, settings: Settings, subs: Subscription[]): Promise<Revision> {
+export async function saveSettingsWithSubs(env: Env, settings: Settings, subs: Subscription[], expectedRev?: number): Promise<Revision> {
   const now = new Date().toISOString();
-  return mutate(env, [putKvStmt(env, 'settings', settings), ...subs.map((s) => upsertStmt(env, 'subscriptions', s.id, stamp(s, now)))]);
+  return mutate(env, [putKvStmt(env, 'settings', settings), ...subs.map((s) => upsertStmt(env, 'subscriptions', s.id, stamp(s, now)))], expectedRev);
 }
 
 /** 一次工具写入落到库里的样子：每条记录写成的 JSON 文本与删除的 id（同步批量执行在内存里应用同一份结果） */
@@ -314,6 +353,7 @@ export async function saveLedgerEdit(
   patch: Partial<AppState>,
   deletedMethods: string[] = [],
   deletedSubscriptions: string[] = [],
+  expectedRev?: number,
 ): Promise<Revision> {
-  return mutate(env, ledgerWriteStmts(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions)));
+  return mutate(env, ledgerWriteStmts(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions)), expectedRev);
 }

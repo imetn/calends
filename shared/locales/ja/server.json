@@ -37,7 +37,9 @@
   "ics": {
     "calName": "サブスクの請求",
     "method": "支払い方法：{name}",
-    "alarm": "{name}がまもなく更新されます"
+    "alarm": "{name}がまもなく更新されます",
+    "contract": "{name}の契約更新",
+    "contractEnd": "{name}の契約満了"
   },
   "invalidPerson": "呼び名を入力してください",
   "personNotFound": "相手が見つかりません",
@@ -65,5 +67,7 @@
     "interrupted": "前回のバックアップは完了しませんでした",
     "beforeRestoreFailed": "復元前の自動バックアップに失敗しました。台帳は変更されていません：{error}"
   },
-  "writeConflict": "データが別の場所で更新されました。最新の内容を読み込みました。もう一度お試しください"
+  "writeConflict": "データが別の場所で更新されました。最新の内容を読み込みました。もう一度お試しください",
+  "conflict": "台帳が別の場所で更新されました。再読み込みしてもう一度お試しください",
+  "duplicateId": "インポート内のサブスクリプション id が重複しています：{id}"
 }

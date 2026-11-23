@@ -170,8 +170,12 @@
   padding: 16px var(--dt-pad);
   background: var(--dt-bg);
 }
-.dt-head > .ico {
+.dt-head > .ico,
+.dt-head > .ico-linked {
   grid-area: ico;
+}
+.dt-head > .ico,
+.dt-head > .ico-linked > .ico {
   border-radius: var(--radius-md);
 }
 .dt-id {
@@ -282,6 +286,7 @@
   }
   /* 名称、标签折成多行时图标与关闭、返回一样贴顶，不在整块中间浮着 */
   .dt-head > .ico,
+  .dt-head > .ico-linked,
   .dt-close,
   .dt-back {
     align-self: start;
@@ -370,6 +375,13 @@
   font-size: var(--fs-2);
   font-weight: 600;
   letter-spacing: -0.005em;
+}
+.dt-title-note {
+  margin-left: 8px;
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--label-3);
+  font-variant-numeric: tabular-nums;
 }
 .dt-aside {
   display: flex;
@@ -461,6 +473,26 @@
   stroke-width: 1.5;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+/* 历程的标价台阶：单一数据，与柱子同一种墨色 */
+.cc-step {
+  fill: none;
+  stroke: var(--chart-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.cc-pt {
+  fill: var(--card);
+  stroke: var(--chart-ink);
+  stroke-width: 1.5;
+}
+.cc-pt.on {
+  fill: var(--chart-ink);
+}
+.cc-cross {
+  stroke: var(--label-3);
+  stroke-width: var(--hairline);
+  stroke-dasharray: 2 3;
 }
 .cc-today {
   position: absolute;
@@ -579,6 +611,13 @@
   font-variant-numeric: tabular-nums;
 }
 .cc-tip-r > b.m {
+  font-weight: 500;
+}
+/* 金额后的折合：同一行，弱一档 */
+.cc-tip-x {
+  margin-left: 6px;
+  color: var(--label-3);
+  font-style: normal;
   font-weight: 500;
 }
 .cc-tip-f {
@@ -1102,7 +1141,7 @@
 
 /*
  * 扣款记录与代付、合租的收付款表同一套（.ld-table / .ld-receipts）：
- * 扣款日 · 支付方式 · 卡上实扣 · 当时成本；支付方式多是图标，让出宽度给卡上实扣，
+ * 扣款日 · 支付方式 · 卡上实扣，第四列动态（当时成本、用量、缴费日或服务期，都没有时只三列）；支付方式多是图标，让出宽度给卡上实扣，
  * 年份行多币种合计（如 −₱44,598.20 −$200.34）一行放得下；窄时去掉支付方式一列
  */
 .dt-ledger .ld-row:not(.car-more) {
@@ -1136,6 +1175,66 @@
   align-items: flex-end;
   justify-content: flex-end;
 }
+/* 全是本位币又没有服务期（买断）时只有三列：扣款日 · 支付方式 · 卡上实扣 */
+.ld-table.dt-ledger.dt-ledger-3 .ld-row:not(.car-more) {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+/* 第四列是服务期或缴费日这类文字：年份行写服务到哪天，不当合计加粗 */
+.ld-table.ld-receipts.dt-ledger.dt-ledger-text .ld-year > span:nth-child(4) {
+  color: var(--label-2);
+  font-weight: 400;
+}
+/*
+ * 各列按内容取宽，列间空白相等：固定比例下日期与支付方式之间、支付方式与金额之间空出一大片，
+ * 后两列却挤在一起，窄屏时服务期还会压到金额上。行是表格的直接子元素，用 subgrid 共用同一套列，
+ * 间隔列 1fr 均分余下宽度。窄时支付方式收起，可见的列少一列
+ */
+@container detail-charges (min-width: 0px) {
+  .ld-table.dt-ledger:not(.dt-ledger-5) {
+    --ld-c: minmax(0, max-content);
+    --ld-g: minmax(12px, 1fr);
+    display: grid;
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger.dt-ledger-3:not(.dt-ledger-5) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row.ld-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: 0;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span:nth-child(2) {
+    grid-column: 3;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span:nth-child(3) {
+    grid-column: 5;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span:nth-child(4) {
+    grid-column: 7;
+  }
+}
+@container detail-charges (max-width: 480px) {
+  .ld-table.dt-ledger:not(.dt-ledger-5) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger.dt-ledger-3:not(.dt-ledger-5) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger.dt-ledger-3:not(.dt-ledger-5):has(> .ld-row > .dt-ledger-keep) {
+    grid-template-columns: var(--ld-c) var(--ld-g) var(--ld-c) var(--ld-g) var(--ld-c);
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span.dt-ledger-pay ~ span:nth-child(3) {
+    grid-column: 3;
+  }
+  .ld-table.dt-ledger:not(.dt-ledger-5) > .ld-row > span.dt-ledger-pay ~ span:nth-child(4) {
+    grid-column: 5;
+  }
+  /* 转账表窄时留第二列、收起第四列 */
+  .ld-table.dt-ledger:not(.dt-ledger-5):not(.dt-ledger-3) > .ld-row > span.dt-ledger-keep ~ span:nth-child(3) {
+    grid-column: 5;
+  }
+}
 @container detail-charges (max-width: 480px) {
   .dt-ledger .ld-row:not(.car-more) {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -1146,6 +1245,10 @@
   /* 扣款记录多了用量列时，窄屏支付方式与用量都收起，剩三列 */
   .ld-table.dt-ledger.dt-ledger-5 .ld-row:not(.car-more):has(> .dt-ledger-pay) {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  /* 三列表窄时收起支付方式，剩日期与金额 */
+  .ld-table.dt-ledger.dt-ledger-3 .ld-row:not(.car-more) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .dt-ledger-extra {
     display: none !important;
@@ -1170,10 +1273,10 @@
 .dt-period {
   --fill-c: var(--chart-ink);
 }
-/* 我发起的合租：订阅周期与收费周期左右并排；日期放不下时到期日折到下一行靠右 */
+/* 订阅周期与收费周期、合同期并排，放不下时折行；日期放不下时到期日折到下一行靠右 */
 .dt-period-pair {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 24px;
 }
 .dt-period-pair .dt-period-ends {
@@ -1281,20 +1384,30 @@
     0 0 0 1.5px var(--dt-panel),
     inset 0 0 0 var(--hairline) var(--line);
 }
-/* 前面的胶囊只露出左端的图标（固定宽度，不随卡名长短变），右半段压在后一颗下面 */
-.dt-pay-list > .pay:not(:last-of-type) {
+/* 前面的胶囊只露出左端的图标（固定宽度，不随卡名长短变），右半段压在后一颗下面。
+   按「后面紧跟胶囊」判断，不用 :last-of-type——后面的 +N 也是 span，会把最后一颗也压成图标 */
+.dt-pay-list > .pay:has(+ .pay) {
   width: 34px;
   margin-right: -10px;
 }
-.dt-pay-list > .pay:last-of-type {
+.dt-pay-list > .pay:not(:has(+ .pay)) {
   z-index: 1;
 }
+/* 收起的个数：和胶囊同高的小胶囊，跟在最后一颗后面 */
 .dt-pay-more {
-  position: relative;
-  z-index: 2;
-  margin-left: 6px;
-  color: var(--label-3);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  color: var(--label-2);
   font-size: var(--fs-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 停止卡片只有停止日、原本付到、退款三项：宽时一行放下，窄了再折行 */
@@ -1452,4 +1565,64 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 关联订阅：头部主订阅跳转胶囊与父订阅里的子订阅列表 */
+.dt-bundle-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px -4px;
+}
+.dt-bundle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.dt-bundle-row:hover {
+  background: var(--fill-2);
+}
+.dt-bundle-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dt-bundle-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dt-bundle-name b {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dt-parent .dt-bundle-name b {
+  font-size: var(--fs-3);
+}
+.dt-parent-go {
+  flex: none;
+  color: var(--label-3);
+}
+.dt-bundle-price {
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dt-bundle-price small {
+  color: var(--label-2);
+  font-size: var(--fs-1);
 }

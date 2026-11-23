@@ -102,9 +102,16 @@
     "notesPlaceholder": "Notes (optional)",
     "pausedAt": "Paused on",
     "plan": "Plan",
-    "iconImported": "Imported image; type a URL or emoji to replace",
+    "iconImported": "URL or emoji to replace",
+    "iconImage": "Image icon",
+    "iconUpload": "Upload",
+    "iconChange": "Change icon",
+    "iconUploadHelp": "Upload a PNG/JPEG/WebP (up to 8 MB), scaled to 128px; you can also drop or paste an image",
+    "iconClear": "Clear",
+    "iconUploadInvalid": "Can't use this image: choose a PNG/JPEG/WebP up to 8 MB",
+    "iconUploadTooLarge": "Image is still over 64 KB after compression: try a simpler one, such as a logo on a transparent background",
     "billing": "Payment",
-    "settlement": "Track bills and payments separately"
+    "settlement": "Bills & payments"
   },
   "share": {
     "none": "Just me",
@@ -261,7 +268,9 @@
   "ai": {
     "title": "Fill in with AI",
     "hint": "Paste a receipt, screenshot or any text and let it sort things out",
-    "go": "Paste"
+    "go": "Paste",
+    "open": "Open Assistant",
+    "setup": "Set up AI Assistant to paste receipts"
   },
   "plan": {
     "choose": {
@@ -272,5 +281,17 @@
   "billing": {
     "prepaid": "Prepaid",
     "postpaid": "Postpaid"
+  },
+  "settlement": {
+    "together": "Together",
+    "separate": "Separate"
+  },
+  "bundle": {
+    "parent": "Linked to",
+    "none": "None (standalone)",
+    "mode": "Schedule",
+    "follow": "Follows parent",
+    "independent": "Independent",
+    "followsCycle": "Follows parent ({cycle})"
   }
 }

@@ -75,12 +75,12 @@
     "addShort": "Añadir",
     "title": "Cobros",
     "paidOn": "Pagado el {date}",
-    "kind": {
-      "refund": "Reembolso",
-      "adjust": "Ajuste",
-      "failed": "Fallido"
+    "add": "Añadir un registro (reembolso, ajuste, cobro fallido, importe en tarjeta…)",
+    "head": {
+      "service": "Periodo de servicio",
+      "paid": "Pagado el"
     },
-    "add": "Añadir un registro (reembolso, ajuste, cobro fallido, importe en tarjeta…)"
+    "to": "Hasta {date}"
   },
   "stats": {
     "spent": "Gasto total",
@@ -133,6 +133,7 @@
     "m6": "6 meses",
     "period": "Periodo",
     "converted": "Equivale a",
+    "net": "Tras reembolso",
     "average": "Promedio",
     "method": "Pago",
     "paidOn": "Pagado",
@@ -163,7 +164,9 @@
       "one": "Ver {count} anterior",
       "other": "Ver {count} anteriores"
     },
-    "shareStart": "Empezó a compartirse"
+    "shareStart": "Empezó a compartirse",
+    "list": "Lista",
+    "trend": "Tendencia"
   },
   "stop": {
     "title": "Cese y reembolso",
@@ -271,5 +274,18 @@
       "one": "{count} factura pendiente",
       "other": "{count} facturas pendientes"
     }
+  },
+  "bundle": {
+    "title": "Suscripciones vinculadas ({count})",
+    "add": "Añadir suscripción vinculada",
+    "parentMissing": "Falta la principal",
+    "parentPeriod": "Periodo de la principal",
+    "modeFollow": "Sigue a la principal",
+    "modeIndependent": "Ciclo independiente",
+    "upcoming": "Próxima",
+    "withParent": "con {name}",
+    "fromFree": "Incluido con {name}",
+    "fromAddon": "Complemento de {name}",
+    "parentStatus": "Principal: {status}"
   }
 }

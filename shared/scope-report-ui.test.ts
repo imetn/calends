@@ -15,11 +15,13 @@ import { t as tr } from './i18n.ts';
 import { waterfallDomain } from './chart-data.ts';
 import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
+import * as bundle from './bundle.ts';
 import * as format from './format.ts';
 import * as fx from './fx.ts';
 import * as reports from './scope-report.ts';
 import * as metrics from './metrics.ts';
 import * as carpool from './carpool.ts';
+import * as contract from './contract.ts';
 import * as carpoolTimeline from './carpool-timeline.ts';
 import * as proxy from './proxy.ts';
 import * as receivables from './receivables.ts';
@@ -109,6 +111,10 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     shouldGroupYears,
     canUseSingleKey,
     ...billing,
+    ...bundle,
+    detailHistoryEnd,
+    ...contract,
+    contractNow: () => undefined,
     ...listScope,
     ...transfers,
     ...format,

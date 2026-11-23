@@ -1,5 +1,7 @@
 // AI 助手：用 DeepSeek 识别用户粘贴的文字、截图，整理成订阅草稿；查询与修改直接复用 MCP 工具。
 // 写操作一律先 dry_run 出草稿，由用户在页面上确认后再经同一个工具真正执行。
+import { exactServices } from '../../shared/service-catalog.ts';
+import { SERVICES } from './tool-kit.ts';
 import { todayIn } from '../../shared/billing.ts';
 import { categoryList } from '../../shared/categories.ts';
 import {
@@ -9,7 +11,9 @@ import {
   dropOldImages,
   emptyTurn,
   errorKind,
+  messagesFor,
   normBaseUrl,
+  reasoningParams,
   parseArgs,
   userMessage,
   type ApiMessage,
@@ -97,12 +101,13 @@ async function systemPrompt(env: Env): Promise<string> {
     '- Figures in replies (yearly cost, my share, per month) come from tool results such as get_carpool or get_subscription; do not do mental arithmetic.',
     '- Call list_categories first and reuse an existing category code/name. If the requested category is missing, use save_category action=create or explicitly pass create_category=true (optional category_icon/category_color). Unknown or ambiguous references fail. Pick the payment method that matches the card, store account or wallet mentioned; omit method if unclear.',
     '- Fill in as much as the input supports: name WITH the plan/tier (e.g. "Spotify Premium Family", "iCloud+ 200GB", "ChatGPT Plus"), price, currency, cycle, start, region, method, category, url, icon, account (the login email, phone number for carriers, or username shown), and notes for useful extras (order number, seats). Never leave out a field you can read or infer.',
-    '- Icon and url are required for every app or service: call search_app_store (country = the store region, else us) and pass the matching result’s icon (prefer the 256x256 artwork) and url; for web-only services and ones that are not mainly an app (carriers, utilities, cloud hosting) use the official homepage as url. If nothing matches, still give the official url.',
+    '- Icon and url are required for every app or service: call search_services first and use its icon and url when it matches; otherwise call search_app_store (country = the store region, else us) and pass the matching result’s icon (prefer the 256x256 artwork) and url; for web-only services and ones that are not mainly an app (carriers, utilities, cloud hosting) use the official homepage as url. If nothing matches, still give the official url.',
     '- Bill tables and statements covering several months (one row per month, one column per service or line): each column/service is ONE subscription — never one per month or per amount. Keep each name exactly as written (fix only obvious typos such as "T-Moblie" → "T-Mobile"); never translate it or swap it for a different provider, and do not search the ledger under other names. start = its first month with an amount (billing day 1 unless a day is shown); months shown as —/blank are before it started or unknown, not charges. price = the latest month’s amount. Usage-based amounts that vary month to month are actual charges, not price changes: pass ALL of them in create_subscription.payments (every month listed, including ones equal to price), and do not call change_price or record_payment for them. Ignore total/sum columns. If no currency is shown, use the currency of the provider’s home market (T-Mobile, AT&T → USD; CUniq → HKD) and say in the reply which currency you assumed.',
     '- Before creating, search list_subscriptions by service and account. Same-name subscriptions may intentionally have different accounts, regions or uses. Preserve each one independently; never recommend merging or cancelling merely because names match. Update an existing record only when its identity and the user intent match; clarify ambiguous candidates using account, region and payment method.',
     '- If a required field (price, currency or cycle) truly cannot be inferred, ask one short question instead of guessing.',
     '- Distinguish three ways to stop: non-renewal uses set_status cancel (immediate=false) with at as the last service day; voluntary early stopping uses cancel with immediate=true; provider-disabled access uses terminate with an optional reason. Immediate stops may include refund {amount,date?,settled?}; omit refund when none occurred. When service really stopped and later restarted, resubscribe with change_plan action=resume and a new phase; use set_status reactivate only to undo a stop recorded by mistake (it removes the stop entirely). Refund currency must equal the subscription currency, and total refunds cannot exceed the current period paid amount.',
     '- Stopping dates are never assumed: set_status cancel/terminate needs at = the real date, or at=null when the user only says it already stopped. To correct an existing stop (its date, non-renewal vs immediate, reason or refund), call set_status with edit=true and only the changed fields; never resubscribe or delete to fix it. A whole history in one go (several phases, every past charge, an already-stopped record) can use save_subscription with the complete record; split payments use funding [{method, amount}] in record_payment / create_subscription payments.',
+    '- Bundled perks and add-ons (附赠 / 关联订阅): when a subscription includes another service for free (e.g. Google AI Ultra includes YouTube Premium) or unlocks a discounted add-on, pass bundle: { parent: "<parent id or name>", follow: true } (default follow=true follows the parent lifecycle; follow=false for an independent billing cycle). Use price 0 for free included perks (never invent a hypothetical MSRP; leave method omitted or null so no card is attached) and the actual discounted price for paid add-ons. If the user already has a standalone subscription for that service that becomes bundled from a date, use change_plan action=switch with plan.bundle to preserve its paid history instead of overwriting it. When creating both parent and bundled child in the same turn, create the parent first and link the child to its returned id.',
     '- Other changes use the matching tool: update_subscription (details), change_price (price change from a date), change_plan (switch plan/region), set_status (pause/cancel/terminate/reactivate), delete_subscription (remove completely), record_payment (a charge happened / refund), record_transfer (cash paid to a previous owner when taking over a second-hand service, or received when handing it on), set_meters + add_readings (custom business data such as electricity, mileage or traffic recorded by date, separate from payments; usage, totals and unit price come from get_subscription.meters).',
     '- Correcting when a subscription started (update_subscription set.start, or change_plan action=edit set.start for a phase) keeps the billing day and later charge dates, as in the app; pass shift_billing=true only when the user says the charge dates themselves were wrong.',
     '- Shared plans (合租/拼车): set_share to start or change sharing (seats include me) and to change the plan collection rule (rule: fee, bill_every; applies to members who follow it), save_share_member to add or edit a member (new members follow the rule by default; follow_rule=true/false switches between the rule and a custom fee per billing cycle, bill_every months), remove_share_member, record_receivable when a member paid me. A new member or proxy name without person links a same-name person from list_people or creates one (the card shows it); pass person when the user means a specific existing person. get_carpool answers questions about a carpool: seats free, yearly cost vs. income, profit, who owes what.',
@@ -143,22 +148,44 @@ const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
  * 新增订阅的草稿补全：模型没给图标或链接时，按名称（和地区）查 App Store，
  * 名称对得上才采用，补上图标和链接，并告诉模型补了什么
  */
-export async function enrichDraft(args: Record<string, unknown>): Promise<{ args: Record<string, unknown>; filled: string[] }> {
+/** 名称拆成词：去掉套餐名（Premium、会员等）后按空格分词，每个词只留字母数字 */
+const words = (s: string) =>
+  s
+    .replace(/\s+(premium|plus|pro|max|family|team|business)$/i, '')
+    .replace(/\s*(个人|家庭|会员|年费|月费)$/u, '')
+    .split(/\s+/)
+    .map(norm)
+    .filter(Boolean);
+
+/**
+ * 订阅名与 App 名是否同一个产品：App 名取「-」「:」等之前的主名，两边按整词比较，一方的词是另一方的开头即可
+ * （Claude ~ Claude by Anthropic，Netflix 标准版 ~ Netflix，微博 会员 ~ 微博）；只共享半个词不算（车险 ≠ 车险计算器）。
+ */
+export function appMatches(name: string, appName: string): boolean {
+  const a = words(name);
+  const b = words(appName.split(/\s*[-–—|:：]\s*|[（(]/)[0] || appName);
+  if (a.join('').length < 2 || !b.length) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.every((w, i) => w === long[i]);
+}
+
+export async function enrichDraft(args: Record<string, unknown>, catalogue = false): Promise<{ args: Record<string, unknown>; filled: string[] }> {
   const name = decodeEntities(String(args.name ?? '').trim());
   const fixed: Record<string, unknown> = { ...args, ...(args.name != null ? { name } : {}) };
   // App Store 图标给的是 100px，卡片上显得糊：换成 256px
   if (typeof fixed.icon === 'string') fixed.icon = fixed.icon.replace(/\/\d+x\d+bb\.(jpg|png)$/, '/256x256bb.$1');
   args = fixed;
-  if (!name || (args.icon && args.url)) return { args, filled: [] };
+  // 传了 icon: "" 表示明确不要图标；常用服务由 create_subscription 自己补，别先被 App Store 结果占掉
+  const skipIcon = args.icon === '';
+  if (!name || ((args.icon || skipIcon) && args.url) || (catalogue && args.icon === undefined && exactServices(SERVICES, name).length === 1))
+    return { args, filled: [] };
   const country = String(args.region ?? 'us').toLowerCase();
   const hits = await searchAppStore(name, country).catch(() => []);
-  // 取名称的主干（去掉套餐名）去匹配 App 名
-  const stem = norm(name.split(/\s+(premium|plus|pro|max|family|team|business|个人|家庭|会员|年费|月费)\b/i)[0] || name);
-  const hit = hits.find((h) => stem.length >= 2 && (norm(h.name).startsWith(stem) || stem.startsWith(norm(h.name).slice(0, Math.max(3, stem.length)))));
+  const hit = hits.find((h) => appMatches(name, h.name));
   if (!hit) return { args, filled: [] };
   const filled: string[] = [];
   const out = { ...args };
-  if (!out.icon && hit.icon) {
+  if (!out.icon && !skipIcon && hit.icon) {
     out.icon = hit.icon.replace(/\/\d+x\d+bb\.(jpg|png)$/, '/256x256bb.$1');
     filled.push('icon');
   }
@@ -178,14 +205,13 @@ async function complete(cfg: AssistantConfig, messages: ApiMessage[], emit: Emit
     headers: { authorization: `Bearer ${cfg.apiKey}`, 'content-type': 'application/json' },
     body: JSON.stringify({
       model: cfg.model || 'deepseek-flash',
-      messages,
+      messages: messagesFor(cfg.baseUrl, messages),
       ...(tools
         ? { tools: ASSISTANT_TOOLS.map((x) => ({ type: 'function', function: { name: x.name, description: x.description, parameters: x.inputSchema } })) }
         : {}),
       stream: true,
       stream_options: { include_usage: true },
-      thinking: { type: effort === 'none' ? 'disabled' : 'enabled' },
-      ...(effort === 'none' ? {} : { reasoning_effort: effort }),
+      ...reasoningParams(effort, cfg.baseUrl, cfg.model || 'deepseek-flash'),
     }),
   });
   if (!res.ok || !res.body) {
@@ -268,7 +294,9 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
             if (parseError) throw new Error(`invalid arguments: ${parseError}`);
             if (tool.write) {
               const { args: full, filled } =
-                tool.name === 'create_subscription' || tool.name === 'update_subscription' ? await enrichDraft(args) : { args, filled: [] as string[] };
+                tool.name === 'create_subscription' || tool.name === 'update_subscription'
+                  ? await enrichDraft(args, tool.name === 'create_subscription')
+                  : { args, filled: [] as string[] };
               const draft = { ...full, dry_run: true };
               const preview = await tool.run(draft, ctx);
               const clean = confirmationArgs(tool.name, draft, preview);
@@ -373,18 +401,91 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
 }
 
 /** Freeze generated ids/defaults so preview, confirmation and read-back describe the same mutation. */
-function confirmationArgs(name: string, args: Record<string, unknown>, preview: unknown): Record<string, unknown> {
+export function confirmationArgs(name: string, args: Record<string, unknown>, preview: unknown): Record<string, unknown> {
   const { dry_run: _dry, ...clean } = args;
   const p = preview as {
     created?: { id: string };
-    subscription?: { id: string };
+    subscription?: { id: string; bundle?: { parent_id: string; follow: boolean } };
     member?: { id: string; leave_refund?: unknown };
-    after?: { id?: string; periods?: string[]; amount?: number; currency?: string; date?: string };
+    after?: {
+      id?: string;
+      periods?: string[];
+      amount?: number;
+      currency?: string;
+      cycle?: { unit: string; every: number };
+      methodId?: string;
+      date?: string;
+      bundle?: { parentId: string; follow?: boolean };
+      phases?: Array<{
+        start: string;
+        currency?: string;
+        cycle?: { unit: string; every: number };
+        methodId?: string;
+        bundle?: { parentId: string; follow?: boolean };
+      }>;
+    };
+    service_match?: { status?: string; applied?: { icon?: string; url?: string; category?: string } };
   };
+  const pinBundle = (b: { parentId: string; follow?: boolean }) => ({
+    parent: b.parentId,
+    ...(b.follow === false ? { follow: false } : {}),
+  });
   if (p.created?.id) clean.id = p.created.id;
   if (name === 'create_subscription' && p.subscription?.id) clean.id = p.subscription.id;
-  if (name === 'save_subscription' && p.subscription?.id && clean.subscription && typeof clean.subscription === 'object')
-    clean.subscription = { ...clean.subscription, id: p.subscription.id };
+  if (name === 'create_subscription' && p.after?.bundle?.parentId) {
+    clean.bundle = pinBundle(p.after.bundle);
+    if (clean.currency === undefined && p.after.currency) clean.currency = p.after.currency;
+    if (clean.cycle === undefined && p.after.cycle) clean.cycle = p.after.cycle;
+    if (clean.method === undefined && !p.after.methodId) clean.method = null;
+  }
+  if (name === 'create_subscription' && p.service_match?.status === 'matched' && p.service_match.applied) {
+    const { icon, url, category } = p.service_match.applied;
+    if (icon && clean.icon === undefined) clean.icon = icon;
+    if (url && clean.url === undefined) clean.url = url;
+    if (category && clean.category === undefined) clean.category = category;
+  }
+  if (name === 'update_subscription' && clean.set && typeof clean.set === 'object') {
+    const set = clean.set as Record<string, unknown>;
+    if (set.bundle != null && p.subscription?.bundle?.parent_id) {
+      clean.set = {
+        ...set,
+        bundle: pinBundle({ parentId: p.subscription.bundle.parent_id, ...(p.subscription.bundle.follow === false ? { follow: false } : {}) }),
+      };
+    }
+  }
+  if (name === 'change_plan') {
+    if (clean.action === 'edit' && clean.set && typeof clean.set === 'object') {
+      const set = clean.set as Record<string, unknown>;
+      const edited = p.after?.phases?.find((x) => x.start === clean.at) ?? p.after;
+      if (set.bundle != null && edited?.bundle?.parentId) {
+        clean.set = { ...set, bundle: pinBundle(edited.bundle) };
+      }
+    } else if (clean.plan && typeof clean.plan === 'object') {
+      const plan = clean.plan as Record<string, unknown>;
+      const created = p.after?.phases?.find((x) => x.start === clean.at) ?? p.after;
+      if (created?.bundle?.parentId) {
+        clean.plan = {
+          ...plan,
+          bundle: pinBundle(created.bundle),
+          ...(plan.currency === undefined && created.currency ? { currency: created.currency } : {}),
+          ...(plan.cycle === undefined && created.cycle ? { cycle: created.cycle } : {}),
+          ...(plan.method === undefined && !created.methodId ? { method: null } : {}),
+        };
+      } else if (clean.action === 'switch' && plan.bundle === undefined) {
+        clean.plan = { ...plan, bundle: null };
+      }
+    }
+  }
+  if (name === 'save_subscription' && p.subscription?.id && clean.subscription && typeof clean.subscription === 'object') {
+    const sub: Record<string, unknown> = { ...(clean.subscription as Record<string, unknown>), id: p.subscription.id };
+    if (p.service_match?.status === 'matched' && p.service_match.applied) {
+      const { icon, url, category } = p.service_match.applied;
+      if (icon && sub.icon === undefined) sub.icon = icon;
+      if (url && sub.url === undefined) sub.url = url;
+      if (category && sub.category === undefined) sub.category = category;
+    }
+    clean.subscription = sub;
+  }
   if (name === 'save_share_member' && !clean.member && p.member) clean.id = p.member.id;
   if (name === 'save_share_member' && clean.leave_refund && p.member?.leave_refund) clean.leave_refund = p.member.leave_refund;
   if (name === 'record_receivable' && p.after?.periods) {

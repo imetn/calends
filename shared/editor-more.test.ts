@@ -21,6 +21,8 @@ const fields: Partial<Subscription>[] = [
   { remindDays: -1 },
   { chargeLeadDays: 1 },
   { cancelLeadDays: 2 },
+  { contract: { start: '2026-01-17', term: { unit: 'year', every: 1 } } },
+  { settlement: 'separate', settledBefore: '2026-10-01' },
   { url: 'https://example.test' },
   { manageUrl: 'https://example.test/account' },
   { icon: '🌟' },
@@ -50,4 +52,8 @@ test('hidden lifetime/proxy fields do not force expansion and summaries share th
   const proxy = { ...empty, proxy: { forName: 'Fictional', charged: [] }, transfers: fields.at(-1)!.transfers } as Subscription;
   assert.equal(editorMoreOpen(proxy, false), false);
   assert.deepEqual(editorMoreKeys({ ...lifetime, notes: 'note' }), ['editor.more.notes']);
+});
+test('contract term has its own More group, separate from renewal rules', () => {
+  assert.deepEqual(editorMoreKeys({ ...empty, contract: { start: '2026-01-17', term: { unit: 'month', every: 18 } } }), ['core.contract.title']);
+  assert.deepEqual(editorMoreKeys({ ...empty, chargeLeadDays: 1 }), ['core.renewal.title']);
 });

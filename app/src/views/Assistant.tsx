@@ -2,8 +2,10 @@ import { base } from '../base.ts';
 import { dragScroll } from '../drag-scroll.ts';
 import type { ReactNode } from 'react';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { currentRoute, go, onRoute } from '../router.ts';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Brain,
   CircleCheck,
@@ -33,8 +35,9 @@ import { IconButton, Toolbar } from '../components/ui.tsx';
 import { api, getState, refresh } from '../store.ts';
 import { copyText, toast } from '../toast.ts';
 import { newSub } from './editor/new-sub.ts';
-import { interrupted } from './assistant-fields.ts';
-import { compressImage as compress, takeHandoff } from '../handoff.ts';
+import { draftKey, writeDraft } from './editor/draft.ts';
+import { followAfterScroll, headAlignDelta, interrupted } from './assistant-fields.ts';
+import { compressImage as compress, setAssistantConfigured, takeHandoff, type HandoffReturn } from '../handoff.ts';
 import './assistant.css';
 import { Streamdown, type Components } from 'streamdown';
 import type { Part } from './assistant-chat.ts';
@@ -68,10 +71,28 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
   const confirmingRef = useRef(false);
   const abort = useRef<AbortController | null>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const [returnTo, setReturnTo] = useState<HandoffReturn | null>(null);
+  // 侧栏或底栏再点一次「助手」：回到最新对话，并重新对齐历史分割线
+  const [jump, setJump] = useState(0);
+  useEffect(
+    () =>
+      onRoute(() => {
+        if (currentRoute() !== 'assistant') return;
+        setAtBottom(true);
+        setJump((n) => n + 1);
+      }),
+    [],
+  );
   const composer = useRef<ComposerHandle>(null);
 
   useEffect(() => {
-    void api<AssistantConfigView>('/api/assistant/config').then(setCfg, () => setCfg(null));
+    void api<AssistantConfigView>('/api/assistant/config').then(
+      (c) => {
+        setCfg(c);
+        setAssistantConfigured(!!c.configured);
+      },
+      () => setCfg(null),
+    );
   }, []);
   useEffect(() => persist(chat), [chat]);
   // 离开助手页时中止进行中的回复，不在后台继续消耗
@@ -91,10 +112,17 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     return () => clearTimeout(h);
   }, [chat, busy]);
   const shownPast = past.filter((c) => c.id !== chat.id);
-  // 别处（新建订阅表单）带着文字或图片跳过来：放进输入框
+  // 别处（新建订阅表单）带着文字、图片或返回信息跳过来：放进输入框；已在助手页时也响应交接路由事件
   useEffect(() => {
-    const h = takeHandoff();
-    if (h) composer.current?.prefill(h.text, h.images);
+    const consume = () => {
+      if (currentRoute() !== 'assistant') return;
+      const h = takeHandoff();
+      if (!h) return;
+      composer.current?.prefill(h.text, h.images);
+      setReturnTo(h.returnTo ?? null);
+    };
+    consume();
+    return onRoute(consume);
   }, []);
 
   // 有历史时，当前对话至少占满一屏（顶栏与输入框之间）：滚到底就是一段全新的对话，往上翻才看到历史
@@ -110,34 +138,64 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [chat.id, !chat.turns.length]);
+  }, [chat.id, !chat.turns.length, !!returnTo]);
 
+  // 程序滚动落到的位置：滚动事件落在这里的不是用户操作，不会关掉跟随
+  const autoY = useRef<number | null>(null);
+  // 上一次滚动后的位置（含程序滚动），用来判断用户这次是往上还是往下
+  const lastY = useRef(0);
+  const streaming = useRef(false);
+  useEffect(() => {
+    streaming.current = busy;
+  }, [busy]);
+  const autoScroll = (top: number) => {
+    const before = window.scrollY;
+    window.scrollTo({ top, behavior: 'instant' });
+    lastY.current = window.scrollY;
+    // 没动就不会有滚动事件，不留下标记
+    autoY.current = window.scrollY !== before ? window.scrollY : null;
+  };
   // 新内容到来时贴着底部滚；用户往上翻了就不打扰，显示「回到底部」
   useLayoutEffect(() => {
-    if (atBottom) window.scrollTo(0, document.documentElement.scrollHeight);
-  }, [chat, atBottom, fill, past]);
+    if (atBottom) autoScroll(document.documentElement.scrollHeight);
+  }, [chat, atBottom, fill, past, jump]);
   // 布局完成后直接校正滚动位置，不把受滚动影响的坐标反写为高度。
   // 浏览器缩放或滚动尚未完成时，反复 setFill 会形成同步更新循环。
   const session = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (!atBottom) return;
     const frame = requestAnimationFrame(() => {
-      const head = session.current?.querySelector('.as-past-head');
-      if (!head) return;
+      const el = session.current;
+      const head = el?.querySelector('.as-past-head');
+      if (!el || !head) return;
       const tb = document.querySelector<HTMLElement>('.toolbar');
       const top = tb && getComputedStyle(tb).position === 'sticky' ? tb.getBoundingClientRect().bottom : 0;
-      const d = head.getBoundingClientRect().top - (top + 12);
-      if (Math.abs(d) > 1) window.scrollTo({ top: window.scrollY + d, behavior: 'instant' });
+      const d = headAlignDelta({ headTop: head.getBoundingClientRect().top, barBottom: top, sessionHeight: el.offsetHeight, fill });
+      if (d) autoScroll(window.scrollY + d);
     });
     return () => cancelAnimationFrame(frame);
-  }, [fill, past, chat.id, atBottom]);
+  }, [fill, past, chat.id, atBottom, jump, !!returnTo]);
   useEffect(() => {
+    lastY.current = window.scrollY;
     const onScroll = () => {
       const el = document.documentElement;
-      setAtBottom(el.scrollHeight - window.scrollY - window.innerHeight < 120);
+      const y = window.scrollY;
+      const gap = el.scrollHeight - y - window.innerHeight;
+      const follow = followAfterScroll({ y, last: lastY.current, auto: autoY.current, gap, streaming: streaming.current });
+      lastY.current = y;
+      autoY.current = null;
+      if (follow !== null) setAtBottom(follow);
+    };
+    // 生成中滚轮往上：直接停止跟随，不依赖滚动事件能否分清是谁滚的
+    const onWheel = (e: WheelEvent) => {
+      if (streaming.current && e.deltaY < 0) setAtBottom(false);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('wheel', onWheel, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wheel', onWheel);
+    };
   }, []);
 
   const send = async (text: string, images: string[], history = chat.history, base = chat.turns) => {
@@ -219,6 +277,8 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         body: JSON.stringify({ tool: p.tool, args: p.args }),
       });
       const verified = r.verification?.status === 'verified';
+      // 已由助手新建：不再提供回到旧草稿的返回，避免重复添加
+      if (p.tool === 'create_subscription') endHandoff();
       setPart(turnId, p.id, {
         state: verified ? 'applied' : 'unverified',
         subId: r.subscription?.id,
@@ -290,6 +350,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         ? { payments: (a.payments as Array<{ date: string; amount: number; note?: string }>).map((x) => ({ date: x.date, amount: x.amount, note: x.note })) }
         : {}),
     };
+    endHandoff();
     window.dispatchEvent(new CustomEvent('ledger:add', { detail: draft }));
   };
 
@@ -301,12 +362,41 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     setAtBottom(true);
   };
 
+  /** 返回进入 AI 助手前的新建订阅弹窗，并恢复离开前的页面与表单草稿 */
+  /** 从表单交接过来的：助手的结果取代离开时留下的本地草稿，并不再提供返回 */
+  const endHandoff = () => {
+    if (returnTo) writeDraft(draftKey(true, ''), undefined);
+    setReturnTo(null);
+  };
+
+  const backToEditor = () => {
+    if (!returnTo) return;
+    const { route, draft } = returnTo;
+    setReturnTo(null);
+    if (route && route !== 'assistant') go(route);
+    window.dispatchEvent(new CustomEvent('ledger:add', { detail: draft }));
+  };
+
   const empty = !chat.turns.length;
   const noop = () => {};
   const ready = !!cfg?.configured;
   return (
     <>
-      <Toolbar title={t('assistant.title')} switcher={switcher}>
+      <Toolbar
+        title={
+          returnTo ? (
+            <span className="as-title-back">
+              <IconButton onClick={backToEditor} title={t('assistant.backToAdd')} aria-label={t('assistant.backToAdd')}>
+                <ArrowLeft size={16} />
+              </IconButton>
+              {t('assistant.title')}
+            </span>
+          ) : (
+            t('assistant.title')
+          )
+        }
+        switcher={switcher}
+      >
         <span className="as-tb">
           {!empty && (
             <IconButton onClick={reset} title={t('assistant.new')} aria-label={t('assistant.new')}>
@@ -399,7 +489,10 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         <SetupSheet
           cfg={cfg}
           onClose={() => setSetup(false)}
-          onSaved={setCfg}
+          onSaved={(c) => {
+            setCfg(c);
+            setAssistantConfigured(!!c.configured);
+          }}
           onClearChats={() => {
             abort.current?.abort();
             setPast([]);

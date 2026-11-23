@@ -37,7 +37,9 @@
   "ics": {
     "calName": "Tagihan langganan",
     "method": "Pembayaran: {name}",
-    "alarm": "{name} segera diperpanjang"
+    "alarm": "{name} segera diperpanjang",
+    "contract": "Kontrak {name} diperpanjang",
+    "contractEnd": "Kontrak {name} berakhir"
   },
   "invalidPerson": "Nama wajib diisi",
   "personNotFound": "Orang tidak ditemukan",
@@ -65,5 +67,7 @@
     "interrupted": "Pencadangan terakhir tidak selesai",
     "beforeRestoreFailed": "Pencadangan sebelum pemulihan gagal; buku tidak berubah: {error}"
   },
-  "writeConflict": "Data telah diperbarui di tempat lain. Versi terbaru sudah dimuat; silakan coba lagi."
+  "writeConflict": "Data telah diperbarui di tempat lain. Versi terbaru sudah dimuat; silakan coba lagi.",
+  "conflict": "Catatan baru saja diubah di tempat lain. Muat ulang lalu coba lagi.",
+  "duplicateId": "ID langganan duplikat dalam impor: {id}"
 }

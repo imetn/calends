@@ -55,7 +55,9 @@
     "proxy": "대신 결제",
     "proxyFor": "{name} 대신 결제",
     "someone": "누군가",
-    "parallel": "병행"
+    "parallel": "병행",
+    "included": "포함",
+    "addon": "추가"
   },
   "col": {
     "name": "구독",
@@ -70,6 +72,7 @@
   },
   "notCounted": "집계 제외",
   "endedOn": "{date} 종료",
+  "serviceUntil": "{date}까지 이용",
   "change": {
     "noMethod": "결제 수단 미정",
     "planned": "예정\n",
@@ -109,6 +112,7 @@
     "introShort": "프로모션 ",
     "planned": "예정",
     "gap": "중단",
+    "free": "체험 / 보너스",
     "earlier": "이전",
     "later": "다음",
     "backToNow": "현재로",
@@ -131,5 +135,8 @@
   "network": {
     "unionpay": "UnionPay"
   },
-  "monthlySame": "표시 가격과 동일"
+  "monthlySame": "표시 가격과 동일",
+  "bundle": {
+    "followsParent": "상위 구독 따름"
+  }
 }

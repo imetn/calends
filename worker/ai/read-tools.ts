@@ -1,5 +1,7 @@
 import { amountTotal, chargesTotal, dueTotal, emptyTotal, sumTotals, type FxTotal } from '../../shared/fx-total.ts';
 import { partialOut } from './tool-views.ts';
+import { searchServices, serviceDisplayName } from '../../shared/service-catalog.ts';
+import { SERVICES, serviceCategory } from './tool-kit.ts';
 import {
   renewalDates,
   chargeMethodId,
@@ -26,11 +28,12 @@ import {
   type Charge,
 } from '../../shared/billing.ts';
 import { chargeBaseOrNaN, toBaseOrNaN } from '../../shared/fx.ts';
+import { bundleSource, bundleView, displayCycle, followsParent, resolveSubs } from '../../shared/bundle.ts';
 import { cancelSavings, cashVsAccrual, events, insights, movement, mrrSeries, prepaidValue, stopLosses, topUpPlan, yearReview } from '../../shared/metrics.ts';
 import { proxyLedger } from '../../shared/proxy.ts';
 import { yearOutlook } from '../../shared/scope-report.ts';
 import { paidThrough } from '../../shared/receivables.ts';
-import { normName, peopleLedger, personAmounts } from '../../shared/people.ts';
+import { namesInQuery, normName, peopleLedger, personAmounts } from '../../shared/people.ts';
 import { t } from '../../shared/i18n.ts';
 import { searchAppStore } from '../appstore.ts';
 import { filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
@@ -86,7 +89,7 @@ export const list_categories: Tool = {
   async run(_a, ctx) {
     const { st, today } = await state(ctx);
     const all = categoryCounts(st.subscriptions);
-    const live = categoryCounts(st.subscriptions.filter((s) => ['active', 'trial', 'ending', 'paused'].includes(effectiveStatus(s, today))));
+    const live = categoryCounts(resolveSubs(st.subscriptions).filter((s) => ['active', 'trial', 'ending', 'paused'].includes(effectiveStatus(s, today))));
     return {
       items: categoryList(st.settings, st.subscriptions).map((c) => ({
         name: c.name,
@@ -134,7 +137,16 @@ export const list_subscriptions: Tool = {
       .filter(
         (s) =>
           !q ||
-          [s.name, s.account, ...s.tags, s.notes, s.category, s.region, st.methods.find((m) => m.id === s.methodId)?.name]
+          [
+            s.name,
+            s.account,
+            ...s.tags,
+            s.notes,
+            s.category,
+            s.region,
+            st.methods.find((m) => m.id === s.methodId)?.name,
+            bundleSource(s, st.subscriptions, today)?.parent.name,
+          ]
             .filter(Boolean)
             .join(' ')
             .toLowerCase()
@@ -191,8 +203,9 @@ export const get_subscription: Tool = {
     const { st, today } = await state(ctx);
     const out = outCcy(st, a);
     const s = findSub(st, a.subscription);
+    const view = bundleView(s, st.subscriptions);
     // 累计按实际付款，与详情页「累计」同一口径
-    const all = cashChargesBetween(s, historyStart(s), today, today);
+    const all = cashChargesBetween(view, historyStart(view), today, today);
     const gaps = fxGaps();
     const spent = all.reduce((t, c) => t + (gaps.note(chargeBaseOrNaN(st, c, out ?? st.settings.baseCurrency), chargeCcy(c)) as number), 0);
     const from = addMonths(today, -Number(a.months_back ?? 12));
@@ -207,7 +220,7 @@ export const get_subscription: Tool = {
       url: s.url ?? null,
       intro: s.intro ?? null,
       bonus: s.bonus ?? null,
-      expires: renewalDates(s, today).serviceExpires ?? null,
+      expires: renewalDates(view, today).serviceExpires ?? null,
       spent_total: {
         amount: fin(spent),
         ...partialOut(chargesTotal(st, all, out ?? st.settings.baseCurrency)),
@@ -247,7 +260,7 @@ export const get_subscription: Tool = {
           complete: !c.incomplete && !s.estimateFrom,
         };
       })(),
-      phases: phaseSubs(s).map((v) => ({
+      phases: phaseSubs(view).map((v) => ({
         start: v.start,
         end: v.end ?? null,
         stop: stopSummary(v, today) ?? null,
@@ -255,14 +268,23 @@ export const get_subscription: Tool = {
         transferred_on: transferredStop(v)?.date ?? null,
         price: v.price,
         currency: v.currency,
-        cycle: cycleLabel(v.cycle),
+        cycle: cycleLabel(displayCycle(v, today)),
         region: v.region ?? null,
         method: st.methods.find((m) => m.id === v.methodId)?.name ?? null,
         price_history: v.priceHistory ?? null,
         planned: !!v.planned,
+        ...(v.bundle?.parentId
+          ? {
+              bundle: {
+                parent_id: v.bundle.parentId,
+                parent_name: st.subscriptions.find((p) => p.id === v.bundle!.parentId)?.name ?? null,
+                follow: followsParent(v),
+              },
+            }
+          : {}),
       })),
-      charges: chargesBetween(s, from, to, today).map((c) => chargeRow(st, c, out)),
-      ...(phaseSubs(s).some(isSeparate) ? { unpaid_bills: overdueBills(s, today).map((c) => chargeRow(st, c, out)) } : {}),
+      charges: chargesBetween(view, from, to, today).map((c) => chargeRow(st, c, out)),
+      ...(phaseSubs(view).some(isSeparate) ? { unpaid_bills: overdueBills(view, today).map((c) => chargeRow(st, c, out)) } : {}),
       share: s.share
         ? {
             role: s.share.role,
@@ -326,7 +348,7 @@ export const list_charges: Tool = {
     const sub = a.subscription ? findSub(st, a.subscription) : undefined;
     const method = a.method ? methodRef(st, a.method) : undefined;
     const scope = str(a.scope) ?? 'mine';
-    const charges = (sub ? chargesBetween(sub, from, to, today) : chargesIn(st, from, to, today, scope))
+    const charges = (sub ? chargesBetween(bundleView(sub, st.subscriptions), from, to, today) : chargesIn(st, from, to, today, scope))
       .filter((c) => !method || chargeMethodId(c) === method)
       .filter((c) => a.include_projected !== false || !c.projected);
     const items = charges.map((c) => chargeRow(st, c, out));
@@ -512,7 +534,7 @@ export const list_payment_methods: Tool = {
           balance: r ? fin(r.current) : (m.balance ?? null),
           balance_as_of: m.balanceAsOf ?? null,
           balance_expires: m.balanceExpires ?? null,
-          subscriptions: st.subscriptions
+          subscriptions: resolveSubs(st.subscriptions)
             .filter(
               (s) =>
                 [currentPhase(s, today), ...activePhases(s, today)].some((v) => v.methodId === m.id) &&
@@ -556,8 +578,12 @@ export const list_people: Tool = {
     const { st, today } = await state(ctx);
     const out = outCcy(st, a) ?? st.settings.baseCurrency;
     const q = normName(str(a.query));
-    const list = peopleLedger(st, today).filter((l) => (!q || normName(l.person.name).includes(q)) && (!a.owing_only || l.periodsOwed > 0));
-    const rows = list.map((l) => personRow(st, l, out, today));
+    const all = peopleLedger(st, today);
+    const forward = all.filter((l) => !q || normName(l.person.name).includes(q));
+    // 查询整句带了称呼（「小柏刚」）时，反过来认出名册里的人并标明；只在读取里猜，写入工具仍按原名精确匹配
+    const inQuery = forward.length || !q ? [] : namesInQuery(all, (l) => l.person.name, str(a.query) ?? '');
+    const list = (forward.length ? forward : inQuery).filter((l) => !a.owing_only || l.periodsOwed > 0);
+    const rows = list.map((l) => ({ ...personRow(st, l, out, today), ...(inQuery.length ? { matched: 'name_in_query' } : {}) }));
     const total = rows.reduce((x, r) => x + (r.owed ?? NaN), 0);
     return {
       currency: out,
@@ -815,5 +841,25 @@ export const search_app_store: Tool = {
   ]),
   async run(a) {
     return { results: await searchAppStore(String(a.query ?? ''), str(a.country) ?? 'us') };
+  },
+};
+
+export const search_services: Tool = {
+  name: 'search_services',
+  description:
+    'Fuzzy-search the built-in common services list (the same list as the web editor’s name suggestions) by name or alias: returns name, icon (a site path usable as a subscription icon), category, url, and optional preset renewal lead days (chargeLeadDays / cancelLeadDays). Prefer it over search_app_store for web subscriptions, AI products, domains and developer accounts.',
+  inputSchema: obj({ query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 20, default: 8 } }, ['query']),
+  async run(a, ctx) {
+    const { st } = await state(ctx);
+    return {
+      results: searchServices(SERVICES, String(a.query ?? ''), Number(a.limit ?? 8)).map((x) => ({
+        name: serviceDisplayName(x, t),
+        icon: x.icon,
+        category: serviceCategory(st, x.cat) ?? null,
+        url: x.url,
+        ...(x.chargeLeadDays != null ? { chargeLeadDays: x.chargeLeadDays } : {}),
+        ...(x.cancelLeadDays != null ? { cancelLeadDays: x.cancelLeadDays } : {}),
+      })),
+    };
   },
 };

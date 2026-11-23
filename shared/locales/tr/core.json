@@ -61,7 +61,12 @@
     "reading": "Geçersiz kullanım kaydı: benzersiz bir id, geçerli bir tarih ve sayısal değerler gerekli",
     "meterLink": "Bağlanan ölçüt mevcut değil veya kendisi de başka bir ölçüte bağlı",
     "meterLinkUsed": "“{name}” aboneliği “{meter}” ölçütüne bağlı; önce o abonelikteki bağlantıyı kaldırın",
-    "readingMeter": "Bir kullanım kaydı tanımlanmamış bir ölçüte başvuruyor"
+    "readingMeter": "Bir kullanım kaydı tanımlanmamış bir ölçüte başvuruyor",
+    "bundle": "Geçersiz bağlı abonelik bilgisi",
+    "bundleLink": "Bağlı ana abonelik bulunamadı, başkası adına ödeniyor veya kendisi başka bir aboneliğe bağlı",
+    "bundleProxy": "Başkası adına ödenen abonelikler ana aboneliğe bağlanamaz",
+    "bundleUsed": "{names} tarafından bağlı; önce oradan bağlantıyı kaldırın",
+    "bundleHistory": "Bağlamak önceki ödemeleri veya hizmet süresini değiştirir. Geçmiş → Plan değiştir bölümünden bağlantı tarihinden itibaren bağlayın."
   },
   "phase": {
     "switchTooEarly": "Geçerlilik tarihi mevcut dönemin başlangıcından sonra olmalı",
@@ -229,6 +234,24 @@
     "cancelReminder": "Sonraki ödemeyi önlemek için {date} tarihine kadar iptal edin.",
     "none": "Yok"
   },
+  "contract": {
+    "title": "Sözleşme",
+    "term": "Sözleşme süresi",
+    "start": "Sözleşme başlangıcı",
+    "renews": "Süre sonunda yenilenir",
+    "noticeDays": "Yenileme hatırlatıcısı",
+    "noticeOff": "Kapalı",
+    "off": "Yok",
+    "renewsOn": "Sözleşme {date} tarihinde yenilenir",
+    "endsOn": "Sözleşme {date} tarihinde sona erer",
+    "renewNotice": "Yenileme hatırlatıcısı",
+    "endNotice": "Bitiş hatırlatıcısı",
+    "renewed": "Sözleşme yenilendi",
+    "renewing": "Sözleşme yenilenecek",
+    "ended": "Sözleşme sona erdi",
+    "ending": "Sözleşme sona erecek",
+    "invalid": "Geçersiz sözleşme süresi: başlangıç tarihi gerekir ve ödeme döngüsünden kısa olamaz."
+  },
   "import": {
     "invalid": "Bu dosya abonelik verisi olarak okunamadı.",
     "tooLarge": "En fazla 32 MB boyutunda bir dosya seçin.",
@@ -248,5 +271,10 @@
   },
   "fxIncomplete": "Döviz kuru eksik olduğu için bazı tutarlar çevrilemiyor; sonuç eksik.",
   "fxUnconverted": "Dönüştürülmeyen: {amount}",
-  "fxOther": "ve {count} diğer para birimi"
+  "fxOther": "ve {count} diğer para birimi",
+  "paymentKind": {
+    "refund": "İade",
+    "adjust": "Düzeltme",
+    "failed": "Başarısız"
+  }
 }

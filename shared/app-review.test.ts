@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { cnDateFull } from './format.ts';
-import { isDateField, proposalDay } from '../app/src/views/assistant-fields.ts';
+import { followAfterScroll, headAlignDelta, isDateField, proposalDay } from '../app/src/views/assistant-fields.ts';
 
 test('助手草稿：只有日期字段按日期显示，category/status 等原样显示', () => {
   for (const k of ['date', 'end', 'at', 'until', 'from', 'expires', 'next_due', 'trial_end', 'paused_at', 'nextDue', 'trialEnd', 'collectFrom'])
@@ -267,4 +267,76 @@ test('河流图复制成图片：按导出宽度重画，未来月份淡化不�
   assert.match(layers, /<rect className="act-stream-future" x=\{split\}/);
   const css = readFileSync(new URL('../app/src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.act-stream-future \{[^}]*fill: var\(--card\);[^}]*fill-opacity: 0\.6;/);
+});
+
+test('复制卡片里按卡片宽度算几何的图表都按导出宽度重画（桑基图在宽屏复制时右侧被 760 导出宽度截断）', async () => {
+  const { readdirSync } = await import('node:fs');
+  const { parsers } = await import('prettier/plugins/typescript');
+  const root = new URL('../app/src/', import.meta.url);
+  const files = readdirSync(root, { recursive: true }).filter((f) => String(f).endsWith('.tsx'));
+  const checked: string[] = [];
+  for (const file of files) {
+    const src = readFileSync(new URL(String(file), root), 'utf8');
+    if (!src.includes('useWidth(')) continue;
+    for (const n of parsers.typescript.parse(src).body as any[]) {
+      const fn = n.declaration ?? n;
+      if (fn.type !== 'FunctionDeclaration') continue;
+      const body = src.slice(...fn.range);
+      if (!body.includes('useWidth(') || !body.includes('data-copy-card')) continue;
+      checked.push(fn.id.name);
+      assert.match(body, /useSnapshotRender\(/, `${file} ${fn.id.name}`);
+    }
+  }
+  assert.ok(checked.includes('FlowCard') && checked.includes('ProfileCard'), checked.join());
+});
+
+test('Issue #27：当前对话超过一屏时贴底不再被拉回历史分割线，能滚到最新消息', () => {
+  // 内容不足一屏（会话高度就是最小高度）：分割线对齐到顶栏下 12px
+  assert.equal(headAlignDelta({ headTop: 300, barBottom: 0, sessionHeight: 700, fill: 700 }), 288);
+  assert.equal(headAlignDelta({ headTop: -88, barBottom: 0, sessionHeight: 701, fill: 700 }), -100);
+  assert.equal(headAlignDelta({ headTop: 12.5, barBottom: 0, sessionHeight: 700, fill: 700 }), 0);
+  // 当前对话比一屏长：滚到底时分割线早已在可视区上方，不能把页面拉回去
+  assert.equal(headAlignDelta({ headTop: -2400, barBottom: 0, sessionHeight: 3100, fill: 700 }), 0);
+  assert.equal(headAlignDelta({ headTop: -2400, barBottom: 56, sessionHeight: 3100, fill: 640 }), 0);
+  assert.equal(headAlignDelta({ headTop: -100, barBottom: 0, sessionHeight: 702, fill: 700 }), 0);
+  // 页面里确实用当前会话的实际高度与最小高度判断
+  const page = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
+  assert.match(page, /headAlignDelta\(\{[^}]*sessionHeight: el\.offsetHeight, fill \}\)/);
+});
+
+test('侧边栏再点一次「助手」停在最新对话，不回到顶部的旧历史', () => {
+  const app = readFileSync(new URL('../app/src/app.tsx', import.meta.url), 'utf8');
+  const route = app.slice(app.indexOf('function useRoute('), app.indexOf('/** 整页提示'));
+  assert.match(route, /if \(!\(same && next === 'assistant'\)\) window\.scrollTo\(\{ top: 0 \}\);/);
+  // 助手页自己回到底部并重跑历史分割线的对齐
+  const assistant = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
+  assert.match(assistant, /onRoute\(\(\) => \{\s*if \(currentRoute\(\) !== 'assistant'\) return;\s*setAtBottom\(true\);\s*setJump\(\(n\) => n \+ 1\);/);
+  assert.match(assistant, /\}, \[chat, atBottom, fill, past, jump\]\);/);
+  assert.match(assistant, /\}, \[fill, past, chat\.id, atBottom, jump, !!returnTo\]\);/);
+});
+
+test('Issue #28：生成中往上滚一点就停止贴底跟随，滚回底部才恢复；程序滚动不算用户操作', () => {
+  // 往上滚 40px，仍在底部 120px 内：旧逻辑仍判为到底，下一段内容又把视图拉回去
+  assert.equal(followAfterScroll({ y: 960, last: 1000, auto: null, gap: 40, streaming: true }), false);
+  // 我们自己滚到底产生的滚动事件：不改变状态
+  assert.equal(followAfterScroll({ y: 1500, last: 1000, auto: 1500, gap: 0, streaming: true }), null);
+  // 往下滚回底部附近：恢复跟随；还远离底部：不跟随
+  assert.equal(followAfterScroll({ y: 1400, last: 1300, auto: null, gap: 80, streaming: true }), true);
+  assert.equal(followAfterScroll({ y: 900, last: 800, auto: null, gap: 600, streaming: true }), false);
+  // iOS 越过底部后的回弹（从 1030 回到底部 1000）不算往上看
+  assert.equal(followAfterScroll({ y: 1000, last: 1030, auto: null, gap: 0, streaming: true }), true);
+  // 不在生成：仍按离底 120px，回复结束后轻轻一滚不冒出「回到底部」
+  assert.equal(followAfterScroll({ y: 960, last: 1000, auto: null, gap: 40, streaming: false }), true);
+  assert.equal(followAfterScroll({ y: 700, last: 1000, auto: null, gap: 300, streaming: false }), false);
+  const src = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
+  // 程序滚动也更新方向基准：快速生成时同一帧里的上滚不会被当成往下
+  assert.match(src, /const autoScroll = [\s\S]*?lastY\.current = window\.scrollY;/);
+  assert.match(src, /if \(streaming\.current && e\.deltaY < 0\) setAtBottom\(false\);/);
+  assert.doesNotMatch(src.replace(/const autoScroll = [\s\S]*?\};/, ''), /window\.scrollTo\(/);
+  assert.match(src, /followAfterScroll\(\{ y, last: lastY\.current, auto: autoY\.current, gap, streaming: streaming\.current \}\)/);
+});
+
+test('Issue #28：手机底栏显示时「回到底部」抬到输入框上方，能点到', () => {
+  const css = readFileSync(new URL('../app/src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /:root:has\(\.dock:not\(\.hide\)\) \.as-bottom \{\s*bottom: calc\(150px \+ var\(--tab-h\)\);/);
 });

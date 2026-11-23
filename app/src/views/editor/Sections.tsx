@@ -1,33 +1,39 @@
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import type { EditorStatus } from './useEditorFields.ts';
 import { MemberSheet } from '../Members.tsx';
 import { isDataIcon } from '../../../../shared/icon.ts';
+import { useIconUpload } from './icon-upload.tsx';
 
 import { StopFields } from '../../components/StopPanel.tsx';
 import {
   addDays,
   addMonths,
+  contractFits,
+  currentPhase,
+  cycleLabel,
   isPostpaid,
   isSeparate,
   nextCharge,
   nthCharge,
   pauseDay,
   preserveRenewalHistory,
-  trackingStart,
+  setSettlement,
 } from '../../../../shared/billing.ts';
+import { allChildrenOf, bundleView, followsParent, isFreeBundlePhase, linkableParents } from '../../../../shared/bundle.ts';
 import { cnDateFull, flow, money } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
-import { REMIND_DAYS, type Cycle, type SubStatus } from '../../../../shared/types.ts';
+import { REMIND_DAYS, type Contract, type Cycle, type SubStatus, type Subscription } from '../../../../shared/types.ts';
 import { DatePicker } from '../../components/DatePicker.tsx';
-import { CatIcon } from '../../components/marks.tsx';
+import { CatIcon, SubIcon } from '../../components/marks.tsx';
 import { Cell, Group } from '../../components/ui.tsx';
 import { Icon } from '../../components/icons.tsx';
-import { NumInput, Seg, Stepper, Toggle } from '../../components/inputs.tsx';
+import { ClearablePreview, LinkInput, NumInput, Seg, Stepper, Toggle } from '../../components/inputs.tsx';
 import { isDomainCat } from '../../derive.ts';
 
 import { stopForm } from '../../../../shared/stop-form.ts';
 import { syncPhase, reactivate } from '../../../../shared/phases.ts';
-import { cycleName } from '../../components/ChangePanel.tsx';
+import { CYCLES as RENEW_CYCLES, cycleName } from '../../components/ChangePanel.tsx';
 import { MethodPicker } from '../../components/MethodPicker.tsx';
 import { ContactField, contactText } from '../../components/Contact.tsx';
 import { getState } from '../../store.ts';
@@ -42,6 +48,23 @@ import { CYCLES, STATUS } from './useEditorFields.ts';
 
 export function BillingFields({ context }: { context: ReturnType<typeof useEditorFields> }) {
   const { isNew, f, up, state, today, phoneCat, setCustom, cycleKey, catOptions, setNewCat, plans, setPlans } = context;
+  const parents = linkableParents(state.subscriptions, isNew ? undefined : f);
+  const currentParentId = f.bundle?.parentId ?? '';
+  const currentParent = currentParentId ? state.subscriptions.find((x) => x.id === currentParentId) : undefined;
+  const showBundle = !f.proxy && (parents.length > 0 || !!currentParentId);
+  const freeFollow = isFreeBundlePhase(f) && followsParent(f);
+  const parentOptions = [
+    { value: '', label: t('editor.bundle.none') },
+    ...parents.map((p) => ({
+      value: p.id,
+      label: p.name,
+      hint: p.account || p.region || undefined,
+      icon: <SubIcon sub={p} size={18} />,
+    })),
+    ...(currentParentId && !parents.some((p) => p.id === currentParentId)
+      ? [{ value: currentParentId, label: currentParent?.name ?? t('detail.bundle.parentMissing') }]
+      : []),
+  ];
   return (
     <Group title={t('editor.group.billing')}>
       {/* 选套餐只是代填金额、币种和认得出的周期，之后照常可改 */}
@@ -62,81 +85,109 @@ export function BillingFields({ context }: { context: ReturnType<typeof useEdito
           />
         </Cell>
       )}
+      {showBundle && (
+        <Cell label={t('editor.bundle.parent')}>
+          <Picker
+            value={currentParentId}
+            search
+            onChange={(id) => {
+              if (!id) return up({ bundle: undefined });
+              const p = state.subscriptions.find((x) => x.id === id);
+              const pc = p ? currentPhase(p, today) : undefined;
+              if (isNew) {
+                if (pc) setCustom(!CYCLES.some(([, c]) => c.unit === pc.cycle.unit && c.every === pc.cycle.every));
+                const free = !(f.price > 0) && !(f.intro && f.intro.price > 0);
+                up({
+                  bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) },
+                  ...(pc ? { currency: pc.currency, cycle: { ...pc.cycle } } : {}),
+                  ...(free ? { methodId: undefined } : {}),
+                });
+              } else {
+                up({ bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) } });
+              }
+            }}
+            options={parentOptions}
+            ariaLabel={t('editor.bundle.parent')}
+          />
+        </Cell>
+      )}
+      {currentParentId && (
+        <Cell label={t('editor.bundle.mode')}>
+          <Seg
+            small
+            value={followsParent(f) ? 'follow' : 'independent'}
+            onChange={(v) => up({ bundle: { parentId: currentParentId, ...(v === 'independent' ? { follow: false } : {}) } })}
+            options={[
+              ['follow', t('editor.bundle.follow')],
+              ['independent', t('editor.bundle.independent')],
+            ]}
+          />
+        </Cell>
+      )}
       <Cell label={t('editor.field.amount')}>
         <span className="ed-amount">
           <NumInput ccy={f.currency} className="num" value={f.price || undefined} placeholder="0.00" onValue={(n) => up({ price: n ?? 0 })} />
           <CurrencySelect value={f.currency} onChange={(c) => up({ currency: c })} />
         </span>
       </Cell>
-      <Cell label={t('editor.field.cycle')}>
-        <Picker
-          value={cycleKey}
-          onChange={(k) => {
-            const c = CYCLES.find(([key]) => key === k);
-            setCustom(!c);
-            if (c) up({ cycle: c[1] });
-            else up({ cycle: { unit: 'month', every: 2 } });
-          }}
-          options={[...CYCLES.map(([k]) => ({ value: k, label: cycleName(k) })), { value: 'custom', label: cycleName('custom') }]}
-          ariaLabel={t('editor.field.cycle')}
-        />
-      </Cell>
-      {cycleKey === 'custom' && (
-        <Cell label={t('editor.unit.every')}>
-          <Stepper
-            label={t('editor.unit.every')}
-            value={f.cycle.every}
-            min={1}
-            max={999}
-            unit={() => ''}
-            onChange={(n) => up({ cycle: { unit: f.cycle.unit === 'lifetime' ? 'month' : f.cycle.unit, every: n } })}
-          />
-          <Picker
-            value={f.cycle.unit}
-            onChange={(u) => up({ cycle: { unit: u as Cycle['unit'], every: f.cycle.every } })}
-            options={[
-              { value: 'day', label: t('editor.unit.day', { count: f.cycle.every }) },
-              { value: 'week', label: t('editor.unit.week', { count: f.cycle.every }) },
-              { value: 'month', label: t('editor.unit.month', { count: f.cycle.every }) },
-              { value: 'year', label: t('editor.unit.year', { count: f.cycle.every }) },
-            ]}
-            ariaLabel={t('editor.unit.label')}
-          />
+      {freeFollow ? (
+        <Cell label={t('editor.field.cycle')}>
+          <span className="muted">
+            {currentParent ? t('editor.bundle.followsCycle', { cycle: cycleLabel(currentPhase(currentParent, today).cycle) }) : t('editor.bundle.follow')}
+          </span>
         </Cell>
-      )}
-      {f.cycle.unit !== 'lifetime' && (
-        <Cell label={t('editor.field.billing')}>
-          <Seg
-            small
-            value={f.billing ?? 'prepaid'}
-            onChange={(v) => up({ billing: v === 'postpaid' ? 'postpaid' : undefined })}
-            options={[
-              ['prepaid', t('editor.billing.prepaid')],
-              ['postpaid', t('editor.billing.postpaid')],
-            ]}
-          />
-        </Cell>
-      )}
-      {f.cycle.unit !== 'lifetime' && (
-        <Cell label={t('editor.field.settlement')}>
-          <Toggle
-            checked={f.settlement === 'separate'}
-            onChange={(v) =>
-              up(
-                v
-                  ? // 打开时记下追踪起点（最早一笔缴费对应的账单，没有缴费时是离今天最近的一期），之前的账单视为已缴；不动账单锚点
-                    { settlement: 'separate', settledBefore: f.settledBefore ?? trackingStart(f, today) }
-                  : // 关掉时不留痕：追踪起点与各笔缴费指定的账单一并清掉
-                    {
-                      settlement: undefined,
-                      settledBefore: undefined,
-                      payments: f.payments?.map(({ periods: _, ...p }) => p),
-                      ...(f.phases ? { phases: f.phases.map((ph) => ({ ...ph, payments: ph.payments?.map(({ periods: _, ...p }) => p) })) } : {}),
-                    },
-              )
-            }
-          />
-        </Cell>
+      ) : (
+        <>
+          <Cell label={t('editor.field.cycle')}>
+            <Picker
+              value={cycleKey}
+              onChange={(k) => {
+                const c = CYCLES.find(([key]) => key === k);
+                setCustom(!c);
+                if (c) up({ cycle: c[1] });
+                else up({ cycle: { unit: 'month', every: 2 } });
+              }}
+              options={[...CYCLES.map(([k]) => ({ value: k, label: cycleName(k) })), { value: 'custom', label: cycleName('custom') }]}
+              ariaLabel={t('editor.field.cycle')}
+            />
+          </Cell>
+          {cycleKey === 'custom' && (
+            <Cell label={t('editor.unit.every')}>
+              <Stepper
+                label={t('editor.unit.every')}
+                value={f.cycle.every}
+                min={1}
+                max={999}
+                unit={() => ''}
+                onChange={(n) => up({ cycle: { unit: f.cycle.unit === 'lifetime' ? 'month' : f.cycle.unit, every: n } })}
+              />
+              <Picker
+                value={f.cycle.unit}
+                onChange={(u) => up({ cycle: { unit: u as Cycle['unit'], every: f.cycle.every } })}
+                options={[
+                  { value: 'day', label: t('editor.unit.day', { count: f.cycle.every }) },
+                  { value: 'week', label: t('editor.unit.week', { count: f.cycle.every }) },
+                  { value: 'month', label: t('editor.unit.month', { count: f.cycle.every }) },
+                  { value: 'year', label: t('editor.unit.year', { count: f.cycle.every }) },
+                ]}
+                ariaLabel={t('editor.unit.label')}
+              />
+            </Cell>
+          )}
+          {f.cycle.unit !== 'lifetime' && (
+            <Cell label={t('editor.field.billing')}>
+              <Seg
+                small
+                value={f.billing ?? 'prepaid'}
+                onChange={(v) => up({ billing: v === 'postpaid' ? 'postpaid' : undefined })}
+                options={[
+                  ['prepaid', t('editor.billing.prepaid')],
+                  ['postpaid', t('editor.billing.postpaid')],
+                ]}
+              />
+            </Cell>
+          )}
+        </>
       )}
       <Cell label={t('editor.field.category')}>
         <Picker
@@ -232,13 +283,14 @@ export function StatusFields({ context }: { context: ReturnType<typeof useEditor
           <DatePicker value={f.pausedAt ?? pauseDay(f, today)} onChange={(v) => up({ pausedAt: v ?? pauseDay(f, today) })} />
         </Cell>
       )}
-      {stop && <StopFields sub={syncPhase(f, today)} today={today} value={stop} onChange={setStop} />}
+      {stop && <StopFields sub={bundleView(syncPhase(f, today), state.subscriptions)} today={today} value={stop} onChange={setStop} />}
     </Group>
   );
 }
 
 export function SharingFields({ context }: { context: ReturnType<typeof useEditorFields> }) {
   const { f, up, state, today, proxyLinked, proxyProfile, setProxyProfile, share, setShare, perHead, val } = context;
+  const allowProxy = !f.bundle?.parentId && allChildrenOf(f.id, state.subscriptions).length === 0;
   return (
     <Group
       title={t('editor.group.who')}
@@ -264,7 +316,7 @@ export function SharingFields({ context }: { context: ReturnType<typeof useEdito
             ['none', t('editor.share.none')],
             ['owner', t('editor.share.owner')],
             ['member', t('editor.share.member')],
-            ['proxy', t('editor.share.proxy')],
+            ...(allowProxy ? ([['proxy', t('editor.share.proxy')]] as Array<[string, string]>) : []),
           ]}
         />
       </div>
@@ -343,6 +395,40 @@ export function SharingFields({ context }: { context: ReturnType<typeof useEdito
         </Cell>
       )}
     </Group>
+  );
+}
+
+/** 订阅图标：上传本地图片（缩成 128px 内嵌进数据里），也可拖入、粘贴图片；与钱包 Logo 一样，点「链接」才展开网址 / emoji 输入 */
+function IconField({ f, up }: { f: Subscription; up: (p: Partial<Subscription>) => void }) {
+  const pick = useIconUpload(up);
+  const embedded = isDataIcon(f.icon);
+  return (
+    <div className="cell icon-field" onDragOver={pick.onDragOver} onDrop={pick.onDrop}>
+      {/* 「是图片图标」写在标签下（可换行），长文案语言在窄屏也放得下 */}
+      <span className="cell-l">
+        {t('editor.field.icon')}
+        {embedded && <small>{t('editor.field.iconImage')}</small>}
+      </span>
+      {/* 和网站、管理页一样一行写完：网址 / emoji 输入与上传在左，实际图标固定在最右，高度不变 */}
+      <span className="cell-r icon-actions">
+        {/* 内嵌图片不把整串 base64 塞进来：留空并提示，输入网址或 emoji 即替换 */}
+        <LinkInput
+          value={embedded ? '' : (f.icon ?? '')}
+          placeholder={embedded ? t('editor.field.iconImported') : t('editor.field.auto')}
+          aria-label={t('editor.field.icon')}
+          onChange={(e) => up({ icon: (e.target as HTMLInputElement).value || undefined })}
+          onPaste={pick.onPaste}
+        />
+        <button type="button" className="chip-btn" disabled={pick.busy} title={t('editor.field.iconUploadHelp')} onClick={pick.open}>
+          {t('editor.field.iconUpload')}
+        </button>
+        {/* 网址和 emoji 删掉输入就清空；上传的图片输入框里没有内容，悬停图标出现 × 清除 */}
+        <ClearablePreview label={t('editor.field.iconClear')} disabled={pick.busy} onClear={embedded ? () => up({ icon: undefined }) : undefined}>
+          <SubIcon sub={f} size={28} />
+        </ClearablePreview>
+        {pick.input}
+      </span>
+    </div>
   );
 }
 
@@ -439,6 +525,18 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
             </Group>
             {/* 天数是手填的：减号、可直接输入的数字、加号收在一个胶囊里；说明放在组下方 */}
             <Group title={t('core.renewal.title')} foot={t('core.renewal.hint')}>
+              {/* 账单与缴费分开记是少数账单才用的计费方式，收在这里；与「付费方式」一样用胶囊切换。分开记时下次扣款日改由账单推算，下面那行随之隐藏 */}
+              <Cell label={t('editor.field.settlement')}>
+                <Seg
+                  small
+                  value={f.settlement === 'separate' ? 'separate' : 'together'}
+                  options={[
+                    ['together', t('editor.settlement.together')],
+                    ['separate', t('editor.settlement.separate')],
+                  ]}
+                  onChange={(v) => up(setSettlement(f, v === 'separate', today))}
+                />
+              </Cell>
               {manualDue && (
                 <Cell label={t('core.renewal.nextDue')}>
                   <DatePicker value={manualDue} onChange={(v) => v && up({ nextDue: v })} />
@@ -455,6 +553,7 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
                 </Cell>
               ))}
             </Group>
+            <ContractFields f={f} up={up} today={today} />
             <Group title={t('editor.more.remind')}>
               <Cell
                 label={
@@ -517,19 +616,12 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
         )}
         <Group title={t('editor.group.links')}>
           <Cell label={t('editor.field.url')}>
-            <input value={f.url ?? ''} placeholder="https://" onChange={(e) => up({ url: val(e) || undefined })} />
+            <input value={f.url ?? ''} onChange={(e) => up({ url: val(e) || undefined })} />
           </Cell>
           <Cell label={t('editor.field.manageUrl')}>
             <input value={f.manageUrl ?? ''} placeholder={t('editor.field.optional')} onChange={(e) => up({ manageUrl: val(e) || undefined })} />
           </Cell>
-          <Cell label={t('editor.field.icon')}>
-            {/* 导入的内嵌图片不把整串 base64 塞进输入框：留空并提示，输入网址或 emoji 即替换 */}
-            <input
-              value={isDataIcon(f.icon) ? '' : (f.icon ?? '')}
-              placeholder={isDataIcon(f.icon) ? t('editor.field.iconImported') : t('editor.field.auto')}
-              onChange={(e) => up({ icon: val(e) || undefined })}
-            />
-          </Cell>
+          <IconField f={f} up={up} />
           {isDomainCat(f.category) && (
             <Cell label={t('editor.field.showDomain')} sub={t(f.showOnPublic ? 'editor.field.showDomainOn' : 'editor.field.showDomainOff')}>
               <Toggle label={t('editor.field.showDomain')} checked={!!f.showOnPublic} onChange={(v) => up({ showOnPublic: v || undefined })} />
@@ -556,5 +648,94 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
         </Group>
       </>
     )
+  );
+}
+
+// 合同期限的选项与订阅周期菜单一致：去掉按周计的和买断，末尾是自定义；合同只按整月或整年算
+const CONTRACT_TERMS = RENEW_CYCLES.filter(([, c]) => c.unit === 'month' || c.unit === 'year');
+const CONTRACT_NOTICE = [0, 7, 14, 30, 60, 90];
+const sameTerm = (a: Cycle, b: Cycle) => a.unit === b.unit && a.every === b.every;
+/** 某个单位下不短于付费周期的最小期数，用作自定义步进器的下限 */
+const minEvery = (unit: 'month' | 'year', cycle: Cycle) => {
+  for (let n = 1; n < 1200; n++) if (contractFits({ unit, every: n }, cycle)) return n;
+  return 1200;
+};
+
+/** 合同期：期限、起始日、到期续约与续约提醒；只影响展示与提醒，不改扣款 */
+function ContractFields({ f, up, today }: { f: Subscription; up: (p: Partial<Subscription>) => void; today: string }) {
+  const c = f.contract;
+  const terms = CONTRACT_TERMS.filter(([, x]) => contractFits(x, f.cycle));
+  const [custom, setCustom] = useState(!!c && !terms.some(([, x]) => sameTerm(x, c.term)));
+  const set = (p: Partial<Contract>) => up({ contract: { ...c!, ...p } });
+  const setTerm = (term: Cycle) => up({ contract: { start: c?.start ?? currentPhase(f, today).start, ...c, term } });
+  const unit = c?.term.unit === 'month' ? 'month' : 'year';
+  return (
+    <Group title={t('core.contract.title')}>
+      <Cell label={t('core.contract.term')}>
+        <Picker
+          value={!c ? '' : custom ? 'custom' : (terms.find(([, x]) => sameTerm(x, c.term))?.[0] ?? 'custom')}
+          onChange={(v) => {
+            setCustom(v === 'custom');
+            if (v === '') return up({ contract: undefined });
+            // 自定义沿用当前期限；还没有合同期时从不短于付费周期的整年起
+            const term = v === 'custom' ? (c?.term ?? { unit: 'year', every: minEvery('year', f.cycle) }) : terms.find(([k]) => k === v)?.[1];
+            if (term) setTerm(term);
+          }}
+          options={[
+            { value: '', label: t('core.contract.off') },
+            ...terms.map(([k]) => ({ value: k, label: cycleName(k) })),
+            { value: 'custom', label: cycleName('custom') },
+          ]}
+          ariaLabel={t('core.contract.term')}
+        />
+      </Cell>
+      {c && custom && (
+        <Cell label={t('editor.unit.every')}>
+          <Stepper
+            label={t('editor.unit.every')}
+            value={c.term.every}
+            min={minEvery(unit, f.cycle)}
+            max={unit === 'month' ? 1200 : 100}
+            unit={() => ''}
+            onChange={(n) => setTerm({ unit, every: n })}
+          />
+          <Picker
+            value={unit}
+            onChange={(u) => {
+              const next = u === 'month' ? 'month' : 'year';
+              setTerm({ unit: next, every: Math.min(next === 'month' ? 1200 : 100, Math.max(c.term.every, minEvery(next, f.cycle))) });
+            }}
+            options={[
+              { value: 'month', label: t('editor.unit.month', { count: c.term.every }) },
+              { value: 'year', label: t('editor.unit.year', { count: c.term.every }) },
+            ]}
+            ariaLabel={t('editor.unit.label')}
+          />
+        </Cell>
+      )}
+      {c && (
+        <>
+          <Cell label={t('core.contract.start')}>
+            <DatePicker value={c.start} onChange={(v) => v && set({ start: v })} />
+          </Cell>
+          <Cell label={t('core.contract.renews')}>
+            <Toggle label={t('core.contract.renews')} checked={c.renew !== 'none'} onChange={(v) => set({ renew: v ? undefined : 'none' })} />
+          </Cell>
+          <Cell label={t('core.contract.noticeDays')}>
+            <Picker
+              value={c.noticeDays == null ? '' : String(c.noticeDays)}
+              onChange={(v) => set({ noticeDays: v === '' ? undefined : Number(v) })}
+              options={[
+                { value: '', label: t('core.contract.noticeOff') },
+                ...[...new Set([...CONTRACT_NOTICE, ...(c.noticeDays != null ? [c.noticeDays] : [])])]
+                  .sort((a, b) => a - b)
+                  .map((n) => ({ value: String(n), label: n === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: n }) })),
+              ]}
+              ariaLabel={t('core.contract.noticeDays')}
+            />
+          </Cell>
+        </>
+      )}
+    </Group>
   );
 }

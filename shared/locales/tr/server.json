@@ -39,7 +39,9 @@
   "ics": {
     "calName": "Abonelik ödemeleri",
     "method": "Ödeme: {name}",
-    "alarm": "{name} yakında yenileniyor"
+    "alarm": "{name} yakında yenileniyor",
+    "contract": "{name} sözleşmesi yenilenir",
+    "contractEnd": "{name} sözleşmesi sona erer"
   },
   "invalidPerson": "Ad gerekli",
   "personNotFound": "Kişi bulunamadı",
@@ -70,5 +72,7 @@
     "interrupted": "Son yedekleme tamamlanmadı",
     "beforeRestoreFailed": "Geri yükleme öncesi yedek başarısız oldu; defter değişmedi: {error}"
   },
-  "writeConflict": "Veriler başka bir yerde güncellendi. En son sürüm yüklendi, lütfen tekrar deneyin."
+  "writeConflict": "Veriler başka bir yerde güncellendi. En son sürüm yüklendi, lütfen tekrar deneyin.",
+  "conflict": "Defter az önce başka bir yerde değiştirildi. Yenileyip tekrar deneyin.",
+  "duplicateId": "İçe aktarmada yinelenen abonelik kimliği: {id}"
 }

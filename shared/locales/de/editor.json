@@ -102,9 +102,16 @@
     "notesPlaceholder": "Notizen (optional)",
     "pausedAt": "Pausiert ab",
     "plan": "Tarif",
-    "iconImported": "Importiertes Bild; URL oder Emoji ersetzt es",
+    "iconImported": "URL oder Emoji ersetzt es",
+    "iconImage": "Bildsymbol",
+    "iconUpload": "Hochladen",
+    "iconChange": "Symbol ändern",
+    "iconUploadHelp": "PNG/JPEG/WebP hochladen (max. 8 MB), wird auf 128 px verkleinert; Bild auch per Ziehen oder Einfügen",
+    "iconClear": "Entfernen",
+    "iconUploadInvalid": "Bild nicht verwendbar: PNG/JPEG/WebP bis 8 MB wählen",
+    "iconUploadTooLarge": "Bild ist nach dem Komprimieren noch über 64 KB: ein einfacheres versuchen, etwa ein Logo mit transparentem Hintergrund",
     "billing": "Zahlung",
-    "settlement": "Rechnungen und Zahlungen getrennt erfassen"
+    "settlement": "Rechnungen & Zahlungen"
   },
   "share": {
     "none": "Nur ich",
@@ -261,7 +268,9 @@
   "ai": {
     "title": "Mit KI ausfüllen",
     "hint": "Beleg, Screenshot oder Text einfügen – der Rest geht automatisch",
-    "go": "Einfügen"
+    "go": "Einfügen",
+    "open": "Assistent öffnen",
+    "setup": "KI-Assistent einrichten, um Belege einzufügen"
   },
   "plan": {
     "choose": {
@@ -272,5 +281,17 @@
   "billing": {
     "prepaid": "Vorauszahlung",
     "postpaid": "Nachträglich"
+  },
+  "settlement": {
+    "together": "Zusammen",
+    "separate": "Getrennt"
+  },
+  "bundle": {
+    "parent": "Verknüpft mit",
+    "none": "Keines (eigenständig)",
+    "mode": "Zeitplan",
+    "follow": "Folgt Hauptabo",
+    "independent": "Eigener Zyklus",
+    "followsCycle": "Folgt Hauptabo ({cycle})"
   }
 }

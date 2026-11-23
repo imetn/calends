@@ -53,7 +53,9 @@
     "proxy": "代付",
     "proxyFor": "替{name}代付",
     "someone": "他人",
-    "parallel": "並行"
+    "parallel": "並行",
+    "included": "附贈",
+    "addon": "加購"
   },
   "col": {
     "name": "訂閱",
@@ -68,6 +70,7 @@
   },
   "notCounted": "不計入",
   "endedOn": "結束 {date}",
+  "serviceUntil": "服務至 {date}",
   "change": {
     "noMethod": "付款方式未定",
     "planned": "計劃\n",
@@ -99,6 +102,7 @@
     "introShort": "首期 ",
     "planned": "計劃中",
     "gap": "中斷",
+    "free": "試用 / 贈送",
     "earlier": "往前",
     "later": "往後",
     "backToNow": "回到現在",
@@ -121,5 +125,8 @@
   "network": {
     "unionpay": "銀聯"
   },
-  "monthlySame": "同標價"
+  "monthlySame": "同標價",
+  "bundle": {
+    "followsParent": "跟隨主訂閱"
+  }
 }

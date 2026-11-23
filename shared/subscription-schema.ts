@@ -63,7 +63,25 @@ const renewal = {
   cancelLeadDays: { type: 'integer', minimum: 0, maximum: 3660 },
   renewalOffsetDays: { type: 'integer', minimum: 0, maximum: 3660 },
   renewalHistory: list(record({ from: day, chargeLeadDays: positive, cancelLeadDays: positive }, ['from', 'chargeLeadDays', 'cancelLeadDays'])),
+  contract: {
+    ...record(
+      {
+        start: { ...day, description: 'First day of the first contract term; later terms follow from it.' },
+        term: {
+          ...cycle,
+          description: 'Contract length in months or years, e.g. year/1 for annual insurance paid monthly. Not shorter than the billing cycle.',
+        },
+        renew: { type: 'string', enum: ['none'], description: 'none: the contract expires at the end of the first term. Omit to renew each term.' },
+        noticeDays: { type: 'integer', minimum: 0, maximum: 3660, description: 'Remind this many days before renewal or expiry. Omit for no reminder.' },
+      },
+      ['start', 'term'],
+    ),
+    description: 'Contract term separate from billing (display and renewal reminders only; never changes charges).',
+  },
 };
+export const BONUS_DESCRIPTION =
+  'Free interval [from, until); until is the first paid day, with no charge in between. The advertised gift list price is not a payment. One bonus per phase: when free time is given both at the start and after the end, split it into two phases, each with its own bonus, instead of a zero-price phase.';
+
 const phaseFields = {
   ...renewal,
   start: { ...day, description: 'First service day of this phase, NOT an early payment date.' },
@@ -84,7 +102,7 @@ const phaseFields = {
   intro: record({ price: positive, until: day }, ['price', 'until']),
   bonus: {
     ...record({ from: day, until: day }, ['from', 'until']),
-    description: 'Free interval [from, until); until is the first paid day. The advertised gift list price is not a payment.',
+    description: BONUS_DESCRIPTION,
   },
   payments: {
     ...list(payment),
@@ -93,7 +111,17 @@ const phaseFields = {
   nextDue: { ...day, description: 'Next renewal/billing anchor AFTER recorded payments; may be later than end when sold before the prepaid year expired.' },
   note: text,
   planned: bool,
-} satisfies Record<keyof Phase, Schema>;
+  bundle: {
+    ...record(
+      {
+        parentId: { ...text, description: 'Existing parent subscription id (one level deep; parent cannot be a proxy or itself linked).' },
+        follow: { ...bool, description: 'true (default): follow parent availability (and display cycle when free). false: independent cycle and status.' },
+      },
+      ['parentId'],
+    ),
+    description: 'Link this phase as an included perk (price 0) or discounted add-on of a parent subscription.',
+  },
+} satisfies Record<Exclude<keyof Phase, 'included' | 'bundleAvail'>, Schema>;
 const receipt = record({ id: text, date: day, amount: positive, currency: text, periods: list(day), note: text, opening: bool }, ['id', 'date', 'periods']);
 const waiver = record({ id: text, date: day, periods: list(day), note: text }, ['id', 'date', 'periods']);
 const member = record(
@@ -127,6 +155,17 @@ const member = record(
   },
   ['id', 'name', 'share'],
 );
+export const SETTLEMENT: Schema = {
+  type: 'string',
+  enum: ['separate'],
+  description:
+    'Bills and payments recorded separately (e.g. property fees paid late, merged or in advance): bills follow the cycle; each payment settles bills in its periods, the rest goes to the oldest unpaid. Omit for ordinary charges.',
+};
+export const SETTLED_BEFORE: Schema = {
+  ...day,
+  description: 'Only when settlement=separate: first bill tracked; earlier bills count as paid. Omit to start from the bill nearest the first payment.',
+};
+
 const full = {
   ...phaseFields,
   id: text,
@@ -139,16 +178,8 @@ const full = {
   start: day,
   status: { type: 'string', enum: ['active', 'trial', 'paused', 'cancelled', 'terminated'] },
   estimateFrom: day,
-  settlement: {
-    type: 'string',
-    enum: ['separate'],
-    description:
-      'Bills and payments recorded separately (e.g. property fees paid late, merged or in advance): bills follow the cycle; each payment settles bills in its periods, the rest goes to the oldest unpaid. Omit for ordinary charges.',
-  },
-  settledBefore: {
-    ...day,
-    description: 'Only when settlement=separate: first bill tracked; earlier bills count as paid. Omit to start from the bill nearest the first payment.',
-  },
+  settlement: SETTLEMENT,
+  settledBefore: SETTLED_BEFORE,
   trialEnd: { ...day, description: 'First paid day after the free trial.' },
   pausedAt: day,
   share: record(
@@ -219,8 +250,8 @@ const full = {
   notes: text,
   createdAt: text,
   updatedAt: text,
-  // pauses is recorded by the write path when a pause ends, so it is not an editable field.
-} satisfies Record<Exclude<keyof Subscription, 'pauses'>, Schema> & { note: Schema };
+  // pauses is recorded by the write path when a pause ends; included and bundleAvail are read-only projections.
+} satisfies Record<Exclude<keyof Subscription, 'pauses' | 'included' | 'bundleAvail'>, Schema> & { note: Schema };
 
 // note is a Phase field; a Subscription stores notes instead.
 const { note: _note, ...subscription } = full;

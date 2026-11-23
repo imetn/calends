@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
+import * as bundle from './bundle.ts';
 import * as phases from './phases.ts';
 import * as stopForm from './stop-form.ts';
 import * as format from './format.ts';
@@ -81,6 +82,7 @@ function runtime(file: string, extra: Record<string, unknown>, names = file.incl
     useMedia: () => false,
     useEffectEvent: (fn: unknown) => fn,
     ...billing,
+    ...bundle,
     ...transfers,
     ...phases,
     ...stopForm,
@@ -560,7 +562,13 @@ function editorRuntime(original: Subscription) {
       PersonPicker: 'PersonPicker',
       ChangePanel: 'ChangePanel',
       CatIcon: 'CatIcon',
+      Pencil: 'Pencil',
       ReceiptText: 'ReceiptText',
+      ArrowUpRight: 'ArrowUpRight',
+      cachedAssistantConfigured: () => null,
+      loadAssistantConfigured: async () => null,
+      currentRoute: () => 'list',
+      api: async () => ({ configured: false }),
       searchCatalog: () => [],
       base: (path: string) => path,
       RENEW_CYCLES: [['m1', { unit: 'month', every: 1 }]],
@@ -781,4 +789,10 @@ test('订阅详情表头不放官网和停用：停用只走编辑表单，停�
   assert.ok(editor.includes('<StopFields'));
   // 退款结算币种默认值取自账本设置，编辑器和停用弹窗要一致
   assert.ok(editor.includes('stopForm(syncPhase(f, today), today, state)'));
+});
+
+test('纯免费附赠详情不放扣款记录和记一笔；跟随主订阅的免费附赠不单独暂停，已暂停的仍可恢复', () => {
+  const detail = readFileSync(new URL('../app/src/views/Detail.tsx', import.meta.url), 'utf8');
+  assert.ok(detail.includes('const charges = pureFreePerk ? null : ('));
+  assert.ok(detail.includes('(paused || !(freeBundle && followsParent(cur)))'));
 });

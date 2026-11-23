@@ -5,6 +5,7 @@
   "clearChatsConfirm": "Tüm sohbetler temizlensin mi? Geri alınamaz.",
   "clearChatsDone": "Tüm sohbetler temizlendi",
   "title": "Yapay zekâ asistanı",
+  "backToAdd": "Abonelik eklemeye dön",
   "new": "Yeni sohbet",
   "settings": "Yapay zekâ ayarları",
   "toBottom": "En alta git",
@@ -245,7 +246,8 @@
     "payments": "Kayıtlı ödemeler",
     "spent": "Bugüne kadar harcanan",
     "changes": "Değişen alanlar",
-    "funding": "Ödeme kaynakları"
+    "funding": "Ödeme kaynakları",
+    "bundle": "Bağlı olduğu"
   },
   "v": {
     "exempt": "Ödemiyor",
@@ -258,7 +260,8 @@
     "charge": "Ödeme",
     "deleteAll": "Abonelik ve tüm ödeme kayıtları silinir. Bu işlem geri alınamaz.",
     "dateUnknown": "Tarih bilinmiyor",
-    "terminate": "Sağlayıcı sonlandırdı"
+    "terminate": "Sağlayıcı sonlandırdı",
+    "unlinked": "Bağımsız (bağlantısız)"
   },
   "interrupted": "Yanıt tamamlanmadan kesildi.",
   "saveUnknown": "Kaydedilip kaydedilmediği doğrulanamadı. Yeniden denemeden önce defteri kontrol edin.",

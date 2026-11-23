@@ -22,13 +22,14 @@ import {
   type Runway,
   isStopped,
 } from '../../../shared/billing.ts';
+import { bundleView } from '../../../shared/bundle.ts';
 import { flow, cnDate, cnDateAuto, cnDateFull, money, relDays } from '../../../shared/format.ts';
 import { toBaseAt } from '../../../shared/fx.ts';
 import { intlLocale } from '../../../shared/i18n.ts';
 import { BALANCE_KINDS, type AppState, type CardNetwork, type MethodKind, type PaymentMethod, type Subscription, type TopUp } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
-import { NumInput, MoneyInput, Seg, Toggle } from '../components/inputs.tsx';
+import { ClearablePreview, LinkInput, NumInput, MoneyInput, Seg, Toggle } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
 import { MethodMark, NetworkMark, SubIcon } from '../components/marks.tsx';
@@ -366,7 +367,7 @@ function MethodSheet({
 }) {
   const r = runwayFor(m, state, today);
   // 关联订阅：还在用的（含买断）在前，已退订、被停用的排到后面；同组内保持原有顺序
-  const stopped = (s: Subscription) => isStopped(effectiveStatus(s, today));
+  const stopped = (s: Subscription) => isStopped(effectiveStatus(bundleView(s, state.subscriptions), today));
   const subs = state.subscriptions.filter((s) => s.methodId === m.id).sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
   const ro = !!state.readonly;
   return (
@@ -967,7 +968,6 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
  * 横向字标（如 BYBIT）勾上「横向字标」，卡面上会按宽版显示。
  */
 function LogoField({ f, up }: { f: PaymentMethod; up: (p: Partial<PaymentMethod>) => void }) {
-  const [link, setLink] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target as HTMLInputElement;
@@ -999,31 +999,22 @@ function LogoField({ f, up }: { f: PaymentMethod; up: (p: Partial<PaymentMethod>
           Logo
           <small>{source}</small>
         </span>
+        {/* 和订阅图标一样一行写完：链接输入与上传在左，实际图标固定在最右；上传的图片输入框里没有内容，悬停图标出现 × 清除 */}
         <span className="cell-r">
-          <MethodMark m={f} size={32} />
+          <LinkInput
+            value={f.logo?.startsWith('data:') ? '' : (f.logo ?? '')}
+            aria-label={t('wallet.logo.link')}
+            onChange={(e) => up({ logo: (e.target as HTMLInputElement).value.trim() || undefined })}
+          />
           <button type="button" className="chip-btn" onClick={() => file.current?.click()}>
             {t('wallet.logo.upload')}
           </button>
-          <button type="button" className={`chip-btn ${link ? 'on' : ''}`} onClick={() => setLink(!link)}>
-            {t('wallet.logo.linkBtn')}
-          </button>
-          {f.logo && (
-            <button type="button" className="chip-btn" onClick={() => up({ logo: undefined })}>
-              {t('wallet.logo.clear')}
-            </button>
-          )}
+          <ClearablePreview label={t('wallet.logo.clear')} onClear={f.logo?.startsWith('data:') ? () => up({ logo: undefined }) : undefined}>
+            <MethodMark m={f} size={32} />
+          </ClearablePreview>
           <input ref={file} type="file" accept="image/*" hidden onChange={onFile} />
         </span>
       </div>
-      {link && (
-        <Cell label={t('wallet.logo.link')}>
-          <input
-            value={f.logo?.startsWith('data:') ? '' : (f.logo ?? '')}
-            placeholder="https://…/logo.png"
-            onChange={(e) => up({ logo: (e.target as HTMLInputElement).value.trim() || undefined })}
-          />
-        </Cell>
-      )}
       {(f.logo || favicon) && (
         <Cell label={t('wallet.logo.wide')}>
           <Toggle label={t('wallet.logo.wide')} checked={!!f.logoWide} onChange={(v) => up({ logoWide: v || undefined })} />

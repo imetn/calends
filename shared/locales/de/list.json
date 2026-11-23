@@ -56,7 +56,9 @@
     "proxy": "Für andere bezahlt",
     "proxyFor": "Für {name} bezahlt",
     "someone": "jemanden",
-    "parallel": "Parallel"
+    "parallel": "Parallel",
+    "included": "Inklusive",
+    "addon": "Add-on"
   },
   "col": {
     "name": "Abo",
@@ -71,6 +73,7 @@
   },
   "notCounted": "Nicht mitgezählt",
   "endedOn": "Beendet am {date}",
+  "serviceUntil": "Läuft bis {date}",
   "change": {
     "noMethod": "Zahlungsmethode offen",
     "planned": "Geplant\n",
@@ -114,6 +117,7 @@
     "introShort": "Angebot ",
     "planned": "Geplant",
     "gap": "Unterbrochen",
+    "free": "Testphase / Bonus",
     "earlier": "Früher",
     "later": "Später",
     "backToNow": "Zurück zu heute",
@@ -136,5 +140,8 @@
   "network": {
     "unionpay": "UnionPay"
   },
-  "monthlySame": "Wie der Preis"
+  "monthlySame": "Wie der Preis",
+  "bundle": {
+    "followsParent": "Folgt Hauptabo"
+  }
 }

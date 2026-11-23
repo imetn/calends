@@ -72,12 +72,12 @@
     "addShort": "Ekle",
     "title": "Ödemeler",
     "paidOn": "{date} ödendi",
-    "kind": {
-      "refund": "İade",
-      "adjust": "Düzeltme",
-      "failed": "Başarısız"
+    "add": "Kayıt ekle (iade, düzeltme, başarısız ödeme, kart tutarı…)",
+    "head": {
+      "service": "Hizmet dönemi",
+      "paid": "Ödeme tarihi"
     },
-    "add": "Kayıt ekle (iade, düzeltme, başarısız ödeme, kart tutarı…)"
+    "to": "{date} tarihine kadar"
   },
   "stats": {
     "spent": "Toplam harcama",
@@ -130,6 +130,7 @@
     "m6": "6 ay",
     "period": "Dönem",
     "converted": "Karşılığı",
+    "net": "İade sonrası",
     "average": "Ortalama",
     "method": "Ödeme",
     "paidOn": "Ödendi",
@@ -154,7 +155,9 @@
     "ending": "Bitiyor",
     "phases": "{count} dönem",
     "more": "Önceki {count} kaydı göster",
-    "shareStart": "Paylaşım başladı"
+    "shareStart": "Paylaşım başladı",
+    "list": "Liste",
+    "trend": "Eğilim"
   },
   "stop": {
     "title": "Sonlandırma ve iade",
@@ -262,5 +265,18 @@
       "one": "{count} fatura ödenmedi",
       "other": "{count} fatura ödenmedi"
     }
+  },
+  "bundle": {
+    "title": "Bağlı abonelikler ({count})",
+    "add": "Bağlı abonelik ekle",
+    "parentMissing": "Ana abonelik eksik",
+    "parentPeriod": "Ana abonelik dönemi",
+    "modeFollow": "Ana aboneliği izler",
+    "modeIndependent": "Bağımsız dönem",
+    "upcoming": "Yaklaşan",
+    "withParent": "{name} ile",
+    "fromFree": "{name} ile birlikte",
+    "fromAddon": "{name} eklentisi",
+    "parentStatus": "Ana abonelik: {status}"
   }
 }
