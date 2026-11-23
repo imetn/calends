@@ -61,7 +61,12 @@
     "reading": "Ungültiger Nutzungseintrag: eindeutige id, gültiges Datum und Zahlenwerte erforderlich",
     "meterLink": "Die verknüpfte Messgröße existiert nicht oder ist selbst eine Verknüpfung",
     "meterLinkUsed": "„{meter}“ ist mit „{name}“ verknüpft; entferne zuerst dort die Verknüpfung",
-    "readingMeter": "Ein Nutzungseintrag verweist auf eine nicht definierte Messgröße"
+    "readingMeter": "Ein Nutzungseintrag verweist auf eine nicht definierte Messgröße",
+    "bundle": "Ungültige Verknüpfung",
+    "bundleLink": "Das Hauptabo existiert nicht, ist eine Fremdzahlung oder selbst verknüpft",
+    "bundleProxy": "Fremdzahlungen können nicht mit einem Hauptabo verknüpft werden",
+    "bundleUsed": "Verknüpft mit {names}; zuerst dort trennen",
+    "bundleHistory": "Die Verknüpfung würde frühere Abbuchungen oder Laufzeiten ändern. Verknüpfe ab dem Verknüpfungstag unter Verlauf → Tarif wechseln."
   },
   "phase": {
     "switchTooEarly": "Das Gültigkeitsdatum muss nach dem Beginn der aktuellen Phase liegen",
@@ -266,5 +271,10 @@
   },
   "fxIncomplete": "Einige Beträge lassen sich mangels Wechselkurs nicht umrechnen; das Ergebnis ist unvollständig.",
   "fxUnconverted": "Nicht umgerechnet: {amount}",
-  "fxOther": "und {count} weitere Währungen"
+  "fxOther": "und {count} weitere Währungen",
+  "paymentKind": {
+    "refund": "Erstattung",
+    "adjust": "Korrektur",
+    "failed": "Fehlgeschlagen"
+  }
 }

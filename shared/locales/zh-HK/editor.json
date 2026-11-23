@@ -243,7 +243,9 @@
   "ai": {
     "title": "用 AI 識別",
     "hint": "貼上收據、截圖或一段文字，自動整理好",
-    "go": "貼上辨識"
+    "go": "貼上辨識",
+    "open": "前往助手",
+    "setup": "設定 AI 助手後可貼上帳單識別"
   },
   "plan": {
     "choose": {
@@ -257,5 +259,13 @@
   "settlement": {
     "together": "一起記",
     "separate": "分開記"
+  },
+  "bundle": {
+    "parent": "關聯主訂閱",
+    "none": "無（獨立訂閱）",
+    "mode": "週期模式",
+    "follow": "跟隨主訂閱",
+    "independent": "獨立週期",
+    "followsCycle": "跟隨主訂閱（{cycle}）"
   }
 }

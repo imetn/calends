@@ -259,7 +259,9 @@
   "ai": {
     "title": "Điền bằng AI",
     "hint": "Dán hóa đơn, ảnh chụp màn hình hoặc văn bản, phần còn lại tự động",
-    "go": "Dán"
+    "go": "Dán",
+    "open": "Mở trợ lý",
+    "setup": "Thiết lập Trợ lý AI để dán hóa đơn"
   },
   "plan": {
     "choose": {
@@ -273,5 +275,13 @@
   "settlement": {
     "together": "Cùng nhau",
     "separate": "Riêng"
+  },
+  "bundle": {
+    "parent": "Liên kết với",
+    "none": "Không (độc lập)",
+    "mode": "Chu kỳ",
+    "follow": "Theo gói chính",
+    "independent": "Độc lập",
+    "followsCycle": "Theo gói chính ({cycle})"
   }
 }

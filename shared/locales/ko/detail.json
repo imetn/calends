@@ -72,11 +72,6 @@
     "addShort": "기록",
     "title": "결제",
     "paidOn": "{date} 결제",
-    "kind": {
-      "refund": "환불",
-      "adjust": "조정",
-      "failed": "실패"
-    },
     "add": "기록 추가(환불, 조정, 결제 실패, 카드 금액 등)",
     "head": {
       "service": "서비스 기간",
@@ -130,6 +125,7 @@
     "m6": "6개월",
     "period": "기간",
     "converted": "환산",
+    "net": "환불 후",
     "average": "평균",
     "method": "결제",
     "paidOn": "결제일",
@@ -154,7 +150,9 @@
     "ending": "종료 예정",
     "phases": "{count}개 구간",
     "more": "이전 {count}건 보기",
-    "shareStart": "공유 시작"
+    "shareStart": "공유 시작",
+    "list": "목록",
+    "trend": "추이"
   },
   "stop": {
     "title": "종료 및 환불",
@@ -259,5 +257,18 @@
     "this": "이번 납부",
     "earliest": "가장 오래된 미납",
     "owed": "{count}기 미납"
+  },
+  "bundle": {
+    "title": "연결된 구독 ({count})",
+    "add": "연결된 구독 추가",
+    "parentMissing": "상위 구독 없음",
+    "parentPeriod": "상위 구독 결제 기간",
+    "modeFollow": "상위 구독 따름",
+    "modeIndependent": "독립 주기",
+    "upcoming": "예정",
+    "withParent": "{name} 포함",
+    "fromFree": "{name} 포함 혜택",
+    "fromAddon": "{name} 추가 옵션",
+    "parentStatus": "기본 구독: {status}"
   }
 }

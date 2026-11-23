@@ -17,6 +17,7 @@ import {
   get_insights,
   list_events,
   search_app_store,
+  search_services,
 } from './read-tools.ts';
 import {
   create_subscription,
@@ -73,6 +74,7 @@ export const CATALOGUE: Tool[] = [
   get_insights,
   list_events,
   search_app_store,
+  search_services,
   create_subscription,
   save_subscription,
   update_subscription,
@@ -97,6 +99,7 @@ export const TOOLS: Tool[] = CATALOGUE.map((tool) => ({
   ...tool,
   run: async (args, ctx) => {
     validateToolInput(tool.inputSchema as Schema, args);
+    // 版本冲突不自动重跑：按位置定位的参数（如付款 index）在新账本上可能指向另一笔，交给调用方刷新后重试
     return tool.run(args, ctx);
   },
 }));

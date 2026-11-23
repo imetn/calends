@@ -268,7 +268,9 @@
   "ai": {
     "title": "Mit KI ausfüllen",
     "hint": "Beleg, Screenshot oder Text einfügen – der Rest geht automatisch",
-    "go": "Einfügen"
+    "go": "Einfügen",
+    "open": "Assistent öffnen",
+    "setup": "KI-Assistent einrichten, um Belege einzufügen"
   },
   "plan": {
     "choose": {
@@ -283,5 +285,13 @@
   "settlement": {
     "together": "Zusammen",
     "separate": "Getrennt"
+  },
+  "bundle": {
+    "parent": "Verknüpft mit",
+    "none": "Keines (eigenständig)",
+    "mode": "Zeitplan",
+    "follow": "Folgt Hauptabo",
+    "independent": "Eigener Zyklus",
+    "followsCycle": "Folgt Hauptabo ({cycle})"
   }
 }

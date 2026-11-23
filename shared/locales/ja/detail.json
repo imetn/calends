@@ -72,11 +72,6 @@
     "addShort": "記録",
     "title": "請求",
     "paidOn": "{date} 支払い",
-    "kind": {
-      "refund": "返金",
-      "adjust": "調整",
-      "failed": "失敗"
-    },
     "add": "記録を追加（返金、調整、請求失敗、カード上の金額など）",
     "head": {
       "service": "サービス期間",
@@ -130,6 +125,7 @@
     "m6": "6 か月",
     "period": "期間",
     "converted": "換算",
+    "net": "返金後",
     "average": "平均",
     "method": "支払い",
     "paidOn": "支払日",
@@ -154,7 +150,9 @@
     "ending": "終了予定",
     "phases": "{count} 期間",
     "more": "以前の {count} 件を表示",
-    "shareStart": "シェア開始"
+    "shareStart": "シェア開始",
+    "list": "リスト",
+    "trend": "推移"
   },
   "stop": {
     "title": "停止と返金",
@@ -259,5 +257,18 @@
     "this": "この支払い",
     "earliest": "最も古い未払い",
     "owed": "未払い {count} 期"
+  },
+  "bundle": {
+    "title": "関連サブスクリプション（{count}）",
+    "add": "関連サブスクリプションを追加",
+    "parentMissing": "親が見つかりません",
+    "parentPeriod": "親の請求期間",
+    "modeFollow": "親に連動",
+    "modeIndependent": "独立サイクル",
+    "upcoming": "開始予定",
+    "withParent": "{name} に付帯",
+    "fromFree": "{name} の特典",
+    "fromAddon": "{name} の追加オプション",
+    "parentStatus": "親：{status}"
   }
 }

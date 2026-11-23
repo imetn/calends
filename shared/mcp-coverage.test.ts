@@ -9,9 +9,9 @@ import type { Env } from '../worker/env.ts';
 import { TOOLS } from '../worker/ai/mcp-tools.ts';
 import type { ToolCtx } from '../worker/ai/tool-kit.ts';
 import { createToken } from '../worker/ai/mcp.ts';
-import { ASSISTANT_TOOLS, apply, chat, enrichDraft } from '../worker/ai/assistant.ts';
+import { ASSISTANT_TOOLS, appMatches, apply, chat, enrichDraft } from '../worker/ai/assistant.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
-import { addDays, memberRate, runwayFor, todayIn } from './billing.ts';
+import { addDays, addMonths, memberRate, runwayFor, todayIn } from './billing.ts';
 import { SUBSCRIPTION_SCHEMA } from './subscription-schema.ts';
 import { validateToolInput } from './tool-schema.ts';
 const hook = registerHooks({
@@ -304,6 +304,22 @@ const mutations: Array<[string, object, (st: AppState) => unknown]> = [
   ],
 ];
 
+test('people: a whole-phrase name query ("<name> just paid") resolves to the roster person', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const listed = await f.call('list_people', { query: 'Target person just paid' });
+  assert.deepEqual(
+    listed.structuredContent.people.map((p: { name: string; matched?: string }) => [p.name, p.matched]),
+    [['Target person', 'name_in_query']],
+  );
+  assert.equal((await f.call('list_people', { query: 'Target' })).structuredContent.people[0].matched, undefined);
+  assert.equal((await f.call('list_people', { query: 'Nobody here' })).structuredContent.people.length, 0);
+  assert.equal((await f.call('list_people', { query: 'Target person just paid', owing_only: true })).structuredContent.people.length, 0);
+  // 写入不靠反查定人：包含已有称呼的新名字仍是查无此人，不会记到 Target person 头上
+  assert.equal((await f.call('set_proxy', { subscription: 's', person: 'Target person wife' })).isError, true);
+  assert.notEqual((await f.snapshot()).subscriptions[0].proxy?.personId, 'target');
+});
+
 test('contract: invalid terms never write; get_subscription reports the current term', async (t) => {
   const f = await setup();
   t.after(() => f.db.close());
@@ -332,6 +348,90 @@ test('contract: invalid terms never write; get_subscription reports the current 
   assert.equal((await f.call('update_subscription', { subscription: 's', set: { contract: null } })).isError, undefined);
   assert.equal((await f.snapshot()).subscriptions[0].contract, undefined);
 });
+test('update_subscription switches settlement like the editor: on keeps payments, off clears periods', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  await upsert(f.env, 'subscriptions', 'fee', {
+    ...sub(),
+    id: 'fee',
+    name: 'Fictional property fee',
+    start: '2026-01-01',
+    share: undefined,
+    proxy: undefined,
+    payments: [{ date: '2026-01-01', amount: 10 }],
+  });
+  const before = await f.snapshot();
+  // 只给起点、没打开分开记：拒绝且不写
+  assert.equal((await f.call('update_subscription', { subscription: 'fee', set: { settledBefore: '2026-03-01' } })).isError, true);
+  assert.deepEqual(await f.snapshot(), before);
+  const on = await f.call('update_subscription', { subscription: 'fee', set: { settlement: 'separate', settledBefore: '2026-03-01' } });
+  assert.equal(on.isError, undefined, JSON.stringify(on));
+  let fee = (await f.snapshot()).subscriptions.find((x) => x.id === 'fee')!;
+  assert.equal(fee.settlement, 'separate');
+  assert.equal(fee.settledBefore, '2026-03-01');
+  assert.deepEqual(fee.payments, [{ date: '2026-01-01', amount: 10 }]);
+  const paid = await f.call('record_payment', { subscription: 'fee', date: '2026-05-20', amount: 20, periods: ['2026-03-01', '2026-04-01'] });
+  assert.equal(paid.isError, undefined, JSON.stringify(paid));
+  fee = (await f.snapshot()).subscriptions.find((x) => x.id === 'fee')!;
+  assert.ok(fee.payments?.some((p) => p.periods?.length === 2));
+  const off = await f.call('update_subscription', { subscription: 'fee', set: { settlement: null } });
+  assert.equal(off.isError, undefined, JSON.stringify(off));
+  fee = (await f.snapshot()).subscriptions.find((x) => x.id === 'fee')!;
+  assert.equal(fee.settlement, undefined);
+  assert.equal(fee.settledBefore, undefined);
+  assert.equal(fee.payments?.length, 2);
+  assert.ok(fee.payments?.every((p) => p.periods === undefined));
+  // 旧的分开记记录没存起点、也没有缴费：再设一次不能把逾期账单变成已缴
+  await upsert(f.env, 'subscriptions', 'old', {
+    ...sub(),
+    id: 'old',
+    name: 'Fictional old fee',
+    start: '2026-01-01',
+    share: undefined,
+    proxy: undefined,
+    settlement: 'separate',
+  });
+  assert.equal((await f.call('update_subscription', { subscription: 'old', set: { settlement: 'separate' } })).isError, undefined);
+  assert.equal((await f.snapshot()).subscriptions.find((x) => x.id === 'old')!.settledBefore, '2026-01-01');
+  // 买断不适用：与编辑器一致，拒绝
+  await upsert(f.env, 'subscriptions', 'once', {
+    ...sub(),
+    id: 'once',
+    name: 'Fictional lifetime',
+    cycle: { unit: 'lifetime', every: 1 },
+    share: undefined,
+    proxy: undefined,
+  });
+  assert.equal((await f.call('update_subscription', { subscription: 'once', set: { settlement: 'separate' } })).isError, true);
+});
+
+test('App Store auto-fill matches the same product only', () => {
+  for (const [name, app] of [
+    ['Netflix', 'Netflix'],
+    ['Spotify', 'Spotify: Music and Podcasts'],
+    ['ChatGPT Plus', 'ChatGPT'],
+    ['YouTube Premium', 'YouTube: Watch, Listen, Stream'],
+    ['Disney+', 'Disney+'],
+    ['Netflix 标准版', 'Netflix'],
+    ['QQ音乐会员', 'QQ音乐 - 听我想听'],
+    ['Claude', 'Claude by Anthropic'],
+    ['Telegram', 'Telegram Messenger'],
+    ['Microsoft 365', 'Microsoft 365 Copilot'],
+    ['哔哩哔哩', '哔哩哔哩-弹幕番剧直播高清视频'],
+    ['微博 会员', '微博'],
+    ['知乎会员', '知乎'],
+  ])
+    assert.equal(appMatches(name, app), true, `${name} ~ ${app}`);
+  for (const [name, app] of [
+    ['车险', '车险计算器-车险查询 报价 理赔计算'],
+    ['宽带', '宽带测速大师'],
+    ['Google One', 'Google Drive'],
+    ['Max', 'Maxthon Browser'],
+    ['X', 'X'],
+  ])
+    assert.equal(appMatches(name, app), false, `${name} !~ ${app}`);
+});
+
 const nthYear = (day: string) => `${Number(day.slice(0, 4)) + 1}${day.slice(4) === '-02-29' ? '-02-28' : day.slice(4)}`;
 for (const [name, args, verify] of mutations)
   test(`${name} ${JSON.stringify(args)}: MCP preview, permission denial, save and reread`, async (t) => {
@@ -358,7 +458,7 @@ test('every new read tool and connection catalogue: read token visibility, title
   const before = await f.snapshot();
   const listed = await f.rpc('tools/list', {}, f.read);
   assert.equal(listed.tools.length, TOOLS.filter((x) => !x.write).length);
-  assert.equal(TOOLS.length, 36);
+  assert.equal(TOOLS.length, 37);
   assert.deepEqual(
     ASSISTANT_TOOLS.map((x) => x.name),
     TOOLS.map((x) => x.name),
@@ -1034,12 +1134,10 @@ test('accounts belong to person × plan: API/MCP persistence, independent update
   }
 });
 
-// 夹具订阅从今天开始，车的收款日即今天的日号；用例的加入日须避开它，否则首期本来完整（每月 20 日曾失败）
-const joinDay = todayIn('UTC').slice(8, 10) === '20' ? '21' : '20';
-const joinedOct = `2026-10-${joinDay}`;
-
 test('collect_day=joined: MCP pins the anchor only for whole first periods and moves it with the join date', async () => {
   const f = await setup();
+  // 加入日早于开始日（今天）11 天：不会与车的收款日同一天
+  const joined = addDays(todayIn('UTC'), -11);
   try {
     const plan = async () => (await f.call('get_carpool', { subscription: 's' }, f.read)).structuredContent.plans[0];
     const member = async (id: string) =>
@@ -1047,21 +1145,21 @@ test('collect_day=joined: MCP pins the anchor only for whole first periods and m
     assert.equal((await f.call('set_share', { subscription: 's', role: 'owner', seats: 8 })).isError, undefined);
     // 实际保存：钉在加入日，之前给的首期方式不再适用；不分摊的不钉；改加入日时基准日跟着挪
     assert.equal(
-      (await f.call('save_share_member', { subscription: 's', name: 'Own day', joined: joinedOct, collect_day: 'joined', first_period: 'full' })).isError,
+      (await f.call('save_share_member', { subscription: 's', name: 'Own day', joined, collect_day: 'joined', first_period: 'full' })).isError,
       undefined,
     );
-    assert.equal((await member('Own day')).anchor, joinedOct);
+    assert.equal((await member('Own day')).anchor, joined);
     assert.equal((await member('Own day')).firstPeriod, undefined);
-    assert.equal((await f.call('save_share_member', { subscription: 's', member: 'Own day', joined: '2026-10-25' })).isError, undefined);
-    assert.equal((await member('Own day')).anchor, '2026-10-25');
+    assert.equal((await f.call('save_share_member', { subscription: 's', member: 'Own day', joined: addDays(joined, 5) })).isError, undefined);
+    assert.equal((await member('Own day')).anchor, addDays(joined, 5));
     assert.equal(
-      (await f.call('save_share_member', { subscription: 's', name: 'Free rider', joined: joinedOct, exempt: true, collect_day: 'joined' })).isError,
+      (await f.call('save_share_member', { subscription: 's', name: 'Free rider', joined, exempt: true, collect_day: 'joined' })).isError,
       undefined,
     );
     assert.equal((await member('Free rider')).anchor, undefined);
     // 加入日就在车的收款日上：首期本来完整，不钉
     const carAnchor = (await plan()).collect_from as string;
-    const onDay = `2026-10-${carAnchor.slice(8, 10)}`;
+    const onDay = carAnchor;
     assert.equal((await f.call('save_share_member', { subscription: 's', name: 'On day', joined: onDay, collect_day: 'joined' })).isError, undefined);
     assert.equal((await member('On day')).anchor, undefined);
   } finally {
@@ -1071,6 +1169,8 @@ test('collect_day=joined: MCP pins the anchor only for whole first periods and m
 
 test('carpool collection rule: MCP reads, sets, follows and customizes member fees', async () => {
   const f = await setup();
+  // 加入日早于开始日（今天）11 天：不会与车的收款日同一天
+  const joined = addDays(todayIn('UTC'), -11);
   try {
     const plan = async () => (await f.call('get_carpool', { subscription: 's' }, f.read)).structuredContent.plans[0];
     const member = async (id: string) =>
@@ -1085,17 +1185,17 @@ test('carpool collection rule: MCP reads, sets, follows and customizes member fe
     assert.equal((await member('Newcomer')).fee, 3);
     assert.equal((await member('Newcomer')).feeCurrency, 'USD');
     // issue #9：新成员从加入日起收，基准日钉在加入日；非法取值报错
-    const ownDay = await f.call('save_share_member', { subscription: 's', name: 'Own day', joined: joinedOct, collect_day: 'joined', dry_run: true });
+    const ownDay = await f.call('save_share_member', { subscription: 's', name: 'Own day', joined, collect_day: 'joined', dry_run: true });
     assert.equal(ownDay.isError, undefined);
     assert.deepEqual(ownDay.structuredContent.member.first_collection, {
-      from: joinedOct,
-      until: `2026-11-${Number(joinDay) - 1}`,
-      next: `2026-11-${joinDay}`,
+      from: joined,
+      until: addDays(addMonths(joined, 1), -1),
+      next: addMonths(joined, 1),
       amount: 3,
       currency: 'USD',
       partial: false,
     });
-    const carDay = await f.call('save_share_member', { subscription: 's', name: 'Car day', joined: joinedOct, dry_run: true });
+    const carDay = await f.call('save_share_member', { subscription: 's', name: 'Car day', joined, dry_run: true });
     assert.equal(carDay.structuredContent.member.first_collection.partial, true);
     assert.equal((await f.call('save_share_member', { subscription: 's', name: 'Bad', collect_day: 'x', dry_run: true })).isError, true);
 
@@ -2368,4 +2468,155 @@ test('assistant clears malformed-argument failure after the same tool successful
   assert.equal(es.filter((e) => e.type === 'proposal').length, 1);
   assert.deepEqual(es.find((e) => e.type === 'done').outcome, { status: 'complete', drafts: 1, failures: [] });
   assert.deepEqual(await f.snapshot(), before);
+});
+
+test('common services: search shares the web catalogue and create fills only omitted fields', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const { settings } = await f.snapshot();
+  const categories = [...(settings.categories ?? []), { name: 'AI tools', preset: 'ai' }, { name: 'Utilities', preset: 'tools' }];
+  assert.equal((await f.request('settings', 'PUT', { ...settings, categories })).status, 200);
+  const before = await f.snapshot();
+  const data = (r: { content: Array<{ text: string }> }) => JSON.parse(r.content[0].text);
+  const base = { price: 10, currency: 'USD', cycle: { unit: 'month' }, dry_run: true };
+  const found = data(await f.call('search_services', { query: 'google ai' }, f.read));
+  assert.equal(found.results[0].name, 'Gemini');
+  assert.equal(found.results[0].icon, '/ai/gemini.svg');
+  // Localized catalog names resolve to current locale and match by English/localized alias
+  const kling = data(await f.call('search_services', { query: 'Kling AI' }, f.read));
+  assert.equal(kling.results[0].name, 'Kling AI');
+  assert.equal(kling.results[0].icon, '/brands/kling.webp');
+  // Preset renewal lead days are surfaced by search_services (but not silently applied on create)
+  const cf = data(await f.call('search_services', { query: 'Cloudflare Registrar' }, f.read));
+  assert.equal(cf.results[0].chargeLeadDays, 30);
+  for (const name of ['Google AI Pro', 'Gemini', 'Kling AI']) {
+    const out = data(await f.call('create_subscription', { ...base, name }));
+    assert.equal(out.after.name, name);
+    assert.equal(out.after.icon, name === 'Kling AI' ? '/brands/kling.webp' : '/ai/gemini.svg');
+    assert.equal(out.after.url, name === 'Kling AI' ? 'https://klingai.com' : 'https://gemini.google.com');
+    assert.equal(out.after.category, 'AI tools');
+    assert.equal(out.service_match.status, 'matched');
+  }
+  const cfCreated = data(await f.call('create_subscription', { ...base, name: 'Cloudflare Registrar' }));
+  assert.equal(cfCreated.after.chargeLeadDays, undefined);
+  const kept = data(await f.call('create_subscription', { ...base, name: 'Gemini', url: 'https://example.test/' }));
+  assert.equal(kept.after.url, 'https://example.test/');
+  const chosen = data(await f.call('create_subscription', { ...base, name: 'Gemini', category: 'Other' }));
+  assert.equal(chosen.after.category, 'Other');
+  assert.equal(chosen.after.icon, '/ai/gemini.svg');
+  const explicit = data(await f.call('create_subscription', { ...base, name: 'Gemini', icon: '' }));
+  assert.equal(explicit.after.icon, undefined);
+  assert.equal(explicit.service_match, undefined);
+  assert.equal(data(await f.call('create_subscription', { ...base, name: 'Gemini Fan Club' })).service_match.status, 'none');
+  // Vendor names and generic aka terms stay searchable via search_services, but must not silently auto-fill on create/save
+  for (const name of ['Vercel', 'Domain', '域名', 'Apple', 'Copilot']) {
+    assert.ok(data(await f.call('search_services', { query: name }, f.read)).results.length > 0, `${name} should still appear in search_services`);
+    const createdByGeneric = data(await f.call('create_subscription', { ...base, name }));
+    assert.equal(createdByGeneric.after.icon, undefined, `${name} must not auto-fill icon`);
+    assert.equal(createdByGeneric.after.url, undefined, `${name} must not auto-fill url`);
+    assert.equal(createdByGeneric.after.category, 'Utilities', `${name} must keep default category`);
+    assert.equal(createdByGeneric.service_match.status, 'none', `${name} must not exact-match`);
+  }
+  assert.deepEqual(await f.snapshot(), before);
+  const record = { ...sub(), id: 'catalog-existing', name: 'Gemini', share: undefined, methodId: undefined, icon: undefined, url: undefined };
+  const savedGeneric = data(
+    await f.call('save_subscription', { subscription: { ...record, id: 'catalog-vercel', name: 'Vercel', category: undefined }, force: true, dry_run: true }),
+  );
+  assert.equal(savedGeneric.after.icon, undefined);
+  assert.equal(savedGeneric.after.url, undefined);
+  assert.equal(savedGeneric.after.category, 'Utilities');
+  assert.equal(savedGeneric.service_match.status, 'none');
+  const created = data(await f.call('save_subscription', { subscription: { ...record, id: 'catalog-new', category: undefined }, force: true, dry_run: true }));
+  assert.equal(created.after.icon, '/ai/gemini.svg');
+  assert.equal(created.after.category, 'AI tools');
+  assert.equal(created.service_match.status, 'matched');
+  // Explicit icon: null skips auto-fill; explicit url: null / category: null keep those fields un-overridden by the catalogue
+  const skipNull = data(await f.call('save_subscription', { subscription: { ...record, id: 'catalog-null-icon', icon: null }, force: true, dry_run: true }));
+  assert.equal(skipNull.after.icon, undefined);
+  assert.equal(skipNull.service_match, undefined);
+  const keepNullUrl = data(await f.call('save_subscription', { subscription: { ...record, id: 'catalog-null-url', url: null }, force: true, dry_run: true }));
+  assert.equal(keepNullUrl.after.icon, '/ai/gemini.svg');
+  assert.equal(keepNullUrl.after.url, undefined);
+  assert.equal(keepNullUrl.service_match.status, 'matched');
+  const keepNullCat = data(
+    await f.call('save_subscription', { subscription: { ...record, id: 'catalog-null-cat', category: null }, force: true, dry_run: true }),
+  );
+  assert.equal(keepNullCat.after.icon, '/ai/gemini.svg');
+  assert.equal(keepNullCat.after.url, 'https://gemini.google.com');
+  assert.equal(keepNullCat.after.category, 'Utilities');
+  assert.equal(keepNullCat.service_match.status, 'matched');
+  assert.equal(keepNullCat.service_match.applied.category, undefined);
+  const stored = { ...sub(), id: 'catalog-existing', name: 'Gemini', share: undefined };
+  assert.equal((await f.call('save_subscription', { subscription: stored, force: true })).isError, undefined);
+  const replaced = data(await f.call('save_subscription', { subscription: stored, dry_run: true }));
+  assert.equal(replaced.after.icon, undefined);
+  assert.equal(replaced.service_match, undefined);
+
+  // Deleted preset category: search returns category: null and create falls back to defaultCategory while still filling icon & url
+  const withoutAi = categories.filter((c) => c.preset !== 'ai');
+  assert.equal((await f.request('settings', 'PUT', { ...settings, categories: withoutAi })).status, 200);
+  const noCatFound = data(await f.call('search_services', { query: 'Gemini' }, f.read));
+  assert.equal(noCatFound.results[0].category, null);
+  const noCatCreate = data(await f.call('create_subscription', { ...base, name: 'Gemini', force: true }));
+  assert.equal(noCatCreate.after.icon, '/ai/gemini.svg');
+  assert.equal(noCatCreate.after.url, 'https://gemini.google.com');
+  assert.equal(noCatCreate.after.category, 'Utilities');
+  assert.equal(noCatCreate.service_match.applied.category, undefined);
+});
+
+test('assistant pins service-catalogue auto-fill into proposal args and skips App Store lookup on exact match or icon=""', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const { settings } = await f.snapshot();
+  const categories = [...(settings.categories ?? []), { name: 'AI tools', preset: 'ai' }, { name: 'Utilities', preset: 'tools' }];
+  assert.equal((await f.request('settings', 'PUT', { ...settings, categories })).status, 200);
+  await putKv(f.env, 'assistant', { apiKey: 'fictional', baseUrl: 'https://fictional.example.test' });
+
+  let appStoreCalls = 0;
+  let n = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string | URL) => {
+    const s = String(url);
+    if (s.includes('itunes.apple.com')) {
+      appStoreCalls++;
+      return new Response(
+        JSON.stringify({
+          results: [{ trackName: 'Gemini', artworkUrl100: 'https://example.test/100x100bb.jpg', trackViewUrl: 'https://apps.apple.com/us/app/gemini/id1' }],
+        }),
+      );
+    }
+    return modelReply(
+      [
+        functionCall('add-gemini', 'create_subscription', { name: 'Gemini', price: 20, currency: 'USD', cycle: { unit: 'month' } }),
+        { content: 'Draft ready.' },
+      ][n++],
+    );
+  });
+
+  // enrichDraft respects explicit icon: "" without overwriting it from App Store
+  const noIcon = await enrichDraft({ name: 'Gemini', icon: '', url: 'https://example.test/' }, true);
+  assert.equal(noIcon.args.icon, '');
+  assert.equal(appStoreCalls, 0);
+  const noIconNoUrl = await enrichDraft({ name: 'Gemini', icon: '' }, true);
+  assert.equal(noIconNoUrl.args.icon, '');
+  assert.equal(noIconNoUrl.args.url, 'https://apps.apple.com/us/app/gemini/id1');
+  assert.equal(appStoreCalls, 1);
+
+  // Assistant chat creates proposal with pinned icon/url/category so card & Edit match apply()
+  appStoreCalls = 0;
+  const es = eventsOf(await chat(f.env, { text: 'Add Gemini $20/mo' }, new AbortController().signal).text());
+  assert.equal(appStoreCalls, 0);
+  const prop = es.find((e) => e.type === 'proposal');
+  assert.ok(prop);
+  assert.equal(prop.args.icon, '/ai/gemini.svg');
+  assert.equal(prop.args.url, 'https://gemini.google.com');
+  assert.equal(prop.args.category, 'AI tools');
+  assert.deepEqual(prop.filled, []);
+
+  // Confirming the pinned proposal persists and verifies cleanly
+  const applied = await apply(f.env, { tool: prop.tool, args: prop.args });
+  assert.equal(applied.verification.status, 'verified');
+  const saved = (await f.snapshot()).subscriptions.find((s) => s.id === prop.args.id);
+  assert.equal(saved?.icon, '/ai/gemini.svg');
+  assert.equal(saved?.url, 'https://gemini.google.com');
+  assert.equal(saved?.category, 'AI tools');
 });

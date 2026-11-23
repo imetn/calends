@@ -243,7 +243,9 @@
   "ai": {
     "title": "用 AI 识别",
     "hint": "粘贴收据、截图或一段文字，自动整理好",
-    "go": "粘贴识别"
+    "go": "粘贴识别",
+    "open": "前往助手",
+    "setup": "配置 AI 助手后可粘贴账单识别"
   },
   "plan": {
     "choose": {
@@ -257,5 +259,13 @@
   "settlement": {
     "together": "一起记",
     "separate": "分开记"
+  },
+  "bundle": {
+    "parent": "关联主订阅",
+    "none": "无（独立订阅）",
+    "mode": "周期模式",
+    "follow": "跟随主订阅",
+    "independent": "独立周期",
+    "followsCycle": "跟随主订阅（{cycle}）"
   }
 }

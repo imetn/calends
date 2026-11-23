@@ -72,11 +72,6 @@
     "addShort": "Catat",
     "title": "Tagihan",
     "paidOn": "Dibayar {date}",
-    "kind": {
-      "refund": "Refund",
-      "adjust": "Penyesuaian",
-      "failed": "Gagal"
-    },
     "add": "Tambah catatan (refund, penyesuaian, tagihan gagal, jumlah di kartu…)",
     "head": {
       "service": "Periode layanan",
@@ -130,6 +125,7 @@
     "m6": "6 bln",
     "period": "Periode",
     "converted": "Setara",
+    "net": "Setelah refund",
     "average": "Rata-rata",
     "method": "Bayar",
     "paidOn": "Dibayar",
@@ -154,7 +150,9 @@
     "ending": "Akan berakhir",
     "phases": "{count} fase",
     "more": "Tampilkan {count} sebelumnya",
-    "shareStart": "Mulai patungan"
+    "shareStart": "Mulai patungan",
+    "list": "Daftar",
+    "trend": "Tren"
   },
   "stop": {
     "title": "Penghentian dan pengembalian dana",
@@ -259,5 +257,18 @@
     "this": "Pembayaran ini",
     "earliest": "Tunggakan terlama",
     "owed": "{count} tagihan tertunggak"
+  },
+  "bundle": {
+    "title": "Langganan tertaut ({count})",
+    "add": "Tambah langganan tertaut",
+    "parentMissing": "Induk tidak ditemukan",
+    "parentPeriod": "Periode langganan utama",
+    "modeFollow": "Ikuti utama",
+    "modeIndependent": "Siklus mandiri",
+    "upcoming": "Akan datang",
+    "withParent": "bersama {name}",
+    "fromFree": "Termasuk dengan {name}",
+    "fromAddon": "Tambahan untuk {name}",
+    "parentStatus": "Utama: {status}"
   }
 }

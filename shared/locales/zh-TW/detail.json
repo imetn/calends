@@ -72,11 +72,6 @@
     "addShort": "記一筆",
     "title": "扣款記錄",
     "paidOn": "{date} 付款",
-    "kind": {
-      "refund": "退款",
-      "adjust": "補差",
-      "failed": "失敗"
-    },
     "add": "記一筆（退款、補差、扣款失敗、卡上實扣…）",
     "head": {
       "service": "服務期",
@@ -120,6 +115,7 @@
     "m6": "6 個月",
     "period": "週期",
     "converted": "約合",
+    "net": "實際花費",
     "average": "平均",
     "method": "付款",
     "paidOn": "付於",
@@ -144,7 +140,9 @@
     "ending": "將結束",
     "phases": "{count} 段",
     "more": "顯示更早的 {count} 條",
-    "shareStart": "開始合租"
+    "shareStart": "開始合租",
+    "list": "列表",
+    "trend": "走勢"
   },
   "stop": {
     "title": "停止與退款",
@@ -249,5 +247,18 @@
     "this": "本筆",
     "earliest": "最早未繳",
     "owed": "欠 {count} 期"
+  },
+  "bundle": {
+    "title": "關聯訂閱（{count}）",
+    "add": "新增關聯訂閱",
+    "parentMissing": "找不到主訂閱",
+    "parentPeriod": "主訂閱週期",
+    "modeFollow": "跟隨主訂閱",
+    "modeIndependent": "獨立週期",
+    "upcoming": "即將生效",
+    "withParent": "隨 {name}",
+    "fromFree": "由 {name} 贈送",
+    "fromAddon": "{name} 的加購",
+    "parentStatus": "主訂閱{status}"
   }
 }

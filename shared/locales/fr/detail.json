@@ -75,11 +75,6 @@
     "addShort": "Ajouter",
     "title": "Prélèvements",
     "paidOn": "Payé le {date}",
-    "kind": {
-      "refund": "Remboursement",
-      "adjust": "Ajustement",
-      "failed": "Échec"
-    },
     "add": "Ajouter une opération (remboursement, ajustement, échec, montant carte…)",
     "head": {
       "service": "Période de service",
@@ -138,6 +133,7 @@
     "m6": "6 mois",
     "period": "Période",
     "converted": "Converti",
+    "net": "Après remboursement",
     "average": "Moyenne",
     "method": "Paiement",
     "paidOn": "Payé",
@@ -168,7 +164,9 @@
       "one": "Afficher {count} plus ancien",
       "other": "Afficher {count} plus anciens"
     },
-    "shareStart": "Partage commencé"
+    "shareStart": "Partage commencé",
+    "list": "Liste",
+    "trend": "Évolution"
   },
   "stop": {
     "title": "Arrêt et remboursement",
@@ -276,5 +274,18 @@
       "one": "{count} facture impayée",
       "other": "{count} factures impayées"
     }
+  },
+  "bundle": {
+    "title": "Abonnements liés ({count})",
+    "add": "Ajouter un abonnement lié",
+    "parentMissing": "Principal introuvable",
+    "parentPeriod": "Période de l’abonnement principal",
+    "modeFollow": "Suit le principal",
+    "modeIndependent": "Cycle indépendant",
+    "upcoming": "À venir",
+    "withParent": "avec {name}",
+    "fromFree": "Inclus avec {name}",
+    "fromAddon": "Option de {name}",
+    "parentStatus": "Principal : {status}"
   }
 }

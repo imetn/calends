@@ -72,5 +72,7 @@
     "interrupted": "The last backup did not finish",
     "beforeRestoreFailed": "The backup before restoring failed; the ledger is unchanged: {error}"
   },
-  "writeConflict": "The data was updated elsewhere. The latest version has been loaded; please try again."
+  "writeConflict": "The data was updated elsewhere. The latest version has been loaded; please try again.",
+  "conflict": "The ledger was just changed elsewhere. Refresh and try again.",
+  "duplicateId": "Duplicate subscription id in import: {id}"
 }

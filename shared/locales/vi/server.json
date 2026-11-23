@@ -67,5 +67,7 @@
     "interrupted": "Lần sao lưu trước chưa hoàn tất",
     "beforeRestoreFailed": "Sao lưu trước khi khôi phục thất bại; sổ không thay đổi: {error}"
   },
-  "writeConflict": "Dữ liệu đã được cập nhật ở nơi khác. Đã tải nội dung mới nhất, vui lòng thử lại."
+  "writeConflict": "Dữ liệu đã được cập nhật ở nơi khác. Đã tải nội dung mới nhất, vui lòng thử lại.",
+  "conflict": "Sổ vừa được thay đổi ở nơi khác. Hãy tải lại và thử lại.",
+  "duplicateId": "Mã gói đăng ký bị trùng khi nhập: {id}"
 }
