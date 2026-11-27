@@ -7,6 +7,7 @@ import { linkPeople } from '../shared/people.ts';
 import { migrateReceivables } from '../shared/receivables-legacy.ts';
 import type { Prefs } from '../shared/prefs.ts';
 import type { Env } from './env.ts';
+import { filesEnabled, listFilesStmt, orphanFilesStmt, restoreFilesStmts, rowsToFiles, type FileRow } from './files.ts';
 import { keepSet, putFxDayStmt, slimFxHistory } from './fx.ts';
 import { WriteConflict, currentGuard, guardStmts, isConflictError } from './write-guard.ts';
 
@@ -135,6 +136,8 @@ export interface LedgerRows {
   /** kv 原文（JSON 文本）：settings、fx、people、prefs、rev */
   kv: Record<string, string>;
   fxDaily: Array<{ date: string; rates: string }>;
+  /** 文件元数据行（与账本同一快照）；同步批量快照不读文件，没有时 state.files 为空 */
+  files?: FileRow[];
 }
 
 export const ledgerReadStmts = (env: Env): D1PreparedStatement[] => [
@@ -142,6 +145,7 @@ export const ledgerReadStmts = (env: Env): D1PreparedStatement[] => [
   env.DB.prepare('SELECT data FROM methods'),
   env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('settings', 'fx', 'people', 'prefs', 'rev')"),
   env.DB.prepare('SELECT date, rates FROM fx_daily'),
+  listFilesStmt(env),
 ];
 
 export function ledgerRows(results: D1Result[]): LedgerRows {
@@ -150,6 +154,7 @@ export function ledgerRows(results: D1Result[]): LedgerRows {
     methods: (results[1] as D1Result<{ data: string }>).results.map((r) => r.data),
     kv: Object.fromEntries((results[2] as D1Result<{ key: string; value: string }>).results.map((r) => [r.key, r.value])),
     fxDaily: (results[3] as D1Result<{ date: string; rates: string }>).results,
+    ...(results[4] ? { files: (results[4] as D1Result<FileRow>).results } : {}),
   };
 }
 
@@ -170,6 +175,7 @@ function derive(rows: LedgerRows): { state: AppState; migrated: Subscription[] }
     settings: { ...DEFAULT_SETTINGS, ...kv.settings },
     fx: kv.fx ?? FALLBACK_FX,
     prefs: (kv.prefs as Prefs | undefined) ?? {},
+    ...(rows.files ? { files: rowsToFiles(rows.files) } : {}),
   };
   // 旧版删除留下的悬空引用（公开页隐藏、默认支付方式）只在内存里剔除，不改库
   state.settings = pruneSettingsRefs(state.settings, state.subscriptions, state.methods);
@@ -191,6 +197,7 @@ export function deriveState(rows: LedgerRows): AppState {
 export async function loadState(env: Env, migratePeople = true, attempts = 0): Promise<AppState> {
   // D1 batch reads one transactional snapshot: never pair stale data with a newer rev.
   const { state, migrated } = derive(ledgerRows(await env.DB.batch(ledgerReadStmts(env))));
+  state.filesEnabled = filesEnabled(env);
   if (!migratePeople) return state;
   // 旧版应收转换、自动建档带 rev 写回后重读（一次性迁移，可重复执行）；与别处写入撞车时重读重试
   try {
@@ -242,7 +249,12 @@ export const rotateGenerationStmt = (env: Env): D1PreparedStatement =>
 export async function replaceAll(env: Env, subs: Subscription[], methods: PaymentMethod[], mode: 'merge' | 'replace', expectedRev?: number): Promise<Revision> {
   const stmts: D1PreparedStatement[] = [];
   if (mode === 'replace') {
-    stmts.push(env.DB.prepare('DELETE FROM subscriptions'), env.DB.prepare('DELETE FROM methods'), rotateGenerationStmt(env));
+    stmts.push(
+      orphanFilesStmt(env, { keep: subs.map((s) => s.id) }),
+      env.DB.prepare('DELETE FROM subscriptions'),
+      env.DB.prepare('DELETE FROM methods'),
+      rotateGenerationStmt(env),
+    );
   }
   for (const m of methods) stmts.push(upsertStmt(env, 'methods', m.id, m));
   for (const s of subs) stmts.push(upsertStmt(env, 'subscriptions', s.id, s));
@@ -281,10 +293,14 @@ export async function restoreLedger(
     settings?: Settings;
     fx?: FxTable;
     fxDaily: Array<{ date: string; rates: Record<string, number>; source: string }>;
+    /** 备份带文件元数据时整表替换；没有时现有文件保留 */
+    files?: Parameters<typeof restoreFilesStmts>[1];
   },
 ): Promise<Revision> {
   validatePeopleAvatars(b.people);
   return mutate(env, [
+    // 备份里没有的订阅：它们的文件转为未关联并留下来源，不随恢复消失
+    orphanFilesStmt(env, { keep: b.subscriptions.map((s) => s.id) }),
     env.DB.prepare('DELETE FROM subscriptions'),
     env.DB.prepare('DELETE FROM methods'),
     ...b.methods.map((m) => upsertStmt(env, 'methods', m.id, m)),
@@ -293,6 +309,7 @@ export async function restoreLedger(
     ...(b.settings ? [putKvStmt(env, 'settings', b.settings)] : []),
     ...(b.fx ? [putKvStmt(env, 'fx', b.fx)] : []),
     ...b.fxDaily.map((d) => putFxDayStmt(env, d.date, d.rates, d.source)),
+    ...(b.files ? restoreFilesStmts(env, b.files) : []),
     rotateGenerationStmt(env),
   ]);
 }
@@ -355,5 +372,7 @@ export async function saveLedgerEdit(
   deletedSubscriptions: string[] = [],
   expectedRev?: number,
 ): Promise<Revision> {
-  return mutate(env, ledgerWriteStmts(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions)), expectedRev);
+  // 删除订阅：文件保留，转为未关联并记下来源（须在删除之前）
+  const orphan = deletedSubscriptions.length ? [orphanFilesStmt(env, { ids: deletedSubscriptions })] : [];
+  return mutate(env, [...orphan, ...ledgerWriteStmts(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions))], expectedRev);
 }

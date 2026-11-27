@@ -31,7 +31,7 @@ docker logs calends
 
 Open `http://localhost:8787/` and use the setup token printed in the logs on the login page. The named volume `calends-data` persists all of `/data`, including the SQLite database state and generated setup token. No Cloudflare account is required.
 
-For production, pin a full version tag such as `xizozhe/calends:1.60.0` and change it deliberately when upgrading. `latest` follows the main branch; `1.60` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
+For production, pin a full version tag such as `xizozhe/calends:1.67.0` and change it deliberately when upgrading. `latest` follows the main branch; `1.67` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
 
 If you use the [Compose file from the quick start](../README.md#docker), upgrade with `docker compose pull && docker compose up -d`.
 
@@ -54,7 +54,7 @@ Since v1.1.0, prebuilt images are published to both registries and can be pulled
 - Docker Hub: `xizozhe/calends` (equivalently `docker.io/xizozhe/calends`).
 - GitHub Container Registry (GHCR): `ghcr.io/imetn/calends`.
 
-Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `latest` for main-branch builds and version tags such as `1.60.0` and `1.60` for a `v1.58.0` release.
+Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `latest` for main-branch builds and version tags such as `1.67.0` and `1.67` for a `v1.67.0` release.
 
 Building from source does not depend on a published Calends image; it still downloads base images and build dependencies.
 
@@ -72,7 +72,7 @@ Compose builds `calends:local`, starts the service on port 8787 and mounts the n
 
 The supplied `docker/docker-compose.yml` builds from source. To use a prebuilt image instead, use [`docker/compose.prebuilt.yml`](../docker/compose.prebuilt.yml).
 
-Use `ghcr.io/imetn/calends:latest` as an alternative, or pin a version such as `1.60.0`. In `docker/`, run `docker compose -f compose.prebuilt.yml pull` followed by `docker compose -f compose.prebuilt.yml up -d` to start or upgrade this configuration. Compose recreates the container when the image changes and retains `calends_calends-data`.
+Use `ghcr.io/imetn/calends:latest` as an alternative, or pin a version such as `1.67.0`. In `docker/`, run `docker compose -f compose.prebuilt.yml pull` followed by `docker compose -f compose.prebuilt.yml up -d` to start or upgrade this configuration. Compose recreates the container when the image changes and retains `calends_calends-data`.
 
 To build and run without Compose, from the repository root:
 
@@ -89,7 +89,7 @@ The image runs the same Worker in a single Node process with SQLite. It applies 
 
 A typical ledger uses about 100–150 MB of memory with near-zero idle CPU. These are test-environment observations, not a guarantee for every workload; sustained operation on a 1 CPU, 1 GB VPS has not been verified. Compose defaults to a 512 MB container memory limit. The JavaScript heap is capped at 192 MB; backups up to 20 MB can be restored. To change the heap cap, set `NODE_OPTIONS` and keep `--disable-warning=ExperimentalWarning`. Building the image needs far more memory than running it, so use the prebuilt image on small servers. Upgrades keep the data in place, and you can return to an earlier version by running its tag on the same volume, as long as the schema has not moved past that version.
 
-Request bodies are limited to 64 KB for login routes, 20 MB for backups, imports and assistant chat, and 4 MB otherwise. A declared oversized request returns 413. The former `INTERNAL_PORT` setting is no longer used; `PORT` is the only listening port.
+Request bodies are limited to 64 KB for login routes, 20 MB for backups, imports and assistant chat, 11 MB for file uploads, 15 MB for MCP, and 4 MB otherwise. A declared oversized request returns 413. The former `INTERNAL_PORT` setting is no longer used; `PORT` is the only listening port.
 
 The container refuses to start, and keeps restarting with an explanation in `docker logs`, if the database is missing while other databases or the `setup-token` file are still in `/data`. This usually means the volume or `DATA_DIR` changed. Fix the mount; to start over on purpose, delete `setup-token` as well.
 
@@ -103,14 +103,14 @@ On Debian or Ubuntu, one command installs Calends with its own copy of Node and 
 curl -fsSL https://calends.date/install.sh | sudo bash
 ```
 
-Run the same command to upgrade. It backs up your data, keeps your settings, and restores the previous version and its data if the new one doesn't start. `--version 1.60.0` installs a specific version, and `--uninstall` removes the program but keeps your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
+Run the same command to upgrade. It backs up your data, keeps your settings, and restores the previous version and its data if the new one doesn't start. `--version 1.67.0` installs a specific version, and `--uninstall` removes the program but keeps your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
 
 The rest of this section is the same installation done by hand, for other distributions.
 
 A small VPS doesn't need Docker. Since 1.26.0, each [release](https://github.com/imetn/calends/releases) includes a tarball that runs the same code as the image, needs no npm install, and works on x86 and ARM. It requires Linux, systemd and a system-wide Node 24 (check with `node -v`); the service can't read a Node installed under a home directory, such as with nvm.
 
 ```bash
-VERSION=1.60.0
+VERSION=1.67.0
 curl -fLO https://github.com/imetn/calends/releases/download/v$VERSION/calends-$VERSION.tar.gz
 curl -fLO https://github.com/imetn/calends/releases/download/v$VERSION/calends-$VERSION.tar.gz.sha256
 sha256sum -c calends-$VERSION.tar.gz.sha256
@@ -174,9 +174,13 @@ For Cloudflare, set variables and bindings in your Wrangler configuration and us
 | `OLD_HOSTS`                            | Variable                    | Not forwarded by the image entrypoint    | Comma-separated old domains. With `SITE_URL` set, pages on these hosts redirect there with HTTP 301; API, MCP and calendar feeds remain accessible.                                  |
 | `BASE_PATH`                            | Variable                    | Build argument and environment variable  | Optional subpath without a trailing slash, e.g. `/calends`. Use the same value at build time and runtime; see [subpath deployment](#subpath-deployment).                             |
 | `CALENDS_TELEMETRY`, `DO_NOT_TRACK`    | Variable                    | Environment variable                     | `CALENDS_TELEMETRY=0` or `DO_NOT_TRACK=1` turns off anonymous usage statistics and locks the setting off; see [Privacy](../README.md#privacy).                                       |
+| `FILES`                                | R2 bucket binding           | Built in, stored under `DATA_DIR/files`  | Storage for the Files page. Without the binding on Cloudflare, uploads are turned off.                                                                                               |
+| `FILES_LIMIT_MB`                       | Variable                    | Environment variable                     | Total file storage limit in MB; default `300`. Each file is at most 10 MB.                                                                                                           |
 | `DATA_DIR`                             | —                           | Environment variable                     | SQLite data directory; default `/data`. Persist this directory in a volume.                                                                                                          |
 | `PORT`                                 | —                           | Environment variable                     | Listening port; default `8787`.                                                                                                                                                      |
 | `HOST`                                 | —                           | Environment variable                     | Listening address; default `0.0.0.0`. Without Docker, set `127.0.0.1` behind a reverse proxy. With Docker, leave it and publish with `-p 127.0.0.1:8787:8787`.                       |
+
+For file uploads on Cloudflare, create a private R2 bucket with `npx wrangler r2 bucket create calends-files`, add `"r2_buckets": [{ "binding": "FILES", "bucket_name": "calends-files" }]` to your Wrangler configuration, then redeploy. Keep public access disabled. Without `FILES`, uploads are unavailable and the rest of the ledger continues to work. Docker stores content under `/data/files`; persist the entire `/data` volume.
 
 ### Personal Cloudflare configuration
 
@@ -262,7 +266,7 @@ Read the README and docs/self-hosting.md first.
    set it with node scripts/wrangler.mjs secret put SETUP_TOKEN, then run npm run deploy.
    Configure my custom domain in the active Wrangler configuration before deploying, if requested.
 3. Docker: prefer a prebuilt image from xizozhe/calends (or ghcr.io/imetn/calends).
-   Pin a version such as 1.60.0 for production, pull it, then run it on port 8787 with
+   Pin a version such as 1.67.0 for production, pull it, then run it on port 8787 with
    calends-data mounted at /data. Read the setup token with docker logs calends.
    Build from source only when needed, for example for subpath deployment.
    For public access, configure HTTPS with my chosen proxy.

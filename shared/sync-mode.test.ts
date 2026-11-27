@@ -305,7 +305,7 @@ async function legacyDb(seed: (db: { exec: (sql: string) => void }) => void) {
   const exec = (sql: string) => void env.DB.batch([env.DB.prepare(sql)]);
   for (const m of MIGRATIONS.filter((m) => m.name < '0012')) {
     await env.DB.batch(m.statements.map((s) => env.DB.prepare(s)));
-    if (m.name.startsWith('0009')) {
+    if (m.name === '0009_sync.sql') {
       // 旧版 0009 的触发器与补登（不含 mode：旧库没有这个键）
       for (const s of enableSql('tokens').filter((s) => !s.includes("'mode'"))) await env.DB.batch([env.DB.prepare(s)]);
     }

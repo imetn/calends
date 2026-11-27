@@ -384,9 +384,10 @@ test('审查 P1-2：同步操作是显式白名单；save_subscription 等整条
   const ops = (await (await f.call('hello')).json()).ops as Record<string, unknown>;
   const writes = TOOLS.filter((x) => x.write).map((x) => x.name);
   assert.equal(ops.save_subscription, undefined);
+  // 文件中心的写工具（upload_file、update_file）不在同步协议内：文件内容与元数据不随 App 同步
   assert.deepEqual(
     writes.filter((n) => !ops[n]),
-    ['save_subscription'],
+    ['save_subscription', 'upload_file', 'update_file'],
   );
   assert.deepEqual(Object.keys(ops).sort(), [...SYNC_INTENTS, 'noop', 'patch', 'create', 'delete', 'replace', 'set_member', 'fx_fill', 'import_ledger'].sort());
   // 反例：先记一笔付款，再用付款前的快照 save_subscription@1 改名 —— 现在整请求 426，付款仍在

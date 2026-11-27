@@ -6,7 +6,7 @@ import { randomToken, sha256 } from '../auth.ts';
 import type { Env } from '../env.ts';
 import { getKv, getSettings, putKv } from '../store.ts';
 import { TOOLS, toolTitle, connectionInfo } from './mcp-tools.ts';
-import type { ToolCtx } from './tool-kit.ts';
+import { MCP_CONTENT, type ToolCtx } from './tool-kit.ts';
 import { todayIn } from '../../shared/billing.ts';
 import { t } from '../../shared/i18n.ts';
 import { withWriteGuard } from '../write-guard.ts';
@@ -128,7 +128,8 @@ async function handle(msg: Rpc, env: Env, token: McpIdentity): Promise<unknown |
         const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
         // 写工具在读改写守卫里执行：别处抢先写入时重读重算一次，仍冲突作为工具错误返回（write-guard.ts）
         const out = tool.write ? await withWriteGuard(env, () => tool.run(structuredClone(args), ctx)) : await tool.run(args, ctx);
-        return ok(msg.id, { content: [{ type: 'text', text: JSON.stringify(out, null, 1) }], structuredContent: out });
+        const blocks = (out as { [MCP_CONTENT]?: unknown[] } | null)?.[MCP_CONTENT] ?? [];
+        return ok(msg.id, { content: [{ type: 'text', text: JSON.stringify(out, null, 1) }, ...blocks], structuredContent: out });
       } catch (e) {
         // 参数错误、找不到订阅这类问题作为工具结果返回，让 AI 能看到原因并改正
         return ok(msg.id, { isError: true, content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }] });

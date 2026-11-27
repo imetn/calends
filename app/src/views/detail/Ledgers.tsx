@@ -11,6 +11,8 @@ import { chargeBaseOrNaN } from '../../../../shared/fx.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { Panel } from '../../components/DetailKit.tsx';
+import { Icon } from '../../components/icons.tsx';
+import { filesAt } from '../../../../shared/files.ts';
 
 /**
  * 转让收付：二手买入付给原主的钱、卖出收到的钱，与扣款记录同一张表（日期 · 类型 · 原币 · 折合）；
@@ -72,11 +74,12 @@ export function Transfers({ sub, state, onRow, onAdd }: { sub: Subscription; sta
   );
 }
 
-/** 一笔缴费结清的账单：首期 – 末期；都与缴费同年时省略年份，否则首末都写年份 */
-export function settlesLabel(settles: string[], paid: string) {
-  const same = settles.every((d) => d.slice(0, 4) === paid.slice(0, 4));
+/** 分开记的一笔缴费的服务期：首期账单起、末期账单止；都与缴费同年时省略年份，否则首末都写年份 */
+export function settledLabel(from: string, last: string, paid: string) {
+  const year = paid.slice(0, 4);
+  const same = from.slice(0, 4) === year && last.slice(0, 4) === year;
   const day = (d: string) => (same ? cnDate(d) : cnDateFull(d));
-  return settles.length > 1 ? `${day(settles[0])} – ${day(settles[settles.length - 1])}` : day(settles[0]);
+  return `${day(from)} – ${day(last)}`;
 }
 
 /** 扣款记录：按年分组（组头带合计），扣款日 · 支付方式 · 卡上实扣，第四列按币种与计费方式取当时成本、用量、缴费日或服务期；点一行改这笔 */
@@ -98,6 +101,13 @@ export function Charges({
   const base = state.settings.baseCurrency;
   // 缺汇率的一笔本位币金额为 NaN：行内与年小计显示「—」，不按 0 合计
   const rows = history.map((c) => ({ c, b: chargeBaseOrNaN(state, c, base) })).reverse();
+  // 这笔扣款挂了文件：日期后加回形针，文件本身在「文件」卡里
+  const clip = (c: Charge) =>
+    filesAt(state.files ?? [], sub.id, 'charge', c.date).length > 0 && (
+      <span className="dt-clip" aria-label={t('files.card')}>
+        <Icon name="clip" size={13} />
+      </span>
+    );
   // 卡上实扣的原币：这张表里某个币种的金额都是整数（如奈拉、日元整价扣款）就不写 .00，省出宽度；
   // 当时成本按同一规则看本位币金额，同一行两列写法一致
   // 卡上实扣：记了卡上实际扣的币种与金额（Payment.settled、代付的实扣）就写它，否则是订阅原价
@@ -120,8 +130,19 @@ export function Charges({
   // 前三列固定（日期 · 支付方式 · 卡上实扣），第四列看情况：
   // 有一笔不是本位币时写当时成本；全是本位币时成本与实扣是同一个数，换成用量、缴费日或服务期，都没有时只留三列
   const postMode = regular.length > 0 && regular.every((r) => post(r.c));
+  // 分开记的缴费：服务期从它结清的最早一期账单起，到最晚一期止
+  const settledPeriod = (c: Charge, settles: string[]) => {
+    const ps = settles.map((d) => chargeServicePeriod(c.sub, d));
+    return { from: ps.reduce((a, p) => (p.from < a ? p.from : a), ps[0].from), until: ps.reduce((a, p) => (p.until > a ? p.until : a), ps[0].until) };
+  };
   const periodOf = (c: Charge) =>
-    c.kind || c.settles || post(c) || c.sub.cycle.unit === 'lifetime' ? undefined : chargeServicePeriod(c.sub, c.date, c.serviceDate);
+    c.kind || c.sub.cycle.unit === 'lifetime'
+      ? undefined
+      : c.settles?.length
+        ? settledPeriod(c, c.settles)
+        : post(c)
+          ? undefined
+          : chargeServicePeriod(c.sub, c.date, c.serviceDate);
   const fourth: 'cost' | 'usage' | 'paid' | 'service' | undefined = rows.some((r) => card(r.c).currency !== base)
     ? 'cost'
     : readings
@@ -132,9 +153,11 @@ export function Charges({
           ? 'service'
           : undefined;
   // 服务期只写月日，跨年也不写年份（年份看左边的扣款日）；从扣款日当天起时只写止日
+  // 分开记的缴费写结清的首期起到末期止，金额一列只写金额，不加第二行
   const serviceCell = (c: Charge) => {
     const p = periodOf(c);
     if (!p) return null;
+    if (c.settles?.length) return settledLabel(p.from, addDays(p.until, -1), c.date);
     const last = cnDate(addDays(p.until, -1));
     return p.from === c.date ? t('detail.charges.to', { date: last }) : `${cnDate(p.from)} – ${last}`;
   };
@@ -230,10 +253,15 @@ export function Charges({
           }}
           row={({ c, b }) => ({
             // 日期写全，不再加「几天前」；后付费的周期账单写所属周期，扣款日放进悬停提示，不加第二行撑高行
-            date: post(c) ? (
-              <time dateTime={chargeDay(c)}>{periodLabel(chargeServicePeriod(c.sub, c.date, c.serviceDate), today)}</time>
-            ) : (
-              <time dateTime={c.date}>{cnDateFull(c.date)}</time>
+            date: (
+              <>
+                {post(c) ? (
+                  <time dateTime={chargeDay(c)}>{periodLabel(chargeServicePeriod(c.sub, c.date, c.serviceDate), today)}</time>
+                ) : (
+                  <time dateTime={c.date}>{cnDateFull(c.date)}</time>
+                )}
+                {clip(c)}
+              </>
             ),
             second: <ChargeMethods c={c} state={state} />,
             extra: readings && usageCell(usageOf(c)),
@@ -242,8 +270,6 @@ export function Charges({
                 {/* 类型标签放在金额左边，金额始终贴右对齐，上下行的数字对得齐 */}
                 {c.kind && <em className={`dt-kind ${c.kind}`}>{t(`core.paymentKind.${c.kind}`)}</em>}
                 {orig(-card(c).amount, card(c).currency)}
-                {/* 账单与缴费分开记：这笔缴的是哪几期账单（首期 – 末期），固定在金额下一行；逐期写在悬停提示里 */}
-                {!!c.settles?.length && <small className="dt-settles">{settlesLabel(c.settles, c.date)}</small>}
               </>
             ),
             base:

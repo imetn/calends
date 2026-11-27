@@ -3041,6 +3041,15 @@ button.bl-col {
   gap: 10px;
   min-width: min(220px, 100%);
 }
+.tb-offline {
+  flex: none;
+  align-self: center;
+}
+@media (min-width: 861px) {
+  .app:not(.collapsed) .tb-offline {
+    display: none;
+  }
+}
 .tb-sub {
   flex: 0 1 auto;
   min-width: 0;
@@ -7515,6 +7524,10 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   width: max-content;
   min-width: 260px;
   max-width: min(360px, calc(100vw - 32px));
+}
+/* 工具栏按钮的下拉选项短：按内容收窄，不窄于按钮本身（最小宽度由按钮宽度给出） */
+.pk-pop-fit:not(.mobile) {
+  min-width: 0;
 }
 .dp-pop.pk-pop.mobile {
   height: auto;

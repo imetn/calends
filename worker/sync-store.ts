@@ -4,6 +4,7 @@
 import type { AppState } from '../shared/types.ts';
 import type { LedgerStore } from './ai/tool-kit.ts';
 import type { Env } from './env.ts';
+import { orphanFilesStmt } from './files.ts';
 import { deriveState, ledgerEditWrites, ledgerWriteStmts, type LedgerRows, type LedgerWrites } from './store.ts';
 
 type FxRow = { rates: string; source: string };
@@ -117,7 +118,10 @@ export class BatchStore implements LedgerStore {
           'INSERT INTO fx_daily (date, rates, source) VALUES (?1, ?2, ?3) ON CONFLICT(date) DO UPDATE SET rates = excluded.rates, source = excluded.source',
         ).bind(date, r.rates, r.source),
       );
-    return [...ledgerWriteStmts(env, w), ...fx];
+    // 删除订阅：文件保留，转为未关联并记下来源（须在删除之前，与 saveLedgerEdit 同一语义）
+    const gone = w.deletes.filter((d) => d.table === 'subscriptions').map((d) => d.id);
+    const orphan = gone.length ? [orphanFilesStmt(env, { ids: gone })] : [];
+    return [...orphan, ...ledgerWriteStmts(env, w), ...fx];
   }
 
   changed(): boolean {
