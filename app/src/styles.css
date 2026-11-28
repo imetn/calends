@@ -1573,12 +1573,15 @@ a {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: color-mix(in srgb, var(--black-a12) 28%, transparent);
+  background: color-mix(in srgb, var(--black-a12) calc(28% * var(--drag-fade, 1)), transparent);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px 80px;
   animation: none;
+}
+.scrim[data-settling='true'] {
+  transition: background var(--duration) var(--ease);
 }
 .sheet {
   width: min(760px, 100%);
@@ -1668,6 +1671,9 @@ a {
 .sheet-foot .grow {
   flex: 1;
 }
+.sheet-grab {
+  display: none;
+}
 @media (max-width: 680px) {
   .scrim {
     align-items: flex-end;
@@ -1682,6 +1688,31 @@ a {
     max-height: calc(100dvh - var(--safe-t) - 16px);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     animation: none;
+  }
+  .sheet[data-dragging='true'] {
+    transition: none;
+    will-change: transform;
+  }
+  .sheet[data-settling='true'] {
+    transition: transform var(--duration) var(--ease);
+    will-change: transform;
+  }
+  .sheet-head {
+    padding-top: 20px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .sheet-grab {
+    display: block;
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--gray-a6);
+    pointer-events: none;
   }
 }
 
@@ -4278,12 +4309,39 @@ button.h-price-row:focus-visible {
   padding: 16px 16px calc(16px + var(--safe-b));
   animation: none;
 }
+.dp-pop.mobile[data-dragging='true'] {
+  transition: none;
+  will-change: transform;
+}
+.dp-pop.mobile[data-settling='true'] {
+  transition: transform var(--duration) var(--ease);
+  will-change: transform;
+}
+.pop-grab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 20px;
+  margin: -10px -16px 6px;
+  touch-action: none;
+}
+.pop-grab::before {
+  content: '';
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--gray-a6);
+}
 .dp-scrim {
   position: fixed;
   inset: 0;
   z-index: 119;
-  background: color-mix(in srgb, var(--black-a12) 25%, transparent);
+  background: color-mix(in srgb, var(--black-a12) calc(25% * var(--drag-fade, 1)), transparent);
   animation: none;
+}
+.dp-scrim[data-settling='true'] {
+  transition: background var(--duration) var(--ease);
 }
 /* react-aria 弹出层：外壳只负责定位，盒子样式在里面的 .dp-pop 上 */
 .pop-shell {

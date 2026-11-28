@@ -170,6 +170,13 @@
   padding: 16px var(--dt-pad);
   background: var(--dt-bg);
 }
+@media (max-width: 680px) {
+  .dt-head {
+    padding-top: 20px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
 .dt-head > .ico,
 .dt-head > .ico-linked {
   grid-area: ico;

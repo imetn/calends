@@ -10,6 +10,7 @@ import { createContext, Fragment, useEffect, useEffectEvent, useLayoutEffect, us
 import { t } from '../../../shared/i18n.ts';
 import { Toaster } from 'sonner';
 import { Icon } from './icons.tsx';
+import { attachSheetDrag, isDragInputTarget } from './sheet-drag.ts';
 import { IconButton } from './ui.tsx';
 import { Cell } from './ui.tsx';
 
@@ -70,6 +71,22 @@ export function Sheet(props: {
       document.removeEventListener('keydown', onKey, true);
     };
   }, []);
+  useEffect(() => {
+    const sheet = dialog.current?.closest<HTMLElement>('.sheet');
+    if (!sheet) return;
+    const scrim = sheet.closest<HTMLElement>('.scrim');
+    return attachSheetDrag({
+      sheet,
+      scrim,
+      enabled: () => openSheets[openSheets.length - 1] === me && window.matchMedia('(max-width: 680px)').matches,
+      canStart: (target) => {
+        if (isDragInputTarget(target)) return false;
+        const el = target instanceof Element ? target : null;
+        return !!el?.closest('.sheet-head, .dt-head');
+      },
+      onDismiss: () => close(),
+    });
+  }, []);
   return (
     <ModalOverlay className={`scrim${covered ? ' covered' : ''}`} isOpen isDismissable onOpenChange={(o) => !o && props.onClose()}>
       <Modal className={`sheet ${props.narrow ? 'narrow' : ''} ${props.bare ? 'bare' : ''}`}>
@@ -78,6 +95,7 @@ export function Sheet(props: {
             props.header
           ) : (
             <div className={`sheet-head ${props.bare ? 'bare-head' : ''}`} data-snapshot-hide>
+              <div className="sheet-grab" aria-hidden="true" data-snapshot-hide />
               {nested && (
                 <IconButton className="sheet-back" onClick={props.onClose} aria-label={t('common.back')}>
                   <Icon name="left" />

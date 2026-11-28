@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode, RefObject } from 'react';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Dialog, Modal, ModalOverlay, Popover } from 'react-aria-components';
+import { attachSheetDrag, isDragInputTarget } from './sheet-drag.ts';
 
 /** 窄屏时弹层贴底显示（与之前的选择器一致） */
 const MOBILE = 560;
@@ -51,14 +52,34 @@ export function Pop({
 }) {
   // 打开那一刻决定用哪种形态，打开期间不来回切换
   const [mobile] = useState(() => window.innerWidth < MOBILE);
+  const dialog = useRef<HTMLDivElement>(null);
+  const dismiss = useEffectEvent(() => onClose());
   // 调用方在打开时用 fitBelowSheetHead 算好方向和高度：此时不再自动翻转
   const fit = !!maxHeight;
   const change = (o: boolean) => !o && onClose();
+  useEffect(() => {
+    if (!mobile || !dialog.current) return;
+    const sheet = dialog.current;
+    const scrim = sheet.closest<HTMLElement>('.dp-scrim');
+    return attachSheetDrag({
+      sheet,
+      scrim,
+      enabled: () => true,
+      canStart: (target, clientY) => {
+        if (isDragInputTarget(target)) return false;
+        const el = target instanceof Element ? target : null;
+        if (el?.closest('.pop-grab, .dp-head, .period-pop-head')) return true;
+        return clientY - sheet.getBoundingClientRect().top <= 40;
+      },
+      onDismiss: () => dismiss(),
+    });
+  }, [mobile]);
   if (mobile)
     return (
       <ModalOverlay className="dp-scrim" isOpen onOpenChange={change} isDismissable>
         <Modal className="pop-shell">
-          <Dialog aria-label={label} className={`dp-pop mobile ${className}`}>
+          <Dialog ref={dialog} aria-label={label} className={`dp-pop mobile ${className}`}>
+            <div className="pop-grab" aria-hidden="true" data-snapshot-hide />
             {children}
           </Dialog>
         </Modal>

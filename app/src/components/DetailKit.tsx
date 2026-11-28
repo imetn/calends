@@ -41,6 +41,7 @@ export function DetailHead({
   const nested = use(SheetNested);
   return (
     <header className={`dt-head${nested ? ' nested' : ''}`}>
+      <div className="sheet-grab" aria-hidden="true" data-snapshot-hide />
       {nested && (
         <IconButton className="dt-back" onClick={onClose} title={t('common.back')} aria-label={t('common.back')} data-snapshot-hide>
           <Icon name="left" />
