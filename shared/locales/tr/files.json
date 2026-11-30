@@ -44,6 +44,7 @@
     "name": "Orijinal ad",
     "type": "Tür",
     "size": "Boyut",
+    "date": "Tarih",
     "uploaded": "Yüklenme",
     "member": "Üye",
     "payer": "Ödeyen",

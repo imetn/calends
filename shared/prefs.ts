@@ -38,6 +38,8 @@ export const PREF_KEYS = [
   'list-pay',
   'files-view',
   'files-group',
+  'files-sort',
+  'files-dir',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 

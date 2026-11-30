@@ -440,16 +440,17 @@ export function List({
                     ['next', t('list.col.next')],
                   ] as Array<[Sort, string]>
                 ).map(([k, l]) => (
-                  // 每列都可排序；只有正在排序（且不是默认的按下次扣款）的那一列带单支箭头
+                  // 每列都可排序；默认排序不显示箭头，悬停/聚焦渐显双向排序图标，激活后显示单支箭头
                   <button
                     key={k}
+                    type="button"
                     className={`lt-sort ${marked(k) ? 'on' : ''}`}
                     onClick={() => toggleSort(k)}
                     aria-sort={sort === k ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                     title={t(`list.sort.${k}`)}
                   >
                     {l}
-                    {marked(k) && <Icon name={dir === 'asc' ? 'arrow-up' : 'arrow-down'} size={12} />}
+                    <Icon name={marked(k) ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'updown'} size={12} className="lt-sort-ico" />
                   </button>
                 ))}
               </div>

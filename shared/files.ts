@@ -3,7 +3,7 @@
 import { chargeMethodId, chargesBetween, currentPhase, historyStart, isSeparate, nthCharge, phaseSubs, validDay } from './billing.ts';
 import { contractTerm } from './contract.ts';
 import { t } from './i18n.ts';
-import type { Proxy, Receipt, ShareMember, Subscription } from './types.ts';
+import type { PaymentMethod, Proxy, Receipt, ShareMember, Subscription } from './types.ts';
 
 /** contract：那一期合同的开始日；charge：那一笔的日期；receipt：合租/代付的一笔收款（带 receiptId 与收款日）；sub：订阅资料，不带日期 */
 export type FileKind = 'contract' | 'charge' | 'receipt' | 'sub';
@@ -450,3 +450,103 @@ export function fileCoverage(s: Subscription, files: readonly FileMeta[], today:
 
 /** 一格的名称：扣款为「2026-11-03 扣款」（分开记账写「账单」），合同期为起止，收款为「2026-11-03 Alice 合租收款」 */
 export const slotLabel = (s: Subscription, slot: Pick<FileSlot, 'kind' | 'date' | 'receiptId'>) => itemSegs(s, slot.kind, slot.date, slot.receiptId).join(' ');
+
+/** 文件展示与排序日期：业务日期优先（扣款/合同/收款日，含已删订阅快照），资料与未关联退回上传日期 */
+export const fileDisplayDate = (f: Pick<FileMeta, 'date' | 'orphan' | 'createdAt'>): string => f.date ?? f.orphan?.date ?? f.createdAt.slice(0, 10);
+
+/** 是否具备独立业务日期（false 表示展示日期回退到了上传时间） */
+export const fileHasBusinessDate = (f: Pick<FileMeta, 'date' | 'orphan'>): boolean => Boolean(f.date ?? f.orphan?.date);
+
+/** 文件列表列排序：单列激活，各列按自然直觉设默认方向，默认按日期降序 */
+export type FileSort = 'card' | 'pay' | 'name' | 'date' | 'type' | 'size';
+export type FileSortDir = 'asc' | 'desc';
+
+export const FILE_SORT_DIR: Record<FileSort, FileSortDir> = {
+  card: 'asc',
+  pay: 'asc',
+  name: 'asc',
+  date: 'desc',
+  type: 'asc',
+  size: 'desc',
+};
+
+export const isFileSort = (v: string): v is FileSort => v in FILE_SORT_DIR;
+
+export type FileSortItem = { type: 'file'; f: FileMeta } | { type: 'slot'; sub: Subscription; slot: FileSlot };
+
+export interface FileSortContext {
+  subs: readonly Subscription[];
+  methods: readonly Pick<PaymentMethod, 'id' | 'name'>[];
+  today: string;
+  locale?: string;
+  /** 订阅组内第一列展示的是条目而非订阅名 */
+  inSubGroup?: boolean;
+}
+
+function cmpNullable<T>(a: T | undefined, b: T | undefined, dir: FileSortDir, cmp: (x: T, y: T) => number): number {
+  const ha = a !== undefined && a !== '';
+  const hb = b !== undefined && b !== '';
+  if (!ha && !hb) return 0;
+  if (!ha) return 1;
+  if (!hb) return -1;
+  return (dir === 'asc' ? 1 : -1) * cmp(a as T, b as T);
+}
+
+/** 文件中心列表排序：缺失值（无支付方式、缺凭证占位行的文件名/类型/大小等）始终排在末尾；同值按最新日期与上传时间稳定回退 */
+export function sortFileItems<T extends FileSortItem>(items: readonly T[], sort: FileSort, dir: FileSortDir, ctx: FileSortContext): T[] {
+  const subOf = new Map(ctx.subs.map((s) => [s.id, s]));
+  const methodOf = new Map(ctx.methods.map((m) => [m.id, m.name]));
+  const natural = (a: string, b: string) => a.localeCompare(b, ctx.locale, { numeric: true, sensitivity: 'base' }) || a.localeCompare(b, ctx.locale);
+  const dateOf = (x: FileSortItem) => (x.type === 'file' ? fileDisplayDate(x.f) : x.slot.date);
+  const payOf = (x: FileSortItem): string | undefined => {
+    if (x.type === 'slot') {
+      const id = fileMethod({ kind: x.slot.kind, date: x.slot.date }, x.sub, ctx.today);
+      return id !== 'none' ? methodOf.get(id) : undefined;
+    }
+    const s = x.f.subId ? subOf.get(x.f.subId) : undefined;
+    const id = s ? fileMethod(x.f, s, ctx.today) : undefined;
+    return id && id !== 'none' ? methodOf.get(id) : undefined;
+  };
+  const cardOf = (x: FileSortItem): string => {
+    if (ctx.inSubGroup) {
+      if (x.type === 'slot') return slotLabel(x.sub, x.slot);
+      if (x.f.subId) return itemSegs(subOf.get(x.f.subId), x.f.kind, x.f.date, x.f.receiptId).join(' ');
+      if (x.f.orphan) return itemSegs(undefined, x.f.orphan.kind, x.f.orphan.date, x.f.orphan.receiptId, x.f.orphan).join(' ');
+      return x.f.name;
+    }
+    if (x.type === 'slot') return x.sub.name;
+    return (x.f.subId ? subOf.get(x.f.subId)?.name : undefined) ?? x.f.orphan?.name ?? x.f.name;
+  };
+  const tieBreak = (a: FileSortItem, b: FileSortItem): number => {
+    const d = dateOf(b).localeCompare(dateOf(a));
+    if (d !== 0) return d;
+    if (a.type === 'file' && b.type === 'file') return b.f.createdAt.localeCompare(a.f.createdAt) || a.f.id.localeCompare(b.f.id);
+    if (a.type !== b.type) return Number(a.type === 'slot') - Number(b.type === 'slot');
+    return (
+      natural((a as Extract<FileSortItem, { type: 'slot' }>).sub.name, (b as Extract<FileSortItem, { type: 'slot' }>).sub.name) ||
+      (a as Extract<FileSortItem, { type: 'slot' }>).slot.kind.localeCompare((b as Extract<FileSortItem, { type: 'slot' }>).slot.kind) ||
+      ((a as Extract<FileSortItem, { type: 'slot' }>).slot.receiptId ?? '').localeCompare((b as Extract<FileSortItem, { type: 'slot' }>).slot.receiptId ?? '')
+    );
+  };
+  return [...items].sort((a, b) => {
+    if (sort === 'date') {
+      const d = (dir === 'asc' ? 1 : -1) * dateOf(a).localeCompare(dateOf(b));
+      if (d !== 0) return d;
+      if (a.type === 'file' && b.type === 'file') {
+        const c = (dir === 'asc' ? 1 : -1) * a.f.createdAt.localeCompare(b.f.createdAt);
+        if (c !== 0) return c;
+      }
+      return tieBreak(a, b);
+    }
+    if (sort === 'card') return cmpNullable(cardOf(a), cardOf(b), dir, natural) || tieBreak(a, b);
+    if (sort === 'pay') return cmpNullable(payOf(a), payOf(b), dir, natural) || tieBreak(a, b);
+    if (sort === 'name') return cmpNullable(a.type === 'file' ? a.f.name : undefined, b.type === 'file' ? b.f.name : undefined, dir, natural) || tieBreak(a, b);
+    if (sort === 'type')
+      return (
+        cmpNullable(a.type === 'file' ? FILE_EXT[a.f.mime] : undefined, b.type === 'file' ? FILE_EXT[b.f.mime] : undefined, dir, (x, y) =>
+          x.localeCompare(y),
+        ) || tieBreak(a, b)
+      );
+    return cmpNullable(a.type === 'file' ? a.f.size : undefined, b.type === 'file' ? b.f.size : undefined, dir, (x, y) => x - y) || tieBreak(a, b);
+  });
+}

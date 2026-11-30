@@ -2146,3 +2146,55 @@ test('PeriodBar derives advance-charge service boundary from the current phase c
   const detailDataSrc = readFileSync(new URL('views/detail-data.ts', root), 'utf8');
   assert.match(detailDataSrc, /nextChargeHorizon\(sub, today, 366\)/);
 });
+
+test('Files desktop list shows Date column with fallback tooltip and single-active 3-state column sorting', () => {
+  const [, , filesSrc] = sources.find(([file]) => file === 'views/Files.tsx');
+  const [, , ltHeadSrc] = sources.find(([file]) => file === 'components/LtHead.tsx');
+  const [, , sheetSrc] = sources.find(([file]) => file === 'components/FileSheet.tsx');
+  // 桌面列表列头用 files.props.date（而非 files.props.uploaded），详情页 FileSheet 仍保留上传时间
+  assert.match(filesSrc, /\{ key: 'date', label: t\('files\.props\.date'\), cls: 'file-row-date' \}/);
+  assert.doesNotMatch(filesSrc, /<span className="file-row-up">\{t\('files\.props\.uploaded'\)\}<\/span>/);
+  assert.match(sheetSrc, /t\('files\.props\.uploaded'\)/);
+  // 列表头可访问且具备排序偏好与三态切换
+  assert.doesNotMatch(filesSrc, /className="file-row file-row-head"[^>]*aria-hidden="true"/);
+  assert.match(filesSrc, /usePref<FileSort>\('files-sort', 'date', isFileSort\)/);
+  assert.match(filesSrc, /usePref<FileSortDir>\('files-dir', FILE_SORT_DIR\[sort\], isSortDir\)/);
+  assert.match(filesSrc, /nextSort\(k, sort, dir, FILE_SORT_DIR, 'date'\)/);
+  assert.match(filesSrc, /isMarked\(k, sort, dir, \['date', FILE_SORT_DIR\.date\]\)/);
+  // 行日期展示 when(f)（业务日期优先，回退上传日期时加 fallback 样式与 tooltip）
+  assert.match(filesSrc, /className=\{`file-row-date\$\{hasBizDate \? '' : ' fallback'\}`\}/);
+  assert.match(filesSrc, /const dateTip = hasBizDate \? `\$\{t\('files\.props\.uploaded'\)\} \$\{uploaded\}` : t\('files\.props\.uploaded'\);/);
+  // 验证 LtHead 的三态切换逻辑（date 降序默认 -> 升序 -> 回到默认；其他列默认 -> 反向 -> 回到默认）
+  const fnStart = ltHeadSrc.indexOf('export function nextSort');
+  const fnEnd = ltHeadSrc.indexOf('export function LtHead');
+  const compiled = transformSync('LtHead.tsx', ltHeadSrc.slice(fnStart, fnEnd).replaceAll('export function ', 'function '), { lang: 'ts' });
+  assert.equal(compiled.fatal, false);
+  const { nextSort, isMarked } = new Function(`${compiled.code}; return { nextSort, isMarked };`)();
+  const def = { card: 'asc', pay: 'asc', name: 'asc', date: 'desc', type: 'asc', size: 'desc' };
+  assert.equal(isMarked('date', 'date', 'desc', ['date', 'desc']), false);
+  assert.deepEqual(nextSort('date', 'date', 'desc', def, 'date'), ['date', 'asc']);
+  assert.equal(isMarked('date', 'date', 'asc', ['date', 'desc']), true);
+  assert.deepEqual(nextSort('date', 'date', 'asc', def, 'date'), ['date', 'desc']);
+  assert.deepEqual(nextSort('size', 'date', 'desc', def, 'date'), ['size', 'desc']);
+  assert.deepEqual(nextSort('size', 'size', 'desc', def, 'date'), ['size', 'asc']);
+  assert.deepEqual(nextSort('size', 'size', 'asc', def, 'date'), ['date', 'desc']);
+  assert.deepEqual(nextSort('name', 'size', 'desc', def, 'date'), ['name', 'asc']);
+});
+
+test('Sortable table headers keep updown hover affordance hidden at rest and avoid sticky touch hover or text shift', () => {
+  for (const file of ['components/LtHead.tsx', 'views/List.tsx', 'views/People.tsx', 'views/Files.tsx']) {
+    const [, , src] = sources.find(([f]) => f === file);
+    assert.match(
+      src,
+      /<Icon name=\{[^}]*\? \(dir === 'asc' \? 'arrow-up' : 'arrow-down'\) : 'updown'\} size=\{12\} className="lt-sort-ico" \/>/,
+      `${file} should render updown affordance icon`,
+    );
+    assert.match(src, /aria-sort=/, `${file} should expose aria-sort`);
+  }
+  const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(stylesCss, /\.lt-sort svg\s*\{[^}]*opacity:\s*0;/);
+  assert.match(stylesCss, /@media \(hover: hover\)\s*\{[\s\S]*?\.lt-sort:hover svg\s*\{[^}]*opacity:\s*0\.5;/);
+  assert.match(stylesCss, /\.lt-sort:focus-visible svg\s*\{[^}]*opacity:\s*0\.5;/);
+  assert.match(stylesCss, /\.lt-sort\.on svg,[\s\S]*?opacity:\s*1;/);
+  assert.match(stylesCss, /\.lt-sort\.lt-r,\s*\.lt-head > \.lt-sort:nth-child\(n \+ 4\)\s*\{[^}]*flex-direction:\s*row-reverse;/);
+});

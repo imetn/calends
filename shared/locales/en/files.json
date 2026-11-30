@@ -59,6 +59,7 @@
     "name": "Original name",
     "type": "Type",
     "size": "Size",
+    "date": "Date",
     "uploaded": "Uploaded",
     "member": "Member",
     "payer": "Paid by",

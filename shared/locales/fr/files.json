@@ -59,6 +59,7 @@
     "name": "Nom d’origine",
     "type": "Type",
     "size": "Taille",
+    "date": "Date",
     "uploaded": "Importé le",
     "member": "Membre",
     "payer": "Payé par",

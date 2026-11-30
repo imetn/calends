@@ -9,7 +9,8 @@ import { openR2 } from '../docker/r2.mjs';
 import { unzipSync } from 'fflate';
 import { exportAll, parseBackup, restoreAll } from '../worker/backup.ts';
 import { backupWithFiles, deleteFile, patchFile, putBlob, readFile, saveFilePages, sweepFiles, uploadFile, uploadThumb, zipFiles } from '../worker/files.ts';
-import { sniffPdfPages } from '../shared/files.ts';
+import { FILE_SORT_DIR, fileDisplayDate, fileHasBusinessDate, sniffPdfPages, sortFileItems } from '../shared/files.ts';
+import { PREF_KEYS } from '../shared/prefs.ts';
 import { flatten, setLocale } from '../shared/i18n.ts';
 import core from '../shared/locales/zh-CN/core.json' with { type: 'json' };
 import { ensureMigrated } from '../worker/migrate.ts';
@@ -333,4 +334,156 @@ test('合租与代付收款凭证：上传、重复截图预警、改关联、�
   const afterDel = (await loadState(env)).files.find((x) => x.id === fA.id);
   assert.equal(afterDel.subId, undefined);
   assert.deepEqual(afterDel.orphan, { name: 'Fictional Family', kind: 'receipt', date: '2026-10-03', receiptId: 'rc-a1', scope: 'carpool' });
+});
+
+test('文件列表日期展示口径与单列排序：业务日期优先、缺失值始终排末尾、分组内生效', () => {
+  assert.ok(PREF_KEYS.includes('files-sort'));
+  assert.ok(PREF_KEYS.includes('files-dir'));
+
+  const methods = [
+    { id: 'm-alpha', name: 'Alpha Card' },
+    { id: 'm-zeta', name: 'Zeta Bank' },
+  ];
+  const subs = [{ ...sub('sa', 'Beta Cloud'), methodId: 'm-zeta' }, { ...sub('sb', 'Alpha Mail'), methodId: 'm-alpha' }, { ...sub('sc', 'Gamma VPN') }];
+  const mkFile = (id, patch) => ({
+    type: 'file',
+    f: {
+      id,
+      name: `${id}.pdf`,
+      mime: 'application/pdf',
+      size: 1000,
+      createdAt: '2026-06-01T10:00:00Z',
+      ...patch,
+    },
+  });
+
+  const fCharge = mkFile('f-charge', {
+    subId: 'sa',
+    kind: 'charge',
+    date: '2026-05-01',
+    name: 'invoice-10.pdf',
+    mime: 'application/pdf',
+    size: 5000,
+    createdAt: '2026-05-03T10:00:00Z',
+  });
+  const fReceipt = mkFile('f-receipt', {
+    subId: 'sb',
+    kind: 'charge',
+    date: '2026-04-15',
+    name: 'invoice-2.png',
+    mime: 'image/png',
+    size: 2000,
+    createdAt: '2026-05-20T10:00:00Z',
+  });
+  const fDoc = mkFile('f-doc', {
+    subId: 'sc',
+    kind: 'sub',
+    name: 'guide.webp',
+    mime: 'image/webp',
+    size: 8000,
+    createdAt: '2026-05-10T08:00:00Z',
+  });
+  const fOrphan = mkFile('f-orphan', {
+    orphan: { name: 'Deleted App', kind: 'charge', date: '2026-03-01' },
+    name: 'old.jpg',
+    mime: 'image/jpeg',
+    size: 1000,
+    createdAt: '2026-05-25T12:00:00Z',
+  });
+  const fLoose = mkFile('f-loose', {
+    name: 'unlinked.pdf',
+    mime: 'application/pdf',
+    size: 3000,
+    createdAt: '2026-05-10T12:00:00Z',
+  });
+  const slotItem = {
+    type: 'slot',
+    sub: subs[1],
+    slot: { kind: 'charge', date: '2026-05-15', files: [] },
+  };
+  const slotNoPay = {
+    type: 'slot',
+    sub: subs[2],
+    slot: { kind: 'charge', date: '2026-05-12', files: [] },
+  };
+
+  // 日期口径：业务日期（含已删订阅快照）优先，资料与未关联退回上传日期
+  assert.equal(fileDisplayDate(fCharge.f), '2026-05-01');
+  assert.equal(fileHasBusinessDate(fCharge.f), true);
+  assert.equal(fileDisplayDate(fOrphan.f), '2026-03-01');
+  assert.equal(fileHasBusinessDate(fOrphan.f), true);
+  assert.equal(fileDisplayDate(fDoc.f), '2026-05-10');
+  assert.equal(fileHasBusinessDate(fDoc.f), false);
+  assert.equal(fileDisplayDate(fLoose.f), '2026-05-10');
+  assert.equal(fileHasBusinessDate(fLoose.f), false);
+
+  const items = [fCharge, fReceipt, fDoc, fOrphan, fLoose, slotItem, slotNoPay];
+  const ctx = { subs, methods, today: '2026-06-01', locale: 'en' };
+  const idOf = (x) => (x.type === 'file' ? x.f.id : `slot:${x.sub.id}:${x.slot.date}`);
+
+  // 1. 默认日期降序：同日按上传时间降序（fLoose 12:00 在 fDoc 08:00 前）
+  assert.deepEqual(sortFileItems(items, 'date', FILE_SORT_DIR.date, ctx).map(idOf), [
+    'slot:sb:2026-05-15',
+    'slot:sc:2026-05-12',
+    'f-loose',
+    'f-doc',
+    'f-charge',
+    'f-receipt',
+    'f-orphan',
+  ]);
+  // 日期升序：旧在前，同日按上传时间升序
+  assert.deepEqual(sortFileItems(items, 'date', 'asc', ctx).map(idOf), [
+    'f-orphan',
+    'f-receipt',
+    'f-charge',
+    'f-doc',
+    'f-loose',
+    'slot:sc:2026-05-12',
+    'slot:sb:2026-05-15',
+  ]);
+
+  // 2. 支付方式：无论升序还是降序，无支付方式的（未关联、已删除订阅、未指定支付方式的订阅/占位）始终排在末尾
+  const payAsc = sortFileItems(items, 'pay', 'asc', ctx).map(idOf);
+  assert.deepEqual(payAsc.slice(0, 3), ['slot:sb:2026-05-15', 'f-receipt', 'f-charge']);
+  assert.equal(new Set(payAsc.slice(3)).size, 4);
+  assert.deepEqual(payAsc.slice(3).sort(), ['f-doc', 'f-loose', 'f-orphan', 'slot:sc:2026-05-12']);
+  const payDesc = sortFileItems(items, 'pay', 'desc', ctx).map(idOf);
+  assert.deepEqual(payDesc.slice(0, 3), ['f-charge', 'slot:sb:2026-05-15', 'f-receipt']);
+  assert.deepEqual(payDesc.slice(3).sort(), ['f-doc', 'f-loose', 'f-orphan', 'slot:sc:2026-05-12']);
+
+  // 3. 文件名：自然排序（invoice-2 在 invoice-10 前），缺凭证占位行在升/降序中均排末尾
+  const nameAsc = sortFileItems(items, 'name', 'asc', ctx).map(idOf);
+  assert.deepEqual(nameAsc.slice(0, 5), ['f-doc', 'f-receipt', 'f-charge', 'f-orphan', 'f-loose']);
+  assert.deepEqual(nameAsc.slice(5), ['slot:sb:2026-05-15', 'slot:sc:2026-05-12']);
+  const nameDesc = sortFileItems(items, 'name', 'desc', ctx).map(idOf);
+  assert.deepEqual(nameDesc.slice(0, 5), ['f-loose', 'f-orphan', 'f-charge', 'f-receipt', 'f-doc']);
+  assert.deepEqual(nameDesc.slice(5), ['slot:sb:2026-05-15', 'slot:sc:2026-05-12']);
+
+  // 4. 类型：按扩展名排，占位行在升/降序中均排末尾
+  const typeAsc = sortFileItems(items, 'type', 'asc', ctx).map(idOf);
+  assert.deepEqual(typeAsc.slice(0, 5), ['f-orphan', 'f-loose', 'f-charge', 'f-receipt', 'f-doc']);
+  assert.deepEqual(typeAsc.slice(5), ['slot:sb:2026-05-15', 'slot:sc:2026-05-12']);
+  const typeDesc = sortFileItems(items, 'type', 'desc', ctx).map(idOf);
+  assert.deepEqual(typeDesc.slice(0, 5), ['f-doc', 'f-receipt', 'f-loose', 'f-charge', 'f-orphan']);
+  assert.deepEqual(typeDesc.slice(5), ['slot:sb:2026-05-15', 'slot:sc:2026-05-12']);
+
+  // 5. 大小：默认降序（大在前），占位行在升/降序中均排末尾
+  assert.equal(FILE_SORT_DIR.size, 'desc');
+  const sizeDesc = sortFileItems(items, 'size', 'desc', ctx).map(idOf);
+  assert.deepEqual(sizeDesc.slice(0, 5), ['f-doc', 'f-charge', 'f-loose', 'f-receipt', 'f-orphan']);
+  assert.deepEqual(sizeDesc.slice(5), ['slot:sb:2026-05-15', 'slot:sc:2026-05-12']);
+  const sizeAsc = sortFileItems(items, 'size', 'asc', ctx).map(idOf);
+  assert.deepEqual(sizeAsc.slice(0, 5), ['f-orphan', 'f-receipt', 'f-loose', 'f-charge', 'f-doc']);
+  assert.deepEqual(sizeAsc.slice(5), ['slot:sb:2026-05-15', 'slot:sc:2026-05-12']);
+
+  // 6. 文件/订阅列：非订阅分组按订阅名/原订阅名/文件名排；订阅组内（inSubGroup）按条目文字排
+  const cardAsc = sortFileItems([fCharge, fReceipt, fOrphan, fLoose], 'card', 'asc', ctx).map(idOf);
+  assert.deepEqual(cardAsc, ['f-receipt', 'f-charge', 'f-orphan', 'f-loose']);
+  const subGroupItems = [
+    mkFile('g1', { subId: 'sa', kind: 'charge', date: '2026-05-01', size: 100 }),
+    mkFile('g2', { subId: 'sa', kind: 'charge', date: '2026-02-01', size: 900 }),
+    mkFile('g3', { subId: 'sa', kind: 'sub', size: 400 }),
+  ];
+  assert.deepEqual(sortFileItems(subGroupItems, 'size', 'desc', { ...ctx, inSubGroup: true }).map(idOf), ['g2', 'g3', 'g1']);
+  assert.deepEqual(sortFileItems(subGroupItems, 'card', 'asc', { ...ctx, inSubGroup: true }).map(idOf), ['g2', 'g1', 'g3']);
 });

@@ -44,6 +44,7 @@
     "name": "Tên gốc",
     "type": "Loại",
     "size": "Kích thước",
+    "date": "Ngày",
     "uploaded": "Ngày tải lên",
     "member": "Thành viên",
     "payer": "Người thanh toán",

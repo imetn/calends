@@ -6300,21 +6300,47 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   background: none;
   color: inherit;
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
-/* 只有正在排序的列带方向箭头（默认排序不标）；表头悬停时变深，提示可以点 */
+/* 未激活排序时图标始终占位且透明（opacity: 0），悬停或键盘聚焦时渐显双向箭头且不引起文字抖动；触屏不留悬停残影 */
 .lt-sort svg {
-  opacity: 0.35;
+  flex-shrink: 0;
+  opacity: 0;
   transition: opacity var(--duration) var(--ease);
 }
-.lt-sort:hover,
-.lt-sort.on {
+@media (hover: hover) {
+  .lt-sort:hover,
+  .table-head.table-head > .lt-sort:hover,
+  .table-head.table-head > * > .lt-sort:hover {
+    color: var(--label);
+  }
+  .lt-sort:hover svg {
+    opacity: 0.5;
+  }
+}
+.lt-sort:focus-visible,
+.table-head.table-head > .lt-sort:focus-visible,
+.table-head.table-head > * > .lt-sort:focus-visible {
+  color: var(--label);
+  outline: var(--hairline) solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.lt-sort:focus-visible svg {
+  opacity: 0.5;
+}
+.lt-sort.on,
+.table-head.table-head > .lt-sort.on,
+.table-head.table-head > * > .lt-sort.on {
   color: var(--label);
 }
-.lt-sort:hover svg,
-.lt-sort.on svg {
+.lt-sort.on svg,
+.lt-sort.on:hover svg,
+.lt-sort.on:focus-visible svg {
   opacity: 1;
 }
+.lt-sort.lt-r,
 .lt-head > .lt-sort:nth-child(n + 4) {
   flex-direction: row-reverse;
 }

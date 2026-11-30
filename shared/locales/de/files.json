@@ -59,6 +59,7 @@
     "name": "Ursprünglicher Name",
     "type": "Typ",
     "size": "Größe",
+    "date": "Datum",
     "uploaded": "Hochgeladen",
     "member": "Mitglied",
     "payer": "Bezahlt von",

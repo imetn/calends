@@ -44,6 +44,7 @@
     "name": "原始檔名",
     "type": "類型",
     "size": "大小",
+    "date": "日期",
     "uploaded": "上載時間",
     "member": "夾單成員",
     "payer": "付款人",

@@ -346,7 +346,7 @@
   border: var(--hairline) dashed var(--label-3);
 }
 
-/* 列表视图：一行一个文件，缩略图、名称与那一项、支付、原始文件名、上传时间、类型、大小；每组顶部一行列名 */
+/* 列表视图：一行一个文件，缩略图、名称与那一项、支付、原始文件名、日期、类型、大小；每组顶部一行可排序列名 */
 .file-rows {
   display: grid;
   border-radius: var(--r);
@@ -478,15 +478,26 @@
   flex-wrap: nowrap;
   flex-shrink: 0;
 }
+.file-row-item-date {
+  display: none;
+}
 .file-row-type,
 .file-row-size,
-.file-row-up,
+.file-row-date,
 .file-row-name,
 .file-row-pay {
   min-width: 0;
   font-size: var(--fs-1);
   color: var(--label-2);
   font-variant-numeric: tabular-nums;
+}
+.file-row-date.fallback {
+  color: var(--label-3);
+}
+.file-row:not(.file-row-head) .file-row-date[title] {
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
 }
 .file-row-name,
 .file-row-pay span {
@@ -509,8 +520,28 @@
 .file-row.file-row-head:hover {
   background: none;
 }
-.file-row-head > span {
+.file-row-head > span,
+.file-row-head > .lt-sort {
   color: var(--label-3);
+}
+.file-row-head > .lt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  justify-self: start;
+  overflow: visible;
+}
+.file-row-head > .lt-sort.lt-r {
+  justify-self: end;
+}
+@media (hover: hover) {
+  .file-row-head > .lt-sort:hover {
+    color: var(--label);
+  }
+}
+.file-row-head > .lt-sort:focus-visible,
+.file-row-head > .lt-sort.on {
+  color: var(--label);
 }
 .file-row-size {
   text-align: right;
@@ -540,10 +571,13 @@
     grid-template-columns: 44px minmax(0, 1fr) auto;
     gap: 12px;
   }
+  .file-row-item-date {
+    display: inline;
+  }
   .file-row-type,
   .file-row-pay,
   .file-row-name,
-  .file-row-up,
+  .file-row-date,
   .file-row-head {
     display: none;
   }

@@ -44,6 +44,7 @@
     "name": "원본 파일명",
     "type": "유형",
     "size": "크기",
+    "date": "날짜",
     "uploaded": "업로드 날짜",
     "member": "공유 멤버",
     "payer": "입금자",

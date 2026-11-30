@@ -44,6 +44,7 @@
     "name": "Nama asli",
     "type": "Jenis",
     "size": "Ukuran",
+    "date": "Tanggal",
     "uploaded": "Diunggah",
     "member": "Anggota",
     "payer": "Dibayar oleh",

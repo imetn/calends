@@ -44,6 +44,7 @@
     "name": "原始文件名",
     "type": "类型",
     "size": "大小",
+    "date": "日期",
     "uploaded": "上传时间",
     "member": "合租成员",
     "payer": "付款人",
