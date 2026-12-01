@@ -15,12 +15,20 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const APP = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
 const LOCAL_PUBLIC = join(resolveLocalDir(process.env, ROOT), 'public');
+const PDFJS_ROOT = join(ROOT, 'node_modules/pdfjs-dist');
+const PDFJS_VERSION = (JSON.parse(readFileSync(join(PDFJS_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
+const PDFJS_DIRS = new Set(['cmaps', 'standard_fonts', 'wasm']);
 const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
   '.json': 'application/json',
+  '.bcmap': 'application/octet-stream',
+  '.pfb': 'application/octet-stream',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+  '.js': 'text/javascript; charset=utf-8',
 };
 
 function manifest(source: string): string {
@@ -73,6 +81,46 @@ function localPublic(): Plugin {
   };
 }
 
+/** pdf.js 运行时资源（CMap、标准字体、WASM）：按 pdfjs-dist 版本挂在 /assets/ 下，dev 直读 node_modules，build 复制进 dist */
+function pdfjsAssets(): Plugin {
+  const prefix = `/assets/pdfjs-${PDFJS_VERSION}/`;
+  return {
+    name: 'pdfjs-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        let pathname: string;
+        try {
+          pathname = stripBase(decodeURIComponent((req.url ?? '').split('?')[0]), BASE_PATH);
+        } catch {
+          return next();
+        }
+        if (!pathname.startsWith(prefix)) return next();
+        const rest = pathname.slice(prefix.length);
+        const slash = rest.indexOf('/');
+        const dir = slash > 0 ? rest.slice(0, slash) : '';
+        const name = slash > 0 ? rest.slice(slash + 1) : '';
+        if (!PDFJS_DIRS.has(dir) || !name || name.includes('/') || name.includes('\\') || name === '.' || name === '..') {
+          res.statusCode = 404;
+          res.end('not found');
+          return;
+        }
+        const file = join(PDFJS_ROOT, dir, name);
+        if (!existsSync(file) || !statSync(file).isFile()) {
+          res.statusCode = 404;
+          res.end('not found');
+          return;
+        }
+        res.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
+        res.end(readFileSync(file));
+      });
+    },
+    closeBundle() {
+      const targetRoot = join(DIST, 'assets', `pdfjs-${PDFJS_VERSION}`);
+      for (const dir of PDFJS_DIRS) cpSync(join(PDFJS_ROOT, dir), join(targetRoot, dir), { recursive: true });
+    },
+  };
+}
+
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 export default defineConfig({
@@ -82,7 +130,7 @@ export default defineConfig({
   // 页脚等处显示的版本号
   define: { __APP_VERSION__: JSON.stringify(VERSION) },
   // React 19 + React Compiler（Rust 版，自动做组件记忆化）
-  plugins: [react({ compiler: true }), tailwindcss(), baseManifest(), localPublic()],
+  plugins: [react({ compiler: true }), tailwindcss(), baseManifest(), localPublic(), pdfjsAssets()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // 公开页是动态加载的入口：它的依赖若在开发中途才被发现再预构建，会生成第二份 React，打开 /public 报 Invalid hook call。
   // 首轮就和 React 一起预构建，保证只有一份

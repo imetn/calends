@@ -4,6 +4,7 @@ import { base } from './base.ts';
 import { api, getState, patchState, upsertById } from './store.ts';
 import { FILE_MAX_BYTES, isImage, sniffMime, type FileAnchor, type FileMeta, type FileMime } from '../../shared/files.ts';
 import { locale, t } from '../../shared/i18n.ts';
+import { loadPdfJs } from './pdf.ts';
 import { encodeThumb } from './thumb-encode.ts';
 
 /** 缩略图：长边 480px，编码见 encodeThumb */
@@ -82,9 +83,8 @@ async function toThumb(source: CanvasImageSource & { width: number; height: numb
 
 /** PDF 首页与页数：按需加载 pdf.js，只在上传或补缩略图/页数时用到 */
 async function pdfFirstPage(file: Blob): Promise<{ thumb?: Blob; pages: number } | undefined> {
-  const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const { pdfjs, options } = await loadPdfJs();
+  const task = pdfjs.getDocument({ ...options, data: new Uint8Array(await file.arrayBuffer()) });
   try {
     const doc = await task.promise;
     const page = await doc.getPage(1);
@@ -100,9 +100,8 @@ async function pdfFirstPage(file: Blob): Promise<{ thumb?: Blob; pages: number }
 
 /** 仅读取 PDF 页数（已有缩略图的旧 PDF 补写页数用，不渲染画布） */
 async function pdfPageCount(file: Blob): Promise<number | undefined> {
-  const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const { pdfjs, options } = await loadPdfJs();
+  const task = pdfjs.getDocument({ ...options, data: new Uint8Array(await file.arrayBuffer()) });
   try {
     const doc = await task.promise;
     return doc.numPages;

@@ -2,9 +2,12 @@
 import 'react-pdf/dist/Page/TextLayer.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
+import { pdfDocumentOptions } from '../pdf.ts';
 
-// 与 files.ts 生成缩略图用同一份 pdf.js 与 worker
+// 与 files.ts 生成缩略图用同一份 pdf.js、worker 及字体/CMap 资源
 pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+// 模块级常量，避免每次重渲染创建新 options 对象导致 <Document> 反复重载
+const PDF_OPTIONS = pdfDocumentOptions(pdfjs.version);
 
 /** 打开 PDF 后在应用内阅读；读不出来时显示 fallback（首页缩略图 + 在新标签页打开） */
 export default function PdfView({
@@ -34,6 +37,7 @@ export default function PdfView({
     <div ref={box} className="fp-pdf">
       <Document
         file={url}
+        options={PDF_OPTIONS}
         loading={placeholder}
         error={placeholder}
         onLoadSuccess={(doc) => {
