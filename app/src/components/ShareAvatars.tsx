@@ -54,10 +54,11 @@ export function ShareAvatars({
       {extra > 0 && (
         <span
           className="seat"
+          data-tip-instant=""
           title={members
             .slice(shown.length)
             .map((m) => m.name || t('detail.share.unnamed'))
-            .join(', ')}
+            .join('\n')}
         >
           +{extra}
         </span>

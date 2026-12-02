@@ -3,7 +3,7 @@ import { copyParts } from './copy.tsx';
 import './ui.css';
 import './title-tips.css';
 import { createPortal } from 'react-dom';
-import { tooltipPosition } from './tooltip-position.ts';
+import { fixedBarInsets, tooltipPlacement } from './tooltip-position.ts';
 import type { ReactNode as ComponentChildren } from 'react';
 import { Button as AriaButton, Tooltip, TooltipTrigger, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { createContext, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -74,8 +74,14 @@ export function Sheet(props: {
   useEffect(() => {
     const sheet = dialog.current?.closest<HTMLElement>('.sheet');
     if (!sheet) return;
+    const syncScroll = () => {
+      if (sheet.scrollTop > 2) sheet.dataset.scrolled = 'true';
+      else delete sheet.dataset.scrolled;
+    };
+    syncScroll();
+    sheet.addEventListener('scroll', syncScroll, { passive: true });
     const scrim = sheet.closest<HTMLElement>('.scrim');
-    return attachSheetDrag({
+    const detachDrag = attachSheetDrag({
       sheet,
       scrim,
       enabled: () => openSheets[openSheets.length - 1] === me && window.matchMedia('(max-width: 680px)').matches,
@@ -86,6 +92,10 @@ export function Sheet(props: {
       },
       onDismiss: () => close(),
     });
+    return () => {
+      sheet.removeEventListener('scroll', syncScroll);
+      detachDrag();
+    };
   }, []);
   return (
     <ModalOverlay className={`scrim${covered ? ' covered' : ''}`} isOpen isDismissable onOpenChange={(o) => !o && props.onClose()}>
@@ -214,13 +224,13 @@ export let tipSet: ((tip: Tip | null) => void) | undefined;
 
 export function TipLayer() {
   const [tip, setTip] = useState<Tip | null>(null);
-  const [position, setPosition] = useState({ left: 8, top: 8 });
+  const [position, setPosition] = useState<{ left: number; top: number; placement: 'top' | 'bottom' }>({ left: 8, top: 8, placement: 'top' });
   const ref = useRef<HTMLDivElement>(null);
   tipSet = setTip;
   useLayoutEffect(() => {
     if (!tip || !ref.current) return;
     const box = ref.current.getBoundingClientRect();
-    setPosition(tooltipPosition(tip, box, { width: window.innerWidth, height: window.innerHeight }));
+    setPosition(tooltipPlacement(tip, box, { width: window.innerWidth, height: window.innerHeight }, fixedBarInsets()));
   }, [tip]);
   useEffect(() => {
     const hide = () => setTip(null);
@@ -240,7 +250,7 @@ export function TipLayer() {
   return (
     tip &&
     createPortal(
-      <div ref={ref} className="tip" role="tooltip" style={position}>
+      <div ref={ref} className="tip" role="tooltip" data-placement={position.placement} style={{ left: position.left, top: position.top }}>
         {copyParts(tip.html)}
       </div>,
       document.body,
@@ -310,21 +320,15 @@ export function tipProps(html: () => ComponentChildren, anchor?: (el: HTMLElemen
   return { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide };
 }
 
-/** 说明可悬停、键盘聚焦或点按；React Aria 负责 portal、翻转、视口边界和 Escape。 */
+/** 说明可悬停、键盘聚焦或点按；React Aria 负责 portal、翻转、视口边界、延时预热和 Escape。 */
 export function Hint({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <TooltipTrigger isOpen={open} onOpenChange={setOpen} shouldCloseOnPress={false} delay={150} closeDelay={100}>
-      <AriaButton
-        className="icon-btn hint"
-        aria-label={text}
-        onHoverStart={() => setOpen(true)}
-        onHoverEnd={() => setOpen(false)}
-        onPress={() => setOpen(true)}
-      >
+    <TooltipTrigger isOpen={open} onOpenChange={setOpen} shouldCloseOnPress={false} delay={350} closeDelay={150}>
+      <AriaButton className="icon-btn hint" aria-label={text} onPress={() => setOpen((v) => !v)}>
         <Icon name="info" />
       </AriaButton>
-      <Tooltip className="info-tip" placement="top" offset={8} containerPadding={8}>
+      <Tooltip className="info-tip" placement="top" offset={8} containerPadding={16}>
         {copyParts(text)}
       </Tooltip>
     </TooltipTrigger>

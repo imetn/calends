@@ -19,7 +19,8 @@ export interface ToastOptions {
 export function toast(text: string, how: ToastKind | ToastOptions = {}): string | number {
   const opts = typeof how === 'string' ? { kind: how } : how;
   const kind = opts.kind ?? 'success';
-  return sonner[kind](text, { id: opts.id, description: opts.description, action: opts.action, duration: kind === 'error' ? 5000 : 2800 });
+  const duration = kind === 'error' || opts.action ? 5000 : 3200;
+  return sonner[kind](text, { id: opts.id, description: opts.description, action: opts.action, duration });
 }
 
 /** 复制文字：非 HTTPS 时退回旧式复制；仍失败（被拒绝、旧浏览器）才提示失败，不静默 */
@@ -35,21 +36,32 @@ export async function copyText(text: string, ok: string): Promise<boolean> {
 }
 
 /**
- * 执行一个操作并给出反馈：超过 400ms 还没完成就先显示「处理中」，完成后原地换成成功或失败。
+ * 执行一个操作并给出反馈：超过 350ms 还没完成就先显示「处理中」，一旦显示至少保持 500ms 避免闪烁，完成后原地换成成功或失败。
  * ok 也可以是 ToastOptions（带撤销按钮等）。
  */
 export async function run(fn: () => Promise<unknown>, ok?: string | (ToastOptions & { text: string })) {
   let pending: string | number | undefined;
-  const timer = setTimeout(() => (pending = sonner.loading(t('ui.working'))), 400);
+  let shownAt = 0;
+  const timer = setTimeout(() => {
+    shownAt = Date.now();
+    pending = sonner.loading(t('ui.working'));
+  }, 350);
+  const settlePending = async () => {
+    if (!shownAt) return;
+    const wait = 500 - (Date.now() - shownAt);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  };
   try {
     await fn();
     clearTimeout(timer);
+    await settlePending();
     if (ok) {
       const o = typeof ok === 'string' ? { text: ok } : ok;
       toast(o.text, { ...o, id: pending });
     } else if (pending !== undefined) sonner.dismiss(pending);
   } catch (e) {
     clearTimeout(timer);
+    await settlePending();
     toast(e instanceof Error ? e.message : String(e), { kind: 'error', id: pending });
   }
 }

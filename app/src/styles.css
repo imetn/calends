@@ -29,8 +29,21 @@ body {
   color: var(--label);
   background: var(--bg);
   min-height: 100dvh;
+  text-autospace: normal;
+  text-spacing-trim: trim-start;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+}
+h1,
+h2,
+h3,
+.empty-title {
+  text-wrap: balance;
+}
+.empty-body,
+.ask-msg,
+.group-foot {
+  text-wrap: pretty;
 }
 button,
 input,
@@ -324,7 +337,17 @@ a {
   font-size: var(--fs-2);
   font-weight: 500;
   white-space: nowrap;
-  transition: background var(--duration) var(--ease);
+  transition:
+    background var(--duration) var(--ease),
+    transform var(--duration) var(--ease);
+}
+.btn:active:not([disabled]) {
+  transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not([disabled]) {
+    transform: none;
+  }
 }
 .btn .i {
   width: 15px;
@@ -609,6 +632,11 @@ a {
   background: var(--red-3);
   color: var(--red);
 }
+@media (hover: hover) {
+  .badge[title]:hover {
+    box-shadow: inset 0 0 0 var(--hairline) var(--label-3);
+  }
+}
 
 /* ---------------- iOS 分组列表 ---------------- */
 .group {
@@ -770,7 +798,12 @@ a {
   border-radius: var(--radius-pill);
   background: var(--white-a12);
   box-shadow: none;
-  transition: none;
+  transition: transform var(--duration) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle i::after {
+    transition: none;
+  }
 }
 .toggle[data-selected] i::after {
   transform: translateX(var(--toggle-travel));
@@ -1578,7 +1611,7 @@ a {
   align-items: center;
   justify-content: center;
   padding: 24px 80px;
-  animation: none;
+  animation: scrim-in 160ms ease-out both;
 }
 .scrim[data-settling='true'] {
   transition: background var(--duration) var(--ease);
@@ -1592,7 +1625,49 @@ a {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   position: relative;
-  animation: none;
+  animation: sheet-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 680px) {
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+    40% {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .sheet {
+    animation: none;
+  }
 }
 .sheet.narrow {
   width: min(460px, 100%);
@@ -1620,6 +1695,21 @@ a {
   background: color-mix(in srgb, var(--bg) 86%, transparent);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+}
+.sheet-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--hairline);
+  background: var(--line);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration) var(--ease);
+}
+.sheet[data-scrolled='true'] .sheet-head::after {
+  opacity: 1;
 }
 /* 叠在别的弹窗上时左侧是「返回」，没有关闭；标题与返回同一行居中，两侧等宽才能真居中 */
 .sheet-head:has(> .sheet-back) {
@@ -1947,12 +2037,20 @@ a {
     background: var(--card);
     backdrop-filter: none;
   }
+  .toolbar::before {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 @media print {
   .sidebar,
   .toolbar,
   .main {
     margin: 0;
+  }
+  .toolbar::before,
+  .toolbar::after {
+    display: none;
   }
 }
 
@@ -2993,7 +3091,7 @@ button.bl-col {
   background: var(--bg);
 }
 
-/* 页头 */
+/* 页头：桌面端用平滑渐隐蒙版把模糊与底色同步羽化到内容区，消除毛玻璃硬边界与线性断层 */
 .toolbar {
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   border-bottom: 0;
@@ -3005,11 +3103,66 @@ button.bl-col {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -12px;
-  height: 12px;
-  background: linear-gradient(var(--bg), transparent);
+  bottom: -16px;
+  height: 16px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--bg) 92%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 62%, transparent) 30%,
+    color-mix(in srgb, var(--bg) 28%, transparent) 62%,
+    color-mix(in srgb, var(--bg) 8%, transparent) 84%,
+    transparent 100%
+  );
   pointer-events: none;
-  opacity: 0.9;
+}
+@media (min-width: 861px) {
+  .toolbar {
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .toolbar::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -26px 0;
+    z-index: -2;
+    pointer-events: none;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      var(--ink) 0%,
+      var(--ink) calc(100% - 28px),
+      color-mix(in srgb, var(--ink) 72%, transparent) calc(100% - 20px),
+      color-mix(in srgb, var(--ink) 34%, transparent) calc(100% - 12px),
+      color-mix(in srgb, var(--ink) 10%, transparent) calc(100% - 5px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      var(--ink) 0%,
+      var(--ink) calc(100% - 28px),
+      color-mix(in srgb, var(--ink) 72%, transparent) calc(100% - 20px),
+      color-mix(in srgb, var(--ink) 34%, transparent) calc(100% - 12px),
+      color-mix(in srgb, var(--ink) 10%, transparent) calc(100% - 5px),
+      transparent 100%
+    );
+  }
+  .toolbar::after {
+    inset: 0 0 -26px 0;
+    bottom: -26px;
+    height: auto;
+    z-index: -1;
+    background: linear-gradient(
+      to bottom,
+      var(--bg) 0%,
+      color-mix(in srgb, var(--bg) 86%, transparent) calc(100% - 28px),
+      color-mix(in srgb, var(--bg) 62%, transparent) calc(100% - 20px),
+      color-mix(in srgb, var(--bg) 32%, transparent) calc(100% - 12px),
+      color-mix(in srgb, var(--bg) 10%, transparent) calc(100% - 5px),
+      transparent 100%
+    );
+  }
 }
 .tb-title h1 {
   font-size: var(--fs-3);
@@ -4297,7 +4450,16 @@ button.h-price-row:focus-visible {
   box-shadow:
     0 18px 50px color-mix(in srgb, var(--black-a12) 18%, transparent),
     0 0 0 var(--hairline) var(--line);
-  animation: none;
+  transform-origin: top center;
+  animation: pop-in-down 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.pop-shell[data-placement^='top'] .dp-pop:not(.mobile) {
+  transform-origin: bottom center;
+  animation-name: pop-in-up;
+}
+.pop-shell[data-placement^='right'] .dp-pop:not(.mobile) {
+  transform-origin: left center;
+  animation-name: pop-in-right;
 }
 .dp-pop.mobile {
   left: 0;
@@ -4307,7 +4469,66 @@ button.h-price-row:focus-visible {
   width: auto;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   padding: 16px 16px calc(16px + var(--safe-b));
-  animation: none;
+  transform-origin: bottom center;
+  animation: pop-in-sheet 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes pop-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.95);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scaleY(0.95);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(-4px) scaleX(0.96);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop-in-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dp-pop,
+  .dp-pop.mobile {
+    animation: none;
+  }
 }
 .dp-pop.mobile[data-dragging='true'] {
   transition: none;
@@ -4528,6 +4749,37 @@ button.h-price-row:focus-visible {
   display: none;
   font-variant-numeric: tabular-nums;
 }
+@media (min-width: 681px) {
+  /* 桌面端有国旗且标签折行时：国旗钉在第一行右上角，第二行标签直接贴齐卡片右缘，不在国旗下留空列 */
+  .sc-flags:has(.sc-badges):has(.sc-region) {
+    position: relative;
+    display: block;
+    text-align: right;
+  }
+  .sc-flags:has(.sc-badges):has(.sc-region) > .sc-region {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .sc-flags:has(.sc-badges):has(.sc-region) > .sc-badges {
+    display: block;
+    text-align: right;
+    line-height: 0;
+    margin: 0 0 -4px -4px;
+  }
+  .sc-flags:has(.sc-badges):has(.sc-region) > .sc-badges::before {
+    content: '';
+    float: right;
+    width: 22px;
+    height: 22px;
+    margin-bottom: 4px;
+  }
+  .sc-flags:has(.sc-badges):has(.sc-region) > .sc-badges > .badge {
+    vertical-align: top;
+    line-height: 1;
+    margin: 0 0 4px 4px;
+  }
+}
 .sc-name {
   font-size: var(--fs-2);
   font-weight: 600;
@@ -4572,8 +4824,17 @@ button.h-price-row:focus-visible {
 .sc-meta > .pay {
   flex-shrink: 1;
 }
-.sc-price {
+/* 宽屏价格与折算/原价同处基线一行，避免卡片被撑成三行；手机窄卡（≤680px）回退为上下两行 */
+.sc-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   margin-top: 12px;
+  min-width: 0;
+}
+.sc-price {
+  flex: 0 0 auto;
+  white-space: nowrap;
   font-size: var(--fs-3);
 }
 .sc-price .sc-included {
@@ -4586,9 +4847,9 @@ button.h-price-row:focus-visible {
   font-weight: 500;
   margin-left: 2px;
 }
-/* 折算月均、原价或附带主订阅说明紧跟主价格下方，不与底栏日期抢同一行，避免窄卡下相邻卡片高低错位 */
+/* 折算月均、原价或附带主订阅说明在桌面端紧跟主价格右侧，不与底栏日期抢位；手机端折至主价格下方 */
 .sc-sub {
-  margin-top: -2px;
+  min-width: 0;
   font-size: var(--fs-1);
   color: var(--label-3);
   font-variant-numeric: tabular-nums;
@@ -4684,9 +4945,17 @@ button.h-price-row:focus-visible {
   .sc-region {
     height: 20px;
   }
+  .sc-price-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-top: 8px;
+  }
   .sc-price {
     font-size: var(--fs-3);
-    margin-top: 8px;
+  }
+  .sc-sub {
+    max-width: 100%;
   }
   .sc-top > .ico,
   .sc-top > .ico-linked,

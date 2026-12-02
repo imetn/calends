@@ -121,3 +121,24 @@
 :where(small) {
   font-size: var(--fs-1);
 }
+/* 渐进增强：支持 corner-shape 的现代浏览器对圆角矩形容器启用连续曲率（超椭圆），胶囊与圆形保持正圆 */
+@supports (corner-shape: superellipse(1.25)) {
+  :where(
+    .card,
+    .sheet,
+    .dp-pop,
+    .info-tip,
+    .tip,
+    .scard,
+    .facets,
+    .metric-grid > div,
+    .group-body,
+    .ledger-toast,
+    .as-bubble,
+    .btn.lg,
+    .dt-panel,
+    [data-slot='card']
+  ) {
+    corner-shape: superellipse(1.25);
+  }
+}

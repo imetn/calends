@@ -237,7 +237,19 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                               <SubIcon sub={c.sub} size={24} />
                             </span>
                           ))}
-                          {items.length > shown.length && <span className="cal-more">+{items.length - shown.length}</span>}
+                          {items.length > shown.length && (
+                            <span
+                              className="cal-more"
+                              {...tipProps(() =>
+                                items
+                                  .slice(shown.length)
+                                  .map((c) => [c.sub.name, c.kind && t(`core.paymentKind.${c.kind}`), flow(-c.amount, c.currency)].filter(Boolean).join('  '))
+                                  .join('\n'),
+                              )}
+                            >
+                              +{items.length - shown.length}
+                            </span>
+                          )}
                         </div>
                       </button>
                     );

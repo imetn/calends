@@ -6,7 +6,7 @@ import { parsers } from 'prettier/plugins/typescript';
 import { transformSync } from 'oxc-transform-react';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { tooltipPosition } from '../app/src/components/tooltip-position.ts';
+import { tooltipPlacement, tooltipPosition } from '../app/src/components/tooltip-position.ts';
 
 const root = new URL('../app/src/', import.meta.url);
 const sources = [];
@@ -239,6 +239,19 @@ test('title attributes render through the shared tip in both bundles', () => {
   // title 空着时读屏靠它；元素被卸载时提示也要收起
   assert.match(source, /setAttribute\('aria-description', text\)/);
   assert.match(source, /childList: true/);
+  // +N 折叠/关联计数支持 0ms 即时提示，无需等工具栏图标的预热延时
+  assert.match(source, /data-tip-instant/);
+});
+
+test('+N overflow and bundle badges expose hover details', () => {
+  const list = readFileSync(new URL('views/List.tsx', root), 'utf8');
+  assert.match(list, /className="badge sc-more"\s+data-tip-instant=""\s+title=/);
+  assert.match(list, /detail\.bundle\.title/);
+  assert.match(list, /key="kids" className="badge" data-tip-instant="" title=/);
+  const cal = readFileSync(new URL('views/Calendar.tsx', root), 'utf8');
+  assert.match(cal, /className="cal-more"\s+\{\.\.\.tipProps\(/);
+  const tl = readFileSync(new URL('components/Timeline.tsx', root), 'utf8');
+  assert.match(tl, /className="tl-more"\s+data-tip-instant=""\s+title=/);
 });
 
 test('stylesheets keep no selector list left dangling by a deleted rule', () => {
@@ -592,18 +605,25 @@ test('AI skill card text keeps a real flex basis so its actions wrap below on ph
   assert.match(rule('.ai-skill-badge'), /white-space:\s*nowrap/);
 });
 
-test('subscription card keeps approx price under main price and leaves footer dedicated to the date', () => {
+test('subscription card keeps price and approx inline on desktop, stacked on mobile, with footer dedicated to date', () => {
   const [, , listSrc] = sources.find(([file]) => file === 'views/List.tsx');
-  assert.match(listSrc, /\{subText && <div className="sc-sub">\{subText\}<\/div>\}/);
+  assert.match(
+    listSrc,
+    /<div className="sc-price-row">[\s\S]*?<div className="sc-price">[\s\S]*?\{subText && <div className="sc-sub">\{subText\}<\/div>\}\s*<\/div>/,
+  );
   assert.match(
     listSrc,
     /<div className="sc-foot">\s*<span className=\{left != null && left <= 3 \? 'soon' : ''\}>\{footText \|\| '\\u00a0'\}<\/span>\s*<\/div>/,
   );
   const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
+  assert.match(rule('.sc-price-row'), /display:\s*flex/);
+  assert.match(rule('.sc-price-row'), /align-items:\s*baseline/);
   assert.match(rule('.sc-sub'), /font-variant-numeric:\s*tabular-nums/);
   assert.match(rule('.sc-sub'), /white-space:\s*nowrap/);
   assert.doesNotMatch(rule('.scard .sc-foot'), /flex-wrap:\s*wrap/);
   assert.equal(rule('.scard .sc-foot > span:last-child'), '');
+  const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(stylesCss, /@media \(max-width: 680px\)\s*\{[\s\S]*?\.sc-price-row\s*\{[^}]*flex-direction:\s*column;/);
 });
 
 test('subscription card pins the flag at top-right and collapses extra mobile badges by priority', () => {
@@ -640,6 +660,14 @@ test('subscription card pins the flag at top-right and collapses extra mobile ba
   assert.match(mRule('.sc-badges'), /flex-wrap:\s*nowrap/);
   assert.match(mRule('.sc-badges > .badge:not(:first-child):not(.sc-more)'), /display:\s*none/);
   assert.match(mRule('.sc-badges > .sc-more'), /display:\s*inline-flex/);
+
+  const desktop681 = cssRules(allCss)
+    .filter(([s]) => s === '@media (min-width: 681px)')
+    .map(([, b]) => b)
+    .join('\n');
+  const dRule = (sel) => cssRules(desktop681).find(([s]) => s === sel)?.[1] ?? '';
+  assert.match(dRule('.sc-flags:has(.sc-badges):has(.sc-region) > .sc-region'), /position:\s*absolute/);
+  assert.match(dRule('.sc-flags:has(.sc-badges):has(.sc-region) > .sc-badges::before'), /float:\s*right/);
 
   const mobile480 = cssRules(allCss)
     .filter(([s]) => s === '@media (max-width: 480px)')
@@ -944,6 +972,8 @@ test('glass is limited to sticky toolbars and sheet headers and footers', () => 
       else if ([...body.matchAll(/(?:^|;)\s*(?:-webkit-)?backdrop-filter:\s*([^;]+);/g)].some((m) => m[1].trim() !== 'none')) {
         // The phone dock is the one floating glass surface: fixed, not sticky.
         if (selector.replace(/\s+/g, ' ') === '.dock-bar, .dock-more, .arc-item') continue;
+        // Desktop toolbar feathers its sticky backdrop through ::before so the blur edge dissolves without a hard seam.
+        if (selector.trim() === '.toolbar::before') continue;
         if (!['.toolbar', '.sheet-head', '.sheet-foot'].includes(selector)) failures.push(`${file}: ${selector}`);
         assert.match(body, /position:\s*sticky/, `${file}: ${selector}`);
       }
@@ -2292,4 +2322,37 @@ test('Sortable table headers keep updown hover affordance hidden at rest and avo
   assert.match(stylesCss, /\.lt-sort:focus-visible svg\s*\{[^}]*opacity:\s*0\.5;/);
   assert.match(stylesCss, /\.lt-sort\.on svg,[\s\S]*?opacity:\s*1;/);
   assert.match(stylesCss, /\.lt-sort\.lt-r,\s*\.lt-head > \.lt-sort:nth-child\(n \+ 4\)\s*\{[^}]*flex-direction:\s*row-reverse;/);
+});
+
+test('tooltipPlacement flips around fixed-bar insets and reports placement direction', () => {
+  const belowToolbar = tooltipPlacement({ x: 200, top: 72, bottom: 104 }, { width: 160, height: 40 }, { width: 390, height: 844 }, { top: 56, bottom: 72 });
+  assert.equal(belowToolbar.placement, 'bottom');
+  assert.equal(belowToolbar.top, 112);
+  const aboveCenter = tooltipPlacement({ x: 200, top: 300, bottom: 332 }, { width: 160, height: 40 }, { width: 390, height: 844 }, { top: 56, bottom: 72 });
+  assert.equal(aboveCenter.placement, 'top');
+  assert.equal(aboveCenter.top, 252);
+  const aboveDock = tooltipPlacement({ x: 200, top: 760, bottom: 792 }, { width: 160, height: 40 }, { width: 390, height: 844 }, { top: 56, bottom: 72 });
+  assert.ok(aboveDock.top + 40 <= 844 - 72 - 8);
+});
+
+test('hover tips warm-start across siblings, Hint respects tooltip delay, and overlays handle scroll', () => {
+  const titleTips = readFileSync(new URL('components/title-tips.ts', root), 'utf8');
+  assert.match(titleTips, /COOLDOWN\s*=\s*400/);
+  assert.match(titleTips, /tip\.dataset\.placement\s*=\s*placement/);
+  const [, , overlaysSrc] = sources.find(([f]) => f === 'components/overlays.tsx');
+  assert.doesNotMatch(overlaysSrc, /onHoverStart=\{\(\) => setOpen\(true\)\}/);
+  assert.match(overlaysSrc, /sheet\.dataset\.scrolled\s*=\s*'true'/);
+  const [, , popSrc] = sources.find(([f]) => f === 'components/Pop.tsx');
+  assert.match(popSrc, /dialog\.current\.contains\(target\)/);
+  const toastSrc = readFileSync(new URL('toast.ts', root), 'utf8');
+  assert.match(toastSrc, /kind === 'error' \|\| opts\.action \? 5000/);
+  assert.match(toastSrc, /500 - \(Date\.now\(\) - shownAt\)/);
+  const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(stylesCss, /\.toggle i::after\s*\{[^}]*transition:\s*transform var\(--duration\) var\(--ease\);/);
+  assert.match(stylesCss, /\.sheet\[data-scrolled='true'\] \.sheet-head/);
+  const tokensCss = readFileSync(new URL('design-tokens.css', root), 'utf8');
+  assert.match(tokensCss, /@supports \(corner-shape: superellipse\(1\.25\)\)/);
+  const pubCss = readFileSync(new URL('public/index.css', root), 'utf8');
+  assert.match(pubCss, /-webkit-tap-highlight-color:\s*transparent;/);
+  assert.match(pubCss, /text-autospace:\s*normal;/);
 });

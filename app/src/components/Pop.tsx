@@ -57,6 +57,17 @@ export function Pop({
   // 调用方在打开时用 fitBelowSheetHead 算好方向和高度：此时不再自动翻转
   const fit = !!maxHeight;
   const change = (o: boolean) => !o && onClose();
+  // 桌面端弹出层打开后，光标在弹层外滚动主页面说明视线已回到主界面，及时收起浮层
+  useEffect(() => {
+    if (mobile) return;
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (dialog.current && target instanceof Node && dialog.current.contains(target)) return;
+      dismiss();
+    };
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
+  }, [mobile]);
   useEffect(() => {
     if (!mobile || !dialog.current) return;
     const sheet = dialog.current;
@@ -97,7 +108,7 @@ export function Pop({
       offset={OFFSET}
       containerPadding={PADDING}
     >
-      <Dialog aria-label={label} className={`dp-pop ${fit ? 'fit' : ''} ${className}`} style={style}>
+      <Dialog ref={dialog} aria-label={label} className={`dp-pop ${fit ? 'fit' : ''} ${className}`} style={style}>
         {children}
       </Dialog>
     </Popover>

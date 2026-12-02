@@ -170,6 +170,21 @@
   padding: 16px var(--dt-pad);
   background: var(--dt-bg);
 }
+.dt-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--hairline);
+  background: var(--line);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration) var(--ease);
+}
+.sheet[data-scrolled='true'] .dt-head::after {
+  opacity: 1;
+}
 @media (max-width: 680px) {
   .dt-head {
     padding-top: 20px;

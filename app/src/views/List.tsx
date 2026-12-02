@@ -384,10 +384,11 @@ export function List({
                           {badges.length > 1 && (
                             <span
                               className="badge sc-more"
+                              data-tip-instant=""
                               title={badges
                                 .slice(1)
-                                .map((b) => b.label)
-                                .join(t('core.listSep'))}
+                                .map((b) => b.tip ?? b.label)
+                                .join('\n')}
                             >
                               +{badges.length - 1}
                             </span>
@@ -409,20 +410,22 @@ export function List({
                     <CatChip cat={s.category} />
                     <PayBadge m={m} />
                   </div>
-                  <div className="sc-price">
-                    {freeBundle ? (
-                      <>
-                        <span className="sc-included">{t('list.badge.included')}</span>
-                        <span className="sc-per">/{perLabel({ cycle: displayCycle(cur, today) })}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Amount plain value={v.value} ccy={v.ccy} />
-                        <span className="sc-per">/{perLabel(cur)}</span>
-                      </>
-                    )}
+                  <div className="sc-price-row">
+                    <div className="sc-price">
+                      {freeBundle ? (
+                        <>
+                          <span className="sc-included">{t('list.badge.included')}</span>
+                          <span className="sc-per">/{perLabel({ cycle: displayCycle(cur, today) })}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Amount plain value={v.value} ccy={v.ccy} />
+                          <span className="sc-per">/{perLabel(cur)}</span>
+                        </>
+                      )}
+                    </div>
+                    {subText && <div className="sc-sub">{subText}</div>}
                   </div>
-                  {subText && <div className="sc-sub">{subText}</div>}
                   <div className="sc-foot">
                     <span className={left != null && left <= 3 ? 'soon' : ''}>{footText || '\u00a0'}</span>
                   </div>
@@ -772,6 +775,9 @@ function StatusBadges({ st }: { st: string }) {
   );
 }
 
+/** 套餐子项「+N」悬停提示：先写明是关联订阅及数量，再逐行列出子项名称 */
+const kidsTitle = (kids: ReturnType<typeof childrenOf>) => `${t('detail.bundle.title', { count: kids.length })}\n${kids.map((k) => k.sub.name).join('\n')}`;
+
 /** Both list layouts use the same relationship and upcoming-state rules. */
 function SubBadges({ state, s, today, children }: { state: AppState; s: Subscription; today: string; children?: React.ReactNode }) {
   const subs = state.subscriptions ?? [];
@@ -789,7 +795,7 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
       {freeBundle && <span className="badge blue">{t('list.badge.included')}</span>}
       {!freeBundle && cur.bundle?.parentId && <span className="badge">{t('list.badge.addon')}</span>}
       {kids.length > 0 && (
-        <span className="badge" title={kids.map((k) => k.sub.name).join(t('core.listSep'))}>
+        <span className="badge" data-tip-instant="" title={kidsTitle(kids)}>
           +{kids.length}
         </span>
       )}
@@ -808,7 +814,7 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
  * 4. 共享或套餐角色（合租 / 拼车 > 含在套餐 / 附加）
  * 5. 套餐子项数（+N，放最后避免与窄卡折叠计数「+N」相邻撞车）
  */
-function cardBadges(state: AppState, s: Subscription, today: string): Array<{ key: string; label: string; node: React.ReactNode }> {
+function cardBadges(state: AppState, s: Subscription, today: string): Array<{ key: string; label: string; tip?: string; node: React.ReactNode }> {
   const subs = state.subscriptions ?? [];
   const vs = bundleView(s, subs);
   const st = effectiveStatus(vs, today);
@@ -816,7 +822,7 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
   const up = upcomingPhase(vs, today);
   const freeBundle = isFreeBundlePhase(cur);
   const kids = childrenOf(s.id, subs, today);
-  const out: Array<{ key: string; label: string; node: React.ReactNode }> = [];
+  const out: Array<{ key: string; label: string; tip?: string; node: React.ReactNode }> = [];
 
   if (st === 'terminated') {
     const label = t('list.status.terminated');
@@ -903,6 +909,7 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
     out.push({
       key: 'up',
       label: ch.short,
+      tip: ch.full,
       node: (
         <span key="up" className="badge blue" title={ch.full}>
           {ch.short}
@@ -916,6 +923,7 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
     out.push({
       key: 'parallel',
       label,
+      tip: parallel,
       node: (
         <span key="parallel" className="badge" title={parallel}>
           {label}
@@ -982,11 +990,13 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
 
   if (kids.length > 0) {
     const label = `+${kids.length}`;
+    const tip = kidsTitle(kids);
     out.push({
       key: 'kids',
       label,
+      tip,
       node: (
-        <span key="kids" className="badge" title={kids.map((k) => k.sub.name).join(t('core.listSep'))}>
+        <span key="kids" className="badge" data-tip-instant="" title={tip}>
           {label}
         </span>
       ),

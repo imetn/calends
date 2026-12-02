@@ -207,6 +207,7 @@ export function PersonRow({ l, base, today, onClick }: { l: PersonLedger; base: 
         {plans.length > 4 && (
           <span
             className="people-more"
+            data-tip-instant=""
             title={plans
               .slice(4)
               .map((sub) => planTitle(sub.id))

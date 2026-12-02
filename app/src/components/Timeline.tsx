@@ -74,13 +74,15 @@ export function Timeline({
     // 逐个放图标：找最低一层、与该层上一个图标不重叠的位置
     const last = Array<number>(LEVELS).fill(-Infinity);
     const placed: Array<{ it: TimelineItem; date: string; x: number; level: number; g?: TimelineGroup }> = [];
-    const overflow = new Map<string, number>();
+    const overflow = new Map<string, TimelineItem[]>();
     for (const g of groups) {
       const x = xOf(g.date);
       for (const it of g.items) {
         const level = last.findIndex((l) => x - l >= ICON + 4);
         if (level < 0) {
-          overflow.set(g.date, (overflow.get(g.date) ?? 0) + 1);
+          const list = overflow.get(g.date) ?? [];
+          list.push(it);
+          overflow.set(g.date, list);
           continue;
         }
         last[level] = x;
@@ -105,7 +107,7 @@ export function Timeline({
         const it = g.items.reduce((a, b) => (worth(b) > worth(a) ? b : a));
         const level = last.findIndex((l) => x - l >= ICON + 4);
         if (level < 0) {
-          overflow.set(g.date, g.items.length);
+          overflow.set(g.date, g.items);
           continue;
         }
         last[level] = x;
@@ -339,9 +341,15 @@ export function Timeline({
             })}
           {[...overflow]
             .filter(([d]) => near(xOf(d)))
-            .map(([d, n]) => (
-              <span key={`more-${d}`} className="tl-more" style={{ left: xOf(d), top: AXIS - 14 - LEVELS * (ICON + 4) - 4 }}>
-                +{n}
+            .map(([d, items]) => (
+              <span
+                key={`more-${d}`}
+                className="tl-more"
+                data-tip-instant=""
+                title={items.map((it) => [it.name, kindLabel(it), it.amount].filter(Boolean).join('  ')).join('\n')}
+                style={{ left: xOf(d), top: AXIS - 14 - LEVELS * (ICON + 4) - 4 }}
+              >
+                +{items.length}
               </span>
             ))}
           {dots

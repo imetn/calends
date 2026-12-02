@@ -109,6 +109,17 @@
     @apply bg-surface font-sans text-foreground antialiased;
     font-size: var(--fs-2);
     font-feature-settings: 'ss01';
+    text-autospace: normal;
+    text-spacing-trim: trim-start;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   .tnum {
     font-variant-numeric: tabular-nums;
@@ -126,10 +137,24 @@
   border-radius: var(--radius-pill);
   color: var(--muted-foreground);
   background: transparent;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease),
+    transform var(--duration) var(--ease);
 }
-.public-icon-btn:hover {
-  background: var(--muted);
-  color: var(--foreground);
+@media (hover: hover) {
+  .public-icon-btn:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+}
+.public-icon-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-icon-btn:active:not(:disabled) {
+    transform: none;
+  }
 }
 .public-icon-btn:focus-visible {
   outline: var(--hairline) solid var(--focus-ring);
