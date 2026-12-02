@@ -583,6 +583,15 @@ test('grids aligned to start reset align-items when a breakpoint turns them into
   assert.deepEqual(failures, []);
 });
 
+test('AI skill card text keeps a real flex basis so its actions wrap below on phones instead of squeezing the text', () => {
+  const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
+  // flex: 1 的基准是 0：换行只看按钮宽度，按钮永远不换行，说明被挤成两三个字宽的一列
+  const basis = rule('.ai-skill-text').match(/flex:\s*\d+\s+\d+\s+(\d+)px/);
+  assert.ok(basis && Number(basis[1]) >= 200, '.ai-skill-text needs a non-zero flex-basis');
+  assert.match(rule('.ai-skill-text b'), /flex-wrap:\s*wrap/);
+  assert.match(rule('.ai-skill-badge'), /white-space:\s*nowrap/);
+});
+
 test('timeline loss amount uses its own line box so the digits stay vertically centered', () => {
   const rule = cssRules(allCss).find(([sel]) => sel === '.gt-unused-amount');
   assert.ok(rule);
@@ -1316,9 +1325,16 @@ test('metric slots retain negative, zero and unavailable amounts, notes and sema
   assert.match(narrow, /\.metric-top\s*\{[^}]*grid-area:\s*label;[^}]*flex-wrap:\s*wrap/);
   assert.match(css, /@container \(max-width: 300px\)[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
 
-  // 回归：数值只在空格处折行，「− / ¥4,843.18」「2027年4月10 / 日」这类从符号、末字中间断开的写法不再出现
+  // 回归：数值只在空格处（中日文日期另在「年」后）折行，「− / ¥4,843.18」「2027年4月10 / 日」这类从符号、末字中间断开的写法不再出现
   const tokens = renderToStaticMarkup(React.createElement(Metric, { label: 'Pending', value: '−¥4,843.18 2027年4月10日' }));
-  assert.match(tokens, /<span class="nowrap">−¥4,843\.18<\/span> <span class="nowrap">2027年4月10日<\/span>/);
+  assert.match(tokens, /<span class="nowrap">−¥4,843\.18<\/span> <span class="nowrap">2027年<\/span><wbr\/><span class="nowrap">4月10日<\/span>/);
+  // 手机详情三格指标每格约 100px，跨年的「2028年11月19日」约 128px：只能在「年」后折成两行，不能越过分隔线压住下一格
+  const breaks = (v) => renderToStaticMarkup(React.createElement(Metric, { label: 'Next', value: v })).match(/<div class="metric-value ">(.*?)<\/div>/)[1];
+  assert.equal(breaks('2028年11月19日'), '<span class="nowrap">2028年</span><wbr/><span class="nowrap">11月19日</span>');
+  assert.equal(breaks('Nov 19, 2028'), '<span class="nowrap">Nov</span> <span class="nowrap">19,</span> <span class="nowrap">2028</span>');
+  for (const plain of ['¥2,028', '2028年', '3 年']) assert.doesNotMatch(breaks(plain), /<wbr/, plain);
+  // 折行点是 <wbr>，不是插进文字里的零宽空格：复制出来的日期不变
+  assert.equal(breaks('2028年11月19日').replace(/<[^>]+>/g, ''), '2028年11月19日');
   const value = rules.find(([selector]) => selector === '.metric-value,\n.metric-grid > div > b')[1];
   assert.match(value, /overflow-wrap:\s*normal/);
   assert.match(value, /word-break:\s*keep-all/);

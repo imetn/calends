@@ -8633,11 +8633,18 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  flex: 1;
+  /* 说明要有真实的基准宽度：flex: 1 的基准是 0，换行时只按按钮宽度判断，按钮永远不换行，手机上说明被挤成两三个字宽的一列。
+     放不下 260px 说明加按钮时，按钮整组换到下一行，说明占满整行；桌面仍在一行 */
+  flex: 1 1 260px;
 }
 .ai-skill-text b {
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 4px 7px;
   font-size: var(--fs-2);
+}
+/* 标题旁的标记整枚换行，不从「SEP-2640」的连字符处断开 */
+.ai-skill-badge {
+  white-space: nowrap;
 }
 .ai-skill-text small {
   color: var(--label-2);
