@@ -6889,11 +6889,11 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
     monospace;
   letter-spacing: 0;
   -webkit-mask:
-    radial-gradient(circle 6px at 50% 0, transparent 95%, var(--black-a12)) 50% 0 / 14px 51% repeat-x,
-    radial-gradient(circle 6px at 50% 100%, transparent 95%, var(--black-a12)) 50% 100% / 14px 51% repeat-x;
+    radial-gradient(circle 6px at 50% 0, transparent 95%, black) 50% 0 / 14px 51% repeat-x,
+    radial-gradient(circle 6px at 50% 100%, transparent 95%, black) 50% 100% / 14px 51% repeat-x;
   mask:
-    radial-gradient(circle 6px at 50% 0, transparent 95%, var(--black-a12)) 50% 0 / 14px 51% repeat-x,
-    radial-gradient(circle 6px at 50% 100%, transparent 95%, var(--black-a12)) 50% 100% / 14px 51% repeat-x;
+    radial-gradient(circle 6px at 50% 0, transparent 95%, black) 50% 0 / 14px 51% repeat-x,
+    radial-gradient(circle 6px at 50% 100%, transparent 95%, black) 50% 100% / 14px 51% repeat-x;
   filter: none;
 }
 .rc-shop {
@@ -8426,11 +8426,11 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
       color-mix(in srgb, var(--black-a12) 3%, transparent)
     );
   -webkit-mask:
-    radial-gradient(circle 5px at 50% 0, transparent 95%, var(--black-a12)) 50% 0 / 12px 51% repeat-x,
-    radial-gradient(circle 5px at 50% 100%, transparent 95%, var(--black-a12)) 50% 100% / 12px 51% repeat-x;
+    radial-gradient(circle 5px at 50% 0, transparent 95%, black) 50% 0 / 12px 51% repeat-x,
+    radial-gradient(circle 5px at 50% 100%, transparent 95%, black) 50% 100% / 12px 51% repeat-x;
   mask:
-    radial-gradient(circle 5px at 50% 0, transparent 95%, var(--black-a12)) 50% 0 / 12px 51% repeat-x,
-    radial-gradient(circle 5px at 50% 100%, transparent 95%, var(--black-a12)) 50% 100% / 12px 51% repeat-x;
+    radial-gradient(circle 5px at 50% 0, transparent 95%, black) 50% 0 / 12px 51% repeat-x,
+    radial-gradient(circle 5px at 50% 100%, transparent 95%, black) 50% 100% / 12px 51% repeat-x;
   filter: none;
 }
 .rp-c {
