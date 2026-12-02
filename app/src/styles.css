@@ -6894,6 +6894,8 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   mask:
     radial-gradient(circle 6px at 50% 0, transparent 95%, black) 50% 0 / 14px 51% repeat-x,
     radial-gradient(circle 6px at 50% 100%, transparent 95%, black) 50% 100% / 14px 51% repeat-x;
+  /* 蒙版只定形状、用不透明色，上下两层重叠的中间 2% 才不会更实、显出一条亮带；纸面原有的 95% 透明度在这里统一给一次 */
+  opacity: 0.95;
   filter: none;
 }
 .rc-shop {
@@ -8431,6 +8433,8 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   mask:
     radial-gradient(circle 5px at 50% 0, transparent 95%, black) 50% 0 / 12px 51% repeat-x,
     radial-gradient(circle 5px at 50% 100%, transparent 95%, black) 50% 100% / 12px 51% repeat-x;
+  /* 蒙版只定形状、用不透明色，上下两层重叠的中间 2% 才不会更实、显出一条亮带；纸面原有的 95% 透明度在这里统一给一次 */
+  opacity: 0.95;
   filter: none;
 }
 .rp-c {
