@@ -604,7 +604,8 @@ test('receipt perforation masks stay opaque so the overlapping middle band never
       selector,
     );
     for (const [, prop, value] of masks) {
-      assert.match(value, /51% repeat-x/, `${selector} ${prop}`);
+      // 上下两层锯齿都在
+      assert.equal(value.match(/51% repeat-x/g)?.length, 2, `${selector} ${prop}`);
       assert.doesNotMatch(value, /var\(--(?:black|white)-a\d+\)|rgba?\(|hsla?\(|\/\s*0?\.\d/, `${selector} ${prop}`);
     }
   }
