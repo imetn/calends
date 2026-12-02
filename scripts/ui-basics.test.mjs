@@ -591,6 +591,26 @@ test('timeline loss amount uses its own line box so the digits stay vertically c
   assert.match(rule[1], /font-size:\s*var\(--fs-1\)/);
 });
 
+test('receipt perforation masks stay opaque so the overlapping middle band never shows in exported images', () => {
+  // 年度回顾小票（.rp）与单个订阅的分享小票（.rc）：上下两层锯齿各占 51%，中间 2% 重叠。
+  // mask 只取 alpha，半透明色（如 --black-a12 = 0.95）让整张纸 95% 不透明、重叠带 99.75%，导出图放在深色背景上就是一条亮带
+  for (const selector of ['.rp', '.rc']) {
+    const rule = cssRules(allCss).find(([sel]) => sel === selector);
+    assert.ok(rule, selector);
+    const masks = [...rule[1].matchAll(/(?:^|[;\s])(-webkit-mask|mask):\s*([^;]+);/g)];
+    assert.deepEqual(
+      masks.map(([, prop]) => prop),
+      ['-webkit-mask', 'mask'],
+      selector,
+    );
+    for (const [, prop, value] of masks) {
+      // 上下两层锯齿都在
+      assert.equal(value.match(/51% repeat-x/g)?.length, 2, `${selector} ${prop}`);
+      assert.doesNotMatch(value, /var\(--(?:black|white)-a\d+\)|rgba?\(|hsla?\(|\/\s*0?\.\d/, `${selector} ${prop}`);
+    }
+  }
+});
+
 test('timeline “all” range keeps start and end markers whole at both track edges without shifting the axis', () => {
   const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
   const px = (body, prop) => body.match(new RegExp(`(?:^|;|\\s)${prop}:\\s*([^;]+);`))?.[1].trim();
