@@ -606,6 +606,51 @@ test('subscription card keeps approx price under main price and leaves footer de
   assert.equal(rule('.scard .sc-foot > span:last-child'), '');
 });
 
+test('subscription card pins the flag at top-right and collapses extra mobile badges by priority', () => {
+  const [, , listSrc] = sources.find(([file]) => file === 'views/List.tsx');
+  const flagsMatch = listSrc.match(/<span className="sc-flags">([\s\S]*?)<\/span>\s*<\/div>\s*<div className="sc-name">/);
+  assert.ok(flagsMatch, 'List.tsx should render .sc-flags inside .sc-top');
+  const flagsJsx = flagsMatch[1];
+  const badgesIdx = flagsJsx.indexOf('className="sc-badges"');
+  const regionIdx = flagsJsx.indexOf('className="sc-region"');
+  assert.ok(badgesIdx >= 0 && regionIdx > badgesIdx, '.sc-region must come after .sc-badges so the flag stays rightmost');
+  assert.match(flagsJsx, /className="badge sc-more"/);
+
+  // 确认 cardBadges 的 5 档优先级顺序：状态 > 变动/并行 > 停用退款 > 共享/套餐 > 子项数
+  const fnStart = listSrc.indexOf('function cardBadges(');
+  assert.ok(fnStart >= 0, 'cardBadges helper should exist');
+  const fnBody = listSrc.slice(fnStart);
+  const order = ["key: 'st'", "key: 'up'", "key: 'parallel'", "key: 'stop'", "key: 'share'", "key: 'bundle'", "key: 'kids'"];
+  const positions = order.map((token) => fnBody.indexOf(token));
+  for (let i = 0; i < positions.length; i++) {
+    assert.ok(positions[i] >= 0, `cardBadges missing ${order[i]}`);
+    if (i > 0) assert.ok(positions[i] > positions[i - 1], `cardBadges priority wrong: ${order[i - 1]} must precede ${order[i]}`);
+  }
+
+  const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
+  assert.doesNotMatch(rule('.sc-flags'), /flex-wrap:\s*wrap/);
+  assert.match(rule('.sc-region'), /flex-shrink:\s*0/);
+  assert.match(rule('.sc-more'), /display:\s*none/);
+
+  const mobile680 = cssRules(allCss)
+    .filter(([s]) => s === '@media (max-width: 680px)')
+    .map(([, b]) => b)
+    .join('\n');
+  const mRule = (sel) => cssRules(mobile680).find(([s]) => s === sel)?.[1] ?? '';
+  assert.match(mRule('.sc-badges'), /flex-wrap:\s*nowrap/);
+  assert.match(mRule('.sc-badges > .badge:not(:first-child):not(.sc-more)'), /display:\s*none/);
+  assert.match(mRule('.sc-badges > .sc-more'), /display:\s*inline-flex/);
+
+  const mobile480 = cssRules(allCss)
+    .filter(([s]) => s === '@media (max-width: 480px)')
+    .map(([, b]) => b)
+    .join('\n');
+  assert.equal(
+    cssRules(mobile480).find(([s]) => s === '.sc-flags'),
+    undefined,
+  );
+});
+
 test('timeline loss amount uses its own line box so the digits stay vertically centered', () => {
   const rule = cssRules(allCss).find(([sel]) => sel === '.gt-unused-amount');
   assert.ok(rule);

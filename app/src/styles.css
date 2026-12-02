@@ -4499,6 +4499,7 @@ button.h-price-row:focus-visible {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 8px;
   margin-bottom: 10px;
 }
 /* 卡片上的图标、支付方式标志不加外框：底下有渐变衬着，细边只会显得发灰 */
@@ -4506,11 +4507,26 @@ button.h-price-row:focus-visible {
 .scard .mmark {
   box-shadow: none;
 }
+/* 国旗始终锁定在右上角最右侧；标签组在其左侧，不把国旗挤走 */
 .sc-flags {
   display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.sc-badges {
+  display: flex;
+  align-items: center;
   gap: 4px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  min-width: 0;
+}
+.sc-more {
+  display: none;
+  font-variant-numeric: tabular-nums;
 }
 .sc-name {
   font-size: var(--fs-2);
@@ -4531,7 +4547,8 @@ button.h-price-row:focus-visible {
 .sc-region {
   display: inline-flex;
   align-items: center;
-  height: 20px;
+  height: 22px;
+  flex-shrink: 0;
 }
 .sc-region .flag-img {
   width: 18px;
@@ -4635,6 +4652,37 @@ button.h-price-row:focus-visible {
   .scard {
     padding: 12px;
     border-radius: var(--radius-lg);
+  }
+  .sc-top {
+    gap: 6px;
+  }
+  .sc-flags {
+    align-items: center;
+  }
+  /* 手机两列窄卡强制单行：只展示最优先的 1 个标签，其余收进 +N，不撑高图标区，国旗仍锁死最右侧 */
+  .sc-badges {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+  .sc-badges > .badge {
+    height: 20px;
+    padding: 0 6px;
+  }
+  .sc-badges > .badge:not(:first-child):not(.sc-more) {
+    display: none;
+  }
+  .sc-badges > .badge:first-child {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+  .sc-badges > .sc-more {
+    display: inline-flex;
+    padding: 0 5px;
+    flex-shrink: 0;
+  }
+  .sc-region {
+    height: 20px;
   }
   .sc-price {
     font-size: var(--fs-3);
@@ -10171,9 +10219,6 @@ img.mm-flag {
   }
   .stop-panel input {
     max-width: 100%;
-  }
-  .sc-flags {
-    flex-wrap: wrap;
   }
   .dt-id h2 {
     flex-wrap: wrap;

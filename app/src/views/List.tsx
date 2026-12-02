@@ -353,8 +353,9 @@ export function List({
               // 不续订且已无扣款时按停止日算临近
               const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
               const v = shown(vs, n);
-              const up = upcomingPhase(vs, today);
               const m = state.methods.find((x) => x.id === cur.methodId);
+              const region = subRegion(cur, m);
+              const badges = cardBadges(state, s, today);
               const freeBundle = isFreeBundlePhase(cur);
               const parentInfo = cur.bundle?.parentId ? bundleSource(s, state.subscriptions, today) : undefined;
               const subText = freeBundle ? (parentInfo ? t('detail.bundle.withParent', { name: parentInfo.parent.name }) : undefined) : v.sub;
@@ -376,25 +377,28 @@ export function List({
                   <div className="sc-top">
                     <SubIcon sub={s} size={48} parent={parentInfo?.parent} />
                     <span className="sc-flags">
-                      {/* 右上角放状态与标识：地区只显示国旗，待生效变更与并行只显示短标签，详情在提示里 */}
-                      {subRegion(cur, m) && (
-                        <span className="sc-region" title={regionLabel(subRegion(cur, m)!)}>
-                          <FlagImg cc={subRegion(cur, m)} />
+                      {/* 右上角：国旗始终锁定在最右侧；标签按优先级排在左侧，手机窄卡只露最优先的 1 个，其余折成 +N */}
+                      {badges.length > 0 && (
+                        <span className="sc-badges">
+                          {badges.map((b) => b.node)}
+                          {badges.length > 1 && (
+                            <span
+                              className="badge sc-more"
+                              title={badges
+                                .slice(1)
+                                .map((b) => b.label)
+                                .join(t('core.listSep'))}
+                            >
+                              +{badges.length - 1}
+                            </span>
+                          )}
                         </span>
                       )}
-                      {up && (
-                        <span className="badge blue" title={changeSummary(cur, up, st, today, state).full}>
-                          {changeSummary(cur, up, st, today, state).short}
+                      {region && (
+                        <span className="sc-region" title={regionLabel(region)}>
+                          <FlagImg cc={region} />
                         </span>
                       )}
-                      {parallelSummary(vs, cur, today) && (
-                        <span className="badge" title={parallelSummary(vs, cur, today)}>
-                          {t('list.badge.parallel')}
-                        </span>
-                      )}
-                      <SubBadges state={state} s={s} today={today}>
-                        <StopBadge sub={vs} today={today} />
-                      </SubBadges>
                     </span>
                   </div>
                   <div className="sc-name">
@@ -794,4 +798,200 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
       {s.proxy && <ProxyBadge state={state} s={s} today={today} />}
     </>
   );
+}
+
+/**
+ * 订阅卡片右上角标签按决策重要度排成 5 档：
+ * 1. 当前生命周期状态（被停用 / 已退订 / 不续订 / 暂停 / 试用 / 买断 / 未开始）
+ * 2. 待生效变动（将调价或换方案 > 并行）
+ * 3. 停用退款明细
+ * 4. 共享或套餐角色（合租 / 拼车 > 含在套餐 / 附加）
+ * 5. 套餐子项数（+N，放最后避免与窄卡折叠计数「+N」相邻撞车）
+ */
+function cardBadges(state: AppState, s: Subscription, today: string): Array<{ key: string; label: string; node: React.ReactNode }> {
+  const subs = state.subscriptions ?? [];
+  const vs = bundleView(s, subs);
+  const st = effectiveStatus(vs, today);
+  const cur = currentPhase(vs, today);
+  const up = upcomingPhase(vs, today);
+  const freeBundle = isFreeBundlePhase(cur);
+  const kids = childrenOf(s.id, subs, today);
+  const out: Array<{ key: string; label: string; node: React.ReactNode }> = [];
+
+  if (st === 'terminated') {
+    const label = t('list.status.terminated');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge red">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'ended') {
+    const label = t('list.status.ended');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'ending') {
+    const label = t('list.status.ending');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge orange">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'paused') {
+    const label = t('list.status.pausedShort');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'trial') {
+    const label = t('list.status.trialShort');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge green">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'lifetime') {
+    const label = t('list.status.lifetime');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge green icon-text">
+          <Icon name="infinity" size={12} />
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'upcoming' && !up) {
+    const label = t('list.status.upcoming');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  if (up) {
+    const ch = changeSummary(cur, up, st, today, state);
+    out.push({
+      key: 'up',
+      label: ch.short,
+      node: (
+        <span key="up" className="badge blue" title={ch.full}>
+          {ch.short}
+        </span>
+      ),
+    });
+  }
+  const parallel = parallelSummary(vs, cur, today);
+  if (parallel) {
+    const label = t('list.badge.parallel');
+    out.push({
+      key: 'parallel',
+      label,
+      node: (
+        <span key="parallel" className="badge" title={parallel}>
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  const stop = stopLabel(cur, today);
+  if (stop) {
+    out.push({
+      key: 'stop',
+      label: stop,
+      node: <StopBadge key="stop" sub={vs} today={today} />,
+    });
+  }
+
+  if (s.share?.role === 'owner' && s.share.members.length > 0) {
+    const label = t('list.badge.share');
+    out.push({
+      key: 'share',
+      label,
+      node: (
+        <span key="share" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  } else if (s.share?.role === 'member') {
+    const label = t('list.badge.joined');
+    out.push({
+      key: 'share',
+      label,
+      node: (
+        <span key="share" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  }
+  if (freeBundle) {
+    const label = t('list.badge.included');
+    out.push({
+      key: 'bundle',
+      label,
+      node: (
+        <span key="bundle" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  } else if (cur.bundle?.parentId) {
+    const label = t('list.badge.addon');
+    out.push({
+      key: 'bundle',
+      label,
+      node: (
+        <span key="bundle" className="badge">
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  if (kids.length > 0) {
+    const label = `+${kids.length}`;
+    out.push({
+      key: 'kids',
+      label,
+      node: (
+        <span key="kids" className="badge" title={kids.map((k) => k.sub.name).join(t('core.listSep'))}>
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  return out;
 }
