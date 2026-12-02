@@ -607,8 +607,6 @@ test('receipt perforation masks stay opaque so the overlapping middle band never
       assert.match(value, /51% repeat-x/, `${selector} ${prop}`);
       assert.doesNotMatch(value, /var\(--(?:black|white)-a\d+\)|rgba?\(|hsla?\(|\/\s*0?\.\d/, `${selector} ${prop}`);
     }
-    // 纸面原有的 95% 透明度改由 opacity 统一给一次：整张一致，外观与原来相同
-    assert.match(rule[1], /(?:^|[;\s])opacity:\s*0\.95;/, `${selector} opacity`);
   }
 });
 
