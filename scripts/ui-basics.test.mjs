@@ -592,6 +592,20 @@ test('AI skill card text keeps a real flex basis so its actions wrap below on ph
   assert.match(rule('.ai-skill-badge'), /white-space:\s*nowrap/);
 });
 
+test('subscription card keeps approx price under main price and leaves footer dedicated to the date', () => {
+  const [, , listSrc] = sources.find(([file]) => file === 'views/List.tsx');
+  assert.match(listSrc, /\{subText && <div className="sc-sub">\{subText\}<\/div>\}/);
+  assert.match(
+    listSrc,
+    /<div className="sc-foot">\s*<span className=\{left != null && left <= 3 \? 'soon' : ''\}>\{footText \|\| '\\u00a0'\}<\/span>\s*<\/div>/,
+  );
+  const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
+  assert.match(rule('.sc-sub'), /font-variant-numeric:\s*tabular-nums/);
+  assert.match(rule('.sc-sub'), /white-space:\s*nowrap/);
+  assert.doesNotMatch(rule('.scard .sc-foot'), /flex-wrap:\s*wrap/);
+  assert.equal(rule('.scard .sc-foot > span:last-child'), '');
+});
+
 test('timeline loss amount uses its own line box so the digits stay vertically centered', () => {
   const rule = cssRules(allCss).find(([sel]) => sel === '.gt-unused-amount');
   assert.ok(rule);

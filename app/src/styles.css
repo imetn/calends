@@ -4569,6 +4569,16 @@ button.h-price-row:focus-visible {
   font-weight: 500;
   margin-left: 2px;
 }
+/* 折算月均、原价或附带主订阅说明紧跟主价格下方，不与底栏日期抢同一行，避免窄卡下相邻卡片高低错位 */
+.sc-sub {
+  margin-top: -2px;
+  font-size: var(--fs-1);
+  color: var(--label-3);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sc-foot {
   display: flex;
   justify-content: space-between;
@@ -4580,22 +4590,12 @@ button.h-price-row:focus-visible {
   margin-top: auto;
   padding-top: 2px;
 }
-/* 窄卡放不下时右侧日期整段换到下一行并靠右（如「Service until 7 Aug 2027」），两段各自不折行 */
+/* 订阅卡片底栏专放日期或状态，左对齐；超窄屏遇到长状态（如「Service until 7 Aug 2027」）自然折行不裁切 */
 .scard .sc-foot {
-  flex-wrap: wrap;
+  padding-top: 4px;
 }
 .scard .sc-foot > span {
-  white-space: nowrap;
-}
-.scard .sc-foot > span:last-child {
-  margin-left: auto;
-}
-/* 最窄屏两列卡片连一整行都放不下时，右侧日期允许折行，不被裁掉 */
-@media (max-width: 359px) {
-  .scard .sc-foot > span:last-child {
-    white-space: normal;
-    text-align: right;
-  }
+  min-width: 0;
 }
 .sc-foot .soon {
   color: var(--orange);

@@ -357,6 +357,19 @@ export function List({
               const m = state.methods.find((x) => x.id === cur.methodId);
               const freeBundle = isFreeBundlePhase(cur);
               const parentInfo = cur.bundle?.parentId ? bundleSource(s, state.subscriptions, today) : undefined;
+              const subText = freeBundle ? (parentInfo ? t('detail.bundle.withParent', { name: parentInfo.parent.name }) : undefined) : v.sub;
+              const footText =
+                st === 'lifetime'
+                  ? s.start.slice(0, 7)
+                  : n && !isStopped(st)
+                    ? nearDate(n, today)
+                    : histEnd && isStopped(st)
+                      ? cnDateAuto(histEnd, today)
+                      : histEnd && st === 'ending'
+                        ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
+                        : freeBundle && followsParent(cur) && !isStopped(st)
+                          ? t('list.bundle.followsParent')
+                          : '';
               return (
                 <button key={s.id} className={`scard st-${st}`} onClick={() => onOpen(s)}>
                   <CardGlow sub={s} />
@@ -405,21 +418,9 @@ export function List({
                       </>
                     )}
                   </div>
+                  {subText && <div className="sc-sub">{subText}</div>}
                   <div className="sc-foot">
-                    <span>{freeBundle ? (parentInfo ? t('detail.bundle.withParent', { name: parentInfo.parent.name }) : '\u00a0') : (v.sub ?? '\u00a0')}</span>
-                    <span className={left != null && left <= 3 ? 'soon' : ''}>
-                      {st === 'lifetime'
-                        ? s.start.slice(0, 7)
-                        : n && !isStopped(st)
-                          ? nearDate(n, today)
-                          : histEnd && isStopped(st)
-                            ? cnDateAuto(histEnd, today)
-                            : histEnd && st === 'ending'
-                              ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
-                              : freeBundle && followsParent(cur) && !isStopped(st)
-                                ? t('list.bundle.followsParent')
-                                : ''}
-                    </span>
+                    <span className={left != null && left <= 3 ? 'soon' : ''}>{footText || '\u00a0'}</span>
                   </div>
                 </button>
               );
