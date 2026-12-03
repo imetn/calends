@@ -1,6 +1,6 @@
 // Editable full records use the same domain validation as the web editor. This schema
 // describes the wire shape to models without rejecting preserved legacy extension fields.
-import { billingSchema, daySchema as day, type Schema } from './tool-schema.ts';
+import { billingSchema, daySchema as day, nullable, type Schema } from './tool-schema.ts';
 import { MAX_BILL_MONTHS, type Phase, type Subscription } from './types.ts';
 
 const text: Schema = { type: 'string' };
@@ -11,12 +11,7 @@ const list = (items: Schema): Schema => ({ type: 'array', items });
 function record(properties: Record<string, Schema>, required: string[] = []): Schema {
   return {
     type: 'object',
-    properties: Object.fromEntries(
-      Object.entries(properties).map(([key, schema]) => [
-        key,
-        required.includes(key) ? schema : { ...schema, type: [String(schema.type), 'null'], ...(schema.enum ? { enum: [...schema.enum, null] } : {}) },
-      ]),
-    ),
+    properties: Object.fromEntries(Object.entries(properties).map(([key, schema]) => [key, required.includes(key) ? schema : nullable(schema)])),
     required,
     additionalProperties: true,
   };
@@ -61,8 +56,16 @@ const payment = record(
 const renewal = {
   chargeLeadDays: { type: 'integer', minimum: 0, maximum: 3660 },
   cancelLeadDays: { type: 'integer', minimum: 0, maximum: 3660 },
-  renewalOffsetDays: { type: 'integer', minimum: 0, maximum: 3660 },
-  renewalHistory: list(record({ from: day, chargeLeadDays: positive, cancelLeadDays: positive }, ['from', 'chargeLeadDays', 'cancelLeadDays'])),
+  renewalOffsetDays: {
+    type: 'integer',
+    minimum: 0,
+    maximum: 3660,
+    description: 'Legacy advance-charge offset in days; omit or pass null/0 to clear.',
+  },
+  renewalHistory: {
+    ...list(record({ from: day, chargeLeadDays: positive, cancelLeadDays: positive }, ['from', 'chargeLeadDays', 'cancelLeadDays'])),
+    description: 'Dated renewal-rule history; pass null or [] to clear erroneous entries.',
+  },
   contract: {
     ...record(
       {
@@ -208,7 +211,10 @@ const full = {
     ['forName'],
   ),
   remindDays: { type: 'integer', minimum: -1 },
-  expires: day,
+  expires: {
+    ...day,
+    description: 'Deprecated legacy field; do not set for service expiry or end dates (use end, bonus, or chargeLeadDays instead). Omit or pass null.',
+  },
   phases: {
     ...list(record(phaseFields, ['start', 'price', 'currency', 'cycle'])),
     description: 'Plan/service history. Keep top-level price/currency/cycle/methodId mirrored from the last phase. Put payments inside their owning phases.',

@@ -51,7 +51,8 @@
     "bundleLink": "关联的主订阅不存在、是代付订阅，或它本身已关联其他订阅",
     "bundleProxy": "代付订阅不能关联到主订阅",
     "bundleUsed": "正被 {names} 关联，请先在那边取消关联",
-    "bundleHistory": "关联会改掉之前的扣款或服务期，请在「历程与变更 → 换方案」里从关联日开始关联"
+    "bundleHistory": "关联会改掉之前的扣款或服务期，请在「历程与变更 → 换方案」里从关联日开始关联",
+    "bonus": "赠送结束日期必须晚于开始日期"
   },
   "phase": {
     "switchTooEarly": "生效日期要晚于当前阶段的开始日期",
@@ -263,6 +264,12 @@
     "notFound": "文件不存在。",
     "missing": "文件缺失",
     "noStorage": "未启用文件存储。",
-    "linkExpired": "上传链接已失效。"
+    "linkExpired": "上传链接已失效。",
+    "carpoolReceipt": "合租收款",
+    "proxyReceipt": "代付收款",
+    "receipt": "收款凭证",
+    "memberFallback": "成员",
+    "proxyFallback": "代付对象",
+    "noReceipt": "找不到要关联的收款记录。"
   }
 }

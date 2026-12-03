@@ -151,6 +151,7 @@
     "edit": "Erst bearbeiten",
     "dismiss": "Verwerfen",
     "dismissed": "Verworfen",
+    "superseded": "Ersetzt",
     "added": "Hinzugefügt",
     "done": "Erledigt",
     "view": "Ansehen",
@@ -217,7 +218,10 @@
     "customOpenai": "Benutzerdefiniert (OpenAI-kompatibel)",
     "customAnthropic": "Benutzerdefiniert (Anthropic-kompatibel)",
     "keyOptional": "Für lokale Dienste optional",
-    "baseHintCustom": "Gib die API-Basis-URL ein (meist mit /v1 am Ende)."
+    "baseHintCustom": "Gib die API-Basis-URL ein (meist mit /v1 am Ende).",
+    "baseResolved": "Pfad automatisch ergänzt: {url}",
+    "probe": "Modell testen",
+    "probeOk": "Verbunden — Modell hat geantwortet"
   },
   "f": {
     "member": "Mitglied",
@@ -284,5 +288,33 @@
     "partial": "Einige Schritte sind noch offen",
     "limit": "Das Limit für Werkzeugaufrufe wurde erreicht",
     "review": "Die Entwürfe wurden noch nicht gespeichert. Prüfe die fertigen Entwürfe und die offenen Schritte, bevor du fortfährst."
+  },
+  "addAttachment": "Bild oder PDF anhängen",
+  "widget": {
+    "previewImage": "Bildvorschau",
+    "previewFile": "Vorschau",
+    "collapse": "Weniger anzeigen",
+    "showAll": "Alle {count} anzeigen",
+    "spending": "Ausgaben",
+    "overview": "Übersicht",
+    "mrr": "Monatlich (MRR)",
+    "yearly": "Jährlich",
+    "active": "Aktiv",
+    "monthReport": "Monatsbericht",
+    "scopeReport": "Bereichsbericht",
+    "total": "Gesamt",
+    "paid": "Bezahlt",
+    "upcoming": "Anstehend",
+    "knownTotal": "Bekannter Gesamtbetrag",
+    "charges": "Abbuchungen",
+    "other": "Sonstiges",
+    "incompleteFx": "Unvollständige Kurse",
+    "subscriptions": "Abonnements",
+    "nextCharge": "Nächste Abbuchung",
+    "plan": "Aktueller Tarif",
+    "carpool": "Geteilter Tarif",
+    "pendingDues": "Offene Beträge",
+    "nextCollection": "Nächster Einzug",
+    "settled": "Beglichen"
   }
 }

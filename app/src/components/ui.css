@@ -46,11 +46,22 @@
   cursor: pointer;
   transition:
     background var(--duration) var(--ease),
-    color var(--duration) var(--ease);
+    color var(--duration) var(--ease),
+    transform var(--duration) var(--ease);
 }
-.icon-btn:hover {
-  background: var(--hover);
-  color: var(--label);
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--hover);
+    color: var(--label);
+  }
+}
+.icon-btn:active:not(:disabled):not([data-disabled]) {
+  transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn:active:not(:disabled):not([data-disabled]) {
+    transform: none;
+  }
 }
 .icon-btn.accent {
   background: var(--ink);
@@ -94,9 +105,11 @@
 .icon-btn.danger {
   color: var(--red);
 }
-.icon-btn.danger:hover {
-  background: var(--red-3);
-  color: var(--red);
+@media (hover: hover) {
+  .icon-btn.danger:hover {
+    background: var(--red-3);
+    color: var(--red);
+  }
 }
 .icon-btn svg,
 .icon-btn .i {

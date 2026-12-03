@@ -19,6 +19,7 @@
   },
   "group": {
     "label": "Agrupar",
+    "none": "Sin agrupar",
     "sub": "Por suscripción",
     "month": "Por mes",
     "year": "Por año",
@@ -58,7 +59,12 @@
     "name": "Nombre original",
     "type": "Tipo",
     "size": "Tamaño",
-    "uploaded": "Subido"
+    "date": "Fecha",
+    "uploaded": "Subido",
+    "member": "Miembro",
+    "payer": "Pagado por",
+    "amount": "Importe",
+    "receiptDate": "Fecha de cobro"
   },
   "link": {
     "title": "Vincular archivo",
@@ -71,7 +77,8 @@
   "kind": {
     "contract": "Contrato",
     "charge": "Cargo",
-    "sub": "Documentos"
+    "sub": "Documentos",
+    "receipt": "Comprobante de cobro"
   },
   "keep": {
     "one": "{count} archivo se quedará en Archivos",
@@ -79,5 +86,16 @@
   },
   "card": "Archivos",
   "add": "Añadir archivos",
-  "backup": "Exportar copia completa con archivos"
+  "backup": "Exportar copia completa con archivos",
+  "badge": {
+    "carpool": "Cobro compartido",
+    "carpoolShort": "Comp.",
+    "proxy": "Reembolso delegado",
+    "proxyShort": "Deleg.",
+    "dup": "Duplicado",
+    "dupShort": "Dupl.",
+    "receiptShort": "Cobro"
+  },
+  "addReceipt": "Añadir comprobante",
+  "dupHint": "Este mismo archivo está vinculado a más de un cobro. Comprueba que no se haya reutilizado la misma captura por error."
 }

@@ -87,6 +87,7 @@ import {
 import { countServer, countUsage, reportTelemetry, saveTelemetry, viewTelemetry } from './telemetry.ts';
 import { cleanCounts } from '../shared/telemetry.ts';
 import { apply, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
+import { PRIMARY_SKILL_URI, renderStandaloneSkillMd } from './ai/mcp-skills.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { WriteConflict, withWriteGuard } from './write-guard.ts';
 import { t } from '../shared/i18n.ts';
@@ -99,6 +100,7 @@ import {
   patchFile,
   putBlob,
   readFile,
+  saveFilePages,
   sweepFiles,
   uploadByTicket,
   uploadFile,
@@ -254,13 +256,15 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   }
   const blob = path.match(/^\/api\/files\/blob\/([a-f0-9]{64})$/);
   if (blob && method === 'PUT') return json(await putBlob(req, env, blob[1]));
-  const fm = path.match(/^\/api\/files\/([\w-]+)(\/thumb)?$/);
+  const fm = path.match(/^\/api\/files\/([\w-]+)(?:\/(thumb|pages))?$/);
   if (fm) {
-    const [, fileId, thumb] = fm;
-    if (method === 'GET') return readFile(env, fileId, { thumb: !!thumb, download: new URL(req.url).searchParams.get('download') === '1' });
-    if (thumb && method === 'POST') return json(await uploadThumb(req, env, fileId));
-    if (!thumb && method === 'PATCH') return json(await patchFile(req, env, fileId));
-    if (!thumb && method === 'DELETE') return (await deleteFile(env, fileId), json({ ok: true }));
+    const [, fileId, sub] = fm;
+    if (method === 'GET' && sub !== 'pages')
+      return readFile(env, fileId, { thumb: sub === 'thumb', download: new URL(req.url).searchParams.get('download') === '1' });
+    if (sub === 'thumb' && method === 'POST') return json(await uploadThumb(req, env, fileId));
+    if (sub === 'pages' && method === 'POST') return json(await saveFilePages(req, env, fileId));
+    if (!sub && method === 'PATCH') return json(await patchFile(req, env, fileId));
+    if (!sub && method === 'DELETE') return (await deleteFile(env, fileId), json({ ok: true }));
   }
   // 已登录：运行方式，设置页据此给出升级方法
   if (path === '/api/runtime' && method === 'GET') return json({ runtime: env.RUNTIME ?? 'cloudflare' });
@@ -282,6 +286,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   // MCP 令牌管理（后台「AI」页）：明文只在新建时返回一次
   if (path === '/api/mcp/tools' && method === 'GET')
     return json(TOOLS.map((x) => ({ name: x.name, title: toolTitle(x.name), description: x.description, write: !!x.write })));
+  if (path === '/api/mcp/skill' && method === 'GET') return json({ uri: PRIMARY_SKILL_URI, content: renderStandaloneSkillMd() });
   if (path === '/api/mcp/tokens' && method === 'GET') return json((await listTokens(env)).map(({ hash: _h, ...rest }) => rest));
   if (path === '/api/mcp/tokens' && method === 'POST') {
     const b = (await readJson(req)) as { name?: string; scope?: string };
@@ -615,7 +620,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/assistant/config' && method === 'GET') return json(await viewConfig(env));
   if (path === '/api/assistant/config' && method === 'PUT') return json(await saveConfig(env, (await readJson(req)) as Parameters<typeof saveConfig>[1]));
   if (path === '/api/assistant/test' && method === 'POST')
-    return json(await testConfig(env, (await req.json().catch(() => ({}))) as Parameters<typeof testConfig>[1]));
+    return json(await testConfig(env, (await req.json().catch(() => ({}))) as Parameters<typeof testConfig>[1], req.signal));
   // 聊天记录
   if (path === '/api/assistant/chats' && method === 'GET') return json(await listChats(env));
   if (path === '/api/assistant/chats' && method === 'DELETE') return (await clearChats(env), json({ ok: true }));

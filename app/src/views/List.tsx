@@ -12,6 +12,7 @@ import { cnDate, cnDateAuto, money, nearDate, relDays } from '../../../shared/fo
 import { toBaseOrNaN } from '../../../shared/fx.ts';
 import { registrarIcon } from '../../../shared/icon.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
+import { EmptyState } from '../components/EmptyGraphic.tsx';
 import { IconButton, Toolbar } from '../components/ui.tsx';
 import { Amount, Seg } from '../components/inputs.tsx';
 import { CatChip, CatIcon, MethodMark, PayBadge, RegionTag, FlagImg, SubIcon } from '../components/marks.tsx';
@@ -216,12 +217,14 @@ export function List({
     .filter(Boolean)
     .join('\n');
 
+  const empty = mine.length === 0;
+
   return (
     <>
       <Toolbar
         title={category ?? t('list.title')}
         sub={
-          reportVisible
+          empty || reportVisible
             ? undefined
             : t('list.summary', {
                 count: rows.length,
@@ -230,98 +233,110 @@ export function List({
               })
         }
       >
-        <label className="tb-search">
-          <Icon name="search" />
-          <input
-            type="search"
-            value={q}
-            placeholder={t('list.search')}
-            aria-label={t('list.search')}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && q && (e.stopPropagation(), setQ(''))}
-          />
-          {q && (
-            <IconButton type="button" className="tb-search-x" onClick={() => setQ('')} aria-label={t('common.clear')}>
-              <Icon name="x" size={15} />
-            </IconButton>
-          )}
-        </label>
+        {!empty && (
+          <label className="tb-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              value={q}
+              placeholder={t('list.search')}
+              aria-label={t('list.search')}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && q && (e.stopPropagation(), setQ(''))}
+            />
+            {q && (
+              <IconButton type="button" className="tb-search-x" onClick={() => setQ('')} aria-label={t('common.clear')}>
+                <Icon name="x" size={15} />
+              </IconButton>
+            )}
+          </label>
+        )}
         {/* 三种视图顶部一致；列表视图另可点表头排序，两处共用同一排序状态 */}
-        <SortControl
-          value={sort}
-          dir={dir}
-          onSort={chooseSort}
-          onDir={setDir}
-          options={[
-            { value: 'next', label: t('list.sort.next') },
-            { value: 'cost', label: t('list.sort.cost') },
-            { value: 'amount', label: t('list.sort.amount') },
-            { value: 'name', label: t('list.sort.name') },
-            { value: 'category', label: t('list.sort.category') },
-            { value: 'method', label: t('list.sort.method') },
-            { value: 'start', label: t('list.sort.start') },
-          ]}
-        />
+        {!empty && (
+          <SortControl
+            value={sort}
+            dir={dir}
+            onSort={chooseSort}
+            onDir={setDir}
+            options={[
+              { value: 'next', label: t('list.sort.next') },
+              { value: 'cost', label: t('list.sort.cost') },
+              { value: 'amount', label: t('list.sort.amount') },
+              { value: 'name', label: t('list.sort.name') },
+              { value: 'category', label: t('list.sort.category') },
+              { value: 'method', label: t('list.sort.method') },
+              { value: 'start', label: t('list.sort.start') },
+            ]}
+          />
+        )}
         {!state.readonly && (
           <IconButton className="accent d-only page-add" onClick={onAdd} aria-label={t('list.add')}>
             <Icon name="plus" />
           </IconButton>
         )}
         {/* 视图切换固定在右上角最后一个，各页一致 */}
-        <Seg
-          small
-          value={view}
-          onChange={setView}
-          options={[
-            ['grid', t('list.view.grid')],
-            ['list', t('list.view.list')],
-            ['gantt', t('list.view.gantt')],
-          ]}
-        />
+        {!empty && (
+          <Seg
+            small
+            value={view}
+            onChange={setView}
+            options={[
+              ['grid', t('list.view.grid')],
+              ['list', t('list.view.list')],
+              ['gantt', t('list.view.gantt')],
+            ]}
+          />
+        )}
       </Toolbar>
       <div className="page fade-in">
-        <div className="facets">
-          {dirty && (
-            <button
-              className="facet-clear"
-              onClick={() => {
-                setFilter('all');
-                setCat(category ?? 'all');
-                setPay('all');
-                setQ('');
-              }}
-            >
-              <Icon name="x" size={12} />
-              {t('list.clear')}
-            </button>
-          )}
-          <FacetRow
-            label={t('list.facet.status')}
-            value={filter}
-            onChange={(v) => setFilter(v as Filter)}
-            options={FILTERS().map(([k, l]) => ({ key: k, label: l, n: statusN.get(k) ?? 0 }))}
-          />
-          <FacetRow
-            label={t('list.facet.category')}
-            value={cat}
-            onChange={setCat}
-            options={[
-              { key: 'all', label: t('list.all'), n: catN.get('all') ?? 0 },
-              ...cats.map((c) => ({ key: c, label: c, icon: <CatIcon cat={c} size={13} />, n: catN.get(c) ?? 0 })),
-            ]}
-          />
-          <FacetRow
-            label={t('list.facet.pay')}
-            value={pay}
-            onChange={setPay}
-            options={[
-              { key: 'all', label: t('list.all'), n: payN.get('all') ?? 0 },
-              ...state.methods.map((m) => ({ key: m.id, label: m.name, icon: <MethodMark m={m} size={16} />, n: payN.get(m.id) ?? 0 })),
-              { key: 'none', label: t('list.unassigned'), n: payN.get('none') ?? 0 },
-            ]}
-          />
-        </div>
-        {rows.length === 0 && <div className="empty">{t('list.empty')}</div>}
+        {!empty && (
+          <div className="facets">
+            {dirty && (
+              <button
+                className="facet-clear"
+                onClick={() => {
+                  setFilter('all');
+                  setCat(category ?? 'all');
+                  setPay('all');
+                  setQ('');
+                }}
+              >
+                <Icon name="x" size={12} />
+                {t('list.clear')}
+              </button>
+            )}
+            <FacetRow
+              label={t('list.facet.status')}
+              value={filter}
+              onChange={(v) => setFilter(v as Filter)}
+              options={FILTERS().map(([k, l]) => ({ key: k, label: l, n: statusN.get(k) ?? 0 }))}
+            />
+            <FacetRow
+              label={t('list.facet.category')}
+              value={cat}
+              onChange={setCat}
+              options={[
+                { key: 'all', label: t('list.all'), n: catN.get('all') ?? 0 },
+                ...cats.map((c) => ({ key: c, label: c, icon: <CatIcon cat={c} size={13} active={cat === c} />, n: catN.get(c) ?? 0 })),
+              ]}
+            />
+            <FacetRow
+              label={t('list.facet.pay')}
+              value={pay}
+              onChange={setPay}
+              options={[
+                { key: 'all', label: t('list.all'), n: payN.get('all') ?? 0 },
+                ...state.methods.map((m) => ({ key: m.id, label: m.name, icon: <MethodMark m={m} size={16} />, n: payN.get(m.id) ?? 0 })),
+                { key: 'none', label: t('list.unassigned'), n: payN.get('none') ?? 0 },
+              ]}
+            />
+          </div>
+        )}
+        {empty ? (
+          <EmptyState kind="subscriptions" size="hero" title={t('list.empty')} />
+        ) : (
+          rows.length === 0 && <EmptyState kind="search" size="md" body={t('list.empty')} />
+        )}
         {view === 'gantt' ? (
           rows.length > 0 && <Gantt rows={rows} state={state} today={today} onOpen={onOpen} />
         ) : view === 'grid' ? (
@@ -338,35 +353,53 @@ export function List({
               // 不续订且已无扣款时按停止日算临近
               const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
               const v = shown(vs, n);
-              const up = upcomingPhase(vs, today);
               const m = state.methods.find((x) => x.id === cur.methodId);
+              const region = subRegion(cur, m);
+              const badges = cardBadges(state, s, today);
               const freeBundle = isFreeBundlePhase(cur);
               const parentInfo = cur.bundle?.parentId ? bundleSource(s, state.subscriptions, today) : undefined;
+              const subText = freeBundle ? (parentInfo ? t('detail.bundle.withParent', { name: parentInfo.parent.name }) : undefined) : v.sub;
+              const footText =
+                st === 'lifetime'
+                  ? s.start.slice(0, 7)
+                  : n && !isStopped(st)
+                    ? nearDate(n, today)
+                    : histEnd && isStopped(st)
+                      ? cnDateAuto(histEnd, today)
+                      : histEnd && st === 'ending'
+                        ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
+                        : freeBundle && followsParent(cur) && !isStopped(st)
+                          ? t('list.bundle.followsParent')
+                          : '';
               return (
                 <button key={s.id} className={`scard st-${st}`} onClick={() => onOpen(s)}>
                   <CardGlow sub={s} />
                   <div className="sc-top">
                     <SubIcon sub={s} size={48} parent={parentInfo?.parent} />
                     <span className="sc-flags">
-                      {/* 右上角放状态与标识：地区只显示国旗，待生效变更与并行只显示短标签，详情在提示里 */}
-                      {subRegion(cur, m) && (
-                        <span className="sc-region" title={regionLabel(subRegion(cur, m)!)}>
-                          <FlagImg cc={subRegion(cur, m)} />
+                      {/* 右上角：国旗始终锁定在最右侧；标签按优先级排在左侧，手机窄卡只露最优先的 1 个，其余折成 +N */}
+                      {badges.length > 0 && (
+                        <span className="sc-badges">
+                          {badges.map((b) => b.node)}
+                          {badges.length > 1 && (
+                            <span
+                              className="badge sc-more"
+                              data-tip-instant=""
+                              title={badges
+                                .slice(1)
+                                .map((b) => b.tip ?? b.label)
+                                .join('\n')}
+                            >
+                              +{badges.length - 1}
+                            </span>
+                          )}
                         </span>
                       )}
-                      {up && (
-                        <span className="badge blue" title={changeSummary(cur, up, st, today, state).full}>
-                          {changeSummary(cur, up, st, today, state).short}
+                      {region && (
+                        <span className="sc-region" title={regionLabel(region)}>
+                          <FlagImg cc={region} />
                         </span>
                       )}
-                      {parallelSummary(vs, cur, today) && (
-                        <span className="badge" title={parallelSummary(vs, cur, today)}>
-                          {t('list.badge.parallel')}
-                        </span>
-                      )}
-                      <SubBadges state={state} s={s} today={today}>
-                        <StopBadge sub={vs} today={today} />
-                      </SubBadges>
                     </span>
                   </div>
                   <div className="sc-name">
@@ -377,34 +410,24 @@ export function List({
                     <CatChip cat={s.category} />
                     <PayBadge m={m} />
                   </div>
-                  <div className="sc-price">
-                    {freeBundle ? (
-                      <>
-                        <span className="sc-included">{t('list.badge.included')}</span>
-                        <span className="sc-per">/{perLabel({ cycle: displayCycle(cur, today) })}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Amount plain value={v.value} ccy={v.ccy} />
-                        <span className="sc-per">/{perLabel(cur)}</span>
-                      </>
-                    )}
+                  <div className="sc-price-row">
+                    <div className="sc-price">
+                      {freeBundle ? (
+                        <>
+                          <span className="sc-included">{t('list.badge.included')}</span>
+                          <span className="sc-per">/{perLabel({ cycle: displayCycle(cur, today) })}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Amount plain value={v.value} ccy={v.ccy} />
+                          <span className="sc-per">/{perLabel(cur)}</span>
+                        </>
+                      )}
+                    </div>
+                    {subText && <div className="sc-sub">{subText}</div>}
                   </div>
                   <div className="sc-foot">
-                    <span>{freeBundle ? (parentInfo ? t('detail.bundle.withParent', { name: parentInfo.parent.name }) : '\u00a0') : (v.sub ?? '\u00a0')}</span>
-                    <span className={left != null && left <= 3 ? 'soon' : ''}>
-                      {st === 'lifetime'
-                        ? s.start.slice(0, 7)
-                        : n && !isStopped(st)
-                          ? nearDate(n, today)
-                          : histEnd && isStopped(st)
-                            ? cnDateAuto(histEnd, today)
-                            : histEnd && st === 'ending'
-                              ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
-                              : freeBundle && followsParent(cur) && !isStopped(st)
-                                ? t('list.bundle.followsParent')
-                                : ''}
-                    </span>
+                    <span className={left != null && left <= 3 ? 'soon' : ''}>{footText || '\u00a0'}</span>
                   </div>
                 </button>
               );
@@ -425,16 +448,17 @@ export function List({
                     ['next', t('list.col.next')],
                   ] as Array<[Sort, string]>
                 ).map(([k, l]) => (
-                  // 每列都可排序；只有正在排序（且不是默认的按下次扣款）的那一列带单支箭头
+                  // 每列都可排序；默认排序不显示箭头，悬停/聚焦渐显双向排序图标，激活后显示单支箭头
                   <button
                     key={k}
+                    type="button"
                     className={`lt-sort ${marked(k) ? 'on' : ''}`}
                     onClick={() => toggleSort(k)}
                     aria-sort={sort === k ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                     title={t(`list.sort.${k}`)}
                   >
                     {l}
-                    {marked(k) && <Icon name={dir === 'asc' ? 'arrow-up' : 'arrow-down'} size={12} />}
+                    <Icon name={marked(k) ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'updown'} size={12} className="lt-sort-ico" />
                   </button>
                 ))}
               </div>
@@ -732,11 +756,17 @@ function CardGlow({ sub }: { sub: Subscription }) {
   return <div className="sc-glow mesh" style={style as Record<string, string>} />;
 }
 
-/** 卡片与列表视图共用的状态徽章（试用、即将到期、暂停、已结束、被停用）；未开始、合租、代付由 SubBadges 统一判定 */
+/** 卡片与列表视图共用的状态徽章（试用、买断、即将到期、暂停、已结束、被停用）；未开始、合租、代付由 SubBadges 统一判定 */
 function StatusBadges({ st }: { st: string }) {
   return (
     <>
       {st === 'trial' && <span className="badge green">{t('list.status.trialShort')}</span>}
+      {st === 'lifetime' && (
+        <span className="badge green icon-text">
+          <Icon name="infinity" size={12} />
+          {t('list.status.lifetime')}
+        </span>
+      )}
       {st === 'ending' && <span className="badge orange">{t('list.status.ending')}</span>}
       {st === 'paused' && <span className="badge">{t('list.status.pausedShort')}</span>}
       {st === 'ended' && <span className="badge">{t('list.status.ended')}</span>}
@@ -744,6 +774,9 @@ function StatusBadges({ st }: { st: string }) {
     </>
   );
 }
+
+/** 套餐子项「+N」悬停提示：先写明是关联订阅及数量，再逐行列出子项名称 */
+const kidsTitle = (kids: ReturnType<typeof childrenOf>) => `${t('detail.bundle.title', { count: kids.length })}\n${kids.map((k) => k.sub.name).join('\n')}`;
 
 /** Both list layouts use the same relationship and upcoming-state rules. */
 function SubBadges({ state, s, today, children }: { state: AppState; s: Subscription; today: string; children?: React.ReactNode }) {
@@ -762,7 +795,7 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
       {freeBundle && <span className="badge blue">{t('list.badge.included')}</span>}
       {!freeBundle && cur.bundle?.parentId && <span className="badge">{t('list.badge.addon')}</span>}
       {kids.length > 0 && (
-        <span className="badge" title={kids.map((k) => k.sub.name).join(t('core.listSep'))}>
+        <span className="badge" data-tip-instant="" title={kidsTitle(kids)}>
           +{kids.length}
         </span>
       )}
@@ -771,4 +804,204 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
       {s.proxy && <ProxyBadge state={state} s={s} today={today} />}
     </>
   );
+}
+
+/**
+ * 订阅卡片右上角标签按决策重要度排成 5 档：
+ * 1. 当前生命周期状态（被停用 / 已退订 / 不续订 / 暂停 / 试用 / 买断 / 未开始）
+ * 2. 待生效变动（将调价或换方案 > 并行）
+ * 3. 停用退款明细
+ * 4. 共享或套餐角色（合租 / 拼车 > 含在套餐 / 附加）
+ * 5. 套餐子项数（+N，放最后避免与窄卡折叠计数「+N」相邻撞车）
+ */
+function cardBadges(state: AppState, s: Subscription, today: string): Array<{ key: string; label: string; tip?: string; node: React.ReactNode }> {
+  const subs = state.subscriptions ?? [];
+  const vs = bundleView(s, subs);
+  const st = effectiveStatus(vs, today);
+  const cur = currentPhase(vs, today);
+  const up = upcomingPhase(vs, today);
+  const freeBundle = isFreeBundlePhase(cur);
+  const kids = childrenOf(s.id, subs, today);
+  const out: Array<{ key: string; label: string; tip?: string; node: React.ReactNode }> = [];
+
+  if (st === 'terminated') {
+    const label = t('list.status.terminated');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge red">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'ended') {
+    const label = t('list.status.ended');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'ending') {
+    const label = t('list.status.ending');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge orange">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'paused') {
+    const label = t('list.status.pausedShort');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'trial') {
+    const label = t('list.status.trialShort');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge green">
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'lifetime') {
+    const label = t('list.status.lifetime');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge green icon-text">
+          <Icon name="infinity" size={12} />
+          {label}
+        </span>
+      ),
+    });
+  } else if (st === 'upcoming' && !up) {
+    const label = t('list.status.upcoming');
+    out.push({
+      key: 'st',
+      label,
+      node: (
+        <span key="st" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  if (up) {
+    const ch = changeSummary(cur, up, st, today, state);
+    out.push({
+      key: 'up',
+      label: ch.short,
+      tip: ch.full,
+      node: (
+        <span key="up" className="badge blue" title={ch.full}>
+          {ch.short}
+        </span>
+      ),
+    });
+  }
+  const parallel = parallelSummary(vs, cur, today);
+  if (parallel) {
+    const label = t('list.badge.parallel');
+    out.push({
+      key: 'parallel',
+      label,
+      tip: parallel,
+      node: (
+        <span key="parallel" className="badge" title={parallel}>
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  const stop = stopLabel(cur, today);
+  if (stop) {
+    out.push({
+      key: 'stop',
+      label: stop,
+      node: <StopBadge key="stop" sub={vs} today={today} />,
+    });
+  }
+
+  if (s.share?.role === 'owner' && s.share.members.length > 0) {
+    const label = t('list.badge.share');
+    out.push({
+      key: 'share',
+      label,
+      node: (
+        <span key="share" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  } else if (s.share?.role === 'member') {
+    const label = t('list.badge.joined');
+    out.push({
+      key: 'share',
+      label,
+      node: (
+        <span key="share" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  }
+  if (freeBundle) {
+    const label = t('list.badge.included');
+    out.push({
+      key: 'bundle',
+      label,
+      node: (
+        <span key="bundle" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  } else if (cur.bundle?.parentId) {
+    const label = t('list.badge.addon');
+    out.push({
+      key: 'bundle',
+      label,
+      node: (
+        <span key="bundle" className="badge">
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  if (kids.length > 0) {
+    const label = `+${kids.length}`;
+    const tip = kidsTitle(kids);
+    out.push({
+      key: 'kids',
+      label,
+      tip,
+      node: (
+        <span key="kids" className="badge" data-tip-instant="" title={tip}>
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  return out;
 }

@@ -19,6 +19,7 @@
   },
   "group": {
     "label": "Agrupar",
+    "none": "Sem agrupamento",
     "sub": "Por assinatura",
     "month": "Por mês",
     "year": "Por ano",
@@ -58,7 +59,12 @@
     "name": "Nome original",
     "type": "Tipo",
     "size": "Tamanho",
-    "uploaded": "Enviado em"
+    "date": "Data",
+    "uploaded": "Enviado em",
+    "member": "Membro",
+    "payer": "Pago por",
+    "amount": "Valor",
+    "receiptDate": "Data do recebimento"
   },
   "link": {
     "title": "Vincular arquivo",
@@ -71,7 +77,8 @@
   "kind": {
     "contract": "Contrato",
     "charge": "Cobrança",
-    "sub": "Documentos"
+    "sub": "Documentos",
+    "receipt": "Comprovante de recebimento"
   },
   "keep": {
     "one": "{count} arquivo continuará em Arquivos",
@@ -79,5 +86,16 @@
   },
   "card": "Arquivos",
   "add": "Adicionar arquivos",
-  "backup": "Exportar backup completo com arquivos"
+  "backup": "Exportar backup completo com arquivos",
+  "badge": {
+    "carpool": "Cobrança compartilhada",
+    "carpoolShort": "Comp.",
+    "proxy": "Reembolso",
+    "proxyShort": "Reemb.",
+    "dup": "Duplicado",
+    "dupShort": "Dupl.",
+    "receiptShort": "Recibo"
+  },
+  "addReceipt": "Adicionar comprovante",
+  "dupHint": "Este mesmo arquivo está anexado a mais de um recebimento. Verifique se o mesmo comprovante não foi reutilizado por engano."
 }

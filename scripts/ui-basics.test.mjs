@@ -6,7 +6,7 @@ import { parsers } from 'prettier/plugins/typescript';
 import { transformSync } from 'oxc-transform-react';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { tooltipPosition } from '../app/src/components/tooltip-position.ts';
+import { tooltipPlacement, tooltipPosition } from '../app/src/components/tooltip-position.ts';
 
 const root = new URL('../app/src/', import.meta.url);
 const sources = [];
@@ -239,6 +239,19 @@ test('title attributes render through the shared tip in both bundles', () => {
   // title 空着时读屏靠它；元素被卸载时提示也要收起
   assert.match(source, /setAttribute\('aria-description', text\)/);
   assert.match(source, /childList: true/);
+  // +N 折叠/关联计数支持 0ms 即时提示，无需等工具栏图标的预热延时
+  assert.match(source, /data-tip-instant/);
+});
+
+test('+N overflow and bundle badges expose hover details', () => {
+  const list = readFileSync(new URL('views/List.tsx', root), 'utf8');
+  assert.match(list, /className="badge sc-more"\s+data-tip-instant=""\s+title=/);
+  assert.match(list, /detail\.bundle\.title/);
+  assert.match(list, /key="kids" className="badge" data-tip-instant="" title=/);
+  const cal = readFileSync(new URL('views/Calendar.tsx', root), 'utf8');
+  assert.match(cal, /className="cal-more"\s+\{\.\.\.tipProps\(/);
+  const tl = readFileSync(new URL('components/Timeline.tsx', root), 'utf8');
+  assert.match(tl, /className="tl-more"\s+data-tip-instant=""\s+title=/);
 });
 
 test('stylesheets keep no selector list left dangling by a deleted rule', () => {
@@ -583,12 +596,115 @@ test('grids aligned to start reset align-items when a breakpoint turns them into
   assert.deepEqual(failures, []);
 });
 
+test('AI skill card text keeps a real flex basis so its actions wrap below on phones instead of squeezing the text', () => {
+  const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
+  // flex: 1 的基准是 0：换行只看按钮宽度，按钮永远不换行，说明被挤成两三个字宽的一列
+  const basis = rule('.ai-skill-text').match(/flex:\s*\d+\s+\d+\s+(\d+)px/);
+  assert.ok(basis && Number(basis[1]) >= 200, '.ai-skill-text needs a non-zero flex-basis');
+  assert.match(rule('.ai-skill-text b'), /flex-wrap:\s*wrap/);
+  assert.match(rule('.ai-skill-badge'), /white-space:\s*nowrap/);
+});
+
+test('subscription card keeps price and approx inline on desktop, stacked on mobile, with footer dedicated to date', () => {
+  const [, , listSrc] = sources.find(([file]) => file === 'views/List.tsx');
+  assert.match(
+    listSrc,
+    /<div className="sc-price-row">[\s\S]*?<div className="sc-price">[\s\S]*?\{subText && <div className="sc-sub">\{subText\}<\/div>\}\s*<\/div>/,
+  );
+  assert.match(
+    listSrc,
+    /<div className="sc-foot">\s*<span className=\{left != null && left <= 3 \? 'soon' : ''\}>\{footText \|\| '\\u00a0'\}<\/span>\s*<\/div>/,
+  );
+  const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
+  assert.match(rule('.sc-price-row'), /display:\s*flex/);
+  assert.match(rule('.sc-price-row'), /align-items:\s*baseline/);
+  assert.match(rule('.sc-sub'), /font-variant-numeric:\s*tabular-nums/);
+  assert.match(rule('.sc-sub'), /white-space:\s*nowrap/);
+  assert.doesNotMatch(rule('.scard .sc-foot'), /flex-wrap:\s*wrap/);
+  assert.equal(rule('.scard .sc-foot > span:last-child'), '');
+  const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(stylesCss, /@media \(max-width: 680px\)\s*\{[\s\S]*?\.sc-price-row\s*\{[^}]*flex-direction:\s*column;/);
+});
+
+test('subscription card pins the flag at top-right and collapses extra mobile badges by priority', () => {
+  const [, , listSrc] = sources.find(([file]) => file === 'views/List.tsx');
+  const flagsMatch = listSrc.match(/<span className="sc-flags">([\s\S]*?)<\/span>\s*<\/div>\s*<div className="sc-name">/);
+  assert.ok(flagsMatch, 'List.tsx should render .sc-flags inside .sc-top');
+  const flagsJsx = flagsMatch[1];
+  const badgesIdx = flagsJsx.indexOf('className="sc-badges"');
+  const regionIdx = flagsJsx.indexOf('className="sc-region"');
+  assert.ok(badgesIdx >= 0 && regionIdx > badgesIdx, '.sc-region must come after .sc-badges so the flag stays rightmost');
+  assert.match(flagsJsx, /className="badge sc-more"/);
+
+  // 确认 cardBadges 的 5 档优先级顺序：状态 > 变动/并行 > 停用退款 > 共享/套餐 > 子项数
+  const fnStart = listSrc.indexOf('function cardBadges(');
+  assert.ok(fnStart >= 0, 'cardBadges helper should exist');
+  const fnBody = listSrc.slice(fnStart);
+  const order = ["key: 'st'", "key: 'up'", "key: 'parallel'", "key: 'stop'", "key: 'share'", "key: 'bundle'", "key: 'kids'"];
+  const positions = order.map((token) => fnBody.indexOf(token));
+  for (let i = 0; i < positions.length; i++) {
+    assert.ok(positions[i] >= 0, `cardBadges missing ${order[i]}`);
+    if (i > 0) assert.ok(positions[i] > positions[i - 1], `cardBadges priority wrong: ${order[i - 1]} must precede ${order[i]}`);
+  }
+
+  const rule = (sel) => cssRules(allCss).find(([s]) => s === sel)?.[1] ?? '';
+  assert.doesNotMatch(rule('.sc-flags'), /flex-wrap:\s*wrap/);
+  assert.match(rule('.sc-region'), /flex-shrink:\s*0/);
+  assert.match(rule('.sc-more'), /display:\s*none/);
+
+  const mobile680 = cssRules(allCss)
+    .filter(([s]) => s === '@media (max-width: 680px)')
+    .map(([, b]) => b)
+    .join('\n');
+  const mRule = (sel) => cssRules(mobile680).find(([s]) => s === sel)?.[1] ?? '';
+  assert.match(mRule('.sc-badges'), /flex-wrap:\s*nowrap/);
+  assert.match(mRule('.sc-badges > .badge:not(:first-child):not(.sc-more)'), /display:\s*none/);
+  assert.match(mRule('.sc-badges > .sc-more'), /display:\s*inline-flex/);
+
+  const desktop681 = cssRules(allCss)
+    .filter(([s]) => s === '@media (min-width: 681px)')
+    .map(([, b]) => b)
+    .join('\n');
+  const dRule = (sel) => cssRules(desktop681).find(([s]) => s === sel)?.[1] ?? '';
+  assert.match(dRule('.sc-flags:has(.sc-badges):has(.sc-region) > .sc-region'), /position:\s*absolute/);
+  assert.match(dRule('.sc-flags:has(.sc-badges):has(.sc-region) > .sc-badges::before'), /float:\s*right/);
+
+  const mobile480 = cssRules(allCss)
+    .filter(([s]) => s === '@media (max-width: 480px)')
+    .map(([, b]) => b)
+    .join('\n');
+  assert.equal(
+    cssRules(mobile480).find(([s]) => s === '.sc-flags'),
+    undefined,
+  );
+});
+
 test('timeline loss amount uses its own line box so the digits stay vertically centered', () => {
   const rule = cssRules(allCss).find(([sel]) => sel === '.gt-unused-amount');
   assert.ok(rule);
   assert.match(rule[1], /display:\s*block/);
   assert.match(rule[1], /line-height:\s*22px/);
   assert.match(rule[1], /font-size:\s*var\(--fs-1\)/);
+});
+
+test('receipt perforation masks stay opaque so the overlapping middle band never shows in exported images', () => {
+  // 年度回顾小票（.rp）与单个订阅的分享小票（.rc）：上下两层锯齿各占 51%，中间 2% 重叠。
+  // mask 只取 alpha，半透明色（如 --black-a12 = 0.95）让整张纸 95% 不透明、重叠带 99.75%，导出图放在深色背景上就是一条亮带
+  for (const selector of ['.rp', '.rc']) {
+    const rule = cssRules(allCss).find(([sel]) => sel === selector);
+    assert.ok(rule, selector);
+    const masks = [...rule[1].matchAll(/(?:^|[;\s])(-webkit-mask|mask):\s*([^;]+);/g)];
+    assert.deepEqual(
+      masks.map(([, prop]) => prop),
+      ['-webkit-mask', 'mask'],
+      selector,
+    );
+    for (const [, prop, value] of masks) {
+      // 上下两层锯齿都在
+      assert.equal(value.match(/51% repeat-x/g)?.length, 2, `${selector} ${prop}`);
+      assert.doesNotMatch(value, /var\(--(?:black|white)-a\d+\)|rgba?\(|hsla?\(|\/\s*0?\.\d/, `${selector} ${prop}`);
+    }
+  }
 });
 
 test('timeline “all” range keeps start and end markers whole at both track edges without shifting the axis', () => {
@@ -856,6 +972,8 @@ test('glass is limited to sticky toolbars and sheet headers and footers', () => 
       else if ([...body.matchAll(/(?:^|;)\s*(?:-webkit-)?backdrop-filter:\s*([^;]+);/g)].some((m) => m[1].trim() !== 'none')) {
         // The phone dock is the one floating glass surface: fixed, not sticky.
         if (selector.replace(/\s+/g, ' ') === '.dock-bar, .dock-more, .arc-item') continue;
+        // Desktop toolbar feathers its sticky backdrop through ::before so the blur edge dissolves without a hard seam.
+        if (selector.trim() === '.toolbar::before') continue;
         if (!['.toolbar', '.sheet-head', '.sheet-foot'].includes(selector)) failures.push(`${file}: ${selector}`);
         assert.match(body, /position:\s*sticky/, `${file}: ${selector}`);
       }
@@ -1296,9 +1414,16 @@ test('metric slots retain negative, zero and unavailable amounts, notes and sema
   assert.match(narrow, /\.metric-top\s*\{[^}]*grid-area:\s*label;[^}]*flex-wrap:\s*wrap/);
   assert.match(css, /@container \(max-width: 300px\)[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
 
-  // 回归：数值只在空格处折行，「− / ¥4,843.18」「2027年4月10 / 日」这类从符号、末字中间断开的写法不再出现
+  // 回归：数值只在空格处（中日文日期另在「年」后）折行，「− / ¥4,843.18」「2027年4月10 / 日」这类从符号、末字中间断开的写法不再出现
   const tokens = renderToStaticMarkup(React.createElement(Metric, { label: 'Pending', value: '−¥4,843.18 2027年4月10日' }));
-  assert.match(tokens, /<span class="nowrap">−¥4,843\.18<\/span> <span class="nowrap">2027年4月10日<\/span>/);
+  assert.match(tokens, /<span class="nowrap">−¥4,843\.18<\/span> <span class="nowrap">2027年<\/span><wbr\/><span class="nowrap">4月10日<\/span>/);
+  // 手机详情三格指标每格约 100px，跨年的「2028年11月19日」约 128px：只能在「年」后折成两行，不能越过分隔线压住下一格
+  const breaks = (v) => renderToStaticMarkup(React.createElement(Metric, { label: 'Next', value: v })).match(/<div class="metric-value ">(.*?)<\/div>/)[1];
+  assert.equal(breaks('2028年11月19日'), '<span class="nowrap">2028年</span><wbr/><span class="nowrap">11月19日</span>');
+  assert.equal(breaks('Nov 19, 2028'), '<span class="nowrap">Nov</span> <span class="nowrap">19,</span> <span class="nowrap">2028</span>');
+  for (const plain of ['¥2,028', '2028年', '3 年']) assert.doesNotMatch(breaks(plain), /<wbr/, plain);
+  // 折行点是 <wbr>，不是插进文字里的零宽空格：复制出来的日期不变
+  assert.equal(breaks('2028年11月19日').replace(/<[^>]+>/g, ''), '2028年11月19日');
   const value = rules.find(([selector]) => selector === '.metric-value,\n.metric-grid > div > b')[1];
   assert.match(value, /overflow-wrap:\s*normal/);
   assert.match(value, /word-break:\s*keep-all/);
@@ -1866,4 +1991,368 @@ test('refund / adjust rows say what they are everywhere a single charge is shown
   assert.match(tip, /withFx\(flow\(-net/);
   // 甘特图圆点按类型取名，不把补差、失败叫「扣款」
   assert.match(read('views/Gantt.tsx'), /editor\.payment\.kind\.\$\{c\.kind \?\? 'charge'\}/);
+});
+
+test('detail FilesCard tiles up to one row without stacking small sets and caps overflow with +N', async () => {
+  const sharedFiles = await import('../shared/files.ts');
+  const [, , source] = sources.find(([file]) => file === 'views/detail/FilesCard.tsx');
+  const body = source
+    .slice(source.indexOf('const TILE_MIN'), source.indexOf('/**\n * 记一笔'))
+    .replaceAll('export function ', 'function ')
+    .replaceAll('export const ', 'const ');
+  const compiled = transformSync('FilesCard.tsx', body, {
+    lang: 'tsx',
+    jsx: { runtime: 'classic' },
+    reactCompiler: false,
+  });
+  assert.equal(compiled.fatal, false);
+  const mod = new Function(
+    'React',
+    'createPortal',
+    'useEffect',
+    'useLayoutEffect',
+    'useRef',
+    'useState',
+    'FILE_EXT',
+    'fileBadgeKind',
+    'fileReceiptPerson',
+    'filesOf',
+    't',
+    'Panel',
+    'FileDrop',
+    'FileBadges',
+    'fileLabel',
+    'FileSheet',
+    'FileThumb',
+    'sizeLabel',
+    'Icon',
+    `${compiled.code}; return { fileStripCols, orderDetailFiles, fileDateSpan, sliceFileStrip, FilesCard };`,
+  )(
+    React,
+    (el) => el,
+    () => {},
+    () => {},
+    () => ({ current: null }),
+    React.useState,
+    sharedFiles.FILE_EXT,
+    sharedFiles.fileBadgeKind,
+    sharedFiles.fileReceiptPerson,
+    sharedFiles.filesOf,
+    (key, vars) => (vars?.count != null ? `${key}:${vars.count}` : key),
+    ({ className, aside, children }) => React.createElement('section', { className }, aside, children),
+    () => null,
+    () => null,
+    (f, files, subs) => {
+      const parts = sharedFiles.fileTitleParts(f, files, subs);
+      return { head: parts[0], item: parts[1], gone: false };
+    },
+    () => null,
+    ({ f }) => React.createElement('span', { 'data-thumb': f.id }),
+    (n) => `${n}B`,
+    () => null,
+  );
+
+  // 宽度 -> 单排列数：桌面 6 列、中等 4 列、手机 3 列
+  assert.equal(mod.fileStripCols(680), 6);
+  assert.equal(mod.fileStripCols(560), 5);
+  assert.equal(mod.fileStripCols(480), 4);
+  assert.equal(mod.fileStripCols(338), 3);
+  assert.equal(mod.fileStripCols(268), 3);
+
+  // 切分不产生 +1：刚好一排全平铺，多 1 份时末尾收成 +2
+  const six = Array.from({ length: 6 }, (_, i) => ({ type: 'pending', key: `p${i}`, name: `f${i}` }));
+  assert.equal(mod.sliceFileStrip(six, 6).shown.length, 6);
+  assert.equal(mod.sliceFileStrip(six, 6).rest.length, 0);
+  const seven = [...six, { type: 'pending', key: 'p6', name: 'f6' }];
+  assert.equal(mod.sliceFileStrip(seven, 6).shown.length, 5);
+  assert.equal(mod.sliceFileStrip(seven, 6).rest.length, 2);
+  assert.equal(mod.sliceFileStrip(six, 3).shown.length, 2);
+  assert.equal(mod.sliceFileStrip(six, 3).rest.length, 4);
+
+  // 覆盖月份：同月、同年省略后一年、跨年、无日期
+  const f = (id, kind, date, createdAt) => ({ id, name: `${id}.pdf`, mime: 'application/pdf', size: 1024, subId: 's1', kind, date, createdAt });
+  assert.equal(mod.fileDateSpan([f('1', 'charge', '2026-08-01', '2026-08-01T00:00:00Z')]), '2026-08');
+  assert.equal(
+    mod.fileDateSpan([f('1', 'charge', '2025-01-01', '2025-01-01T00:00:00Z'), f('2', 'charge', '2025-07-01', '2025-07-01T00:00:00Z')]),
+    '2025-01 – 07',
+  );
+  assert.equal(
+    mod.fileDateSpan([f('1', 'charge', '2025-01-01', '2025-01-01T00:00:00Z'), f('2', 'charge', '2026-07-01', '2026-07-01T00:00:00Z')]),
+    '2025 – 2026',
+  );
+  assert.equal(
+    mod.fileDateSpan([f('1', 'charge', '2025-01-01', '2025-01-01T00:00:00Z'), f('2', 'charge', '2026-07-01', '2026-07-01T00:00:00Z')], true),
+    '2025-01 – 2026-07',
+  );
+  assert.equal(mod.fileDateSpan([f('1', 'sub', undefined, '2026-11-27T00:00:00Z')]), '');
+
+  const sub = {
+    id: 's1',
+    name: 'GitHub',
+    category: 'tools',
+    tags: [],
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    start: '2025-01-01',
+    status: 'active',
+    price: 10,
+  };
+  const renderCard = (files) =>
+    renderToStaticMarkup(
+      React.createElement(mod.FilesCard, {
+        sub,
+        state: { subscriptions: [sub], methods: [], settings: {}, files },
+        today: '2026-11-27',
+        pending: [],
+        onFiles() {},
+        onFilesPage() {},
+      }),
+    );
+
+  // 1 份文件：横条单列，保留类型与大小
+  const oneHtml = renderCard([f('c1', 'charge', '2026-10-18', '2026-10-18T00:00:00Z')]);
+  assert.match(oneHtml, /class="dt-file-list"/);
+  assert.doesNotMatch(oneHtml, /dt-file-strip/);
+  assert.match(oneHtml, /1024B/);
+
+  // 6 份扣款：直接单排平铺 6 张，不再叠成左边一小摞
+  const sixFiles = ['2025-12-18', '2026-02-18', '2026-04-18', '2026-06-18', '2026-08-18', '2026-10-18'].map((d, i) =>
+    f(`c${i}`, 'charge', d, `${d}T00:00:00Z`),
+  );
+  const sixHtml = renderCard(sixFiles);
+  assert.match(sixHtml, /class="dt-file-strip"/);
+  assert.equal((sixHtml.match(/class="dt-file-tile"/g) ?? []).length, 6);
+  assert.doesNotMatch(sixHtml, /dt-file-more/);
+  assert.ok(sixHtml.indexOf('2026-10-18') < sixHtml.indexOf('2025-12-18'));
+
+  // 23 份扣款 + 1 份刚上传的资料：5 张平铺（新资料排第一）+ 末尾 +19
+  const manyFiles = [
+    ...Array.from({ length: 12 }, (_, i) =>
+      f(`a${i}`, 'charge', `2025-${String(i + 1).padStart(2, '0')}-01`, `2025-${String(i + 1).padStart(2, '0')}-01T00:00:00Z`),
+    ),
+    ...Array.from({ length: 11 }, (_, i) =>
+      f(`b${i}`, 'charge', `2026-${String(i + 1).padStart(2, '0')}-01`, `2026-${String(i + 1).padStart(2, '0')}-01T00:00:00Z`),
+    ),
+    f('doc1', 'sub', undefined, '2026-11-27T08:00:00Z'),
+  ];
+  const manyHtml = renderCard(manyFiles);
+  assert.equal((manyHtml.match(/class="dt-file-tile"/g) ?? []).length, 5);
+  assert.equal((manyHtml.match(/dt-file-more/g) ?? []).length, 1);
+  assert.match(manyHtml, /class="dt-more-num">\+19</);
+  // 末尾 +N 叠卡直接展示余下最新文件的真实缩略图 + 自适应数字，不再铺整张暗色蒙层
+  assert.match(manyHtml, /class="dt-more-layer l1 tone-(?:auto|dark|light)"><span data-thumb="b6"><\/span><span class="dt-more-num">\+19<\/span>/);
+  assert.doesNotMatch(manyHtml, /dt-more-scrim/);
+  assert.match(manyHtml, />2025 – 2026</);
+  assert.match(manyHtml, /title="2025-01 – 2026-07"/);
+  assert.ok(manyHtml.indexOf('data-thumb="doc1"') < manyHtml.indexOf('2026-11-01'));
+});
+
+test('detail BundleCard shows only existing linked subscriptions and exposes no empty add entry', () => {
+  const detail = readFileSync(new URL('views/Detail.tsx', root), 'utf8');
+  const bundleCard = readFileSync(new URL('views/detail/BundleCard.tsx', root), 'utf8');
+  assert.doesNotMatch(detail, /emptyOnly|onAddLinked/);
+  assert.doesNotMatch(bundleCard, /emptyOnly|onAddLinked|detail\.bundle\.add/);
+  const sections = readFileSync(new URL('views/editor/Sections.tsx', root), 'utf8');
+  assert.match(sections, /t\('editor\.bundle\.children'\)/);
+});
+
+test('Files list-view thumbnail uses deterministic mini-collage tilt and stacks multi-page PDFs into 1/2/3 sheets', () => {
+  const [, , source] = sources.find(([file]) => file === 'views/Files.tsx');
+  const body = source
+    .slice(source.indexOf('export const fileStackCount'), source.indexOf('/** 容器的内容宽度'))
+    .replaceAll('export const ', 'const ')
+    .replaceAll('export function ', 'function ');
+  const compiled = transformSync('Files.tsx', body, { lang: 'ts' });
+  assert.equal(compiled.fatal, false);
+  const { fileStackCount, rowLay } = new Function(`${compiled.code}; return { fileStackCount, rowLay };`)();
+  // 叠放张数：图片与单页 PDF 为 1 张，2 页 PDF 为 2 张，3 页及以上为 3 张
+  assert.equal(fileStackCount({ mime: 'image/png', pages: 5 }), 1);
+  assert.equal(fileStackCount({ mime: 'application/pdf' }), 1);
+  assert.equal(fileStackCount({ mime: 'application/pdf', pages: 1 }), 1);
+  assert.equal(fileStackCount({ mime: 'application/pdf', pages: 2 }), 2);
+  assert.equal(fileStackCount({ mime: 'application/pdf', pages: 3 }), 3);
+  assert.equal(fileStackCount({ mime: 'application/pdf', pages: 12 }), 3);
+  const samples = Array.from({ length: 12 }, (_, i) => rowLay(`file-${i}`));
+  // 同一 id 结果稳定
+  assert.deepEqual(rowLay('file-3'), samples[3]);
+  // 轻微左右倾角（±1.8° ~ ±4.2°），不夸张也不落入 0° 死区
+  const tilts = samples.map((s) => Number.parseFloat(s['--row-tilt']));
+  assert.ok(
+    tilts.every((d) => Math.abs(d) >= 1.8 && Math.abs(d) <= 4.2),
+    `unexpected tilts: ${tilts}`,
+  );
+  assert.ok(tilts.some((d) => d > 0) && tilts.some((d) => d < 0), `expected both left and right tilts: ${tilts}`);
+  const css = readFileSync(new URL('files.css', root), 'utf8');
+  assert.match(css, /\.file-row-thumb\s*\{[^}]*background:\s*none/);
+  assert.match(css, /\.file-row-paper\s*\{[^}]*border-radius:\s*0/);
+  assert.match(css, /\.file-row-paper\s*\{[^}]*rotate\(var\(--row-tilt/);
+  assert.match(css, /\.file-row-sheet\.s1\s*\{/);
+  assert.match(css, /\.file-row-sheet\.s2\s*\{/);
+  assert.match(css, /\.file-row:hover \.file-row-paper\s*\{[^}]*transform:\s*none/);
+});
+
+test('Files only reveals multi-select circles on desktop while holding Command/Ctrl or actively picking, never on hover or mobile', () => {
+  const [, , source] = sources.find(([file]) => file === 'views/Files.tsx');
+  assert.match(source, /const mobile = useMedia\('\(max-width: 860px\), \(hover: none\)'\)/);
+  assert.match(source, /const pickedRows = mobile \? \[\] :/);
+  assert.match(source, /const picking = !mobile && \(modSelect \|\| pickedRows\.length > 0\)/);
+  assert.match(source, /hasOverlay\(document\)/);
+  assert.match(source, /e\.key === 'Meta' \|\| e\.key === 'Control'/);
+  assert.match(source, /e\.metaKey \|\| e\.ctrlKey \|\| pickedRows\.length > 0/);
+  assert.match(source, /\{picking && \(\s*<button[^>]*className="file-check"/);
+  const css = readFileSync(new URL('files.css', root), 'utf8');
+  assert.doesNotMatch(css, /\.file-card:hover \.file-check/);
+  assert.doesNotMatch(css, /\.file-row:hover \.file-check/);
+  assert.doesNotMatch(css, /@media \(hover: none\)\s*\{\s*\.file-check\s*\{\s*opacity:\s*1/);
+  assert.match(css, /@media \(max-width: 860px\), \(hover: none\)\s*\{[^}]*\.file-check,\s*\.file-bar\s*\{\s*display:\s*none/);
+  assert.match(css, /\.file-row\s*\{[^}]*grid-template-columns:\s*44px minmax\(0, 1\.6fr\) minmax\(0, 1fr\) minmax\(0, 1fr\) 84px 40px 64px;/);
+  assert.match(
+    css,
+    /\.file-sections\.picking \.file-row\s*\{[^}]*grid-template-columns:\s*44px minmax\(0, 1\.6fr\) minmax\(0, 1fr\) minmax\(0, 1fr\) 84px 40px 64px 20px;/,
+  );
+  assert.match(
+    css,
+    /@media \(max-width: 860px\)\s*\{[^}]*\.file-row,\s*\.file-sections\.picking \.file-row\s*\{[^}]*grid-template-columns:\s*44px minmax\(0, 1fr\) auto;/,
+  );
+});
+
+test('Latin system UI fonts precede CJK fallbacks so curly apostrophes never render fullwidth on Windows', () => {
+  const appCss = readFileSync(new URL('styles.css', root), 'utf8');
+  const pubCss = readFileSync(new URL('public/index.css', root), 'utf8');
+  const check = (css, prop) => {
+    const m = css.match(new RegExp(`${prop}:\\s*([^;]+);`));
+    assert.ok(m, `missing ${prop}`);
+    const val = m[1];
+    const segoe = val.indexOf('Segoe UI');
+    const roboto = val.indexOf('Roboto');
+    const pingfang = val.indexOf('PingFang SC');
+    const yahei = val.indexOf('Microsoft YaHei');
+    assert.ok(segoe >= 0 && roboto >= 0, `${prop} must include Segoe UI and Roboto: ${val}`);
+    assert.ok(segoe < pingfang && roboto < pingfang, `${prop} must put Latin fonts before PingFang SC: ${val}`);
+    if (yahei >= 0) assert.ok(segoe < yahei && roboto < yahei, `${prop} must put Latin fonts before Microsoft YaHei: ${val}`);
+  };
+  check(appCss, '--font');
+  check(appCss, '--font-num');
+  check(pubCss, '--font-sans');
+});
+
+test('StatusBadges renders a green Lifetime badge with the infinity icon', () => {
+  const iconsSrc = readFileSync(new URL('components/icons.tsx', root), 'utf8');
+  assert.match(iconsSrc, /infinity:\s*'infinity'/);
+  const [, , listSrc] = sources.find(([file]) => file === 'views/List.tsx');
+  assert.match(
+    listSrc,
+    /st === 'lifetime' && \(\s*<span className="badge green icon-text">\s*<Icon name="infinity"[^/]*\/>\s*\{t\('list\.status\.lifetime'\)\}\s*<\/span>\s*\)/,
+  );
+});
+
+test('ChangePanel supports Lifetime and Custom billing cycles', () => {
+  const [, , changeSrc] = sources.find(([file]) => file === 'components/ChangePanel.tsx');
+  assert.match(changeSrc, /\['lt',\s*\{\s*unit:\s*'lifetime',\s*every:\s*1\s*\}\]/);
+  assert.match(changeSrc, /\{\s*value:\s*'custom',\s*label:\s*cycleName\('custom'\)\s*\}/);
+  assert.match(changeSrc, /cycleKey === 'custom' &&/);
+  assert.match(changeSrc, /<Stepper/);
+});
+
+test('DatePicker guards nested Picker popups and free-time toggle advances past upcoming start date', () => {
+  const [, , dpSrc] = sources.find(([file]) => file === 'components/DatePicker.tsx');
+  assert.match(dpSrc, /if \(document\.querySelector\('\.pk-pop'\)\) return;/);
+  assert.match(dpSrc, /const jumpMonth =/);
+  const [, , secSrc] = sources.find(([file]) => file === 'views/editor/Sections.tsx');
+  assert.match(secSrc, /next && next > prev\.start \? next : nthCharge\(prev\.start, prev\.cycle, 1\)/);
+  assert.match(secSrc, /up\(\(prev\) => \(prev\.bonus \? \{ bonus: \{ \.\.\.prev\.bonus, from: v \?\? today \} \} : \{\}\)\)/);
+  assert.match(secSrc, /up\(\(prev\) => \(prev\.bonus \? \{ bonus: \{ \.\.\.prev\.bonus, until: v \?\? today \} \} : \{\}\)\)/);
+});
+
+test('PeriodBar derives advance-charge service boundary from the current phase charge rather than first-day renewalDates', () => {
+  const [, , periodsSrc] = sources.find(([file]) => file === 'views/detail/Periods.tsx');
+  assert.match(periodsSrc, /next\.sub\.start === cur\.start \? \(next\.serviceDate \?\? chargeServicePeriod\(next\.sub, next\.date\)\.from\) : undefined/);
+  assert.doesNotMatch(periodsSrc, /renewal\.serviceExpires && renewal\.serviceExpires > next\.date/);
+  const detailDataSrc = readFileSync(new URL('views/detail-data.ts', root), 'utf8');
+  assert.match(detailDataSrc, /nextChargeHorizon\(sub, today, 366\)/);
+});
+
+test('Files desktop list shows Date column with fallback tooltip and single-active 3-state column sorting', () => {
+  const [, , filesSrc] = sources.find(([file]) => file === 'views/Files.tsx');
+  const [, , ltHeadSrc] = sources.find(([file]) => file === 'components/LtHead.tsx');
+  const [, , sheetSrc] = sources.find(([file]) => file === 'components/FileSheet.tsx');
+  // 桌面列表列头用 files.props.date（而非 files.props.uploaded），详情页 FileSheet 仍保留上传时间
+  assert.match(filesSrc, /\{ key: 'date', label: t\('files\.props\.date'\), cls: 'file-row-date' \}/);
+  assert.doesNotMatch(filesSrc, /<span className="file-row-up">\{t\('files\.props\.uploaded'\)\}<\/span>/);
+  assert.match(sheetSrc, /t\('files\.props\.uploaded'\)/);
+  // 列表头可访问且具备排序偏好与三态切换
+  assert.doesNotMatch(filesSrc, /className="file-row file-row-head"[^>]*aria-hidden="true"/);
+  assert.match(filesSrc, /usePref<FileSort>\('files-sort', 'date', isFileSort\)/);
+  assert.match(filesSrc, /usePref<FileSortDir>\('files-dir', FILE_SORT_DIR\[sort\], isSortDir\)/);
+  assert.match(filesSrc, /nextSort\(k, sort, dir, FILE_SORT_DIR, 'date'\)/);
+  assert.match(filesSrc, /isMarked\(k, sort, dir, \['date', FILE_SORT_DIR\.date\]\)/);
+  // 行日期展示 when(f)（业务日期优先，回退上传日期时加 fallback 样式与 tooltip）
+  assert.match(filesSrc, /className=\{`file-row-date\$\{hasBizDate \? '' : ' fallback'\}`\}/);
+  assert.match(filesSrc, /const dateTip = hasBizDate \? `\$\{t\('files\.props\.uploaded'\)\} \$\{uploaded\}` : t\('files\.props\.uploaded'\);/);
+  // 验证 LtHead 的三态切换逻辑（date 降序默认 -> 升序 -> 回到默认；其他列默认 -> 反向 -> 回到默认）
+  const fnStart = ltHeadSrc.indexOf('export function nextSort');
+  const fnEnd = ltHeadSrc.indexOf('export function LtHead');
+  const compiled = transformSync('LtHead.tsx', ltHeadSrc.slice(fnStart, fnEnd).replaceAll('export function ', 'function '), { lang: 'ts' });
+  assert.equal(compiled.fatal, false);
+  const { nextSort, isMarked } = new Function(`${compiled.code}; return { nextSort, isMarked };`)();
+  const def = { card: 'asc', pay: 'asc', name: 'asc', date: 'desc', type: 'asc', size: 'desc' };
+  assert.equal(isMarked('date', 'date', 'desc', ['date', 'desc']), false);
+  assert.deepEqual(nextSort('date', 'date', 'desc', def, 'date'), ['date', 'asc']);
+  assert.equal(isMarked('date', 'date', 'asc', ['date', 'desc']), true);
+  assert.deepEqual(nextSort('date', 'date', 'asc', def, 'date'), ['date', 'desc']);
+  assert.deepEqual(nextSort('size', 'date', 'desc', def, 'date'), ['size', 'desc']);
+  assert.deepEqual(nextSort('size', 'size', 'desc', def, 'date'), ['size', 'asc']);
+  assert.deepEqual(nextSort('size', 'size', 'asc', def, 'date'), ['date', 'desc']);
+  assert.deepEqual(nextSort('name', 'size', 'desc', def, 'date'), ['name', 'asc']);
+});
+
+test('Sortable table headers keep updown hover affordance hidden at rest and avoid sticky touch hover or text shift', () => {
+  for (const file of ['components/LtHead.tsx', 'views/List.tsx', 'views/People.tsx', 'views/Files.tsx']) {
+    const [, , src] = sources.find(([f]) => f === file);
+    assert.match(
+      src,
+      /<Icon name=\{[^}]*\? \(dir === 'asc' \? 'arrow-up' : 'arrow-down'\) : 'updown'\} size=\{12\} className="lt-sort-ico" \/>/,
+      `${file} should render updown affordance icon`,
+    );
+    assert.match(src, /aria-sort=/, `${file} should expose aria-sort`);
+  }
+  const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(stylesCss, /\.lt-sort svg\s*\{[^}]*opacity:\s*0;/);
+  assert.match(stylesCss, /@media \(hover: hover\)\s*\{[\s\S]*?\.lt-sort:hover svg\s*\{[^}]*opacity:\s*0\.5;/);
+  assert.match(stylesCss, /\.lt-sort:focus-visible svg\s*\{[^}]*opacity:\s*0\.5;/);
+  assert.match(stylesCss, /\.lt-sort\.on svg,[\s\S]*?opacity:\s*1;/);
+  assert.match(stylesCss, /\.lt-sort\.lt-r,\s*\.lt-head > \.lt-sort:nth-child\(n \+ 4\)\s*\{[^}]*flex-direction:\s*row-reverse;/);
+});
+
+test('tooltipPlacement flips around fixed-bar insets and reports placement direction', () => {
+  const belowToolbar = tooltipPlacement({ x: 200, top: 72, bottom: 104 }, { width: 160, height: 40 }, { width: 390, height: 844 }, { top: 56, bottom: 72 });
+  assert.equal(belowToolbar.placement, 'bottom');
+  assert.equal(belowToolbar.top, 112);
+  const aboveCenter = tooltipPlacement({ x: 200, top: 300, bottom: 332 }, { width: 160, height: 40 }, { width: 390, height: 844 }, { top: 56, bottom: 72 });
+  assert.equal(aboveCenter.placement, 'top');
+  assert.equal(aboveCenter.top, 252);
+  const aboveDock = tooltipPlacement({ x: 200, top: 760, bottom: 792 }, { width: 160, height: 40 }, { width: 390, height: 844 }, { top: 56, bottom: 72 });
+  assert.ok(aboveDock.top + 40 <= 844 - 72 - 8);
+});
+
+test('hover tips warm-start across siblings, Hint respects tooltip delay, and overlays handle scroll', () => {
+  const titleTips = readFileSync(new URL('components/title-tips.ts', root), 'utf8');
+  assert.match(titleTips, /COOLDOWN\s*=\s*400/);
+  assert.match(titleTips, /tip\.dataset\.placement\s*=\s*placement/);
+  const [, , overlaysSrc] = sources.find(([f]) => f === 'components/overlays.tsx');
+  assert.doesNotMatch(overlaysSrc, /onHoverStart=\{\(\) => setOpen\(true\)\}/);
+  assert.match(overlaysSrc, /sheet\.dataset\.scrolled\s*=\s*'true'/);
+  const [, , popSrc] = sources.find(([f]) => f === 'components/Pop.tsx');
+  assert.match(popSrc, /dialog\.current\.contains\(target\)/);
+  const toastSrc = readFileSync(new URL('toast.ts', root), 'utf8');
+  assert.match(toastSrc, /kind === 'error' \|\| opts\.action \? 5000/);
+  assert.match(toastSrc, /500 - \(Date\.now\(\) - shownAt\)/);
+  const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(stylesCss, /\.toggle i::after\s*\{[^}]*transition:\s*transform var\(--duration\) var\(--ease\);/);
+  assert.match(stylesCss, /\.sheet\[data-scrolled='true'\] \.sheet-head/);
+  const tokensCss = readFileSync(new URL('design-tokens.css', root), 'utf8');
+  assert.match(tokensCss, /@supports \(corner-shape: superellipse\(1\.25\)\)/);
+  const pubCss = readFileSync(new URL('public/index.css', root), 'utf8');
+  assert.match(pubCss, /-webkit-tap-highlight-color:\s*transparent;/);
+  assert.match(pubCss, /text-autospace:\s*normal;/);
 });

@@ -37,6 +37,8 @@ const groups: Record<string, string[]> = {
   'app/src/views/People.tsx': ['app/src/views/People.tsx', 'app/src/views/person-fields.tsx', 'app/src/views/PersonProfile.tsx'],
   'app/src/views/Proxy.tsx': ['app/src/views/proxy/common.tsx', 'app/src/views/Proxy.tsx', 'app/src/views/proxy/sheets.tsx'],
   'app/src/views/Editor.tsx': [
+    'app/src/views/editor/linked.ts',
+    'app/src/views/editor/LinkedSubSheet.tsx',
     'app/src/views/editor/useEditorDraft.ts',
     'app/src/views/editor/save.ts',
     'app/src/views/editor/useEditorFields.ts',
@@ -53,6 +55,7 @@ const groups: Record<string, string[]> = {
     'app/src/views/Assistant.tsx',
     'app/src/views/AssistantProposal.tsx',
     'app/src/views/AssistantSetup.tsx',
+    'app/src/views/AssistantWidgets.tsx',
   ],
   'app/src/components/ui.tsx': [
     'app/src/components/icons.tsx',

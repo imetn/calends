@@ -8,12 +8,12 @@ import { getRev, loadState, putKv, upsert } from '../worker/store.ts';
 import type { Env } from '../worker/env.ts';
 import { TOOLS } from '../worker/ai/mcp-tools.ts';
 import type { ToolCtx } from '../worker/ai/tool-kit.ts';
-import { createToken } from '../worker/ai/mcp.ts';
+import { createToken, mcp } from '../worker/ai/mcp.ts';
 import { ASSISTANT_TOOLS, appMatches, apply, chat, enrichDraft } from '../worker/ai/assistant.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
 import { addDays, addMonths, memberRate, runwayFor, todayIn } from './billing.ts';
 import { SUBSCRIPTION_SCHEMA } from './subscription-schema.ts';
-import { validateToolInput } from './tool-schema.ts';
+import { clearable, nullable, validateToolInput } from './tool-schema.ts';
 const hook = registerHooks({
   load(url, ctx, next) {
     if (url.endsWith('.json')) return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')}`, shortCircuit: true };
@@ -2454,6 +2454,59 @@ test('startup route accepts real navigation paths, rejects labels, and preserves
   assert.equal((await f.snapshot()).settings.startPage, 'legacy-unknown');
 });
 
+test('tool schemas keep empty strings and null out of enum values for Gemini clients', () => {
+  // Gemini rejects the whole tools list when any enum contains "" (enum[i]: cannot be empty); nullability belongs in type
+  const empty: string[] = [];
+  const walk = (schema: unknown, path: string): void => {
+    if (Array.isArray(schema)) return schema.forEach((x, i) => walk(x, `${path}[${i}]`));
+    if (!schema || typeof schema !== 'object') return;
+    for (const [key, value] of Object.entries(schema)) {
+      if (key === 'enum' && Array.isArray(value)) value.forEach((x, i) => (x === '' || x === null) && empty.push(`${path}.enum[${i}]`));
+      else walk(value, `${path}.${key}`);
+    }
+  };
+  for (const tool of TOOLS) walk(JSON.parse(JSON.stringify(tool.inputSchema)), tool.name);
+  assert.deepEqual(empty, []);
+});
+
+test('startup route resets with an empty string or null by removing the stored key', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const reset = async (run: () => Promise<unknown>) => {
+    const set = await f.call('update_settings', { set: { startPage: 'list' } });
+    assert.equal(set.isError, undefined, JSON.stringify(set));
+    assert.equal((await f.snapshot()).settings.startPage, 'list');
+    await run();
+    const { settings } = await f.snapshot();
+    assert.equal(settings.startPage, undefined);
+    assert.equal('startPage' in settings, false);
+  };
+  for (const value of ['', null])
+    await reset(async () => {
+      const cleared = await f.call('update_settings', { set: { startPage: value } });
+      assert.equal(cleared.isError, undefined, JSON.stringify(cleared));
+    });
+  await reset(async () => {
+    const saved = await apply(f.env, { tool: 'update_settings', args: { set: { startPage: '' } } });
+    assert.equal(saved.verification.status, 'verified', JSON.stringify(saved.verification));
+  });
+  const other = await f.call('update_settings', { set: { gainColor: '' } });
+  assert.equal(other.isError, true);
+});
+
+test('clearable schemas keep their empty-string reset through spreads and nullable without serializing it', () => {
+  const base = clearable({ type: 'string', enum: ['a'] });
+  for (const schema of [base, { ...base, description: 'copy' }, nullable(base)]) {
+    assert.doesNotThrow(() => validateToolInput(schema, ''));
+    assert.doesNotThrow(() => validateToolInput(schema, null));
+    assert.doesNotThrow(() => validateToolInput(schema, 'a'));
+    assert.throws(() => validateToolInput(schema, 'b'));
+    assert.deepEqual(Object.keys(schema).sort(), Object.keys(JSON.parse(JSON.stringify(schema))).sort());
+    assert.doesNotMatch(JSON.stringify(schema), /""|null\]/);
+  }
+  assert.throws(() => validateToolInput(nullable({ type: 'string', enum: ['a'] }), ''));
+});
+
 test('assistant clears malformed-argument failure after the same tool successfully retries', async (t) => {
   const f = await setup();
   t.after(() => f.db.close());
@@ -2620,4 +2673,512 @@ test('assistant pins service-catalogue auto-fill into proposal args and skips Ap
   assert.equal(saved?.icon, '/ai/gemini.svg');
   assert.equal(saved?.url, 'https://gemini.google.com');
   assert.equal(saved?.category, 'AI tools');
+});
+
+test('Skills over MCP (SEP-2640): skills/list, skills/get, resources/read digest verification, prompts/get and DELETE 204', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+
+  const init = await f.rpc('initialize', { protocolVersion: '2025-06-18' }, f.read);
+  assert.ok(init.capabilities.resources);
+  assert.ok(init.capabilities.prompts);
+  assert.deepEqual(init.capabilities.extensions?.['io.modelcontextprotocol/skills'], {});
+
+  // Enriched connection context exposes categories, payment methods and files_enabled without leaking secrets
+  const ctxJson = JSON.parse(init.instructions.split('\n').at(-1));
+  assert.ok(Array.isArray(ctxJson.categories) && ctxJson.categories.length > 0);
+  assert.ok(Array.isArray(ctxJson.payment_methods) && ctxJson.payment_methods.some((m: { id: string }) => m.id === 'wallet'));
+  assert.equal(typeof ctxJson.files_enabled, 'boolean');
+
+  // SEP-2640 skills/list & skills/get
+  const listed = await f.rpc('skills/list', {}, f.read);
+  assert.equal(listed.skills.length, 1);
+  const entry = listed.skills[0];
+  assert.equal(entry.uri, 'skill://calends-ledger/SKILL.md');
+  assert.equal(entry.frontmatter.name, 'calends-ledger');
+  assert.ok(entry.frontmatter.description.length > 20);
+  assert.ok(entry.resources.length >= 3);
+
+  const fetched = await f.rpc('skills/get', { uri: entry.uri }, f.read);
+  assert.deepEqual(fetched, entry);
+
+  // Every declared skill resource is readable via resources/read and matches exact UTF-8 byte size + sha256 digest
+  const resList = await f.rpc('resources/list', {}, f.read);
+  const skillResources = (resList.resources as Array<{ uri: string }>).filter((r) => r.uri.startsWith('skill://'));
+  assert.equal(skillResources.length, entry.resources.length);
+  const enc = new TextEncoder();
+  for (const ref of entry.resources) {
+    const read = await f.rpc('resources/read', { uri: ref.uri }, f.read);
+    assert.equal(read.contents.length, 1);
+    const bytes = enc.encode(read.contents[0].text);
+    assert.equal(bytes.byteLength, ref.size, `size mismatch for ${ref.uri}`);
+    const digest = `sha256:${[...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+    assert.equal(digest, ref.digest, `digest mismatch for ${ref.uri}`);
+  }
+
+  // prompts/list & prompts/get hydrate live ledger context
+  const prompts = await f.rpc('prompts/list', {}, f.read);
+  assert.ok(prompts.prompts.some((p: { name: string }) => p.name === 'organize_receipts'));
+  assert.ok(prompts.prompts.some((p: { name: string }) => p.name === 'spending_summary'));
+  const gotPrompt = await f.rpc('prompts/get', { name: 'organize_receipts', arguments: { input: 'Spotify $19.99' } }, f.read);
+  assert.equal(gotPrompt.messages.length, 1);
+  assert.match(gotPrompt.messages[0].content.text, /Spotify \$19\.99/);
+  assert.match(gotPrompt.messages[0].content.text, /wallet/);
+  assert.match(gotPrompt.messages[0].content.text, /kind="receipt"/);
+  assert.match(gotPrompt.messages[0].content.text, /duplicate_receipt/);
+
+  const auditPrompt = await f.rpc('prompts/get', { name: 'audit_carpool', arguments: {} }, f.read);
+  assert.equal(auditPrompt.messages.length, 1);
+  assert.match(auditPrompt.messages[0].content.text, /receipt_scope/);
+  assert.match(auditPrompt.messages[0].content.text, /duplicate_only=true/);
+
+  // DELETE /mcp returns 204 for stateless session cleanup compatibility
+  const delRes = await mcp(new Request('https://fictional.invalid/mcp', { method: 'DELETE' }), f.env);
+  assert.equal(delRes.status, 204);
+});
+
+test('MCP Apps (io.modelcontextprotocol/ui) advertise capabilities, tool _meta.ui links and self-contained ui:// HTML views', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const init = await f.rpc('initialize', { protocolVersion: '2025-06-18' }, f.read);
+  assert.deepEqual(init.capabilities.extensions['io.modelcontextprotocol/ui'], {
+    mimeTypes: ['text/html;profile=mcp-app'],
+  });
+
+  const listedTools = (await f.rpc('tools/list', {}, f.read)).tools as Array<Record<string, unknown> & { name: string }>;
+  const byName = new Map(listedTools.map((x) => [x.name, x]));
+  const uiOf = (entry?: Record<string, unknown>) => (entry?.['_meta'] as { ui?: { resourceUri?: string; csp?: unknown } } | undefined)?.ui;
+  assert.equal(uiOf(byName.get('list_files'))?.resourceUri, 'ui://calends/file-viewer.html');
+  assert.equal(uiOf(byName.get('get_file'))?.resourceUri, 'ui://calends/file-viewer.html');
+  assert.equal(uiOf(byName.get('get_overview'))?.resourceUri, 'ui://calends/spending-dashboard.html');
+  assert.equal(uiOf(byName.get('spending_stats'))?.resourceUri, 'ui://calends/spending-dashboard.html');
+  assert.equal(uiOf(byName.get('get_insights'))?.resourceUri, 'ui://calends/spending-dashboard.html');
+  assert.equal(uiOf(byName.get('list_subscriptions'))?.resourceUri, 'ui://calends/subscription-card.html');
+  assert.equal(uiOf(byName.get('get_subscription'))?.resourceUri, 'ui://calends/subscription-card.html');
+  assert.equal(uiOf(byName.get('get_carpool'))?.resourceUri, 'ui://calends/carpool-card.html');
+
+  const resList = (await f.rpc('resources/list', {}, f.read)).resources as Array<Record<string, unknown> & { uri: string; mimeType: string }>;
+  const uiResources = resList.filter((r) => r.uri.startsWith('ui://'));
+  assert.equal(uiResources.length, 4);
+  const htmlByUri = new Map<string, string>();
+  for (const r of uiResources) {
+    assert.equal(r.mimeType, 'text/html;profile=mcp-app');
+    assert.deepEqual(uiOf(r)?.csp, { connectDomains: [], resourceDomains: [] });
+    const read = await f.rpc('resources/read', { uri: r.uri }, f.read);
+    assert.equal(read.contents.length, 1);
+    assert.equal(read.contents[0].mimeType, 'text/html;profile=mcp-app');
+    const html = String(read.contents[0].text);
+    htmlByUri.set(r.uri, html);
+    assert.match(html, /^<!doctype html>/i);
+    assert.match(html, /ui\/initialize/);
+    assert.match(html, /ui\/notifications\/initialized/);
+    assert.match(html, /ui\/notifications\/tool-result/);
+    assert.match(html, /ui\/notifications\/size-changed/);
+    // Self-contained: no external script or stylesheet URLs
+    assert.doesNotMatch(html, /<script[^>]+src=/i);
+    assert.doesNotMatch(html, /<link[^>]+href=/i);
+  }
+
+  // Receipt scope pills, duplicate warning and filters in file-viewer, subscription-card and carpool-card
+  const fileViewer = htmlByUri.get('ui://calends/file-viewer.html')!;
+  assert.match(fileViewer, /data-f="carpool"/);
+  assert.match(fileViewer, /data-f="proxy"/);
+  assert.match(fileViewer, /Shared collection/);
+  assert.match(fileViewer, /Proxy collection/);
+  assert.match(fileViewer, /duplicate_receipt/);
+
+  const subCard = htmlByUri.get('ui://calends/subscription-card.html')!;
+  assert.match(subCard, /receipt_scope/);
+  assert.match(subCard, /duplicate_receipt/);
+
+  const carpoolCard = htmlByUri.get('ui://calends/carpool-card.html')!;
+  assert.match(carpoolCard, /receipt_files/);
+  assert.match(carpoolCard, /duplicate_receipt_files/);
+});
+
+test('MCP list_files filters by receipt/duplicate_only and get_carpool reports receipt_files counts', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const bucket = new Map<string, { body: Uint8Array; contentType: string }>();
+  const envWithFiles = {
+    ...f.env,
+    FILES: {
+      async head(key: string) {
+        return bucket.has(key) ? { key, size: bucket.get(key)!.body.byteLength } : null;
+      },
+      async get(key: string) {
+        const hit = bucket.get(key);
+        if (!hit) return null;
+        return {
+          body: hit.body,
+          httpMetadata: { contentType: hit.contentType },
+          async arrayBuffer() {
+            return hit.body.slice().buffer;
+          },
+        };
+      },
+      async put(key: string, value: ArrayBuffer | Uint8Array, opts?: { httpMetadata?: { contentType?: string } }) {
+        const body = value instanceof Uint8Array ? value.slice() : new Uint8Array(value);
+        bucket.set(key, { body, contentType: opts?.httpMetadata?.contentType ?? 'application/octet-stream' });
+      },
+      async delete(key: string) {
+        bucket.delete(key);
+      },
+      async list() {
+        return { objects: [] };
+      },
+    },
+  } as unknown as typeof f.env;
+
+  const callWithFiles = async (name: string, args: Record<string, unknown>) => {
+    const res = await mcp(
+      new Request('https://fictional.invalid/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${f.write}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+      }),
+      envWithFiles,
+    );
+    const body = (await res.json()) as { result: { structuredContent?: Record<string, unknown>; isError?: boolean; content?: Array<{ text?: string }> } };
+    assert.equal(body.result.isError, undefined, body.result.content?.[0]?.text);
+    return body.result.structuredContent!;
+  };
+
+  // Create shared subscription with two members and two receipts
+  const created = (await callWithFiles('create_subscription', {
+    name: 'Family Music',
+    price: 30,
+    currency: 'CNY',
+    cycle: { unit: 'month', every: 1 },
+    start: '2026-01-01',
+    category: 'Test',
+    url: 'https://example.invalid',
+    icon: '',
+    dry_run: false,
+  })) as { subscription: { id: string } };
+  const subId = created.subscription.id;
+  await callWithFiles('set_share', { subscription: subId, role: 'owner', seats: 3, since: '2026-01-01', rule: { fee: 10, bill_every: 1 }, dry_run: false });
+  await callWithFiles('save_share_member', { subscription: subId, name: 'Alice', joined: '2026-01-01', dry_run: false });
+  await callWithFiles('save_share_member', { subscription: subId, name: 'Bob', joined: '2026-01-01', dry_run: false });
+  const rAlice = (await callWithFiles('record_receivable', {
+    subscription: subId,
+    kind: 'share',
+    member: 'Alice',
+    periods: ['2026-01-01'],
+    amount: 10,
+    date: '2026-01-02',
+    dry_run: false,
+  })) as { after: { id: string } };
+  const rBob = (await callWithFiles('record_receivable', {
+    subscription: subId,
+    kind: 'share',
+    member: 'Bob',
+    periods: ['2026-01-01'],
+    amount: 10,
+    date: '2026-01-03',
+    dry_run: false,
+  })) as { after: { id: string } };
+
+  // Minimal valid 1x1 PNG (same bytes uploaded to both receipts triggers duplicate_receipt)
+  const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await callWithFiles('upload_file', {
+    subscription: subId,
+    kind: 'receipt',
+    receipt: rAlice.after.id,
+    name: 'alice.png',
+    content_base64: pngB64,
+    dry_run: false,
+  });
+  await callWithFiles('upload_file', {
+    subscription: subId,
+    kind: 'receipt',
+    receipt: rBob.after.id,
+    name: 'bob-dup.png',
+    content_base64: pngB64,
+    dry_run: false,
+  });
+
+  const byReceipt = (await callWithFiles('list_files', { receipt: rAlice.after.id })) as {
+    total: number;
+    files: Array<{ receipt_id: string; person: string }>;
+  };
+  assert.equal(byReceipt.total, 1);
+  assert.equal(byReceipt.files[0].receipt_id, rAlice.after.id);
+  assert.equal(byReceipt.files[0].person, 'Alice');
+
+  const dups = (await callWithFiles('list_files', { duplicate_only: true })) as { total: number; files: Array<{ duplicate_receipt: boolean }> };
+  assert.equal(dups.total, 2);
+  assert.ok(dups.files.every((x) => x.duplicate_receipt));
+
+  const carpool = (await callWithFiles('get_carpool', { subscription: subId })) as {
+    plans: Array<{ members: Array<{ name: string; receipt_files: number; duplicate_receipt_files?: number }> }>;
+  };
+  const alice = carpool.plans[0].members.find((m) => m.name === 'Alice')!;
+  const bob = carpool.plans[0].members.find((m) => m.name === 'Bob')!;
+  assert.equal(alice.receipt_files, 1);
+  assert.equal(alice.duplicate_receipt_files, 1);
+  assert.equal(bob.receipt_files, 1);
+  assert.equal(bob.duplicate_receipt_files, 1);
+});
+
+test('set_status can update notes in one draft/write and clear notes with null', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const preview = await f.call('set_status', {
+    subscription: 's',
+    action: 'cancel',
+    at: '2026-12-31',
+    notes: 'Expires 2027-01-01 06:56 UTC+11',
+    dry_run: true,
+  });
+  assert.equal(preview.isError, undefined, JSON.stringify(preview));
+  assert.equal(preview.structuredContent.after.notes, 'Expires 2027-01-01 06:56 UTC+11');
+  assert.equal(preview.structuredContent.after.end, '2026-12-31');
+
+  const applied = await f.call('set_status', {
+    subscription: 's',
+    action: 'cancel',
+    at: '2026-12-31',
+    notes: 'Expires 2027-01-01 06:56 UTC+11',
+  });
+  assert.equal(applied.isError, undefined, JSON.stringify(applied));
+  assert.equal((await f.snapshot()).subscriptions.find((x) => x.id === 's')?.notes, 'Expires 2027-01-01 06:56 UTC+11');
+
+  const cleared = await f.call('set_status', {
+    subscription: 's',
+    action: 'cancel',
+    edit: true,
+    notes: null,
+  });
+  assert.equal(cleared.isError, undefined, JSON.stringify(cleared));
+  assert.equal((await f.snapshot()).subscriptions.find((x) => x.id === 's')?.notes, undefined);
+});
+
+test('save_subscription validates icon, clears erroneous renewalHistory/offset, preserves phase isolation and reports 5-year next_charges', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const today = todayIn('UTC');
+  const startOld = '2025-11-28';
+  const oldSub: Subscription = {
+    ...sub(),
+    start: startOld,
+    price: 20,
+    currency: 'USD',
+    cycle: { unit: 'year', every: 1 },
+    icon: 'https://example.test/valid.png',
+    chargeLeadDays: 0,
+    renewalOffsetDays: 426,
+    renewalHistory: [{ from: startOld, chargeLeadDays: 426, cancelLeadDays: 0 }],
+    phases: [
+      {
+        start: startOld,
+        end: '2026-11-27',
+        price: 20,
+        currency: 'USD',
+        cycle: { unit: 'year', every: 1 },
+        chargeLeadDays: 0,
+        renewalOffsetDays: 426,
+        renewalHistory: [{ from: startOld, chargeLeadDays: 426, cancelLeadDays: 0 }],
+      },
+    ],
+  };
+  await upsert(f.env, 'subscriptions', 's', oldSub);
+
+  // Invalid icon change is rejected
+  const badIcon = await f.call('save_subscription', {
+    subscription: { ...oldSub, icon: 'javascript:alert(1)' },
+    dry_run: true,
+  });
+  assert.equal(badIcon.isError, true);
+
+  // Empty-string icon clears icon to undefined rather than saving ""
+  const clearIcon = await f.call('save_subscription', {
+    subscription: { ...oldSub, icon: '' },
+    dry_run: true,
+  });
+  assert.equal(clearIcon.isError, undefined, JSON.stringify(clearIcon));
+  assert.equal(clearIcon.structuredContent.after.icon, undefined);
+
+  // Explicit null/[] clears erroneous renewalHistory and renewalOffsetDays; 5-year phase paid today shows next_charges in 5 years
+  const fiveYearSub = {
+    ...oldSub,
+    price: 100,
+    cycle: { unit: 'year', every: 5 },
+    renewalHistory: null,
+    renewalOffsetDays: null,
+    phases: [
+      {
+        start: startOld,
+        end: '2026-11-27',
+        price: 20,
+        currency: 'USD',
+        cycle: { unit: 'year', every: 1 },
+        chargeLeadDays: 0,
+        renewalHistory: [],
+        renewalOffsetDays: null,
+      },
+      {
+        start: today,
+        price: 100,
+        currency: 'USD',
+        cycle: { unit: 'year', every: 5 },
+        payments: [{ date: today, amount: 100 }],
+      },
+    ],
+  };
+  const saved = await f.call('save_subscription', { subscription: fiveYearSub });
+  assert.equal(saved.isError, undefined, JSON.stringify(saved));
+  const after = saved.structuredContent.after as Subscription;
+  assert.equal(after.renewalHistory, undefined);
+  assert.equal(after.renewalOffsetDays, undefined);
+  assert.equal(after.phases?.[0].renewalHistory, undefined);
+  assert.equal(after.phases?.[0].renewalOffsetDays, undefined);
+  assert.equal(after.phases?.[0].nextDue, undefined);
+  const nextYear = Number(today.slice(0, 4)) + 5;
+  assert.ok(
+    (saved.structuredContent.next_charges as Array<{ date: string }>).some((c) => c.date.startsWith(String(nextYear))),
+    JSON.stringify(saved.structuredContent.next_charges),
+  );
+  assert.ok(
+    !(saved.structuredContent.next_charges as Array<{ date: string }>).some((c) => c.date === today),
+    JSON.stringify(saved.structuredContent.next_charges),
+  );
+});
+
+test('non-renewing and upcoming-phase previews surface service_expires and upcoming_phase summary', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const ov = await f.call('get_overview', {});
+  const today = String(ov.structuredContent.today);
+  const addDaysStr = (d: string, n: number) => {
+    const dt = new Date(`${d}T00:00:00Z`);
+    dt.setUTCDate(dt.getUTCDate() + n);
+    return dt.toISOString().slice(0, 10);
+  };
+  const tomorrow = addDaysStr(today, 1);
+  const prevYearStart = `${Number(tomorrow.slice(0, 4)) - 1}${tomorrow.slice(4)}`;
+  const bonusFrom = `${Number(tomorrow.slice(0, 4)) + 1}${tomorrow.slice(4)}`;
+  const bonusUntil = addDaysStr(bonusFrom, 60);
+  const finalEnd = addDaysStr(bonusUntil, -1);
+
+  const twoPhaseNonRenewing = {
+    id: 'upcoming-nonrenew-bonus',
+    name: 'Cloud Drive Annual',
+    category: 'Test',
+    tags: [],
+    price: 30,
+    currency: 'USD',
+    cycle: { unit: 'year', every: 1 },
+    start: prevYearStart,
+    status: 'active',
+    phases: [
+      {
+        start: prevYearStart,
+        end: today,
+        price: 20,
+        currency: 'USD',
+        cycle: { unit: 'year', every: 1 },
+        payments: [{ date: prevYearStart, amount: 20 }],
+      },
+      {
+        start: tomorrow,
+        end: finalEnd,
+        price: 30,
+        currency: 'USD',
+        cycle: { unit: 'year', every: 1 },
+        chargeLeadDays: 1,
+        bonus: { from: bonusFrom, until: bonusUntil },
+        payments: [{ date: today, amount: 30 }],
+      },
+    ],
+  };
+
+  // Dry-run preview on today (before tomorrow's phase transition)
+  const pv = await f.call('save_subscription', { subscription: twoPhaseNonRenewing, dry_run: true });
+  assert.equal(pv.isError, undefined, JSON.stringify(pv));
+  const afterComp = pv.structuredContent.computed.after;
+  assert.equal(afterComp.status, 'active');
+  assert.equal(afterComp.next_charge, null);
+  assert.equal(afterComp.service_expires, finalEnd);
+  assert.equal(afterComp.upcoming_phase.start, tomorrow);
+  assert.equal(afterComp.upcoming_phase.status, 'ending');
+  assert.equal(afterComp.upcoming_phase.end, finalEnd);
+  assert.deepEqual(afterComp.upcoming_phase.bonus, { from: bonusFrom, until: bonusUntil });
+  assert.equal(afterComp.upcoming_phase.stop, null);
+  assert.equal(pv.structuredContent.subscription.service_expires, finalEnd);
+  assert.equal(pv.structuredContent.subscription.upcoming_phase.status, 'ending');
+
+  // Persist and verify get_subscription agrees on expires, service_expires and upcoming_phase
+  const saved = await f.call('save_subscription', { subscription: twoPhaseNonRenewing, dry_run: false });
+  assert.equal(saved.isError, undefined, JSON.stringify(saved));
+  const detail = await f.call('get_subscription', { subscription: 'upcoming-nonrenew-bonus' });
+  assert.equal(detail.structuredContent.service_expires, finalEnd);
+  assert.equal(detail.structuredContent.expires, finalEnd);
+  assert.equal(detail.structuredContent.upcoming_phase.start, tomorrow);
+  assert.equal(detail.structuredContent.upcoming_phase.status, 'ending');
+  assert.equal(detail.structuredContent.upcoming_phase.end, finalEnd);
+
+  // Single-phase paid non-renewing subscription returns end as service_expires without upcoming_phase
+  const singleEnd = addDaysStr(today, 90);
+  const singleSaved = await f.call('save_subscription', {
+    subscription: {
+      id: 'single-nonrenew',
+      name: 'Single NonRenew',
+      category: 'Test',
+      tags: [],
+      price: 15,
+      currency: 'USD',
+      cycle: { unit: 'year', every: 1 },
+      start: prevYearStart,
+      end: singleEnd,
+      status: 'active',
+      payments: [{ date: today, amount: 15 }],
+    },
+    dry_run: false,
+  });
+  assert.equal(singleSaved.isError, undefined, JSON.stringify(singleSaved));
+  assert.equal(singleSaved.structuredContent.computed.after.status, 'ending');
+  assert.equal(singleSaved.structuredContent.computed.after.service_expires, singleEnd);
+  assert.equal(singleSaved.structuredContent.computed.after.upcoming_phase, undefined);
+  const singleDetail = await f.call('get_subscription', { subscription: 'single-nonrenew' });
+  assert.equal(singleDetail.structuredContent.service_expires, singleEnd);
+  assert.equal(singleDetail.structuredContent.expires, singleEnd);
+  assert.equal(singleDetail.structuredContent.upcoming_phase, undefined);
+
+  // Already-ended and lifetime subscriptions keep service_expires = null
+  const pastEnd = addDaysStr(today, -10);
+  const endedSaved = await f.call('save_subscription', {
+    subscription: {
+      id: 'already-ended-sub',
+      name: 'Ended Sub',
+      category: 'Test',
+      tags: [],
+      price: 10,
+      currency: 'USD',
+      cycle: { unit: 'month', every: 1 },
+      start: prevYearStart,
+      end: pastEnd,
+      status: 'active',
+    },
+    dry_run: false,
+  });
+  assert.equal(endedSaved.structuredContent.computed.after.status, 'ended');
+  assert.equal(endedSaved.structuredContent.computed.after.service_expires, null);
+
+  const lifetimeSaved = await f.call('save_subscription', {
+    subscription: {
+      id: 'lifetime-sub',
+      name: 'Lifetime Tool',
+      category: 'Test',
+      tags: [],
+      price: 99,
+      currency: 'USD',
+      cycle: { unit: 'lifetime', every: 1 },
+      start: today,
+      status: 'active',
+    },
+    dry_run: false,
+  });
+  assert.equal(lifetimeSaved.structuredContent.computed.after.status, 'lifetime');
+  assert.equal(lifetimeSaved.structuredContent.computed.after.service_expires, null);
 });

@@ -51,7 +51,8 @@
     "bundleLink": "關聯的主訂閱不存在、是代付訂閱，或本身已關聯其他訂閱",
     "bundleProxy": "代付訂閱無法關聯到主訂閱",
     "bundleUsed": "正被 {names} 關聯，請先在該訂閱取消關聯",
-    "bundleHistory": "關聯會改變先前的扣款或服務期，請在「歷程與變更 → 換方案」從關聯日開始關聯"
+    "bundleHistory": "關聯會改變先前的扣款或服務期，請在「歷程與變更 → 換方案」從關聯日開始關聯",
+    "bonus": "贈送結束日期必須晚於開始日期"
   },
   "phase": {
     "switchTooEarly": "生效日期要晚於目前階段的開始日期",
@@ -263,6 +264,12 @@
     "notFound": "檔案不存在。",
     "missing": "檔案遺失",
     "noStorage": "未啟用檔案儲存。",
-    "linkExpired": "上傳連結已失效。"
+    "linkExpired": "上傳連結已失效。",
+    "carpoolReceipt": "合租收款",
+    "proxyReceipt": "代付收款",
+    "receipt": "收款憑證",
+    "memberFallback": "成員",
+    "proxyFallback": "代付對象",
+    "noReceipt": "找不到要關聯的收款紀錄。"
   }
 }

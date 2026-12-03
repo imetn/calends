@@ -1,7 +1,10 @@
 import './title-tips.css';
-import { tooltipPosition } from './tooltip-position.ts';
+import { fixedBarInsets, tooltipPlacement } from './tooltip-position.ts';
 
-const DELAY = 300;
+/** 首次悬停预热延时，过滤随手划过；组内连续切换 0ms 热启动，离开 400ms 后冷却重置。 */
+const WARM_DELAY = 350;
+const COOLDOWN = 400;
+let installed = false;
 
 /**
  * 全站接管 title：鼠标悬停或键盘聚焦时显示自绘提示，不出现系统提示框。
@@ -9,6 +12,8 @@ const DELAY = 300;
  * 属性还在，组件之后改或删它都观察得到，组件照常写 title 即可。
  */
 export function installTitleTips() {
+  if (installed) return;
+  installed = true;
   const tip = document.createElement('div');
   tip.className = 'info-tip title-tip';
   tip.setAttribute('role', 'tooltip');
@@ -17,24 +22,39 @@ export function installTitleTips() {
   let hover: Element | null = null;
   let text = '';
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let coolTimer: ReturnType<typeof setTimeout> | undefined;
+  let warm = false;
 
   const place = () => {
     if (!owner) return;
     tip.textContent = text;
     document.body.appendChild(tip);
     const a = owner.getBoundingClientRect();
-    const { left, top } = tooltipPosition(
+    const inModal = !!owner.closest('.sheet, .dp-pop');
+    const { left, top, placement } = tooltipPlacement(
       { x: a.left + a.width / 2, top: a.top, bottom: a.bottom },
       { width: tip.offsetWidth, height: tip.offsetHeight },
       { width: window.innerWidth, height: window.innerHeight },
+      inModal ? undefined : fixedBarInsets(),
     );
+    tip.dataset.placement = placement;
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
+    warm = true;
+    clearTimeout(coolTimer);
+  };
+  const scheduleCooldown = () => {
+    clearTimeout(coolTimer);
+    if (!warm) return;
+    coolTimer = setTimeout(() => {
+      warm = false;
+    }, COOLDOWN);
   };
   // 只收起提示、不放回 title：指针还在元素上，放回去系统提示会接着弹
   const dismiss = () => {
     clearTimeout(timer);
     tip.remove();
+    scheduleCooldown();
   };
   // 最近的 title 说了算，和浏览器的规则一样；iframe 的事件进了子文档，接管了就收不回来
   const titled = (target: EventTarget | null) => {
@@ -50,16 +70,22 @@ export function installTitleTips() {
     owner = null;
   };
   const take = (el: Element, from: typeof via) => {
+    const wasWarm = warm;
     release();
+    clearTimeout(coolTimer);
     owner = el;
     via = from;
     text = el.getAttribute('title') ?? '';
     el.setAttribute('title', '');
     // title 空着时读屏读不到这段说明，由它代读
     el.setAttribute('aria-description', text);
-    timer = setTimeout(() => {
-      if (owner?.isConnected) place();
-    }, DELAY);
+    if (wasWarm || from === 'focus' || el.hasAttribute('data-tip-instant')) {
+      if (owner.isConnected) place();
+    } else {
+      timer = setTimeout(() => {
+        if (owner?.isConnected) place();
+      }, WARM_DELAY);
+    }
   };
   // 组件改了 title（主题按钮换文案、确认按钮进入确认态又退出）：显示中的提示跟着变，新出现的接管，删掉的收起
   const sync = () => {

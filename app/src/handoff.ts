@@ -5,6 +5,7 @@ import { ICON_UPLOAD_SIZE, iconFit, iconInput, isDataIcon } from '../../shared/i
 import type { Subscription } from '../../shared/types.ts';
 // 从别的页面（新建订阅表单）把文字、图片交给 AI 助手：先存进 sessionStorage，助手页打开时取走
 import { HANDOFF_KEY } from './auth.ts';
+import { loadPdfJs } from './pdf.ts';
 import { go } from './router.ts';
 
 const KEY = HANDOFF_KEY;
@@ -61,6 +62,34 @@ export async function compressImage(file: Blob): Promise<string> {
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bmp, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.86);
+}
+
+/** 将 PDF 账单/收据的前几页按需渲染为清晰 JPEG data URL，供视觉模型直接识别 */
+export async function renderPdfToImages(file: Blob, maxPages = 2): Promise<{ images: string[]; pages: number }> {
+  const { pdfjs, options } = await loadPdfJs();
+  const task = pdfjs.getDocument({ ...options, data: new Uint8Array(await file.arrayBuffer()) });
+  try {
+    const doc = await task.promise;
+    const take = Math.min(doc.numPages, Math.max(1, maxPages));
+    const images: string[] = [];
+    for (let i = 1; i <= take; i++) {
+      const page = await doc.getPage(i);
+      const unit = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, 1600 / Math.max(unit.width, unit.height));
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, viewport }).promise;
+      images.push(canvas.toDataURL('image/jpeg', 0.86));
+    }
+    return { images, pages: doc.numPages };
+  } finally {
+    void task.destroy();
+  }
 }
 
 export function handoff(text: string, images: string[] = [], returnTo?: HandoffReturn) {

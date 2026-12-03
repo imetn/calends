@@ -66,7 +66,8 @@
     "bundleLink": "The linked parent subscription does not exist, is a proxy payment, or is itself linked",
     "bundleProxy": "Proxy payments cannot be linked to a parent subscription",
     "bundleUsed": "Linked by {names}; unlink them first",
-    "bundleHistory": "Linking would change past charges or service. Link from the link date under History → Switch plan instead."
+    "bundleHistory": "Linking would change past charges or service. Link from the link date under History → Switch plan instead.",
+    "bonus": "Free time end date must be after its start date"
   },
   "phase": {
     "switchTooEarly": "The effective date must be after the current phase starts",
@@ -294,6 +295,12 @@
     "notFound": "File not found.",
     "missing": "File missing",
     "noStorage": "File storage is not enabled.",
-    "linkExpired": "This file link has expired."
+    "linkExpired": "This file link has expired.",
+    "carpoolReceipt": "Shared collection",
+    "proxyReceipt": "Proxy collection",
+    "receipt": "Collection receipt",
+    "memberFallback": "Member",
+    "proxyFallback": "Recipient",
+    "noReceipt": "The collection receipt to link was not found."
   }
 }

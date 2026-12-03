@@ -150,6 +150,7 @@
     "edit": "編輯後新增",
     "dismiss": "忽略",
     "dismissed": "已忽略",
+    "superseded": "已被新草稿取代",
     "added": "已新增",
     "done": "已完成",
     "view": "查看",
@@ -212,7 +213,10 @@
     "customOpenai": "自訂（OpenAI 相容）",
     "customAnthropic": "自訂（Anthropic 相容）",
     "keyOptional": "本機服務可留空",
-    "baseHintCustom": "填寫介面根地址（通常以 /v1 結尾）。"
+    "baseHintCustom": "填寫介面根地址（通常以 /v1 結尾）。",
+    "baseResolved": "已自動補全路徑：{url}",
+    "probe": "測試模型",
+    "probeOk": "連線成功，此模型可正常回應"
   },
   "f": {
     "member": "成員",
@@ -279,5 +283,33 @@
     "partial": "部分步驟尚未完成",
     "limit": "已達工具呼叫上限",
     "review": "草稿尚未儲存。請檢查已準備的草稿和未完成步驟，再決定如何繼續。"
+  },
+  "addAttachment": "加入圖片或 PDF",
+  "widget": {
+    "previewImage": "預覽圖片",
+    "previewFile": "預覽檔案",
+    "collapse": "收起",
+    "showAll": "顯示全部 {count} 項",
+    "spending": "支出統計",
+    "overview": "賬本概覽",
+    "mrr": "月均支出",
+    "yearly": "年化支出",
+    "active": "生效中",
+    "monthReport": "月度報告",
+    "scopeReport": "範圍報告",
+    "total": "合計",
+    "paid": "已付",
+    "upcoming": "待扣",
+    "knownTotal": "已知合計",
+    "charges": "扣款筆數",
+    "other": "其他",
+    "incompleteFx": "匯率不全",
+    "subscriptions": "訂閱列表",
+    "nextCharge": "下次扣款",
+    "plan": "目前方案",
+    "carpool": "合租方案",
+    "pendingDues": "待收金額",
+    "nextCollection": "下次收款",
+    "settled": "已結清"
   }
 }

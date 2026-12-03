@@ -19,6 +19,7 @@
   },
   "group": {
     "label": "Group",
+    "none": "No grouping",
     "sub": "By subscription",
     "month": "By month",
     "year": "By year",
@@ -58,7 +59,12 @@
     "name": "Original name",
     "type": "Type",
     "size": "Size",
-    "uploaded": "Uploaded"
+    "date": "Date",
+    "uploaded": "Uploaded",
+    "member": "Member",
+    "payer": "Paid by",
+    "amount": "Amount",
+    "receiptDate": "Receipt date"
   },
   "link": {
     "title": "Link file",
@@ -71,7 +77,8 @@
   "kind": {
     "contract": "Contract",
     "charge": "Charge",
-    "sub": "Documents"
+    "sub": "Documents",
+    "receipt": "Collection receipt"
   },
   "keep": {
     "one": "{count} file will stay in Files",
@@ -79,5 +86,16 @@
   },
   "card": "Files",
   "add": "Add files",
-  "backup": "Export full backup with files"
+  "backup": "Export full backup with files",
+  "badge": {
+    "carpool": "Shared collection",
+    "carpoolShort": "Shared",
+    "proxy": "Proxy collection",
+    "proxyShort": "Proxy",
+    "dup": "Duplicate",
+    "dupShort": "Dup",
+    "receiptShort": "Receipt"
+  },
+  "addReceipt": "Add receipt proof",
+  "dupHint": "This exact file is attached to more than one collection receipt. Check that the same screenshot was not reused by mistake."
 }

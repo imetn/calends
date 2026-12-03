@@ -1,18 +1,39 @@
 // 文件页：按订阅或按月份分组，订阅组里按期列出凭证，没传的那一期留一张虚线占位、点开或拖进去就挂到那一笔；
 // 筛选沿用订阅页（状态、分类、支付方式、搜索）另加订阅与年份；拖文件进窗口即上传，勾选后打包下载或删除。
-import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
-import { FILE_EXT, fileCoverage, fileMethod, fileTitle, fileYear, slotLabel, type FileCoverage, type FileMeta, type FileSlot } from '../../../shared/files.ts';
+import { useEffect, useState, type CSSProperties, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import {
+  FILE_EXT,
+  FILE_SORT_DIR,
+  fileBadgeKind,
+  fileCoverage,
+  fileDisplayDate,
+  fileHasBusinessDate,
+  fileMethod,
+  fileTitle,
+  fileYear,
+  isFileSort,
+  slotLabel,
+  sortFileItems,
+  type FileCoverage,
+  type FileMeta,
+  type FileSlot,
+  type FileSort,
+  type FileSortDir,
+  type FileSortItem,
+} from '../../../shared/files.ts';
 import { monthLabel } from '../../../shared/format.ts';
-import { t } from '../../../shared/i18n.ts';
+import { locale, t } from '../../../shared/i18n.ts';
 import { listHaystack, listStatus, listWords } from '../../../shared/list-scope.ts';
 import { bundleView } from '../../../shared/bundle.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
+import { EmptyState } from '../components/EmptyGraphic.tsx';
 import { FacetRow } from '../components/FacetRow.tsx';
 import { FileDrop } from '../components/FileDrop.tsx';
 import { useFilePicker, useUpload } from '../components/FileUpload.tsx';
-import { fileLabel, FileSheet, FileThumb } from '../components/FileSheet.tsx';
+import { compactReceiptItem, FileBadges, fileLabel, FileSheet, FileThumb, ReceiptScopeTag } from '../components/FileSheet.tsx';
 import { Icon } from '../components/icons.tsx';
-import { Seg } from '../components/inputs.tsx';
+import { Seg, useMedia } from '../components/inputs.tsx';
+import { isMarked, nextSort } from '../components/LtHead.tsx';
 import { CatIcon, MethodMark, SubIcon } from '../components/marks.tsx';
 import { ask } from '../components/overlays.tsx';
 import { Picker } from '../components/Picker.tsx';
@@ -20,6 +41,7 @@ import { IconButton, Toolbar } from '../components/ui.tsx';
 import { categories } from '../derive.ts';
 import { knownRatio, layoutMasonry, rememberRatio, type Placed } from '../file-masonry.ts';
 import { deleteFiles, sizeLabel, SUB_PARAM, uploadFiles, zipUrl } from '../files.ts';
+import { hasOverlay } from '../keyboard.ts';
 import { onRoute } from '../router.ts';
 import { toast } from '../toast.ts';
 import { usePref } from '../prefs.ts';
@@ -30,10 +52,19 @@ type Tab = 'all' | 'pending' | 'missing';
 type View = 'loose' | 'grid' | 'list';
 const isView = (v: string): v is View => v === 'loose' || v === 'grid' || v === 'list';
 /** 按订阅：一个订阅一组，按期列出凭证与缺的那几期；按月份：按文件日期分组 */
-type Group = 'sub' | 'month' | 'year' | 'cat';
-const isGroup = (v: string): v is Group => v === 'sub' || v === 'month' || v === 'year' || v === 'cat';
-type Facet = 'sub' | 'status' | 'cat' | 'pay' | 'year';
-const ALL: Record<Facet, string> = { sub: 'all', status: 'all', cat: 'all', pay: 'all', year: 'all' };
+type Group = 'none' | 'sub' | 'month' | 'year' | 'cat';
+const isGroup = (v: string): v is Group => v === 'none' || v === 'sub' || v === 'month' || v === 'year' || v === 'cat';
+type Facet = 'sub' | 'type' | 'status' | 'cat' | 'pay' | 'year';
+const ALL: Record<Facet, string> = { sub: 'all', type: 'all', status: 'all', cat: 'all', pay: 'all', year: 'all' };
+
+const FILE_TYPE_OPTS = (): Array<[string, string]> => [
+  ['all', t('list.all')],
+  ['charge', t('files.kind.charge')],
+  ['carpool', t('files.badge.carpool')],
+  ['proxy', t('files.badge.proxy')],
+  ['contract', t('files.kind.contract')],
+  ['sub', t('files.kind.sub')],
+];
 
 const STATUSES = (): Array<[string, string]> => [
   ['all', t('list.all')],
@@ -47,8 +78,22 @@ const STATUSES = (): Array<[string, string]> => [
 ];
 
 /** 文件排序：有日期的按日期，资料与未关联按上传时间，新的在前 */
-const when = (f: FileMeta) => f.date ?? f.orphan?.date ?? f.createdAt.slice(0, 10);
+const when = fileDisplayDate;
+const isSortDir = (v: string): v is FileSortDir => v === 'asc' || v === 'desc';
 const newest = (a: FileMeta, b: FileMeta) => when(b).localeCompare(when(a)) || b.createdAt.localeCompare(a.createdAt);
+
+/** 桌面列表行已单独展示日期列：把条目开头的重复日期仅保留在窄屏（日期列隐藏时）显示 */
+function renderRowItem(text: string, bizDate: string | undefined): ReactNode {
+  if (bizDate && text === bizDate) return <span className="file-item file-row-item-date">{text}</span>;
+  if (bizDate && text.startsWith(`${bizDate} `))
+    return (
+      <span className="file-item">
+        <span className="file-row-item-date">{`${bizDate} `}</span>
+        {text.slice(bizDate.length + 1)}
+      </span>
+    );
+  return <span className="file-item">{text}</span>;
+}
 
 /** 每张纸按 id 固定一个小角度和偏移，像随手摊在桌上；刷新后位置不变 */
 function lay(id: string): CSSProperties {
@@ -56,6 +101,35 @@ function lay(id: string): CSSProperties {
   for (const c of id) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
   const r = (shift: number) => (((h >>> shift) & 255) / 255 - 0.5) * 2;
   return { '--tilt': `${(r(0) * 1.6).toFixed(2)}deg`, '--dx': `${(r(8) * 3).toFixed(1)}px`, '--dy': `${(r(16) * 3).toFixed(1)}px` } as CSSProperties;
+}
+
+/** 列表缩略图叠放张数：图片与单页 PDF 仅 1 张，2 页 PDF 叠 2 张，3 页及以上叠 3 张 */
+export const fileStackCount = (f: Pick<FileMeta, 'mime' | 'pages'>): 1 | 2 | 3 =>
+  f.mime === 'application/pdf' && f.pages && f.pages > 1 ? (f.pages >= 3 ? 3 : 2) : 1;
+
+/** 列表缩略图的小拼贴姿态：按 id 稳定散列出轻微的左右倾角、小幅偏移与多页底纸扇形角 */
+export function rowLay(id: string): CSSProperties {
+  let h = 2166136261;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  const u = (shift: number) => ((h >>> shift) & 255) / 255;
+  const sign = (h & 1) === 0 ? 1 : -1;
+  const tilt = sign * (1.8 + u(1) * 2.4);
+  const dx = (u(9) - 0.5) * 5;
+  const dy = (u(17) - 0.5) * 3;
+  const s1Tilt = -sign * (3.2 + u(24) * 1.8);
+  const s2Tilt = sign * (4.6 + u(13) * 2.0);
+  return {
+    '--row-tilt': `${tilt.toFixed(2)}deg`,
+    '--row-dx': `${dx.toFixed(1)}px`,
+    '--row-dy': `${dy.toFixed(1)}px`,
+    '--row-s1-tilt': `${s1Tilt.toFixed(2)}deg`,
+    '--row-s2-tilt': `${s2Tilt.toFixed(2)}deg`,
+  } as CSSProperties;
 }
 
 /** 容器的内容宽度；元素换了（空状态与网格切换）会重新观察 */
@@ -75,7 +149,8 @@ const box = (p: Placed | undefined): CSSProperties | undefined => p && { positio
 
 /** 一组里的一项：文件、缺凭证的那一期、正在上传的占位 */
 type Item = { type: 'file'; f: FileMeta } | { type: 'slot'; sub: Subscription; slot: FileSlot } | { type: 'pending'; key: string; name: string };
-const itemKey = (x: Item) => (x.type === 'file' ? x.f.id : x.type === 'slot' ? `slot:${x.sub.id}:${x.slot.kind}:${x.slot.date}` : x.key);
+const itemKey = (x: Item) =>
+  x.type === 'file' ? x.f.id : x.type === 'slot' ? `slot:${x.sub.id}:${x.slot.kind}:${x.slot.date}:${x.slot.receiptId ?? ''}` : x.key;
 const itemDate = (x: Item) => (x.type === 'file' ? when(x.f) : x.type === 'slot' ? x.slot.date : '9999');
 
 interface Section {
@@ -96,15 +171,25 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<Record<Facet, string>>(ALL);
   const [picked, setPicked] = useState<string[]>([]);
+  const [modSelect, setModSelect] = useState(false);
   const [open, setOpen] = useState<string>();
   const { pending, upload } = useUpload();
   const [uploadInput, pickUpload] = useFilePicker(upload);
   const [busy, setBusy] = useState<string[]>([]);
   const [view, setView] = usePref<View>('files-view', 'loose', isView);
-  const [group, setGroup] = usePref<Group>('files-group', 'sub', isGroup);
+  const [group, setGroup] = usePref<Group>('files-group', 'none', isGroup);
+  const [sort, setSort] = usePref<FileSort>('files-sort', 'date', isFileSort);
+  const [dir, setDir] = usePref<FileSortDir>('files-dir', FILE_SORT_DIR[sort], isSortDir);
+  const toggleSort = (k: FileSort) => {
+    const [ns, nd] = nextSort(k, sort, dir, FILE_SORT_DIR, 'date');
+    setSort(ns);
+    setDir(nd);
+  };
+  const customSort = isMarked(sort, sort, dir, ['date', FILE_SORT_DIR.date]);
   const [wrapRef, width] = useWidth();
   const [, setRatioRev] = useState(0);
   const onRatio = (id: string) => (r: number) => rememberRatio(id, r) && setRatioRev((n) => n + 1);
+  const mobile = useMedia('(max-width: 860px), (hover: none)');
   const canUpload = enabled && !ro;
   // 从订阅详情跳来（files?sub=）：只看这个订阅，查询串用完即去掉，清除筛选后刷新不会再套上
   useEffect(() => {
@@ -134,10 +219,19 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
   });
   const matches = useTextSearch(hay);
   const words = listWords(q);
+  /** 类型筛选口径：收款凭证按业务来源拆成合租收款（carpool）与代付收款（proxy），一眼区分 */
+  const typeKeyOf = (f: Pick<FileMeta, 'subId' | 'kind' | 'receiptId' | 'orphan'>): string | undefined => {
+    const badge = fileBadgeKind(f, subs);
+    if (badge === 'carpool' || badge === 'proxy') return badge;
+    return f.kind ?? f.orphan?.kind;
+  };
+  const slotTypeKey = (slot: FileSlot): string => (slot.kind === 'receipt' ? (slot.scope ?? 'receipt') : slot.kind);
   const subFacet = sel.sub !== 'all' || sel.status !== 'all' || sel.cat !== 'all' || sel.pay !== 'all';
   /** 订阅类筛选：选了任何一项时，未关联与已删除订阅的文件不出现 */
   const subOk = (s: Subscription | undefined, anchor: Pick<FileMeta, 'kind' | 'date'>, skip?: Facet) => {
-    const facets = (['sub', 'status', 'cat', 'pay'] as const).filter((k) => k !== skip && sel[k] !== 'all');
+    // 选定了订阅时只剩订阅、类型与年份，藏起来的状态、分类、付款方式不参与筛选（数「全部」时照算，与点回全部后一致）
+    const keys = sel.sub !== 'all' && skip !== 'sub' ? (['sub'] as const) : (['sub', 'status', 'cat', 'pay'] as const);
+    const facets = keys.filter((k) => k !== skip && sel[k] !== 'all');
     if (!facets.length) return true;
     if (!s) return false;
     if (facets.includes('sub') && s.id !== sel.sub) return false;
@@ -151,6 +245,7 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
     if (tab === 'pending' && f.subId) return false;
     if (tab === 'missing') return false;
     if (words.length && !words.every((w) => matches(w, hay[i]))) return false;
+    if (skip !== 'type' && sel.type !== 'all' && typeKeyOf(f) !== sel.type) return false;
     if (skip !== 'year' && sel.year !== 'all' && fileYear(f) !== sel.year) return false;
     return subOk(f.subId ? subOf.get(f.subId) : undefined, f, skip);
   };
@@ -162,27 +257,34 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
   const holeOk = (h: { sub: Subscription; slot: FileSlot }, skip?: Facet) => {
     if (tab === 'pending') return false;
     if (words.length && !words.every((w) => hayOf(h.sub).includes(w.toLowerCase()))) return false;
+    if (skip !== 'type' && sel.type !== 'all' && slotTypeKey(h.slot) !== sel.type) return false;
     if (skip !== 'year' && sel.year !== 'all' && h.slot.date.slice(0, 4) !== sel.year) return false;
     return subOk(h.sub, { kind: h.slot.kind, date: h.slot.date }, skip);
   };
 
-  const count = (skip: Facet, key: (s: Subscription | undefined, anchor: Pick<FileMeta, 'kind' | 'date'>) => string | undefined) => {
+  const count = (
+    skip: Facet,
+    key: (s: Subscription | undefined, anchor: Pick<FileMeta, 'kind' | 'date'>, extra?: { file?: FileMeta; slot?: FileSlot }) => string | undefined,
+  ) => {
     const n = new Map<string, number>();
     let total = 0;
     const add = (k: string | undefined) => {
       total++;
       if (k != null) n.set(k, (n.get(k) ?? 0) + 1);
     };
-    all.forEach((f, i) => hit(f, i, skip) && add(key(f.subId ? subOf.get(f.subId) : undefined, f)));
-    if (tab === 'missing') for (const h of holes) if (holeOk(h, skip)) add(key(h.sub, h.slot));
+    all.forEach((f, i) => hit(f, i, skip) && add(key(f.subId ? subOf.get(f.subId) : undefined, f, { file: f })));
+    if (tab === 'missing') for (const h of holes) if (holeOk(h, skip)) add(key(h.sub, h.slot, { slot: h.slot }));
     n.set('all', total);
     return n;
   };
   const subN = count('sub', (s) => s?.id);
+  const typeN = count('type', (_s, _a, ex) => (ex?.file ? typeKeyOf(ex.file) : ex?.slot ? slotTypeKey(ex.slot) : undefined));
   const statusN = count('status', (s) => s && listStatus(viewOf(s), today));
   const catN = count('cat', (s) => s?.category);
   const payN = count('pay', (s, a) => s && fileMethod(a, s, today));
   const yearN = count('year', (_, a) => (a.date ?? '').slice(0, 4) || undefined);
+  const typeOpts = FILE_TYPE_OPTS().filter(([k]) => k === 'all' || sel.type === k || (typeN.get(k) ?? 0) > 0);
+  const showTypeFacet = typeOpts.length > 2 || typeOpts.some(([k]) => k === 'carpool' || k === 'proxy');
   // 年份选项：文件按 fileYear，缺凭证按那一期的年份
   const years = [...new Set([...all.map(fileYear), ...(tab === 'missing' ? holes.map((h) => h.slot.date.slice(0, 4)) : [])])].sort().reverse();
   const yearCount = (y: string) => (tab === 'missing' ? (yearN.get(y) ?? 0) : all.filter((f, i) => fileYear(f) === y && hit(f, i, 'year')).length);
@@ -191,17 +293,64 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
     .filter((c) => all.some((f) => f.subId && subOf.get(f.subId)?.category === c));
   const filed = subs.filter((s) => coverage.has(s.id));
   const pickedSub = sel.sub === 'all' ? undefined : subOf.get(sel.sub);
+  // 订阅行在点回「全部」后仍保留刚才那个订阅，可以再点回去，不会整行消失
+  const [lastSub, setLastSub] = useState<string>();
+  useEffect(() => {
+    if (sel.sub !== 'all') setLastSub(sel.sub);
+  }, [sel.sub]);
+  const rowSub = pickedSub ?? (lastSub ? subOf.get(lastSub) : undefined);
+  // 只看一个订阅时年份只列它有的；都在同一年就不显示年份这一行
+  const yearOpts = pickedSub ? years.filter((y) => y === sel.year || yearCount(y) > 0) : years;
 
   const rows = all.filter((f, i) => hit(f, i)).sort(newest);
   // 凭证不是必传项：缺的期只在「缺凭证」里出现，默认视图不催
   const shownHoles = tab === 'missing' ? holes.filter((h) => holeOk(h)) : [];
   const pendingN = all.filter((f) => !f.subId).length;
-  const dirty = subFacet || sel.year !== 'all' || !!q;
+  const dirty = subFacet || sel.type !== 'all' || sel.year !== 'all' || !!q;
   const totalSize = all.reduce((a, f) => a + f.size, 0);
-  // 只对当前看得到的生效：筛掉的已选文件不会被一起删掉或打包
-  const pickedRows = picked.filter((id) => rows.some((f) => f.id === id));
+  // 只对当前看得到的生效：筛掉的已选文件不会被一起删掉或打包；移动端不提供多选
+  const pickedRows = mobile ? [] : picked.filter((id) => rows.some((f) => f.id === id));
+  // PC 端多选框不常驻也不随悬停露出：按住 Command / Ctrl 或已有选中项时才显示，按 Esc 退出
+  const picking = !mobile && (modSelect || pickedRows.length > 0);
+  useEffect(() => {
+    if (mobile || open) {
+      setModSelect(false);
+      return;
+    }
+    const inField = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]');
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || hasOverlay(document)) {
+        setModSelect(false);
+        return;
+      }
+      if (e.key === 'Escape' && pickedRows.length > 0 && !inField(e.target)) {
+        setPicked([]);
+        return;
+      }
+      if ((e.key === 'Meta' || e.key === 'Control') && !e.altKey && !inField(e.target)) {
+        setModSelect(true);
+      } else if (e.metaKey || e.ctrlKey) {
+        // 组合快捷键（如 ⌘K 搜索、⌘C 复制）不露出多选框
+        setModSelect(false);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!e.metaKey && !e.ctrlKey) setModSelect(false);
+    };
+    const reset = () => setModSelect(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', reset);
+    document.addEventListener('visibilitychange', reset);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', reset);
+      document.removeEventListener('visibilitychange', reset);
+    };
+  }, [mobile, open, pickedRows.length]);
 
-  // 待关联的文件没有订阅可分：只按月 / 按年，其余分法在这里按月显示，不改动保存的偏好
+  // 待关联的文件没有订阅可分：只给不分组、按月、按年，其余分法在这里按月显示，不改动保存的偏好
   const g: Group = tab === 'pending' && (group === 'sub' || group === 'cat') ? 'month' : group;
   const sections = buildSections();
   const order = sections.flatMap((s) => s.items.flatMap((x) => (x.type === 'file' ? [x.f] : [])));
@@ -214,8 +363,15 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
     for (const h of shownHoles) holeItems.set(h.sub.id, [...(holeItems.get(h.sub.id) ?? []), { type: 'slot', ...h }]);
     const withUps = (out: Section[]) => (ups.length ? [{ key: 'up', head: null, items: ups }, ...out] : out);
     const slotItems: Item[] = shownHoles.map((h) => ({ type: 'slot', ...h }));
+    const sortItems = (items: Item[], inSubGroup = false): Item[] =>
+      sortFileItems(items as FileSortItem[], sort, dir, { subs, methods: state.methods, today, locale: locale(), inSubGroup });
+    if (g === 'none') {
+      // 不分组：文件与缺的期按当前排序排成一片（默认按日期降序）
+      const items = sortItems([...fileItems(rows), ...slotItems]);
+      return withUps(items.length ? [{ key: 'all', head: null, items }] : []);
+    }
     if (g === 'month' || g === 'year') {
-      // 按月 / 按年：文件与缺的期按日期排，新的在前
+      // 按月 / 按年：分组仍按日期由新到旧，组内套用当前列排序
       const len = g === 'month' ? 7 : 4;
       const spans = new Map<string, Item[]>();
       for (const x of [...fileItems(rows), ...slotItems].sort((a, b) => itemDate(b).localeCompare(itemDate(a)))) {
@@ -226,12 +382,12 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
         [...spans].map(([k, items]) => ({
           key: k,
           head: <span className="file-sec-name">{g === 'month' ? monthLabel(k, { long: true }) : k}</span>,
-          items,
+          items: sortItems(items),
         })),
       );
     }
     if (g === 'cat') {
-      // 按分类：取所挂订阅的分类，与筛选里的分类同序；没分类的、没挂订阅的放最后
+      // 按分类：取所挂订阅的分类，与筛选里的分类同序；没分类的、没挂订阅的放最后；组内套用当前列排序
       const byCat = new Map<string, Item[]>();
       const loose: FileMeta[] = [];
       for (const x of [...fileItems(rows), ...slotItems].sort((a, b) => itemDate(b).localeCompare(itemDate(a)))) {
@@ -251,12 +407,12 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
         ) : (
           <span className="file-sec-name">{t('scope.uncategorized')}</span>
         ),
-        items: byCat.get(c)!,
+        items: sortItems(byCat.get(c)!),
       }));
-      if (loose.length) out.push({ key: 'loose', head: <span className="file-sec-name">{t('files.unlinked')}</span>, items: fileItems(loose) });
+      if (loose.length) out.push({ key: 'loose', head: <span className="file-sec-name">{t('files.unlinked')}</span>, items: sortItems(fileItems(loose)) });
       return withUps(out);
     }
-    // 按订阅（缺凭证一栏也按订阅分组）：订阅按最近一项的日期排，新的在前
+    // 按订阅（缺凭证一栏也按订阅分组）：订阅按最近一项的日期排，新的在前；默认保留期次顺序，激活列排序时在组内排序
     const out: Array<Section & { at: string }> = [];
     for (const s of filed) {
       const c = coverage.get(s.id)!;
@@ -271,7 +427,7 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
       out.push({
         key: s.id,
         sub: s,
-        items,
+        items: customSort ? sortItems(items, true) : items,
         // 按订阅自身最近的一期排，不随筛选和补传跳动
         at: [...c.slots.map((x) => x.date), ...c.rest.map(when)].reduce((a, d) => (d > a ? d : a), ''),
         head: (
@@ -312,14 +468,20 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
           <span className="file-sec-name">{name}</span>
         </>
       ),
-      items: fileItems(fs),
+      items: sortItems(fileItems(fs)),
     }));
-    if (loose.length) tail.push({ key: 'loose', head: <span className="file-sec-name">{t('files.unlinked')}</span>, items: fileItems(loose) });
+    if (loose.length) tail.push({ key: 'loose', head: <span className="file-sec-name">{t('files.unlinked')}</span>, items: sortItems(fileItems(loose)) });
     return [...(ups.length ? [{ key: 'up', head: null, items: ups }] : []), ...out, ...tail];
   }
 
   const setFacet = (k: Facet) => (v: string) => setSel((x) => ({ ...x, [k]: v }));
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const openOrToggle = (e: ReactMouseEvent, id: string) => {
+    if (!mobile && (e.metaKey || e.ctrlKey || pickedRows.length > 0)) {
+      e.preventDefault();
+      toggle(id);
+    } else setOpen(id);
+  };
   const removePicked = async () => {
     if (!(await ask(t('files.deleteN', { count: pickedRows.length }), { ok: t('common.delete') }))) return;
     try {
@@ -329,12 +491,17 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
       toast(e instanceof Error ? e.message : String(e), 'error');
     }
   };
-  /** 传到缺的那一期：直接挂到那一笔扣款或那一期合同 */
+  /** 传到缺的那一期：直接挂到那一笔扣款、那一期合同或那一笔收款 */
   const fillSlot = async (sub: Subscription, slot: FileSlot, files: File[]) => {
-    const key = `slot:${sub.id}:${slot.kind}:${slot.date}`;
+    const key = `slot:${sub.id}:${slot.kind}:${slot.date}:${slot.receiptId ?? ''}`;
     setBusy((b) => [...b, key]);
     try {
-      const { done, failed } = await uploadFiles(files, { subId: sub.id, kind: slot.kind, date: slot.date });
+      const { done, failed } = await uploadFiles(files, {
+        subId: sub.id,
+        kind: slot.kind,
+        date: slot.date,
+        ...(slot.receiptId ? { receiptId: slot.receiptId } : {}),
+      });
       if (failed.length)
         toast(t('files.failed', { count: failed.length }), { kind: 'error', description: failed.map((x) => `${x.name}: ${x.error}`).join('\n') });
       else if (done.length) toast(t('files.uploaded', { count: done.length }));
@@ -395,6 +562,7 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
             onChange={setGroup}
             ariaLabel={t('files.group.label')}
             options={[
+              { value: 'none' as const, label: t('files.group.none') },
               ...(tab === 'pending' ? [] : [{ value: 'sub' as const, label: t('files.group.sub') }]),
               { value: 'month' as const, label: t('files.group.month') },
               { value: 'year' as const, label: t('files.group.year') },
@@ -437,61 +605,85 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
               </button>
             )}
             {/* 订阅可能有几百个，不列成筛选项：点分组头或搜索名称进入，这里只显示当前选中的那个，点「全部」退出 */}
-            {pickedSub && (
+            {rowSub && (
               <FacetRow
                 label={t('files.link.sub')}
                 value={sel.sub}
                 onChange={setFacet('sub')}
                 options={[
                   { key: 'all', label: t('list.all'), n: subN.get('all') ?? 0 },
-                  { key: pickedSub.id, label: pickedSub.name, icon: <SubIcon sub={pickedSub} size={16} />, n: subN.get(pickedSub.id) ?? 0 },
+                  { key: rowSub.id, label: rowSub.name, icon: <SubIcon sub={rowSub} size={16} />, n: subN.get(rowSub.id) ?? 0 },
                 ]}
               />
             )}
-            <FacetRow
-              label={t('list.facet.status')}
-              value={sel.status}
-              onChange={setFacet('status')}
-              options={STATUSES().map(([k, l]) => ({ key: k, label: l, n: statusN.get(k) ?? 0 }))}
-            />
-            <FacetRow
-              label={t('list.facet.category')}
-              value={sel.cat}
-              onChange={setFacet('cat')}
-              options={[
-                { key: 'all', label: t('list.all'), n: catN.get('all') ?? 0 },
-                ...cats.map((c) => ({ key: c, label: c, icon: <CatIcon cat={c} size={13} />, n: catN.get(c) ?? 0 })),
-              ]}
-            />
-            <FacetRow
-              label={t('list.facet.pay')}
-              value={sel.pay}
-              onChange={setFacet('pay')}
-              options={[
-                { key: 'all', label: t('list.all'), n: payN.get('all') ?? 0 },
-                ...state.methods.map((m) => ({ key: m.id, label: m.name, icon: <MethodMark m={m} size={16} />, n: payN.get(m.id) ?? 0 })),
-                { key: 'none', label: t('list.unassigned'), n: payN.get('none') ?? 0 },
-              ]}
-            />
-            <FacetRow
-              label={t('files.year')}
-              value={sel.year}
-              onChange={setFacet('year')}
-              options={[{ key: 'all', label: t('list.all'), n: yearN.get('all') ?? 0 }, ...years.map((y) => ({ key: y, label: y, n: yearCount(y) }))]}
-            />
+            {showTypeFacet && (
+              <FacetRow
+                label={t('files.props.type')}
+                value={sel.type}
+                onChange={setFacet('type')}
+                options={typeOpts.map(([k, l]) => ({ key: k, label: l, n: typeN.get(k) ?? 0 }))}
+              />
+            )}
+            {!pickedSub && (
+              <>
+                <FacetRow
+                  label={t('list.facet.status')}
+                  value={sel.status}
+                  onChange={setFacet('status')}
+                  options={STATUSES().map(([k, l]) => ({ key: k, label: l, n: statusN.get(k) ?? 0 }))}
+                />
+                <FacetRow
+                  label={t('list.facet.category')}
+                  value={sel.cat}
+                  onChange={setFacet('cat')}
+                  options={[
+                    { key: 'all', label: t('list.all'), n: catN.get('all') ?? 0 },
+                    ...cats.map((c) => ({ key: c, label: c, icon: <CatIcon cat={c} size={13} active={sel.cat === c} />, n: catN.get(c) ?? 0 })),
+                  ]}
+                />
+                <FacetRow
+                  label={t('list.facet.pay')}
+                  value={sel.pay}
+                  onChange={setFacet('pay')}
+                  options={[
+                    { key: 'all', label: t('list.all'), n: payN.get('all') ?? 0 },
+                    ...state.methods.map((m) => ({ key: m.id, label: m.name, icon: <MethodMark m={m} size={16} />, n: payN.get(m.id) ?? 0 })),
+                    { key: 'none', label: t('list.unassigned'), n: payN.get('none') ?? 0 },
+                  ]}
+                />
+              </>
+            )}
+            {(!pickedSub || yearOpts.length > 1) && (
+              <FacetRow
+                label={t('files.year')}
+                value={sel.year}
+                onChange={setFacet('year')}
+                options={[{ key: 'all', label: t('list.all'), n: yearN.get('all') ?? 0 }, ...yearOpts.map((y) => ({ key: y, label: y, n: yearCount(y) }))]}
+              />
+            )}
           </div>
         )}
         {empty ? (
-          <FilesEmpty text={enabled ? t('files.empty') : t('core.file.noStorage')} />
+          <EmptyState kind="files" size="hero" title={enabled ? t('files.empty') : t('core.file.noStorage')} className="files-empty" />
         ) : nothing ? (
-          <div className="empty">{t('files.noMatch')}</div>
+          <EmptyState kind="search" size="md" body={t('files.noMatch')} />
         ) : (
-          <div ref={wrapRef} className={`file-sections ${pickedRows.length ? 'picking' : ''}`}>
+          <div ref={wrapRef} className={`file-sections ${picking ? 'picking' : ''}`}>
             {sections.map((sec) =>
               sec.items.length ? (
                 <section key={sec.key} className="file-sec">
                   {sec.head && <header className="file-sec-head">{sec.head}</header>}
-                  <SectionBody sec={sec} view={view} width={width} render={(x, style) => renderItem(x, sec, style)} renderRow={(x) => renderRow(x, sec)} />
+                  <SectionBody
+                    sec={sec}
+                    view={view}
+                    width={width}
+                    selectable={picking}
+                    sort={sort}
+                    dir={dir}
+                    onSort={toggleSort}
+                    render={(x, style) => renderItem(x, sec, style)}
+                    renderRow={(x) => renderRow(x, sec)}
+                  />
                 </section>
               ) : null,
             )}
@@ -535,26 +727,38 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
   );
 
   function slotProps(x: Extract<Item, { type: 'slot' }>) {
-    return { loading: busy.includes(itemKey(x)), canUpload, onFiles: (files: File[]) => void fillSlot(x.sub, x.slot, files) };
+    return {
+      loading: busy.includes(itemKey(x)),
+      canUpload,
+      pay: payMark(x.sub, { kind: x.slot.kind, date: x.slot.date }),
+      onFiles: (files: File[]) => void fillSlot(x.sub, x.slot, files),
+    };
   }
 
   /** 卡片底部信息条：订阅组里只写挂的那一项；其余写订阅名（带图标）与那一项 */
-  function labelOf(f: FileMeta, sec: Section): { icon?: ReactNode; head: string; item?: ReactNode } {
+  function labelOf(f: FileMeta, sec: Section): { icon?: ReactNode; head: string; item?: ReactNode; itemText?: string; badge?: ReactNode } {
     const label = fileLabel(f, all, subs);
+    const scope = fileBadgeKind(f, subs);
+    const item = compactReceiptItem(label.item, scope);
     const s = f.subId ? subOf.get(f.subId) : undefined;
-    if (sec.sub) return { head: label.item ?? label.head };
-    if (s) return { icon: <SubIcon sub={s} size={14} />, head: label.head, item: label.item };
-    if (label.gone)
+    if (sec.sub) return { head: item ?? label.head };
+    if (s) return { icon: <SubIcon sub={s} size={14} />, head: label.head, item, itemText: item };
+    if (label.gone) {
+      const badge = <span className="badge">{t('files.deleted')}</span>;
       return {
         head: label.head,
+        badge,
+        itemText: item,
         item: (
           <>
-            <span className="badge">{t('files.deleted')}</span>
-            {label.item}
+            {badge}
+            {item}
           </>
         ),
       };
-    return { head: label.head, item: sec.key === 'loose' ? undefined : <span className="badge">{t('files.unlinked')}</span> };
+    }
+    const badge = sec.key === 'loose' ? undefined : <span className="badge">{t('files.unlinked')}</span>;
+    return { head: label.head, badge, item: badge };
   }
 
   function renderItem(x: Item, sec: Section, style: CSSProperties | undefined): ReactNode {
@@ -573,38 +777,46 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
     const label = labelOf(f, sec);
     return (
       <div key={f.id} className={`file-card ${on ? 'on' : ''}`} style={{ ...lay(f.id), ...style }}>
-        <button type="button" className="file-hit" onClick={() => (pickedRows.length ? toggle(f.id) : setOpen(f.id))} aria-label={title(f)} />
+        <button type="button" className="file-hit" onClick={(e) => openOrToggle(e, f.id)} aria-label={title(f)} />
         <div className="file-thumb">
           <FileThumb f={f} onRatio={onRatio(f.id)} />
         </div>
         <div className="file-body">
-          <b title={label.head}>
-            {label.icon}
-            <span>{label.head}</span>
-          </b>
+          <div className="file-head">
+            <b title={label.head}>
+              {label.icon}
+              <span>{label.head}</span>
+            </b>
+            <FileBadges f={f} subs={subs} compact />
+          </div>
           <span className="file-meta">
             {label.item && <span className="file-item">{label.item}</span>}
             <span>{FILE_EXT[f.mime].toUpperCase()}</span>
             <span>{sizeLabel(f.size)}</span>
           </span>
         </div>
-        <button type="button" role="checkbox" aria-checked={on} className="file-check" onClick={() => toggle(f.id)} aria-label={t('files.select')}>
-          <Icon name="check" size={12} />
-        </button>
+        {picking && (
+          <button type="button" role="checkbox" aria-checked={on} className="file-check" onClick={() => toggle(f.id)} aria-label={t('files.select')}>
+            <Icon name="check" size={12} />
+          </button>
+        )}
       </div>
     );
   }
 
-  /** 列表里的支付列：这份文件那一项用的支付方式（与筛选同一口径） */
-  function payOf(f: FileMeta): ReactNode {
-    const s = f.subId ? subOf.get(f.subId) : undefined;
-    const m = s && state.methods.find((x) => x.id === fileMethod(f, s, today));
+  /** 列表里的支付列：这份文件或占位那一项用的支付方式（与筛选同一口径） */
+  function payMark(s: Subscription | undefined, anchor: Pick<FileMeta, 'kind' | 'date'>): ReactNode {
+    const m = s && state.methods.find((x) => x.id === fileMethod(anchor, s, today));
     return m ? (
       <>
         <MethodMark m={m} size={14} />
         <span>{m.name}</span>
       </>
     ) : null;
+  }
+
+  function payOf(f: FileMeta): ReactNode {
+    return payMark(f.subId ? subOf.get(f.subId) : undefined, f);
   }
 
   function renderRow(x: Item, sec: Section): ReactNode {
@@ -621,20 +833,33 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
     const f = x.f;
     const on = pickedRows.includes(f.id);
     const label = labelOf(f, sec);
+    const stack = fileStackCount(f);
+    const hasBizDate = fileHasBusinessDate(f);
+    const bizDate = f.date ?? f.orphan?.date;
+    const uploaded = f.createdAt.slice(0, 10);
+    const shownDate = when(f);
+    const dateTip = hasBizDate ? `${t('files.props.uploaded')} ${uploaded}` : t('files.props.uploaded');
+    const hasMeta = Boolean(label.badge || label.itemText || fileBadgeKind(f, subs) || f.dupReceipt);
     return (
       <div key={f.id} className={`file-row ${on ? 'on' : ''}`}>
-        <button type="button" className="file-hit" onClick={() => (pickedRows.length ? toggle(f.id) : setOpen(f.id))} aria-label={title(f)} />
-        <span className="file-row-thumb">
-          <FileThumb f={f} />
+        <button type="button" className="file-hit" onClick={(e) => openOrToggle(e, f.id)} aria-label={title(f)} />
+        <span className="file-row-thumb" style={rowLay(f.id)}>
+          {stack >= 3 && <span className="file-row-sheet s2" aria-hidden="true" />}
+          {stack >= 2 && <span className="file-row-sheet s1" aria-hidden="true" />}
+          <span className="file-row-paper">
+            <FileThumb f={f} />
+          </span>
         </span>
         <span className="file-row-text">
           <b title={label.head}>
             {label.icon}
             <span>{label.head}</span>
           </b>
-          {label.item && (
+          {hasMeta && (
             <span className="file-meta">
-              <span className="file-item">{label.item}</span>
+              {label.badge}
+              {label.itemText && renderRowItem(label.itemText, bizDate)}
+              <FileBadges f={f} subs={subs} compact />
             </span>
           )}
         </span>
@@ -642,12 +867,16 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
         <span className="file-row-name" title={f.name}>
           {f.name}
         </span>
-        <span className="file-row-up">{f.createdAt.slice(0, 10)}</span>
+        <span className={`file-row-date${hasBizDate ? '' : ' fallback'}`} title={dateTip} onClick={(e) => openOrToggle(e, f.id)}>
+          {shownDate}
+        </span>
         <span className="file-row-type">{FILE_EXT[f.mime].toUpperCase()}</span>
         <span className="file-row-size">{sizeLabel(f.size)}</span>
-        <button type="button" role="checkbox" aria-checked={on} className="file-check" onClick={() => toggle(f.id)} aria-label={t('files.select')}>
-          <Icon name="check" size={12} />
-        </button>
+        {picking && (
+          <button type="button" role="checkbox" aria-checked={on} className="file-check" onClick={() => toggle(f.id)} aria-label={t('files.select')}>
+            <Icon name="check" size={12} />
+          </button>
+        )}
       </div>
     );
   }
@@ -658,31 +887,58 @@ function SectionBody({
   sec,
   view,
   width,
+  selectable,
+  sort,
+  dir,
+  onSort,
   render,
   renderRow,
 }: {
   sec: Section;
   view: View;
   width: number;
+  selectable: boolean;
+  sort: FileSort;
+  dir: FileSortDir;
+  onSort: (k: FileSort) => void;
   render: (x: Item, style: CSSProperties | undefined) => ReactNode;
   renderRow: (x: Item) => ReactNode;
 }) {
-  if (view === 'list')
+  if (view === 'list') {
+    const marked = (k: FileSort) => isMarked(k, sort, dir, ['date', FILE_SORT_DIR.date]);
+    const cols: Array<{ key: FileSort; label: string; cls?: string; num?: boolean }> = [
+      { key: 'card', label: t('files.card') },
+      { key: 'pay', label: t('list.facet.pay'), cls: 'file-row-pay' },
+      { key: 'name', label: t('files.props.name'), cls: 'file-row-name' },
+      { key: 'date', label: t('files.props.date'), cls: 'file-row-date' },
+      { key: 'type', label: t('files.props.type'), cls: 'file-row-type' },
+      { key: 'size', label: t('files.props.size'), cls: 'file-row-size', num: true },
+    ];
     return (
-      <div className="file-rows">
-        <div className="file-row file-row-head" aria-hidden="true">
+      <div className="file-rows" role="table">
+        <div className="file-row file-row-head" role="row">
           <span />
-          <span>{t('files.card')}</span>
-          <span className="file-row-pay">{t('list.facet.pay')}</span>
-          <span className="file-row-name">{t('files.props.name')}</span>
-          <span className="file-row-up">{t('files.props.uploaded')}</span>
-          <span className="file-row-type">{t('files.props.type')}</span>
-          <span className="file-row-size">{t('files.props.size')}</span>
-          <span />
+          {cols.map((c) => {
+            const on = marked(c.key);
+            return (
+              <button
+                key={c.key}
+                type="button"
+                className={`lt-sort ${on ? 'on' : ''} ${c.num ? 'lt-r' : ''} ${c.cls ?? ''}`.trim()}
+                onClick={() => onSort(c.key)}
+                aria-sort={sort === c.key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              >
+                <span>{c.label}</span>
+                <Icon name={on ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'updown'} size={12} className="lt-sort-ico" />
+              </button>
+            );
+          })}
+          {selectable && <span />}
         </div>
         {sec.items.map(renderRow)}
       </div>
     );
+  }
   const masonry =
     view === 'loose'
       ? layoutMasonry(
@@ -706,6 +962,7 @@ function SlotCard({
   row,
   loading,
   canUpload,
+  pay,
   onFiles,
 }: {
   x: Extract<Item, { type: 'slot' }>;
@@ -714,6 +971,7 @@ function SlotCard({
   row?: boolean;
   loading: boolean;
   canUpload: boolean;
+  pay?: ReactNode;
   onFiles: (files: File[]) => void;
 }) {
   const [over, setOver] = useState(false);
@@ -740,10 +998,13 @@ function SlotCard({
         },
       }
     : {};
+  const scope = x.slot.kind === 'receipt' ? x.slot.scope : undefined;
+  const scopeTag = scope ? <ReceiptScopeTag scope={scope} compact /> : null;
+  const shortName = compactReceiptItem(name, scope) ?? name;
   const text = (
     <>
       {!sec.sub && <SubIcon sub={x.sub} size={14} />}
-      <span>{sec.sub ? name : x.sub.name}</span>
+      <span>{sec.sub ? shortName : x.sub.name}</span>
     </>
   );
   const cls = `file-slot ${row ? 'file-row' : 'file-card'} ${over ? 'over' : ''} ${loading ? 'loading' : ''}`;
@@ -757,12 +1018,18 @@ function SlotCard({
           </span>
           <span className="file-row-text">
             <b>{text}</b>
-            {!sec.sub && (
+            {(!sec.sub || scopeTag) && (
               <span className="file-meta">
-                <span className="file-item">{name}</span>
+                {!sec.sub && renderRowItem(shortName, x.slot.date)}
+                {scopeTag}
               </span>
             )}
           </span>
+          <span className="file-row-pay">{pay}</span>
+          <span className="file-row-name" />
+          <span className="file-row-date">{x.slot.date}</span>
+          <span className="file-row-type" />
+          <span className="file-row-size" />
         </>
       ) : (
         <>
@@ -770,39 +1037,19 @@ function SlotCard({
             <Icon name="upload" size={28} />
           </div>
           <div className="file-body">
-            <b>{text}</b>
+            <div className="file-head">
+              <b>{text}</b>
+              {scopeTag}
+            </div>
             {!sec.sub && (
               <span className="file-meta">
-                <span className="file-item">{name}</span>
+                <span className="file-item">{shortName}</span>
               </span>
             )}
           </div>
         </>
       )}
       {input}
-    </div>
-  );
-}
-
-/** 空状态插图：一叠单据落进文件夹，线条用正文与分隔线的颜色，深浅色主题都成立 */
-function FilesEmpty({ text }: { text: string }) {
-  return (
-    <div className="files-empty">
-      <svg viewBox="0 0 220 160" width="220" height="160" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <ellipse cx="110" cy="146" rx="78" ry="7" className="fe-shadow" />
-        <g className="fe-doc back">
-          <rect x="62" y="20" width="76" height="96" rx="8" />
-          <path d="M76 42h40M76 54h48M76 66h30" />
-        </g>
-        <g className="fe-doc front">
-          <rect x="86" y="10" width="76" height="96" rx="8" />
-          <path d="M100 32h30M100 44h48M100 56h40M100 82h20M134 82h14" />
-          <path d="M100 70h48" className="fe-dash" />
-        </g>
-        <path className="fe-folder" d="M40 70a8 8 0 0 1 8-8h34l10 10h80a8 8 0 0 1 8 8v54a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8z" />
-        <path className="fe-lip" d="M40 88h140" />
-      </svg>
-      <b>{text}</b>
     </div>
   );
 }

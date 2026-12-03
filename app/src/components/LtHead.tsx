@@ -86,13 +86,14 @@ export function LtHead<K extends string>({
         c.sort && onSort ? (
           <button
             key={c.label}
+            type="button"
             data-p={c.p}
             className={`lt-sort ${marked(c.sort) ? 'on' : ''} ${c.num ? 'lt-r' : ''}`}
             onClick={() => onSort(c.sort!)}
-            aria-sort={sort === c.sort ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
+            aria-sort={sort === c.sort ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
           >
             {c.label}
-            {marked(c.sort) && <Icon name={dir === 'asc' ? 'arrow-up' : 'arrow-down'} size={12} />}
+            <Icon name={marked(c.sort) ? (dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'updown'} size={12} className="lt-sort-ico" />
           </button>
         ) : (
           <span key={c.label} data-p={c.p} className={c.num ? 'lt-r' : undefined}>
