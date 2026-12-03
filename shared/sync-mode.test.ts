@@ -377,3 +377,27 @@ test('新库托管：provision 时 enableSync 直接启用，不依赖 sync_toke
   assert.equal(await count(env, 'SELECT count(*) AS n FROM sync_tokens'), 0);
   assert.equal((await device(env).register()).status, 200);
 });
+
+test('同步令牌的 hello 附运行方式与 AI 是否可用，AI 接口认同步令牌', async () => {
+  const env = await fresh();
+  const { token } = await createSyncToken(env, 'Fictional App');
+  const auth = { authorization: `Bearer ${token}` };
+  const bare = (await (await worker.fetch(new Request('https://example.test/api/sync/v1/hello'), env)).json()) as Record<string, unknown>;
+  assert.equal('runtime' in bare, false);
+  assert.equal('assistant' in bare, false);
+  const hello = (await (await worker.fetch(new Request('https://example.test/api/sync/v1/hello', { headers: auth }), env)).json()) as {
+    runtime: string;
+    assistant: { configured: boolean; provider: string; model: string; apiKey?: string; keyHint?: string };
+    protocol: number;
+  };
+  assert.equal(hello.runtime, 'cloudflare');
+  assert.equal(hello.assistant.configured, false);
+  assert.equal('keyHint' in hello.assistant, false);
+  assert.ok(hello.protocol >= 1);
+  const noToken = await worker.fetch(new Request('https://example.test/api/sync/v1/assistant/chat', { method: 'POST', body: '{}' }), env);
+  assert.equal(noToken.status, 401);
+  const wrongMethod = await worker.fetch(new Request('https://example.test/api/sync/v1/assistant/apply', { headers: auth }), env);
+  assert.equal(wrongMethod.status, 405);
+  const apply = await worker.fetch(new Request('https://example.test/api/sync/v1/assistant/apply', { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{}' }), env);
+  assert.notEqual(apply.status, 401);
+});

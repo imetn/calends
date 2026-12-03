@@ -188,8 +188,38 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       throw e;
     }
   }
+  // App 用同步令牌直接用这台服务器配好的 AI 助手：请求体与流格式同 /api/assistant/chat、/apply
+  const syncAi = path.match(/^\/api\/sync\/v1\/assistant\/(chat|apply)$/);
+  if (syncAi) {
+    if (method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
+    if (!(await authenticateSync(req, env))) return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+    if (syncAi[1] === 'chat') {
+      const body = (await readJson(req)) as Parameters<typeof chat>[1];
+      await countServer(env, 'assistant.messages');
+      return chat(env, body, req.signal);
+    }
+    try {
+      const result = await apply(env, (await readJson(req)) as Parameters<typeof apply>[1]);
+      return json(result, 200, await getRev(env).catch(() => undefined));
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
   const sync = path.match(/^\/api\/sync\/v1\/([a-z]+)$/);
-  if (sync) return syncHandler(req, env, sync[1], (await authenticateSync(req, env)) ?? null);
+  if (sync) {
+    const identity = (await authenticateSync(req, env)) ?? null;
+    const res = await syncHandler(req, env, sync[1], identity);
+    // 已鉴权的 hello 附上运行方式（App 据此显示 Cloudflare / Docker / 脚本安装）与 AI 助手是否可用；不含 Key
+    if (sync[1] === 'hello' && method === 'GET' && identity && res.ok) {
+      const base = (await res.json()) as Record<string, unknown>;
+      const ai = await viewConfig(env);
+      return Response.json(
+        { ...base, runtime: env.RUNTIME ?? 'cloudflare', assistant: { configured: ai.configured, provider: ai.provider, model: ai.model } },
+        { headers: { 'cache-control': 'no-store' } },
+      );
+    }
+    return res;
+  }
   if (path === '/api/login' && method === 'POST') return login(req, env);
   if (path === '/api/logout' && method === 'POST') return logout(req, env);
   // 登录前可用：状态、首次设置、Passkey 登录
