@@ -249,8 +249,8 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       const [sent, got] = await Promise.all([probe.json().catch(() => null), res.clone().json().catch(() => null)]);
       const installId = (sent as { installId?: unknown } | null)?.installId;
       const r = got as { cookie?: LiveHead; more?: boolean; gone?: unknown } | null;
-      // 还有下一页时 App 会接着拉，不必再提醒；否则只在新头没超出它这次拿到的 cookie 时跳过它
-      if (typeof installId === 'string' && r?.cookie && !r.gone) liveNotes.set(req, { excludeInstallId: installId, ...(r.more ? {} : { upTo: r.cookie }) });
+      // 分页也传本页实际拿到的 cookie 作为 upTo：若后续页失败，服务端 head 超出本页 cookie 时不会误跳过发起方
+      if (typeof installId === 'string' && r?.cookie && !r.gone) liveNotes.set(req, { excludeInstallId: installId, upTo: r.cookie });
     }
     // 已鉴权的 hello 附上运行方式（App 据此显示 Cloudflare / Docker / 脚本安装）与 AI 助手是否可用；不含 Key
     if (sync[1] === 'hello' && method === 'GET' && identity && res.ok) {
