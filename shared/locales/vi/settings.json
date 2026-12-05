@@ -320,7 +320,15 @@
       "previewRunway": "Số dư",
       "previewActive": "Đang dùng",
       "previewSynced": "Đã đồng bộ",
-      "pinToTop": "Đưa lên đầu Cài đặt"
+      "pinToTop": "Đưa lên đầu Cài đặt",
+      "featCards": "Thẻ",
+      "featPrinter": "Hóa đơn",
+      "featShared": "Chia sẻ",
+      "previewYou": "Bạn",
+      "previewSettled": "Đã xong",
+      "previewDueCycle": "Cần thu",
+      "previewTotal": "Tổng tháng",
+      "previewPaidStamp": "ĐÃ TRẢ"
     }
   },
   "cat": {

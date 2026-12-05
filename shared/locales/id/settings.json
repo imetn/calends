@@ -320,7 +320,15 @@
       "previewRunway": "Ketahanan",
       "previewActive": "Aktif",
       "previewSynced": "Tersinkron",
-      "pinToTop": "Pindah ke atas"
+      "pinToTop": "Pindah ke atas",
+      "featCards": "Kartu",
+      "featPrinter": "Struk",
+      "featShared": "Patungan",
+      "previewYou": "Anda",
+      "previewSettled": "Lunas",
+      "previewDueCycle": "Tagihan",
+      "previewTotal": "Total Bulan Ini",
+      "previewPaidStamp": "LUNAS"
     }
   },
   "cat": {

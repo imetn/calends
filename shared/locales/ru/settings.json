@@ -362,7 +362,15 @@
       "previewRunway": "Запас",
       "previewActive": "Активно",
       "previewSynced": "Синхрон.",
-      "pinToTop": "Вернуть наверх"
+      "pinToTop": "Вернуть наверх",
+      "featCards": "Карточки",
+      "featPrinter": "Чеки",
+      "featShared": "Совместные",
+      "previewYou": "Вы",
+      "previewSettled": "Оплачено",
+      "previewDueCycle": "Долг",
+      "previewTotal": "Итого за месяц",
+      "previewPaidStamp": "ОПЛАЧ."
     }
   },
   "cat": {

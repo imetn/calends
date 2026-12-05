@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { encode } from 'uqr';
-import { addDays, chargeMethodId, cycleLabel, diffDays } from '../../../shared/billing.ts';
-import { localTime, money, nearDate } from '../../../shared/format.ts';
+import { addDays, chargeMethodId, cycleLabel, diffDays, effectiveStatus } from '../../../shared/billing.ts';
+import { localTime, money, monthLabel, nearDate } from '../../../shared/format.ts';
+import { chargesTotal, formatTotal } from '../../../shared/fx-total.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { AppState } from '../../../shared/types.ts';
+import type { AppState, Subscription } from '../../../shared/types.ts';
 import { base, storageKey } from '../base.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Icon } from '../components/icons.tsx';
@@ -158,19 +159,42 @@ export function CalendsAppIcon({ size = 48 }: { size?: number }) {
   );
 }
 
+type ShowcaseScene = 'deck' | 'printer' | 'calendar' | 'gantt';
+const SHOWCASE_SCENES: Array<{ id: ShowcaseScene; labelKey: string; dot: string }> = [
+  { id: 'deck', labelKey: 'settings.security.apps.featCards', dot: 'c-orange' },
+  { id: 'printer', labelKey: 'settings.security.apps.featPrinter', dot: 'c-green' },
+  { id: 'calendar', labelKey: 'settings.security.apps.featCalendar', dot: 'c-indigo' },
+  { id: 'gantt', labelKey: 'settings.security.apps.featShared', dot: 'c-pink' },
+];
+
 /**
- * 复用 App Store Edition A（Atelier Paper & Glass）标志性的「扇形票据卡堆 + 精密时间刻度尺」构图。
- * 优先取用户账本里最近一笔真实即将扣款，空账本时回退到精致示例；金额用无符号原币写法，不伪造汇率或正号。
+ * 复用 App Store 定稿（Edition A · Atelier Paper & Glass / Edition B · Obsidian）的 4 套高保真互动场景：
+ * 1. 扇形票据卡堆 + 精密时间刻度尺（卡堆背面也带真实品牌图标露出）
+ * 2. Braun 工业风热敏小票打印机（顶部插卡 + 镀铬压纸辊 + 绿灯 + 15 孔格栅 + 锯齿底热敏纸）
+ * 3. 品牌日历 + 锯齿撕口已扣/待扣进度条
+ * 4. 合租甘特图（头像 + 已结清/待收斜纹 + 红针今日线）
+ * 全部优先取当前账本真实数据，空账本或缺失汇率时回退示例，绝不伪造 0。
  */
-function AppShowcaseVisual({ state, today }: { state: AppState; today: string }) {
+function AppShowcaseVisual({ state, today, scene }: { state: AppState; today: string; scene: ShowcaseScene }) {
   const data = useMemo(() => {
+    const ym = today.slice(0, 7);
+    const year = Number(ym.slice(0, 4));
+    const month = Number(ym.slice(5, 7));
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const monthStart = `${ym}-01`;
+    const monthEnd = `${ym}-${String(daysInMonth).padStart(2, '0')}`;
+
     const windowCharges = allCharges(state, addDays(today, -2), addDays(today, 90), today)
       .filter((c) => c.kind !== 'failed')
       .sort((a, b) => a.date.localeCompare(b.date));
     const next = windowCharges.find((c) => c.date >= today);
-    const method = next ? state.methods.find((m) => m.id === chargeMethodId(next)) : undefined;
+    const method = next ? state.methods.find((m) => m.id === chargeMethodId(next)) : state.methods[0];
 
-    // 标尺覆盖 [-2, +6] 共 9 天，每 1 天对应 1 根主刻度 + 1 根半格小刻度
+    // 4 张扇形背卡的真实订阅（去重且排除主卡）
+    const activeSubs = state.subscriptions.filter((s) => effectiveStatus(s, today) === 'active' && s.id !== next?.sub.id);
+    const backSubs: Array<Subscription | undefined> = [activeSubs[0], activeSubs[1], activeSubs[2], activeSubs[3]];
+
+    // 刻度尺 [-2, +6]
     const offsets = [-2, -1, 0, 1, 2, 3, 4, 5, 6];
     const dueOffsets = new Set<number>();
     if (windowCharges.length > 0) {
@@ -182,7 +206,6 @@ function AppShowcaseVisual({ state, today }: { state: AppState; today: string })
       dueOffsets.add(1);
       dueOffsets.add(4);
     }
-
     const days = offsets.map((off) => {
       const iso = addDays(today, off);
       return { off, day: String(Number(iso.slice(8, 10))), isToday: off === 0, isDue: dueOffsets.has(off) };
@@ -193,58 +216,279 @@ function AppShowcaseVisual({ state, today }: { state: AppState; today: string })
     const priceMain = dot > 0 ? price.slice(0, dot) : price;
     const priceFrac = dot > 0 ? price.slice(dot) : '';
 
+    // 本月扣款（用于热敏小票 + 品牌日历 + 锯齿撕纸条）
+    const monthCharges = allCharges(state, monthStart, monthEnd, today)
+      .filter((c) => c.kind !== 'failed')
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const paidCharges = monthCharges.filter((c) => c.date <= today);
+    const dueCharges = monthCharges.filter((c) => c.date > today);
+    const paidTot = chargesTotal(state, paidCharges);
+    const dueTot = chargesTotal(state, dueCharges);
+    const monthTot = chargesTotal(state, monthCharges);
+    const baseCcy = state.settings.baseCurrency;
+
+    let tear = { paid: '$128', due: '$196', pct: 42 };
+    if (state.subscriptions.length > 0 && !Number.isNaN(paidTot.value) && !Number.isNaN(dueTot.value) && paidTot.value + dueTot.value > 0) {
+      tear = {
+        paid: formatTotal(paidTot, baseCcy, { compact: true }),
+        due: formatTotal(dueTot, baseCcy, { compact: true }),
+        pct: Math.min(72, Math.max(28, Math.round((paidTot.value / (paidTot.value + dueTot.value)) * 100))),
+      };
+    }
+
+    // 热敏小票最多 3 行（优先取最近已扣 + 即将扣款）
+    const receiptItems = [...dueCharges.slice(0, 2), ...paidCharges.slice(-1)].slice(0, 3);
+    const receiptTotal =
+      state.subscriptions.length > 0 && !Number.isNaN(monthTot.value) && monthTot.value > 0
+        ? formatTotal(monthTot, baseCcy, { compact: true })
+        : '$47.48';
+
+    // 品牌日历：以今天所在周为中间行，取连续 3 周共 21 天，每天足够放 18px 真实 SubIcon
+    const weekStart = state.settings.weekStart ?? 1;
+    const todayDow = new Date(year, month - 1, Number(today.slice(8, 10))).getDay();
+    const backToWeekStart = (todayDow - weekStart + 7) % 7;
+    const gridStart = addDays(today, -backToWeekStart - 7);
+    const chargeByDate = new Map<string, Subscription>();
+    for (const c of allCharges(state, gridStart, addDays(gridStart, 20), today)) {
+      if (c.kind !== 'failed' && !chargeByDate.has(c.date)) chargeByDate.set(c.date, c.sub);
+    }
+    const calCells = Array.from({ length: 21 }, (_, idx) => {
+      const iso = addDays(gridStart, idx);
+      return {
+        iso,
+        day: Number(iso.slice(8, 10)),
+        isToday: iso === today,
+        sub: chargeByDate.get(iso),
+        sampleTone: state.subscriptions.length === 0 ? ([2, 5, 9, 13, 17].includes(idx) ? idx : undefined) : undefined,
+      };
+    });
+
+    // 合租甘特图：优先取账本里的真实合租方案
+    const sharedSub = state.subscriptions.find((s) => s.share && s.share.members.length > 0);
+
     return {
+      ym,
       next,
+      backSubs,
+      methodName: method?.name || 'Sapphire Visa',
       name: next ? next.sub.name : 'Claude Pro',
       when: next ? nearDate(next.date, today) : nearDate(addDays(today, 2), today),
       priceMain,
       priceFrac,
       meta: next ? [cycleLabel(next.sub.cycle), method?.name].filter(Boolean).join(' ') : t('settings.security.apps.previewSynced'),
       days,
+      tear,
+      receiptItems,
+      receiptTotal,
+      calCells,
+      sharedSub,
     };
   }, [state, today]);
 
   return (
-    <div className="app-hero-visual" aria-hidden="true">
-      <div className="stub-deck">
-        <div className="stub-back stub-back-l2" />
-        <div className="stub-back stub-back-l1" />
-        <div className="stub-back stub-back-r2" />
-        <div className="stub-back stub-back-r1" />
-        <div className="stub-card">
-          <div className="stub-ico">
-            {data.next ? <SubIcon sub={data.next.sub} size={36} /> : <span className="stub-sample-ico" />}
+    <div className="app-hero-stage" aria-hidden="true">
+      {scene === 'deck' && (
+        <div className="sc-pane sc-deck-pane">
+          <div className="stub-deck">
+            <div className="stub-back stub-back-l2">
+              {data.backSubs[0] ? <SubIcon sub={data.backSubs[0]} size={24} /> : <span className="stub-back-dot d-pink" />}
+            </div>
+            <div className="stub-back stub-back-l1">
+              {data.backSubs[1] ? <SubIcon sub={data.backSubs[1]} size={26} /> : <span className="stub-back-dot d-green" />}
+            </div>
+            <div className="stub-back stub-back-r2">
+              {data.backSubs[2] ? <SubIcon sub={data.backSubs[2]} size={24} /> : <span className="stub-back-dot d-indigo" />}
+            </div>
+            <div className="stub-back stub-back-r1">
+              {data.backSubs[3] ? <SubIcon sub={data.backSubs[3]} size={26} /> : <span className="stub-back-dot d-orange" />}
+            </div>
+            <div className="stub-card">
+              <div className="stub-ico">{data.next ? <SubIcon sub={data.next.sub} size={36} /> : <span className="stub-sample-ico" />}</div>
+              <div className="stub-name">{data.name}</div>
+              <div className="stub-sub">{data.when}</div>
+              <div className="stub-notch">
+                <span className="stub-dash" />
+              </div>
+              <div className="stub-price tnum">
+                {data.priceMain}
+                {data.priceFrac && <span className="stub-frac">{data.priceFrac}</span>}
+              </div>
+              <div className="stub-meta">{data.meta}</div>
+            </div>
           </div>
-          <div className="stub-name">{data.name}</div>
-          <div className="stub-sub">{data.when}</div>
-          <div className="stub-notch">
-            <span className="stub-dash" />
-          </div>
-          <div className="stub-price tnum">
-            {data.priceMain}
-            {data.priceFrac && <span className="stub-frac">{data.priceFrac}</span>}
-          </div>
-          <div className="stub-meta">{data.meta}</div>
-        </div>
-      </div>
 
-      <div className="stub-ruler">
-        <div className="stub-ruler-ticks">
-          {data.days.map((d, i) => (
-            <span key={d.off} className="stub-tick-pair">
-              {i > 0 && <span className="stub-tick minor" />}
-              <span className={`stub-tick${d.isToday ? ' hot' : d.isDue ? ' due' : ' day'}`} />
+          <div className="stub-ruler">
+            <div className="stub-ruler-ticks">
+              {data.days.map((d, i) => (
+                <span key={d.off} className="stub-tick-pair">
+                  {i > 0 && <span className="stub-tick minor" />}
+                  <span className={`stub-tick${d.isToday ? ' hot' : d.isDue ? ' due' : ' day'}`} />
+                </span>
+              ))}
+            </div>
+            <div className="stub-ruler-labels tnum">
+              {data.days.map((d) => (
+                <span key={d.off} className={d.isToday ? 'today' : undefined}>
+                  {d.isToday ? t('common.today') : d.day}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {scene === 'printer' && (
+        <div className="sc-pane pr-unit">
+          <div className="pr-card">
+            <span className="pr-card-name">{data.methodName}</span>
+            <span className="pr-card-num tnum">4826</span>
+          </div>
+          <div className="pr-body">
+            <div className="pr-top-lip" />
+            <div className="pr-face">
+              <div className="pr-roller" />
+              <div className="pr-ctl">
+                <span className="pr-led" />
+                <span className="pr-grille">
+                  {Array.from({ length: 15 }, (_, i) => (
+                    <i key={i} />
+                  ))}
+                </span>
+              </div>
+            </div>
+            <div className="pr-brand-row">
+              <span className="pr-brand">Calends</span>
+              <span className="pr-model">THERMAL-01</span>
+            </div>
+            <div className="pr-slot" />
+          </div>
+          <div className="pr-paper">
+            {data.receiptItems.length > 0 ? (
+              data.receiptItems.map((c, i) => (
+                <div className="pr-row" key={`${c.sub.id}-${c.date}-${i}`}>
+                  <SubIcon sub={c.sub} size={16} />
+                  <span className="pr-rname">{c.sub.name}</span>
+                  {c.date <= today && <span className="pr-paid">{t('settings.security.apps.previewPaidStamp')}</span>}
+                  <span className="pr-ramt tnum">{money(c.amount, c.currency)}</span>
+                </div>
+              ))
+            ) : (
+              <>
+                <div className="pr-row">
+                  <span className="pr-dot d-orange" />
+                  <span className="pr-rname">Claude Pro</span>
+                  <span className="pr-ramt tnum">$20.00</span>
+                </div>
+                <div className="pr-row">
+                  <span className="pr-dot d-green" />
+                  <span className="pr-rname">Spotify</span>
+                  <span className="pr-paid">{t('settings.security.apps.previewPaidStamp')}</span>
+                  <span className="pr-ramt tnum">$11.99</span>
+                </div>
+                <div className="pr-row">
+                  <span className="pr-dot d-pink" />
+                  <span className="pr-rname">Netflix 4K</span>
+                  <span className="pr-paid">{t('settings.security.apps.previewPaidStamp')}</span>
+                  <span className="pr-ramt tnum">$15.49</span>
+                </div>
+              </>
+            )}
+            <div className="pr-total">
+              <span>{t('settings.security.apps.previewTotal')}</span>
+              <span className="pr-tval tnum">{data.receiptTotal}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {scene === 'calendar' && (
+        <div className="sc-pane sc-cal-pane">
+          <div className="sc-cal-card">
+            <div className="sc-cal-head">
+              <span className="sc-cal-title">{monthLabel(data.ym)}</span>
+              <span className="sc-cal-badge">{t('settings.security.apps.previewCalendar')}</span>
+            </div>
+            <div className="sc-cal-grid">
+              {data.calCells.map((c) => (
+                <div key={c.iso} className={`sc-cal-cell${c.isToday ? ' today' : ''}${c.sub || c.sampleTone != null ? ' has' : ''}`}>
+                  {c.sub ? (
+                    <SubIcon sub={c.sub} size={18} />
+                  ) : c.sampleTone != null ? (
+                    <span className={`sc-cal-sample t-${c.sampleTone}`} />
+                  ) : (
+                    <span className="tnum">{c.day}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="sc-tear">
+            <span className="sc-tear-paid" style={{ width: `${data.tear.pct}%` }}>
+              <span className="sc-tear-lbl">{t('settings.security.apps.previewPaid')}</span>
+              <span className="sc-tear-val tnum">{data.tear.paid}</span>
             </span>
+            <span className="sc-tear-due">
+              <span className="sc-tear-lbl">{t('settings.security.apps.previewDue')}</span>
+              <span className="sc-tear-val tnum">{data.tear.due}</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {scene === 'gantt' && (
+        <div className="sc-pane sc-gantt-card">
+          <div className="sc-gantt-head">
+            {data.sharedSub ? <SubIcon sub={data.sharedSub} size={24} /> : <span className="sc-gantt-logo" />}
+            <span className="sc-gantt-title">{data.sharedSub?.name || 'Netflix 4K Family'}</span>
+            <span className="sc-gantt-pill">{t('settings.security.apps.featShared')}</span>
+          </div>
+          {(
+            [
+              {
+                name: t('settings.security.apps.previewYou'),
+                av: 'av-indigo',
+                init: 'Y',
+                status: cycleLabel(data.sharedSub?.cycle ?? { unit: 'month', every: 1 }),
+                tone: 'muted',
+                segs: ['own', 'own', 'own', 'own', 'next'],
+              },
+              {
+                name: data.sharedSub?.share?.members[0]?.name || 'Alex',
+                av: 'av-green',
+                init: (data.sharedSub?.share?.members[0]?.name || 'A').slice(0, 1).toUpperCase(),
+                status: t('settings.security.apps.previewSettled'),
+                tone: 'ok',
+                segs: ['paid', 'paid', 'paid', 'paid', 'paid'],
+              },
+              {
+                name: data.sharedSub?.share?.members[1]?.name || 'Maya',
+                av: 'av-orange',
+                init: (data.sharedSub?.share?.members[1]?.name || 'M').slice(0, 1).toUpperCase(),
+                status: t('settings.security.apps.previewDueCycle'),
+                tone: 'warn',
+                segs: ['paid', 'paid', 'paid', 'due', 'next'],
+              },
+            ] as const
+          ).map((row) => (
+            <div className="sc-gantt-row" key={row.name}>
+              <div className="sc-gantt-meta">
+                <span className="sc-gantt-who">
+                  <span className={`sc-gantt-av ${row.av}`}>{row.init}</span>
+                  <span className="sc-gantt-nm">{row.name}</span>
+                </span>
+                <span className={`sc-gantt-st ${row.tone}`}>{row.status}</span>
+              </div>
+              <div className="sc-gantt-track">
+                {row.segs.map((seg, i) => (
+                  <span key={i} className={`sc-gseg ${seg}`} />
+                ))}
+                <span className="sc-gantt-needle" />
+              </div>
+            </div>
           ))}
         </div>
-        <div className="stub-ruler-labels tnum">
-          {data.days.map((d) => (
-            <span key={d.off} className={d.isToday ? 'today' : undefined}>
-              {d.isToday ? t('common.today') : d.day}
-            </span>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -263,6 +507,18 @@ export function MobileAppTopSection({
 }) {
   const tz = state.settings.timezone;
   const connected = (apps.list?.length ?? 0) > 0;
+  const [scene, setScene] = useState<ShowcaseScene>('deck');
+  const [autoPlay, setAutoPlay] = useState(true);
+  const [hovering, setHovering] = useState(false);
+
+  useEffect(() => {
+    if (connected || !autoPlay || hovering) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const id = setInterval(() => {
+      setScene((cur) => SHOWCASE_SCENES[(SHOWCASE_SCENES.findIndex((s) => s.id === cur) + 1) % SHOWCASE_SCENES.length].id);
+    }, 4800);
+    return () => clearInterval(id);
+  }, [connected, autoPlay, hovering]);
 
   if (connected || (apps.list === undefined && apps.likelyConnected && !apps.failed)) {
     const list = apps.list ?? [];
@@ -321,7 +577,7 @@ export function MobileAppTopSection({
   }
 
   return (
-    <section className="app-hero">
+    <section className="app-hero" onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
       <button type="button" className="app-hero-dismiss" onClick={onMoveToBottom}>
         {t('settings.security.apps.moveToBottom')}
       </button>
@@ -335,19 +591,23 @@ export function MobileAppTopSection({
             </div>
           </div>
           <p className="app-hero-desc">{t('settings.security.apps.heroDesc')}</p>
-          <div className="app-hero-feats">
-            <span className="app-hero-feat">
-              <i className="app-hero-dot c-green" aria-hidden="true" />
-              <span>{t('settings.security.apps.featWidgets')}</span>
-            </span>
-            <span className="app-hero-feat">
-              <i className="app-hero-dot c-indigo" aria-hidden="true" />
-              <span>{t('settings.security.apps.featCalendar')}</span>
-            </span>
-            <span className="app-hero-feat">
-              <i className="app-hero-dot c-orange" aria-hidden="true" />
-              <span>{t('settings.security.apps.featSync')}</span>
-            </span>
+          <div className="app-hero-feats" role="tablist" aria-label={t('settings.security.apps.title')}>
+            {SHOWCASE_SCENES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={scene === item.id}
+                className={`app-hero-feat${scene === item.id ? ' on' : ''}`}
+                onClick={() => {
+                  setScene(item.id);
+                  setAutoPlay(false);
+                }}
+              >
+                <i className={`app-hero-dot ${item.dot}`} aria-hidden="true" />
+                <span>{t(item.labelKey)}</span>
+              </button>
+            ))}
           </div>
           <div className="app-hero-actions">
             <button type="button" className="btn primary" onClick={() => apps.setSheet('pair')}>
@@ -358,7 +618,7 @@ export function MobileAppTopSection({
             </button>
           </div>
         </div>
-        <AppShowcaseVisual state={state} today={today} />
+        <AppShowcaseVisual state={state} today={today} scene={scene} />
       </div>
     </section>
   );

@@ -320,7 +320,15 @@
       "previewRunway": "钱包续航",
       "previewActive": "在用订阅",
       "previewSynced": "实时同步",
-      "pinToTop": "移回设置顶部"
+      "pinToTop": "移回设置顶部",
+      "featCards": "票据卡堆",
+      "featPrinter": "热敏小票",
+      "featShared": "合租甘特",
+      "previewYou": "你",
+      "previewSettled": "已结清",
+      "previewDueCycle": "待收",
+      "previewTotal": "本月合计",
+      "previewPaidStamp": "已扣"
     }
   },
   "cat": {

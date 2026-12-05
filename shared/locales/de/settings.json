@@ -334,7 +334,15 @@
       "previewRunway": "Reichweite",
       "previewActive": "Aktiv",
       "previewSynced": "Synchron",
-      "pinToTop": "Nach oben verschieben"
+      "pinToTop": "Nach oben verschieben",
+      "featCards": "Kartenstapel",
+      "featPrinter": "Belege",
+      "featShared": "Geteilte Abos",
+      "previewYou": "Du",
+      "previewSettled": "Beglichen",
+      "previewDueCycle": "Offen",
+      "previewTotal": "Monatssumme",
+      "previewPaidStamp": "BEZ."
     }
   },
   "cat": {

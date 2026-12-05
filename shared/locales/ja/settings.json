@@ -320,7 +320,15 @@
       "previewRunway": "残高目安",
       "previewActive": "契約中",
       "previewSynced": "同期済",
-      "pinToTop": "設定の上部に戻す"
+      "pinToTop": "設定の上部に戻す",
+      "featCards": "カード束",
+      "featPrinter": "レシート",
+      "featShared": "割り勘",
+      "previewYou": "あなた",
+      "previewSettled": "精算済",
+      "previewDueCycle": "未回収",
+      "previewTotal": "今月の合計",
+      "previewPaidStamp": "支払済"
     }
   },
   "cat": {

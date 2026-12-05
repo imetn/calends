@@ -334,7 +334,15 @@
       "previewRunway": "Runway",
       "previewActive": "Active",
       "previewSynced": "Synced",
-      "pinToTop": "Move to top of Settings"
+      "pinToTop": "Move to top of Settings",
+      "featCards": "Card deck",
+      "featPrinter": "Receipts",
+      "featShared": "Split plans",
+      "previewYou": "You",
+      "previewSettled": "Settled",
+      "previewDueCycle": "Due",
+      "previewTotal": "Monthly Total",
+      "previewPaidStamp": "PAID"
     }
   },
   "cat": {

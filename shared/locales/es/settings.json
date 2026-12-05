@@ -334,7 +334,15 @@
       "previewRunway": "Autonomía",
       "previewActive": "Activas",
       "previewSynced": "Sincronizado",
-      "pinToTop": "Mover arriba"
+      "pinToTop": "Mover arriba",
+      "featCards": "Tarjetas",
+      "featPrinter": "Recibos",
+      "featShared": "Compartidos",
+      "previewYou": "Tú",
+      "previewSettled": "Al día",
+      "previewDueCycle": "Pendiente",
+      "previewTotal": "Total del mes",
+      "previewPaidStamp": "PAGADO"
     }
   },
   "cat": {

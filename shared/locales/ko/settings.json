@@ -320,7 +320,15 @@
       "previewRunway": "잔액 여유",
       "previewActive": "구독 중",
       "previewSynced": "동기화됨",
-      "pinToTop": "설정 상단으로 이동"
+      "pinToTop": "설정 상단으로 이동",
+      "featCards": "카드 덱",
+      "featPrinter": "영수증",
+      "featShared": "공동 구독",
+      "previewYou": "나",
+      "previewSettled": "정산됨",
+      "previewDueCycle": "미수",
+      "previewTotal": "이번 달 합계",
+      "previewPaidStamp": "결제됨"
     }
   },
   "cat": {

@@ -334,7 +334,15 @@
       "previewRunway": "Süre",
       "previewActive": "Aktif",
       "previewSynced": "Eşitlendi",
-      "pinToTop": "Üste taşı"
+      "pinToTop": "Üste taşı",
+      "featCards": "Kartlar",
+      "featPrinter": "Fişler",
+      "featShared": "Ortak",
+      "previewYou": "Sen",
+      "previewSettled": "Ödendi",
+      "previewDueCycle": "Bekliyor",
+      "previewTotal": "Aylık Toplam",
+      "previewPaidStamp": "ÖDENDİ"
     }
   },
   "cat": {
