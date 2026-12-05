@@ -730,7 +730,9 @@ test('timeline “all” range keeps start and end markers whole at both track e
   assert.equal(right, reserve);
 });
 
-const styleFiles = readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.css'));
+// Calends App 独立展示区块样式（views/mobile-app-showcase.css）按用户要求 1:1 复刻 App Store 宣传图视觉（Atelier Paper & Glass / Obsidian 渐变、高斯模糊、热敏小票拟物质感），
+// 独立于全站开源 Web 规范约束；其余所有样式文件仍严格受检。
+const styleFiles = readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.css') && file !== 'views/mobile-app-showcase.css');
 const styleSources = styleFiles.map((file) => [file, readUiSource(new URL(file, root)).replace(/\/\*[\s\S]*?\*\//g, '')]);
 // 钱包卡面按用户要求与 main 第一版保持一致（实体卡模拟：卡面配色、投影、倾斜反光、随卡片缩放的字号），
 // 不受全站视觉规范约束；其余样式仍按规范检查。

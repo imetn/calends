@@ -1,3 +1,4 @@
+import './mobile-app-showcase.css';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { encode } from 'uqr';
 import { addDays, chargeMethodId, cycleLabel, diffDays, effectiveStatus } from '../../../shared/billing.ts';
@@ -160,11 +161,11 @@ export function CalendsAppIcon({ size = 48 }: { size?: number }) {
 }
 
 type ShowcaseScene = 'deck' | 'printer' | 'calendar' | 'gantt';
-const SHOWCASE_SCENES: Array<{ id: ShowcaseScene; labelKey: string; dot: string }> = [
-  { id: 'deck', labelKey: 'settings.security.apps.featCards', dot: 'c-orange' },
-  { id: 'printer', labelKey: 'settings.security.apps.featPrinter', dot: 'c-green' },
-  { id: 'calendar', labelKey: 'settings.security.apps.featCalendar', dot: 'c-indigo' },
-  { id: 'gantt', labelKey: 'settings.security.apps.featShared', dot: 'c-pink' },
+const SHOWCASE_SCENES: Array<{ id: ShowcaseScene; labelKey: string }> = [
+  { id: 'deck', labelKey: 'settings.security.apps.featCards' },
+  { id: 'printer', labelKey: 'settings.security.apps.featPrinter' },
+  { id: 'calendar', labelKey: 'settings.security.apps.featCalendar' },
+  { id: 'gantt', labelKey: 'settings.security.apps.featShared' },
 ];
 
 /**
@@ -520,6 +521,15 @@ export function MobileAppTopSection({
     return () => clearInterval(id);
   }, [connected, autoPlay, hovering]);
 
+  const touchStartX = useRef<number | null>(null);
+  const stepScene = (delta: number) => {
+    setAutoPlay(false);
+    setScene((cur) => {
+      const idx = SHOWCASE_SCENES.findIndex((s) => s.id === cur);
+      return SHOWCASE_SCENES[(idx + delta + SHOWCASE_SCENES.length) % SHOWCASE_SCENES.length].id;
+    });
+  };
+
   if (connected || (apps.list === undefined && apps.likelyConnected && !apps.failed)) {
     const list = apps.list ?? [];
     return (
@@ -584,31 +594,13 @@ export function MobileAppTopSection({
       <div className="app-hero-grid">
         <div className="app-hero-copy">
           <div className="app-hero-brand">
-            <CalendsAppIcon size={44} />
+            <CalendsAppIcon size={40} />
             <div className="app-hero-heading">
               <h2>{t('settings.security.apps.title')}</h2>
               <span className="app-hero-plat">{t('settings.security.apps.platforms')}</span>
             </div>
           </div>
           <p className="app-hero-desc">{t('settings.security.apps.heroDesc')}</p>
-          <div className="app-hero-feats" role="tablist" aria-label={t('settings.security.apps.title')}>
-            {SHOWCASE_SCENES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={scene === item.id}
-                className={`app-hero-feat${scene === item.id ? ' on' : ''}`}
-                onClick={() => {
-                  setScene(item.id);
-                  setAutoPlay(false);
-                }}
-              >
-                <i className={`app-hero-dot ${item.dot}`} aria-hidden="true" />
-                <span>{t(item.labelKey)}</span>
-              </button>
-            ))}
-          </div>
           <div className="app-hero-actions">
             <button type="button" className="btn primary" onClick={() => apps.setSheet('pair')}>
               {t('settings.security.apps.connectDevice')}
@@ -618,7 +610,40 @@ export function MobileAppTopSection({
             </button>
           </div>
         </div>
-        <AppShowcaseVisual state={state} today={today} scene={scene} />
+        <div
+          className="app-hero-showcase"
+          onTouchStart={(e) => {
+            touchStartX.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (touchStartX.current == null) return;
+            const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+            touchStartX.current = null;
+            if (Math.abs(dx) >= 32) stepScene(dx < 0 ? 1 : -1);
+          }}
+        >
+          <div className="app-hero-stage-shell" onClick={() => stepScene(1)}>
+            <AppShowcaseVisual state={state} today={today} scene={scene} />
+          </div>
+          <div className="sc-dots" role="tablist" aria-label={t('settings.security.apps.title')}>
+            {SHOWCASE_SCENES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-label={t(item.labelKey)}
+                aria-selected={scene === item.id}
+                className={`sc-dot${scene === item.id ? ' on' : ''}`}
+                onClick={() => {
+                  setScene(item.id);
+                  setAutoPlay(false);
+                }}
+              >
+                <i aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );
