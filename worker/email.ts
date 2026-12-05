@@ -96,22 +96,139 @@ ${darkCss()}`;
 const tone = (r: Row) =>
   r.tone === 'warn' ? ['c-warn', L.warn] : r.tone === 'ok' ? ['c-ok', L.ok] : r.tone === 'muted' ? ['c-mute', L.mute] : ['c-ink', L.ink];
 
-/** 图标地址：http(s) 直接用，站内路径拼上站点地址；data: 与图标库以外的 SVG 在 Gmail 等客户端不显示，返回空 */
-function iconSrc(icon: string, site: string): string | undefined {
-  if (/^data:/i.test(icon)) return undefined;
+export const EMAIL_LOGO_ASSET = '/icons/icon-192.png';
+
+export interface EmailAttachment {
+  /** Content-ID（不含尖括号），对应 inlineHtml 里的 src="cid:<cid>" */
+  cid: string;
+  filename: string;
+  contentType: string;
+  encoding: 'base64';
+  content: string;
+}
+
+const ALLOWED_INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const MAX_INLINE_ASSET_BYTES = 256 * 1024;
+const MAX_INLINE_TOTAL_BYTES = 1024 * 1024;
+
+/** 站内图标路径：图标库 SVG 转为对应的 /mail/*.png，其余非 SVG 站内相对路径原样返回 */
+export function localIconPath(icon: string): string | undefined {
+  if (/^data:/i.test(icon) || /^https?:\/\//i.test(icon)) return undefined;
   // 多数邮件客户端不显示 SVG：站内图标库改用 scripts/email-icons.mjs 生成的 PNG，其余 SVG 退回首字母
   const mail = /^\/(ai|brands|banks)\/([a-z0-9-]+)\.svg$/.exec(icon);
-  if (mail && (mail[1] !== 'banks' || mail[2].endsWith('-rect'))) icon = `/mail/${mail[1]}/${mail[2]}.png`;
-  else if (/\.svg(\?|#|$)/i.test(icon)) return undefined;
+  if (mail && (mail[1] !== 'banks' || mail[2].endsWith('-rect'))) return `/mail/${mail[1]}/${mail[2]}.png`;
+  if (/\.svg(\?|#|$)/i.test(icon)) return undefined;
+  if (icon.startsWith('/') && !icon.startsWith('//') && !icon.includes('\\')) return icon;
+  return undefined;
+}
+
+/** 收集这封邮件引用的所有站内图片路径（去重，品牌 logo 排第一） */
+export function emailAssetPaths(d: Digest): string[] {
+  const paths = new Set<string>([EMAIL_LOGO_ASSET]);
+  for (const s of d.sections) {
+    for (const r of s.rows) {
+      const icon = r.icon?.trim();
+      const local = icon ? localIconPath(icon) : undefined;
+      if (local) paths.add(local);
+    }
+  }
+  return [...paths];
+}
+
+function cidForAsset(path: string, used: Set<string>): string {
+  const base =
+    path === EMAIL_LOGO_ASSET
+      ? 'calends-logo'
+      : path
+          .replace(/^\/+/, '')
+          .replace(/[?#].*$/, '')
+          .replace(/\.[^./]+$/, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'image';
+  let id = `${base}@calends`;
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}@calends`;
+  used.add(id);
+  return id;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** 从静态资源绑定读取邮件引用的站内图片，打包成可内嵌的 CID 附件；缺绑定、非图片或超限时跳过，不影响发信 */
+export async function loadEmailAttachments(
+  assets: Fetcher | undefined,
+  paths: string[],
+): Promise<{ inline: Map<string, string>; attachments: EmailAttachment[] }> {
+  const inline = new Map<string, string>();
+  const attachments: EmailAttachment[] = [];
+  if (!assets || !paths.length) return { inline, attachments };
+  const seen = new Set<string>();
+  const used = new Set<string>();
+  let totalBytes = 0;
+  for (const path of paths) {
+    if (seen.has(path)) continue;
+    seen.add(path);
+    let url: URL;
+    try {
+      url = new URL(path, 'https://assets.local');
+    } catch {
+      continue;
+    }
+    if (url.origin !== 'https://assets.local') continue;
+    let res: Response;
+    try {
+      res = await assets.fetch(new Request(url.toString()));
+    } catch {
+      continue;
+    }
+    const contentType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const headerLen = Number(res.headers.get('content-length') ?? '0');
+    const overHeaderLimit =
+      Number.isFinite(headerLen) && headerLen > 0 && (headerLen > MAX_INLINE_ASSET_BYTES || totalBytes + headerLen > MAX_INLINE_TOTAL_BYTES);
+    if (!res.ok || !ALLOWED_INLINE_TYPES.has(contentType) || overHeaderLimit) {
+      await res.body?.cancel().catch(() => {});
+      continue;
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch {
+      continue;
+    }
+    if (!bytes.byteLength || bytes.byteLength > MAX_INLINE_ASSET_BYTES || totalBytes + bytes.byteLength > MAX_INLINE_TOTAL_BYTES) continue;
+    totalBytes += bytes.byteLength;
+    const cid = cidForAsset(path, used);
+    const rawName = url.pathname.split('/').pop() ?? '';
+    const safeName = rawName.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+    const filename = safeName && !/^\.+$/.test(safeName) ? safeName : `${cid.split('@')[0]}.${contentType.split('/')[1]}`;
+    inline.set(path, cid);
+    attachments.push({ cid, filename, contentType, encoding: 'base64', content: toBase64(bytes) });
+  }
+  return { inline, attachments };
+}
+
+/** 图标地址：站内路径优先用内嵌 CID，否则拼上站点地址；http(s) 直接用；data: 与图标库以外的 SVG 在 Gmail 等客户端不显示，返回空 */
+function iconSrc(icon: string, site: string, inline?: ReadonlyMap<string, string>): string | undefined {
+  if (/^data:/i.test(icon)) return undefined;
+  const local = localIconPath(icon);
+  if (local) {
+    const cid = inline?.get(local);
+    if (cid) return `cid:${cid}`;
+    return /^https?:\/\/|^file:/i.test(site) ? site + local : undefined;
+  }
+  if (/\.svg(\?|#|$)/i.test(icon)) return undefined;
   if (/^https?:\/\//i.test(icon)) return icon;
-  if (icon.startsWith('/') && /^https?:\/\/|^file:/i.test(site)) return site + icon;
   return undefined;
 }
 
 /** 订阅图标：图片 > emoji > 首字母方块 */
-function iconCell(r: Row, site: string): string {
+function iconCell(r: Row, site: string, inline?: ReadonlyMap<string, string>): string {
   const icon = r.icon?.trim();
-  const src = icon ? iconSrc(icon, site) : undefined;
+  const src = icon ? iconSrc(icon, site, inline) : undefined;
   if (src)
     return `<img src="${esc(src)}" alt="" width="40" height="40" style="display:block;width:40px;height:40px;border-radius:10px;border:1px solid rgba(0,0,0,.06);background:#ffffff">`;
   // 不是链接也不是路径的短字符串当 emoji；其余用名称首字
@@ -131,12 +248,12 @@ function daysChip(days: number): string {
   return `<span class="${cls}" style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:${bg};color:${fg};font-size:11.5px;font-weight:600;line-height:1.5;vertical-align:1px;white-space:nowrap">${esc(relDays(days))}</span>`;
 }
 
-function rowHtml(r: Row, site: string): string {
+function rowHtml(r: Row, site: string, inline?: ReadonlyMap<string, string>): string {
   const [amountCls, amountColor] = tone(r);
   const detail = r.detail ?? r.sub;
   return `<tr><td class="ln" style="padding:14px 0;border-top:1px solid ${L.line}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="42" valign="top" style="width:42px;vertical-align:top;line-height:0">${iconCell(r, site)}</td>
+<td width="42" valign="top" style="width:42px;vertical-align:top;line-height:0">${iconCell(r, site, inline)}</td>
 <td valign="top" style="padding:0 12px 0 14px;vertical-align:top;font-family:${FONT}">
 <div class="c-ink" style="font-size:15px;font-weight:600;line-height:1.45;color:${L.ink};word-break:break-word">${esc(r.title)}${r.days != null ? daysChip(r.days) : ''}</div>
 ${detail ? `<div class="c-mute" style="padding-top:2px;font-size:13px;line-height:1.55;color:${L.mute}">${esc(detail)}</div>` : ''}
@@ -155,7 +272,7 @@ function noteBox(text: string): string {
   return `<tr><td class="px" style="padding:24px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="ln c-body" style="padding:16px 0 0;border-top:1px solid ${L.line};color:${L.body};font-family:${FONT};font-size:14px;line-height:1.65">${esc(text)}</td></tr></table></td></tr>`;
 }
 
-function sectionHtml(s: Section, site: string, kind: Digest['kind']): string {
+function sectionHtml(s: Section, site: string, kind: Digest['kind'], inline?: ReadonlyMap<string, string>): string {
   if (!s.rows.length) return noteBox(kind === 'monthly' ? t('notify.email.noCharges') : t('notify.email.testNote'));
   const total = s.total
     ? `<tr><td class="bd" style="padding:14px 0 0;border-top:1px solid ${L.border}">
@@ -171,7 +288,7 @@ function sectionHtml(s: Section, site: string, kind: Digest['kind']): string {
 <td class="c-mute" style="font-family:${FONT};font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:${L.mute}">${esc(s.heading)}</td>
 <td class="c-faint" align="right" style="font-family:${FONT};font-size:12px;color:${L.faint};text-align:right;font-variant-numeric:tabular-nums">${s.rows.length}</td>
 </tr></table></td></tr>
-${s.rows.map((r) => rowHtml(r, site)).join('')}
+${s.rows.map((r) => rowHtml(r, site, inline)).join('')}
 ${total}
 </table></td></tr>`;
 }
@@ -215,7 +332,7 @@ function renderText(d: Digest, site: string): string {
   return lines.join('\n');
 }
 
-export function renderEmail(d: Digest, siteUrl: string): { html: string; text: string } {
+export function renderEmail(d: Digest, siteUrl: string, inline?: ReadonlyMap<string, string>): { html: string; text: string } {
   const site = siteUrl.replace(/\/+$/, '');
   const app = t('notify.appName');
   const title = d.title ?? d.subject;
@@ -223,6 +340,8 @@ export function renderEmail(d: Digest, siteUrl: string): { html: string; text: s
   const date = d.date ? cnDateFull(d.date) : '';
   const host = /^https?:\/\//.test(site) ? site.replace(/^https?:\/\//, '') : '';
   const hasRows = d.sections.some((s) => s.rows.length);
+  const logoCid = inline?.get(EMAIL_LOGO_ASSET);
+  const logoSrc = logoCid ? `cid:${logoCid}` : `${site}${EMAIL_LOGO_ASSET}`;
 
   const header = `<tr><td class="px" style="padding:32px 32px 0;font-family:${FONT}">
 <span class="bg-accent-soft c-accent" style="display:inline-block;padding:4px 10px;border-radius:999px;background:${L.accentSoft};color:${L.accent};font-size:12px;font-weight:600;line-height:1.5;letter-spacing:.02em">${esc(t(`notify.email.kind.${d.kind}`))}</span>
@@ -233,7 +352,7 @@ export function renderEmail(d: Digest, siteUrl: string): { html: string; text: s
   const body = [
     header,
     d.stats?.length ? statsHtml(d.stats) : '',
-    ...d.sections.map((s) => sectionHtml(s, site, d.kind)),
+    ...d.sections.map((s) => sectionHtml(s, site, d.kind, inline)),
     !d.sections.length ? noteBox(t('notify.email.testNote')) : '',
   ].join('\n');
 
@@ -273,7 +392,7 @@ ${esc(t('notify.email.footer'))} ${esc(t('notify.email.off'))}<br>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="vertical-align:middle">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="padding-right:10px;line-height:0;vertical-align:middle"><img class="logo-dark-bd" referrerpolicy="no-referrer" src="${esc(site)}/icons/icon-192.png" alt="" width="28" height="28" style="display:block;width:28px;height:28px;border-radius:7px;border:1px solid transparent"></td>
+<td style="padding-right:10px;line-height:0;vertical-align:middle"><img class="logo-dark-bd" referrerpolicy="no-referrer" src="${esc(logoSrc)}" alt="" width="28" height="28" style="display:block;width:28px;height:28px;border-radius:7px;border:1px solid transparent"></td>
 <td class="c-ink" style="vertical-align:middle;font-family:${FONT};font-size:15px;font-weight:700;letter-spacing:-.01em;color:${L.ink}">${esc(app)}</td>
 </tr></table>
 </td>

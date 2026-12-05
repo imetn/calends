@@ -252,7 +252,7 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 
 Cloudflare 部署可通过 `EMAIL` 绑定发邮件。仓库的 `wrangler.jsonc` 已提供注释示例，使用经过验证的发件地址启用 `send_email`、`MAIL_FROM` 和 `MAIL_FROM_NAME`，然后在应用内设置通知渠道。
 
-自托管部署如需通过外部 SMTP 中继或自动化服务发邮件，可使用**自定义 Webhook** 渠道：POST JSON 负载已包含 `html`（Calends 内置响应式 HTML 邮件正文），同时保留 `text`、`markdown`、`subject`、`intro`、`kind`、`sections` 和 `url`。建议设置外部可访问的 `SITE_URL`，以便邮件客户端正常加载图标与链接。
+自托管部署如需通过外部 SMTP 中继或自动化服务发邮件，可使用**自定义 Webhook** 渠道：POST JSON 负载已包含 `html`（Calends 内置响应式 HTML 邮件正文），同时保留 `text`、`markdown`、`subject`、`intro`、`kind`、`sections` 和 `url`。针对仅内网运行或邮件服务商会代理远程图片的场景，负载还同时提供 `inlineHtml`（站内图标改写为 `cid:` 引用）与 `attachments`（Calends 图标及内置订阅/支付图标的 base64 列表 `{ cid, filename, contentType, encoding, content }`），中继无需公开暴露 Calends 即可以内联 CID 附件发信；若仅使用 `html` 而不附带内联附件，建议设置外部可访问的 `SITE_URL`。
 
 Telegram、飞书、钉钉、企业微信、Slack、Discord、Bark、ntfy、Server酱和自定义 Webhook 无需额外的服务端配置。
 

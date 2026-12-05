@@ -252,7 +252,7 @@ Publish the port only to the proxy (`-p 127.0.0.1:8787:8787`). If Calends is rea
 
 Cloudflare deployments can send email through the `EMAIL` binding. The repository's `wrangler.jsonc` contains commented examples for `send_email`, `MAIL_FROM` and `MAIL_FROM_NAME`; enable these with a verified sender. Then configure the notification channel in the app.
 
-Self-hosted deployments routing email through an external SMTP relay or automation service can use a **Custom webhook** channel: the JSON payload includes `html` (Calends' built-in responsive HTML email) alongside `text`, `markdown`, `subject`, `intro`, `kind`, `sections` and `url`. Set `SITE_URL` to a reachable external URL so logos and links resolve in email clients.
+Self-hosted deployments routing email through an external SMTP relay or automation service can use a **Custom webhook** channel: the JSON payload includes `html` (Calends' built-in responsive HTML email) alongside `text`, `markdown`, `subject`, `intro`, `kind`, `sections` and `url`. For private or local-only installs whose mail provider proxies remote images, the payload also provides `inlineHtml` (using `cid:` references) and `attachments` (base64 `{ cid, filename, contentType, encoding, content }` entries for the Calends logo and bundled subscription/payment icons) so relays can attach them inline without exposing Calends publicly; if using `html` without inline attachments, set `SITE_URL` to a reachable external URL.
 
 Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan and custom webhooks need no additional server configuration.
 

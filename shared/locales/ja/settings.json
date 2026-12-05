@@ -224,7 +224,7 @@
       "webhook": {
         "name": "カスタム Webhook",
         "header": "追加ヘッダー",
-        "help": "POST JSON：subject、intro、sections、text、markdown、html、url"
+        "help": "POST JSON：subject、intro、sections、text、markdown、html、inlineHtml、attachments、url"
       }
     }
   },
