@@ -303,7 +303,24 @@
       "httpsWarn": "Trang này không dùng HTTPS nên ứng dụng Calends không thể kết nối. Hãy mở máy chủ này qua HTTPS rồi tạo mã mới.",
       "connected": "Đã kết nối {name}",
       "advanced": "Tạo token thủ công",
-      "advancedSub": "Nâng cao: tạo token dài hạn để nhập thủ công trong ứng dụng"
+      "advancedSub": "Nâng cao: tạo token dài hạn để nhập thủ công trong ứng dụng",
+      "title": "Calends App",
+      "platforms": "iPhone, iPad, Mac",
+      "heroDesc": "Trải nghiệm ngoại tuyến gốc, tiện ích màn hình chính và nhắc hệ thống—đồng bộ trực tiếp với máy chủ của bạn.",
+      "moveToBottom": "Chuyển xuống dưới",
+      "movedToBottom": "Đã chuyển xuống cuối Cài đặt—bạn có thể mở lại bất cứ lúc nào.",
+      "connectDevice": "Kết nối thiết bị",
+      "featWidgets": "Tiện ích",
+      "featCalendar": "Lịch",
+      "featSync": "Đồng bộ trực tiếp",
+      "previewUpcoming": "Sắp tới",
+      "previewPaid": "Đã trả",
+      "previewDue": "Sắp thu",
+      "previewCalendar": "Lịch",
+      "previewRunway": "Số dư",
+      "previewActive": "Đang dùng",
+      "previewSynced": "Đã đồng bộ",
+      "pinToTop": "Đưa lên đầu Cài đặt"
     }
   },
   "cat": {

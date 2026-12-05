@@ -303,7 +303,24 @@
       "httpsWarn": "このページは HTTPS ではないため、Calends App から接続できません。HTTPS でこのサーバーを開いてから再生成してください。",
       "connected": "{name} を接続しました",
       "advanced": "トークンを手動で生成",
-      "advancedSub": "詳細：App に手動で入力する長期トークンを作成"
+      "advancedSub": "詳細：App に手動で入力する長期トークンを作成",
+      "title": "Calends App",
+      "platforms": "iPhone、iPad、Mac",
+      "heroDesc": "オフライン対応、ホーム画面ウィジェット、システム通知をセルフホストの台帳とリアルタイム同期。",
+      "moveToBottom": "下に移動",
+      "movedToBottom": "設定の一番下に移動しました。いつでも開けます。",
+      "connectDevice": "デバイスを接続",
+      "featWidgets": "ウィジェット",
+      "featCalendar": "カレンダー",
+      "featSync": "リアルタイム同期",
+      "previewUpcoming": "支払い予定",
+      "previewPaid": "支払済",
+      "previewDue": "予定",
+      "previewCalendar": "カレンダー",
+      "previewRunway": "残高目安",
+      "previewActive": "契約中",
+      "previewSynced": "同期済",
+      "pinToTop": "設定の上部に戻す"
     }
   },
   "cat": {

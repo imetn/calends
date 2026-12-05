@@ -317,7 +317,24 @@
       "httpsWarn": "Cette page n'est pas en HTTPS : l'app Calends ne peut pas se connecter. Ouvrez ce serveur en HTTPS, puis générez un nouveau code.",
       "connected": "{name} connecté",
       "advanced": "Générer un jeton manuellement",
-      "advancedSub": "Avancé : créer un jeton durable à saisir dans l'app"
+      "advancedSub": "Avancé : créer un jeton durable à saisir dans l'app",
+      "title": "Calends App",
+      "platforms": "iPhone, iPad, Mac",
+      "heroDesc": "Accès natif hors ligne, widgets d’écran d’accueil et rappels système, synchronisés avec votre serveur.",
+      "moveToBottom": "Placer en bas",
+      "movedToBottom": "Déplacé en bas des réglages — réouvrable à tout moment.",
+      "connectDevice": "Connecter un appareil",
+      "featWidgets": "Widgets",
+      "featCalendar": "Calendrier",
+      "featSync": "Synchro directe",
+      "previewUpcoming": "À venir",
+      "previewPaid": "Payé",
+      "previewDue": "Prévu",
+      "previewCalendar": "Calendrier",
+      "previewRunway": "Autonomie",
+      "previewActive": "Actifs",
+      "previewSynced": "Synchronisé",
+      "pinToTop": "Replacer en haut"
     }
   },
   "cat": {

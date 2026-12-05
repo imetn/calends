@@ -40,6 +40,7 @@ export const PREF_KEYS = [
   'files-group',
   'files-sort',
   'files-dir',
+  'apps-dock',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 

@@ -303,7 +303,24 @@
       "httpsWarn": "이 페이지는 HTTPS가 아니어서 Calends App이 연결할 수 없습니다. HTTPS로 이 서버를 연 뒤 다시 생성하세요.",
       "connected": "{name} 연결됨",
       "advanced": "토큰 직접 생성",
-      "advancedSub": "고급: 앱에 직접 입력할 장기 토큰 생성"
+      "advancedSub": "고급: 앱에 직접 입력할 장기 토큰 생성",
+      "title": "Calends App",
+      "platforms": "iPhone, iPad, Mac",
+      "heroDesc": "네이티브 오프라인 지원, 홈 화면 위젯, 시스템 알림을 셀프 호스팅 가계부와 실시간 동기화합니다.",
+      "moveToBottom": "아래로 이동",
+      "movedToBottom": "설정 하단으로 이동했습니다. 언제든 다시 열 수 있습니다.",
+      "connectDevice": "기기 연결",
+      "featWidgets": "위젯",
+      "featCalendar": "캘린더",
+      "featSync": "실시간 동기화",
+      "previewUpcoming": "결제 예정",
+      "previewPaid": "결제됨",
+      "previewDue": "예정",
+      "previewCalendar": "캘린더",
+      "previewRunway": "잔액 여유",
+      "previewActive": "구독 중",
+      "previewSynced": "동기화됨",
+      "pinToTop": "설정 상단으로 이동"
     }
   },
   "cat": {

@@ -21,7 +21,9 @@ import { copyText, run, toast } from '../toast.ts';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { ChannelsGroup } from './Channels.tsx';
 import { SecurityGroup } from './Security.tsx';
+import { MobileAppBottomSection, MobileAppSheets, MobileAppTopSection, useSyncTokens } from './MobileAppSection.tsx';
 import { CategoriesGroup } from './Categories.tsx';
+import { usePref } from '../prefs.ts';
 import { PublicSubsSheet, publicCandidates } from './PublicSubs.tsx';
 import { go, sortNav } from '../router.ts';
 import { LOCALES, intlLocale, isLocale, locale, t } from '../../../shared/i18n.ts';
@@ -172,6 +174,9 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
   const [importing, setImporting] = useState<ImportSource | null>(null);
   const [reading, setReading] = useState(false);
   const [sendLog, setSendLog] = useState(false);
+  const apps = useSyncTokens(!state.readonly);
+  const [appsDock, setAppsDock] = usePref<'top' | 'bottom'>('apps-dock', 'top', (v): v is 'top' | 'bottom' => v === 'top' || v === 'bottom');
+  const showAppsAtTop = !state.readonly && (apps.likelyConnected || appsDock === 'top');
 
   // 读取失败要显示出来：不能把失败当成「今天没有提醒」「汇率覆盖未知」
   const [failed, setFailed] = useState({ preview: false, fx: false });
@@ -279,6 +284,17 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
     <>
       <Toolbar title={t('settings.title')} />
       <div className="page fade-in stack" style={{ maxWidth: 720, gap: 26, margin: '0 auto' }}>
+        {showAppsAtTop && (
+          <MobileAppTopSection
+            state={state}
+            today={today}
+            apps={apps}
+            onMoveToBottom={() => {
+              setAppsDock('bottom');
+              toast(t('settings.security.apps.movedToBottom'));
+            }}
+          />
+        )}
         <Group title={t('settings.general.title')}>
           <Cell label={t('settings.general.language')}>
             <Picker
@@ -578,6 +594,9 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
         </Group>
 
         {!state.readonly && <SecurityGroup state={state} />}
+        {!state.readonly && !showAppsAtTop && (
+          <MobileAppBottomSection apps={apps} tz={s.timezone} onPinToTop={() => setAppsDock('top')} />
+        )}
 
         <Group title={t('settings.data.title')}>
           <Cell
@@ -601,6 +620,7 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
         </Group>
       </div>
 
+      {!state.readonly && <MobileAppSheets apps={apps} />}
       {locked && (
         <UnlockSheet
           file={locked}

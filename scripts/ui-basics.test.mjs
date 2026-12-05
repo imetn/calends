@@ -2358,7 +2358,7 @@ test('hover tips warm-start across siblings, Hint respects tooltip delay, and ov
 });
 
 test('PairSheet swaps QR and manual copy rows in place with a pill toggle button', () => {
-  const [, ast, src] = sources.find(([f]) => f === 'views/Security.tsx');
+  const [, ast, src] = sources.find(([f]) => f === 'views/MobileAppSection.tsx');
   const pairRange = functionRange(ast, 'PairSheet');
   assert.ok(pairRange, 'PairSheet exists');
   const pairSrc = src.slice(...pairRange);
@@ -2371,7 +2371,7 @@ test('PairSheet swaps QR and manual copy rows in place with a pill toggle button
 
   const rowRange = functionRange(ast, 'PairCopyRow');
   assert.ok(rowRange, 'PairCopyRow exists');
-  const compiled = transformSync('Security.tsx', src.slice(...rowRange), {
+  const compiled = transformSync('MobileAppSection.tsx', src.slice(...rowRange).replace(/^export /, ''), {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
@@ -2402,4 +2402,43 @@ test('PairSheet swaps QR and manual copy rows in place with a pill toggle button
   const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
   assert.match(stylesCss, /\.pair-stage\s*\{[^}]*min-height:\s*min\(240px,\s*70vw\);/);
   assert.match(stylesCss, /\.pair-hint-slot\s*\{[^}]*display:\s*grid;/);
+});
+
+test('Settings places Calends App at top by default, turns into device manager once connected, and docks to bottom when dismissed', () => {
+  const [, , settingsSrc] = sources.find(([f]) => f === 'views/Settings.tsx');
+  assert.match(settingsSrc, /usePref<'top' \| 'bottom'>\('apps-dock',\s*'top'/);
+  assert.match(settingsSrc, /showAppsAtTop\s*=\s*!state\.readonly\s*&&\s*\(apps\.likelyConnected\s*\|\|\s*appsDock === 'top'\)/);
+  assert.ok(
+    settingsSrc.indexOf('<MobileAppTopSection') < settingsSrc.indexOf("title={t('settings.general.title')}"),
+    'MobileAppTopSection should precede General settings group',
+  );
+  assert.ok(
+    settingsSrc.indexOf('<SecurityGroup') < settingsSrc.indexOf('<MobileAppBottomSection'),
+    'MobileAppBottomSection should sit at bottom after SecurityGroup when dismissed',
+  );
+
+  const [, ast, mobileSrc] = sources.find(([f]) => f === 'views/MobileAppSection.tsx');
+  const topRange = functionRange(ast, 'MobileAppTopSection');
+  assert.ok(topRange, 'MobileAppTopSection exists');
+  const topSrc = mobileSrc.slice(...topRange);
+  assert.match(topSrc, /className="app-mgmt"/);
+  assert.match(topSrc, /className="app-hero"/);
+  assert.match(topSrc, /className="app-hero-dismiss"/);
+  assert.match(topSrc, /<IosWidgetsPreview/);
+
+  const iconRange = functionRange(ast, 'CalendsAppIcon');
+  assert.ok(iconRange, 'CalendsAppIcon exists');
+  const compiledIcon = transformSync('MobileAppSection.tsx', mobileSrc.slice(...iconRange).replace(/^export /, ''), {
+    lang: 'tsx',
+    jsx: { runtime: 'classic' },
+    reactCompiler: false,
+  });
+  assert.equal(compiledIcon.fatal, false);
+  const CalendsAppIcon = new Function('React', 'useId', `${compiledIcon.code}; return CalendsAppIcon;`)(React, React.useId);
+  const iconsHtml = renderToStaticMarkup(
+    React.createElement(React.Fragment, null, React.createElement(CalendsAppIcon, { size: 44 }), React.createElement(CalendsAppIcon, { size: 36 })),
+  );
+  const frostIds = [...iconsHtml.matchAll(/id="(cai-frost-[^"]+)"/g)].map((m) => m[1]);
+  assert.equal(frostIds.length, 2);
+  assert.notEqual(frostIds[0], frostIds[1], 'CalendsAppIcon instances must use independent SVG gradient IDs');
 });

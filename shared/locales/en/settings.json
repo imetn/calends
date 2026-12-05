@@ -317,7 +317,24 @@
       "httpsWarn": "This page isn't on HTTPS, so the Calends app can't connect. Open this server over HTTPS, then generate a new code.",
       "connected": "Connected {name}",
       "advanced": "Generate a token manually",
-      "advancedSub": "Advanced: create a long-lived token to enter in the app"
+      "advancedSub": "Advanced: create a long-lived token to enter in the app",
+      "title": "Calends App",
+      "platforms": "iPhone, iPad, Mac",
+      "heroDesc": "Native offline access, home screen widgets, and system reminders—synced live with your self-hosted ledger.",
+      "moveToBottom": "Move to bottom",
+      "movedToBottom": "Moved to the bottom of Settings—you can reopen it anytime.",
+      "connectDevice": "Connect device",
+      "featWidgets": "Widgets",
+      "featCalendar": "Calendar",
+      "featSync": "Live sync",
+      "previewUpcoming": "Upcoming",
+      "previewPaid": "Paid",
+      "previewDue": "Due",
+      "previewCalendar": "Calendar",
+      "previewRunway": "Runway",
+      "previewActive": "Active",
+      "previewSynced": "Synced",
+      "pinToTop": "Move to top of Settings"
     }
   },
   "cat": {

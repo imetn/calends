@@ -317,7 +317,24 @@
       "httpsWarn": "Diese Seite nutzt kein HTTPS, daher kann die Calends-App keine Verbindung herstellen. Öffne diesen Server über HTTPS und erzeuge einen neuen Code.",
       "connected": "{name} verbunden",
       "advanced": "Token manuell erzeugen",
-      "advancedSub": "Erweitert: dauerhaftes Token zur manuellen Eingabe in der App erstellen"
+      "advancedSub": "Erweitert: dauerhaftes Token zur manuellen Eingabe in der App erstellen",
+      "title": "Calends App",
+      "platforms": "iPhone, iPad, Mac",
+      "heroDesc": "Nativer Offline-Zugriff, Home-Screen-Widgets und Systemerinnerungen – live mit deinem Server synchronisiert.",
+      "moveToBottom": "Nach unten",
+      "movedToBottom": "Ans Ende der Einstellungen verschoben – jederzeit wieder verfügbar.",
+      "connectDevice": "Gerät verbinden",
+      "featWidgets": "Widgets",
+      "featCalendar": "Kalender",
+      "featSync": "Live-Sync",
+      "previewUpcoming": "Anstehend",
+      "previewPaid": "Bezahlt",
+      "previewDue": "Offen",
+      "previewCalendar": "Kalender",
+      "previewRunway": "Reichweite",
+      "previewActive": "Aktiv",
+      "previewSynced": "Synchron",
+      "pinToTop": "Nach oben verschieben"
     }
   },
   "cat": {

@@ -303,7 +303,24 @@
       "httpsWarn": "目前網址不是 HTTPS，Calends App 無法連線。請透過 HTTPS 開啟本伺服器後重新產生。",
       "connected": "已連接 {name}",
       "advanced": "手動產生權杖",
-      "advancedSub": "進階：產生長期權杖，在 App 中手動填寫"
+      "advancedSub": "進階：產生長期權杖，在 App 中手動填寫",
+      "title": "Calends App",
+      "platforms": "iPhone、iPad、Mac",
+      "heroDesc": "原生離線體驗、桌面小工具與系統級提醒，與你的自架帳本即時同步。",
+      "moveToBottom": "移至底部",
+      "movedToBottom": "已移至設定底部，需要時可隨時開啟",
+      "connectDevice": "連接裝置",
+      "featWidgets": "桌面小工具",
+      "featCalendar": "訂閱行事曆",
+      "featSync": "即時同步",
+      "previewUpcoming": "即將扣款",
+      "previewPaid": "已扣",
+      "previewDue": "待扣",
+      "previewCalendar": "訂閱行事曆",
+      "previewRunway": "錢包續航",
+      "previewActive": "使用中訂閱",
+      "previewSynced": "即時同步",
+      "pinToTop": "移回設定頂部"
     }
   },
   "cat": {
