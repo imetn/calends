@@ -6,6 +6,22 @@ import { enableHostedSync } from './sync-mode.ts';
 
 export { syncHandler, runSync, parseSyncRequest, hello as syncHello, disasterRecovery, type SyncOptions, type SyncPrincipal } from './sync.ts';
 export { mcpHandler, type McpIdentity } from './ai/mcp.ts';
+/** 实时提醒（docs/sync-api.md「Live updates」）：同步头与协议常量、消息校验只有这一份，托管经 vendor/calends 引用 */
+export { readHead } from './live.ts';
+export {
+  LIVE_PROTOCOL_VERSION,
+  LIVE_HEARTBEAT_SEC,
+  SSE_HEARTBEAT_SEC,
+  LIVE_WS_CLOSE,
+  shouldSyncOnPoke,
+  parseLiveCapability,
+  parseLiveServerMessage,
+  type LiveCapability,
+  type LiveHead,
+  type LiveServerMessage,
+  type LiveByeReason,
+  type LiveTransport,
+} from '../shared/live-protocol.ts';
 /** 托管外层验过 aud=sync 的令牌后把它作为 syncHandler 的 identity 传入；syncHandler 不自己验令牌 */
 export type { SyncIdentity } from './sync-auth.ts';
 /** 每个请求一份语言状态：并发请求、多账本之间互不串语言 */

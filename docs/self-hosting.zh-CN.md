@@ -246,6 +246,8 @@ Cloudflare 部署前，在实际使用的 Wrangler 配置中添加域名：
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 ```
 
+App 的实时同步提醒使用长连接事件流，Nginx 需要的设置见 [Live updates](sync-api.md#live-updates)。
+
 端口只开放给代理（`-p 127.0.0.1:8787:8787`）。不经代理也能连到 Calends 时，请设 `TRUST_PROXY=off`：同一内网的访客能伪造这个头；Docker 把连接显示成来自网关时（Docker Desktop、rootless Docker、部分 IPv6 端口映射），公网访客也能。使用 Cloudflare 以外的 CDN 时，把它的地址段加进来，比如 `TRUST_PROXY=192.0.2.0/24,198.51.100.7`；不加的话，所有访客会共用 CDN 的地址。
 
 ### 邮件提醒

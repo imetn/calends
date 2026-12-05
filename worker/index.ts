@@ -69,6 +69,8 @@ import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
 import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
 import { syncHandler } from './sync.ts';
+import { dockerLiveHub, type LiveNotifyOptions } from './live.ts';
+import type { LiveCapability, LiveHead } from '../shared/live-protocol.ts';
 import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken } from './sync-auth.ts';
 import { createPairCode, PairError, pairStatus, redeemPairCode } from './sync-pair.ts';
 import {
@@ -184,8 +186,27 @@ async function withRevRetry<T>(fn: () => Promise<T>): Promise<T> {
   throw new RevConflictError();
 }
 
+/**
+ * 实时提醒只在 Docker / Node 自部署上提供（进程内 LiveHub，SSE）：Cloudflare Workers 没有跨请求的进程内存，
+ * hello 不声明 live、/api/sync/v1/live 回 404，App 照常轮询。RUNTIME 不设即 Cloudflare。
+ */
+const nodeLive = (env: Env) => !!env.RUNTIME && env.RUNTIME !== 'cloudflare';
+const LIVE_SSE: LiveCapability = { v: 1, transport: 'sse', path: '/api/sync/v1/live' };
+/** POST /api/sync/v1/sync 成功后记下发起方，写后检查不再提醒它（见 fetch） */
+const liveNotes = new WeakMap<Request, LiveNotifyOptions>();
+
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
+  // 实时提醒（docs/sync-api.md「Live updates」）：同步令牌鉴权的 SSE，只发「有变化」，数据仍走 POST sync
+  if (path === '/api/sync/v1/live' && nodeLive(env)) {
+    if (method !== 'GET') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET' } });
+    const identity = await authenticateSync(req, env);
+    if (!identity) return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+    const installId = new URL(req.url).searchParams.get('installId');
+    if (installId !== null && (!installId || installId.length > 200)) return json({ error: 'invalid_request', code: 'invalid_request' }, 400);
+    // 休眠时 readHead 为 null，subscribe 回 409 sync_disabled
+    return dockerLiveHub.subscribe(req, env, { ...(identity.sub ? { tokenId: identity.sub } : {}), ...(installId ? { installId } : {}), signal: req.signal });
+  }
   // App 同步（docs/sync-api.md）：只认同步令牌（Bearer），不认 MCP 令牌与网页 Cookie，所以不经过同源检查
   // 扫码配对兑换（sync-pair.ts）：App 凭一次性配对码换同步令牌，无需登录；码本身是凭据，5 分钟过期、只能用一次
   if (path === '/api/sync/v1/pair/redeem') {
@@ -220,7 +241,17 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   const sync = path.match(/^\/api\/sync\/v1\/([a-z]+)$/);
   if (sync) {
     const identity = (await authenticateSync(req, env)) ?? null;
-    const res = await syncHandler(req, env, sync[1], identity);
+    const live = nodeLive(env);
+    // 有订阅时才多留一份请求体，用来取发起同步的 installId
+    const probe = live && dockerLiveHub.size && sync[1] === 'sync' && method === 'POST' && identity ? req.clone() : null;
+    const res = await syncHandler(req, env, sync[1], identity, live ? { live: LIVE_SSE } : {});
+    if (probe && res.ok) {
+      const [sent, got] = await Promise.all([probe.json().catch(() => null), res.clone().json().catch(() => null)]);
+      const installId = (sent as { installId?: unknown } | null)?.installId;
+      const r = got as { cookie?: LiveHead; more?: boolean; gone?: unknown } | null;
+      // 还有下一页时 App 会接着拉，不必再提醒；否则只在新头没超出它这次拿到的 cookie 时跳过它
+      if (typeof installId === 'string' && r?.cookie && !r.gone) liveNotes.set(req, { excludeInstallId: installId, ...(r.more ? {} : { upTo: r.cookie }) });
+    }
     // 已鉴权的 hello 附上运行方式（App 据此显示 Cloudflare / Docker / 脚本安装）与 AI 助手是否可用；不含 Key
     if (sync[1] === 'hello' && method === 'GET' && identity && res.ok) {
       const base = (await res.json()) as Record<string, unknown>;
@@ -360,6 +391,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   const st = path.match(/^\/api\/sync\/tokens\/([\w-]+)$/);
   if (st && method === 'DELETE') {
     await revokeSyncToken(env, st[1]);
+    // 已建立的实时连接也随之断开；吊销最后一个令牌停用同步时，写后检查再让其余连接 bye sync_disabled
+    if (nodeLive(env)) dockerLiveHub.closeByToken(st[1], 'revoked');
     return json({ ok: true });
   }
   // OAuth 2.1 授权确认与已授权连接管理（需已登录会话；POST/DELETE 走同源校验）
@@ -756,13 +789,27 @@ async function scheduledNotifications(env: Env, now: number): Promise<void> {
   if (log.length) console.log('[notify]', log.join('; '));
 }
 
+/** 写后检查（Docker / Node 且有实时订阅时）：同步头变了就提醒 App；失败只记日志，不影响已算好的响应 */
+async function liveAfterWrite(env: Env, opts?: LiveNotifyOptions): Promise<void> {
+  if (!nodeLive(env) || !dockerLiveHub.size) return;
+  await dockerLiveHub.notifyIfChanged(env, opts).catch((e) => console.error('[live]', e));
+}
+
 export default {
   fetch(req: Request, env: Env): Promise<Response> {
-    return withLocaleScope(() => handleFetch(req, env));
+    return withLocaleScope(async () => {
+      const res = await handleFetch(req, env);
+      // 网页 REST、MCP、导入、恢复都提醒所有设备；只有 POST sync 跳过发起方。流式响应里的写入由 LiveHub 的 1 秒兜底检查发现
+      if (req.method !== 'GET' && req.method !== 'HEAD') await liveAfterWrite(env, liveNotes.get(req));
+      return res;
+    });
   },
 
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    return withLocaleScope(() => handleScheduled(controller, env, ctx));
+    return withLocaleScope(async () => {
+      await handleScheduled(controller, env, ctx);
+      await liveAfterWrite(env);
+    });
   },
 } satisfies ExportedHandler<Env>;
 

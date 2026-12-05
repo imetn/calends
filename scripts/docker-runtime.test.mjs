@@ -13,6 +13,7 @@ import { gunzipSync } from 'node:zlib';
 import { openD1 } from '../docker/d1.mjs';
 import { clientIp, proxyTrust } from '../docker/client-ip.mjs';
 import { createFront, maxBodyFor } from '../docker/front.mjs';
+import { LiveHub } from '../worker/live.ts';
 
 const DB_NAME = join('v3', 'd1', 'miniflare-D1DatabaseObject', '9ba2b04bf514d9facfd57ed57d849e77241a7adc99d1c1545d06688b43d84248.sqlite');
 const root = mkdtempSync(join(tmpdir(), 'calends-runtime-'));
@@ -219,6 +220,106 @@ test('HTTP 层：不读请求体就响应，连接仍可复用；对方断开时
   slow.on('error', () => {});
   slow.end();
   assert.equal(await signalled, true);
+});
+
+/** 打开一条 SSE，逐帧读；返回 { frame, close } */
+function openSse(port, path, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path, headers }, (res) => {
+      let buf = '';
+      const waiters = [];
+      let ended = false;
+      const flush = () => {
+        for (let i = buf.indexOf('\n\n'); i >= 0 && waiters.length; i = buf.indexOf('\n\n')) {
+          waiters.shift().resolve(buf.slice(0, i + 2));
+          buf = buf.slice(i + 2);
+        }
+        if (ended) waiters.splice(0).forEach((w) => w.resolve(null));
+      };
+      res.setEncoding('utf8');
+      res.on('data', (c) => ((buf += c), flush()));
+      res.on('end', () => ((ended = true), flush()));
+      res.on('close', () => ((ended = true), flush()));
+      resolve({
+        status: res.statusCode,
+        headers: res.headers,
+        frame: (ms = 3000) =>
+          new Promise((ok, fail) => {
+            const t = setTimeout(() => fail(new Error('SSE 超时')), ms);
+            waiters.push({ resolve: (v) => (clearTimeout(t), ok(v)) });
+            flush();
+          }),
+        close: () => req.destroy(),
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('HTTP 层：SSE 不压缩、逐条送达；客户端断开时订阅立即清理', async (t) => {
+  const hub = new LiveHub({ heartbeatMs: 60_000, pollMs: 60_000 });
+  const env = {
+    DB: {
+      prepare: () => ({ first: async () => ({ gen: 'fictional-gen', mode: 'tokens', seq: 7 }) }),
+    },
+  };
+  const front = createFront({ handle: (req) => hub.subscribe(req, env, { tokenId: 't', installId: 'A' }), healthy: () => true }).listen(0, '127.0.0.1');
+  t.after(() => {
+    hub.closeAll();
+    front.closeAllConnections();
+    front.close();
+  });
+  await new Promise((r) => front.once('listening', r));
+  const { port } = front.address();
+  const s = await openSse(port, '/api/sync/v1/live', { 'accept-encoding': 'gzip' });
+  assert.equal(s.status, 200);
+  assert.equal(s.headers['content-encoding'], undefined, 'SSE 不能被压缩缓冲');
+  assert.equal(s.headers['x-accel-buffering'], 'no');
+  assert.equal(await s.frame(), 'event: hi\ndata: {"t":"hi","v":1,"gen":"fictional-gen","seq":7,"hb":25}\n\n');
+  assert.equal(hub.size, 1);
+  s.close();
+  for (let i = 0; i < 50 && hub.size; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(hub.size, 0, '断开后不留订阅');
+});
+
+test('运行时：Docker 的 hello 声明 SSE 实时提醒，网页写入推送 changed，停止时关掉长连接干净退出', async () => {
+  const data = join(root, 'live');
+  const run = await start(data, { SETUP_TOKEN: 'fictional-token' });
+  const setup = await json(run.port, '/api/auth/setup', { setupToken: 'fictional-token', password: 'fictional-password-1' });
+  assert.equal(setup.status, 200, setup.text());
+  const cookie = setup.headers['set-cookie'][0].split(';')[0];
+  const issued = await json(run.port, '/api/sync/tokens', { name: 'Fictional App' }, { cookie });
+  assert.equal(issued.status, 200, issued.text());
+  const { token } = JSON.parse(issued.text());
+  const auth = { authorization: `Bearer ${token}` };
+  const hello = JSON.parse((await send(run.port, { path: '/api/sync/v1/hello', headers: auth })).text());
+  assert.deepEqual(hello.live, { v: 1, transport: 'sse', path: '/api/sync/v1/live' });
+
+  const s = await openSse(run.port, '/api/sync/v1/live?installId=fictional-install', { ...auth, 'accept-encoding': 'gzip' });
+  assert.equal(s.status, 200);
+  assert.equal(s.headers['content-type'], 'text/event-stream; charset=utf-8');
+  assert.equal(s.headers['content-encoding'], undefined);
+  const hi = JSON.parse((await s.frame()).match(/^data: (.+)$/m)[1]);
+  assert.equal(hi.t, 'hi');
+  assert.equal(hi.hb, 25);
+
+  const put = await send(run.port, {
+    path: '/api/settings',
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${run.port}`, host: `127.0.0.1:${run.port}`, cookie },
+    body: JSON.stringify({ weekStart: 1 }),
+  });
+  assert.equal(put.status, 200, put.text());
+  const changed = JSON.parse((await s.frame()).match(/^data: (.+)$/m)[1]);
+  assert.equal(changed.t, 'changed');
+  assert.equal(changed.gen, hi.gen);
+  assert.ok(changed.seq > hi.seq);
+
+  const began = Date.now();
+  assert.equal(await stop(run), 0, run.log());
+  assert.ok(Date.now() - began < 4000, '长连接不能拖住停止');
+  assert.equal(await s.frame(), null, '停止时服务器结束 SSE');
 });
 
 test('运行时：设置密码、登录、读写账本，重启后数据还在，停止时干净退出', async () => {

@@ -59,7 +59,7 @@ function toRequest(req, res, url, trust, limit) {
   }
   const ip = clientIp(req, trust);
   if (ip) headers.set('cf-connecting-ip', ip);
-  // 对方断开时通知 Worker，助手才会停止继续调用模型
+  // 对方断开时通知 Worker：助手停止继续调用模型，实时提醒的 SSE 订阅立即清理
   const aborter = new AbortController();
   res.once('close', () => {
     if (!res.writableFinished) aborter.abort();

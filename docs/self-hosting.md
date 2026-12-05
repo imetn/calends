@@ -246,6 +246,8 @@ Calends finds the visitor IP for login rate limiting on its own: `X-Forwarded-Fo
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 ```
 
+The app's live updates use a long-lived event stream; for Nginx settings, see [Live updates](sync-api.md#live-updates).
+
 Publish the port only to the proxy (`-p 127.0.0.1:8787:8787`). If Calends is reachable without a proxy, set `TRUST_PROXY=off`: visitors on the same private network can set this header, and so can anyone on the internet when Docker shows connections as coming from its gateway, as Docker Desktop, rootless Docker and some IPv6 port mappings do. Behind a CDN other than Cloudflare, add its address ranges, such as `TRUST_PROXY=192.0.2.0/24,198.51.100.7`; without them all visitors share the CDN's address.
 
 ### Email reminders

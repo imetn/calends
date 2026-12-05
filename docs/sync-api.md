@@ -32,7 +32,7 @@ After a 401 or 410, the owner generates a new code on the web page. Issuing a to
 
 ## `GET /api/sync/v1/hello`
 
-Returns `{ protocol, minClientProtocol, ops, engine }`. `ops` maps each operation name to its supported version range. With a valid token the response also includes `counts: { sub, method, people }` and `ledgerId`, which the app uses on first connection to decide how to merge, and `syncEnabled`. Hello answers 200 even while sync is dormant; only `POST /sync` answers 409 `sync_disabled`, and `syncEnabled: false` lets the app say so before it syncs.
+Returns `{ protocol, minClientProtocol, ops, engine }`. `ops` maps each operation name to its supported version range. With a valid token the response also includes `counts: { sub, method, people }` and `ledgerId`, which the app uses on first connection to decide how to merge, and `syncEnabled`. Hello answers 200 even while sync is dormant; only `POST /sync` answers 409 `sync_disabled`, and `syncEnabled: false` lets the app say so before it syncs. When the server can push change notices and sync is enabled, the authenticated hello also carries `live: { v: 1, transport, path }` (see [Live updates](#live-updates)); without it the app polls.
 
 ## `POST /api/sync/v1/sync`
 
@@ -151,6 +151,29 @@ Recomputing re-reads the database but replays the same request body, so it only 
 
 **Guarantee boundary:** whole-record requests without `If-Match`, and settings bodies that carry unchanged fields (older web clients, scripts), keep the previous overwrite semantics and can overwrite a concurrent sync result. The guarantee that sync results are not lost covers only sync operations, guarded MCP and assistant writes, and web requests that follow the two rules above.
 
+## Live updates
+
+Live updates only tell an app that something changed; the data still comes from `POST /sync`. The wire format, constants and the client rule live in [shared/live-protocol.ts](../shared/live-protocol.ts) (protocol `v: 1`), shared by self-hosted servers, the hosted service and the app. Each message is `{"t":"hi","v":1,"gen","seq","hb"}` on connect, `{"t":"changed","gen","seq"}` when the sync head moves, or `{"t":"bye","reason"}` (`revoked`, `gone`, `sync_disabled`, `replaced`) before the server closes the stream. `gen` and `seq` use the same terms as the sync cookie. The app syncs when `shouldSyncOnPoke(cookie, head)` is true, which means it has no cookie, the generation differs or `seq` is ahead. It also syncs after every reconnect.
+
+- **Docker and script installs** answer `live: { v: 1, transport: "sse", path: "/api/sync/v1/live" }`. `GET /api/sync/v1/live?installId=…` with the sync Bearer token opens a `text/event-stream`. It sends `hi` at once, a `: ping` comment every 25 s (`SSE_HEARTBEAT_SEC`), and `changed` after any write that moves the head ([worker/live.ts](../worker/live.ts) `LiveHub`). After each non-GET request and each scheduled run the Worker compares the head with the last one it broadcast. A `POST /sync` skips the install that sent it unless the head has moved past the cookie that install just received. While anyone is subscribed, a check once a second also catches writes outside requests, such as streamed assistant writes and background FX refreshes. One process holds at most 64 streams (429 `too_many`). A new stream from the same token and install replaces the old one (`bye replaced`). Revoking a token ends its streams (`bye revoked`), and disabling sync ends all of them (`bye sync_disabled`, 409 on new subscriptions). Stopping the container closes streams without `bye`, and apps reconnect.
+- **Cloudflare Workers** keep no state between requests, so hello carries no `live`, `/api/sync/v1/live` answers 404 and apps poll.
+- **Hosting layers** pass their own capability as `syncHandler(…, { live })` or `syncHello(env, true, { live })` and read the head with `readHead(env)`. [worker/hosting.ts](../worker/hosting.ts) re-exports these together with the protocol helpers and the WebSocket close codes (`LIVE_WS_CLOSE`).
+
+Behind Nginx, turn off buffering for the stream and keep idle connections open longer than the heartbeat. Calends already sends `X-Accel-Buffering: no` and `Cache-Control: no-transform`, and never compresses `text/event-stream`:
+
+```nginx
+location /api/sync/v1/live {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+Caddy and Traefik stream it without extra settings.
+
 ## Physical rollback
 
 After the database is rolled back by D1 Time Travel or by restoring a Docker volume, run `disasterRecovery(env)` from [worker/hosting.ts](../worker/hosting.ts) once before serving traffic again. It marks every install as gone and rotates the generation and `drEpoch`. Changes confirmed after the restore point are lost from the server. A device that still holds them can push them back with `import_ledger`.
@@ -158,5 +181,7 @@ After the database is rolled back by D1 Time Travel or by restoring a Docker vol
 ## Tests
 
 [scripts/sync-contract.test.mjs](../scripts/sync-contract.test.mjs) runs the 61 fixed cases and 40 seeded random-fault rounds from the native app's reference simulator against this implementation. The server runs on in-memory SQLite behind the same D1 adapter as Docker, and every case uses fictional data. [shared/sync.test.ts](../shared/sync.test.ts) covers the HTTP layer and validation, [shared/sync-pair.test.ts](../shared/sync-pair.test.ts) covers pairing codes, [shared/sync-mode.test.ts](../shared/sync-mode.test.ts) covers dormancy, the enable backfill, disable and re-enable, and the migration of earlier databases, and [shared/write-guard.test.ts](../shared/write-guard.test.ts) covers the write guard. [scripts/sync-workerd.test.mjs](../scripts/sync-workerd.test.mjs) runs the bundled Worker in workerd through Miniflare with real D1 and real HTTP. It covers D1 rollback when a guarded update hits zero rows or a later statement fails, per-database migration, sync-token authentication, concurrent duplicate and conflicting requests, and concurrent web writes. A test-only probe around D1 holds guarded batches at a barrier, or writes first on another connection, so the web tests assert exactly one failed compare-and-set followed by a successful recompute, and a second conflict that ends in 409. These tests use the real web request shapes: partial settings and a subscription replace with a frozen `If-Match`. It also compares a sync batch containing failing operations against another instance that applies only the successful tools through `/mcp`.
+
+[shared/live-protocol.test.ts](../shared/live-protocol.test.ts) pins the live protocol constants and parsers. [shared/live.test.ts](../shared/live.test.ts) covers `readHead`, `LiveHub` (hi, changed, skipping the sending install, heartbeat, bye, the subscriber cap, cleanup on cancel or abort, the once-a-second check) and the Docker and Cloudflare routes. [scripts/docker-runtime.test.mjs](../scripts/docker-runtime.test.mjs) runs SSE through the real HTTP layer and the bundled container entry point.
 
 The same contract suite can drive a deployed host over HTTP instead of the in-process Worker. Set `SYNC_CONTRACT_BASE_URL` to the host and `SYNC_CONTRACT_HOOKS` to a module whose `newLedger()` returns request headers for a fresh, empty ledger (a token plus the host's test-control key). [scripts/sync-contract/remote-server.mjs](../scripts/sync-contract/remote-server.mjs) lists the test-only endpoints the host must expose: the sync response carries the executed operations and table rows, and `/__test/ledger` performs backup restore, physical rollback and split prepare/commit. Hosts must keep those endpoints off in production. Self-hosted Docker and Cloudflare deployments do not expose them.

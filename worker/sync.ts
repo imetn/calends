@@ -3,6 +3,7 @@
 // commitSync 一个 D1 batch：首条守卫核对 head、代际与本安装的行未变，再写账本差异、行与拒绝，变了整批回滚，重算最多 3 次后 503。
 // 网页、MCP 等现有路径不经过这里。同步默认休眠（sync-mode.ts）：未启用时 POST sync 回 409 sync_disabled，不返回不完整的数据。
 import pkg from '../package.json' with { type: 'json' };
+import type { LiveCapability } from '../shared/live-protocol.ts';
 import { MAX_MUTATIONS, MIN_CLIENT_PROTOCOL, PAGE_BYTES, SYNC_PROTOCOL, projectSettings, type RejectCode } from '../shared/sync-check.ts';
 import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
@@ -53,6 +54,8 @@ export interface SyncOptions {
   beforeCommit?: () => Promise<void> | void;
   /** last_seen 的时间（毫秒） */
   now?: () => number;
+  /** 实时提醒能力（shared/live-protocol.ts）：传入时鉴权且已启用同步的 hello 带上 live；不传 = 不支持，App 照常轮询 */
+  live?: LiveCapability | null;
 }
 
 type Prepared =
@@ -356,8 +359,11 @@ export async function runSync(env: Env, req: SyncRequest, opts: SyncOptions = {}
   return { status: 503, body: { error: 'conflict', code: 'conflict' } };
 }
 
-/** GET hello：协议、操作版本、引擎版本；鉴权后附账本规模与 ledgerId（首次连接判断） */
-export async function hello(env: Env, authed: boolean) {
+/**
+ * GET hello：协议、操作版本、引擎版本；鉴权后附账本规模与 ledgerId（首次连接判断）。
+ * opts.live：鉴权且同步已启用时原样附上 live（实时提醒的传输方式与路径）；匿名与休眠时不带，匿名 hello 不透露运行方式。
+ */
+export async function hello(env: Env, authed: boolean, opts: { live?: LiveCapability | null } = {}) {
   const base = { protocol: SYNC_PROTOCOL, minClientProtocol: MIN_CLIENT_PROTOCOL, ops: OP_VERSIONS, engine: pkg.version };
   if (!authed) return base;
   const [subs, methods, people, meta, mode] = await env.DB.batch([
@@ -368,12 +374,14 @@ export async function hello(env: Env, authed: boolean) {
     env.DB.prepare("SELECT value FROM sync_meta WHERE key = 'mode'"),
   ]);
   const n = (r: D1Result) => Number((r.results[0] as { n: number } | undefined)?.n ?? 0);
+  const enabled = syncEnabled((mode.results[0] as { value: string } | undefined)?.value);
   return {
     ...base,
     counts: { sub: n(subs), method: n(methods), people: n(people) },
     ledgerId: (meta.results[0] as { value: string } | undefined)?.value ?? null,
     // 休眠时 hello 照常回 200，POST sync 才回 409 sync_disabled；App 可据此提前提示
-    syncEnabled: syncEnabled((mode.results[0] as { value: string } | undefined)?.value),
+    syncEnabled: enabled,
+    ...(enabled && opts.live ? { live: opts.live } : {}),
   };
 }
 
@@ -385,7 +393,7 @@ export async function hello(env: Env, authed: boolean) {
 export async function syncHandler(req: Request, env: Env, path: string, identity: SyncIdentity | null, opts: SyncOptions = {}): Promise<Response> {
   const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
   const authed = identity?.aud === 'sync';
-  if (path === 'hello' && req.method === 'GET') return (await ensureMigrated(env), json(await hello(env, authed)));
+  if (path === 'hello' && req.method === 'GET') return (await ensureMigrated(env), json(await hello(env, authed, { live: opts.live })));
   if (path !== 'sync') return json({ error: 'not_found' }, 404);
   if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
   if (!authed) return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });

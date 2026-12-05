@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../worker/index.ts';
+import { dockerLiveHub } from '../worker/live.ts';
 import { normalizeBasePath } from '../shared/base.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
 import { createAssets } from './assets.mjs';
@@ -112,9 +113,13 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearTimeout(timer);
+  // 实时提醒的长连接不会自己结束：先关掉（不发 bye），App 稍后重连。响应写完、连接变空闲要几个事件循环，
+  // 稍后再收一次空闲连接，server.close 才不用等满 5 秒
+  dockerLiveHub.closeAll();
   await new Promise((resolve) => {
     server.close(resolve);
     server.closeIdleConnections();
+    setTimeout(() => server.closeIdleConnections(), 100).unref();
     setTimeout(resolve, 5000).unref();
   });
   await Promise.race([Promise.all(pending), new Promise((resolve) => setTimeout(resolve, 3000))]);
