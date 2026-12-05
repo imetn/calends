@@ -138,8 +138,8 @@
     .btn.lg,
     .dt-panel,
     .app-hero,
-    .app-hero-stage,
-    .ios-w,
+    .stub-card,
+    .stub-back,
     [data-slot='card']
   ) {
     corner-shape: superellipse(1.25);

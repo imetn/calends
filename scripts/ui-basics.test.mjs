@@ -2424,7 +2424,7 @@ test('Settings places Calends App at top by default, turns into device manager o
   assert.match(topSrc, /className="app-mgmt"/);
   assert.match(topSrc, /className="app-hero"/);
   assert.match(topSrc, /className="app-hero-dismiss"/);
-  assert.match(topSrc, /<IosWidgetsPreview/);
+  assert.match(topSrc, /<AppShowcaseVisual/);
 
   const iconRange = functionRange(ast, 'CalendsAppIcon');
   assert.ok(iconRange, 'CalendsAppIcon exists');
