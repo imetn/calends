@@ -603,7 +603,7 @@ export function MobileAppTopSection({
           <p className="app-hero-desc">{t('settings.security.apps.heroDesc')}</p>
           <div className="app-hero-actions">
             <button type="button" className="btn primary" onClick={() => apps.setSheet('pair')}>
-              {t('settings.security.apps.connectDevice')}
+              {t('settings.security.apps.connectApp')}
             </button>
             <button type="button" className="btn" onClick={() => apps.setSheet('token')}>
               {t('settings.security.apps.advanced')}

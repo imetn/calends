@@ -370,7 +370,8 @@
       "previewSettled": "Оплачено",
       "previewDueCycle": "Долг",
       "previewTotal": "Итого за месяц",
-      "previewPaidStamp": "ОПЛАЧ."
+      "previewPaidStamp": "ОПЛАЧ.",
+      "connectApp": "Подключить iOS-приложение"
     }
   },
   "cat": {

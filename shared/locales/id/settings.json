@@ -328,7 +328,8 @@
       "previewSettled": "Lunas",
       "previewDueCycle": "Tagihan",
       "previewTotal": "Total Bulan Ini",
-      "previewPaidStamp": "LUNAS"
+      "previewPaidStamp": "LUNAS",
+      "connectApp": "Hubungkan App iOS"
     }
   },
   "cat": {

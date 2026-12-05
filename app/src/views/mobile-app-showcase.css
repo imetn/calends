@@ -58,7 +58,7 @@
 .app-hero {
   position: relative;
   border-radius: 20px;
-  padding: 22px 24px;
+  padding: 16px 22px 14px;
   overflow: hidden;
   isolation: isolate;
   color: #141311;
@@ -114,8 +114,8 @@
 
 .app-hero-dismiss {
   position: absolute;
-  top: 12px;
-  right: 14px;
+  top: 10px;
+  right: 12px;
   z-index: 5;
   display: inline-flex;
   align-items: center;
@@ -163,8 +163,8 @@
 
 .app-hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: 18px;
   align-items: center;
 }
 .app-hero-copy {
@@ -270,20 +270,21 @@
 
 /* ==================== 右侧互动舞台 + 极简 iOS PageControl 翻页点 ==================== */
 .app-hero-showcase {
-  width: 292px;
-  padding-top: 20px;
+  width: 264px;
+  padding-top: 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
 }
 .app-hero-stage-shell {
-  width: 292px;
-  height: 242px;
+  width: 264px;
+  height: 190px;
   display: flex;
   align-items: flex-start;
   justify-content: center;
   cursor: pointer;
+  overflow: visible;
 }
 .app-hero-stage {
   width: 292px;
@@ -293,6 +294,8 @@
   justify-content: center;
   user-select: none;
   flex-shrink: 0;
+  transform: scale(0.79);
+  transform-origin: top center;
 }
 .sc-dots {
   display: inline-flex;
@@ -1263,6 +1266,7 @@
   }
   .app-hero-actions {
     padding-top: 2px;
+    justify-content: center;
   }
   .app-hero-grid {
     grid-template-columns: minmax(0, 1fr);

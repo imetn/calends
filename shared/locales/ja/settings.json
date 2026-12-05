@@ -328,7 +328,8 @@
       "previewSettled": "精算済",
       "previewDueCycle": "未回収",
       "previewTotal": "今月の合計",
-      "previewPaidStamp": "支払済"
+      "previewPaidStamp": "支払済",
+      "connectApp": "iOS App を接続"
     }
   },
   "cat": {

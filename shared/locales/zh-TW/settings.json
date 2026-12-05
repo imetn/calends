@@ -328,7 +328,8 @@
       "previewSettled": "已結清",
       "previewDueCycle": "待收",
       "previewTotal": "本月合計",
-      "previewPaidStamp": "已扣"
+      "previewPaidStamp": "已扣",
+      "connectApp": "連接 iOS App"
     }
   },
   "cat": {

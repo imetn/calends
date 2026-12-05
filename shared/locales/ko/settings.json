@@ -328,7 +328,8 @@
       "previewSettled": "정산됨",
       "previewDueCycle": "미수",
       "previewTotal": "이번 달 합계",
-      "previewPaidStamp": "결제됨"
+      "previewPaidStamp": "결제됨",
+      "connectApp": "iOS 앱 연결"
     }
   },
   "cat": {

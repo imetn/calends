@@ -342,7 +342,8 @@
       "previewSettled": "Beglichen",
       "previewDueCycle": "Offen",
       "previewTotal": "Monatssumme",
-      "previewPaidStamp": "BEZ."
+      "previewPaidStamp": "BEZ.",
+      "connectApp": "iOS-App verbinden"
     }
   },
   "cat": {

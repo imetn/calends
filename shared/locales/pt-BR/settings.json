@@ -342,7 +342,8 @@
       "previewSettled": "Quitado",
       "previewDueCycle": "Pendente",
       "previewTotal": "Total do mês",
-      "previewPaidStamp": "PAGO"
+      "previewPaidStamp": "PAGO",
+      "connectApp": "Conectar App iOS"
     }
   },
   "cat": {

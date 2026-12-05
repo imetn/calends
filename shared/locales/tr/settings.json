@@ -342,7 +342,8 @@
       "previewSettled": "Ödendi",
       "previewDueCycle": "Bekliyor",
       "previewTotal": "Aylık Toplam",
-      "previewPaidStamp": "ÖDENDİ"
+      "previewPaidStamp": "ÖDENDİ",
+      "connectApp": "iOS Uygulamasını Bağla"
     }
   },
   "cat": {
