@@ -728,7 +728,7 @@ a {
     transition: none;
   }
 }
-/* 扫码连接手机：SVG 自带白底与静区，深色模式下也能扫；加载占位用系统填充色 */
+/* 扫码连接手机：SVG 自带白底与静区，深色模式下也能扫；手动输入与二维码共用同高区域，切换时弹窗不跳动 */
 .pair-box {
   display: flex;
   flex-direction: column;
@@ -736,13 +736,104 @@ a {
   gap: 10px;
   text-align: center;
 }
+.pair-hint-slot {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+}
+.pair-hint-slot > .pair-hint {
+  grid-area: 1 / 1;
+}
+.pair-hint-slot > .pair-hint.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+.pair-stage {
+  width: 100%;
+  min-height: min(240px, 70vw);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .pair-qr {
+  display: block;
+  flex-shrink: 0;
   width: min(240px, 70vw);
   aspect-ratio: 1;
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--fill);
   box-shadow: 0 0 0 0.5px var(--sep);
+}
+.pair-manual {
+  width: 100%;
+  text-align: left;
+}
+.pair-copy-row {
+  padding: 14px 16px;
+  gap: 14px;
+}
+.pair-copy-row:disabled {
+  cursor: default;
+}
+.pair-copy-row:disabled:hover {
+  background: none;
+}
+.pair-copy-row:active:not(:disabled) {
+  background: var(--fill);
+}
+.pair-copy-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pair-copy-label {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.pair-copy-val {
+  font-size: var(--fs-2);
+  font-weight: 500;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+.pair-copy-val.mono {
+  font-family: var(--mono);
+  font-size: var(--fs-3);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.pair-copy-tag {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--label);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.pair-copy-row:disabled .pair-copy-tag {
+  opacity: 0.45;
+}
+.pair-copy-tag.copied {
+  background: var(--green-3);
+  color: var(--green);
+}
+.pair-mode-btn {
+  margin-top: 2px;
+}
+.btn.tinted.pair-mode-btn:hover {
+  background: var(--gray-5);
 }
 .pair-hint {
   margin: 0;

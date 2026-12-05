@@ -2356,3 +2356,50 @@ test('hover tips warm-start across siblings, Hint respects tooltip delay, and ov
   assert.match(pubCss, /-webkit-tap-highlight-color:\s*transparent;/);
   assert.match(pubCss, /text-autospace:\s*normal;/);
 });
+
+test('PairSheet swaps QR and manual copy rows in place with a pill toggle button', () => {
+  const [, ast, src] = sources.find(([f]) => f === 'views/Security.tsx');
+  const pairRange = functionRange(ast, 'PairSheet');
+  assert.ok(pairRange, 'PairSheet exists');
+  const pairSrc = src.slice(...pairRange);
+  assert.match(pairSrc, /className="pair-stage"/);
+  assert.match(pairSrc, /className="btn tinted pair-mode-btn"/);
+  assert.match(pairSrc, /t\('settings\.security\.apps\.backToQr'\)/);
+  assert.match(pairSrc, /t\('settings\.security\.apps\.manual'\)/);
+  assert.match(pairSrc, /<PairCopyRow[\s\S]*value=\{server\}/);
+  assert.match(pairSrc, /<PairCopyRow[\s\S]*value=\{pair\?\.code \?\? ''\}[\s\S]*disabled=\{!pair \|\| expired\}/);
+
+  const rowRange = functionRange(ast, 'PairCopyRow');
+  assert.ok(rowRange, 'PairCopyRow exists');
+  const compiled = transformSync('Security.tsx', src.slice(...rowRange), {
+    lang: 'tsx',
+    jsx: { runtime: 'classic' },
+    reactCompiler: false,
+  });
+  assert.equal(compiled.fatal, false);
+  const PairCopyRow = new Function('React', 'Icon', 't', `${compiled.code}; return PairCopyRow;`)(
+    React,
+    ({ name }) => React.createElement('i', { 'data-icon': name }),
+    (k) => ({ 'settings.security.apps.copy': 'Copy', 'settings.security.apps.copied': 'Copied' })[k] ?? k,
+  );
+  const idleHtml = renderToStaticMarkup(
+    React.createElement(PairCopyRow, { label: 'Pairing code', value: 'ABCD-EFGH-JKLM', mono: true, copied: false, onCopy: () => {} }),
+  );
+  assert.match(idleHtml, /ABCD-EFGH-JKLM/);
+  assert.match(idleHtml, /data-icon="copy"/);
+  assert.match(idleHtml, />Copy</);
+  const copiedHtml = renderToStaticMarkup(
+    React.createElement(PairCopyRow, { label: 'Server', value: 'https://calends.example', copied: true, onCopy: () => {} }),
+  );
+  assert.match(copiedHtml, /data-icon="check"/);
+  assert.match(copiedHtml, />Copied</);
+  assert.match(copiedHtml, /pair-copy-tag copied/);
+  const expiredHtml = renderToStaticMarkup(
+    React.createElement(PairCopyRow, { label: 'Pairing code', value: 'ABCD-EFGH-JKLM', mono: true, dim: true, disabled: true, copied: false, onCopy: () => {} }),
+  );
+  assert.match(expiredHtml, /disabled=""/);
+
+  const stylesCss = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(stylesCss, /\.pair-stage\s*\{[^}]*min-height:\s*min\(240px,\s*70vw\);/);
+  assert.match(stylesCss, /\.pair-hint-slot\s*\{[^}]*display:\s*grid;/);
+});

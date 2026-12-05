@@ -395,6 +395,39 @@ function QrCode({ text, dim }: { text: string; dim?: boolean }) {
 
 type PairStatus = { status: 'pending' | 'expired' | 'invalid' } | { status: 'connected'; device: { id: string; name: string } };
 
+function PairCopyRow({
+  label,
+  value,
+  mono,
+  dim,
+  disabled,
+  copied,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  dim?: boolean;
+  disabled?: boolean;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  return (
+    <button type="button" className="cell tap pair-copy-row" disabled={disabled || !value} onClick={onCopy}>
+      <span className="pair-copy-meta">
+        <span className="pair-copy-label">{label}</span>
+        <span className={`pair-copy-val${mono ? ' mono' : ''}`} style={dim ? { opacity: 0.4 } : undefined}>
+          {value || '\u00a0'}
+        </span>
+      </span>
+      <span className={`pair-copy-tag${copied ? ' copied' : ''}`}>
+        <Icon name={copied ? 'check' : 'copy'} size={14} />
+        <span>{copied ? t('settings.security.apps.copied') : t('settings.security.apps.copy')}</span>
+      </span>
+    </button>
+  );
+}
+
 /**
  * 扫码连接手机：生成一次性配对码（5 分钟、用一次），二维码内容 calends://connect?server=…&code=…。
  * 倒计时按服务器给的 ttlMs 与本地单调时钟，不受两端时钟偏差影响；码有效期间每 3 秒凭码查一次兑换结果，
@@ -404,11 +437,24 @@ function PairSheet({ onClose, onConnected }: { onClose: () => void; onConnected:
   const [pair, setPair] = useState<{ code: string; deadline: number; gone?: boolean }>();
   const [now, setNow] = useState(() => performance.now());
   const [manual, setManual] = useState(false);
+  const [copied, setCopied] = useState<'server' | 'code'>();
   const server = serverUrl();
   // 连点「重新生成」时只认最后一次请求的结果，先回来的旧响应丢弃
   const seq = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  const copy = (field: 'server' | 'code', value: string) => {
+    void copyText(value, t('settings.security.apps.copied')).then((ok) => {
+      if (!ok) return;
+      setCopied(field);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied((cur) => (cur === field ? undefined : cur)), 1600);
+    });
+  };
   const generate = () => {
     const n = ++seq.current;
+    clearTimeout(copyTimer.current);
+    setCopied(undefined);
     setPair(undefined);
     return run(async () => {
       const r = await api<{ code: string; ttlMs: number }>('/api/sync/pair', { method: 'POST' });
@@ -477,21 +523,43 @@ function PairSheet({ onClose, onConnected }: { onClose: () => void; onConnected:
           </p>
         )}
         <div className="pair-box">
-          <p className="pair-hint">{t('settings.security.apps.scan')}</p>
-          {pair ? <QrCode text={url} dim={expired} /> : <div className="pair-qr" />}
+          <div className="pair-hint-slot">
+            <p className={`pair-hint${manual ? ' is-hidden' : ''}`} aria-hidden={manual || undefined}>
+              {t('settings.security.apps.scan')}
+            </p>
+            <p className={`pair-hint${manual ? '' : ' is-hidden'}`} aria-hidden={!manual || undefined}>
+              {t('settings.security.apps.manualHint')}
+            </p>
+          </div>
+          <div className="pair-stage">
+            {manual ? (
+              <div className="pair-manual">
+                <div className="group-body">
+                  <PairCopyRow label={t('settings.security.apps.server')} value={server} copied={copied === 'server'} onCopy={() => copy('server', server)} />
+                  <PairCopyRow
+                    label={t('settings.security.apps.code')}
+                    value={pair?.code ?? ''}
+                    mono
+                    dim={expired}
+                    disabled={!pair || expired}
+                    copied={copied === 'code'}
+                    onCopy={() => pair && copy('code', pair.code)}
+                  />
+                </div>
+              </div>
+            ) : pair ? (
+              <QrCode text={url} dim={expired} />
+            ) : (
+              <div className="pair-qr" />
+            )}
+          </div>
           <p className="pair-hint" aria-live="polite" style={expired ? { color: 'var(--red)' } : undefined}>
             {!pair ? '\u00a0' : expired ? t('settings.security.apps.expired') : t('settings.security.apps.expiresIn', { time: clock })}
           </p>
-          <button className="as-link pair-hint" aria-expanded={manual} onClick={() => setManual(!manual)}>
-            {t('settings.security.apps.manual')}
+          <button type="button" className="btn tinted pair-mode-btn" onClick={() => setManual((m) => !m)}>
+            {manual ? t('settings.security.apps.backToQr') : t('settings.security.apps.manual')}
           </button>
         </div>
-        {manual && pair && (
-          <Group foot={t('settings.security.apps.manualFoot')}>
-            <Cell label={t('settings.security.apps.server')} sub={server} onClick={() => copyText(server, t('settings.security.apps.copied'))} />
-            <Cell label={t('settings.security.apps.code')} sub={pair.code} onClick={() => copyText(pair.code, t('settings.security.apps.copied'))} />
-          </Group>
-        )}
       </div>
     </Sheet>
   );
