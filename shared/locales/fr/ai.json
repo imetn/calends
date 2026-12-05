@@ -103,5 +103,35 @@
     "copy": "Copier SKILL.md",
     "download": "Télécharger SKILL.md",
     "copied": "SKILL.md copié"
+  },
+  "oauth": {
+    "apps": {
+      "one": "Applications autorisées (OAuth)\n{count}",
+      "other": "Applications autorisées (OAuth)\n{count}"
+    },
+    "sectionHint": "Les clients OAuth 2.1 tels que Claude.ai, ChatGPT et les apps mobiles peuvent se connecter directement via l’URL MCP ci-dessus sans créer de jeton manuel.",
+    "empty": "Aucune application OAuth autorisée pour le moment. Les clients compatibles MCP OAuth 2.1 peuvent se connecter via l’URL MCP ci-dessus.",
+    "confirmRevoke": "Révoquer « {name} » ? Ses jetons d’accès et d’actualisation cesseront immédiatement de fonctionner.",
+    "title": "Autoriser la connexion",
+    "subtitle": "« {name} » souhaite accéder à votre registre Calends via MCP.",
+    "clientLabel": "Application",
+    "callbackLabel": "Redirection",
+    "dynamicClient": "Client dynamique",
+    "customSchemeHint": "Cette application utilise un schéma d’URL personnalisé (courant sur iOS/macOS). Assurez-vous d’être à l’origine de cette demande.",
+    "deny": "Refuser",
+    "allow": "Autoriser",
+    "approving": "Autorisation…",
+    "errorTitle": "Autorisation impossible",
+    "invalidRequest": "Cette demande d’autorisation est invalide ou incomplète.",
+    "loadFailed": "Impossible de vérifier cette demande d’autorisation. Veuillez réessayer.",
+    "aiDisabled": "L’accès IA est actuellement désactivé dans Calends. Réactivez-le d’abord sur la page Accès IA.",
+    "readonly": "L’autorisation OAuth est indisponible en mode lecture seule.",
+    "backHome": "Retour à Calends",
+    "returnToApp": "Retour à l’application",
+    "err": {
+      "invalidClient": "Cette application n’est pas enregistrée ou ses métadonnées client n’ont pas pu être vérifiées.",
+      "invalidRedirect": "L’URL de redirection ne correspond pas aux adresses enregistrées pour cette application.",
+      "invalidTarget": "L’adresse du serveur MCP demandée ne correspond pas à cette instance Calends."
+    }
   }
 }

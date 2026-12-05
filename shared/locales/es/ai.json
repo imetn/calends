@@ -103,5 +103,35 @@
     "copy": "Copiar SKILL.md",
     "download": "Descargar SKILL.md",
     "copied": "SKILL.md copiado"
+  },
+  "oauth": {
+    "apps": {
+      "one": "Apps autorizadas (OAuth)\n{count}",
+      "other": "Apps autorizadas (OAuth)\n{count}"
+    },
+    "sectionHint": "Los clientes OAuth 2.1 como Claude.ai, ChatGPT y apps móviles pueden conectarse directamente con la URL MCP de arriba sin crear un token manual.",
+    "empty": "Aún no hay apps OAuth autorizadas. Los clientes compatibles con MCP OAuth 2.1 pueden iniciar sesión directamente con la URL MCP de arriba.",
+    "confirmRevoke": "¿Revocar “{name}”? Sus tokens de acceso y actualización dejarán de funcionar de inmediato.",
+    "title": "Autorizar conexión",
+    "subtitle": "“{name}” solicita acceder a tu registro de Calends mediante MCP.",
+    "clientLabel": "Aplicación",
+    "callbackLabel": "Callback",
+    "dynamicClient": "Cliente dinámico",
+    "customSchemeHint": "Esta app usa un esquema de URL personalizado (habitual en apps nativas de iOS/macOS). Asegúrate de haber iniciado tú esta solicitud.",
+    "deny": "Rechazar",
+    "allow": "Autorizar",
+    "approving": "Autorizando…",
+    "errorTitle": "No se puede autorizar",
+    "invalidRequest": "Esta solicitud de autorización no es válida o está incompleta.",
+    "loadFailed": "No se pudo verificar la solicitud de autorización. Inténtalo de nuevo.",
+    "aiDisabled": "El acceso AI está desactivado en Calends. Actívalo primero en la página de acceso AI.",
+    "readonly": "La autorización OAuth no está disponible en modo solo lectura.",
+    "backHome": "Volver a Calends",
+    "returnToApp": "Volver a la app",
+    "err": {
+      "invalidClient": "Esta aplicación no está registrada o no se pudieron verificar sus metadatos de cliente.",
+      "invalidRedirect": "La URL de callback no coincide con las direcciones registradas de esta aplicación.",
+      "invalidTarget": "La dirección del servidor MCP solicitada no coincide con esta instancia de Calends."
+    }
   }
 }

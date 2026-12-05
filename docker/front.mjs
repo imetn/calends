@@ -12,8 +12,8 @@ export const maxBodyFor = (pathname) => {
   // 恢复要在堆里解析整份账本：实测 192MB 堆下 20MB 能完成、29MB 会崩，超限宁可 413
   // 助手对话可带 8 张压缩后的图片，单条就可能超过 4MB
   if (/\/api\/(backup|import|assistant\/chat)$/.test(pathname)) return 20 * 1024 * 1024;
-  // 登录类接口未鉴权就读请求体，放小才挡得住并发大包
-  if (/\/api\/(login$|auth\/)/.test(pathname)) return 64 * 1024;
+  // 登录与 OAuth 未鉴权端点先读请求体，放小才挡得住并发大包
+  if (/\/api\/(login$|auth\/)|\/oauth\/(register|token|revoke)$/.test(pathname)) return 64 * 1024;
   // 文件上传、恢复时补回内容、MCP 的一次性上传链接：单个文件上限 10 MB，留一点余量
   if (/\/api\/files(\/blob\/[a-f0-9]{64}|\/in\/[\w-]+)?$/.test(pathname)) return 11 * 1024 * 1024;
   // MCP 上传文件时内容按 base64 放进 JSON：10 MB 文件约 13.4 MB

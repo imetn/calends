@@ -68,6 +68,18 @@ import type { Revision } from './store.ts';
 import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
 import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
+import {
+  authorizationServerMetadata,
+  authorizeDecide,
+  authorizeInspect,
+  listOAuthGrants,
+  protectedResourceMetadata,
+  registerClient,
+  revokeEndpoint,
+  revokeOAuthGrant,
+  sweepOAuth,
+  tokenEndpoint,
+} from './oauth.ts';
 import { fetchPublic } from './url-guard.ts';
 import { TOOLS, toolTitle } from './ai/mcp-tools.ts';
 import { appStorePlans, searchAppStore } from './appstore.ts';
@@ -261,6 +273,15 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   const tm = path.match(/^\/api\/mcp\/tokens\/([\w-]+)$/);
   if (tm && method === 'DELETE') {
     await revokeToken(env, tm[1]);
+    return json({ ok: true });
+  }
+  // OAuth 2.1 授权确认与已授权连接管理（需已登录会话；POST/DELETE 走同源校验）
+  if (path === '/api/oauth/authorize' && method === 'GET') return authorizeInspect(req, env);
+  if (path === '/api/oauth/authorize' && method === 'POST') return authorizeDecide(req, env);
+  if (path === '/api/oauth/grants' && method === 'GET') return json(await listOAuthGrants(env));
+  const og = path.match(/^\/api\/oauth\/grants\/([\w-]+)$/);
+  if (og && method === 'DELETE') {
+    await revokeOAuthGrant(env, og[1]);
     return json({ ok: true });
   }
   let m = path.match(/^\/api\/subscriptions\/([\w-]+)$/);
@@ -652,17 +673,47 @@ export default {
 
 async function handleFetch(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
+  const rawPathname = url.pathname;
   const prefix = normalizeBasePath(env.BASE_PATH);
   url.pathname = stripBase(url.pathname, prefix);
-  // 旧域名：页面跳到新域名，接口、MCP、日历订阅继续在旧域名上可用
+  // 旧域名：页面跳到新域名，接口、MCP、OAuth 发现/令牌端点、日历订阅继续在旧域名上可用
   if (env.OLD_HOSTS && env.SITE_URL && env.OLD_HOSTS.split(',').some((h) => h.trim() === url.hostname)) {
-    const keep = url.pathname.startsWith('/api/') || url.pathname === '/mcp' || url.pathname.startsWith('/cal/');
+    const keep =
+      url.pathname.startsWith('/api/') ||
+      url.pathname === '/mcp' ||
+      url.pathname.startsWith('/cal/') ||
+      rawPathname.startsWith('/.well-known/oauth-') ||
+      url.pathname.startsWith('/.well-known/oauth-') ||
+      url.pathname === '/oauth/register' ||
+      url.pathname === '/oauth/token' ||
+      url.pathname === '/oauth/revoke';
     if (!keep) return Response.redirect(`${siteUrl(env.SITE_URL, prefix)}${url.pathname}${url.search}`, 301);
   }
-  // 没配置 SITE_URL 时，以当前访问的地址作为站点地址（提醒、日历里的链接）
-  env = { ...env, SITE_URL: siteUrl(env.SITE_URL || url.origin, prefix) };
+  // 没配置 SITE_URL 时，以当前访问的地址作为站点地址（提醒、日历、OAuth 元信息里的链接）；反代 HTTPS 时保留 https 协议
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const reqOrigin = forwardedProto === 'https' && url.protocol === 'http:' ? `https://${url.host}` : url.origin;
+  env = { ...env, SITE_URL: siteUrl(env.SITE_URL || reqOrigin, prefix) };
   try {
-    if (url.pathname.startsWith('/api/') || url.pathname === '/mcp' || url.pathname.startsWith('/cal/')) await ensureMigrated(env);
+    // OAuth 2.1 发现元信息（RFC 9728 & RFC 8414）：同时兼容根目录路径插入形式（/.well-known/.../<base>）与子路径挂载形式（/<base>/.well-known/...）
+    const isProtectedResourceMeta =
+      url.pathname === '/.well-known/oauth-protected-resource' ||
+      url.pathname === '/.well-known/oauth-protected-resource/mcp' ||
+      rawPathname === '/.well-known/oauth-protected-resource' ||
+      rawPathname === '/.well-known/oauth-protected-resource/mcp' ||
+      (!!prefix && (rawPathname === `/.well-known/oauth-protected-resource${prefix}` || rawPathname === `/.well-known/oauth-protected-resource${prefix}/mcp`));
+    if (isProtectedResourceMeta) return protectedResourceMetadata(req, env);
+
+    const isAuthServerMeta =
+      url.pathname === '/.well-known/oauth-authorization-server' ||
+      rawPathname === '/.well-known/oauth-authorization-server' ||
+      (!!prefix && rawPathname === `/.well-known/oauth-authorization-server${prefix}`);
+    if (isAuthServerMeta) return authorizationServerMetadata(req, env);
+
+    const isOAuthApi = url.pathname === '/oauth/register' || url.pathname === '/oauth/token' || url.pathname === '/oauth/revoke';
+    if (url.pathname.startsWith('/api/') || url.pathname === '/mcp' || url.pathname.startsWith('/cal/') || isOAuthApi) await ensureMigrated(env);
+    if (url.pathname === '/oauth/register') return await registerClient(req, env);
+    if (url.pathname === '/oauth/token') return await tokenEndpoint(req, env);
+    if (url.pathname === '/oauth/revoke') return await revokeEndpoint(req, env);
     // 公开页、静态资源不需要文案；接口、MCP、日历订阅按请求或设置切换语言
     if (url.pathname.startsWith('/api/') || url.pathname === '/mcp' || url.pathname.startsWith('/cal/')) {
       if (url.pathname !== '/api/rev') {
@@ -721,5 +772,6 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   await scheduledNotifications(env, controller.scheduledTime);
   await scheduledAutoBackup(env, controller.scheduledTime);
   await sweepFiles(env).catch((e) => console.error('[files]', e));
+  await sweepOAuth(env).catch((e) => console.error('[oauth]', e));
   await reportTelemetry(env).catch((e) => console.error('[telemetry]', e));
 }

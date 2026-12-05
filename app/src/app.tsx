@@ -53,11 +53,13 @@ const loadWallet = () => import('./views/Wallet.tsx');
 const loadAi = () => import('./views/Ai.tsx');
 const loadReview = () => import('./views/Review.tsx');
 const loadFiles = () => import('./views/Files.tsx');
+const loadOAuthAuthorize = () => import('./views/OAuthAuthorize.tsx');
 const Calendar = lazy(() => loadCalendar().then((m) => ({ default: m.Calendar })));
 const Wallet = lazy(() => loadWallet().then((m) => ({ default: m.Wallet })));
 const Ai = lazy(() => loadAi().then((m) => ({ default: m.Ai })));
 const Review = lazy(() => loadReview().then((m) => ({ default: m.Review })));
 const Files = lazy(() => loadFiles().then((m) => ({ default: m.Files })));
+const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
 function prefetchViews() {
   const run = () => [loadCalendar, loadWallet, loadAi, loadReview, loadAssistant, loadFiles].forEach((load) => void load().catch(() => {}));
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 });
@@ -558,10 +560,10 @@ function App() {
     if (!narrow) setMore(false);
   }, [narrow]);
   useEffect(() => setMore(false), [route]);
-  // 未登录：除登录页外都跳到 /login 并记下原地址；根路径在开了公开页时让访客看公开页
+  // 未登录：除登录页外都跳到 /login 并记下原地址（含查询串，供 OAuth 授权回调复用）；根路径在开了公开页时让访客看公开页
   useEffect(() => {
     if (phase !== 'login' || route === 'login') return;
-    if (route) return replaceRoute(`login?next=${encodeURIComponent(route)}`);
+    if (route) return replaceRoute(`login?next=${encodeURIComponent(`${route}${location.search}`)}`);
     authStatus().then(
       (s) => (s.publicView ? location.replace(base('/public')) : replaceRoute('login')),
       () => replaceRoute('login'),
@@ -626,6 +628,18 @@ function App() {
   if (phase === 'login' || !state) return <Login />;
   // 分类表（图标、颜色、顺序）先于各页面同步，页面里按分类名直接查
   syncCategories(state);
+
+  // OAuth 2.1 授权确认页独立居中渲染，不带侧边栏和底栏，方便系统浏览器/弹窗与 iOS ASWebAuthenticationSession 内直接操作
+  if (route === 'oauth/authorize') {
+    return (
+      <>
+        <Suspense fallback={<div className="login" />}>
+          <OAuthAuthorize state={state} />
+        </Suspense>
+        <Toasts />
+      </>
+    );
+  }
 
   const d = today();
   const ro = !!state.readonly;
