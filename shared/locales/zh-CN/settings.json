@@ -224,7 +224,7 @@
       "webhook": {
         "name": "自定义 Webhook",
         "header": "附加请求头",
-        "help": "POST JSON：subject、intro、sections、text、markdown、url"
+        "help": "POST JSON：subject、intro、sections、text、markdown、html、url"
       }
     }
   },

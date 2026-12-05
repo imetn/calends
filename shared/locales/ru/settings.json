@@ -248,7 +248,7 @@
       "webhook": {
         "name": "Свой вебхук",
         "header": "Доп. заголовок",
-        "help": "POST JSON: subject, intro, sections, text, markdown, url"
+        "help": "POST JSON: subject, intro, sections, text, markdown, html, url"
       }
     }
   },
