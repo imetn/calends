@@ -103,5 +103,35 @@
     "copy": "SKILL.md kopieren",
     "download": "SKILL.md herunterladen",
     "copied": "SKILL.md kopiert"
+  },
+  "oauth": {
+    "apps": {
+      "one": "Autorisierte Apps (OAuth)\n{count}",
+      "other": "Autorisierte Apps (OAuth)\n{count}"
+    },
+    "sectionHint": "OAuth-2.1-Clients wie Claude.ai, ChatGPT und mobile Apps können sich direkt über die obige MCP-URL verbinden, ohne manuell ein Token anzulegen.",
+    "empty": "Noch keine OAuth-Apps autorisiert. Clients mit MCP OAuth 2.1 können sich direkt über die obige MCP-URL anmelden.",
+    "confirmRevoke": "„{name}“ widerrufen? Zugriffs- und Aktualisierungs-Token verlieren sofort ihre Gültigkeit.",
+    "title": "Verbindung autorisieren",
+    "subtitle": "„{name}“ möchte über MCP auf dein Calends-Konto zugreifen.",
+    "clientLabel": "Anwendung",
+    "callbackLabel": "Callback",
+    "dynamicClient": "Dynamischer Client",
+    "customSchemeHint": "Diese App nutzt ein benutzerdefiniertes URL-Schema (typisch für native iOS-/macOS-Apps). Prüfe, ob du diese Anfrage selbst gestartet hast.",
+    "deny": "Ablehnen",
+    "allow": "Autorisieren",
+    "approving": "Wird autorisiert…",
+    "errorTitle": "Autorisierung nicht möglich",
+    "invalidRequest": "Diese Autorisierungsanfrage ist ungültig oder unvollständig.",
+    "loadFailed": "Die Autorisierungsanfrage konnte nicht geprüft werden. Bitte versuche es erneut.",
+    "aiDisabled": "Der AI-Zugriff ist in Calends deaktiviert. Aktiviere ihn zuerst auf der Seite für AI-Zugriff.",
+    "readonly": "Im schreibgeschützten Modus ist keine OAuth-Autorisierung möglich.",
+    "backHome": "Zurück zu Calends",
+    "returnToApp": "Zurück zur App",
+    "err": {
+      "invalidClient": "Diese Anwendung ist nicht registriert oder ihre Client-Metadaten konnten nicht geprüft werden.",
+      "invalidRedirect": "Die Callback-URL stimmt nicht mit den registrierten Weiterleitungsadressen dieser Anwendung überein.",
+      "invalidTarget": "Die angeforderte MCP-Serveradresse stimmt nicht mit dieser Calends-Instanz überein."
+    }
   }
 }

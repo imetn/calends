@@ -101,5 +101,34 @@
     "copy": "Salin SKILL.md",
     "download": "Unduh SKILL.md",
     "copied": "SKILL.md disalin"
+  },
+  "oauth": {
+    "apps": {
+      "other": "Aplikasi terotorisasi (OAuth)\n{count}"
+    },
+    "sectionHint": "Klien OAuth 2.1 seperti Claude.ai, ChatGPT, dan aplikasi seluler dapat terhubung langsung memakai URL MCP di atas tanpa membuat token manual.",
+    "empty": "Belum ada aplikasi OAuth yang diotorisasi. Klien yang mendukung MCP OAuth 2.1 dapat masuk langsung melalui URL MCP di atas.",
+    "confirmRevoke": "Cabut otorisasi “{name}”? Token akses dan token penyegarannya akan langsung berhenti berfungsi.",
+    "title": "Otorisasi koneksi",
+    "subtitle": "“{name}” ingin mengakses catatan Calends Anda melalui MCP.",
+    "clientLabel": "Aplikasi",
+    "callbackLabel": "Callback",
+    "dynamicClient": "Klien dinamis",
+    "customSchemeHint": "Aplikasi ini menggunakan skema URL kustom (umum untuk aplikasi iOS/macOS native). Pastikan Anda memulai permintaan ini dari aplikasi tepercaya.",
+    "deny": "Tolak",
+    "allow": "Izinkan",
+    "approving": "Mengotorisasi…",
+    "errorTitle": "Tidak dapat mengotorisasi",
+    "invalidRequest": "Permintaan otorisasi ini tidak valid atau tidak lengkap.",
+    "loadFailed": "Gagal memverifikasi permintaan otorisasi ini. Silakan coba lagi.",
+    "aiDisabled": "Akses AI sedang dimatikan di Calends. Aktifkan terlebih dahulu di halaman Akses AI.",
+    "readonly": "Otorisasi OAuth tidak tersedia dalam mode baca-saja.",
+    "backHome": "Kembali ke Calends",
+    "returnToApp": "Kembali ke aplikasi",
+    "err": {
+      "invalidClient": "Aplikasi ini belum terdaftar atau metadata kliennya tidak dapat diverifikasi.",
+      "invalidRedirect": "URL callback tidak cocok dengan alamat pengalihan terdaftar milik aplikasi ini.",
+      "invalidTarget": "Alamat server MCP yang diminta tidak cocok dengan instans Calends ini."
+    }
   }
 }

@@ -103,5 +103,35 @@
     "copy": "Copiar SKILL.md",
     "download": "Baixar SKILL.md",
     "copied": "SKILL.md copiado"
+  },
+  "oauth": {
+    "apps": {
+      "one": "Apps autorizados (OAuth)\n{count}",
+      "other": "Apps autorizados (OAuth)\n{count}"
+    },
+    "sectionHint": "Clientes OAuth 2.1 como Claude.ai, ChatGPT e apps móveis podem se conectar diretamente usando a URL MCP acima sem criar um token manual.",
+    "empty": "Nenhum app OAuth autorizado ainda. Clientes compatíveis com MCP OAuth 2.1 podem conectar diretamente pela URL MCP acima.",
+    "confirmRevoke": "Revogar “{name}”? Os tokens de acesso e atualização deixarão de funcionar imediatamente.",
+    "title": "Autorizar conexão",
+    "subtitle": "“{name}” deseja acessar seu registro do Calends via MCP.",
+    "clientLabel": "Aplicativo",
+    "callbackLabel": "Callback",
+    "dynamicClient": "Cliente dinâmico",
+    "customSchemeHint": "Este app usa um esquema de URL personalizado (comum em apps nativos iOS/macOS). Confirme que você iniciou esta solicitação.",
+    "deny": "Recusar",
+    "allow": "Autorizar",
+    "approving": "Autorizando…",
+    "errorTitle": "Não foi possível autorizar",
+    "invalidRequest": "Esta solicitação de autorização é inválida ou está incompleta.",
+    "loadFailed": "Não foi possível verificar esta solicitação. Tente novamente.",
+    "aiDisabled": "O acesso de IA está desativado no Calends. Ative-o primeiro na página de acesso de IA.",
+    "readonly": "A autorização OAuth não está disponível no modo somente leitura.",
+    "backHome": "Voltar ao Calends",
+    "returnToApp": "Voltar ao app",
+    "err": {
+      "invalidClient": "Este aplicativo não está registrado ou não foi possível verificar seus metadados de cliente.",
+      "invalidRedirect": "A URL de callback não corresponde aos endereços registrados deste aplicativo.",
+      "invalidTarget": "O endereço do servidor MCP solicitado não corresponde a esta instância do Calends."
+    }
   }
 }

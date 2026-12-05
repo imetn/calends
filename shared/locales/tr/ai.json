@@ -103,5 +103,35 @@
     "copy": "SKILL.md kopyala",
     "download": "SKILL.md indir",
     "copied": "SKILL.md kopyalandı"
+  },
+  "oauth": {
+    "apps": {
+      "one": "Yetkili uygulamalar (OAuth)\n{count}",
+      "other": "Yetkili uygulamalar (OAuth)\n{count}"
+    },
+    "sectionHint": "Claude.ai, ChatGPT ve mobil uygulamalar gibi OAuth 2.1 istemcileri, manuel token oluşturmadan yukarıdaki MCP URL’si ile doğrudan bağlanabilir.",
+    "empty": "Henüz OAuth ile yetkilendirilmiş uygulama yok. MCP OAuth 2.1 destekleyen istemciler yukarıdaki MCP URL’si ile doğrudan giriş yapabilir.",
+    "confirmRevoke": "“{name}” yetkisi iptal edilsin mi? Erişim ve yenileme token’ları hemen geçersiz olacak.",
+    "title": "Bağlantıyı yetkilendir",
+    "subtitle": "“{name}” MCP üzerinden Calends kayıtlarınıza erişmek istiyor.",
+    "clientLabel": "Uygulama",
+    "callbackLabel": "Geri çağrı",
+    "dynamicClient": "Dinamik istemci",
+    "customSchemeHint": "Bu uygulama özel bir URL şeması kullanıyor (yerel iOS/macOS uygulamalarında yaygındır). Bu isteği güvendiğiniz bir uygulamadan başlattığınızdan emin olun.",
+    "deny": "Reddet",
+    "allow": "Yetkilendir",
+    "approving": "Yetkilendiriliyor…",
+    "errorTitle": "Yetkilendirilemiyor",
+    "invalidRequest": "Bu yetkilendirme isteği geçersiz veya eksik.",
+    "loadFailed": "Bu yetkilendirme isteği doğrulanamadı. Lütfen tekrar deneyin.",
+    "aiDisabled": "Calends’te yapay zekâ erişimi şu anda kapalı. Önce Yapay Zekâ Erişimi sayfasından açın.",
+    "readonly": "Salt okunur modda OAuth yetkilendirmesi kullanılamaz.",
+    "backHome": "Calends’e dön",
+    "returnToApp": "Uygulamaya dön",
+    "err": {
+      "invalidClient": "Bu uygulama kayıtlı değil veya istemci meta verileri doğrulanamadı.",
+      "invalidRedirect": "Geri çağrı URL’si bu uygulamanın kayıtlı yönlendirme adresleriyle eşleşmiyor.",
+      "invalidTarget": "İstenen MCP sunucu adresi bu Calends örneğiyle eşleşmiyor."
+    }
   }
 }

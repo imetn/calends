@@ -15,8 +15,11 @@ export function sortNav<T>(items: T[], keyOf: (x: T) => string, order: string[] 
     .map((a) => a.x);
 }
 
-/** 不归前端路由管的地址：公开页单独打包，接口、MCP、日历订阅和静态文件由服务端处理 */
-const isAppPath = (path: string) => !/^(public|mcp)$|^(api|cal)\//.test(path) && !/\.[\w]+$/.test(path);
+/** 不归前端路由管的地址：公开页单独打包，接口、MCP、OAuth 服务端点、日历订阅和静态文件由服务端处理 */
+const isAppPath = (path: string) => {
+  const clean = path.split(/[?#]/)[0];
+  return !/^(public|mcp)$|^(api|cal|\.well-known)\/|^oauth\/(?!authorize$)/.test(clean) && !/\.[\w]+$/.test(clean);
+};
 
 /** 当前路由（部署前缀之后的部分，不含开头的 /） */
 export const currentRoute = () => decodeURIComponent(location.pathname.slice(BASE.length).replace(/^\/+|\/+$/g, ''));
@@ -24,10 +27,11 @@ export const currentRoute = () => decodeURIComponent(location.pathname.slice(BAS
 /** 某个路由的完整地址，用于 <a href>；可以带查询串 */
 export const href = (path: string) => `${BASE}/${path}`;
 
-/** 登录后要回到的路由：只取站内路由，防止被用来跳到别的网站 */
+/** 登录后要回到的路由：只取站内路由，保留查询串（如 OAuth 授权参数），防止被用来跳到别的网站 */
 export const loginNext = () => {
   const next = (new URLSearchParams(location.search).get('next') ?? '').replace(/^\/+/, '');
-  return next !== 'login' && isAppPath(next) ? next : '';
+  if (!next || next === 'login' || /^https?:/i.test(next) || next.startsWith('//')) return '';
+  return isAppPath(next) ? next : '';
 };
 
 /** 替换当前地址（不留历史记录），用于启动页跳转 */

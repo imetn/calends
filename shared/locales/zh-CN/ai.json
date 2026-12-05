@@ -101,5 +101,34 @@
     "copy": "复制 SKILL.md",
     "download": "下载 SKILL.md",
     "copied": "SKILL.md 已复制"
+  },
+  "oauth": {
+    "apps": {
+      "other": "已授权应用（OAuth）\n{count} 个"
+    },
+    "sectionHint": "支持 OAuth 2.1 的客户端（如 Claude.ai、ChatGPT 或 iOS 应用）可直接使用上面的 MCP 地址登录授权，无需手动创建令牌。",
+    "empty": "还没有通过 OAuth 授权的应用。支持 MCP OAuth 2.1 的客户端可直接用上面的 MCP 地址发起连接。",
+    "confirmRevoke": "吊销「{name}」的授权？它的访问令牌与刷新令牌会立刻失效。",
+    "title": "授权应用接入",
+    "subtitle": "「{name}」请求通过 MCP 访问你的 Calends 账本。",
+    "clientLabel": "应用",
+    "callbackLabel": "回调地址",
+    "dynamicClient": "动态注册客户端",
+    "customSchemeHint": "该应用使用自定义协议回调（常见于 iOS/macOS 原生应用），请确认这是由你本人发起的授权请求。",
+    "deny": "拒绝",
+    "allow": "允许接入",
+    "approving": "授权中…",
+    "errorTitle": "无法完成授权",
+    "invalidRequest": "授权请求参数无效或不完整。",
+    "loadFailed": "校验授权请求失败，请稍后重试。",
+    "aiDisabled": "AI 接入当前已关闭，请先在「连接 AI 助手」页重新开启。",
+    "readonly": "只读模式下无法完成 OAuth 授权。",
+    "backHome": "返回 Calends",
+    "returnToApp": "返回应用",
+    "err": {
+      "invalidClient": "该应用未注册，或无法校验其客户端元信息。",
+      "invalidRedirect": "回调地址与该应用已注册的 redirect_uri 不匹配。",
+      "invalidTarget": "请求的 MCP 服务地址与当前 Calends 实例不匹配。"
+    }
   }
 }

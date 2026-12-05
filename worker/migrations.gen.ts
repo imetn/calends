@@ -127,6 +127,18 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
     ]
   },
   {
+    "name": "0012_oauth.sql",
+    "statements": [
+      "-- OAuth 2.1（MCP 远程授权与原生客户端授权）：动态注册客户端、一次性授权码、授权令牌与注册限流\nCREATE TABLE oauth_clients (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  uri TEXT NOT NULL DEFAULT '',\n  logo_uri TEXT NOT NULL DEFAULT '',\n  redirect_uris TEXT NOT NULL,\n  kind TEXT NOT NULL DEFAULT 'dcr',\n  created_at INTEGER NOT NULL,\n  last_used_at INTEGER\n)",
+      "CREATE TABLE oauth_codes (\n  code_hash TEXT PRIMARY KEY,\n  client_id TEXT NOT NULL,\n  client_name TEXT NOT NULL,\n  client_uri TEXT NOT NULL DEFAULT '',\n  redirect_uri TEXT NOT NULL,\n  code_challenge TEXT NOT NULL,\n  scope TEXT NOT NULL,\n  resource TEXT NOT NULL,\n  expires_at INTEGER NOT NULL\n)",
+      "CREATE TABLE oauth_grants (\n  id TEXT PRIMARY KEY,\n  client_id TEXT NOT NULL,\n  client_name TEXT NOT NULL,\n  client_uri TEXT NOT NULL DEFAULT '',\n  redirect_uri TEXT NOT NULL,\n  scope TEXT NOT NULL,\n  resource TEXT NOT NULL,\n  access_hash TEXT NOT NULL UNIQUE,\n  access_expires_at INTEGER NOT NULL,\n  refresh_hash TEXT NOT NULL UNIQUE,\n  refresh_expires_at INTEGER NOT NULL,\n  created_at TEXT NOT NULL,\n  last_used_at TEXT\n)",
+      "CREATE TABLE oauth_rate_limits (\n  ip TEXT PRIMARY KEY,\n  hits INTEGER NOT NULL,\n  window_start INTEGER NOT NULL\n)",
+      "CREATE INDEX idx_oauth_codes_exp ON oauth_codes (expires_at)",
+      "CREATE INDEX idx_oauth_grants_refresh ON oauth_grants (refresh_expires_at)",
+      "CREATE INDEX idx_oauth_clients_kind ON oauth_clients (kind, created_at)"
+    ]
+  },
+  {
     "name": "0012_write_cas.sql",
     "statements": [
       "-- 网页、MCP 读改写守卫（worker/write-guard.ts）的提交核对表：首条 INSERT 核对账本序号未变，否则 CHECK 失败、整批回滚。\n-- 与同步的 sync_cas 分开：写守卫是通用并发修复（多标签页、MCP 互相覆盖），不依赖 App 同步是否启用。\nCREATE TABLE write_cas (ok INTEGER NOT NULL CHECK (ok = 1));\n"

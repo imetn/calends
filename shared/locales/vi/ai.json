@@ -101,5 +101,34 @@
     "copy": "Sao chép SKILL.md",
     "download": "Tải SKILL.md",
     "copied": "Đã sao chép SKILL.md"
+  },
+  "oauth": {
+    "apps": {
+      "other": "Ứng dụng đã cấp quyền (OAuth)\n{count}"
+    },
+    "sectionHint": "Các ứng dụng OAuth 2.1 như Claude.ai, ChatGPT và ứng dụng di động có thể kết nối trực tiếp bằng URL MCP ở trên mà không cần tạo token thủ công.",
+    "empty": "Chưa có ứng dụng OAuth nào được cấp quyền. Ứng dụng hỗ trợ MCP OAuth 2.1 có thể đăng nhập trực tiếp qua URL MCP ở trên.",
+    "confirmRevoke": "Thu hồi quyền của “{name}”? Access token và refresh token sẽ ngừng hoạt động ngay lập tức.",
+    "title": "Cấp quyền kết nối",
+    "subtitle": "“{name}” muốn truy cập sổ Calends của bạn qua MCP.",
+    "clientLabel": "Ứng dụng",
+    "callbackLabel": "Callback",
+    "dynamicClient": "Client động",
+    "customSchemeHint": "Ứng dụng này dùng URL scheme tùy chỉnh (phổ biến trên ứng dụng iOS/macOS). Hãy đảm bảo chính bạn là người khởi tạo yêu cầu này.",
+    "deny": "Từ chối",
+    "allow": "Cho phép",
+    "approving": "Đang cấp quyền…",
+    "errorTitle": "Không thể cấp quyền",
+    "invalidRequest": "Yêu cầu cấp quyền này không hợp lệ hoặc bị thiếu thông tin.",
+    "loadFailed": "Không thể xác minh yêu cầu cấp quyền này. Vui lòng thử lại.",
+    "aiDisabled": "Quyền truy cập AI hiện đang tắt trong Calends. Hãy bật lại trên trang Kết nối AI trước.",
+    "readonly": "Không thể cấp quyền OAuth ở chế độ chỉ đọc.",
+    "backHome": "Quay lại Calends",
+    "returnToApp": "Quay lại ứng dụng",
+    "err": {
+      "invalidClient": "Ứng dụng này chưa được đăng ký hoặc không thể xác minh siêu dữ liệu client.",
+      "invalidRedirect": "URL callback không khớp với các địa chỉ chuyển hướng đã đăng ký của ứng dụng này.",
+      "invalidTarget": "Địa chỉ máy chủ MCP được yêu cầu không khớp với phiên bản Calends này."
+    }
   }
 }

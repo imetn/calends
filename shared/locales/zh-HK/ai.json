@@ -101,5 +101,34 @@
     "copy": "複製 SKILL.md",
     "download": "下載 SKILL.md",
     "copied": "SKILL.md 已複製"
+  },
+  "oauth": {
+    "apps": {
+      "other": "已授權應用程式（OAuth）\n{count} 個"
+    },
+    "sectionHint": "支援 OAuth 2.1 的用戶端（如 Claude.ai、ChatGPT 或 iOS 應用程式）可直接使用上方的 MCP 網址登入授權，無需手動建立令牌。",
+    "empty": "未有透過 OAuth 授權的應用程式。支援 MCP OAuth 2.1 的用戶端可直接用上方的 MCP 網址連線。",
+    "confirmRevoke": "撤銷「{name}」的授權？其存取令牌與刷新令牌會立即失效。",
+    "title": "授權應用程式連線",
+    "subtitle": "「{name}」要求透過 MCP 存取你的 Calends 帳本。",
+    "clientLabel": "應用程式",
+    "callbackLabel": "回調網址",
+    "dynamicClient": "動態註冊用戶端",
+    "customSchemeHint": "此應用程式使用自訂 URL 協議回調（常見於 iOS/macOS 原生應用程式），請確認這是由你本人發起的請求。",
+    "deny": "拒絕",
+    "allow": "允許連線",
+    "approving": "授權中…",
+    "errorTitle": "無法完成授權",
+    "invalidRequest": "授權請求參數無效或不完整。",
+    "loadFailed": "無法驗證此授權請求，請稍後再試。",
+    "aiDisabled": "AI 連線目前已關閉，請先在 AI 連線頁面重新開啟。",
+    "readonly": "唯讀模式下無法進行 OAuth 授權。",
+    "backHome": "返回 Calends",
+    "returnToApp": "返回應用程式",
+    "err": {
+      "invalidClient": "此應用程式尚未註冊，或無法驗證其用戶端中繼資料。",
+      "invalidRedirect": "回調網址與此應用程式已註冊的 redirect_uri 不符。",
+      "invalidTarget": "要求的 MCP 服務網址與目前的 Calends 實例不符。"
+    }
   }
 }

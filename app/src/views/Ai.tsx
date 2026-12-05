@@ -24,6 +24,16 @@ interface Token {
   createdAt: string;
   lastUsedAt?: string;
 }
+interface OAuthGrant {
+  id: string;
+  clientId: string;
+  clientName: string;
+  clientUri: string;
+  redirectUri: string;
+  scope: 'read' | 'write';
+  createdAt: string;
+  lastUsedAt?: string;
+}
 interface ToolMeta {
   name: string;
   title?: string;
@@ -272,6 +282,7 @@ function Connect({
 export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode }) {
   const url = `${location.origin}${base('/mcp')}`;
   const [tokens, setTokens] = useState<Token[] | null>(null);
+  const [grants, setGrants] = useState<OAuthGrant[] | null>(null);
   const [tools, setTools] = useState<ToolMeta[]>([]);
   const [client, setClient] = useState<string | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
@@ -281,7 +292,7 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
   const [skill, setSkill] = useState<{ uri: string; content: string } | null>(null);
   const ro = !!state.readonly;
   const enabled = state.settings.aiEnabled !== false;
-  const [failed, setFailed] = useState({ tokens: false, tools: false });
+  const [failed, setFailed] = useState({ tokens: false, grants: false, tools: false });
   const load = () =>
     api<Token[]>('/api/mcp/tokens').then(
       (list) => {
@@ -289,6 +300,14 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
         setFailed((f) => ({ ...f, tokens: false }));
       },
       () => setFailed((f) => ({ ...f, tokens: true })),
+    );
+  const loadGrants = () =>
+    api<OAuthGrant[]>('/api/oauth/grants').then(
+      (list) => {
+        setGrants(list);
+        setFailed((f) => ({ ...f, grants: false }));
+      },
+      () => setFailed((f) => ({ ...f, grants: true })),
     );
   const loadTools = () =>
     api<ToolMeta[]>('/api/mcp/tools').then(
@@ -305,6 +324,7 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
     );
   useEffect(() => {
     void load();
+    void loadGrants();
     void loadTools();
     void loadSkill();
   }, []);
@@ -392,6 +412,67 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
             </div>
           </section>
         )}
+
+        <section className="ai-card">
+          <header>
+            <CardTitle as="h2" hint={t('ai.oauth.sectionHint')}>
+              {copyParts(t('ai.oauth.apps', { count: grants?.length ?? 0 }))}
+            </CardTitle>
+          </header>
+          {failed.grants && !grants && <LoadFailed onRetry={() => void loadGrants()} />}
+          {grants?.length === 0 && <p className="ai-oauth-empty">{t('ai.oauth.empty')}</p>}
+          {!!grants?.length && (
+            <div className="ai-tokens" role="table">
+              <div className="ai-token ai-token-head m-hide" role="row">
+                <span role="columnheader">{t('ai.col.name')}</span>
+                <span role="columnheader">{t('ai.oauth.callbackLabel')}</span>
+                <span role="columnheader">{t('ai.col.created')}</span>
+                <span role="columnheader">{t('ai.col.lastUsed')}</span>
+                <span />
+              </div>
+              {grants.map((g) => (
+                <div key={g.id} className="ai-token ai-oauth-row" role="row">
+                  <span className="ai-token-name" role="cell">
+                    <span className="ai-token-ico" aria-hidden>
+                      <Icon name="link" size={15} />
+                    </span>
+                    <b>{g.clientName}</b>
+                    <span className={`ai-scope ${g.scope}`}>
+                      {g.scope === 'write' ? <PencilLine size={12} /> : <Eye size={12} />}
+                      {g.scope === 'write' ? t('ai.scope.write') : t('ai.scope.read')}
+                    </span>
+                  </span>
+                  <code className="ai-token-key ai-oauth-uri" role="cell" title={g.redirectUri}>
+                    {g.redirectUri}
+                  </code>
+                  <span className="ai-token-when created" role="cell">
+                    <small>{t('ai.col.created')}</small>
+                    {localTime(g.createdAt, state.settings.timezone, { part: 'date' })}
+                  </span>
+                  <span className={`ai-token-when used ${g.lastUsedAt ? '' : 'never'}`} role="cell">
+                    <small>{t('ai.col.lastUsed')}</small>
+                    {when(g.lastUsedAt)}
+                  </span>
+                  <span className="ai-token-act" role="cell">
+                    {!ro && (
+                      <ConfirmButton
+                        hint={t('ai.oauth.confirmRevoke', { name: g.clientName })}
+                        onConfirm={() =>
+                          run(async () => {
+                            await api(`/api/oauth/grants/${g.id}`, { method: 'DELETE' });
+                            await loadGrants();
+                          }, t('ai.revoked'))
+                        }
+                      >
+                        {t('ai.revoke')}
+                      </ConfirmButton>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         <section className="ai-card">
           <header>

@@ -101,5 +101,34 @@
     "copy": "SKILL.md をコピー",
     "download": "SKILL.md をダウンロード",
     "copied": "SKILL.md をコピーしました"
+  },
+  "oauth": {
+    "apps": {
+      "other": "認可済みアプリ（OAuth）\n{count}"
+    },
+    "sectionHint": "Claude.ai、ChatGPT、iOS アプリなどの OAuth 2.1 クライアントは、手動トークンを作成せず上の MCP URL から直接接続できます。",
+    "empty": "OAuth で認可されたアプリはまだありません。MCP OAuth 2.1 対応クライアントは上の MCP URL から接続できます。",
+    "confirmRevoke": "「{name}」の認可を取り消しますか？アクセストークンとリフレッシュトークンは直ちに無効になります。",
+    "title": "接続を認可",
+    "subtitle": "「{name}」が MCP 経由で Calends の台帳へのアクセスを求めています。",
+    "clientLabel": "アプリ",
+    "callbackLabel": "コールバック",
+    "dynamicClient": "動的登録クライアント",
+    "customSchemeHint": "このアプリはカスタム URL スキーム（iOS/macOS ネイティブアプリで一般的）を使用します。信頼できるアプリからの操作か確認してください。",
+    "deny": "拒否",
+    "allow": "認可する",
+    "approving": "認可中…",
+    "errorTitle": "認可できません",
+    "invalidRequest": "この認可リクエストは無効または不完全です。",
+    "loadFailed": "認可リクエストを検証できませんでした。もう一度お試しください。",
+    "aiDisabled": "Calends で AI アクセスが無効になっています。先に AI アクセス画面で有効にしてください。",
+    "readonly": "読み取り専用モードでは OAuth 認可を利用できません。",
+    "backHome": "Calends に戻る",
+    "returnToApp": "アプリに戻る",
+    "err": {
+      "invalidClient": "このアプリは未登録か、クライアントメタデータを検証できませんでした。",
+      "invalidRedirect": "コールバック URL が登録済みのリダイレクト先と一致しません。",
+      "invalidTarget": "要求された MCP サーバーのアドレスがこの Calends インスタンスと一致しません。"
+    }
   }
 }

@@ -101,5 +101,34 @@
     "copy": "SKILL.md 복사",
     "download": "SKILL.md 다운로드",
     "copied": "SKILL.md 복사됨"
+  },
+  "oauth": {
+    "apps": {
+      "other": "승인된 앱 (OAuth)\n{count}"
+    },
+    "sectionHint": "Claude.ai, ChatGPT 및 모바일 앱과 같은 OAuth 2.1 클라이언트는 수동 토큰 없이 위의 MCP URL로 바로 연결할 수 있습니다.",
+    "empty": "아직 OAuth로 승인된 앱이 없습니다. MCP OAuth 2.1을 지원하는 클라이언트는 위의 MCP URL로 바로 연결할 수 있습니다.",
+    "confirmRevoke": "“{name}”의 승인을 취소할까요? 액세스 토큰과 리프레시 토큰이 즉시 무효화됩니다.",
+    "title": "연결 승인",
+    "subtitle": "“{name}”이(가) MCP를 통해 Calends 원장에 접근하려고 합니다.",
+    "clientLabel": "애플리케이션",
+    "callbackLabel": "콜백 주소",
+    "dynamicClient": "동적 등록 클라이언트",
+    "customSchemeHint": "이 앱은 사용자 지정 URL 스킴(iOS/macOS 네이티브 앱에서 일반적)을 사용합니다. 신뢰할 수 있는 앱에서 요청했는지 확인하세요.",
+    "deny": "거부",
+    "allow": "승인",
+    "approving": "승인 중…",
+    "errorTitle": "승인할 수 없음",
+    "invalidRequest": "이 승인 요청이 유효하지 않거나 불완전합니다.",
+    "loadFailed": "승인 요청을 확인할 수 없습니다. 다시 시도해 주세요.",
+    "aiDisabled": "현재 Calends에서 AI 접근이 꺼져 있습니다. AI 접근 페이지에서 먼저 켜 주세요.",
+    "readonly": "읽기 전용 모드에서는 OAuth 승인을 사용할 수 없습니다.",
+    "backHome": "Calends로 돌아가기",
+    "returnToApp": "앱으로 돌아가기",
+    "err": {
+      "invalidClient": "이 앱이 등록되지 않았거나 클라이언트 메타데이터를 확인할 수 없습니다.",
+      "invalidRedirect": "콜백 URL이 이 앱에 등록된 리디렉션 주소와 일치하지 않습니다.",
+      "invalidTarget": "요청된 MCP 서버 주소가 현재 Calends 인스턴스와 일치하지 않습니다."
+    }
   }
 }
