@@ -224,7 +224,7 @@
       "webhook": {
         "name": "Webhook kustom",
         "header": "Header tambahan",
-        "help": "POST JSON: subject, intro, sections, text, markdown, url"
+        "help": "POST JSON: subject, intro, sections, text, markdown, html, url"
       }
     }
   },

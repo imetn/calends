@@ -232,7 +232,7 @@
       "webhook": {
         "name": "Özel webhook",
         "header": "Ek başlık",
-        "help": "POST JSON: subject, intro, sections, text, markdown, url"
+        "help": "POST JSON: subject, intro, sections, text, markdown, html, url"
       }
     }
   },

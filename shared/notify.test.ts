@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { buildDaily, runScheduled, sendDigest, type Digest } from '../worker/notify.ts';
+import { sendTo } from '../worker/channels.ts';
+import { renderEmail } from '../worker/email.ts';
 import { MIGRATIONS } from '../worker/migrations.gen.ts';
 import type { Env } from '../worker/env.ts';
 import { DEFAULT_SETTINGS, type AppState } from './types.ts';
@@ -425,3 +427,58 @@ const addMonthsBack = () => {
   const d = new Date();
   return `${d.getUTCFullYear() - 1}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-15`;
 };
+
+test('自定义 Webhook 负载附带与邮件渠道一致的 html 正文，并保留 text 与 markdown', async () => {
+  const st = state();
+  st.subscriptions = [
+    {
+      id: 'sub-1',
+      name: 'Fictional Stream',
+      category: 'Tools',
+      tags: [],
+      price: 12.99,
+      currency: 'USD',
+      cycle: { unit: 'month', every: 1 },
+      start: '2026-01-04',
+      status: 'active',
+      icon: '/ai/claude.svg',
+    },
+  ];
+  const d = buildDaily(st, '2026-11-01')!;
+  assert.ok(d);
+  const site = 'https://calends.example.test';
+  const calls: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({
+      url: String(input),
+      headers: (init?.headers ?? {}) as Record<string, string>,
+      body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
+    });
+    return new Response('ok', { status: 200 });
+  }) as typeof fetch;
+  try {
+    await sendTo(
+      { SITE_URL: site } as Env,
+      { id: 'wh', name: 'SMTP relay', kind: 'webhook', enabled: true, config: { url: 'https://relay.example.test/hook', header: 'Authorization: Bearer tok' } },
+      d,
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://relay.example.test/hook');
+  assert.equal(calls[0].headers.Authorization, 'Bearer tok');
+  const payload = calls[0].body;
+  assert.equal(payload.subject, d.subject);
+  assert.equal(payload.intro, d.intro);
+  assert.equal(payload.kind, 'daily');
+  assert.equal(payload.url, `${site}/`);
+  assert.equal(typeof payload.text, 'string');
+  assert.equal(typeof payload.markdown, 'string');
+  assert.equal(payload.html, renderEmail(d, site).html);
+  assert.match(String(payload.html), /<!DOCTYPE html>/);
+  assert.ok(String(payload.html).includes(`${site}/icons/icon-192.png`));
+  assert.ok(String(payload.html).includes(`${site}/mail/ai/claude.png`));
+  assert.match(String(payload.html), /\$12\.99/);
+});

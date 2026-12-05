@@ -232,7 +232,7 @@
       "webhook": {
         "name": "Eigener Webhook",
         "header": "Zusätzlicher Header",
-        "help": "POST JSON: subject, intro, sections, text, markdown, url"
+        "help": "POST JSON: subject, intro, sections, text, markdown, html, url"
       }
     }
   },

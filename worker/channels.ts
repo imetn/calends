@@ -220,7 +220,16 @@ export async function sendTo(env: Env, c: Channel, d: Digest): Promise<void> {
       }
       await post(
         need(c, 'url', 'url'),
-        { subject: d.subject, intro: d.intro, kind: d.kind, sections: d.sections, text: toText(d, site), markdown: toMarkdown(d, site), url: `${site}/` },
+        {
+          subject: d.subject,
+          intro: d.intro,
+          kind: d.kind,
+          sections: d.sections,
+          text: toText(d, site),
+          markdown: toMarkdown(d, site),
+          html: renderEmail(d, site).html,
+          url: `${site}/`,
+        },
         headers,
       );
       return;

@@ -224,7 +224,7 @@
       "webhook": {
         "name": "Webhook tùy chỉnh",
         "header": "Header bổ sung",
-        "help": "POST JSON: subject, intro, sections, text, markdown, url"
+        "help": "POST JSON: subject, intro, sections, text, markdown, html, url"
       }
     }
   },
