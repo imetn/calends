@@ -61,6 +61,40 @@ test('合并缴：一笔结清多期，按账单日各记一份，缴费日记�
   );
 });
 
+test('提前预缴多期后仍能找到下次扣款与服务到期日', async () => {
+  const { nextCharge, renewalDates, setSettlement } = await import('./billing.ts');
+  const today = '2026-04-15';
+  for (const [cycle, start, periods, expected] of [
+    [{ unit: 'month' as const, every: 1 }, '2026-01-31', ['2026-04-30', '2026-05-31', '2026-06-30'], '2026-07-31'],
+    [{ unit: 'year' as const, every: 1 }, '2025-01-31', ['2027-01-31', '2028-01-31', '2029-01-31'], '2030-01-31'],
+  ] as const) {
+    const original: Subscription = {
+      id: 'fictional-prepay',
+      name: 'Fictional',
+      category: 'Tools',
+      tags: [],
+      price: 10,
+      currency: 'USD',
+      cycle,
+      start,
+      status: 'active',
+    };
+    for (const count of [1, 2, 3]) {
+      const selected = periods.slice(0, count);
+      const separate = { ...original, ...setSettlement(original, true, today, selected[0]) };
+      const saved = savePayment(separate, today, { date: today, amount: count * 10, periods: selected });
+      const due = count === 3 ? expected : periods[count];
+      assert.equal(nextCharge(saved, today), due);
+      assert.equal(renewalDates(saved, today).serviceExpires, due);
+      const reloaded: Subscription = JSON.parse(JSON.stringify(saved));
+      assert.equal(renewalDates(reloaded, today).serviceExpires, due);
+      const automatic = savePayment(separate, selected[0], { date: selected[0], amount: count * 10 });
+      assert.equal(renewalDates(automatic, selected[0]).serviceExpires, due);
+      assert.equal(renewalDates(deletePayment(saved, today, today, 0), today).serviceExpires, selected[0]);
+    }
+  }
+});
+
 test('拆开缴与部分缴：一期收到多笔，未缴满的显示部分已缴', () => {
   const s = fee([
     { date: '2025-06-03', amount: 200, periods: ['2025-06-01'] },

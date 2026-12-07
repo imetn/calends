@@ -236,6 +236,28 @@ test('issue #11：年付与月底日号沿原锚点顺延', async () => {
   assert.deepEqual(chargeServicePeriod(r, '2026-04-28', '2026-04-30'), { from: '2026-04-30', until: '2026-05-31' });
 });
 
+test('提前数月续年付及连续预付多个月仍显示正确到期日', async () => {
+  const { savePayment } = await import('./phases.ts');
+  const { renewalDates } = await import('./billing.ts');
+  const annual = base({ price: 120, start: '2025-12-31', cycle: { unit: 'year', every: 1 } });
+  for (const date of ['2026-09-30', '2026-10-31', '2026-11-30']) {
+    const saved = savePayment(annual, date, { date, amount: 120 });
+    assert.equal(renewalDates(saved, date).serviceExpires, '2027-12-31');
+    assert.equal(nextCharge(saved, date), '2027-12-31');
+  }
+  let monthly = base({ start: '2026-01-01' });
+  for (const [date, expected] of [
+    ['2026-04-10', '2026-06-01'],
+    ['2026-04-11', '2026-07-01'],
+    ['2026-04-12', '2026-08-01'],
+    ['2026-04-13', '2026-09-01'],
+  ]) {
+    monthly = savePayment(monthly, date, { date, amount: 10 });
+    assert.equal(nextCharge(monthly, date), expected);
+    assert.equal(renewalDates(monthly, date).serviceExpires, expected);
+  }
+});
+
 test('issue #11：准时、补录、逾期与非续费记录不顺延', async () => {
   const { savePayment, deletePayment } = await import('./phases.ts');
   const today = '2026-10-30';

@@ -692,7 +692,8 @@ function pendingCharge(v: Subscription, p: Phase, pay: Payment, today: string) {
   const last = latest(renewalsOf(p).map((x) => x.date));
   const from = last ? addDays(last, 1) : p.start;
   const span = Math.ceil(cycleDays(p.cycle) * 2) + 32 + (p.chargeLeadDays ?? 0);
-  return chargesBetween(v, from, addDays(pay.date > from ? pay.date : from, span), today).find((c) => !c.kind);
+  const searchFrom = [pay.date, from, p.nextDue ?? ''].sort().at(-1)!;
+  return chargesBetween(v, from, addDays(searchFrom, span), today).find((c) => !c.kind);
 }
 
 /**

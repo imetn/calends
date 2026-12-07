@@ -1456,13 +1456,32 @@ export function isPaidOnDay(c: Pick<Charge, 'date' | 'unpaid' | 'sub'>, day: str
   return c.date === day && !c.unpaid && !!c.sub.payments?.some((p) => !p.kind && p.date === day);
 }
 
-/** 查找下一次扣款的日期上限：覆盖最长周期、提前扣款天数与未来的赠送期结束日 */
+/** 查找下一次扣款的日期上限：覆盖最长周期、提前扣款天数、赠送期与已预缴的账单 */
 export function nextChargeHorizon(s: Subscription, from: string, minDays = 396): string {
   const phases = phaseSubs(s);
   const span = Math.max(0, ...phases.map((p) => (p.cycle.unit === 'lifetime' ? 0 : cycleDays(p.cycle))));
   const lead = Math.max(0, ...phases.map((p) => maxChargeLead(p)));
   const bonusExtra = Math.max(0, ...phases.map((p) => (p.bonus && validDay(p.bonus.until) && p.bonus.until > from ? diffDays(from, p.bonus.until) : 0)));
-  const days = Math.max(minDays, Math.ceil(span * 2) + lead + bonusExtra + 32);
+  const lastPrepaid = phases
+    .filter((p) => isSeparate(p) && p.payments?.some((pay) => !pay.kind))
+    .flatMap((p) =>
+      settleBills(p, from)
+        .bills.filter((b) => b.status === 'prepaid')
+        .map((b) => b.date),
+    )
+    .sort()
+    .at(-1);
+  const lastDue = phases
+    .map((p) => p.nextDue)
+    .filter((d): d is string => !!d && validDay(d))
+    .sort()
+    .at(-1);
+  const lastCovered = [lastPrepaid, lastDue]
+    .filter((d): d is string => !!d)
+    .sort()
+    .at(-1);
+  const prepaidExtra = lastCovered && lastCovered > from ? diffDays(from, lastCovered) : 0;
+  const days = Math.max(minDays, Math.ceil(span * 2) + lead + Math.max(bonusExtra, prepaidExtra) + 32);
   return addDays(from, days);
 }
 
