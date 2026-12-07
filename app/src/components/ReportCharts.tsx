@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff } from './ui-icons.tsx';
-import { OTHER, flowLevels, netByItem, flowShares, shareProfile } from '../../../shared/chart-data.ts';
+import { OTHER, flowLayout, flowLevels, netByItem, flowShares, shareProfile } from '../../../shared/chart-data.ts';
 import { paymentMethodGroups } from '../../../shared/payment-groups.ts';
 import { flow } from '../../../shared/format.ts';
 import { sumTotals, totalNote } from '../../../shared/fx-total.ts';
@@ -19,14 +19,6 @@ type FlowUnit = 'amount' | 'pct';
 
 /** 并进的小项写「其他」；没填分类的订阅写「未分类」 */
 const otherLabel = (k: string, label: string) => (k === OTHER ? t('common.other') : label || t('scope.uncategorized'));
-
-/** 标签之间至少隔 gap，整体不超出 [lo, hi]；先往下推，再从底部往上推 */
-function spread(ys: number[], gap: number, lo: number, hi: number) {
-  const out = [...ys];
-  for (let i = 0; i < out.length; i++) out[i] = Math.max(out[i], i ? out[i - 1] + gap : lo);
-  for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i], i < out.length - 1 ? out[i + 1] - gap : hi);
-  return out;
-}
 
 /**
  * 钱从哪张卡、经哪个分类、流到哪个订阅：三层桑基。按分类着色，与「钱花在哪」同一套分类色；支付方式一层用中性灰；
@@ -66,23 +58,24 @@ export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiec
   const vertical = W > 0 && W < 560;
   const bar = 8;
   const gap = vertical ? 4 : 8;
-  const most = Math.max(...g.levels.map((l) => l.length));
-  // 主轴：节点排开的方向；横排是高度，竖排是宽度
-  const main = vertical ? W : Math.max(320, most * 34);
   const labelW = Math.round(Math.min(150, Math.max(84, W * 0.18)));
-  const H = vertical ? 400 : main;
   const cross = vertical ? [0, 168, 336] : [labelW, Math.round((labelW + W - labelW - bar) / 2), W - labelW - bar];
-  const k = Math.min(...g.levels.map((l) => (main - gap * (l.length - 1)) / g.total));
-  const at = g.levels.map((nodes) => {
-    let o = (main - (g.total * k + gap * (nodes.length - 1))) / 2;
-    return new Map(
-      nodes.map((nd) => {
-        const p = { o, len: nd.value * k };
-        o += p.len + gap;
-        return [nd.key, p];
-      }),
-    );
-  });
+  const horiz = vertical ? null : flowLayout(g, { barGap: gap });
+  const H = horiz ? horiz.height : 400;
+  const k = horiz ? horiz.k : Math.min(...g.levels.map((l) => (W - gap * (l.length - 1)) / g.total));
+  const at =
+    horiz?.nodes ??
+    g.levels.map((nodes) => {
+      let o = (W - (g.total * k + gap * (nodes.length - 1))) / 2;
+      return new Map(
+        nodes.map((nd) => {
+          const len = nd.value * k;
+          const p = { o, len, mid: o + len / 2 };
+          o += len + gap;
+          return [nd.key, p];
+        }),
+      );
+    });
   // 带子在节点两端按另一端的顺序叠，交叉最少
   const idx = g.levels.map((nodes) => new Map(nodes.map((x, i) => [x.key, i])));
   const ribbons = g.links.map((l) => ({ ...l, w: l.value * k, s: 0, d: 0 }));
@@ -145,13 +138,12 @@ export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiec
       },
     };
   };
-  // 横排：同一列标签之间至少隔两行字；竖排：标签在节点条下方居中，放不下名字的小节点只留悬停提示
-  const labels = (lv: number) => {
-    const nodes = g.levels[lv];
-    const mids = nodes.map((nd) => at[lv].get(nd.key)!.o + at[lv].get(nd.key)!.len / 2);
-    const ys = vertical ? mids : spread(mids, 32, 16, H - 16);
-    return nodes.map((nd, i) => ({ nd, c: ys[i], len: at[lv].get(nd.key)!.len }));
-  };
+  // 横排：flowLayout 已为每层留足标签行距，标签直接对齐各自色条中点；竖排：标签在节点条下方居中，放不下名字的小节点只留悬停提示
+  const labels = (lv: number) =>
+    g.levels[lv].map((nd) => {
+      const p = at[lv].get(nd.key)!;
+      return { nd, c: p.mid, len: p.len };
+    });
   return (
     <div className="card copy-card" data-copy-card ref={captureRef}>
       <div className="card-h">
@@ -207,12 +199,13 @@ export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiec
               {g.levels.map((nodes, lv) =>
                 nodes.map((nd) => {
                   const p = at[lv].get(nd.key)!;
-                  const len = Math.max(p.len, 1);
+                  const len = Math.max(p.len, vertical ? 1 : 2);
+                  const o = vertical ? p.o : p.o - (len - p.len) / 2;
                   return (
                     <rect
                       key={`${lv}\u0001${nd.key}`}
-                      x={vertical ? p.o : cross[lv]}
-                      y={vertical ? cross[lv] : p.o}
+                      x={vertical ? o : cross[lv]}
+                      y={vertical ? cross[lv] : o}
                       width={vertical ? len : bar}
                       height={vertical ? bar : len}
                       rx={2}

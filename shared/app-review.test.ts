@@ -250,6 +250,9 @@ test('资金流向桑基图按分类着色，与「钱花在哪」同一套分�
   assert.match(src, /import \{ catColor \} from '\.\.\/derive\.ts';/);
   assert.match(flow, /style=\{\{ fill: color\(cat\(lv, nd\.key\)\) \}\}/);
   assert.doesNotMatch(flow, /methodTint|methodColor/);
+  // 横排布局由 flowLayout 统一留足标签行距并直接对齐色条中点，不再把标签推离色条
+  assert.match(flow, /flowLayout\(g/);
+  assert.doesNotMatch(src, /function spread\(/);
 });
 
 test('变动瀑布图：两端合计柱用图表墨色，与中间涨跌柱区分', () => {
