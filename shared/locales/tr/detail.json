@@ -255,6 +255,7 @@
     "since": "{date} itibarıyla"
   },
   "settlement": {
+    "allocationPending": "{date} tarihindeki ödemenin {amount} tutarı, fatura takviminin hesaplama aralığını aştığı için henüz dağıtılamadı.",
     "due": "Ödenecek",
     "overdue": "Gecikmiş",
     "partial": "Kısmen ödendi",

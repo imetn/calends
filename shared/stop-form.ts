@@ -33,14 +33,14 @@ export function stopForm(
   const payment = cur.stop ? cur.payments?.filter((p) => p.kind === 'refund' && p.date >= cur.stop!.date).at(-1) : undefined;
   return {
     mode: sub.stop?.kind ?? (sub.status === 'terminated' ? 'terminate' : 'nonrenew'),
-    date: sub.stop?.date ?? sub.end ?? (undatedStop(sub) ? today : paid),
+    date: sub.stop?.date ?? sub.end ?? (undatedStop(sub) ? today : (paid ?? today)),
     refund: !!payment,
     amount: payment ? String(-payment.amount) : undefined,
     refundDate: payment?.date,
     reason: sub.stop?.reason ?? '',
     settled: payment?.settled ? String(-payment.settled.amount) : '',
     settledCurrency: payment?.settled?.currency ?? settlementCurrencyOf(state, payment?.methodId ?? cur.methodId),
-    dateUnset: undatedStop(sub) && !sub.stop ? true : undefined,
+    dateUnset: !sub.stop && !sub.end && (undatedStop(sub) || !paid) ? true : undefined,
   };
 }
 
@@ -63,6 +63,7 @@ export function applyStopForm(sub: Subscription, form: StopForm, today: string, 
   // 表单没动就不写：日期未知的停用尤其不能因为保存别的字段变成今天
   const baseForm = stopForm(sub, today, subs ? { methods: [], settings: DEFAULT_SETTINGS, subscriptions: subs } : undefined);
   if (sameStopForm(form, baseForm) && (sub.stop || undatedStop(sub) || (sub.status === 'cancelled' && sub.end))) return sub;
+  if (form.mode === 'nonrenew' && form.dateUnset) throw new Error(t('picker.date.invalid'));
   const terminated = sub.stop?.kind === 'terminate' || sub.status === 'terminated';
   if (terminated && form.mode !== 'terminate') throw new Error(t('mcp.error.terminatedReactivate'));
   let open = sub;

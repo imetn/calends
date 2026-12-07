@@ -139,7 +139,7 @@ export function StopPanel({ sub, today, onApply }: { sub: Subscription; today: s
 /** Controlled fields: the editor owns this draft and submits it with Done. */
 export function StopFields({ sub, today, value, onChange }: { sub: Subscription; today: string; value: StopForm; onChange: (value: StopForm) => void }) {
   const { mode, date, refund, amount, refundDate, reason, settled, settledCurrency } = value;
-  const up = (patch: Partial<StopForm>) => onChange({ ...value, ...patch, dateUnset: 'date' in patch ? undefined : value.dateUnset });
+  const up = (patch: Partial<StopForm>) => onChange({ ...value, dateUnset: 'date' in patch ? undefined : value.dateUnset, ...patch });
   const { cur, period, summary: preview } = stopPreview(sub, value, today);
   const priorRefunds = cur.stop ? (cur.payments?.filter((p) => p.kind === 'refund' && p.date >= cur.stop!.date).length ?? 0) : 0;
   const terminated = sub.stop?.kind === 'terminate' || sub.status === 'terminated';
@@ -152,9 +152,11 @@ export function StopFields({ sub, today, value, onChange }: { sub: Subscription;
           value={mode}
           onChange={(v) => {
             if (v === mode) return;
+            const suggested = v === 'nonrenew' ? nonrenewalDate(sub, today) : today;
             up({
               mode: v as StopMode,
-              date: v === 'nonrenew' ? nonrenewalDate(sub, today) : today,
+              date: suggested ?? today,
+              dateUnset: suggested == null ? true : undefined,
               amount: sub.stop ? amount : undefined,
               refundDate: sub.stop ? refundDate : undefined,
             });
@@ -171,6 +173,7 @@ export function StopFields({ sub, today, value, onChange }: { sub: Subscription;
         // 结束日当天正好是续费日时仍会扣款：提醒改成前一天
         sub={
           mode === 'nonrenew' &&
+          !value.dateUnset &&
           !postpaid &&
           sub.status !== 'paused' &&
           chargesBetween({ ...cur, end: undefined, stop: undefined, status: sub.status === 'trial' ? 'trial' : 'active' }, date, date, today).some(
@@ -181,7 +184,7 @@ export function StopFields({ sub, today, value, onChange }: { sub: Subscription;
         }
       >
         <DatePicker
-          value={date}
+          value={mode === 'nonrenew' && value.dateUnset ? undefined : date}
           onChange={(value) => {
             if (value) {
               up({ date: value, amount: sub.stop ? amount : undefined });

@@ -250,6 +250,7 @@
     "since": "{date}부터"
   },
   "settlement": {
+    "allocationPending": "{date} 결제액 중 {amount}은 청구 일정의 계산 범위를 벗어나 아직 배정되지 않았습니다.",
     "due": "납부 예정",
     "overdue": "연체",
     "partial": "일부 납부",

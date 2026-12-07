@@ -10,14 +10,19 @@ import {
   subError,
   trackingStart,
   todayIn,
+  addDays,
   addMonths,
   lastCharge,
+  nextCharge,
+  nonrenewalDate,
+  renewalDates,
 } from './billing.ts';
 import { prepareSubWrite } from './sub-write.ts';
 import { cashVsAccrual, prepaidValue } from './metrics.ts';
 import { spendPiecesBetween, yearDays, yearOutlook } from './scope-report.ts';
 import { netCost } from './transfers.ts';
 import { deletePayment, savePayment } from './phases.ts';
+import { applyStopForm, stopForm } from './stop-form.ts';
 import { DEFAULT_SETTINGS, type Payment, type Subscription } from './types.ts';
 
 // 虚构的物业费：每月 1 日出账单，2026-01 起降价；记账从 2025-06 开始，之前的视为已缴
@@ -834,6 +839,87 @@ test('极端周期及零价不应导致分配器越界或无限扩账单', () =>
   }
   assert.doesNotThrow(() =>
     settleBills({ ...daily, start: '9999-01-01', settledBefore: '9999-01-01', payments: [{ date: '9999-01-01', amount: 100 }] }, '9999-01-01'),
+  );
+});
+
+test('保存日付预缴 20,000 期后能读到第一笔未缴账单，并保留现金与权责口径', () => {
+  const today = '2026-01-01';
+  const s = fee([], {
+    start: today,
+    settledBefore: today,
+    cycle: { unit: 'day', every: 1 },
+    price: 1,
+    priceHistory: undefined,
+  });
+  const amount = 20_000;
+  const saved: Subscription = JSON.parse(JSON.stringify(savePayment(s, today, { date: today, amount })));
+  const due = addDays(today, amount);
+  assert.equal(nextCharge(saved, today), due);
+  assert.equal(renewalDates(saved, today).serviceExpires, due);
+  assert.deepEqual(settleBills(saved, today).credit, []);
+  assert.deepEqual(
+    chargesBetween(saved, addDays(due, -1), due, today).map((c) => [c.date, c.amount, c.paidOn, c.unpaid]),
+    [
+      [addDays(due, -1), 1, today, undefined],
+      [due, 1, undefined, 'due'],
+    ],
+  );
+  assert.deepEqual(
+    cashChargesBetween(saved, today, today, today).map((c) => c.amount),
+    [amount],
+  );
+});
+
+test('超出排期的预缴保留原付款和未分配额，有限阶段的真实余额照常计算', () => {
+  const today = '2026-01-01';
+  const amount = 100_000_000;
+  const pay = { date: today, amount };
+  const s = fee([pay], {
+    start: today,
+    settledBefore: today,
+    cycle: { unit: 'day', every: 1 },
+    price: 1,
+    priceHistory: undefined,
+  });
+  const result = settleBills(s, today);
+  assert.deepEqual(result.credit, []);
+  assert.ok(result.truncatedThrough);
+  assert.deepEqual(result.pending, [{ payment: pay, amount: amount - sum(result.bills.map((b) => ({ amount: b.paid }))) }]);
+  assert.deepEqual(
+    cashChargesBetween(s, today, today, today).map((c) => [c.amount, c.allocationPending]),
+    [[amount, result.pending[0].amount]],
+  );
+  assert.deepEqual(
+    chargesBetween(s, today, today, today).map((c) => c.amount),
+    [1],
+  );
+  assert.deepEqual(renewalDates(s, today), { allocationPending: true });
+  assert.equal(nonrenewalDate(s, today), undefined);
+  const form = stopForm(s, today);
+  assert.equal(form.dateUnset, true);
+  assert.throws(() => applyStopForm(s, form, today));
+  const ended = settleBills({ ...s, end: '2026-01-03' }, today);
+  assert.deepEqual(ended.pending, []);
+  assert.deepEqual(ended.credit, [{ payment: pay, amount: amount - 3 }]);
+});
+
+test('远期指定账单仍可正常抵扣，已分完的预缴可以查到计算范围外的首笔未缴账单', () => {
+  const today = '2026-01-01';
+  const s = fee([], {
+    start: today,
+    settledBefore: today,
+    cycle: { unit: 'day', every: 1 },
+    price: 1,
+    priceHistory: undefined,
+  });
+  const last = addDays(today, 25_000);
+  const later = addDays(last, 10);
+  const saved = savePayment(s, today, { date: today, amount: 25_002, periods: [later] });
+  const firstUnpaid = addDays(last, 1);
+  assert.equal(nextCharge(saved, today), firstUnpaid);
+  assert.deepEqual(
+    chargesBetween(saved, later, later, today).map((c) => [c.date, c.paidOn, c.unpaid]),
+    [[later, today, undefined]],
   );
 });
 

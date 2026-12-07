@@ -12,7 +12,6 @@ import {
   phaseSubs,
   setSettlement,
   settleBills,
-  trackOf,
   uid,
 } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
@@ -132,14 +131,13 @@ export function PaymentSheet({
   const separate = kind === 'charge' && isSeparate(phase);
   const from = date > today ? date : today;
   const amountNumber = Number(amount) || 0;
-  const maxBill = Math.max(0, phase.price, phase.intro?.price ?? 0, ...(phase.priceHistory ?? []).map((p) => p.amount));
+  const prices = [phase.price, phase.intro?.price ?? 0, ...(phase.priceHistory ?? []).map((p) => p.amount)];
+  const maxBill = Math.max(0, ...prices);
   const previewAmount = Math.min(Math.max(0, amountNumber), maxBill * PREVIEW_PERIOD_LIMIT);
-  // Include both existing prepayments and the amount being entered, so a large
-  // payment can select every bill it covers even beyond the normal window.
-  const horizonView = separate
-    ? { ...others, payments: [...(others.payments ?? []), { date: from > trackOf(others) ? from : trackOf(others), amount: previewAmount }] }
-    : others;
-  const horizon = separate ? nextChargeHorizon(horizonView, from, 1097) : from;
+  // Estimate a window for the preview without asking the allocator to spend
+  // the draft amount. Even a very cheap first bill can only add 120 cycles.
+  const previewCycles = Math.min(PREVIEW_PERIOD_LIMIT, Math.ceil(previewAmount / Math.max(0.01, Math.min(...prices.filter((p) => p > 0)))));
+  const horizon = separate ? nextChargeHorizon(others, from, 1097, previewCycles) : from;
   const before = separate ? settleBills(others, today, horizon).bills : [];
   const open = before.filter((b) => b.status === 'due' || b.status === 'overdue' || b.status === 'partial');
   const [picked, setPicked] = useState<string[] | null>(existingPay?.periods?.length ? existingPay.periods : null);
@@ -161,7 +159,7 @@ export function PaymentSheet({
     currency: ccy,
     ...(picked?.length ? { periods: picked } : track && keys.length ? { periods: keys } : {}),
   };
-  const after = separate ? settleBills({ ...others, payments: [...(others.payments ?? []), draft] }, today, horizon).bills : [];
+  const after = separate ? settleBills({ ...others, payments: [...(others.payments ?? []), draft] }, today, horizon, { extend: false }).bills : [];
   const pieces = new Map(after.map((b) => [b.date, b.pieces.find((x) => x.payment === draft)?.amount ?? 0]));
   const pieceOf = (date: string) => pieces.get(date) ?? 0;
   const [ahead, setAhead] = useState(1);

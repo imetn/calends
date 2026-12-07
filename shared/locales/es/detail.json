@@ -264,6 +264,7 @@
     "since": "Desde {date}"
   },
   "settlement": {
+    "allocationPending": "Quedan {amount} del pago del {date} por asignar porque superan el alcance de cálculo del calendario de facturación.",
     "due": "Pendiente",
     "overdue": "Vencida",
     "partial": "Pagada en parte",
