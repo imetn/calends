@@ -1012,7 +1012,12 @@ export function settleBills(s: Subscription, today: string, until = today): Sett
     raw = chargesAsRecorded(open, first, horizon, today).filter((c) => !c.kind);
     const owed = raw.filter((c) => c.date >= track).reduce((a, c) => a + c.amount, 0);
     if (owed >= total - 0.005) break;
-    const next = addMonths(horizon, 12);
+    const span = Math.max(366, Math.ceil(cycleDays(s.cycle) * 2) + maxChargeLead(s) + 32);
+    let next = addDays(horizon, span);
+    if (s.bonus && validDay(s.bonus.until) && s.bonus.until > horizon) {
+      const afterBonus = addDays(s.bonus.until, span);
+      if (afterBonus > next) next = afterBonus;
+    }
     const more = chargesAsRecorded(open, addDays(horizon, 1), next, today).filter((c) => !c.kind);
     if (!more.length) break;
     horizon = next;
@@ -1809,7 +1814,8 @@ function periodAsRecorded(s: Subscription, at: string, skipPauseCheck = false): 
   const from = sinceResume(current?.serviceDate && current.serviceDate <= at ? current.serviceDate : (current?.date ?? s.start));
   // 下一账期开始日：实付的提前续费按它结清的那一期算；被暂停跳过的账单不能延长当前已付期的覆盖长度
   const nextPaid = (day?: string) => s.payments?.find((p) => p.date === day && p.serviceDate)?.serviceDate ?? day;
-  const horizon = addDays(at, Math.ceil(cycleDays(s.cycle) === Infinity ? 366 : cycleDays(s.cycle) * 2) + 32);
+  let horizon = addDays(at, Math.ceil(cycleDays(s.cycle) === Infinity ? 366 : cycleDays(s.cycle) * 2) + 32);
+  if (naturalOpen.nextDue && validDay(naturalOpen.nextDue) && naturalOpen.nextDue > horizon) horizon = naturalOpen.nextDue;
   const next =
     s.cycle.unit === 'lifetime'
       ? addDays(at, 1)

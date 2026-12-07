@@ -95,6 +95,57 @@ test('提前预缴多期后仍能找到下次扣款与服务到期日', async ()
   }
 });
 
+test('自动预缴跨过两年周期和长赠送期', async () => {
+  const { nextCharge, renewalDates } = await import('./billing.ts');
+  const today = '2026-01-01';
+  for (const [cycle, bonus, expectedBills, next] of [
+    [{ unit: 'year' as const, every: 2 }, undefined, ['2026-01-01', '2028-01-01', '2030-01-01'], '2032-01-01'],
+    [{ unit: 'year' as const, every: 1 }, { from: '2027-01-01', until: '2030-01-01' }, ['2026-01-01', '2030-01-01', '2031-01-01'], '2032-01-01'],
+  ] as const) {
+    const s: Subscription = {
+      id: 'fictional',
+      name: 'Fictional',
+      category: 'Tools',
+      tags: [],
+      price: 10,
+      currency: 'USD',
+      cycle,
+      start: today,
+      status: 'active',
+      settlement: 'separate',
+      settledBefore: today,
+      bonus,
+      payments: [{ date: today, amount: 30 }],
+    };
+    const result = settleBills(s, today);
+    assert.deepEqual(
+      result.bills.filter((b) => b.paid === 10).map((b) => b.date),
+      expectedBills,
+    );
+    assert.equal(result.credit.length, 0);
+    assert.equal(nextCharge(s, today), next);
+    assert.equal(renewalDates(s, today).serviceExpires, next);
+  }
+});
+
+test('年付一次预缴五年时可以切换到分开记', async () => {
+  const { earlyRenewalEffect, multiPrepayStart } = await import('./phases.ts');
+  const s: Subscription = {
+    id: 'fictional',
+    name: 'Fictional',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    cycle: { unit: 'year', every: 1 },
+    start: '2025-01-01',
+    status: 'active',
+  };
+  const today = '2026-10-01';
+  const effect = earlyRenewalEffect(s, today, { date: today, amount: 50 });
+  assert.equal(multiPrepayStart(s, today, effect, 50, s), '2027-01-01');
+});
+
 test('拆开缴与部分缴：一期收到多笔，未缴满的显示部分已缴', () => {
   const s = fee([
     { date: '2025-06-03', amount: 200, periods: ['2025-06-01'] },

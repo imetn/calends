@@ -45,7 +45,7 @@ test('compiled payment renders the whole new form including its unused delete ca
     currentPhase: (s) => s,
     chargesBetween: () => [],
     isSeparate: () => false,
-    addMonths: (d) => d,
+    nextChargeHorizon: (_s, d) => d,
     settleBills: () => ({ bills: [], allocated: new Map(), credit: [] }),
     earlyRenewalEffect: () => undefined,
     multiPrepayStart: () => undefined,

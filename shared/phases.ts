@@ -2,7 +2,6 @@
 import {
   undatedStop,
   addDays,
-  addMonths,
   billingPeriod,
   chargesBetween,
   collectionAnchor,
@@ -692,7 +691,7 @@ function pendingCharge(v: Subscription, p: Phase, pay: Payment, today: string) {
   const last = latest(renewalsOf(p).map((x) => x.date));
   const from = last ? addDays(last, 1) : p.start;
   const span = Math.ceil(cycleDays(p.cycle) * 2) + 32 + (p.chargeLeadDays ?? 0);
-  const searchFrom = [pay.date, from, p.nextDue ?? ''].sort().at(-1)!;
+  const searchFrom = [pay.date, from, p.nextDue && validDay(p.nextDue) ? p.nextDue : ''].sort().at(-1)!;
   return chargesBetween(v, from, addDays(searchFrom, span), today).find((c) => !c.kind);
 }
 
@@ -821,10 +820,14 @@ export function multiPrepayStart(
   if (!early || !(phase.price > 0) || amount < phase.price * 2 - 0.005) return undefined;
   const view = phaseSubs({ ...s, ...setSettlement(s, true, today, early.settles) }).find((v) => v.start === phase.start);
   if (!view) return undefined;
-  const horizon = addMonths(early.settles > today ? early.settles : today, 36);
-  const room = settleBills(view, today, horizon)
-    .bills.filter((b) => b.date >= early.settles && b.status !== 'paid')
-    .reduce((a, b) => a + b.due - b.paid, 0);
+  // Let the existing allocator extend through as many bills as this payment needs,
+  // including price changes and long cycles, while preserving earlier allocations.
+  const date = [today, early.settles, ...(view.payments ?? []).map((p) => p.date)].sort().at(-1)!;
+  const probe = { date, amount };
+  const room = settleBills({ ...view, payments: [...(view.payments ?? []), probe] }, today)
+    .bills.filter((b) => b.date >= early.settles)
+    .flatMap((b) => b.pieces.filter((p) => p.payment === probe))
+    .reduce((a, p) => a + p.amount, 0);
   return room >= amount - 0.005 ? early.settles : undefined;
 }
 
@@ -839,6 +842,7 @@ export function savePayment(
 ): Subscription {
   if (isSeparate(s)) return saveSeparatePayment(s, pay, old, phase, subs);
   const phases = phasesOf(s);
+  if (phases.some((p) => p.nextDue && !validDay(p.nextDue))) throw new Error(t('mcp.error.invalidInput', { field: 'nextDue' }));
   settleLegacyPhases(phases, s, undefined, subs);
   // 改写一笔时没有带 methodId 这个键（如 MCP 只改金额），沿用原来那一笔单独记的支付方式；明确传 undefined 才清除
   let originalPhase: number | undefined;

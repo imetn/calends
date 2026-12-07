@@ -2694,6 +2694,47 @@ test('成员表单：改自定义收费从生效日起记调价', async () => {
   assert.deepEqual(m.feeHistory!.at(-1)!.from, today);
 });
 
+test('分开记的年付预缴三年后仍可在记账表单选择下一期', async () => {
+  const phases = await import('./phases.ts');
+  const sub: Subscription = {
+    id: 'fictional-prepaid-years',
+    name: 'Fictional',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    start: '2026-01-01',
+    cycle: { unit: 'year', every: 1 },
+    status: 'active',
+    settlement: 'separate',
+    settledBefore: '2026-01-01',
+    payments: [{ date: '2026-01-01', amount: 40 }],
+  };
+  const deps = {
+    ...phases,
+    Sheet: 'Sheet',
+    DatePicker: 'DatePicker',
+    CurrencySelect: 'CurrencySelect',
+    CurrencyTag: 'CurrencyTag',
+    MethodPicker: 'MethodPicker',
+    MoneyInput: 'MoneyInput',
+    ConfirmButton: 'ConfirmButton',
+    getState: () => ({ ...st, subscriptions: [sub] }),
+  };
+  const r = harness('../app/src/views/PaymentSheet.tsx', 'PaymentSheet', {}, deps);
+  const nodes = r.render('PaymentSheet', { sub, today: '2026-10-22', onClose() {} });
+  const choices = nodes.filter((n) => n.type === 'label' && n.props.className?.includes('rv-period'));
+  assert.ok(
+    choices.some((n) => JSON.stringify(n).includes('2030')),
+    '第四年之后的账单应可选',
+  );
+  nodes.find((n) => n.type === 'MoneyInput')!.props.onChange({ target: { value: '50' } });
+  const expanded = r.render('PaymentSheet', { sub, today: '2026-10-22', onClose() {} });
+  const selected = expanded.filter((n) => n.type === 'label' && n.props.className?.includes('rv-period on'));
+  assert.equal(selected.length, 5);
+  assert.ok(selected.some((n) => JSON.stringify(n).includes('2034')));
+});
+
 test('卡与套餐币种不同时，扣款表单以卡上实扣为主输入，订单金额只展示并按卡上实扣保存', async () => {
   const phases = await import('./phases.ts');
   const sub: Subscription = {

@@ -3,15 +3,16 @@ import { useState } from 'react';
 import {
   activePhases,
   addDays,
-  addMonths,
   chargeServicePeriod,
   chargesBetween,
   currentPhase,
   cycleLabel,
   isSeparate,
+  nextChargeHorizon,
   phaseSubs,
   setSettlement,
   settleBills,
+  trackOf,
   uid,
 } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
@@ -128,7 +129,13 @@ export function PaymentSheet({
   const target = originalDate && originalIndex != null ? { date: originalDate, index: originalIndex } : undefined;
   // 分开记：勾选结清哪几期，没手动勾时按金额从最早未缴的往后覆盖；右侧是这笔分到的金额，没分到的写还欠多少
   const separate = kind === 'charge' && isSeparate(phase);
-  const horizon = addMonths(date > today ? date : today, 36);
+  const from = date > today ? date : today;
+  // Include both existing prepayments and the amount being entered, so a large
+  // payment can select every bill it covers even beyond the normal window.
+  const horizonView = separate
+    ? { ...others, payments: [...(others.payments ?? []), { date: from > trackOf(others) ? from : trackOf(others), amount: Number(amount) || 0 }] }
+    : others;
+  const horizon = nextChargeHorizon(horizonView, from, 1097);
   const before = separate ? settleBills(others, today, horizon).bills : [];
   const open = before.filter((b) => b.status === 'due' || b.status === 'overdue' || b.status === 'partial');
   const [picked, setPicked] = useState<string[] | null>(existingPay?.periods?.length ? existingPay.periods : null);
