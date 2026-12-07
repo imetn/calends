@@ -10,6 +10,7 @@ import {
   inferProvider,
   isConfigured,
   isProviderId,
+  normalizeSessionId,
   normProviderBaseUrl,
   resolveProvider,
   type AssistantConfig,
@@ -222,7 +223,7 @@ export async function enrichDraft(args: Record<string, unknown>, catalogue = fal
  * 查询工具直接执行；写入工具强制 dry_run，草稿推给前端（proposal），等用户确认。
  * 结束时把这轮新增的消息（含 reasoning_content、工具调用与结果）推给前端，作为下一轮的历史。
  */
-export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; images?: string[] }, signal: AbortSignal): Response {
+export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; images?: string[]; sessionId?: string }, signal: AbortSignal): Response {
   const stream = new TransformStream<Uint8Array, Uint8Array>();
   const writer = stream.writable.getWriter();
   const enc = new TextEncoder();
@@ -247,11 +248,17 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       // 这一问里的草稿叠在一起，后面的工具能看到前面的草稿
       const ctx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' } } satisfies ToolCtx;
       const sysPrompt = await systemPrompt(env);
+      const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
+      let forceOpenCode = false;
       const drafted = new Set<string>();
       let failures: ToolFailure[] = [];
       let exhausted = true;
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const { turn, responseMessages } = await streamTurn(cfg, sysPrompt, liveMessages, ASSISTANT_TOOLS, emit, signal);
+        const { turn, responseMessages, openCodeSession } = await streamTurn(cfg, sysPrompt, liveMessages, ASSISTANT_TOOLS, emit, signal, undefined, 2, {
+          id: sessionId,
+          forceOpenCode,
+        });
+        if (openCodeSession) forceOpenCode = true;
         const asstMsg = assistantMessage(turn);
         added.push(asstMsg);
         if (responseMessages.length) liveMessages.push(...responseMessages);
@@ -333,6 +340,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
             signal,
             undefined,
             0,
+            { id: sessionId, forceOpenCode },
           );
           added.push(assistantMessage(closing));
           if (closing.usage) emit({ type: 'usage', ...closing.usage });

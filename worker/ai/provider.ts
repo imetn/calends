@@ -9,10 +9,13 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { APICallError, generateText, jsonSchema, streamText, tool, type JSONSchema7, type LanguageModel, type ModelMessage, type ToolSet } from 'ai';
 import {
   errorKind,
+  isMissingOpenCodeSessionError,
   isOfficialProviderHost,
   modelsRequestCandidates,
+  normalizeSessionId,
   normProviderBaseUrl,
   parseModelsResponse,
+  providerRequestHeaders,
   resolveProvider,
   type AiProtocol,
   type AssistantConfig,
@@ -27,34 +30,43 @@ export interface StreamTurnResult {
   turn: Turn;
   /** 本轮 AI SDK 原始响应消息（含 Anthropic thinking signature / Gemini thoughtSignature 等元数据），同轮后续工具循环直接回传 */
   responseMessages: ModelMessage[];
+  /** 若通过反代触发了 x-opencode-session 自动重试，告知调用方后续轮次直接带上该头 */
+  openCodeSession?: boolean;
+}
+
+export interface StreamTurnSession {
+  id: string;
+  forceOpenCode?: boolean;
 }
 
 /** 按配置构造对应的 AI SDK LanguageModel */
-export function createLanguageModel(cfg: AssistantConfig, customFetch?: typeof fetch): LanguageModel {
+export function createLanguageModel(cfg: AssistantConfig, customFetch?: typeof fetch, extraHeaders?: Record<string, string>): LanguageModel {
   const preset = resolveProvider(cfg);
   const baseURL = normProviderBaseUrl(preset.id, cfg.baseUrl);
   const modelId = cfg.model?.trim() || preset.defaultModel;
   const apiKey = cfg.apiKey?.trim() || undefined;
   const effort = cfg.effort ?? 'low';
+  const headers = extraHeaders && Object.keys(extraHeaders).length ? extraHeaders : undefined;
 
   switch (preset.protocol) {
     case 'deepseek':
-      return createDeepSeek({ apiKey, baseURL: baseURL || undefined, fetch: customFetch })(modelId);
+      return createDeepSeek({ apiKey, baseURL: baseURL || undefined, headers, fetch: customFetch })(modelId);
     case 'openai':
       // OpenAI 预设下填写自定义反代域名时，多数中转站只实现 Chat Completions 而未实现 Responses API，改走 openai-compatible
       if (baseURL && !isOfficialProviderHost('openai', baseURL)) {
-        return createOpenAICompatible({ name: 'openai-proxy', baseURL, apiKey, includeUsage: true, fetch: customFetch })(modelId);
+        return createOpenAICompatible({ name: 'openai-proxy', baseURL, apiKey, headers, includeUsage: true, fetch: customFetch })(modelId);
       }
-      return createOpenAI({ apiKey, baseURL: baseURL || undefined, fetch: customFetch })(modelId);
+      return createOpenAI({ apiKey, baseURL: baseURL || undefined, headers, fetch: customFetch })(modelId);
     case 'anthropic':
-      return createAnthropic({ apiKey, baseURL: baseURL || undefined, fetch: customFetch })(modelId);
+      return createAnthropic({ apiKey, baseURL: baseURL || undefined, headers, fetch: customFetch })(modelId);
     case 'google':
-      return createGoogleGenerativeAI({ apiKey, baseURL: baseURL || undefined, fetch: customFetch })(modelId);
+      return createGoogleGenerativeAI({ apiKey, baseURL: baseURL || undefined, headers, fetch: customFetch })(modelId);
     case 'openai-compatible':
       return createOpenAICompatible({
         name: preset.id,
         baseURL,
         apiKey,
+        headers,
         includeUsage: true,
         fetch: customFetch,
         ...(preset.thinkingToggle
@@ -191,75 +203,93 @@ export async function streamTurn(
   signal: AbortSignal,
   customFetch?: typeof fetch,
   maxRetries = 2,
+  session?: StreamTurnSession,
 ): Promise<StreamTurnResult> {
   const preset = resolveProvider(cfg);
+  const baseURL = normProviderBaseUrl(preset.id, cfg.baseUrl);
   const effort = cfg.effort ?? 'low';
-  const model = createLanguageModel(cfg, customFetch);
+  const sessionId = normalizeSessionId(session?.id) ?? crypto.randomUUID().replace(/-/g, '');
   // OpenAI 兼容端在「不思考」时不强发 reasoning_effort: 'none'，避免部分兼容接口（Ollama/Groq/Mistral 等）报 400
   const reasoning = preset.protocol === 'openai-compatible' && effort === 'none' ? undefined : effort;
 
-  const result = streamText({
-    model,
-    system,
-    messages,
-    ...(tools?.length ? { tools: toToolSet(tools) } : {}),
-    ...(reasoning ? { reasoning } : {}),
-    abortSignal: signal,
-    maxRetries,
-    onError: () => {},
-  });
+  const run = async (forceOpenCode: boolean): Promise<StreamTurnResult> => {
+    const extraHeaders = providerRequestHeaders(baseURL, { sessionId, forceOpenCodeSession: forceOpenCode });
+    const model = createLanguageModel(cfg, customFetch, extraHeaders);
+    const result = streamText({
+      model,
+      system,
+      messages,
+      ...(extraHeaders ? { headers: extraHeaders } : {}),
+      ...(tools?.length ? { tools: toToolSet(tools) } : {}),
+      ...(reasoning ? { reasoning } : {}),
+      abortSignal: signal,
+      maxRetries,
+      onError: () => {},
+    });
 
-  const turn = emptyTurn();
-  let streamError: unknown;
+    const turn = emptyTurn();
+    let streamError: unknown;
+    let emitted = false;
 
-  for await (const part of result.fullStream) {
-    switch (part.type) {
-      case 'reasoning-delta':
-        if (part.text) {
-          turn.reasoning += part.text;
-          emit({ type: 'reasoning', delta: part.text });
+    for await (const part of result.fullStream) {
+      switch (part.type) {
+        case 'reasoning-delta':
+          if (part.text) {
+            emitted = true;
+            turn.reasoning += part.text;
+            emit({ type: 'reasoning', delta: part.text });
+          }
+          break;
+        case 'text-delta':
+          if (part.text) {
+            emitted = true;
+            turn.content += part.text;
+            emit({ type: 'text', delta: part.text });
+          }
+          break;
+        case 'tool-call': {
+          emitted = true;
+          const rawArgs = typeof part.input === 'string' ? part.input : JSON.stringify(part.input ?? {});
+          turn.toolCalls.push({
+            id: part.toolCallId,
+            type: 'function',
+            function: { name: part.toolName, arguments: rawArgs },
+          });
+          break;
         }
-        break;
-      case 'text-delta':
-        if (part.text) {
-          turn.content += part.text;
-          emit({ type: 'text', delta: part.text });
-        }
-        break;
-      case 'tool-call': {
-        const rawArgs = typeof part.input === 'string' ? part.input : JSON.stringify(part.input ?? {});
-        turn.toolCalls.push({
-          id: part.toolCallId,
-          type: 'function',
-          function: { name: part.toolName, arguments: rawArgs },
-        });
-        break;
+        case 'finish':
+          turn.finish = part.finishReason;
+          if (part.totalUsage.inputTokens !== undefined || part.totalUsage.outputTokens !== undefined) {
+            turn.usage = {
+              prompt_tokens: part.totalUsage.inputTokens,
+              completion_tokens: part.totalUsage.outputTokens,
+            };
+          }
+          break;
+        case 'error':
+          streamError = part.error;
+          break;
       }
-      case 'finish':
-        turn.finish = part.finishReason;
-        if (part.totalUsage.inputTokens !== undefined || part.totalUsage.outputTokens !== undefined) {
-          turn.usage = {
-            prompt_tokens: part.totalUsage.inputTokens,
-            completion_tokens: part.totalUsage.outputTokens,
-          };
-        }
-        break;
-      case 'error':
-        streamError = part.error;
-        break;
     }
-  }
 
-  if (streamError) throw classifyError(streamError);
+    if (streamError) {
+      if (!emitted && !extraHeaders?.['x-opencode-session'] && !signal.aborted && isMissingOpenCodeSessionError(streamError)) {
+        return run(true);
+      }
+      throw classifyError(streamError);
+    }
 
-  let responseMessages: ModelMessage[] = [];
-  try {
-    const res = await result.response;
-    responseMessages = res.messages;
-  } catch {
-    /* 中止或空响应时按当前 turn 回退 */
-  }
-  return { turn, responseMessages };
+    let responseMessages: ModelMessage[] = [];
+    try {
+      const res = await result.response;
+      responseMessages = res.messages;
+    } catch {
+      /* 中止或空响应时按当前 turn 回退 */
+    }
+    return { turn, responseMessages, ...(extraHeaders?.['x-opencode-session'] ? { openCodeSession: true } : {}) };
+  };
+
+  return run(!!session?.forceOpenCode);
 }
 
 /** 从非 2xx 响应体里提取简短可读的错误说明（兼容 JSON 与反代 HTML 错误页） */
@@ -331,11 +361,32 @@ export async function probeProviderModel(
   if (!modelId) return { ok: false, kind: 'config', message: 'Model is required' };
   const baseUrl = normProviderBaseUrl(preset.id, cfg.baseUrl);
   if (!baseUrl) return { ok: false, kind: 'config', message: 'Base URL is required' };
+  const sessionId = crypto.randomUUID().replace(/-/g, '');
+  const probe = async (forceOpenCode: boolean) => {
+    const extraHeaders = providerRequestHeaders(baseUrl, { sessionId, forceOpenCodeSession: forceOpenCode });
+    const model = createLanguageModel({ ...cfg, baseUrl, model: modelId }, customFetch, extraHeaders);
+    await generateText({
+      model,
+      prompt: 'Reply with OK.',
+      maxOutputTokens: 16,
+      maxRetries: 0,
+      abortSignal: signal,
+      ...(extraHeaders ? { headers: extraHeaders } : {}),
+    });
+  };
   try {
-    const model = createLanguageModel({ ...cfg, baseUrl, model: modelId }, customFetch);
-    await generateText({ model, prompt: 'Reply with OK.', maxOutputTokens: 16, maxRetries: 0, abortSignal: signal });
+    await probe(false);
     return { ok: true, model: modelId };
   } catch (e) {
+    if (!signal?.aborted && !providerRequestHeaders(baseUrl, { sessionId })?.['x-opencode-session'] && isMissingOpenCodeSessionError(e)) {
+      try {
+        await probe(true);
+        return { ok: true, model: modelId };
+      } catch (retryErr) {
+        const c = classifyError(retryErr);
+        return { ok: false, kind: c.kind, message: c.message };
+      }
+    }
     const c = classifyError(e);
     return { ok: false, kind: c.kind, message: c.message };
   }

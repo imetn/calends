@@ -236,7 +236,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         });
       };
       // 服务端只看最新一条的图片；旧图不再上传，否则连纯文字提问也可能超出请求体上限
-      await stream({ history: dropOldImages(history, 0), text, images }, ctrl.signal, on);
+      await stream({ history: dropOldImages(history, 0), text, images, sessionId: chat.id }, ctrl.signal, on);
     } catch (err) {
       const aborted = ctrl.signal.aborted;
       bot = aborted
