@@ -264,7 +264,8 @@
     "spent": "Gasto até hoje",
     "changes": "Campos alterados",
     "funding": "Pago com",
-    "bundle": "Vinculada a"
+    "bundle": "Vinculada a",
+    "settled": "Valor liquidado"
   },
   "v": {
     "exempt": "Não paga",

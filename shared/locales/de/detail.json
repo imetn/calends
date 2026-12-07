@@ -78,7 +78,8 @@
     "add": "Eintrag hinzufügen (Erstattung, Korrektur, fehlgeschlagene Abbuchung, Kartenbetrag …)",
     "head": {
       "service": "Leistungszeitraum",
-      "paid": "Bezahlt am"
+      "paid": "Bezahlt am",
+      "original": "Originalbetrag"
     },
     "to": "bis {date}"
   },

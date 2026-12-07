@@ -28,7 +28,7 @@ import {
   wholeOpts,
 } from './format.ts';
 import { intlLocale, locale, setLocale } from './i18n.ts';
-import { chargeBaseOrNaN, chargeValue } from './fx.ts';
+import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated, chargeValue } from './fx.ts';
 import { FALLBACK_FX, addMonths, phaseSubs, diffDays } from './billing.ts';
 import { DEFAULT_SETTINGS } from './types.ts';
 import * as billing from './billing.ts';
@@ -220,6 +220,8 @@ test('Detail charge rows and annual totals show expenses/refunds consistently, i
     addDays: billing.addDays,
     cnDate: (d: string) => d,
     chargeValue,
+    chargeBaseEstimated,
+    chargeKnownEstimated,
     chargeBaseOrNaN,
     diffDays,
     relDays,
@@ -351,6 +353,8 @@ test('Detail charge history groups every year when one year has multiple rows, a
     addDays: billing.addDays,
     cnDate: (d: string) => d,
     chargeValue,
+    chargeBaseEstimated,
+    chargeKnownEstimated,
     chargeBaseOrNaN,
     addMonths,
     flow,
@@ -576,6 +580,8 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     relDays,
     flow,
     chargeValue,
+    chargeBaseEstimated,
+    chargeKnownEstimated,
     chargeBaseOrNaN,
     t: (key: string) => key,
     useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, empty],
@@ -995,4 +1001,129 @@ test('同一条用量落在并行两段的服务期里只算一次，服务期�
   // 这期有退款：整笔 ÷ 用量对不上指标卡，不写
   const refunded = { ...charge, sub: { ...sub, payments: [{ date: '2026-06-01', amount: -600, kind: 'refund' }] } };
   assert.equal(chargeOpen([...rows, row('2026-12-31', 900)], refunded), true);
+});
+
+test('Charges table retains original foreign currency and marks estimated FX costs with ≈ while keeping settled base costs exact', () => {
+  setLocale('en', []);
+  setSignedAmounts(false);
+  const file = '../app/src/views/Detail.tsx';
+  const source = extractUiFunction(new URL(file, import.meta.url), 'Charges').split('function Charges(')[1];
+  const Charges = load(file, 'Charges', `function Charges(${source}`, {
+    isSeparate: billing.isSeparate,
+    React,
+    Fragment: React.Fragment,
+    useState: React.useState,
+    YearLedger: yearLedger({ useState: React.useState, t: (key: string) => key }),
+    phaseSubs,
+    isPostpaid: billing.isPostpaid,
+    chargeDay: billing.chargeDay,
+    periodLabel: (p: { from: string }) => p.from,
+    wholeCurrencies,
+    wholeOpts,
+    chargeServicePeriod: billing.chargeServicePeriod,
+    meterView: (sub: unknown) => sub,
+    chargesUsage: () => 0,
+    chargeOpen: () => false,
+    addDays: billing.addDays,
+    cnDate: (d: string) => d,
+    chargeValue,
+    chargeBaseEstimated,
+    chargeKnownEstimated,
+    chargeBaseOrNaN,
+    diffDays,
+    relDays,
+    flow,
+    t: (key: string) => key,
+    Panel: ({ children }: { children: React.ReactNode }) => React.createElement('section', null, children),
+    PayBadge: () => null,
+    methodOf: () => undefined,
+    cnDateFull,
+    chargeMethodId: billing.chargeMethodId,
+    YearMethods: () => null,
+    currencyTotals,
+    ChargeMethods: () => null,
+    chargeMethodIds: () => [],
+    copyParts: (v: unknown) => v,
+    addMonths,
+  });
+  const sub = {
+    id: 'gbp-sub',
+    name: 'Fictional GBP',
+    price: 37.5,
+    currency: 'GBP',
+    start: '2025-11-28',
+    cycle: { unit: 'lifetime', every: 1 },
+    status: 'active',
+    tags: [],
+    category: 'tools',
+  };
+  const state = {
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'AUD' },
+    fx: { base: 'USD', rates: { USD: 1, GBP: 0.8, AUD: 1.62 }, fetchedAt: '2026-12-07' },
+    fxHistory: { '2025-11-28': { USD: 1, GBP: 0.8, AUD: 1.62 } },
+    methods: [],
+    subscriptions: [sub],
+  };
+  const history = [
+    { sub, date: '2025-11-28', amount: 12, currency: 'GBP', projected: false },
+    { sub, date: '2026-11-27', amount: 37.5, currency: 'GBP', projected: false, settled: { amount: 74.38, currency: 'AUD' } },
+  ];
+  const html = renderToStaticMarkup(React.createElement(Charges, { sub, state, today: '2026-12-07', history, onRow() {} }));
+  assert.ok(html.includes('detail.charges.head.original'));
+  assert.ok(html.includes('proxy.table.cost'));
+  const rows = [...html.matchAll(/<button[^>]*class="ld-row dt-row[^"]*"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]));
+  assert.equal(rows.length, 2);
+  // 2026-11-27 (settled in AUD): original £37.50, exact A$74.38 without ≈
+  assert.ok(rows[0].includes('£37.50'), rows[0]);
+  assert.ok(rows[0].includes('A$74.38'), rows[0]);
+  assert.ok(!rows[0].includes('≈'), rows[0]);
+  // 2025-11-28 (unsettled): original £12.00, estimated ≈ A$24.30
+  assert.ok(rows[1].includes('£12.00'), rows[1]);
+  assert.ok(rows[1].includes('≈ A$24.30'), rows[1]);
+
+  // Same rows with signedAmounts enabled: −£37.50 / −A$74.38 (exact) and −£12.00 / ≈ −A$24.30 (estimated)
+  setSignedAmounts(true);
+  const signedHtml = renderToStaticMarkup(React.createElement(Charges, { sub, state, today: '2026-12-07', history, onRow() {} }));
+  const signedRows = [...signedHtml.matchAll(/<button[^>]*class="ld-row dt-row[^"]*"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]));
+  assert.ok(signedRows[0].includes('−£37.50') && signedRows[0].includes('−A$74.38') && !signedRows[0].includes('≈'), signedRows[0]);
+  assert.ok(signedRows[1].includes('−£12.00') && signedRows[1].includes('≈ −A$24.30'), signedRows[1]);
+  setSignedAmounts(false);
+
+  // Single-charge lifetime GBP settled in AUD keeps both original £37.50 and settled A$74.38 columns
+  const singleHtml = renderToStaticMarkup(React.createElement(Charges, { sub, state, today: '2026-12-07', history: [history[1]], onRow() {} }));
+  assert.ok(singleHtml.includes('detail.charges.head.original'));
+  assert.ok(singleHtml.includes('proxy.table.cost'));
+  assert.ok(!singleHtml.includes('dt-ledger-3'));
+  assert.ok(text(singleHtml).includes('£37.50'));
+  assert.ok(text(singleHtml).includes('A$74.38'));
+  assert.ok(!text(singleHtml).includes('≈'));
+
+  // Same-year multi-row subtotal sums original GBP (£49.50) and applies ≈ only when any finite row is FX-estimated
+  const sameYearMixed = [
+    { sub, date: '2026-01-15', amount: 12, currency: 'GBP', projected: false },
+    { sub, date: '2026-11-27', amount: 37.5, currency: 'GBP', projected: false, settled: { amount: 74.38, currency: 'AUD' } },
+  ];
+  const mixedYearHtml = renderToStaticMarkup(React.createElement(Charges, { sub, state, today: '2026-12-07', history: sameYearMixed, onRow() {} }));
+  const mixedYearHead = text((mixedYearHtml.match(/<button[^>]*class="ld-row ld-year"[^>]*>([\s\S]*?)<\/button>/) ?? [])[1] ?? '');
+  assert.ok(mixedYearHead.includes('£49.50'), mixedYearHead);
+  assert.ok(mixedYearHead.includes('≈ A$98.68'), mixedYearHead);
+
+  const sameYearAllSettled = [
+    { sub, date: '2026-01-15', amount: 12, currency: 'GBP', projected: false, settled: { amount: 24, currency: 'AUD' } },
+    { sub, date: '2026-11-27', amount: 37.5, currency: 'GBP', projected: false, settled: { amount: 74.38, currency: 'AUD' } },
+  ];
+  const exactYearHtml = renderToStaticMarkup(React.createElement(Charges, { sub, state, today: '2026-12-07', history: sameYearAllSettled, onRow() {} }));
+  const exactYearHead = text((exactYearHtml.match(/<button[^>]*class="ld-row ld-year"[^>]*>([\s\S]*?)<\/button>/) ?? [])[1] ?? '');
+  assert.ok(exactYearHead.includes('£49.50'), exactYearHead);
+  assert.ok(exactYearHead.includes('A$98.38'), exactYearHead);
+  assert.ok(!exactYearHead.includes('≈'), exactYearHead);
+
+  // Third-currency settlement (TRY billed, USD settled, AUD base) keeps TRY in column 3, shows ≈ AUD, and puts USD in row tooltip
+  const thirdCcy = [
+    { sub: { ...sub, currency: 'TRY' }, date: '2026-11-27', amount: 200, currency: 'TRY', projected: false, settled: { amount: 5, currency: 'USD' } },
+  ];
+  const thirdHtml = renderToStaticMarkup(React.createElement(Charges, { sub, state, today: '2026-12-07', history: thirdCcy, onRow() {} }));
+  assert.ok(text(thirdHtml).includes('₺200'), text(thirdHtml));
+  assert.ok(text(thirdHtml).includes('≈ A$8.10'), text(thirdHtml));
+  assert.ok(thirdHtml.includes('title="proxy.table.charged $5.00"'), thirdHtml);
 });

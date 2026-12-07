@@ -75,7 +75,8 @@
     "add": "Kayıt ekle (iade, düzeltme, başarısız ödeme, kart tutarı…)",
     "head": {
       "service": "Hizmet dönemi",
-      "paid": "Ödeme tarihi"
+      "paid": "Ödeme tarihi",
+      "original": "Orijinal tutar"
     },
     "to": "{date} tarihine kadar"
   },

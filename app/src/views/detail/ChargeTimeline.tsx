@@ -25,7 +25,7 @@ import {
   type Charge,
 } from '../../../../shared/billing.ts';
 import { cnDate, cnDateFull, money, moneyTick, wholeCurrencies, wholeOpts } from '../../../../shared/format.ts';
-import { chargeBaseOrNaN, chargeValue } from '../../../../shared/fx.ts';
+import { chargeBaseOrNaN, chargeKnownEstimated, chargeValue } from '../../../../shared/fx.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { Seg } from '../../components/inputs.tsx';
 import { t } from '../../../../shared/i18n.ts';
@@ -230,7 +230,7 @@ export function Timeline({
     [...reg, ...owed, ...future].map((c) => ({ amount: ccy === base ? chargeValue(state, c, base) : c.amount, currency: ccy })),
   );
   const fmt = (v: number) => money(v, ccy, wholeOpts(v, ccy, wholeChart));
-  const spent = (total: FxTotal) => formatTotal(total, ccy, { direction: -1, ...(wholeChart.has(ccy) ? { decimals: 0 } : {}) });
+  const spent = (total: FxTotal, approx = false) => formatTotal(total, ccy, { direction: -1, approx, ...(wholeChart.has(ccy) ? { decimals: 0 } : {}) });
   // 有用量指标时提示框带上这一笔结算期内的用量（第一个指标，与扣款记录的用量列一致）
   const usageSub = meterView(sub, state.subscriptions);
   const meter = usageSub.meters?.[0];
@@ -354,7 +354,15 @@ export function Timeline({
               today={today}
               whole={whole}
               future={r.future}
-              convert={r.c.currency !== ccy ? (l) => spent(chartTotal(l)) : undefined}
+              convert={
+                r.c.currency !== ccy
+                  ? (l) =>
+                      spent(
+                        chartTotal(l),
+                        l.some((x) => chargeKnownEstimated(state, x, ccy)),
+                      )
+                  : undefined
+              }
               full={r.intro && r.full != null ? money(r.full, ccy) : undefined}
               owed={r.owedPart}
               usage={chargeUsage(readings, r.c)}

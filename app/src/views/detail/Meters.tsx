@@ -4,6 +4,7 @@ import { Plus, Settings2 } from '../../components/ui-icons.tsx';
 import { addDays, chargeServicePeriod, diffDays, isPostpaid, midDay, uid, type Charge } from '../../../../shared/billing.ts';
 import { bundleView } from '../../../../shared/bundle.ts';
 import { chargesTotal, formatTotal } from '../../../../shared/fx-total.ts';
+import { chargeKnownEstimated } from '../../../../shared/fx.ts';
 import { cnDateFull, weekdayOf, wholeCurrencies } from '../../../../shared/format.ts';
 import { intlLocale, t } from '../../../../shared/i18n.ts';
 import { numberFormat } from '../../../../shared/intl.ts';
@@ -237,7 +238,15 @@ export function Meters({
           state={state}
           today={today}
           whole={whole}
-          convert={c.currency !== base ? (l) => formatTotal(chargesTotal(state, l, base), base, { direction: -1 }) : undefined}
+          convert={
+            c.currency !== base
+              ? (l) =>
+                  formatTotal(chargesTotal(state, l, base), base, {
+                    direction: -1,
+                    approx: l.some((x) => chargeKnownEstimated(state, x, base)),
+                  })
+              : undefined
+          }
           usage={chargeUsage(summary.rows, c)}
           open={chargeOpen(summary.rows, c)}
           meter={cur}

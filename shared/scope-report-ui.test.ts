@@ -4873,3 +4873,232 @@ test('region legend accessible names retain amounts even when globe tags are hid
     }
   }
 });
+
+test('AI payment confirmation cards display original foreign currency and actual settled amount with correct labels', () => {
+  const audState: AppState = {
+    ...st,
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'AUD' },
+    methods: [{ id: 'm-card', name: 'Bank Card', kind: 'credit', currency: 'AUD' }],
+    subscriptions: [
+      {
+        id: 'sub-gbp',
+        name: 'Fictional UK Tool',
+        category: 'Tools',
+        tags: [],
+        start: '2025-11-28',
+        status: 'active',
+        price: 37.5,
+        currency: 'GBP',
+        cycle: { unit: 'lifetime', every: 1 },
+      },
+      {
+        id: 'sub-usd',
+        name: 'Fictional US App',
+        category: 'Tools',
+        tags: [],
+        start: '2026-01-01',
+        status: 'active',
+        price: 32,
+        currency: 'USD',
+        cycle: { unit: 'year', every: 1 },
+      },
+      {
+        id: 'sub-multi',
+        name: 'Fictional Multi-Phase',
+        category: 'Tools',
+        tags: [],
+        start: '2025-01-01',
+        status: 'active',
+        price: 15,
+        currency: 'USD',
+        cycle: { unit: 'month', every: 1 },
+        phases: [
+          { start: '2025-01-01', end: '2026-01-01', price: 12, currency: 'GBP', cycle: { unit: 'month', every: 1 } },
+          { start: '2026-01-01', price: 15, currency: 'USD', cycle: { unit: 'month', every: 1 } },
+        ],
+      },
+    ],
+  };
+  const assistant = harness(
+    '../app/src/views/Assistant.tsx',
+    'Proposal, summaryRows',
+    {},
+    {
+      CircleX: 'CircleX',
+      Check: 'Check',
+      CircleAlert: 'CircleAlert',
+      Eye: 'Eye',
+      Loader2: 'Loader2',
+      Pencil: 'Pencil',
+      ReceiptText: 'ReceiptText',
+      storageKey: (s: string) => s,
+      ...assistantFields,
+      catColor: () => '#888',
+      SubIcon: 'SubIcon',
+      PayBadge: 'PayBadge',
+      FileThumb: 'FileThumb',
+      sizeLabel: () => '',
+      FILE_EXT: {},
+    },
+  );
+  const textOf = (n: unknown): string =>
+    Array.isArray(n)
+      ? n.map(textOf).join('')
+      : n && typeof n === 'object' && 'children' in n
+        ? textOf((n as Node).children)
+        : n == null || typeof n === 'boolean'
+          ? ''
+          : String(n);
+
+  // Realistic worker preview shape: subscription.price is { amount, currency, converted, convertedCurrency } with no top-level currency
+  const gbpPart = {
+    kind: 'proposal' as const,
+    id: 'p1',
+    tool: 'record_payment',
+    args: {
+      subscription: 'sub-gbp',
+      replace: { date: '2026-11-27', index: 0 },
+      date: '2026-11-27',
+      amount: 37.5,
+      settled: { amount: 74.38, currency: 'AUD' },
+    },
+    preview: {
+      subscription: {
+        id: 'sub-gbp',
+        name: 'Fictional UK Tool',
+        category: 'Tools',
+        price: { amount: 37.5, currency: 'GBP', converted: 74.38, convertedCurrency: 'AUD' },
+        cycle: 'Lifetime',
+      },
+      after: audState.subscriptions[0],
+    },
+    state: 'pending' as const,
+  };
+  const card = assistant.render('Proposal', {
+    disabled: false,
+    siblings: [],
+    part: gbpPart,
+    state: audState,
+    onApply() {},
+    onEdit() {},
+    onDismiss() {},
+    onOpen() {},
+  });
+  const cardText = textOf(card);
+  assert.ok(cardText.includes(format.money(37.5, 'GBP')), `header should show GBP price: ${cardText}`);
+  assert.ok(cardText.includes(format.flow(-37.5, 'GBP')), `amount should show GBP: ${cardText}`);
+  assert.ok(cardText.includes('assistant.f.settled'), `settled label missing: ${cardText}`);
+  assert.ok(cardText.includes(format.flow(-74.38, 'AUD')), `settled should show AUD: ${cardText}`);
+  assert.ok(!cardText.includes('A$37.50'), `must not prefix foreign amount with A$: ${cardText}`);
+
+  // USD payment with AUD settlement (even without preview.after, using preview.subscription.price.currency)
+  const usdRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-usd', date: '2026-06-01', amount: 32, settled: { amount: 49.5, currency: 'AUD' } },
+    audState,
+    undefined,
+    { subscription: { id: 'sub-usd', name: 'Fictional US App', price: { amount: 32, currency: 'USD' }, cycle: 'Yearly' } },
+  );
+  const rowMap = (rows: Array<[string, unknown]>) => new Map(rows.map(([k, v]) => [k, textOf(v)]));
+  const usdMap = rowMap(usdRows);
+  assert.equal(usdMap.get('assistant.f.amount'), format.flow(-32, 'USD'));
+  assert.equal(usdMap.get('assistant.f.settled'), format.flow(-49.5, 'AUD'));
+
+  // Multi-phase subscription: updating an older GBP phase payment uses GBP, not current phase USD or base AUD
+  const multiRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-multi', replace: { date: '2025-11-28', index: 0 }, date: '2025-11-28', amount: 12, settled: { amount: 24.3, currency: 'AUD' } },
+    audState,
+    'USD',
+    {
+      subscription: { id: 'sub-multi', name: 'Fictional Multi-Phase', price: { amount: 15, currency: 'USD' } },
+      after: audState.subscriptions[2],
+    },
+  );
+  const multiMap = rowMap(multiRows);
+  assert.equal(multiMap.get('assistant.f.amount'), format.flow(-12, 'GBP'));
+  assert.equal(multiMap.get('assistant.f.settled'), format.flow(-24.3, 'AUD'));
+
+  // Refund with settled keeps positive sign for both currencies
+  const refundRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-gbp', kind: 'refund', date: '2026-12-01', amount: 10, settled: { amount: 19.8, currency: 'AUD' } },
+    audState,
+    undefined,
+    { subscription: { id: 'sub-gbp', name: 'Fictional UK Tool', price: { amount: 37.5, currency: 'GBP' } }, after: audState.subscriptions[0] },
+  );
+  const refundMap = rowMap(refundRows);
+  assert.equal(refundMap.get('assistant.f.amount'), format.flow(10, 'GBP'));
+  assert.equal(refundMap.get('assistant.f.settled'), format.flow(19.8, 'AUD'));
+
+  // change_price also reads currency from preview.subscription.price object instead of falling back to AUD
+  const priceRows = assistant.call('summaryRows', 'change_price', { subscription: 'sub-usd', amount: 35, from: '2026-12-01' }, audState, undefined, {
+    subscription: { id: 'sub-usd', name: 'Fictional US App', price: { amount: 32, currency: 'USD' } },
+    after: audState.subscriptions[1],
+  });
+  assert.equal(rowMap(priceRows).get('assistant.f.newPrice'), format.money(35, 'USD'));
+
+  // set_status with refund + settled shows both currencies accurately (including multi-phase stopped date via a.at)
+  const stopRows = assistant.call(
+    'summaryRows',
+    'set_status',
+    { subscription: 'sub-gbp', action: 'cancel', at: '2026-12-01', refund: { amount: 15, settled: { amount: 29.5, currency: 'AUD' } } },
+    audState,
+    undefined,
+    { subscription: { id: 'sub-gbp', name: 'Fictional UK Tool', price: { amount: 37.5, currency: 'GBP' } }, after: audState.subscriptions[0] },
+  );
+  const stopMap = rowMap(stopRows);
+  assert.equal(stopMap.get('core.paymentKind.refund'), format.flow(15, 'GBP'));
+  assert.equal(stopMap.get('assistant.f.settled'), format.flow(29.5, 'AUD'));
+
+  const multiStopRows = assistant.call(
+    'summaryRows',
+    'set_status',
+    { subscription: 'sub-multi', action: 'cancel', at: '2025-11-28', refund: { amount: 6, settled: { amount: 12.15, currency: 'AUD' } } },
+    audState,
+    'USD',
+    { subscription: { id: 'sub-multi', name: 'Fictional Multi-Phase', price: { amount: 15, currency: 'USD' } }, after: audState.subscriptions[2] },
+  );
+  assert.equal(rowMap(multiStopRows).get('core.paymentKind.refund'), format.flow(6, 'GBP'));
+
+  // Omitted date on a subscription with a planned future phase in another currency uses current phase (GBP), not future phase (USD)
+  const plannedSub: Subscription = {
+    id: 'sub-planned',
+    name: 'Fictional Planned Switch',
+    category: 'Tools',
+    tags: [],
+    start: '2025-01-01',
+    status: 'active',
+    price: 15,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    phases: [
+      { start: '2025-01-01', end: '2027-06-01', price: 37.5, currency: 'GBP', cycle: { unit: 'month', every: 1 } },
+      { start: '2027-06-01', price: 15, currency: 'USD', cycle: { unit: 'month', every: 1 }, planned: true },
+    ],
+  };
+  const omittedDateRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-planned', amount: 37.5, settled: { amount: 74.38, currency: 'AUD' } },
+    { ...audState, subscriptions: [...audState.subscriptions, plannedSub] },
+    'GBP',
+    { subscription: { id: 'sub-planned', name: 'Fictional Planned Switch', price: { amount: 37.5, currency: 'GBP' } }, after: plannedSub },
+  );
+  assert.equal(rowMap(omittedDateRows).get('assistant.f.amount'), format.flow(-37.5, 'GBP'));
+  assert.equal(rowMap(omittedDateRows).get('assistant.f.settled'), format.flow(-74.38, 'AUD'));
+
+  // Separate-settlement payment covering an older GBP period in 2025 while paid in 2026 uses periods[0]'s phase currency (GBP)
+  const separatePeriodsRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-multi', date: '2026-02-01', periods: ['2025-11-01'], amount: 12, settled: { amount: 24.3, currency: 'AUD' } },
+    audState,
+    'USD',
+    { subscription: { id: 'sub-multi', name: 'Fictional Multi-Phase', price: { amount: 15, currency: 'USD' } }, after: audState.subscriptions[2] },
+  );
+  assert.equal(rowMap(separatePeriodsRows).get('assistant.f.amount'), format.flow(-12, 'GBP'));
+});

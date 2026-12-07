@@ -75,7 +75,8 @@
     "add": "Thêm bản ghi (hoàn tiền, điều chỉnh, trừ tiền thất bại, số tiền trên thẻ…)",
     "head": {
       "service": "Kỳ dịch vụ",
-      "paid": "Ngày thanh toán"
+      "paid": "Ngày thanh toán",
+      "original": "Số tiền gốc"
     },
     "to": "Đến {date}"
   },

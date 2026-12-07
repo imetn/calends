@@ -75,7 +75,8 @@
     "add": "Tambah catatan (refund, penyesuaian, tagihan gagal, jumlah di kartu…)",
     "head": {
       "service": "Periode layanan",
-      "paid": "Dibayar pada"
+      "paid": "Dibayar pada",
+      "original": "Tagihan asli"
     },
     "to": "Sampai {date}"
   },

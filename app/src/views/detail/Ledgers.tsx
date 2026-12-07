@@ -7,7 +7,7 @@ import { meterDecimals, meterRows, meterView } from '../../../../shared/meters.t
 import { chargesUsage, chargeUsage, fixedQty, periodLabel, withUnit } from './ChargeTip.tsx';
 import { flow, money, cnDate, cnDateFull, wholeCurrencies, wholeOpts } from '../../../../shared/format.ts';
 import { transfersOf, transferSign, transferValue } from '../../../../shared/transfers.ts';
-import { chargeBaseOrNaN } from '../../../../shared/fx.ts';
+import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated } from '../../../../shared/fx.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { Panel } from '../../components/DetailKit.tsx';
@@ -84,7 +84,7 @@ export function settledLabel(from: string, last: string, paid: string) {
   return `${day(from)} – ${day(last)}`;
 }
 
-/** 扣款记录：按年分组（组头带合计），扣款日 · 支付方式 · 卡上实扣，第四列按币种与计费方式取当时成本、用量、缴费日或服务期；点一行改这笔 */
+/** 扣款记录：按年分组（组头带合计），扣款日 · 支付方式 · 原币金额/金额，第四列按币种与计费方式取当时成本、用量、缴费日或服务期；点一行改这笔 */
 export function Charges({
   sub,
   state,
@@ -110,11 +110,9 @@ export function Charges({
         <Icon name="clip" size={13} />
       </span>
     );
-  // 卡上实扣的原币：这张表里某个币种的金额都是整数（如奈拉、日元整价扣款）就不写 .00，省出宽度；
+  // 原币金额按账单原币展示（即使已记卡上实扣，也保留商户原价）；某币种全是整数时不写 .00，省出宽度；
   // 当时成本按同一规则看本位币金额，同一行两列写法一致
-  // 卡上实扣：记了卡上实际扣的币种与金额（Payment.settled、代付的实扣）就写它，否则是订阅原价
-  const card = (c: Charge) => (c.settled && !c.projected ? c.settled : c);
-  const whole = wholeCurrencies(history.map(card));
+  const whole = wholeCurrencies(history);
   const orig = (v: number, ccy: string) => flow(v, ccy, wholeOpts(v, ccy, whole));
   const wholeBase = wholeCurrencies(rows.map((r) => ({ amount: r.b, currency: base })));
   const cost = (v: number) => flow(v, base, wholeOpts(v, base, wholeBase));
@@ -129,8 +127,10 @@ export function Charges({
   const regular = rows.filter((r) => !r.c.kind);
   const usageFmt = meter && fixedQty(meterDecimals(usageSub, meter.id));
   const usageCell = (v: number | undefined) => (v != null ? withUnit(v, meter!.unit, usageFmt) : '—');
-  // 前三列固定（日期 · 支付方式 · 卡上实扣），第四列看情况：
-  // 有一笔不是本位币时写当时成本；全是本位币时成本与实扣是同一个数，换成用量、缴费日或服务期，都没有时只留三列
+  // 前三列固定（日期 · 支付方式 · 原币金额/金额），第四列看情况：
+  // 有一笔原币或实扣与本位币/原价不同时写当时成本；全是本位币且无差异实扣时换成用量、缴费日或服务期，都没有时只留三列
+  const hasDiffCost = (c: Charge) =>
+    c.currency !== base || (!!c.settled && !c.projected && (c.settled.currency !== base || Math.abs(c.settled.amount - c.amount) >= 0.005));
   const postMode = regular.length > 0 && regular.every((r) => post(r.c));
   // 分开记的缴费：服务期从它结清的最早一期账单起，到最晚一期止
   const settledPeriod = (c: Charge, settles: string[]) => {
@@ -145,7 +145,7 @@ export function Charges({
     c.kind || c.sub.cycle.unit === 'lifetime'
       ? undefined
       : (settledPeriods.get(c) ?? (post(c) ? undefined : chargeServicePeriod(c.sub, c.date, c.serviceDate)));
-  const fourth: 'cost' | 'usage' | 'paid' | 'service' | undefined = rows.some((r) => card(r.c).currency !== base)
+  const fourth: 'cost' | 'usage' | 'paid' | 'service' | undefined = rows.some((r) => hasDiffCost(r.c))
     ? 'cost'
     : readings
       ? 'usage'
@@ -201,7 +201,7 @@ export function Charges({
           head={[
             t(regular.length && regular.every((r) => post(r.c)) ? 'detail.chart.period' : 'proxy.table.date'),
             t('detail.field.method'),
-            t('proxy.table.charged'),
+            fourth === 'cost' ? t('detail.charges.head.original') : t('proxy.table.charged'),
             fourth === 'cost'
               ? t('proxy.table.cost')
               : fourth === 'usage'
@@ -216,6 +216,7 @@ export function Charges({
           textLast={fourth === 'paid' || fourth === 'service'}
           yearCells={(ys) => {
             const total = ys.reduce((a, r) => a + r.b, 0);
+            const yearApprox = ys.some((r) => chargeKnownEstimated(state, r.c, base));
             return {
               // 这一年用过的支付方式：一种时与下面的行一样写胶囊，几种时把卡的图标叠在一起
               second: <YearMethods ids={chargeMethodIds(ys.map((r) => r.c))} state={state} />,
@@ -227,11 +228,11 @@ export function Charges({
                     ys.map((r) => r.c),
                   ),
                 ),
-              // 卡上实扣按原币合计；一年里有几种币种时逐个列出，不留空
+              // 原币金额按账单原币合计；一年里有几种币种时逐个列出，不留空
               orig: copyParts(
                 currencyTotals(
                   ys,
-                  (r) => card(r.c),
+                  (r) => r.c,
                   (sum, ccy) => orig(-sum, ccy),
                 ),
               ),
@@ -243,7 +244,7 @@ export function Charges({
                         ys.map((r) => r.c),
                       ),
                       base,
-                      { direction: -1, ...(wholeBase.has(base) ? { decimals: 0 } : {}) },
+                      { direction: -1, approx: yearApprox, ...(wholeBase.has(base) ? { decimals: 0 } : {}) },
                     )
                   : fourth === 'usage'
                     ? usageCell(
@@ -255,7 +256,7 @@ export function Charges({
                     : fourth === 'service'
                       ? yearRange(ys.map((r) => r.c))
                       : null,
-              // 净退款记绿色：有当时成本时标在成本上，没有时标在卡上实扣上
+              // 净退款记绿色：有当时成本时标在成本上，没有时标在原币列上
               origClass: fourth !== 'cost' && total < 0 ? 'dt-in' : undefined,
               baseClass: fourth === 'cost' && total < 0 ? 'dt-in' : undefined,
             };
@@ -278,13 +279,17 @@ export function Charges({
               <>
                 {/* 类型标签放在金额左边，金额始终贴右对齐，上下行的数字对得齐 */}
                 {c.kind && <em className={`dt-kind ${c.kind}`}>{t(`core.paymentKind.${c.kind}`)}</em>}
-                {orig(-card(c).amount, card(c).currency)}
+                {orig(-c.amount, c.currency)}
               </>
             ),
             base:
               fourth === 'cost' ? (
                 Number.isFinite(b) ? (
-                  cost(-b)
+                  chargeBaseEstimated(c, base) ? (
+                    `≈ ${cost(-b)}`
+                  ) : (
+                    cost(-b)
+                  )
                 ) : (
                   '—'
                 )
@@ -302,13 +307,20 @@ export function Charges({
           })}
           rowKey={({ c }, i) => `${c.date}-${c.sub.start}-${i}`}
           rowClass={({ c }) => c.kind ?? ''}
-          rowTitle={({ c }) =>
-            post(c) && !c.settles && fourth !== 'paid'
-              ? [t('detail.charges.paidOn', { date: cnDateFull(c.date) }), c.note].filter(Boolean).join('\n')
-              : c.settles?.length && c.settles.length <= MAX_SETTLED_DATES_IN_TOOLTIP
-                ? [c.settles.map((d) => cnDateFull(d)).join('\n'), c.note].filter(Boolean).join('\n')
-                : c.note
-          }
+          rowTitle={({ c }) => {
+            const parts = [
+              post(c) && !c.settles && fourth !== 'paid'
+                ? t('detail.charges.paidOn', { date: cnDateFull(c.date) })
+                : c.settles?.length && c.settles.length <= MAX_SETTLED_DATES_IN_TOOLTIP
+                  ? c.settles.map((d) => cnDateFull(d)).join('\n')
+                  : undefined,
+              c.settled && !c.projected && c.settled.currency !== base
+                ? `${t('proxy.table.charged')} ${flow(-c.settled.amount, c.settled.currency)}`
+                : undefined,
+              c.note,
+            ].filter(Boolean);
+            return parts.length ? parts.join('\n') : undefined;
+          }}
           onRow={onRow && (({ c }) => onRow(c))}
           // 分开记时推算期视为已缴的那几行不是真实缴费，没有可改的记录
           canOpen={({ c }) => !isSeparate(c.sub) || !!c.kind || !!c.paidOn}

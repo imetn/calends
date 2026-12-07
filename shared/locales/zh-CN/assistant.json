@@ -255,7 +255,8 @@
     "spent": "累计支出",
     "changes": "改动字段",
     "funding": "付款来源",
-    "bundle": "关联主订阅"
+    "bundle": "关联主订阅",
+    "settled": "卡上实扣"
   },
   "v": {
     "exempt": "不分摊",

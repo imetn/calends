@@ -78,7 +78,8 @@
     "add": "Ajouter une opération (remboursement, ajustement, échec, montant carte…)",
     "head": {
       "service": "Période de service",
-      "paid": "Payé le"
+      "paid": "Payé le",
+      "original": "Montant d’origine"
     },
     "to": "Jusqu’au {date}"
   },

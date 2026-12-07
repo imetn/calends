@@ -78,7 +78,8 @@
     "add": "Añadir un registro (reembolso, ajuste, cobro fallido, importe en tarjeta…)",
     "head": {
       "service": "Periodo de servicio",
-      "paid": "Pagado el"
+      "paid": "Pagado el",
+      "original": "Cargo original"
     },
     "to": "Hasta {date}"
   },

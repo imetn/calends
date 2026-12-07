@@ -264,7 +264,8 @@
     "spent": "Dépensé à ce jour",
     "changes": "Champs modifiés",
     "funding": "Payé avec",
-    "bundle": "Lié à"
+    "bundle": "Lié à",
+    "settled": "Montant débité"
   },
   "v": {
     "exempt": "Ne paie pas",

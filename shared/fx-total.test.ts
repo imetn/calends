@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { chargeBaseEstimated, chargeKnownEstimated } from './fx.ts';
 import {
   amountTotal,
   averageLine,
@@ -206,4 +207,81 @@ test('图表平均线：缺汇率的不当 0，不足两笔或每笔相同时不
   assert.equal(averageLine([100, NaN]), undefined);
   assert.equal(averageLine([68, 68, 68]), undefined);
   assert.equal(averageLine([]), undefined);
+});
+
+test('chargeBaseEstimated distinguishes bank-settled base amounts from FX estimates', () => {
+  const base = { amount: 37.5, currency: 'GBP', date: '2026-11-27', projected: false };
+  // Foreign charge without settlement relies on FX conversion
+  assert.equal(chargeBaseEstimated(base, 'AUD'), true);
+  // Bank-settled in the target base currency is exact, not estimated
+  assert.equal(chargeBaseEstimated({ ...base, settled: { amount: 74.38, currency: 'AUD' } }, 'AUD'), false);
+  // Settled in a third currency still requires FX conversion into base
+  assert.equal(chargeBaseEstimated({ ...base, settled: { amount: 48.2, currency: 'USD' } }, 'AUD'), true);
+  // Native base currency and zero-amount/failed charges are exact
+  assert.equal(chargeBaseEstimated({ ...base, currency: 'AUD' }, 'AUD'), false);
+  assert.equal(chargeBaseEstimated({ ...base, amount: 0 }, 'AUD'), false);
+  assert.equal(chargeBaseEstimated({ ...base, kind: 'failed' }, 'AUD'), false);
+  // Projected charges ignore settled and remain FX-estimated
+  assert.equal(chargeBaseEstimated({ ...base, projected: true, settled: { amount: 74.38, currency: 'AUD' } }, 'AUD'), true);
+  // Split valuation parts are estimated only if any part relies on FX
+  assert.equal(
+    chargeBaseEstimated(
+      {
+        ...base,
+        valuationParts: [
+          { ...base, amount: 20, settled: { amount: 40, currency: 'AUD' } },
+          { ...base, amount: 17.5, settled: { amount: 34.38, currency: 'AUD' } },
+        ],
+      },
+      'AUD',
+    ),
+    false,
+  );
+  assert.equal(
+    chargeBaseEstimated(
+      {
+        ...base,
+        valuationParts: [
+          { ...base, amount: 20, settled: { amount: 40, currency: 'AUD' } },
+          { ...base, amount: 17.5 },
+        ],
+      },
+      'AUD',
+    ),
+    true,
+  );
+  // chargeKnownEstimated skips missing-FX parts and detects FX-estimated known parts inside valuationParts
+  const stAud = {
+    ...state([]),
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'AUD' },
+    fx: { base: 'USD', rates: { USD: 1, GBP: 0.8, AUD: 1.62 }, fetchedAt: today },
+  };
+  assert.equal(
+    chargeKnownEstimated(
+      stAud,
+      {
+        ...base,
+        valuationParts: [
+          { ...base, amount: 20, settled: { amount: 40, currency: 'AUD' } },
+          { ...base, amount: 10, currency: 'XCD' },
+        ],
+      },
+      'AUD',
+    ),
+    false,
+  );
+  assert.equal(
+    chargeKnownEstimated(
+      stAud,
+      {
+        ...base,
+        valuationParts: [
+          { ...base, amount: 20, currency: 'GBP' },
+          { ...base, amount: 10, currency: 'XCD' },
+        ],
+      },
+      'AUD',
+    ),
+    true,
+  );
 });

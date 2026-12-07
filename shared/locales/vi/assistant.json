@@ -259,7 +259,8 @@
     "spent": "Đã chi đến nay",
     "changes": "Trường thay đổi",
     "funding": "Nguồn thanh toán",
-    "bundle": "Liên kết với"
+    "bundle": "Liên kết với",
+    "settled": "Số tiền thực thu"
   },
   "v": {
     "exempt": "Không trả tiền",

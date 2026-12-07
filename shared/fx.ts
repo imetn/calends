@@ -94,6 +94,7 @@ type ChargeLike = {
   date: string;
   paidOn?: string;
   projected: boolean;
+  kind?: string;
   settled?: { amount: number; currency: string };
   valuationParts?: ChargeLike[];
 };
@@ -106,6 +107,21 @@ export function chargeBaseOrNaN(state: AppState, c: ChargeLike, to = state.setti
   // 记了卡上实际扣款时按它算：汇差、手续费都算进真实成本
   if (c.settled && !c.projected) return toBaseOrNaN(state, c.settled.amount, c.settled.currency, day, to);
   return toBaseOrNaN(state, c.amount, c.currency, c.projected ? undefined : day, to);
+}
+
+/** 折算到目标币种时是否依赖汇率估算（原币或实扣币种与目标币种不同且金额非零；失败记录不计） */
+export function chargeBaseEstimated(c: ChargeLike, to: string): boolean {
+  if (c.kind === 'failed') return false;
+  if (c.valuationParts?.length) return c.valuationParts.some((part) => chargeBaseEstimated(part, to));
+  const src = c.settled && !c.projected ? c.settled : c;
+  return src.amount !== 0 && src.currency !== to;
+}
+
+/** 已知可折算的部分是否包含汇率估算（跳过缺汇率的未折算分项，避免给精确本币合计误加 ≈） */
+export function chargeKnownEstimated(state: AppState, c: ChargeLike, to = state.settings.baseCurrency): boolean {
+  if (c.kind === 'failed') return false;
+  if (c.valuationParts?.length) return c.valuationParts.some((part) => chargeKnownEstimated(state, part, to));
+  return chargeBaseEstimated(c, to) && Number.isFinite(chargeBaseOrNaN(state, c, to));
 }
 
 /** 旧口径：同 toBaseOrNaN，但缺汇率时返回 0。新代码用 toBaseOrNaN 并标记不完整 */
