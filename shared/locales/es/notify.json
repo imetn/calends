@@ -115,7 +115,8 @@
       "sendKey": "una SendKey",
       "url": "una URL"
     },
-    "emailNotConfigured": "El correo no está configurado en este servidor (requiere el binding EMAIL y MAIL_FROM). Usa otro canal o consulta el README."
+    "emailNotConfigured": "El correo no está configurado en este servidor (requiere el binding EMAIL y MAIL_FROM en Cloudflare, o SMTP_HOST en Docker / autoalojamiento). Usa otro canal o consulta la guía de autoalojamiento.",
+    "invalidEmail": "Dirección de correo de destinatario no válida"
   },
   "sender": "Calends",
   "contract": {

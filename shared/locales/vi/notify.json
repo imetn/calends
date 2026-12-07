@@ -112,7 +112,8 @@
       "sendKey": "SendKey",
       "url": "URL"
     },
-    "emailNotConfigured": "Máy chủ này chưa cấu hình gửi email (cần binding EMAIL và MAIL_FROM). Hãy dùng kênh khác hoặc xem README."
+    "emailNotConfigured": "Máy chủ này chưa cấu hình gửi email (Cloudflare cần binding EMAIL và MAIL_FROM; Docker / tự lưu trữ cần SMTP_HOST). Hãy dùng kênh khác hoặc xem hướng dẫn tự lưu trữ.",
+    "invalidEmail": "Địa chỉ email người nhận không hợp lệ"
   },
   "sender": "Calends",
   "contract": {

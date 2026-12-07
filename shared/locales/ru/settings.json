@@ -207,7 +207,10 @@
     "kind": {
       "email": {
         "name": "Эл. почта",
-        "help": "Отправка через Cloudflare Email Sending; домен должен быть подтверждён в Cloudflare"
+        "help": "Использует Cloudflare Email Sending (привязка EMAIL + MAIL_FROM) на Cloudflare или переменные окружения SMTP_HOST в Docker / self-hosted.",
+        "readySmtp": "SMTP настроен (отправитель {from}). Нажмите «Тест» для проверки доставки.",
+        "readyCloudflare": "Cloudflare Email Sending настроен (отправитель {from}). Нажмите «Тест» для проверки доставки.",
+        "invalid": "Ошибка конфигурации почты на сервере: {error}"
       },
       "telegram": {
         "chatIdPlaceholder": "ID пользователя или группы",

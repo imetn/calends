@@ -191,7 +191,10 @@
     "kind": {
       "email": {
         "name": "E-posta",
-        "help": "Cloudflare Email Sending ile gönderilir; alan adınızın Cloudflare'de doğrulanmış olması gerekir"
+        "help": "Cloudflare üzerinde Cloudflare Email Sending (EMAIL bağlaması + MAIL_FROM), Docker / kendi sunucunuzda ise SMTP_HOST ortam değişkenlerini kullanır.",
+        "readySmtp": "SMTP yapılandırıldı (gönderen {from}). Gönderimi doğrulamak için Test düğmesine tıklayın.",
+        "readyCloudflare": "Cloudflare Email Sending yapılandırıldı (gönderen {from}). Gönderimi doğrulamak için Test düğmesine tıklayın.",
+        "invalid": "Sunucu e-posta yapılandırma hatası: {error}"
       },
       "telegram": {
         "chatIdPlaceholder": "Kullanıcı ID'niz veya grup ID'si",

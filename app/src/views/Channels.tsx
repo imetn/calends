@@ -1,6 +1,6 @@
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { base } from '../base.ts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { uid } from '../../../shared/billing.ts';
 import { channelsOf, type AppState, type Channel, type ChannelKind } from '../../../shared/types.ts';
 import { Sheet } from '../components/overlays.tsx';
@@ -153,12 +153,27 @@ const test = (channel: Channel | string) =>
     if (!r.sent) throw new Error(r.reason ?? t('settings.channels.testFailed'));
   }, t('settings.channels.testSent'));
 
+type MailStatus = { status: 'configured'; via: 'smtp' | 'cloudflare'; from: string } | { status: 'invalid'; error: string } | { status: 'unconfigured' };
+
 /** 设置页的「通知渠道」：列表、开关、测试、编辑、添加 */
 export function ChannelsGroup({ state }: { state: AppState }) {
   const list = channelsOf(state.settings);
   const [edit, setEdit] = useState<Channel | null>(null);
+  const [mail, setMail] = useState<MailStatus | null>(null);
   const save = (next: Channel[]) => saveSettings({ channels: next });
   const kinds = KINDS();
+  useEffect(() => {
+    if (edit?.kind !== 'email' || mail) return;
+    let alive = true;
+    api<MailStatus>('/api/notify/mail-status')
+      .then((r) => {
+        if (alive && r?.status) setMail(r);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [edit?.kind, mail]);
   return (
     <>
       <Group title={t('settings.channels.title', { count: list.filter((c) => c.enabled).length })}>
@@ -196,6 +211,7 @@ export function ChannelsGroup({ state }: { state: AppState }) {
         <ChannelSheet
           c={edit}
           isNew={!list.some((x) => x.id === edit.id)}
+          mail={mail}
           onClose={() => setEdit(null)}
           onSave={(c) =>
             run(async () => {
@@ -218,12 +234,14 @@ export function ChannelsGroup({ state }: { state: AppState }) {
 function ChannelSheet({
   c,
   isNew,
+  mail,
   onClose,
   onSave,
   onDelete,
 }: {
   c: Channel;
   isNew: boolean;
+  mail?: MailStatus | null;
   onClose: () => void;
   onSave: (c: Channel) => void;
   onDelete: () => void;
@@ -231,6 +249,14 @@ function ChannelSheet({
   const [f, setF] = useState<Channel>(c);
   const k = KINDS()[f.kind];
   const missing = k.fields.filter((x) => !x.optional && !f.config[x.key]?.trim());
+  const foot =
+    f.kind === 'email' && mail
+      ? mail.status === 'configured'
+        ? t(mail.via === 'smtp' ? 'settings.channels.kind.email.readySmtp' : 'settings.channels.kind.email.readyCloudflare', { from: mail.from })
+        : mail.status === 'invalid'
+          ? t('settings.channels.kind.email.invalid', { error: mail.error })
+          : k.help
+      : k.help;
   return (
     <Sheet
       narrow
@@ -250,7 +276,7 @@ function ChannelSheet({
       }
     >
       <div className="stack">
-        <Group foot={k.help}>
+        <Group foot={foot}>
           <Cell label={t('settings.channels.name')}>
             <input value={f.name} onChange={(e) => setF({ ...f, name: (e.target as HTMLInputElement).value })} />
           </Cell>

@@ -165,20 +165,21 @@ sudo systemctl start calends
 
 Cloudflare 的变量和绑定写在 Wrangler 配置中，凭据使用 secret。Docker 支持的环境变量通过 `-e` 或 Compose 传入。
 
-| 配置项                                 | Cloudflare     | Docker                      | 用途                                                                                                                                        |
-| -------------------------------------- | -------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SETUP_TOKEN`                          | Secret         | 环境变量；不设时自动生成    | 新部署首次设置密码时使用。                                                                                                                  |
-| `SITE_URL`                             | 变量           | 环境变量                    | 提醒和日历链接使用的站点地址；不设时自动识别。                                                                                              |
-| `TRUST_PROXY`                          | —              | 环境变量                    | 通常不用设。`off` 表示不读 `X-Forwarded-For`；逗号分隔的 IP 或 CIDR 用来追加信任的代理，比如其他 CDN。见[自定义域名](#自定义域名与-https)。 |
-| `EMAIL`、`MAIL_FROM`、`MAIL_FROM_NAME` | 邮件绑定与变量 | 镜像入口未配置              | 可选的邮件发送配置，见下文。其他通知渠道在应用内设置。                                                                                      |
-| `OLD_HOSTS`                            | 变量           | 镜像入口未透传              | 逗号分隔的旧域名。设置 `SITE_URL` 后，旧域名的页面以 HTTP 301 跳转到新站；API、MCP 和日历订阅保持可用。                                     |
-| `BASE_PATH`                            | 变量           | 构建参数和环境变量          | 可选子路径（如 `/calends`，不带结尾斜杠），构建与运行时须一致，见[子路径部署](#子路径部署)。                                                |
-| `CALENDS_TELEMETRY`、`DO_NOT_TRACK`    | 变量           | 环境变量                    | `CALENDS_TELEMETRY=0` 或 `DO_NOT_TRACK=1` 关闭匿名使用统计，设置里也无法打开，见[隐私](../README.zh-CN.md#隐私)。                           |
-| `FILES`                                | R2 存储桶绑定  | 内置，存在 `DATA_DIR/files` | 文件页的存储。Cloudflare 上没有这个绑定时不能上传。                                                                                         |
-| `FILES_LIMIT_MB`                       | 变量           | 环境变量                    | 文件总容量上限（MB），默认 `300`；单个文件最大 10 MB。                                                                                      |
-| `DATA_DIR`                             | —              | 环境变量                    | SQLite 数据目录，默认 `/data`，需挂载持久化卷。                                                                                             |
-| `PORT`                                 | —              | 环境变量                    | 监听端口，默认 `8787`。                                                                                                                     |
-| `HOST`                                 | —              | 环境变量                    | 监听地址，默认 `0.0.0.0`。不用 Docker 时可在反向代理后设为 `127.0.0.1`；Docker 用 `-p 127.0.0.1:8787:8787`，不要改它。                      |
+| 配置项                                                         | Cloudflare     | Docker                                           | 用途                                                                                                                                        |
+| -------------------------------------------------------------- | -------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SETUP_TOKEN`                                                  | Secret         | 环境变量；不设时自动生成                         | 新部署首次设置密码时使用。                                                                                                                  |
+| `SITE_URL`                                                     | 变量           | 环境变量                                         | 提醒和日历链接使用的站点地址；不设时自动识别。                                                                                              |
+| `TRUST_PROXY`                                                  | —              | 环境变量                                         | 通常不用设。`off` 表示不读 `X-Forwarded-For`；逗号分隔的 IP 或 CIDR 用来追加信任的代理，比如其他 CDN。见[自定义域名](#自定义域名与-https)。 |
+| `EMAIL`、`MAIL_FROM`、`MAIL_FROM_NAME`                         | 邮件绑定与变量 | `MAIL_FROM` / `MAIL_FROM_NAME` 配合下方 `SMTP_*` | 可选的邮件发送配置，见[邮件提醒](#邮件提醒)。其他通知渠道在应用内设置。                                                                     |
+| `SMTP_HOST`、`SMTP_PORT`、`SMTP_TLS`、`SMTP_USER`、`SMTP_PASS` | —              | 环境变量                                         | Docker 与 `install.sh` 的原生 SMTP 发信配置，见[邮件提醒](#邮件提醒)。                                                                      |
+| `OLD_HOSTS`                                                    | 变量           | 镜像入口未透传                                   | 逗号分隔的旧域名。设置 `SITE_URL` 后，旧域名的页面以 HTTP 301 跳转到新站；API、MCP 和日历订阅保持可用。                                     |
+| `BASE_PATH`                                                    | 变量           | 构建参数和环境变量                               | 可选子路径（如 `/calends`，不带结尾斜杠），构建与运行时须一致，见[子路径部署](#子路径部署)。                                                |
+| `CALENDS_TELEMETRY`、`DO_NOT_TRACK`                            | 变量           | 环境变量                                         | `CALENDS_TELEMETRY=0` 或 `DO_NOT_TRACK=1` 关闭匿名使用统计，设置里也无法打开，见[隐私](../README.zh-CN.md#隐私)。                           |
+| `FILES`                                                        | R2 存储桶绑定  | 内置，存在 `DATA_DIR/files`                      | 文件页的存储。Cloudflare 上没有这个绑定时不能上传。                                                                                         |
+| `FILES_LIMIT_MB`                                               | 变量           | 环境变量                                         | 文件总容量上限（MB），默认 `300`；单个文件最大 10 MB。                                                                                      |
+| `DATA_DIR`                                                     | —              | 环境变量                                         | SQLite 数据目录，默认 `/data`，需挂载持久化卷。                                                                                             |
+| `PORT`                                                         | —              | 环境变量                                         | 监听端口，默认 `8787`。                                                                                                                     |
+| `HOST`                                                         | —              | 环境变量                                         | 监听地址，默认 `0.0.0.0`。不用 Docker 时可在反向代理后设为 `127.0.0.1`；Docker 用 `-p 127.0.0.1:8787:8787`，不要改它。                      |
 
 Cloudflare 文件上传需要私有 R2 桶：执行 `npx wrangler r2 bucket create calends-files`，在 Wrangler 配置加入 `"r2_buckets": [{ "binding": "FILES", "bucket_name": "calends-files" }]` 后重新部署，保持公开访问关闭。未绑定 `FILES` 时只关闭上传，其余账本功能照常。Docker 文件保存在 `/data/files`，请持久化整个 `/data` 数据卷。
 
@@ -250,9 +251,28 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 
 ### 邮件提醒
 
-Cloudflare 部署可通过 `EMAIL` 绑定发邮件。仓库的 `wrangler.jsonc` 已提供注释示例，使用经过验证的发件地址启用 `send_email`、`MAIL_FROM` 和 `MAIL_FROM_NAME`，然后在应用内设置通知渠道。
+Cloudflare 部署可通过 `EMAIL` 绑定发邮件。仓库的 `wrangler.jsonc` 已提供注释示例，使用经过验证的发件地址启用 `send_email`、`MAIL_FROM` 和 `MAIL_FROM_NAME`，然后在应用内添加**邮件**通知渠道。
 
-自托管部署如需通过外部 SMTP 中继或自动化服务发邮件，可使用**自定义 Webhook** 渠道：POST JSON 负载已包含 `html`（Calends 内置响应式 HTML 邮件正文），同时保留 `text`、`markdown`、`subject`、`intro`、`kind`、`sections` 和 `url`。针对仅内网运行或邮件服务商会代理远程图片的场景，负载还同时提供 `inlineHtml`（站内图标改写为 `cid:` 引用）与 `attachments`（Calends 图标及内置订阅/支付图标的 base64 列表 `{ cid, filename, contentType, encoding, content }`），中继无需公开暴露 Calends 即可以内联 CID 附件发信；若仅使用 `html` 而不附带内联附件，建议设置外部可访问的 `SITE_URL`。
+Docker 和 `install.sh` 自托管部署现已原生支持 SMTP（在 `docker-compose.yml` / 容器环境变量或 `/etc/calends.env` 中配置后，到**设置 → 通知渠道**添加「邮件」渠道并填入收件邮箱即可）：
+
+| 变量                     | 是否必填                        | 默认值与规则                                                                                                                   |
+| ------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `SMTP_HOST`              | 是（设了即启用 SMTP）           | 裸主机名或 IP 地址（不要带 `smtp://`、路径或 `:端口`）。                                                                       |
+| `SMTP_TLS`               | 否                              | `starttls`、`implicit` 或 `plain`。未填时 `SMTP_PORT=465` 默认 `implicit`，其余默认 `starttls`（强制升级 TLS，绝不降级明文）。 |
+| `SMTP_PORT`              | 否                              | `587`（`starttls`）、`465`（`implicit`）或 `25`（`plain`）。                                                                   |
+| `SMTP_USER`、`SMTP_PASS` | 成对可选                        | 同时填写或同时省略（Gmail / Fastmail / QQ / 163 邮箱请使用授权码或应用专用密码）；`SMTP_TLS=plain` 模式禁止认证。              |
+| `MAIL_FROM`              | 未设合法 `SMTP_USER` 邮箱时必填 | 单个 ASCII 发件邮箱；未填写且 `SMTP_USER` 本身是邮箱地址时自动复用，常见个人邮箱只需填 3–4 个变量。                            |
+| `MAIL_FROM_NAME`         | 否                              | 发件人显示名，默认「订阅账本」。                                                                                               |
+
+原生 SMTP 使用说明：
+
+- 通过 SMTP 发送时会自动将 Calends 品牌图标及内置订阅/支付图标打包为 `cid:` 内联附件，纯内网 NAS 无需公开暴露也能在 Fastmail / Apple Mail / Outlook 等客户端完整显示富文本邮件和图标。
+- 内网自签证书可通过挂载 CA 证书并设置 Node 原生变量 `NODE_EXTRA_CA_CERTS` 信任。
+- 已停用 SMTP 基本认证的 Microsoft 365 / Outlook.com 账号不支持用户名密码直连，请改用其他邮件服务或自定义中继。
+- SMTP 环境变量写错时只禁用邮件并打印脱敏日志，不会阻塞账本启动；重启后可在应用内邮件渠道页查看配置状态并点击「测试」验证。
+- 请妥善保护包含 `SMTP_PASS` 的配置文件（`docker-compose.yml`、`/etc/calends.env` 设为 `chmod 600`）与宿主机访问权限：启动后 Calends 会从 Node 的 `process.env` 中移除 `SMTP_PASS`，但容器配置与操作系统初始进程环境（`/proc/<pid>/environ`）仍保留启动变量。
+
+若仍希望经外部中继或自动化服务转发，**自定义 Webhook** 渠道继续完整保留：POST JSON 负载同时包含 `html`、`inlineHtml`（`cid:` 引用）、`attachments`（`{ cid, filename, contentType, encoding, content }`）、`text`、`markdown`、`subject`、`intro`、`kind`、`sections` 和 `url`。
 
 Telegram、飞书、钉钉、企业微信、Slack、Discord、Bark、ntfy、Server酱和自定义 Webhook 无需额外的服务端配置。
 

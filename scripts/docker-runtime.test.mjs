@@ -504,3 +504,120 @@ test('安装脚本：下载中断不会执行半截，随版本发布，只信�
   assert.doesNotMatch(readFileSync(new URL('../docker/calends.service', import.meta.url), 'utf8'), /CALENDS_RUNTIME/, '自己解压的压缩包不标记，不推安装脚本');
   assert.match(readFileSync(new URL('../.github/workflows/release-tarball.yml', import.meta.url), 'utf8'), /gh release upload .* install\.sh/);
 });
+
+test('运行时：打包后的单文件入口支持原生 SMTP 发信（含 CID 内联图标）与配置有误时的降级诊断', async () => {
+  // 放一张真实品牌 PNG 进测试 ASSETS_DIR，验证打包后的入口通过原生 SMTP 发送 CID 附件
+  const logoBytes = readFileSync(new URL('../app/public/icons/icon-192.png', import.meta.url));
+  mkdirSync(join(dist, 'icons'), { recursive: true });
+  writeFileSync(join(dist, 'icons', 'icon-192.png'), logoBytes);
+
+  const received = [];
+  const smtpSrv = netServer((sock) => {
+    let buf = '';
+    let inData = false;
+    let raw = '';
+    sock.write('220 local.mock ESMTP\r\n');
+    sock.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      while (true) {
+        const idx = buf.indexOf('\n');
+        if (idx < 0) break;
+        const line = buf.slice(0, idx).replace(/\r$/, '');
+        buf = buf.slice(idx + 1);
+        if (inData) {
+          if (line === '.') {
+            inData = false;
+            received.push(raw);
+            sock.write('250 OK\r\n');
+          } else {
+            raw += `${line.startsWith('..') ? line.slice(1) : line}\r\n`;
+          }
+          continue;
+        }
+        const up = line.toUpperCase();
+        if (up.startsWith('EHLO ')) sock.write('250 local.mock\r\n');
+        else if (up.startsWith('MAIL FROM:') || up.startsWith('RCPT TO:')) sock.write('250 OK\r\n');
+        else if (up === 'DATA') {
+          inData = true;
+          sock.write('354 Go ahead\r\n');
+        } else if (up === 'QUIT') {
+          sock.write('221 Bye\r\n');
+          sock.end();
+        } else sock.write('500 Unknown\r\n');
+      }
+    });
+  });
+  await new Promise((r) => smtpSrv.listen(0, '127.0.0.1', r));
+  const smtpPort = smtpSrv.address().port;
+
+  try {
+    const run = await start(join(root, 'smtp-ok-data'), {
+      SETUP_TOKEN: 'fictional-smtp-token',
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: String(smtpPort),
+      SMTP_TLS: 'plain',
+      MAIL_FROM: 'calends@example.test',
+      MAIL_FROM_NAME: 'Calends Test',
+    });
+    try {
+      const setup = await json(run.port, '/api/auth/setup', { setupToken: 'fictional-smtp-token', password: 'fictional-password-1' });
+      assert.equal(setup.status, 200);
+      const cookie = String(setup.headers['set-cookie']).split(';')[0];
+
+      // 未登录不能读邮件状态；登录后通过轻量 /api/notify/mail-status 与 /api/notify/preview 一致返回状态
+      assert.equal((await send(run.port, { path: '/api/notify/mail-status' })).status, 401);
+      const statusRes = await send(run.port, { path: '/api/notify/mail-status', headers: { cookie } });
+      assert.equal(statusRes.status, 200);
+      assert.deepEqual(JSON.parse(statusRes.text()), { status: 'configured', via: 'smtp', from: 'calends@example.test' });
+
+      const prev = await send(run.port, { path: '/api/notify/preview', headers: { cookie } });
+      assert.equal(prev.status, 200);
+      const prevBody = JSON.parse(prev.text());
+      assert.deepEqual(prevBody.mail, { status: 'configured', via: 'smtp', from: 'calends@example.test' });
+
+      const sent = await json(
+        run.port,
+        '/api/notify/test',
+        { channel: { id: 'e1', name: 'Email', kind: 'email', enabled: true, config: { to: 'owner@example.test' } } },
+        { cookie },
+      );
+      assert.equal(sent.status, 200);
+      assert.equal(JSON.parse(sent.text()).sent, true);
+      assert.equal(received.length, 1);
+      assert.ok(received[0].includes('Content-Type: multipart/related;'));
+      assert.ok(received[0].includes('Content-ID: <calends-logo@calends>'));
+      assert.ok(received[0].includes(logoBytes.toString('base64').slice(0, 76)));
+    } finally {
+      await stop(run);
+    }
+
+    // 配置有误时容器仍正常通过 /healthz，状态接口返回 invalid，日志与接口均不泄露密码
+    const badRun = await start(join(root, 'smtp-bad-data'), {
+      SETUP_TOKEN: 'fictional-bad-token',
+      SMTP_HOST: 'smtp://bad.example',
+      SMTP_PASS: 'never-leak-this-pass',
+    });
+    try {
+      assert.equal((await send(badRun.port, { path: '/healthz' })).status, 200);
+      const setup = await json(badRun.port, '/api/auth/setup', { setupToken: 'fictional-bad-token', password: 'fictional-password-1' });
+      const cookie = String(setup.headers['set-cookie']).split(';')[0];
+      const statusRes = await send(badRun.port, { path: '/api/notify/mail-status', headers: { cookie } });
+      assert.equal(statusRes.status, 200);
+      const statusBody = JSON.parse(statusRes.text());
+      assert.equal(statusBody.status, 'invalid');
+      assert.match(statusBody.error, /SMTP_HOST/);
+      assert.ok(!badRun.log().includes('never-leak-this-pass'));
+      assert.ok(!statusRes.text().includes('never-leak-this-pass'));
+
+      const prev = await send(badRun.port, { path: '/api/notify/preview', headers: { cookie } });
+      const body = JSON.parse(prev.text());
+      assert.equal(body.mail.status, 'invalid');
+      assert.match(body.mail.error, /SMTP_HOST/);
+      assert.ok(!prev.text().includes('never-leak-this-pass'));
+    } finally {
+      await stop(badRun);
+    }
+  } finally {
+    await new Promise((r) => smtpSrv.close(r));
+  }
+});

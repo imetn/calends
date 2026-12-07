@@ -183,7 +183,10 @@
     "kind": {
       "email": {
         "name": "メール",
-        "help": "Cloudflare Email Sending で送信します。ドメインを Cloudflare で認証しておく必要があります"
+        "help": "Cloudflare では EMAIL バインディングと MAIL_FROM、Docker／セルフホストでは環境変数 SMTP_HOST などの SMTP 設定で送信します。",
+        "readySmtp": "SMTP は設定済みです（送信元 {from}）。「テスト」で配信を確認できます。",
+        "readyCloudflare": "Cloudflare Email Sending は設定済みです（送信元 {from}）。「テスト」で配信を確認できます。",
+        "invalid": "サーバーのメール設定エラー：{error}"
       },
       "telegram": {
         "chatIdPlaceholder": "ユーザー ID またはグループ ID",

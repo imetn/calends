@@ -106,7 +106,8 @@
       "sendKey": " SendKey",
       "url": " URL"
     },
-    "emailNotConfigured": "這部伺服器未設定電郵發送（需要 EMAIL 綁定和 MAIL_FROM），請改用其他渠道，或參照 README 設定。"
+    "emailNotConfigured": "呢部伺服器未設定電郵寄送（Cloudflare 要設 EMAIL 綁定同 MAIL_FROM；Docker / 自託管要設 SMTP_HOST），請改用其他渠道，或者參考自託管文件設定。",
+    "invalidEmail": "收件電郵格式唔正確"
   },
   "sender": "訂閱帳本",
   "contract": {

@@ -121,7 +121,8 @@
       "sendKey": "SendKey",
       "url": "URL"
     },
-    "emailNotConfigured": "На этом сервере не настроена отправка почты (нужны привязка EMAIL и MAIL_FROM). Используйте другой канал или см. README."
+    "emailNotConfigured": "Отправка почты не настроена на этом сервере (для Cloudflare нужны привязка EMAIL и MAIL_FROM, для Docker/self-hosted — SMTP_HOST). Используйте другой канал или см. руководство по самостоятельному развёртыванию.",
+    "invalidEmail": "Некорректный адрес электронной почты получателя"
   },
   "sender": "Calends",
   "contract": {

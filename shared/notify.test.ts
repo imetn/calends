@@ -584,3 +584,101 @@ test('自定义 Webhook 有静态资源绑定时同时提供 inlineHtml 与 CID 
   assert.equal(payload.attachments[0].encoding, 'base64');
   assert.deepEqual(Buffer.from(payload.attachments[0].content, 'base64'), readFileSync(new URL('icons/icon-192.png', pub)));
 });
+
+test('email 渠道：声明 supportsInlineAttachments 时自动传 CID 附件；校验收件人并透传配置诊断错误', async () => {
+  const pub = new URL('../app/public/', import.meta.url);
+  const assets = {
+    async fetch(req: Request) {
+      const { pathname } = new URL(req.url);
+      if (pathname === '/icons/icon-192.png') {
+        const bytes = readFileSync(new URL('icons/icon-192.png', pub));
+        return new Response(bytes, { status: 200, headers: { 'content-type': 'image/png' } });
+      }
+      return new Response('missing', { status: 404 });
+    },
+  } as unknown as Fetcher;
+
+  const sent: Array<{ html: string; attachments?: Array<{ contentId?: string; disposition: string; type: string }> }> = [];
+  await sendTo(
+    {
+      SITE_URL: '',
+      ASSETS: assets,
+      MAIL_FROM: 'calends@example.test',
+      EMAIL: {
+        kind: 'smtp',
+        supportsInlineAttachments: true,
+        async send(msg) {
+          sent.push(msg);
+        },
+      },
+    } as unknown as Env,
+    channel('owner'),
+    digest,
+  );
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].html.includes('src="cid:calends-logo@calends"'));
+  assert.equal(sent[0].attachments?.length, 1);
+  assert.equal(sent[0].attachments?.[0].contentId, 'calends-logo@calends');
+  assert.equal(sent[0].attachments?.[0].disposition, 'inline');
+  assert.equal(sent[0].attachments?.[0].type, 'image/png');
+
+  // 非法或含 CRLF 的收件人拒绝发送
+  await assert.rejects(
+    sendTo(
+      { MAIL_FROM: 'calends@example.test', EMAIL: { async send() {} } } as unknown as Env,
+      { id: 'bad', name: 'Bad', kind: 'email', enabled: true, config: { to: 'ok@example.test\r\nBcc: evil@x.test' } },
+      digest,
+    ),
+    /Invalid recipient email address/,
+  );
+
+  // 配置错误时返回可读诊断而非笼统未配置提示
+  await assert.rejects(
+    sendTo({ EMAIL_ERROR: 'SMTP_TLS must be one of: starttls, implicit, plain' } as unknown as Env, channel('owner'), digest),
+    /SMTP_TLS must be one of/,
+  );
+});
+
+test('飞书渠道：响应体读取中止或非 JSON 必须判定失败，不能当成发送成功', async () => {
+  const larkChannel = {
+    id: 'lk',
+    name: 'Lark',
+    kind: 'lark' as const,
+    enabled: true,
+    config: { webhook: 'https://open.feishu.cn/open-apis/bot/v2/hook/test' },
+  };
+  const origFetch = globalThis.fetch;
+  try {
+    // 响应体读取抛 TimeoutError / AbortError
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      text: async () => {
+        throw new DOMException('aborted', 'TimeoutError');
+      },
+    })) as unknown as typeof fetch;
+    await assert.rejects(sendTo({ SITE_URL: 'https://example.test' } as Env, larkChannel, digest), /aborted/i);
+
+    // 响应体为空或截断 JSON 必须失败
+    globalThis.fetch = (async () => new Response('', { status: 200 })) as typeof fetch;
+    await assert.rejects(sendTo({ SITE_URL: 'https://example.test' } as Env, larkChannel, digest), /invalid JSON/i);
+
+    // HTTP 200 但缺少 code=0 / StatusCode=0（如反代/网关错误 JSON）必须失败
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: 'fixture gateway failure' }), { status: 200 })) as typeof fetch;
+    await assert.rejects(sendTo({ SITE_URL: 'https://example.test' } as Env, larkChannel, digest), /missing success code/i);
+    globalThis.fetch = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    await assert.rejects(sendTo({ SITE_URL: 'https://example.test' } as Env, larkChannel, digest), /missing success code/i);
+
+    // StatusCode 非 0 必须失败
+    globalThis.fetch = (async () => new Response(JSON.stringify({ StatusCode: 19021, StatusMessage: 'sign match fail' }), { status: 200 })) as typeof fetch;
+    await assert.rejects(sendTo({ SITE_URL: 'https://example.test' } as Env, larkChannel, digest), /StatusCode=19021/);
+
+    // StatusCode=0 或 code=0 正常通过
+    globalThis.fetch = (async () => new Response(JSON.stringify({ StatusCode: 0, StatusMessage: 'success' }), { status: 200 })) as typeof fetch;
+    await sendTo({ SITE_URL: 'https://example.test' } as Env, larkChannel, digest);
+    globalThis.fetch = (async () => new Response(JSON.stringify({ code: 0, msg: 'success' }), { status: 200 })) as typeof fetch;
+    await sendTo({ SITE_URL: 'https://example.test' } as Env, larkChannel, digest);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

@@ -183,7 +183,10 @@
     "kind": {
       "email": {
         "name": "Email",
-        "help": "Gửi qua Cloudflare Email Sending; tên miền của bạn phải được xác minh trên Cloudflare"
+        "help": "Dùng Cloudflare Email Sending (binding EMAIL + MAIL_FROM) trên Cloudflare, hoặc biến môi trường SMTP_HOST trên Docker / tự lưu trữ.",
+        "readySmtp": "Đã cấu hình SMTP (người gửi {from}). Nhấn Thử để kiểm tra gửi mail.",
+        "readyCloudflare": "Đã cấu hình Cloudflare Email Sending (người gửi {from}). Nhấn Thử để kiểm tra gửi mail.",
+        "invalid": "Lỗi cấu hình email máy chủ: {error}"
       },
       "telegram": {
         "chatIdPlaceholder": "ID người dùng hoặc ID nhóm của bạn",

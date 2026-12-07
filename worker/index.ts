@@ -115,6 +115,14 @@ const json = (data: unknown, status = 200, rev?: number | Revision) =>
   });
 const bad = (msg: string, status = 400) => json({ error: msg }, status);
 
+function mailStatus(env: Env) {
+  return env.EMAIL && env.MAIL_FROM
+    ? { status: 'configured' as const, via: env.EMAIL.kind ?? ('cloudflare' as const), from: env.MAIL_FROM }
+    : env.EMAIL_ERROR
+      ? { status: 'invalid' as const, error: env.EMAIL_ERROR }
+      : { status: 'unconfigured' as const };
+}
+
 /** 批量导入时第一条不合格的订阅 */
 function invalidIn(subs: Subscription[], all: readonly Subscription[] = subs): string | undefined {
   for (const s of subs) {
@@ -594,6 +602,9 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     const url = new URL(req.url);
     return json(await appStorePlans(url.searchParams.get('id') ?? '', url.searchParams.get('country') ?? 'us'));
   }
+  if (path === '/api/notify/mail-status' && method === 'GET') {
+    return json(mailStatus(env));
+  }
   if (path === '/api/notify/preview' && method === 'GET') {
     const state = await loadState(env);
     const url = new URL(req.url);
@@ -607,7 +618,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
         : `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${t('notify.previewEmpty')}</title><p style="font:15px/1.6 system-ui,sans-serif;color:#555;text-align:center;margin-top:20vh">${t('notify.previewEmpty')}</p>`;
       return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     }
-    return json({ day, digests, log: log.results });
+    return json({ day, digests, log: log.results, mail: mailStatus(env) });
   }
   if (path === '/api/notify/test' && method === 'POST') {
     const state = await loadState(env);

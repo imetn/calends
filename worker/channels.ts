@@ -1,11 +1,32 @@
 // 通知渠道：同一份提醒，按各家机器人 / 推送服务的格式发出去。
-// 邮件依赖 Cloudflare Email Sending；没有的话，Telegram、飞书、钉钉、企业微信、Bark、ntfy、Server酱、Discord、Slack、通用 Webhook 任选。
+// 邮件支持 Cloudflare Email Sending 与 Docker/Node 原生 SMTP；没有的话，Telegram、飞书、钉钉、企业微信、Bark、ntfy、Server酱、Discord、Slack、通用 Webhook 任选。
 import { esc, relDays } from '../shared/format.ts';
 import { t } from '../shared/i18n.ts';
 import type { Channel } from '../shared/types.ts';
 import { emailAssetPaths, loadEmailAttachments, renderEmail } from './email.ts';
-import type { Env } from './env.ts';
+import type { EmailBindingAttachment, Env } from './env.ts';
 import type { Digest, Row, Section } from './notify.ts';
+
+const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+
+function hasControlChar(raw: string): boolean {
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if ((code < 0x20 && code !== 0x09) || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isValidEmail(raw: string): boolean {
+  if (raw.length < 3 || raw.length > 254 || hasControlChar(raw)) return false;
+  const at = raw.indexOf('@');
+  if (at <= 0 || at !== raw.lastIndexOf('@') || at > 64) return false;
+  const local = raw.slice(0, at);
+  const domain = raw.slice(at + 1);
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (!EMAIL_RE.test(raw)) return false;
+  return domain.split('.').every((label) => label.length <= 63 && !label.startsWith('-') && !label.endsWith('-'));
+}
 
 /** 金额：原币，后面带上折合本位币 */
 const amountOf = (r: Row) => [r.amount, r.amountSub ? `(${r.amountSub})` : ''].filter(Boolean).join(' ');
@@ -102,16 +123,42 @@ async function hmacBase64(key: string, msg: string): Promise<string> {
 }
 
 async function post(url: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined;
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal });
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
   return res;
 }
 
-/** 不少机器人接口出错也返回 200，要看返回体里的错误码 */
+async function readJsonObject(res: Response): Promise<Record<string, unknown>> {
+  const raw = await res.text();
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('non-object');
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new Error(`invalid JSON response (${raw.slice(0, 120)})`);
+  }
+}
+
+/** 不少机器人接口出错也返回 200，要看返回体里的错误码；读取超时或非 JSON 返回必须抛错，不能当成功 */
 async function expectOk(res: Response, field: string, okValues: unknown[]): Promise<void> {
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = await readJsonObject(res);
   if (!okValues.includes(body[field]))
     throw new Error(`${field}=${String(body[field])} ${String(body.msg ?? body.errmsg ?? body.message ?? body.description ?? '')}`.trim());
+}
+
+/** 飞书自定义机器人 v2 成功返回 code=0 或旧版 StatusCode=0；缺少成功码或任一非零码均视为失败 */
+async function expectLarkOk(res: Response): Promise<void> {
+  const body = await readJsonObject(res);
+  if (body.code !== undefined && body.code !== 0) {
+    throw new Error(`code=${String(body.code)} ${String(body.msg ?? body.message ?? '')}`.trim());
+  }
+  if (body.StatusCode !== undefined && body.StatusCode !== 0) {
+    throw new Error(`StatusCode=${String(body.StatusCode)} ${String(body.StatusMessage ?? '')}`.trim());
+  }
+  if (body.code !== 0 && body.StatusCode !== 0) {
+    throw new Error(`lark response missing success code ${String(body.msg ?? body.message ?? body.error ?? '')}`.trim());
+  }
 }
 
 /** field 是 notify.channel.field 下的键 */
@@ -126,10 +173,23 @@ export async function sendTo(env: Env, c: Channel, d: Digest): Promise<void> {
   const site = env.SITE_URL ?? '';
   switch (c.kind) {
     case 'email': {
+      const rawTo = c.config.to ?? '';
+      if (hasControlChar(rawTo)) throw new Error(t('notify.channel.invalidEmail'));
       const to = need(c, 'to', 'to');
-      if (!env.EMAIL || !env.MAIL_FROM) throw new Error(t('notify.channel.emailNotConfigured'));
+      if (!isValidEmail(to)) throw new Error(t('notify.channel.invalidEmail'));
+      if (!env.EMAIL || !env.MAIL_FROM) throw new Error(env.EMAIL_ERROR || t('notify.channel.emailNotConfigured'));
+      const from = { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME || t('notify.sender') };
+      if (env.EMAIL.supportsInlineAttachments) {
+        const { inline, attachments } = await loadEmailAttachments(env.ASSETS, emailAssetPaths(d));
+        const { html, text } = attachments.length ? renderEmail(d, site, inline) : renderEmail(d, site);
+        const mapped: EmailBindingAttachment[] | undefined = attachments.length
+          ? attachments.map((a) => ({ content: a.content, filename: a.filename, type: a.contentType, disposition: 'inline', contentId: a.cid }))
+          : undefined;
+        await env.EMAIL.send({ from, to, subject: d.subject, text, html, ...(mapped ? { attachments: mapped } : {}) });
+        return;
+      }
       const { html, text } = renderEmail(d, site);
-      await env.EMAIL.send({ from: { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME || t('notify.sender') }, to, subject: d.subject, text, html });
+      await env.EMAIL.send({ from, to, subject: d.subject, text, html });
       return;
     }
     case 'telegram': {
@@ -153,7 +213,7 @@ export async function sendTo(env: Env, c: Channel, d: Digest): Promise<void> {
         msg_type: 'interactive',
         card: toLarkCard(d, site),
       });
-      return expectOk(res, 'code', [0, undefined]);
+      return expectLarkOk(res);
     }
     case 'dingtalk': {
       // 钉钉群机器人：加签时 sign = base64(HMAC-SHA256(secret, timestamp + "\n" + secret))，拼在 URL 上

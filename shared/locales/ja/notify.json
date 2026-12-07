@@ -112,7 +112,8 @@
       "sendKey": "SendKey",
       "url": "URL"
     },
-    "emailNotConfigured": "このサーバーではメール送信が設定されていません（EMAIL バインディングと MAIL_FROM が必要）。別のチャネルを使うか、README を参照してください。"
+    "emailNotConfigured": "このサーバーではメール送信が設定されていません（Cloudflare では EMAIL バインディングと MAIL_FROM、Docker／セルフホストでは SMTP_HOST が必要です）。別の通知先を使うか、セルフホスト手順を参照してください。",
+    "invalidEmail": "宛先メールアドレスの形式が正しくありません"
   },
   "sender": "Calends",
   "contract": {

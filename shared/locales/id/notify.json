@@ -112,7 +112,8 @@
       "sendKey": "SendKey",
       "url": "URL"
     },
-    "emailNotConfigured": "Email belum diatur di server ini (perlu binding EMAIL dan MAIL_FROM). Gunakan kanal lain atau lihat README."
+    "emailNotConfigured": "Pengiriman email belum dikonfigurasi di server ini (memerlukan binding EMAIL dan MAIL_FROM di Cloudflare, atau SMTP_HOST untuk Docker / self-hosted). Gunakan saluran lain atau lihat panduan self-hosting.",
+    "invalidEmail": "Alamat email penerima tidak valid"
   },
   "sender": "Calends",
   "contract": {

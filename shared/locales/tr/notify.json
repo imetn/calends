@@ -115,7 +115,8 @@
       "sendKey": "SendKey",
       "url": "URL"
     },
-    "emailNotConfigured": "Bu sunucuda e-posta gönderimi ayarlı değil (EMAIL bağlaması ve MAIL_FROM gerekli). Başka bir kanal kullanın veya README'ye bakın."
+    "emailNotConfigured": "Bu sunucuda e-posta gönderimi yapılandırılmamış (Cloudflare için EMAIL bağlaması ve MAIL_FROM, Docker / kendi sunucunuz için SMTP_HOST gerekir). Başka bir kanal kullanın veya barındırma kılavuzuna bakın.",
+    "invalidEmail": "Geçersiz alıcı e-posta adresi"
   },
   "sender": "Calends",
   "contract": {

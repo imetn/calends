@@ -112,7 +112,8 @@
       "sendKey": "SendKey",
       "url": "URL"
     },
-    "emailNotConfigured": "이 서버에는 이메일 발송이 설정되어 있지 않습니다(EMAIL 바인딩과 MAIL_FROM 필요). 다른 채널을 사용하거나 README를 참고하세요."
+    "emailNotConfigured": "이 서버에는 이메일 발송이 설정되어 있지 않습니다(Cloudflare는 EMAIL 바인딩과 MAIL_FROM, Docker/셀프호스트는 SMTP_HOST 필요). 다른 채널을 사용하거나 셀프호스트 가이드를 참고하세요.",
+    "invalidEmail": "받는 이메일 주소 형식이 올바르지 않습니다"
   },
   "sender": "Calends",
   "contract": {
