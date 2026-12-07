@@ -288,7 +288,6 @@ export function PaymentSheet({
                     </button>
                   </>
                 )}
-                {amountNumber > previewAmount + 0.005 && <> {t('editor.payment.previewLimit')}</>}
               </>
             )
           }

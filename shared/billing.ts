@@ -1070,8 +1070,12 @@ export function settleBills(s: Subscription, today: string, until = today, { ext
     }
     return next;
   };
+  const openEnded =
+    !end && s.cycle.unit !== 'lifetime' && (!s.bundleAvail || (s.bundleAvail.spans.some((sp) => !sp.to) && !s.bundleAvail.pauses.some((p) => !p.to)));
+  const canTruncate = limit < lastPossible || (openEnded && limit === LAST_DAY);
   // 预缴可能抵到很远的账单：账单总额不够分配时往后多生成，没有新账单（已结束）就停
   let truncated = limit < requested && limit < lastPossible;
+  if (!truncated && extend && openEnded && horizon === LAST_DAY && owed < total - 0.005 && priceAt(s, LAST_DAY) > 0) truncated = true;
   for (;;) {
     if (!extend || !horizon || truncated || owed >= total - 0.005 || s.cycle.unit === 'lifetime' || horizon >= lastPossible) break;
     let next = addFutureDays(horizon, span);
@@ -1084,7 +1088,7 @@ export function settleBills(s: Subscription, today: string, until = today, { ext
     // Scheduled pauses can leave a whole window empty even though billing resumes.
     next = extendAcrossPauses(next, span);
     const extra = append(next);
-    if (next > limit && limit < lastPossible) {
+    if ((next > limit || (openEnded && horizon >= LAST_DAY && priceAt(s, LAST_DAY) > 0)) && canTruncate) {
       truncated = owed < total - 0.005;
       break;
     }
@@ -1096,7 +1100,7 @@ export function settleBills(s: Subscription, today: string, until = today, { ext
       if (!change) break;
       const resume = extendAcrossPauses(addFutureDays(change, span), span);
       append(resume);
-      if (resume > limit && limit < lastPossible) {
+      if ((resume > limit || (openEnded && horizon >= LAST_DAY && priceAt(s, LAST_DAY) > 0)) && canTruncate) {
         truncated = owed < total - 0.005;
         break;
       }
@@ -1374,7 +1378,7 @@ function separateCharges(s: Subscription, from: string, to: string, today: strin
           currency: s.currency,
           projected: b.date > today,
         });
-      else if (b.date > today) out.push(unpaidCharge(s, b, today));
+      else if (b.date > today && (!pending.length || !truncatedThrough || b.date <= truncatedThrough)) out.push(unpaidCharge(s, b, today));
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));
   }

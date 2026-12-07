@@ -2781,6 +2781,43 @@ test('日付表单输入超大金额时限定预览数量且保留原金额', as
   assert.equal(saved?.payments?.at(-1)?.amount, 100000000);
 });
 
+test('一起记模式输入大额提前续费时不显示分开记 120 期预览上限提示', async () => {
+  const phases = await import('./phases.ts');
+  const sub: Subscription = {
+    id: 'fictional-together-big',
+    name: 'CloudBox',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    start: '2026-09-01',
+    cycle: { unit: 'month', every: 1 },
+    status: 'active',
+    payments: [{ date: '2026-10-01', amount: 10 }],
+  };
+  const deps = {
+    ...phases,
+    Sheet: 'Sheet',
+    DatePicker: 'DatePicker',
+    CurrencySelect: 'CurrencySelect',
+    CurrencyTag: 'CurrencyTag',
+    MethodPicker: 'MethodPicker',
+    MoneyInput: 'MoneyInput',
+    ConfirmButton: 'ConfirmButton',
+    getState: () => ({ ...st, subscriptions: [sub] }),
+    run: (fn: () => Promise<unknown>) => fn(),
+    saveSub: async () => {},
+  };
+  const r = harness('../app/src/views/PaymentSheet.tsx', 'PaymentSheet', {}, deps);
+  const render = () => r.render('PaymentSheet', { sub, today: '2026-10-20', onClose() {} });
+  render()
+    .find((n) => n.type === 'MoneyInput')!
+    .props.onChange({ target: { value: '100000' } });
+  const json = JSON.stringify(render());
+  assert.ok(json.includes('editor.payment.earlyHint'));
+  assert.ok(!json.includes('editor.payment.previewLimit'));
+});
+
 test('卡与套餐币种不同时，扣款表单以卡上实扣为主输入，订单金额只展示并按卡上实扣保存', async () => {
   const phases = await import('./phases.ts');
   const sub: Subscription = {

@@ -1006,3 +1006,57 @@ test('#30 结清的那期落在下一段（排好的调价）时不提供改为�
   assert.equal(multiPrepayStart(short, today, shortEarly, 90, currentPhase(short, '2026-11-25')), undefined);
   assert.equal(multiPrepayStart(short, today, shortEarly, 60, currentPhase(short, '2026-11-25')), '2026-12-01');
 });
+
+test('无截止年付预缴触及 9999-12-31 时，未分完金额记作待分配而非余额，到期日标记待定', () => {
+  const today = '2026-01-01';
+  const amount = 100_000_000;
+  const pay = { date: today, amount };
+  const s = fee([pay], {
+    start: today,
+    settledBefore: today,
+    cycle: { unit: 'year', every: 1 },
+    price: 1,
+    priceHistory: undefined,
+  });
+  const result = settleBills(s, today);
+  assert.deepEqual(result.credit, []);
+  assert.equal(result.truncatedThrough, '9999-12-31');
+  assert.equal(result.pending.length, 1);
+  assert.equal(result.pending[0].amount, amount - result.bills.length);
+  assert.deepEqual(renewalDates(s, today), { allocationPending: true });
+  assert.equal(nonrenewalDate(s, today), undefined);
+  // 已设截止日的年付不受影响，多出部分仍是明确余额
+  const ended = settleBills({ ...s, end: '2028-01-01' }, today);
+  assert.deepEqual(ended.pending, []);
+  assert.deepEqual(ended.credit, [{ payment: pay, amount: amount - 3 }]);
+  // 父订阅无限暂停的跟随子项同样不算未分配
+  const parentPaused = settleBills({ ...s, bundleAvail: { spans: [{ from: today }], pauses: [{ from: '2027-01-01' }], cycles: [] } }, today, '9999-12-31');
+  assert.deepEqual(parentPaused.pending, []);
+  assert.equal(parentPaused.credit[0].amount, amount - 1);
+});
+
+test('存在超限待分配金额时，现金口径同样不把计算范围外未缴余款当作预测扣款', () => {
+  const today = '2026-01-01';
+  const later = addDays(today, 25_010);
+  const s = fee(
+    [
+      { date: today, amount: 100_000_000 },
+      { date: '2026-01-02', amount: 5, periods: [later] },
+    ],
+    {
+      start: today,
+      settledBefore: today,
+      cycle: { unit: 'day', every: 1 },
+      price: 10,
+      priceHistory: undefined,
+    },
+  );
+  assert.deepEqual(
+    cashChargesBetween(s, later, later, today).filter((c) => c.unpaid),
+    [],
+  );
+  assert.deepEqual(
+    chargesBetween(s, later, later, today).filter((c) => c.unpaid),
+    [],
+  );
+});
