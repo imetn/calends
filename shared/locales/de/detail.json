@@ -264,6 +264,7 @@
     "since": "Seit {date}"
   },
   "settlement": {
+    "allocationPending": "Von der Zahlung am {date} sind {amount} noch nicht zugeordnet. Der Betrag reicht über den berechenbaren Zeitraum hinaus.",
     "due": "Fällig",
     "overdue": "Überfällig",
     "partial": "Teilweise bezahlt",

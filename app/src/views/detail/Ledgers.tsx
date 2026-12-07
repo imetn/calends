@@ -5,7 +5,7 @@ import { Plus } from '../../components/ui-icons.tsx';
 import { addDays, chargeDay, chargeServicePeriod, isPostpaid, isSeparate, type Charge } from '../../../../shared/billing.ts';
 import { meterDecimals, meterRows, meterView } from '../../../../shared/meters.ts';
 import { chargesUsage, chargeUsage, fixedQty, periodLabel, withUnit } from './ChargeTip.tsx';
-import { flow, cnDate, cnDateFull, wholeCurrencies, wholeOpts } from '../../../../shared/format.ts';
+import { flow, money, cnDate, cnDateFull, wholeCurrencies, wholeOpts } from '../../../../shared/format.ts';
 import { transfersOf, transferSign, transferValue } from '../../../../shared/transfers.ts';
 import { chargeBaseOrNaN } from '../../../../shared/fx.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
@@ -13,6 +13,8 @@ import { t } from '../../../../shared/i18n.ts';
 import { Panel } from '../../components/DetailKit.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { filesAt } from '../../../../shared/files.ts';
+
+const MAX_SETTLED_DATES_IN_TOOLTIP = 120;
 
 /**
  * 转让收付：二手买入付给原主的钱、卖出收到的钱，与扣款记录同一张表（日期 · 类型 · 原币 · 折合）；
@@ -132,17 +134,17 @@ export function Charges({
   const postMode = regular.length > 0 && regular.every((r) => post(r.c));
   // 分开记的缴费：服务期从它结清的最早一期账单起，到最晚一期止
   const settledPeriod = (c: Charge, settles: string[]) => {
+    if (!c.sub.bonus && !c.sub.renewalHistory?.length && !c.sub.chargeLeadDays && !c.sub.renewalOffsetDays) {
+      return { from: chargeServicePeriod(c.sub, settles[0]).from, until: chargeServicePeriod(c.sub, settles.at(-1)!).until };
+    }
     const ps = settles.map((d) => chargeServicePeriod(c.sub, d));
     return { from: ps.reduce((a, p) => (p.from < a ? p.from : a), ps[0].from), until: ps.reduce((a, p) => (p.until > a ? p.until : a), ps[0].until) };
   };
+  const settledPeriods = new Map(rows.flatMap(({ c }) => (c.settles?.length ? [[c, settledPeriod(c, c.settles)] as const] : [])));
   const periodOf = (c: Charge) =>
     c.kind || c.sub.cycle.unit === 'lifetime'
       ? undefined
-      : c.settles?.length
-        ? settledPeriod(c, c.settles)
-        : post(c)
-          ? undefined
-          : chargeServicePeriod(c.sub, c.date, c.serviceDate);
+      : (settledPeriods.get(c) ?? (post(c) ? undefined : chargeServicePeriod(c.sub, c.date, c.serviceDate)));
   const fourth: 'cost' | 'usage' | 'paid' | 'service' | undefined = rows.some((r) => card(r.c).currency !== base)
     ? 'cost'
     : readings
@@ -183,6 +185,13 @@ export function Charges({
       }
     >
       {sub.estimateFrom && !history.length && <p className="muted dt-import-note">{t('settings.import.history')}</p>}
+      {history.map((c, i) =>
+        c.allocationPending != null ? (
+          <p key={i} role="status" className="muted dt-import-note">
+            {t('detail.settlement.allocationPending', { amount: money(c.allocationPending, c.currency), date: cnDateFull(c.date) })}
+          </p>
+        ) : null,
+      )}
       {/* 与合租的收款、付款表同一套表格（YearLedger）：表头、按年分组带小计、日期写全 */}
       {history.length > 0 && (
         <YearLedger
@@ -296,7 +305,7 @@ export function Charges({
           rowTitle={({ c }) =>
             post(c) && !c.settles && fourth !== 'paid'
               ? [t('detail.charges.paidOn', { date: cnDateFull(c.date) }), c.note].filter(Boolean).join('\n')
-              : c.settles?.length
+              : c.settles?.length && c.settles.length <= MAX_SETTLED_DATES_IN_TOOLTIP
                 ? [c.settles.map((d) => cnDateFull(d)).join('\n'), c.note].filter(Boolean).join('\n')
                 : c.note
           }

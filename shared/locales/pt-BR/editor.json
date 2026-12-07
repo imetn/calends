@@ -263,7 +263,8 @@
     "sources": "Pago com",
     "addSource": "Adicionar origem",
     "splitOk": "Soma {amount}",
-    "splitLeft": "Falta distribuir: {amount}"
+    "splitLeft": "Falta distribuir: {amount}",
+    "previewLimit": "A prévia mostra até 120 períodos. Ao salvar, o valor integral é usado."
   },
   "timeline": {
     "home": "Voltar para hoje (ou clique duas vezes na linha do tempo)"

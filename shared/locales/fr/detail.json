@@ -264,6 +264,7 @@
     "since": "Depuis le {date}"
   },
   "settlement": {
+    "allocationPending": "Il reste {amount} à affecter sur le paiement du {date}, car ce montant dépasse la période de facturation calculable.",
     "due": "À payer",
     "overdue": "En retard",
     "partial": "Payée en partie",

@@ -3,12 +3,12 @@ import { useState } from 'react';
 import {
   activePhases,
   addDays,
-  addMonths,
   chargeServicePeriod,
   chargesBetween,
   currentPhase,
   cycleLabel,
   isSeparate,
+  nextChargeHorizon,
   phaseSubs,
   setSettlement,
   settleBills,
@@ -34,6 +34,7 @@ import { useChargeFiles } from './detail/FilesCard.tsx';
 
 type Kind = 'charge' | NonNullable<Payment['kind']>;
 const KINDS: Kind[] = ['charge', 'refund', 'adjust', 'failed'];
+const PREVIEW_PERIOD_LIMIT = 120;
 
 /**
  * 记一笔 / 修改一笔扣款。金额按这一段订阅的币种填；卡上实际扣的是别的币种（如日元订阅从美元卡扣）时，
@@ -128,7 +129,15 @@ export function PaymentSheet({
   const target = originalDate && originalIndex != null ? { date: originalDate, index: originalIndex } : undefined;
   // 分开记：勾选结清哪几期，没手动勾时按金额从最早未缴的往后覆盖；右侧是这笔分到的金额，没分到的写还欠多少
   const separate = kind === 'charge' && isSeparate(phase);
-  const horizon = addMonths(date > today ? date : today, 36);
+  const from = date > today ? date : today;
+  const amountNumber = Number(amount) || 0;
+  const prices = [phase.price, phase.intro?.price ?? 0, ...(phase.priceHistory ?? []).map((p) => p.amount)];
+  const maxBill = Math.max(0, ...prices);
+  const previewAmount = Math.min(Math.max(0, amountNumber), maxBill * PREVIEW_PERIOD_LIMIT);
+  // Estimate a window for the preview without asking the allocator to spend
+  // the draft amount. Even a very cheap first bill can only add 120 cycles.
+  const previewCycles = Math.min(PREVIEW_PERIOD_LIMIT, Math.ceil(previewAmount / Math.max(0.01, Math.min(...prices.filter((p) => p > 0)))));
+  const horizon = separate ? nextChargeHorizon(others, from, 1097, previewCycles) : from;
   const before = separate ? settleBills(others, today, horizon).bills : [];
   const open = before.filter((b) => b.status === 'due' || b.status === 'overdue' || b.status === 'partial');
   const [picked, setPicked] = useState<string[] | null>(existingPay?.periods?.length ? existingPay.periods : null);
@@ -136,35 +145,49 @@ export function PaymentSheet({
     let rest = Number(amount) || 0;
     const keys: string[] = [];
     for (const b of open) {
-      if (rest <= 0.004) break;
+      if (rest <= 0.004 || keys.length >= PREVIEW_PERIOD_LIMIT) break;
       keys.push(b.date);
       rest -= b.due - b.paid;
     }
     return keys;
   })();
   const keys = picked ?? auto;
+  const selected = new Set(keys);
   const draft: Payment = {
     date,
-    amount: Number(amount) || 0,
+    amount: previewAmount,
     currency: ccy,
     ...(picked?.length ? { periods: picked } : track && keys.length ? { periods: keys } : {}),
   };
-  const after = separate ? settleBills({ ...others, payments: [...(others.payments ?? []), draft] }, today, horizon).bills : [];
-  const pieceOf = (date: string) => after.find((b) => b.date === date)?.pieces.find((x) => x.payment === draft)?.amount ?? 0;
+  const after = separate ? settleBills({ ...others, payments: [...(others.payments ?? []), draft] }, today, horizon, { extend: false }).bills : [];
+  const pieces = new Map(after.map((b) => [b.date, b.pieces.find((x) => x.payment === draft)?.amount ?? 0]));
+  const pieceOf = (date: string) => pieces.get(date) ?? 0;
   const [ahead, setAhead] = useState(1);
-  const future = open.filter((b) => b.date > today && !keys.includes(b.date) && pieceOf(b.date) <= 0.004);
-  const shown = open.filter((b) => !future.includes(b) || future.indexOf(b) < ahead);
+  const future = open.filter((b) => b.date > today && !selected.has(b.date) && pieceOf(b.date) <= 0.004);
+  const futureDates = new Set(future.slice(0, ahead).map((b) => b.date));
+  const shown = open
+    .filter((b) => b.date <= today || selected.has(b.date) || pieceOf(b.date) > 0.004 || futureDates.has(b.date))
+    .slice(0, PREVIEW_PERIOD_LIMIT);
+  const previewLimited =
+    separate &&
+    (amountNumber > previewAmount + 0.005 ||
+      keys.length > PREVIEW_PERIOD_LIMIT ||
+      (shown.length >= PREVIEW_PERIOD_LIMIT && open.length > shown.length) ||
+      (auto.length >= PREVIEW_PERIOD_LIMIT && amountNumber > auto.reduce((a, k) => a + pieceOf(k), 0) + 0.005));
   // 改成分开记只对这一笔扣款成立：改类型、日期或所在段就退回一起记，重新判断
   const untrack = () => {
     setTrack(undefined);
     setPicked(null);
   };
-  const togglePeriod = (k: string) => setPicked(keys.includes(k) ? keys.filter((x) => x !== k) : [...keys, k].sort());
+  const togglePeriod = (k: string) => setPicked(selected.has(k) ? keys.filter((x) => x !== k) : [...keys, k].sort());
   const early =
     kind === 'charge' && !separate
       ? earlyRenewalEffect(sub, today, { date, amount: Number(amount) || 0 }, target, pick, getState().subscriptions ?? [])
       : undefined;
-  const multi = edit ? undefined : multiPrepayStart(bundleView(sub, getState().subscriptions ?? []), today, early, Number(amount) || 0, phase);
+  const multi =
+    edit || amountNumber > previewAmount + 0.005
+      ? undefined
+      : multiPrepayStart(bundleView(sub, getState().subscriptions ?? []), today, early, amountNumber, phase);
 
   const [busy, submit] = useSubmit();
   const save = () => {
@@ -265,6 +288,7 @@ export function PaymentSheet({
                     </button>
                   </>
                 )}
+                {amountNumber > previewAmount + 0.005 && <> {t('editor.payment.previewLimit')}</>}
               </>
             )
           }
@@ -439,9 +463,10 @@ export function PaymentSheet({
             </Group>
           );
         })()}
-        {separate && open.length > 0 && (
+        {separate && (open.length > 0 || previewLimited) && (
           <Group
             title={t('receivable.periods')}
+            foot={previewLimited ? t('editor.payment.previewLimit') : undefined}
             action={
               track ? (
                 <button type="button" className="btn plain" onClick={untrack}>
@@ -456,8 +481,8 @@ export function PaymentSheet({
               const full = piece >= owed - 0.004;
               const late = b.date < today && owed > 0.005;
               return (
-                <label key={b.date} className={`cell rv-period ${keys.includes(b.date) ? 'on' : ''}`}>
-                  <input type="checkbox" checked={keys.includes(b.date)} onChange={() => togglePeriod(b.date)} />
+                <label key={b.date} className={`cell rv-period ${selected.has(b.date) ? 'on' : ''}`}>
+                  <input type="checkbox" checked={selected.has(b.date)} onChange={() => togglePeriod(b.date)} />
                   <span className="rv-period-l">
                     <span>{cnDateAuto(b.date, today)}</span>
                     {/* 账单日已过仍有未缴（含部分已缴）即逾期：状态与本笔分配同时可见 */}
@@ -474,7 +499,7 @@ export function PaymentSheet({
                 </label>
               );
             })}
-            {future.length > ahead && (
+            {future.length > ahead && shown.length < PREVIEW_PERIOD_LIMIT && (
               <button type="button" className="cell tap rv-more" onClick={() => setAhead(ahead + 6)}>
                 {t('receivable.more')}
               </button>

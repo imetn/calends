@@ -10,14 +10,19 @@ import {
   subError,
   trackingStart,
   todayIn,
+  addDays,
   addMonths,
   lastCharge,
+  nextCharge,
+  nonrenewalDate,
+  renewalDates,
 } from './billing.ts';
 import { prepareSubWrite } from './sub-write.ts';
 import { cashVsAccrual, prepaidValue } from './metrics.ts';
 import { spendPiecesBetween, yearDays, yearOutlook } from './scope-report.ts';
 import { netCost } from './transfers.ts';
 import { deletePayment, savePayment } from './phases.ts';
+import { applyStopForm, stopForm } from './stop-form.ts';
 import { DEFAULT_SETTINGS, type Payment, type Subscription } from './types.ts';
 
 // 虚构的物业费：每月 1 日出账单，2026-01 起降价；记账从 2025-06 开始，之前的视为已缴
@@ -59,6 +64,91 @@ test('合并缴：一笔结清多期，按账单日各记一份，缴费日记�
     cashChargesBetween(s, '2025-06-01', '2025-08-31', TODAY).map((c) => [c.date, c.amount]),
     [['2025-07-26', 1500]],
   );
+});
+
+test('提前预缴多期后仍能找到下次扣款与服务到期日', async () => {
+  const { nextCharge, renewalDates, setSettlement } = await import('./billing.ts');
+  const today = '2026-04-15';
+  for (const [cycle, start, periods, expected] of [
+    [{ unit: 'month' as const, every: 1 }, '2026-01-31', ['2026-04-30', '2026-05-31', '2026-06-30'], '2026-07-31'],
+    [{ unit: 'year' as const, every: 1 }, '2025-01-31', ['2027-01-31', '2028-01-31', '2029-01-31'], '2030-01-31'],
+  ] as const) {
+    const original: Subscription = {
+      id: 'fictional-prepay',
+      name: 'Fictional',
+      category: 'Tools',
+      tags: [],
+      price: 10,
+      currency: 'USD',
+      cycle,
+      start,
+      status: 'active',
+    };
+    for (const count of [1, 2, 3]) {
+      const selected = periods.slice(0, count);
+      const separate = { ...original, ...setSettlement(original, true, today, selected[0]) };
+      const saved = savePayment(separate, today, { date: today, amount: count * 10, periods: selected });
+      const due = count === 3 ? expected : periods[count];
+      assert.equal(nextCharge(saved, today), due);
+      assert.equal(renewalDates(saved, today).serviceExpires, due);
+      const reloaded: Subscription = JSON.parse(JSON.stringify(saved));
+      assert.equal(renewalDates(reloaded, today).serviceExpires, due);
+      const automatic = savePayment(separate, selected[0], { date: selected[0], amount: count * 10 });
+      assert.equal(renewalDates(automatic, selected[0]).serviceExpires, due);
+      assert.equal(renewalDates(deletePayment(saved, today, today, 0), today).serviceExpires, selected[0]);
+    }
+  }
+});
+
+test('自动预缴跨过两年周期和长赠送期', async () => {
+  const { nextCharge, renewalDates } = await import('./billing.ts');
+  const today = '2026-01-01';
+  for (const [cycle, bonus, expectedBills, next] of [
+    [{ unit: 'year' as const, every: 2 }, undefined, ['2026-01-01', '2028-01-01', '2030-01-01'], '2032-01-01'],
+    [{ unit: 'year' as const, every: 1 }, { from: '2027-01-01', until: '2030-01-01' }, ['2026-01-01', '2030-01-01', '2031-01-01'], '2032-01-01'],
+  ] as const) {
+    const s: Subscription = {
+      id: 'fictional',
+      name: 'Fictional',
+      category: 'Tools',
+      tags: [],
+      price: 10,
+      currency: 'USD',
+      cycle,
+      start: today,
+      status: 'active',
+      settlement: 'separate',
+      settledBefore: today,
+      bonus,
+      payments: [{ date: today, amount: 30 }],
+    };
+    const result = settleBills(s, today);
+    assert.deepEqual(
+      result.bills.filter((b) => b.paid === 10).map((b) => b.date),
+      expectedBills,
+    );
+    assert.equal(result.credit.length, 0);
+    assert.equal(nextCharge(s, today), next);
+    assert.equal(renewalDates(s, today).serviceExpires, next);
+  }
+});
+
+test('年付一次预缴五年时可以切换到分开记', async () => {
+  const { earlyRenewalEffect, multiPrepayStart } = await import('./phases.ts');
+  const s: Subscription = {
+    id: 'fictional',
+    name: 'Fictional',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    cycle: { unit: 'year', every: 1 },
+    start: '2025-01-01',
+    status: 'active',
+  };
+  const today = '2026-10-01';
+  const effect = earlyRenewalEffect(s, today, { date: today, amount: 50 });
+  assert.equal(multiPrepayStart(s, today, effect, 50, s), '2027-01-01');
 });
 
 test('拆开缴与部分缴：一期收到多笔，未缴满的显示部分已缴', () => {
@@ -708,6 +798,15 @@ test('#30 一起记的月付一次续三期：记一笔时改为分开记，追�
   const saved = savePayment(sep, today, { ...pay, periods });
   assert.equal(saved.settlement, 'separate');
   assert.equal(nextCharge(saved, today), '2027-03-01');
+  const twice = savePayment(saved, '2026-12-01', { date: '2026-12-01', amount: 90 });
+  const allocated = settleBills(twice, '2026-12-01');
+  assert.deepEqual(
+    allocated.bills.filter((b) => b.paid > 0 && b.date >= '2026-12-01').map((b) => b.date),
+    ['2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01'],
+  );
+  assert.deepEqual(allocated.credit, []);
+  assert.equal(nextCharge(twice, '2026-12-01'), '2027-06-01');
+  assert.equal((await import('./billing.ts')).renewalDates(twice, '2026-12-01').serviceExpires, '2027-06-01');
   // 切换前的期照旧算已缴，不冒出逾期；实付仍是一笔 90
   assert.deepEqual(overdueBills(saved, today), []);
   assert.deepEqual(
@@ -719,6 +818,159 @@ test('#30 一起记的月付一次续三期：记一笔时改为分开记，追�
       ['2026-11-25', 90],
     ],
   );
+});
+
+test('极端周期及零价不应导致分配器越界或无限扩账单', () => {
+  const daily = fee([{ date: '2026-01-01', amount: 1_000_000 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    cycle: { unit: 'day', every: 1 },
+    price: 0,
+    priceHistory: undefined,
+  });
+  const zero = settleBills(daily, '2026-01-01');
+  assert.ok(zero.bills.length <= 370);
+  assert.equal(zero.credit[0].amount, 1_000_000);
+  for (const cycle of [
+    { unit: 'lifetime' as const, every: 1 },
+    { unit: 'year' as const, every: 100_000_000 },
+  ]) {
+    assert.doesNotThrow(() => settleBills({ ...daily, cycle, price: 10 }, '2026-01-01'));
+  }
+  assert.doesNotThrow(() =>
+    settleBills({ ...daily, start: '9999-01-01', settledBefore: '9999-01-01', payments: [{ date: '9999-01-01', amount: 100 }] }, '9999-01-01'),
+  );
+});
+
+test('保存日付预缴 20,000 期后能读到第一笔未缴账单，并保留现金与权责口径', () => {
+  const today = '2026-01-01';
+  const s = fee([], {
+    start: today,
+    settledBefore: today,
+    cycle: { unit: 'day', every: 1 },
+    price: 1,
+    priceHistory: undefined,
+  });
+  const amount = 20_000;
+  const saved: Subscription = JSON.parse(JSON.stringify(savePayment(s, today, { date: today, amount })));
+  const due = addDays(today, amount);
+  assert.equal(nextCharge(saved, today), due);
+  assert.equal(renewalDates(saved, today).serviceExpires, due);
+  assert.deepEqual(settleBills(saved, today).credit, []);
+  assert.deepEqual(
+    chargesBetween(saved, addDays(due, -1), due, today).map((c) => [c.date, c.amount, c.paidOn, c.unpaid]),
+    [
+      [addDays(due, -1), 1, today, undefined],
+      [due, 1, undefined, 'due'],
+    ],
+  );
+  assert.deepEqual(
+    cashChargesBetween(saved, today, today, today).map((c) => c.amount),
+    [amount],
+  );
+});
+
+test('超出排期的预缴保留原付款和未分配额，有限阶段的真实余额照常计算', () => {
+  const today = '2026-01-01';
+  const amount = 100_000_000;
+  const pay = { date: today, amount };
+  const s = fee([pay], {
+    start: today,
+    settledBefore: today,
+    cycle: { unit: 'day', every: 1 },
+    price: 1,
+    priceHistory: undefined,
+  });
+  const result = settleBills(s, today);
+  assert.deepEqual(result.credit, []);
+  assert.ok(result.truncatedThrough);
+  assert.deepEqual(result.pending, [{ payment: pay, amount: amount - sum(result.bills.map((b) => ({ amount: b.paid }))) }]);
+  assert.deepEqual(
+    cashChargesBetween(s, today, today, today).map((c) => [c.amount, c.allocationPending]),
+    [[amount, result.pending[0].amount]],
+  );
+  assert.deepEqual(
+    chargesBetween(s, today, today, today).map((c) => c.amount),
+    [1],
+  );
+  assert.deepEqual(renewalDates(s, today), { allocationPending: true });
+  assert.equal(nonrenewalDate(s, today), undefined);
+  const form = stopForm(s, today);
+  assert.equal(form.dateUnset, true);
+  assert.throws(() => applyStopForm(s, form, today));
+  const ended = settleBills({ ...s, end: '2026-01-03' }, today);
+  assert.deepEqual(ended.pending, []);
+  assert.deepEqual(ended.credit, [{ payment: pay, amount: amount - 3 }]);
+});
+
+test('远期指定账单仍可正常抵扣，已分完的预缴可以查到计算范围外的首笔未缴账单', () => {
+  const today = '2026-01-01';
+  const s = fee([], {
+    start: today,
+    settledBefore: today,
+    cycle: { unit: 'day', every: 1 },
+    price: 1,
+    priceHistory: undefined,
+  });
+  const last = addDays(today, 25_000);
+  const later = addDays(last, 10);
+  const saved = savePayment(s, today, { date: today, amount: 25_002, periods: [later] });
+  const firstUnpaid = addDays(last, 1);
+  assert.equal(nextCharge(saved, today), firstUnpaid);
+  assert.deepEqual(
+    chargesBetween(saved, later, later, today).map((c) => [c.date, c.paidOn, c.unpaid]),
+    [[later, today, undefined]],
+  );
+});
+
+test('零价以后明确调价时，预缴款仍可抵扣未来收费账单', () => {
+  const s = fee([{ date: '2026-01-01', amount: 20 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    price: 10,
+    priceHistory: [
+      { from: '2026-01-01', amount: 0 },
+      { from: '2028-01-01', amount: 10 },
+    ],
+  });
+  const result = settleBills(s, '2026-01-01');
+  assert.deepEqual(
+    result.bills.filter((b) => b.paid > 0).map((b) => b.date),
+    ['2028-01-01', '2028-02-01'],
+  );
+  assert.deepEqual(result.credit, []);
+});
+
+test('预缴款可以跨过已排定的长期暂停，抵扣恢复后的账单', () => {
+  const s = fee([{ date: '2026-01-01', amount: 30 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    price: 10,
+    priceHistory: undefined,
+    pauses: [{ from: '2026-02-01', to: '2029-01-01' }],
+  });
+  const result = settleBills(s, '2026-01-01');
+  assert.deepEqual(
+    result.bills.filter((b) => b.paid > 0).map((b) => b.date),
+    ['2026-01-01', '2029-01-01', '2029-02-01'],
+  );
+  assert.deepEqual(result.credit, []);
+});
+
+test('预缴款可以跨过主订阅的长期暂停，抵扣恢复后的账单', () => {
+  const s = fee([{ date: '2026-01-01', amount: 30 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    price: 10,
+    priceHistory: undefined,
+    bundleAvail: { spans: [{ from: '2026-01-01' }], pauses: [{ from: '2026-02-01', to: '2029-01-01' }], cycles: [] },
+  });
+  const result = settleBills(s, '2026-01-01');
+  assert.deepEqual(
+    result.bills.filter((b) => b.paid > 0).map((b) => b.date),
+    ['2026-01-01', '2029-01-01', '2029-02-01'],
+  );
+  assert.deepEqual(result.credit, []);
 });
 
 test('#30 结清的那期落在下一段（排好的调价）时不提供改为分开记，避免预付落到已缴的推算期', async () => {

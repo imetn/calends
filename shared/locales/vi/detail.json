@@ -250,6 +250,7 @@
     "since": "Từ {date}"
   },
   "settlement": {
+    "allocationPending": "Khoản thanh toán ngày {date} còn {amount} chưa được phân bổ vì vượt quá phạm vi tính lịch hóa đơn.",
     "due": "Đến hạn",
     "overdue": "Quá hạn",
     "partial": "Đã trả một phần",

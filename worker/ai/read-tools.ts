@@ -220,6 +220,9 @@ export const get_subscription: Tool = {
     const view = bundleView(s, st.subscriptions);
     // 累计按实际付款，与详情页「累计」同一口径
     const all = cashChargesBetween(view, historyStart(view), today, today);
+    const allocationPending = all.flatMap((c) =>
+      c.allocationPending == null ? [] : [{ paid_on: c.date, phase: c.sub.start, amount: c.allocationPending, currency: c.currency }],
+    );
     const gaps = fxGaps();
     const spent = all.reduce((t, c) => t + (gaps.note(chargeBaseOrNaN(st, c, out ?? st.settings.baseCurrency), chargeCcy(c)) as number), 0);
     const from = addMonths(today, -Number(a.months_back ?? 12));
@@ -314,6 +317,7 @@ export const get_subscription: Tool = {
           : {}),
       })),
       charges: chargesBetween(view, from, to, today).map((c) => chargeRow(st, c, out)),
+      ...(allocationPending.length ? { allocation_pending: allocationPending } : {}),
       ...(phaseSubs(view).some(isSeparate) ? { unpaid_bills: overdueBills(view, today).map((c) => chargeRow(st, c, out)) } : {}),
       share: s.share
         ? {

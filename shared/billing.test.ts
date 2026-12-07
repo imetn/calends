@@ -236,6 +236,58 @@ test('issue #11：年付与月底日号沿原锚点顺延', async () => {
   assert.deepEqual(chargeServicePeriod(r, '2026-04-28', '2026-04-30'), { from: '2026-04-30', until: '2026-05-31' });
 });
 
+test('提前数月续年付及连续预付多个月仍显示正确到期日', async () => {
+  const { savePayment, stopSubscription } = await import('./phases.ts');
+  const { addDays, billingPeriod, nonrenewalDate, renewalDates, stopSummary } = await import('./billing.ts');
+  let annual = base({ price: 120, start: '2025-12-31', cycle: { unit: 'year', every: 1 } });
+  for (const [date, expected] of [
+    ['2026-09-30', '2027-12-31'],
+    ['2026-10-31', '2028-12-31'],
+    ['2026-11-30', '2029-12-31'],
+  ]) {
+    annual = savePayment(annual, date, { date, amount: 120 });
+    assert.equal(renewalDates(annual, date).serviceExpires, expected);
+    assert.equal(nextCharge(annual, date), expected);
+    assert.equal(billingPeriod(annual, date).paidThrough, addDays(expected, -1));
+  }
+  assert.equal(nonrenewalDate(annual, '2026-12-01'), '2029-12-30');
+  assert.equal(stopSubscription(annual, '2026-12-01', 'cancel').stop?.paidThrough, '2029-12-30');
+  const refunded = stopSubscription(annual, '2026-12-01', 'cancel', '2026-12-01', undefined, { amount: 120 });
+  assert.equal(stopSummary(refunded)?.paidThrough, '2029-12-30');
+  assert.equal(stopSummary(refunded)?.refunded, 120);
+  assert.throws(() => stopSubscription(annual, '2026-12-01', 'cancel', '2026-12-01', undefined, { amount: 121 }));
+  let monthly = base({ start: '2026-01-01' });
+  for (const [date, expected] of [
+    ['2026-04-10', '2026-06-01'],
+    ['2026-04-11', '2026-07-01'],
+    ['2026-04-12', '2026-08-01'],
+    ['2026-04-13', '2026-09-01'],
+  ]) {
+    monthly = savePayment(monthly, date, { date, amount: 10 });
+    assert.equal(nextCharge(monthly, date), expected);
+    assert.equal(renewalDates(monthly, date).serviceExpires, expected);
+    assert.equal(billingPeriod(monthly, date).paidThrough, addDays(expected, -1));
+  }
+});
+
+test('旧数据中的无效下次扣款日期不会触发日期计算异常', async () => {
+  const { savePayment, deletePayment, stopSubscription } = await import('./phases.ts');
+  const s = base({ start: '2026-01-01', nextDue: '9999-99-99' });
+  assert.throws(
+    () => savePayment(s, '2026-04-10', { date: '2026-04-10', amount: 10 }),
+    (error: unknown) => error instanceof Error && !(error instanceof RangeError),
+  );
+  assert.throws(
+    () => deletePayment(s, '2026-04-10', '2026-01-01', 0),
+    (error: unknown) => error instanceof Error && !(error instanceof RangeError),
+  );
+  assert.throws(
+    () => stopSubscription(s, '2026-04-10', 'cancel'),
+    (error: unknown) => error instanceof Error && !(error instanceof RangeError),
+  );
+  assert.equal(s.nextDue, '9999-99-99');
+});
+
 test('issue #11：准时、补录、逾期与非续费记录不顺延', async () => {
   const { savePayment, deletePayment } = await import('./phases.ts');
   const today = '2026-10-30';

@@ -263,7 +263,8 @@
     "sources": "Pagado con",
     "addSource": "Añadir origen",
     "splitOk": "Suma {amount}",
-    "splitLeft": "Falta asignar: {amount}"
+    "splitLeft": "Falta asignar: {amount}",
+    "previewLimit": "La vista previa muestra hasta 120 períodos. Al guardar se usa el importe completo."
   },
   "timeline": {
     "home": "Volver a hoy (o haz doble clic en la línea de tiempo)"

@@ -250,6 +250,7 @@
     "since": "{date} から"
   },
   "settlement": {
+    "allocationPending": "{date} の支払いのうち {amount} は、請求予定の計算範囲を超えているため未割り当てです。",
     "due": "未払い",
     "overdue": "延滞",
     "partial": "一部支払済",

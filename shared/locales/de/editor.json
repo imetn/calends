@@ -263,7 +263,8 @@
     "sources": "Bezahlt mit",
     "addSource": "Quelle hinzufügen",
     "splitOk": "Ergibt {amount}",
-    "splitLeft": "Noch zuzuordnen: {amount}"
+    "splitLeft": "Noch zuzuordnen: {amount}",
+    "previewLimit": "Die Vorschau zeigt höchstens 120 Zeiträume. Beim Speichern gilt der volle Betrag."
   },
   "timeline": {
     "home": "Zurück zu heute (oder Zeitleiste doppelklicken)"

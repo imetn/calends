@@ -254,7 +254,8 @@
     "sources": "支払い元",
     "addSource": "支払い元を追加",
     "splitOk": "合計 {amount}（金額と一致）",
-    "splitLeft": "未割り当て：{amount}"
+    "splitLeft": "未割り当て：{amount}",
+    "previewLimit": "プレビューは最大120期間です。保存時は全額が使用されます。"
   },
   "timeline": {
     "home": "今日に戻る（またはタイムラインをダブルクリック）"

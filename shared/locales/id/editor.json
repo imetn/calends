@@ -254,7 +254,8 @@
     "sources": "Dibayar dengan",
     "addSource": "Tambah sumber",
     "splitOk": "Total {amount}, sesuai jumlah",
-    "splitLeft": "Sisa dialokasikan: {amount}"
+    "splitLeft": "Sisa dialokasikan: {amount}",
+    "previewLimit": "Pratinjau menampilkan hingga 120 periode. Penyimpanan menggunakan jumlah penuh."
   },
   "timeline": {
     "home": "Kembali ke hari ini (atau klik dua kali linimasa)"

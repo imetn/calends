@@ -264,6 +264,7 @@
     "since": "Desde {date}"
   },
   "settlement": {
+    "allocationPending": "Ainda falta alocar {amount} do pagamento de {date} porque o valor excede o intervalo de cálculo das cobranças.",
     "due": "A pagar",
     "overdue": "Vencida",
     "partial": "Paga em parte",

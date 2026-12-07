@@ -264,6 +264,7 @@
     "since": "Since {date}"
   },
   "settlement": {
+    "allocationPending": "{amount} of the payment on {date} is awaiting allocation because it exceeds the billing schedule’s calculation range.",
     "due": "Due",
     "overdue": "Overdue",
     "partial": "Partly paid",

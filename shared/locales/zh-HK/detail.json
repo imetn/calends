@@ -240,6 +240,7 @@
     "since": "自 {date}"
   },
   "settlement": {
+    "allocationPending": "{date} 的付款中有 {amount} 超出自動排期範圍，暫待分配。",
     "due": "待繳",
     "overdue": "逾期",
     "partial": "部分已繳",

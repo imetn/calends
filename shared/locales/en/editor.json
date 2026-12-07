@@ -263,7 +263,8 @@
     "sources": "Paid with",
     "addSource": "Add source",
     "splitOk": "Adds up to {amount}",
-    "splitLeft": "Remaining to allocate: {amount}"
+    "splitLeft": "Remaining to allocate: {amount}",
+    "previewLimit": "Preview shows up to 120 periods. Saving uses the full amount."
   },
   "timeline": {
     "home": "Back to today (or double-click the timeline)"
