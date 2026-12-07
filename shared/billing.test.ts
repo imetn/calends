@@ -271,10 +271,18 @@ test('提前数月续年付及连续预付多个月仍显示正确到期日', as
 });
 
 test('旧数据中的无效下次扣款日期不会触发日期计算异常', async () => {
-  const { savePayment } = await import('./phases.ts');
+  const { savePayment, deletePayment, stopSubscription } = await import('./phases.ts');
   const s = base({ start: '2026-01-01', nextDue: '9999-99-99' });
   assert.throws(
     () => savePayment(s, '2026-04-10', { date: '2026-04-10', amount: 10 }),
+    (error: unknown) => error instanceof Error && !(error instanceof RangeError),
+  );
+  assert.throws(
+    () => deletePayment(s, '2026-04-10', '2026-01-01', 0),
+    (error: unknown) => error instanceof Error && !(error instanceof RangeError),
+  );
+  assert.throws(
+    () => stopSubscription(s, '2026-04-10', 'cancel'),
     (error: unknown) => error instanceof Error && !(error instanceof RangeError),
   );
   assert.equal(s.nextDue, '9999-99-99');

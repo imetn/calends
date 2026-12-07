@@ -38,6 +38,12 @@ import {
 // ---------- 日期：全部按 UTC 日计算 ----------
 
 const DAY = 86_400_000;
+const LAST_DAY = '9999-12-31';
+
+/** Keep future lookup windows within the supported four-digit date range. */
+function addFutureDays(day: string, days: number): string {
+  return addDays(day, Math.min(Math.max(0, days), diffDays(day, LAST_DAY)));
+}
 
 /** 平均每月天数（365.25 / 12）：周期折月、月成本折算共用 */
 export const DAYS_PER_MONTH = 30.4375;
@@ -799,9 +805,13 @@ function schedule(s: Subscription, anchor: string, from: string, to: string, tod
   const first = firstCycle(s, anchor);
   let k = Math.max(first, Math.floor(diffDays(anchor, addDays(from, -(s.renewalOffsetDays ?? 0))) / cycleDays(s.cycle)) - 2);
   const maxLead = maxChargeLead(s);
+  const boundaryLimit = addFutureDays(to, maxLead);
   for (let guard = 0; guard < 10000; guard++, k++) {
+    // nthCharge must never construct a date beyond the supported four-digit years.
+    if (k > 0 && cycleDays(s.cycle) * k > diffDays(anchor, LAST_DAY) + 366) break;
     const boundary = nthCharge(anchor, s.cycle, k);
-    if (boundary > addDays(to, maxLead)) break;
+    if (!validDay(boundary) || boundary > boundaryLimit) break;
+    if (parseDay(boundary) + (s.renewalOffsetDays ?? 0) * DAY > parseDay(LAST_DAY)) break;
     if (postpaid) {
       // 后付费：边界日为上一期 [prev, boundary) 出账单；服务期在停止/结束/暂停前开始的仍出最后一张
       const prev = nthCharge(anchor, s.cycle, k - 1);
@@ -1000,26 +1010,59 @@ export function settleBills(s: Subscription, today: string, until = today): Sett
   const pays = (s.payments ?? []).filter((p) => !p.kind).sort((a, b) => a.date.localeCompare(b.date));
   const track = trackOf(s);
   const early = (p: Payment) => p.date < track;
-  const total = pays.filter((p) => !early(p)).reduce((a, p) => a + Math.max(0, p.amount), 0);
+  const total = pays.filter((p) => !early(p) || p.periods?.some((d) => d >= track)).reduce((a, p) => a + Math.max(0, p.amount), 0);
   const last = [...pays.map((p) => p.date), ...pays.flatMap((p) => p.periods ?? [])].sort().at(-1) ?? s.start;
   const open = billsOnly(s);
   const keyOf = new Map<string, number>();
   const first = s.billingStart && s.billingStart < s.start ? s.billingStart : s.start;
   let horizon = [until, last].sort().at(-1)!;
-  let raw: Charge[] = [];
+  const raw = chargesAsRecorded(open, first, horizon, today).filter((c) => !c.kind);
+  let owed = raw.filter((c) => c.date >= track).reduce((a, c) => a + c.amount, 0);
+  const extendAcrossPauses = (day: string, span: number) => {
+    let next = day;
+    const pauses = [...(s.pauses ?? []), ...(s.bundleAvail?.pauses ?? [])].sort((a, b) => a.from.localeCompare(b.from));
+    for (let j = 0; j <= pauses.length + (s.bundleAvail?.spans.length ?? 0); j++) {
+      const before = next;
+      for (const pause of pauses) {
+        if (pause.to && validDay(pause.to) && pause.from <= next && pause.to > next) next = addFutureDays(pause.to, span);
+      }
+      const laterSpan = s.bundleAvail?.spans.find((sp) => sp.from > next && validDay(sp.from));
+      if (laterSpan && !availInSpan(s.bundleAvail!, next)) next = addFutureDays(laterSpan.from, span);
+      if (next === before) break;
+    }
+    return next;
+  };
   // 预缴可能抵到很远的账单：账单总额不够分配时往后多生成，没有新账单（已结束）就停
   for (let i = 0; i < 40; i++) {
-    raw = chargesAsRecorded(open, first, horizon, today).filter((c) => !c.kind);
-    const owed = raw.filter((c) => c.date >= track).reduce((a, c) => a + c.amount, 0);
-    if (owed >= total - 0.005) break;
+    if (owed >= total - 0.005 || s.cycle.unit === 'lifetime' || horizon >= LAST_DAY || raw.length >= 10000) break;
     const span = Math.max(366, Math.ceil(cycleDays(s.cycle) * 2) + maxChargeLead(s) + 32);
-    let next = addDays(horizon, span);
+    let next = addFutureDays(horizon, span);
     if (s.bonus && validDay(s.bonus.until) && s.bonus.until > horizon) {
-      const afterBonus = addDays(s.bonus.until, span);
+      const afterBonus = addFutureDays(s.bonus.until, span);
       if (afterBonus > next) next = afterBonus;
     }
+    // Scheduled pauses can leave a whole window empty even though billing resumes.
+    next = extendAcrossPauses(next, span);
     const more = chargesAsRecorded(open, addDays(horizon, 1), next, today).filter((c) => !c.kind);
     if (!more.length) break;
+    const extra = more.filter((c) => c.date >= track).reduce((a, c) => a + c.amount, 0);
+    raw.push(...more);
+    if (extra <= 0.005) {
+      // A free window may precede an explicitly scheduled return to paid billing.
+      const change = [s.intro?.until, ...(s.priceHistory ?? []).map((p) => p.from)]
+        .filter((d): d is string => !!d && validDay(d) && d > next && priceAt(s, d) > 0)
+        .sort()[0];
+      if (!change || raw.length >= 10000) break;
+      const resume = extendAcrossPauses(addFutureDays(change, span), span);
+      const later = chargesAsRecorded(open, addDays(next, 1), resume, today).filter((c) => !c.kind);
+      const laterOwed = later.filter((c) => c.date >= track).reduce((a, c) => a + c.amount, 0);
+      raw.push(...later);
+      if (laterOwed <= 0.005) break;
+      owed += laterOwed;
+      horizon = resume;
+      continue;
+    }
+    owed += extra;
     horizon = next;
   }
   const bills: Bill[] = raw.map((c) => ({
@@ -1035,6 +1078,7 @@ export function settleBills(s: Subscription, today: string, until = today): Sett
     if (b.serviceDate && !keyOf.has(b.serviceDate)) keyOf.set(b.serviceDate, i);
   });
   const allocated = new Map<Payment, string[]>();
+  const allocatedKeys = new Map<Payment, Set<string>>();
   const rest = new Map<Payment, number>();
   const give = (p: Payment, b: Bill, amount: number) => {
     if (amount <= 0.004) return;
@@ -1043,7 +1087,13 @@ export function settleBills(s: Subscription, today: string, until = today): Sett
     if (piece) piece.amount = cents(piece.amount + amount);
     else b.pieces.push({ payment: p, amount: cents(amount) });
     const keys = allocated.get(p) ?? [];
-    if (!keys.includes(b.date)) allocated.set(p, [...keys, b.date]);
+    let seen = allocatedKeys.get(p);
+    if (!seen) allocatedKeys.set(p, (seen = new Set()));
+    if (!seen.has(b.date)) {
+      seen.add(b.date);
+      keys.push(b.date);
+      allocated.set(p, keys);
+    }
   };
   const left = (b: Bill) => cents(b.due - b.paid);
   const inferred = (b: Bill) => b.status === 'inferred';
@@ -1487,7 +1537,7 @@ export function nextChargeHorizon(s: Subscription, from: string, minDays = 396):
     .at(-1);
   const prepaidExtra = lastCovered && lastCovered > from ? diffDays(from, lastCovered) : 0;
   const days = Math.max(minDays, Math.ceil(span * 2) + lead + Math.max(bonusExtra, prepaidExtra) + 32);
-  return addDays(from, days);
+  return addFutureDays(from, days);
 }
 
 export function renewalDates(s: Subscription, from: string): { nextCharge?: string; serviceExpires?: string; cancelBy?: string } {

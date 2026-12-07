@@ -685,6 +685,9 @@ function settles(v: Subscription, pay: Payment, trialEnd: string | undefined): b
 
 const renewalsOf = (p: Phase) => (p.payments ?? []).filter((x) => !x.kind);
 const latest = (days: string[]) => days.reduce((m, d) => (d > m ? d : m), '');
+const checkNextDue = (phases: Phase[]) => {
+  if (phases.some((p) => p.nextDue && !validDay(p.nextDue))) throw new Error(t('mcp.error.invalidInput', { field: 'nextDue' }));
+};
 
 /** 最后一笔续费之后的第一个待付期；pay 用来放宽查找窗口，覆盖导入边界和赠送期之后才恢复的扣款 */
 function pendingCharge(v: Subscription, p: Phase, pay: Payment, today: string) {
@@ -842,7 +845,7 @@ export function savePayment(
 ): Subscription {
   if (isSeparate(s)) return saveSeparatePayment(s, pay, old, phase, subs);
   const phases = phasesOf(s);
-  if (phases.some((p) => p.nextDue && !validDay(p.nextDue))) throw new Error(t('mcp.error.invalidInput', { field: 'nextDue' }));
+  checkNextDue(phases);
   settleLegacyPhases(phases, s, undefined, subs);
   // 改写一笔时没有带 methodId 这个键（如 MCP 只改金额），沿用原来那一笔单独记的支付方式；明确传 undefined 才清除
   let originalPhase: number | undefined;
@@ -966,6 +969,7 @@ export function deletePayment(s: Subscription, today: string, date: string, inde
     return fromPhases(s, phases);
   }
   const phases = phasesOf(s);
+  checkNextDue(phases);
   settleLegacyPhases(phases, s, undefined, subs);
   const i = phaseIndexAt(phases, date, s, phase, true);
   phases[i] = materialize(phases, i, s, today, date, subs);
@@ -1010,6 +1014,7 @@ export function stopSubscription(
 ): Subscription {
   if (!validDay(at)) throw new Error(t('mcp.error.notDate', { what: 'at' }));
   if (at < s.start) throw new Error(t('mcp.error.stopBeforeStart'));
+  if (!isSeparate(s)) checkNextDue(phasesOf(s));
   if (s.stop || isStopped(effectiveStatus(s, today))) throw new Error(t('mcp.error.subscriptionEnded'));
   // 旧版提前续费先写进记录：停用后读取不再识别，已付账期要和停用前算的一致
   if (s.phases?.length) {

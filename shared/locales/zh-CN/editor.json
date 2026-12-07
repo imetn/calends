@@ -238,7 +238,8 @@
     "sources": "付款来源",
     "addSource": "添加来源",
     "splitOk": "合计 {amount}，与金额一致",
-    "splitLeft": "还差 {amount} 未分配"
+    "splitLeft": "还差 {amount} 未分配",
+    "previewLimit": "预览最多显示 120 期；保存时按实际金额处理。"
   },
   "timeline": {
     "home": "回到今天（也可以在时间线上双击）"

@@ -263,7 +263,8 @@
     "sources": "Ödeme kaynakları",
     "addSource": "Kaynak ekle",
     "splitOk": "Toplam {amount}",
-    "splitLeft": "Dağıtılacak kalan: {amount}"
+    "splitLeft": "Dağıtılacak kalan: {amount}",
+    "previewLimit": "Önizleme en fazla 120 dönemi gösterir. Kaydederken tutarın tamamı kullanılır."
   },
   "timeline": {
     "home": "Bugüne dön (veya zaman çizelgesine çift tıklayın)"

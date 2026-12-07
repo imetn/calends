@@ -793,6 +793,15 @@ test('#30 一起记的月付一次续三期：记一笔时改为分开记，追�
   const saved = savePayment(sep, today, { ...pay, periods });
   assert.equal(saved.settlement, 'separate');
   assert.equal(nextCharge(saved, today), '2027-03-01');
+  const twice = savePayment(saved, '2026-12-01', { date: '2026-12-01', amount: 90 });
+  const allocated = settleBills(twice, '2026-12-01');
+  assert.deepEqual(
+    allocated.bills.filter((b) => b.paid > 0 && b.date >= '2026-12-01').map((b) => b.date),
+    ['2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01'],
+  );
+  assert.deepEqual(allocated.credit, []);
+  assert.equal(nextCharge(twice, '2026-12-01'), '2027-06-01');
+  assert.equal((await import('./billing.ts')).renewalDates(twice, '2026-12-01').serviceExpires, '2027-06-01');
   // 切换前的期照旧算已缴，不冒出逾期；实付仍是一笔 90
   assert.deepEqual(overdueBills(saved, today), []);
   assert.deepEqual(
@@ -804,6 +813,78 @@ test('#30 一起记的月付一次续三期：记一笔时改为分开记，追�
       ['2026-11-25', 90],
     ],
   );
+});
+
+test('极端周期及零价不应导致分配器越界或无限扩账单', () => {
+  const daily = fee([{ date: '2026-01-01', amount: 1_000_000 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    cycle: { unit: 'day', every: 1 },
+    price: 0,
+    priceHistory: undefined,
+  });
+  const zero = settleBills(daily, '2026-01-01');
+  assert.ok(zero.bills.length <= 370);
+  assert.equal(zero.credit[0].amount, 1_000_000);
+  for (const cycle of [
+    { unit: 'lifetime' as const, every: 1 },
+    { unit: 'year' as const, every: 100_000_000 },
+  ]) {
+    assert.doesNotThrow(() => settleBills({ ...daily, cycle, price: 10 }, '2026-01-01'));
+  }
+  assert.doesNotThrow(() =>
+    settleBills({ ...daily, start: '9999-01-01', settledBefore: '9999-01-01', payments: [{ date: '9999-01-01', amount: 100 }] }, '9999-01-01'),
+  );
+});
+
+test('零价以后明确调价时，预缴款仍可抵扣未来收费账单', () => {
+  const s = fee([{ date: '2026-01-01', amount: 20 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    price: 10,
+    priceHistory: [
+      { from: '2026-01-01', amount: 0 },
+      { from: '2028-01-01', amount: 10 },
+    ],
+  });
+  const result = settleBills(s, '2026-01-01');
+  assert.deepEqual(
+    result.bills.filter((b) => b.paid > 0).map((b) => b.date),
+    ['2028-01-01', '2028-02-01'],
+  );
+  assert.deepEqual(result.credit, []);
+});
+
+test('预缴款可以跨过已排定的长期暂停，抵扣恢复后的账单', () => {
+  const s = fee([{ date: '2026-01-01', amount: 30 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    price: 10,
+    priceHistory: undefined,
+    pauses: [{ from: '2026-02-01', to: '2029-01-01' }],
+  });
+  const result = settleBills(s, '2026-01-01');
+  assert.deepEqual(
+    result.bills.filter((b) => b.paid > 0).map((b) => b.date),
+    ['2026-01-01', '2029-01-01', '2029-02-01'],
+  );
+  assert.deepEqual(result.credit, []);
+});
+
+test('预缴款可以跨过主订阅的长期暂停，抵扣恢复后的账单', () => {
+  const s = fee([{ date: '2026-01-01', amount: 30 }], {
+    start: '2026-01-01',
+    settledBefore: '2026-01-01',
+    price: 10,
+    priceHistory: undefined,
+    bundleAvail: { spans: [{ from: '2026-01-01' }], pauses: [{ from: '2026-02-01', to: '2029-01-01' }], cycles: [] },
+  });
+  const result = settleBills(s, '2026-01-01');
+  assert.deepEqual(
+    result.bills.filter((b) => b.paid > 0).map((b) => b.date),
+    ['2026-01-01', '2029-01-01', '2029-02-01'],
+  );
+  assert.deepEqual(result.credit, []);
 });
 
 test('#30 结清的那期落在下一段（排好的调价）时不提供改为分开记，避免预付落到已缴的推算期', async () => {

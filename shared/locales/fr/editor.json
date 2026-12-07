@@ -263,7 +263,8 @@
     "sources": "Payé avec",
     "addSource": "Ajouter une source",
     "splitOk": "Total {amount}",
-    "splitLeft": "Reste à répartir : {amount}"
+    "splitLeft": "Reste à répartir : {amount}",
+    "previewLimit": "L’aperçu affiche jusqu’à 120 périodes. L’enregistrement utilise le montant total."
   },
   "timeline": {
     "home": "Revenir à aujourd’hui (ou double-cliquez sur la frise)"

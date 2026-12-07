@@ -254,7 +254,8 @@
     "sources": "Nguồn thanh toán",
     "addSource": "Thêm nguồn",
     "splitOk": "Tổng {amount}, khớp số tiền",
-    "splitLeft": "Còn lại chưa chia: {amount}"
+    "splitLeft": "Còn lại chưa chia: {amount}",
+    "previewLimit": "Bản xem trước hiển thị tối đa 120 kỳ. Khi lưu, toàn bộ số tiền được sử dụng."
   },
   "timeline": {
     "home": "Về hôm nay (hoặc nhấn đúp vào dòng thời gian)"

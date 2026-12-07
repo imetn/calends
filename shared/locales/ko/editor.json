@@ -254,7 +254,8 @@
     "sources": "결제 출처",
     "addSource": "출처 추가",
     "splitOk": "합계 {amount}, 금액과 일치",
-    "splitLeft": "남은 금액: {amount}"
+    "splitLeft": "남은 금액: {amount}",
+    "previewLimit": "미리보기에는 최대 120개 기간이 표시됩니다. 저장할 때는 전체 금액이 적용됩니다."
   },
   "timeline": {
     "home": "오늘로 돌아가기(또는 타임라인 더블 클릭)"
