@@ -27,7 +27,8 @@
   "view": {
     "grid": "Tarjetas",
     "list": "Lista",
-    "gantt": "Cronología"
+    "gantt": "Cronología",
+    "perks": "Beneficios"
   },
   "sort": {
     "label": "Ordenar",
@@ -143,5 +144,11 @@
   "monthlySame": "Igual al precio",
   "bundle": {
     "followsParent": "Sigue a la principal"
+  },
+  "perks": {
+    "filterResold": "Revendido",
+    "empty": "No hay beneficios ni planes vinculados que coincidan",
+    "historicalBundle": "Antes vinculado",
+    "addon": "Complemento"
   }
 }

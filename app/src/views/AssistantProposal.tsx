@@ -192,6 +192,8 @@ export function summaryRows(
         add(t(`assistant.v.${rec.status === 'terminated' ? 'terminate' : 'cancel'}`), day(rec.stop?.date ?? rec.end) ?? t('assistant.v.dateUnknown'));
       add(t('assistant.f.phases'), rec.phases?.length ? String(rec.phases.length) : undefined);
       add(t('assistant.f.payments'), pays.length ? String(pays.length) : undefined);
+      add(t('detail.perk.titleShort'), rec.perks?.length ? rec.perks.map((p) => p.name).join('\n') : undefined);
+      add(t('detail.resale.title'), rec.resales?.length ? t('detail.resale.count', { count: rec.resales.length }) : undefined);
       add(t('assistant.f.spent'), computed?.spent_total?.amount != null ? money(computed.spent_total.amount, computed.spent_total.currency) : undefined);
       add(t('assistant.f.next_due'), day(computed?.next_charge));
       add(t('assistant.f.changes'), Array.isArray(preview?.changes) ? String(preview.changes.length) : undefined);
@@ -256,6 +258,35 @@ export function summaryRows(
       add(t('assistant.f.date'), day(a.date) ?? t('assistant.card.today'));
       break;
     }
+    case 'record_resale': {
+      const r = preview?.resale as { item?: string; date?: string; forDate?: string; amount?: number; currency?: string; note?: string } | undefined;
+      const owner = preview?.owner_subscription as { id?: string; name?: string } | undefined;
+      const sourceId = preview?.source_subscription ? String(preview.source_subscription) : undefined;
+      if (a.delete_id) {
+        add(t('assistant.f.effect'), t('common.delete'));
+        add(t('detail.resale.item'), r?.item);
+        add(
+          t('detail.resale.received'),
+          r?.amount != null ? (
+            <span className="green">{flow(Math.abs(r.amount), String(r.currency ?? subCcy ?? state.settings.baseCurrency).toUpperCase())}</span>
+          ) : undefined,
+        );
+        add(t('detail.resale.date'), day(r?.date));
+        if (owner?.name && owner.id && owner.id !== sourceId) add(t('detail.resale.owner'), owner.name);
+        break;
+      }
+      add(t('detail.resale.item'), r?.item ?? (a.item ? String(a.item) : a.perk ? String(a.perk) : undefined));
+      const amt = r?.amount ?? (a.amount != null ? Number(a.amount) : undefined);
+      const ccy = String(r?.currency ?? a.currency ?? subCcy ?? state.settings.baseCurrency).toUpperCase();
+      add(t('detail.resale.received'), amt != null ? <span className="green">{flow(Math.abs(amt), ccy)}</span> : undefined);
+      const dateStr = r?.date ?? (a.date ? String(a.date) : undefined);
+      const forDateStr = r?.forDate ?? (a.for_date ? String(a.for_date) : undefined);
+      add(t('detail.resale.date'), day(dateStr) ?? t('assistant.card.today'));
+      if (forDateStr && forDateStr !== dateStr) add(t('detail.resale.forDate'), day(forDateStr));
+      if (owner?.name && owner.id && owner.id !== sourceId) add(t('detail.resale.owner'), owner.name);
+      add(t('assistant.f.notes'), r?.note ?? (a.note ? String(a.note) : undefined));
+      break;
+    }
     case 'set_meters': {
       const list = (a.meters as Array<{ name?: string; unit?: string; link?: { subscription?: string; meter?: string } }> | undefined) ?? [];
       const remove = (a.remove as string[] | undefined) ?? [];
@@ -302,19 +333,28 @@ export function summaryRows(
       const set = (a.set && typeof a.set === 'object' ? a.set : a.plan && typeof a.plan === 'object' ? a.plan : a) as Record<string, unknown>;
       for (const [k, v] of Object.entries(set)) {
         if (['subscription', 'id', 'force', 'dry_run', 'set', 'plan'].includes(k)) continue;
-        const label = t(`assistant.f.${k}`) === `assistant.f.${k}` ? k : t(`assistant.f.${k}`);
+        const label = k === 'perks' ? t('detail.perk.titleShort') : t(`assistant.f.${k}`) === `assistant.f.${k}` ? k : t(`assistant.f.${k}`);
         const val =
-          k === 'bundle'
-            ? bundleLabel(v)
-            : k === 'method'
-              ? (method(v)?.name ?? String(v))
-              : isDateField(k)
-                ? day(v)
-                : Array.isArray(v)
-                  ? v.join('、')
-                  : typeof v === 'object'
-                    ? JSON.stringify(v)
-                    : String(v);
+          k === 'perks'
+            ? v === null || (Array.isArray(v) && v.length === 0)
+              ? t('common.clear')
+              : Array.isArray(v)
+                ? (v as Array<{ name?: string }>)
+                    .map((p) => p?.name)
+                    .filter(Boolean)
+                    .join('\n')
+                : String(v)
+            : k === 'bundle'
+              ? bundleLabel(v)
+              : k === 'method'
+                ? (method(v)?.name ?? String(v))
+                : isDateField(k)
+                  ? day(v)
+                  : Array.isArray(v)
+                    ? v.join('、')
+                    : typeof v === 'object'
+                      ? JSON.stringify(v)
+                      : String(v);
         add(label, val);
       }
       if (tool === 'change_plan') add(t('assistant.f.from'), day(a.at));
@@ -361,7 +401,16 @@ export function Proposal(props: {
     category: String(a.category ?? sub?.category ?? ''),
   };
   const cyc = a.cycle as { unit: Subscription['cycle']['unit']; every?: number } | undefined;
-  const bundle = a.bundle as { parent?: string; follow?: boolean } | undefined;
+  const bundle = a.bundle as
+    | {
+        parent?: string;
+        follow?: boolean;
+        from_perk?: string;
+        end?: string;
+        after?: { price: number; currency?: string; cycle?: Subscription['cycle'] };
+      }
+    | undefined;
+  const perks = create && Array.isArray(a.perks) ? (a.perks as Array<{ name?: string }>).map((p) => p?.name).filter((x): x is string => !!x) : [];
   const freeBundle = create && !!bundle && !(Number(a.price) > 0);
   const bundleParentName = bundle
     ? (state.subscriptions.find((s) => s.id === bundle.parent || s.name === bundle.parent)?.name ??
@@ -379,6 +428,7 @@ export function Proposal(props: {
     part.tool === 'delete_subscription' ||
     part.tool === 'delete_payment' ||
     (part.tool === 'record_transfer' && !!a.delete) ||
+    (part.tool === 'record_resale' && !!a.delete_id) ||
     (part.tool === 'set_meters' && Array.isArray(a.remove) && a.remove.length > 0) ||
     (part.tool === 'add_readings' && Array.isArray(a.delete) && a.delete.length > 0) ||
     part.tool === 'remove_share_member' ||
@@ -405,6 +455,19 @@ export function Proposal(props: {
               ] as [string, ReactNode],
             ]
           : []),
+        ...(bundle?.from_perk ? [[t('detail.perk.activate'), String(bundle.from_perk)] as [string, ReactNode]] : []),
+        ...(bundle?.end ? [[t('editor.bundle.end'), proposalDay(bundle.end)] as [string, ReactNode]] : []),
+        ...(bundle?.after
+          ? [
+              [
+                t('editor.bundle.afterFull'),
+                `${money(Number(bundle.after.price), String(bundle.after.currency ?? a.currency ?? state.settings.baseCurrency))}${
+                  bundle.after.cycle ? ` / ${cycleLabel({ unit: bundle.after.cycle.unit, every: Number(bundle.after.cycle.every ?? 1) })}` : ''
+                }`,
+              ] as [string, ReactNode],
+            ]
+          : []),
+        ...(perks.length ? [[t('detail.perk.titleShort'), perks.join('\n')] as [string, ReactNode]] : []),
         [t('assistant.card.start'), proposalDay(a.start) ?? t('assistant.card.today')],
         ...(a.region ? [[t('detail.field.region'), String(a.region).toUpperCase()] as [string, ReactNode]] : []),
         ...(a.status === 'trial' && a.trial_end ? [[t('detail.field.trialEnd'), proposalDay(a.trial_end)] as [string, ReactNode]] : []),

@@ -401,7 +401,11 @@ function Palette({
   const haystack = (s: Subscription) => {
     const m = state.methods.find((x) => x.id === s.methodId)?.name ?? '';
     const parent = bundleSource(s, state.subscriptions, d)?.parent.name ?? '';
-    return `${s.name} ${s.category} ${s.tags.join(' ')} ${m} ${s.region ?? ''} ${s.notes ?? ''} ${s.proxy?.forName ?? ''} ${parent}`;
+    const perks = (s.perks ?? [])
+      .flatMap((p) => [p.name, p.note])
+      .filter(Boolean)
+      .join(' ');
+    return `${s.name} ${s.category} ${s.tags.join(' ')} ${m} ${s.region ?? ''} ${s.notes ?? ''} ${s.proxy?.forName ?? ''} ${parent} ${perks}`;
   };
   const nav = [...navOf(state.settings), { path: 'settings', label: t('app.nav.settings'), icon: 'gear' }];
   const addKeywords = t('app.palette.addKeywords');

@@ -21,6 +21,7 @@ import { chargeBaseOrNaN, convertOn } from './fx.ts';
 import { isSettled, settle, type Period } from './receivables.ts';
 import { transferError } from './transfers.ts';
 import { meterError } from './meters.ts';
+import { perkError, resaleError } from './perks.ts';
 import {
   availActiveDays,
   availCoversDay,
@@ -171,7 +172,7 @@ export function subError(s: Subscription, subs?: readonly Subscription[]): strin
   if (!s.name?.trim()) return t('core.subError.name');
   if (!Number.isFinite(s.price) || s.price < 0) return t('core.subError.price');
   if (!validDay(s.start) || (s.share?.collectFrom && !validDay(s.share.collectFrom))) return t('core.subError.start');
-  const transfer = transferError(s) ?? meterError(s) ?? bundleError(s);
+  const transfer = transferError(s) ?? meterError(s) ?? bundleError(s) ?? perkError(s) ?? resaleError(s);
   if (transfer) return transfer;
   for (const m of s.share?.members ?? []) {
     if (

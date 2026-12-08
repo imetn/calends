@@ -35,7 +35,8 @@
     "tipNow": "Ay {month}, Bekleyen ödemeler {pending}\nToplam {total}",
     "avg": "Aylık ortalama",
     "peak": "En yüksek ay",
-    "peakAt": "En yüksek {when}"
+    "peakAt": "En yüksek {when}",
+    "resaleNote": "Yeniden satış dahil {amount}"
   },
   "all": {
     "label": "Toplam abonelik harcaması",

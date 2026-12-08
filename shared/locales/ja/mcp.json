@@ -12,7 +12,8 @@
     "createdCategory": "カテゴリを作成しました：{name}",
     "createPerson": "相手を新規登録します：{name}",
     "createdPerson": "相手を登録しました：{name}",
-    "transfer": "譲渡"
+    "transfer": "譲渡",
+    "resale": "転売収入"
   },
   "error": {
     "shareFull": "「{name}」は満席です（{seats} 席）",
@@ -86,7 +87,8 @@
     "meterLinked": "「{name}」は「{owner}」からリンクされています。値の記録や名前の変更はリンク元で行ってください",
     "noMeters": "このサブスクにはまだ指標がありません。先に set_meters で定義してください",
     "fileSource": "ファイルの取得元は content_base64、url、upload_link のいずれか 1 つだけ指定してください。",
-    "fileFetch": "{url} をダウンロードできませんでした"
+    "fileFetch": "{url} をダウンロードできませんでした",
+    "resaleOwner": "この転売収入をどのサブスクリプションに計上しますか？候補：{list}。owner を指定するか for_date で対象日を指定してください。"
   },
   "tool": {
     "get_overview": "台帳の概要",
@@ -129,6 +131,7 @@
     "list_files": "ファイル一覧",
     "get_file": "ファイルを読む",
     "upload_file": "ファイルをアップロード",
-    "update_file": "ファイルを編集"
+    "update_file": "ファイルを編集",
+    "record_resale": "転売収入を記録"
   }
 }

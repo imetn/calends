@@ -25,7 +25,7 @@ import { DatePicker } from '../components/DatePicker.tsx';
 import { CurrencySelect, CurrencyTag, Picker } from '../components/Picker.tsx';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { Sheet } from '../components/overlays.tsx';
-import { MoneyInput, NumInput, Seg, useSubmit } from '../components/inputs.tsx';
+import { MoneyInput, NoteInput, NumInput, Seg, useSubmit } from '../components/inputs.tsx';
 import { Cell, Group, IconButton } from '../components/ui.tsx';
 import { Icon } from '../components/icons.tsx';
 import { getState, saveSub } from '../store.ts';
@@ -528,7 +528,7 @@ export function PaymentSheet({
         {files.group}
         <Group>
           <Cell label={t('editor.field.notes')}>
-            <input value={note} placeholder={t('editor.field.optional')} onChange={(e) => setNote((e.target as HTMLInputElement).value)} />
+            <NoteInput value={note} placeholder={t('editor.field.optional')} onValue={setNote} />
           </Cell>
         </Group>
         {phase.payments?.length || sub.payments?.length ? null : (

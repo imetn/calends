@@ -17,6 +17,7 @@ import {
 import { bundleView } from './bundle.ts';
 import { chargeBaseOrNaN, convertOn } from './fx.ts';
 import { t } from './i18n.ts';
+import { resalesOf, resaleValue } from './perks.ts';
 import type { AppState, Subscription, Transfer } from './types.ts';
 
 /** 按日期排好的转让记录（同一天保持存储顺序）；没有时为空 */
@@ -64,6 +65,9 @@ export interface NetCost {
   /** 买入付出的钱、卖出收回的钱（正数）；缺汇率时为 NaN */
   bought: number;
   sold: number;
+  /** 权益/附赠转卖收回的钱（正数）；缺汇率时为 NaN */
+  recovered: number;
+  recoveredPartial: FxTotal;
   net: number;
   from: string;
   until: string;
@@ -78,7 +82,7 @@ export interface NetCost {
   incomplete: boolean;
 }
 
-/** 生命周期净成本 = 服务付款 + 买入 − 卖出；月均、日均按持有期摊（今天之后的转让不计） */
+/** 生命周期净成本 = 服务付款 + 买入 − 卖出 − 转卖回血；月均、日均按持有期或已付期摊（今天之后的转让与转卖不计） */
 export function netCost(state: AppState, s: Subscription, today: string, to = state.settings.baseCurrency): NetCost {
   s = bundleView(s, state.subscriptions);
   // 累计按实际付款：账单与缴费分开记时预缴的钱算进去，没缴的欠款不算
@@ -92,19 +96,25 @@ export function netCost(state: AppState, s: Subscription, today: string, to = st
     if (tr.kind === 'buy') bought += v;
     else sold += v;
   }
-  const net = service + bought - sold;
+  const pastResales = resalesOf(s).filter((r) => r.date <= today);
+  let recovered = 0;
+  for (const r of pastResales) recovered += resaleValue(state, r, to);
+  const recoveredPartial = sumTotals(pastResales.map((r) => amountTotal(r.amount, r.currency, resaleValue(state, r, to))));
+  const net = service + bought - sold - recovered;
   const held = holdingPeriod(s, today);
   // 分开记：均摊按账单算，缴早缴晚、欠没欠都不改变每月花多少（欠着的那期也算到它的账期结束）
   const billed = phaseSubs(s).some(isSeparate) ? chargesBetween(s, historyStart(s), today, today).filter((c) => !c.kind) : undefined;
+  // 只有二手转让才切到持有期分母；仅有转卖回血时维持已付期分母，避免年付首月卖赠品把全年回血全摊在第一个月
   const spreadDays = transfersOf(s).some((tr) => tr.date <= today)
     ? held.days
     : paidServedDays(s, billed?.map((c) => (c.unpaid ? { ...c, projected: false } : c)) ?? history, today);
   const traded = transfersOf(s)
     .filter((tr) => tr.date <= today)
     .map((tr) => scaleTotal(amountTotal(tr.amount, tr.currency, transferValue(state, tr, to)), transferSign(tr)));
-  const partial = sumTotals([chargesTotal(state, history, to), ...traded]);
-  const spread = billed ? sumTotals([chargesTotal(state, billed, to), ...traded]) : partial;
-  const spreadNet = billed ? billed.reduce((a, c) => a + chargeBaseOrNaN(state, c, to), 0) + bought - sold : net;
+  const resold = pastResales.map((r) => scaleTotal(amountTotal(r.amount, r.currency, resaleValue(state, r, to)), -1));
+  const partial = sumTotals([chargesTotal(state, history, to), ...traded, ...resold]);
+  const spread = billed ? sumTotals([chargesTotal(state, billed, to), ...traded, ...resold]) : partial;
+  const spreadNet = billed ? billed.reduce((a, c) => a + chargeBaseOrNaN(state, c, to), 0) + bought - sold - recovered : net;
   const perMonth = spreadNet / Math.max(1, spreadDays / DAYS_PER_MONTH);
   return {
     partial,
@@ -114,12 +124,14 @@ export function netCost(state: AppState, s: Subscription, today: string, to = st
     charges: history.filter((c) => c.kind !== 'refund' && c.kind !== 'failed').length,
     bought,
     sold,
+    recovered,
+    recoveredPartial,
     net,
     ...held,
     spreadDays,
     perMonth,
     perDay: perMonth / DAYS_PER_MONTH,
-    incomplete: !Number.isFinite(service) || !Number.isFinite(bought) || !Number.isFinite(sold),
+    incomplete: !Number.isFinite(service) || !Number.isFinite(bought) || !Number.isFinite(sold) || !Number.isFinite(recovered),
   };
 }
 

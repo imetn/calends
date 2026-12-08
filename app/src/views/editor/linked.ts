@@ -2,6 +2,7 @@
 // 所有修改先暂存在编辑器草稿里，点「完成」时随主订阅一并落库。
 import { currentPhase } from '../../../../shared/billing.ts';
 import { allChildrenOf, bundleHistoryError, childrenOf, hasAnyBundleLink, isFreeBundlePhase } from '../../../../shared/bundle.ts';
+import { buildLinkedSubRecord } from '../../../../shared/perks.ts';
 import { syncPhase, toEditForm } from '../../../../shared/phases.ts';
 import type { Cycle, Subscription } from '../../../../shared/types.ts';
 
@@ -17,6 +18,14 @@ export interface LinkedNewChild {
   cycle: Cycle;
   start: string;
   follow: boolean;
+  /** 仅 follow === false 时有效：优惠/赠送期截止日（含） */
+  end?: string;
+  /** 仅 follow === false 且提供 end 时有效：到期次日自动转为独立全价阶段 */
+  after?: {
+    price: number;
+    currency?: string;
+    cycle?: Cycle;
+  };
 }
 
 export interface LinkedExistingChild {
@@ -52,25 +61,10 @@ export interface LinkedChildView {
   draft?: LinkedNewChild;
 }
 
-/** 构造本次新建的附属订阅完整记录 */
+/** 构造本次新建的附属订阅完整记录（支持单阶段带可选 end，或两阶段优惠/免费 → 期满转全价） */
 export function buildLinkedChildSub(item: LinkedNewChild, parent: Subscription, today: string): Subscription {
   const pc = currentPhase(parent, today);
-  const free = !(item.price > 0);
-  return {
-    id: item.id,
-    name: item.name.trim(),
-    ...(item.icon ? { icon: item.icon } : {}),
-    ...(item.url ? { url: item.url } : {}),
-    category: item.category,
-    tags: [],
-    price: item.price,
-    currency: item.currency,
-    cycle: item.follow && free ? { ...pc.cycle } : { ...item.cycle },
-    start: item.start,
-    status: 'active',
-    ...(!free && pc.methodId ? { methodId: pc.methodId } : {}),
-    bundle: { parentId: parent.id, ...(item.follow ? {} : { follow: false }) },
-  };
+  return buildLinkedSubRecord(item, parent, pc);
 }
 
 /** 把已有独立订阅的当前阶段挂到 parentId（或调整跟随模式），保留历史阶段 */

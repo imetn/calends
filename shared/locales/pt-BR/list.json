@@ -27,7 +27,8 @@
   "view": {
     "grid": "Cartões",
     "list": "Lista",
-    "gantt": "Linha do tempo"
+    "gantt": "Linha do tempo",
+    "perks": "Benefícios"
   },
   "sort": {
     "label": "Ordenar",
@@ -143,5 +144,11 @@
   "monthlySame": "Igual ao preço",
   "bundle": {
     "followsParent": "Segue a principal"
+  },
+  "perks": {
+    "filterResold": "Revendido",
+    "empty": "Nenhum benefício ou plano vinculado encontrado",
+    "historicalBundle": "Antes vinculado",
+    "addon": "Adicional"
   }
 }

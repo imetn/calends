@@ -232,6 +232,45 @@ const full = {
       'currency',
     ]),
   ),
+  perks: {
+    ...list(
+      record(
+        {
+          id: text,
+          name: text,
+          from: day,
+          until: day,
+          cycle,
+          used: bool,
+          linkedSubId: text,
+          note: text,
+        },
+        ['id', 'name'],
+      ),
+    ),
+    description:
+      'Non-subscription perks attached to this plan (quotas, API credits, discount vouchers). Omit dates to follow the parent subscription; used marks a one-off perk or activated voucher.',
+  },
+  resales: {
+    ...list(
+      record(
+        {
+          id: text,
+          date: day,
+          forDate: day,
+          amount: positive,
+          currency: text,
+          item: text,
+          perkId: text,
+          subId: text,
+          note: text,
+        },
+        ['id', 'date', 'amount', 'currency', 'item'],
+      ),
+    ),
+    description:
+      'Cash received from reselling attached perks or bundled free memberships, stored on the cost-bearing subscription. perkId and subId are mutually exclusive. Prefer record_resale.',
+  },
   meters: {
     ...list(
       record(

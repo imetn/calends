@@ -109,6 +109,7 @@ function harness() {
     'Act',
     'Pencil',
     'Icon',
+    'NoteInput',
     'SubIcon',
     'ContactField',
     'EntrySheet',
@@ -174,14 +175,14 @@ test('family people tab opens the shared detail with the profile form on top and
   assert.ok(
     groups.indexOf('people.sheet.profile') >= 0 && groups.indexOf('people.sheet.profile') < groups.findIndex((x) => String(x).startsWith('people.sheet.in')),
   );
-  nodes(tree, (n) => n.type === 'input' && n.props.placeholder === 'people.sheet.notePh')[0].props.onChange({ target: { value: 'updated fictional note' } });
+  nodes(tree, (n) => n.type === 'NoteInput' && n.props.placeholder === 'people.sheet.notePh')[0].props.onValue('updated fictional note');
   tree = h.render();
   const save = nodes(tree.props.foot, (n) => n.type === 'button' && n.props.className === 'btn primary')[0];
   assert.equal(save.props.disabled, false);
   await save.props.onClick();
   tree = h.render();
   assert.equal(h.state().people[0].note, 'updated fictional note');
-  assert.equal(nodes(tree, (n) => n.type === 'input' && n.props.placeholder === 'people.sheet.notePh')[0].props.value, 'updated fictional note');
+  assert.equal(nodes(tree, (n) => n.type === 'NoteInput' && n.props.placeholder === 'people.sheet.notePh')[0].props.value, 'updated fictional note');
   assert.equal(nodes(tree.props.foot, (n) => n.props.className === 'btn primary')[0].props.disabled, true);
 });
 
@@ -248,7 +249,7 @@ test('new person sheet uses the full profile form and saves note, avatar and col
     compressAvatar: async () => avatar,
     toast() {},
   };
-  for (const name of ['Sheet', 'Group', 'Cell', 'PersonAvatar', 'ContactField', 'ConfirmButton', 'Icon']) deps[name] = name;
+  for (const name of ['Sheet', 'Group', 'Cell', 'PersonAvatar', 'ContactField', 'ConfirmButton', 'Icon', 'NoteInput']) deps[name] = name;
   deps.ProfileFields = component('PersonProfile.tsx', 'ProfileFields', deps);
   const NewPersonSheet = component('People.tsx', 'NewPersonSheet', deps);
   const render = () => {
@@ -260,7 +261,7 @@ test('new person sheet uses the full profile form and saves note, avatar and col
   assert.ok(find((n) => n.type === 'input' && n.props.type === 'file'));
   assert.ok(find((n) => n.type === 'ContactField'));
   find((n) => n.type === 'input' && n.props.placeholder === 'family.member.namePh').props.onChange({ target: { value: 'Fictional Wu' } });
-  find((n) => n.type === 'input' && n.props.placeholder === 'people.sheet.notePh').props.onChange({ target: { value: 'fictional note' } });
+  find((n) => n.type === 'NoteInput' && n.props.placeholder === 'people.sheet.notePh').props.onValue('fictional note');
   find((n) => n.props.role === 'radio' && n.props['aria-label'] === 'people.sheet.color 3').props.onClick();
   find((n) => n.type === 'input' && n.props.type === 'file').props.onChange({ target: { files: [{}], value: '' } });
   await Promise.resolve();

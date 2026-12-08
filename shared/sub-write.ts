@@ -5,6 +5,7 @@ import { t } from './i18n.ts';
 import { subRefsError } from './ledger-edit.ts';
 import { bundleHistoryError, bundleLinkError, bundleLinksOf } from './bundle.ts';
 import { meterLinkError } from './meters.ts';
+import { cleanPerks, cleanResales, newResaleRefError } from './perks.ts';
 import { closePause, statusChangeError } from './phases.ts';
 import type { AppState, Subscription } from './types.ts';
 
@@ -40,6 +41,8 @@ export function prepareSubWrite(
 ): { sub: Subscription; error?: undefined } | { error: string } {
   let sub = reconcileRenewalRules(previous, closePause(previous, migrateLegacyRefunds(next), today), today);
   if (sub.tags == null) sub = { ...sub, tags: [] };
+  if (Array.isArray(sub.perks)) sub = { ...sub, perks: cleanPerks(sub.perks) };
+  if (Array.isArray(sub.resales)) sub = { ...sub, resales: cleanResales(sub.resales) };
   // 分开记的追踪起点在写入时定下来存好，之后不随今天移动（网页、MCP 新建与整条保存都经过这里）
   // 已是分开记的旧记录存下读取时正在用的起点，保存不改变欠多少；新建或刚打开时按今天推
   if (sub.settlement === 'separate' && !sub.settledBefore)
@@ -56,6 +59,7 @@ export function prepareSubWrite(
   const after = [...refs.subscriptions.filter((x) => x.id !== sub.id), sub];
   const error =
     validSub(sub, after) ??
+    newResaleRefError(previous, sub) ??
     subRefsError(refs, previous, sub) ??
     statusChangeError(previous, sub, today, after) ??
     meterLinkError(refs.subscriptions, after) ??

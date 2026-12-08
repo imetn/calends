@@ -297,6 +297,11 @@
     "chooseSub": "Langganan",
     "priceHint": "Biarkan 0 untuk manfaat gratis, atau isi harga untuk tambahan berbayar.",
     "unlink": "Lepas tautan",
-    "remove": "Hapus"
+    "remove": "Hapus",
+    "end": "Akhir promo / bonus",
+    "afterEnd": "Setelah berakhir",
+    "afterStop": "Berakhir",
+    "afterFull": "Lanjut harga normal",
+    "fullPrice": "Harga normal"
   }
 }

@@ -67,7 +67,11 @@
     "bundleProxy": "Fremdzahlungen können nicht mit einem Hauptabo verknüpft werden",
     "bundleUsed": "Verknüpft mit {names}; zuerst dort trennen",
     "bundleHistory": "Die Verknüpfung würde frühere Abbuchungen oder Laufzeiten ändern. Verknüpfe ab dem Verknüpfungstag unter Verlauf → Tarif wechseln.",
-    "bonus": "Das Enddatum der Gratiszeit muss nach dem Startdatum liegen"
+    "bonus": "Das Enddatum der Gratiszeit muss nach dem Startdatum liegen",
+    "perk": "Ungültiger Vorteil: Jede Position benötigt eine eindeutige ID, einen Namen sowie gültige Daten und Zyklen",
+    "perkProxy": "Für Stellvertreter-Abos können keine Vorteile hinterlegt werden",
+    "resale": "Ungültiger Weiterverkauf: eindeutige ID, gültiges Datum, positiver Betrag, Währung und Bezeichnung erforderlich",
+    "resaleProxy": "Für Stellvertreter-Abos können keine Weiterverkaufserlöse erfasst werden"
   },
   "phase": {
     "switchTooEarly": "Das Gültigkeitsdatum muss nach dem Beginn der aktuellen Phase liegen",

@@ -12,7 +12,8 @@
     "createdCategory": "Kategori oluşturuldu: {name}",
     "createPerson": "Kişilere eklenecek: {name}",
     "createdPerson": "Kişilere eklendi: {name}",
-    "transfer": "Devir"
+    "transfer": "Devir",
+    "resale": "Yeniden satış geliri"
   },
   "error": {
     "shareFull": "“{name}” dolu ({seats} koltuk)",
@@ -86,7 +87,8 @@
     "meterLinked": "“{name}”, “{owner}” aboneliğindeki bir ölçüte bağlıdır: değerleri orada kaydedin ve adını orada değiştirin",
     "noMeters": "Bu abonelikte henüz ölçüt yok; önce set_meters ile tanımlayın",
     "fileSource": "Tam olarak bir dosya kaynağı verin: content_base64, url veya upload_link.",
-    "fileFetch": "{url} indirilemedi"
+    "fileFetch": "{url} indirilemedi",
+    "resaleOwner": "Bu yeniden satış hangi aboneliğe işlenmeli? Adaylar: {list}. owner belirtin veya for_date girin."
   },
   "tool": {
     "get_overview": "Defter özeti",
@@ -129,6 +131,7 @@
     "list_files": "Dosyaları listele",
     "get_file": "Dosyayı oku",
     "upload_file": "Dosya yükle",
-    "update_file": "Dosyayı düzenle"
+    "update_file": "Dosyayı düzenle",
+    "record_resale": "Yeniden satış geliri kaydet"
   }
 }

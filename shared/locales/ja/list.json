@@ -26,7 +26,8 @@
   "view": {
     "grid": "カード",
     "list": "リスト",
-    "gantt": "タイムライン"
+    "gantt": "タイムライン",
+    "perks": "特典"
   },
   "sort": {
     "label": "並べ替え",
@@ -138,5 +139,11 @@
   "monthlySame": "表示価格と同額",
   "bundle": {
     "followsParent": "親に連動"
+  },
+  "perks": {
+    "filterResold": "転売あり",
+    "empty": "該当する特典や関連プランはありません",
+    "historicalBundle": "以前連携",
+    "addon": "アドオン"
   }
 }

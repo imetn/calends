@@ -307,6 +307,11 @@
     "chooseSub": "Subscription",
     "priceHint": "Leave at 0 for an included perk, or enter a price for a paid add-on.",
     "unlink": "Unlink",
-    "remove": "Remove"
+    "remove": "Remove",
+    "end": "Promo / gift ends on",
+    "afterEnd": "After expiry",
+    "afterStop": "End subscription",
+    "afterFull": "Switch to full price",
+    "fullPrice": "Full price"
   }
 }

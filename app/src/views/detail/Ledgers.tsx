@@ -7,6 +7,7 @@ import { meterDecimals, meterRows, meterView } from '../../../../shared/meters.t
 import { chargesUsage, chargeUsage, fixedQty, periodLabel, withUnit } from './ChargeTip.tsx';
 import { flow, money, cnDate, cnDateFull, wholeCurrencies, wholeOpts } from '../../../../shared/format.ts';
 import { transfersOf, transferSign, transferValue } from '../../../../shared/transfers.ts';
+import { resalesOf, resaleValue } from '../../../../shared/perks.ts';
 import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated } from '../../../../shared/fx.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { t } from '../../../../shared/i18n.ts';
@@ -71,6 +72,71 @@ export function Transfers({ sub, state, onRow, onAdd }: { sub: Subscription; sta
         rowKey={({ index }) => `t${index}`}
         rowTitle={({ tr }) => tr.note}
         onRow={onRow && (({ index }) => onRow(index))}
+      />
+    </Panel>
+  );
+}
+
+/**
+ * 转卖收入：出售附带权益或免费附赠会员的实收现金，复用 YearLedger 与扣款/转让同表式（日期 · 权益/来源 · 原币 · 折合）。
+ * 零侵入：无记录时不渲染。
+ */
+export function Resales({ sub, state, onRow, onAdd }: { sub: Subscription; state: AppState; onRow?: (id: string) => void; onAdd?: () => void }) {
+  const base = state.settings.baseCurrency;
+  const list = sub.resales ?? [];
+  if (!list.length) return null;
+  const rows = resalesOf(sub)
+    .map((r) => ({ r, v: resaleValue(state, r, base) }))
+    .reverse();
+  const hasForeign = rows.some((x) => x.r.currency !== base);
+  const whole = wholeCurrencies(rows.map((x) => x.r));
+  return (
+    <Panel
+      className="dt-charges dt-transfers dt-resales"
+      title={t('detail.resale.title')}
+      aside={
+        onAdd && (
+          <button className="dt-btn sm dt-add" onClick={onAdd} title={t('detail.resale.addTitle')}>
+            <Plus size={14} /> {t('detail.charges.addShort')}
+          </button>
+        )
+      }
+    >
+      <YearLedger
+        items={rows}
+        dateOf={(x) => x.r.date}
+        keepSecond
+        countLabel={(count) => t('detail.resale.count', { count })}
+        head={[
+          t('detail.resale.date'),
+          t('detail.resale.item'),
+          t('detail.transfer.head.amount'),
+          hasForeign ? t('detail.transfer.head.base', { ccy: base }) : undefined,
+        ]}
+        yearCells={(ys) => ({
+          second: null,
+          orig: copyParts(
+            currencyTotals(
+              ys,
+              (x) => ({ currency: x.r.currency, amount: x.r.amount }),
+              (sum, ccy) => flow(sum, ccy, wholeOpts(sum, ccy, whole)),
+            ),
+          ),
+          origClass: hasForeign ? undefined : 'dt-in',
+          base: hasForeign ? formatTotal(sumTotals(ys.map((x) => amountTotal(x.r.amount, x.r.currency, x.v))), base, { direction: 1 }) : undefined,
+          baseClass: hasForeign ? 'dt-in' : undefined,
+        })}
+        row={({ r, v }) => ({
+          date: <time dateTime={r.date}>{cnDateFull(r.date)}</time>,
+          second: <span className="dt-resale-item">{r.item}</span>,
+          orig: flow(r.amount, r.currency, wholeOpts(r.amount, r.currency, whole)),
+          origClass: hasForeign ? undefined : 'dt-in',
+          base: hasForeign ? (Number.isFinite(v) ? flow(v, base) : '—') : undefined,
+          baseClass: hasForeign ? 'dt-in' : undefined,
+        })}
+        rowKey={({ r }) => `r-${r.id}`}
+        rowTitle={({ r }) => r.note}
+        onRow={onRow && (({ r }) => onRow(r.id))}
       />
     </Panel>
   );

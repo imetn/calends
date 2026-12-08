@@ -30,7 +30,7 @@ import { BALANCE_KINDS, type AppState, type CardNetwork, type MethodKind, type P
 import { DatePicker } from '../components/DatePicker.tsx';
 import { EmptyState } from '../components/EmptyGraphic.tsx';
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
-import { ClearablePreview, LinkInput, NumInput, MoneyInput, Seg, Toggle } from '../components/inputs.tsx';
+import { ClearablePreview, LinkInput, NoteInput, NumInput, MoneyInput, Seg, Toggle } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
 import { MethodMark, NetworkMark, SubIcon } from '../components/marks.tsx';
@@ -631,7 +631,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
               </span>
             </Cell>
             <Cell label={t('wallet.topup.note')}>
-              <input value={note} placeholder={t('wallet.topup.notePh')} onChange={(e) => setNote((e.target as HTMLInputElement).value)} />
+              <NoteInput value={note} placeholder={t('wallet.topup.notePh')} onValue={setNote} />
             </Cell>
           </Group>
         )}

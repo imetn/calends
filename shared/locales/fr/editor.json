@@ -307,6 +307,11 @@
     "chooseSub": "Abonnement",
     "priceHint": "Laissez à 0 pour un avantage inclus, ou saisissez un prix pour une option payante.",
     "unlink": "Dissocier",
-    "remove": "Retirer"
+    "remove": "Retirer",
+    "end": "Fin de l'offre",
+    "afterEnd": "Après expiration",
+    "afterStop": "Terminer",
+    "afterFull": "Passer au plein tarif",
+    "fullPrice": "Plein tarif"
   }
 }

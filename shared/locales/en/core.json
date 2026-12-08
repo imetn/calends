@@ -67,7 +67,11 @@
     "bundleProxy": "Proxy payments cannot be linked to a parent subscription",
     "bundleUsed": "Linked by {names}; unlink them first",
     "bundleHistory": "Linking would change past charges or service. Link from the link date under History → Switch plan instead.",
-    "bonus": "Free time end date must be after its start date"
+    "bonus": "Free time end date must be after its start date",
+    "perk": "Invalid perk: each perk needs a unique id, a name, valid dates and a valid cycle",
+    "perkProxy": "Proxy subscriptions cannot have perks",
+    "resale": "Invalid resale record: unique id, valid date, positive amount, currency and item name are required",
+    "resaleProxy": "Proxy subscriptions cannot record resale proceeds"
   },
   "phase": {
     "switchTooEarly": "The effective date must be after the current phase starts",

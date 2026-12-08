@@ -12,7 +12,8 @@
     "createdCategory": "已新建分类：{name}",
     "createPerson": "将新建人员：{name}",
     "createdPerson": "已新建人员：{name}",
-    "transfer": "转让"
+    "transfer": "转让",
+    "resale": "转卖收入"
   },
   "error": {
     "shareFull": "「{name}」已经坐满了（{seats} 个位置）",
@@ -86,7 +87,8 @@
     "meterLinked": "“{name}”关联自“{owner}”，数值要到那个订阅上记，也不能在这里改名",
     "noMeters": "这个订阅还没有用量指标，先用 set_meters 定义",
     "fileSource": "请只给一种文件来源：content_base64、url 或 upload_link。",
-    "fileFetch": "无法下载 {url}"
+    "fileFetch": "无法下载 {url}",
+    "resaleOwner": "这笔转卖收入应记到哪个订阅？候选订阅：{list}。请用 owner 指定落账订阅，或用 for_date 提供权益所属日期。"
   },
   "tool": {
     "get_overview": "账本概况",
@@ -129,6 +131,7 @@
     "list_files": "文件列表",
     "get_file": "读取文件",
     "upload_file": "上传文件",
-    "update_file": "修改文件"
+    "update_file": "修改文件",
+    "record_resale": "记录转卖收入"
   }
 }

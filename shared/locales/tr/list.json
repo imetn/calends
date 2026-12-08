@@ -27,7 +27,8 @@
   "view": {
     "grid": "Kartlar",
     "list": "Liste",
-    "gantt": "Zaman çizelgesi"
+    "gantt": "Zaman çizelgesi",
+    "perks": "Avantajlar"
   },
   "sort": {
     "label": "Sırala",
@@ -143,5 +144,11 @@
   "monthlySame": "Fiyatla aynı",
   "bundle": {
     "followsParent": "Ana aboneliği izler"
+  },
+  "perks": {
+    "filterResold": "Satılanlar",
+    "empty": "Eşleşen avantaj veya bağlı abonelik yok",
+    "historicalBundle": "Önceden bağlı",
+    "addon": "Eklenti"
   }
 }

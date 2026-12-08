@@ -506,7 +506,7 @@ a {
   width: var(--s);
   height: var(--s);
   flex-shrink: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 22.5%;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -553,12 +553,9 @@ a {
   right: -3px;
   bottom: -3px;
   display: grid;
-  border-radius: var(--radius-sm);
+  border-radius: 7.5px;
   background: var(--card);
   padding: 3px;
-}
-.ico-parent .ico {
-  border-radius: calc(var(--radius-sm) * 0.8);
 }
 
 /* 支付方式徽标 */
@@ -732,7 +729,7 @@ a {
   align-items: center;
   gap: 8px;
   color: var(--label-2);
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 .cell-r input:not([type='checkbox']),
@@ -755,6 +752,35 @@ a {
   text-align: left !important;
   resize: vertical;
   min-height: 64px;
+}
+/* 纯只读展示行与多行文本域：左侧标签对齐首行，不随右侧换行悬在中间 */
+div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico, .p-ava, .cell-l small)) {
+  align-items: baseline;
+  padding-block: 12px;
+}
+.cell:has(textarea) {
+  align-items: flex-start;
+  padding-block: 10px;
+}
+.cell:has(textarea) > .cell-l {
+  padding-top: 4px;
+}
+/* 行内自动增高备注输入：默认 1 行高与首行标签齐平，超长或回车自然换行 */
+.cell textarea.note-input {
+  min-height: 1.5em;
+  line-height: 1.5;
+  padding: 0;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+}
+.cell:has(textarea.note-input) {
+  align-items: flex-start;
+  padding-block: 12px;
+}
+.cell:has(textarea.note-input) > .cell-l {
+  padding-top: 0;
+  line-height: 1.5;
 }
 
 /* ---------------- 开关 ---------------- */

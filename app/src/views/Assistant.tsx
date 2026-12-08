@@ -349,13 +349,16 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
   /** 编辑后再添加：用草稿填好新建表单 */
   const editProposal = (p: Extract<Part, { kind: 'proposal' }>) => {
     const a = p.args;
-    const cyc = (a.cycle ?? {}) as { unit?: Subscription['cycle']['unit']; every?: number };
+    const after = p.preview.after as Partial<Subscription> | undefined;
+    const cyc = (a.cycle ?? after?.cycle ?? {}) as { unit?: Subscription['cycle']['unit']; every?: number };
+    const resolvedMethod =
+      after && 'methodId' in after
+        ? after.methodId
+        : a.method === null
+          ? undefined
+          : (state.methods.find((m) => m.id === a.method || m.name === a.method)?.id ?? state.settings.defaultMethodId);
     const draft: Subscription = {
-      ...newSub(
-        String(a.start ?? today),
-        state.methods.find((m) => m.id === a.method || m.name === a.method)?.id ?? state.settings.defaultMethodId,
-        String(a.currency ?? state.settings.baseCurrency),
-      ),
+      ...newSub(String(a.start ?? after?.start ?? today), resolvedMethod, String(a.currency ?? after?.currency ?? state.settings.baseCurrency)),
       name: String(a.name ?? ''),
       price: Number(a.price ?? 0),
       cycle: { unit: cyc.unit ?? 'month', every: Number(cyc.every ?? 1) },
@@ -367,6 +370,9 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       ...(a.account ? { account: String(a.account) } : {}),
       ...(a.status === 'trial' ? { status: 'trial' as const } : {}),
       ...(a.trial_end ? { trialEnd: String(a.trial_end) } : {}),
+      ...(after?.end ? { end: after.end } : a.end ? { end: String(a.end) } : {}),
+      ...(after?.bundle ? { bundle: after.bundle } : {}),
+      ...(after?.perks?.length ? { perks: after.perks } : {}),
       ...(Array.isArray(a.payments) && a.payments.length
         ? { payments: (a.payments as Array<{ date: string; amount: number; note?: string }>).map((x) => ({ date: x.date, amount: x.amount, note: x.note })) }
         : {}),

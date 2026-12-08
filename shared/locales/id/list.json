@@ -26,7 +26,8 @@
   "view": {
     "grid": "Kartu",
     "list": "Daftar",
-    "gantt": "Linimasa"
+    "gantt": "Linimasa",
+    "perks": "Keuntungan"
   },
   "sort": {
     "label": "Urutkan",
@@ -138,5 +139,11 @@
   "monthlySame": "Sama dengan harga",
   "bundle": {
     "followsParent": "Ikuti utama"
+  },
+  "perks": {
+    "filterResold": "Terjual",
+    "empty": "Tidak ada keuntungan atau paket terkait yang cocok",
+    "historicalBundle": "Pernah terkait",
+    "addon": "Tambahan"
   }
 }

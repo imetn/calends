@@ -35,7 +35,8 @@
     "tipNow": "Mois {month}, Prélèvements à venir {pending}\nCumul {total}",
     "avg": "Moyenne mensuelle",
     "peak": "Mois le plus élevé",
-    "peakAt": "Pic en {when}"
+    "peakAt": "Pic en {when}",
+    "resaleNote": "Dont revente {amount}"
   },
   "all": {
     "label": "Dépenses d’abonnement cumulées",

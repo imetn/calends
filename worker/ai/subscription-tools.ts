@@ -5,6 +5,7 @@ import {
   currentPhase,
   isSeparate,
   effectiveStatus,
+  isStopped,
   pauseDay,
   phaseSubs,
   uid,
@@ -36,12 +37,15 @@ import {
 } from '../../shared/phases.ts';
 import { editStop } from '../../shared/stop-form.ts';
 import { iconInput } from '../../shared/icon.ts';
-import type { Payment, Subscription } from '../../shared/types.ts';
+import type { Payment, Perk, Subscription } from '../../shared/types.ts';
 import { t } from '../../shared/i18n.ts';
 import { billingSchema, drySchema, nullable, objectSchema as obj } from '../../shared/tool-schema.ts';
 import { BONUS_DESCRIPTION, SETTLED_BEFORE, SETTLEMENT, SUBSCRIPTION_SCHEMA } from '../../shared/subscription-schema.ts';
 import { prepareSubWrite } from '../../shared/sub-write.ts';
 import { validateCurrency, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
+import { buildLinkedSubRecord, resolveResaleOwner } from '../../shared/perks.ts';
+import { hasAnyBundleLink, validBundleParent } from '../../shared/bundle.ts';
+import { netCostOut } from './tool-views.ts';
 import { cleanTransfers } from '../../shared/transfers.ts';
 import { allChildrenOf, bundleLinkError, isFreeBundlePhase } from '../../shared/bundle.ts';
 import { meterLinkError, meterView, removeMeter, stableId } from '../../shared/meters.ts';
@@ -86,6 +90,47 @@ const LEAD_CHARGE =
   'Days before each service period starts that the provider charges (e.g. charged Dec 22 for a year starting Jan 1 = 10); start and service periods stay unchanged.';
 const LEAD_CANCEL = 'Days before renewal by which the user must cancel to avoid the next charge.';
 
+const PERK_ITEM = obj(
+  {
+    id: { type: 'string', description: 'Optional stable perk id; omitted generates a new id.' },
+    name: { type: 'string' },
+    from: DATE,
+    until: DATE,
+    cycle: CYCLE,
+    used: { type: 'boolean' },
+    linkedSubId: { type: 'string' },
+    note: { type: 'string' },
+  },
+  ['name'],
+);
+const PERKS_INPUT = {
+  type: 'array',
+  items: PERK_ITEM,
+  description:
+    'Non-subscription perks attached to this plan (quotas, API credits, discount vouchers). Omit id to generate one; omit dates to follow the parent subscription.',
+};
+
+function perksInput(raw: unknown): Perk[] | undefined {
+  if (raw == null) return undefined;
+  if (!Array.isArray(raw)) throw new Error(t('mcp.error.invalidInput', { field: 'perks' }));
+  return raw.map((item, i) => {
+    if (!item || typeof item !== 'object') throw new Error(t('mcp.error.invalidInput', { field: `perks[${i}]` }));
+    const p = item as Record<string, unknown>;
+    const cyc = p.cycle as { unit?: Perk['cycle'] extends infer C ? (C extends { unit: infer U } ? U : never) : never; every?: number } | undefined;
+    const note = str(p.note)?.trim();
+    return {
+      id: str(p.id)?.trim() || uid(),
+      name: decodeEntities(String(p.name ?? '').trim()),
+      ...(p.from != null ? { from: date(p.from, `perks[${i}].from`) } : {}),
+      ...(p.until != null ? { until: date(p.until, `perks[${i}].until`) } : {}),
+      ...(cyc?.unit ? { cycle: { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) } } : {}),
+      ...(p.used ? { used: true } : {}),
+      ...(str(p.linkedSubId) ? { linkedSubId: str(p.linkedSubId) } : {}),
+      ...(note ? { note } : {}),
+    };
+  });
+}
+
 export const create_subscription: Tool = {
   name: 'create_subscription',
   description:
@@ -97,7 +142,15 @@ export const create_subscription: Tool = {
       price: { type: 'number', minimum: 0 },
       currency: { type: 'string', description: 'ISO code, e.g. USD, CNY, TRY. Optional when bundle is given (defaults to parent currency).' },
       cycle: { ...CYCLE, description: `${CYCLE.description} Optional when bundle is given (defaults to parent cycle).` },
-      bundle: BUNDLE,
+      bundle: {
+        ...BUNDLE,
+        properties: {
+          ...BUNDLE.properties,
+          end: DATE,
+          after: obj({ price: { type: 'number', minimum: 0 }, currency: { type: 'string' }, cycle: CYCLE, method: { type: 'string' } }, ['price']),
+          from_perk: { type: 'string', description: 'Parent perk id or unique exact name to activate in the same transaction.' },
+        },
+      },
       billing: billingSchema,
       start: {
         ...DATE,
@@ -115,6 +168,7 @@ export const create_subscription: Tool = {
       url: { type: 'string' },
       icon: { type: 'string', description: ICON_DESCRIPTION },
       notes: { type: 'string' },
+      perks: PERKS_INPUT,
       account: { type: 'string', description: 'Login account: email, phone number (for carriers) or username shown on the receipt.' },
       status: {
         type: 'string',
@@ -202,6 +256,7 @@ export const create_subscription: Tool = {
       ? { price: num((a.intro as { price: unknown }).price, 'intro.price'), until: date((a.intro as { until: unknown }).until, 'intro.until') }
       : undefined;
     const freeBundle = isFreeBundlePhase({ bundle, price, intro });
+    const perks = perksInput(a.perks);
     let sub: Subscription = {
       // 确认草稿时沿用草稿里生成的 id，后续基于它的草稿（合租、成员）才能对上
       id: str(a.id) && !st.subscriptions.some((s) => s.id === str(a.id)) ? str(a.id)! : uid(),
@@ -228,6 +283,7 @@ export const create_subscription: Tool = {
       trialEnd: a.trial_end ? date(a.trial_end, 'trial_end') : undefined,
       end: a.end ? date(a.end, 'end') : undefined,
       intro,
+      ...(perks?.length ? { perks } : {}),
       ...(payments.length ? { payments } : {}),
       createdAt: today,
     };
@@ -236,6 +292,67 @@ export const create_subscription: Tool = {
     if (sub.status === 'terminated' && sub.end) {
       if (sub.end > today) throw new Error(t('mcp.error.invalidStop'));
       sub = stopSubscription({ ...sub, status: 'active', end: undefined }, today, 'terminate', sub.end, undefined, undefined, st.subscriptions);
+    }
+    const options = a.bundle as
+      { end?: string; after?: { price: number; currency?: string; cycle?: Subscription['cycle']; method?: string }; from_perk?: string } | undefined;
+    if (options?.end !== undefined || options?.after !== undefined) {
+      if (!parent || !parentCur || bundle?.follow !== false || !options?.end || options.end < start || a.end)
+        throw new Error(t('mcp.error.invalidInput', { field: 'bundle.end (requires follow=false, end >= start)' }));
+      const afterCurrency = options.after?.currency?.toUpperCase();
+      if (afterCurrency) validateCurrency(st, afterCurrency);
+      const linked = buildLinkedSubRecord(
+        {
+          ...sub,
+          follow: false,
+          end: options.end,
+          after: options.after && { ...options.after, currency: afterCurrency, methodId: methodRef(st, options.after.method) },
+        },
+        parent,
+        parentCur,
+      );
+      if (
+        linked.phases &&
+        (payments.length ||
+          intro ||
+          sub.status !== 'active' ||
+          sub.contract ||
+          a.billing ||
+          a.trial_end ||
+          a.chargeLeadDays != null ||
+          a.cancelLeadDays != null)
+      )
+        throw new Error(t('mcp.error.invalidInput', { field: 'use save_subscription for custom phase details' }));
+      sub = { ...sub, bundle: linked.bundle, methodId: linked.methodId, ...linked, tags: sub.tags };
+    }
+    if (parent && options?.from_perk !== undefined) {
+      const perk = findPerk(parent, options.from_perk);
+      if (perk.used || perk.linkedSubId) throw new Error(t('mcp.error.invalidInput', { field: 'from_perk (already used)' }));
+      if (isStopped(effectiveStatus(parent, today))) throw new Error(t('mcp.error.invalidInput', { field: 'from_perk (parent stopped)' }));
+      if (perk.until && perk.until < today) throw new Error(t('mcp.error.invalidInput', { field: 'from_perk (expired)' }));
+      const child = prepareSubWrite(undefined, sub, today, st);
+      if (child.error !== undefined) throw new Error(child.error);
+      const afterSt = { ...st, subscriptions: [...st.subscriptions, child.sub] };
+      const updated = prepareSubWrite(
+        parent,
+        { ...parent, perks: parent.perks!.map((p) => (p.id === perk.id ? { ...p, used: true, linkedSubId: sub.id } : p)) },
+        today,
+        afterSt,
+      );
+      if (updated.error !== undefined) throw new Error(updated.error);
+      return writeLedger(
+        ctx,
+        st,
+        { subscriptions: [child.sub, updated.sub], ...(category.creation ? { settings: { ...st.settings, categories: category.creation.categories } } : {}) },
+        {
+          before: null,
+          after: child.sub,
+          subscription: row(afterSt, child.sub, today),
+          changed: ['created', 'perks'],
+          parent: updated.sub,
+          ...(service ? { service_match: service.match } : {}),
+        },
+        a.dry_run,
+      );
     }
     const result = await commit(ctx, st, today, sub, a.dry_run, ['created'], category.creation);
     return service ? { ...result, service_match: service.match } : result;
@@ -339,6 +456,7 @@ export const update_subscription: Tool = {
     {
       subscription: SUBREF,
       set: obj({
+        perks: nullable(PERKS_INPUT),
         icon: { type: ['string', 'null'], description: `${ICON_DESCRIPTION} null clears it.` },
         show_on_public: { type: 'boolean' },
         start: { ...DATE, description: 'Service start (single-phase only). Keeps the billing anchor unless shift_billing=true.' },
@@ -425,6 +543,7 @@ export const update_subscription: Tool = {
     if ('name' in set) put('name', String(set.name).trim());
     const category = 'category' in set ? subscriptionCategory(st, set.category, a) : undefined;
     if (category) put('category', category.name);
+    if ('perks' in set) put('perks', perksInput(set.perks));
     if ('tags' in set) put('tags', Array.isArray(set.tags) ? set.tags.map(String) : []);
     if ('url' in set) put('url', str(set.url));
     if ('manage_url' in set) put('manageUrl', str(set.manage_url), 'manage_url');
@@ -880,6 +999,117 @@ export const delete_payment: Tool = {
       a.dry_run,
       ['delete_payment'],
     );
+  },
+};
+
+function findPerk(owner: Subscription, ref: string) {
+  const perks = owner.perks ?? [];
+  const id = perks.find((p) => p.id === ref);
+  if (id) return id;
+  const hits = perks.filter((p) => p.name.trim().toLowerCase() === ref.trim().toLowerCase());
+  if (hits.length !== 1) throw new Error(t('mcp.error.invalidInput', { field: 'perk: ' + ref }));
+  return hits[0];
+}
+
+export const record_resale: Tool = {
+  name: 'record_resale',
+  write: true,
+  description:
+    'Record resale proceeds from a perk or bundled subscription. Upsert by stable id, or delete by delete_id. date is the receipt date; for_date identifies the entitlement phase. Confirm ambiguous ownership with owner. Preview returns the posting subscription and before/after net cost.',
+  inputSchema: obj(
+    {
+      subscription: SUBREF,
+      date: DATE,
+      for_date: DATE,
+      owner: SUBREF,
+      amount: { type: 'number', minimum: 0 },
+      currency: { type: 'string' },
+      item: { type: 'string' },
+      perk: { type: 'string' },
+      id: { type: 'string' },
+      delete_id: { type: 'string' },
+      note: { type: 'string' },
+      dry_run: drySchema,
+    },
+    ['subscription'],
+  ),
+  async run(a, ctx) {
+    const { st, today } = await state(ctx);
+    const target = findSub(st, a.subscription, { exact: !!a.delete_id });
+    const child = hasAnyBundleLink(target);
+    const validOwnerIds = new Set<string>([target.id]);
+    for (const p of phaseSubs(target)) {
+      if (p.bundle?.parentId) {
+        const parent = validBundleParent(target.id, p.bundle.parentId, st.subscriptions);
+        if (parent) validOwnerIds.add(parent.id);
+      }
+    }
+    const explicitOwner = a.owner !== undefined ? findSub(st, a.owner, { exact: true }) : undefined;
+    if (explicitOwner && !validOwnerIds.has(explicitOwner.id)) throw new Error(t('mcp.error.invalidInput', { field: 'owner' }));
+    const ref = str(a.delete_id ?? a.id);
+    const existingHits = ref ? st.subscriptions.flatMap((s) => (s.resales ?? []).filter((r) => r.id === ref).map((r) => ({ owner: s, resale: r }))) : [];
+    const matchingHit = existingHits.find(
+      (h) => (h.owner.id === target.id || h.resale.subId === target.id) && (!explicitOwner || h.owner.id === explicitOwner.id),
+    );
+    if (existingHits.length && !matchingHit) throw new Error(t('mcp.error.invalidInput', { field: a.delete_id !== undefined ? 'delete_id' : 'id' }));
+
+    let owner = matchingHit?.owner ?? explicitOwner ?? target;
+    if (!matchingHit && !explicitOwner && child) {
+      const day = date(a.date, 'date', today);
+      const forDate = a.for_date === undefined ? undefined : date(a.for_date, 'for_date');
+      const resolved = resolveResaleOwner(target, st.subscriptions, day, forDate);
+      if (resolved.kind === 'ambiguous' || (resolved.crossPhase && !forDate)) {
+        const candidates = resolved.kind === 'ambiguous' ? resolved.candidates : [target, resolved.owner];
+        throw new Error(t('mcp.error.resaleOwner', { list: candidates.map((s) => s.name + ' (' + s.id + ')').join(', ') }));
+      }
+      owner = resolved.owner;
+    }
+    if (target.proxy || owner.proxy) throw new Error(t('core.subError.resaleProxy'));
+    const list = owner.resales ?? [];
+    const fromChild = target.id !== owner.id;
+    if (a.perk !== undefined && (child || fromChild)) throw new Error(t('mcp.error.invalidInput', { field: 'perk' }));
+    const perk = a.perk === undefined ? undefined : findPerk(owner, String(a.perk));
+    let id: string, next: typeof list;
+    if (a.delete_id !== undefined) {
+      id = String(a.delete_id);
+      if (!matchingHit) throw new Error(t('mcp.error.invalidInput', { field: 'delete_id' }));
+      next = list.filter((r) => r.id !== id);
+    } else {
+      const previous = matchingHit?.resale;
+      const day = a.date !== undefined ? date(a.date, 'date') : (previous?.date ?? today);
+      const forDate = a.for_date !== undefined ? date(a.for_date, 'for_date') : previous?.forDate;
+      const amount = a.amount !== undefined ? num(a.amount, 'amount') : (previous?.amount ?? num(a.amount, 'amount'));
+      const currency = (a.currency !== undefined ? (str(a.currency) ?? '') : (previous?.currency ?? currentPhase(owner, day).currency)).toUpperCase();
+      if (a.currency !== undefined || !previous) validateCurrency(st, currency);
+      const item = a.item !== undefined ? (str(a.item)?.trim() ?? '') : (perk?.name ?? previous?.item ?? (child || fromChild ? target.name : ''));
+      if (!item || amount <= 0) throw new Error(t('core.subError.resale'));
+      const note = a.note !== undefined ? str(a.note)?.trim() || undefined : previous?.note;
+      id = str(a.id) ?? 'rs_' + uid();
+      const subId = previous?.subId ?? (fromChild ? target.id : undefined);
+      const perkId = perk?.id ?? previous?.perkId;
+      const record = {
+        id,
+        date: day,
+        forDate,
+        amount,
+        currency,
+        item,
+        ...(subId ? { subId } : {}),
+        ...(perkId ? { perkId } : {}),
+        ...(note ? { note } : {}),
+      };
+      next = previous ? list.map((r) => (r.id === id ? record : r)) : [...list, record];
+    }
+    const prepared = prepareSubWrite(owner, { ...owner, resales: next }, today, st);
+    if (prepared.error !== undefined) throw new Error(prepared.error);
+    const after = prepared.sub;
+    return persist(ctx, st, today, after, a.dry_run, ['resales'], undefined, {
+      resale_id: id,
+      source_subscription: target.id,
+      owner_subscription: { id: owner.id, name: owner.name },
+      resale: (a.delete_id ? list : after.resales)?.find((r) => r.id === id),
+      net_cost: { before: netCostOut(st, owner, today), after: netCostOut(st, after, today) },
+    });
   },
 };
 

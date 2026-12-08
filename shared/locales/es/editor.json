@@ -307,6 +307,11 @@
     "chooseSub": "Suscripción",
     "priceHint": "Déjalo en 0 para un beneficio incluido, o indica un precio si es un complemento.",
     "unlink": "Desvincular",
-    "remove": "Quitar"
+    "remove": "Quitar",
+    "end": "Fin de la promo",
+    "afterEnd": "Tras vencer",
+    "afterStop": "Finalizar",
+    "afterFull": "Pasar a precio normal",
+    "fullPrice": "Precio completo"
   }
 }

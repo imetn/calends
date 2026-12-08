@@ -18,7 +18,7 @@ import { affectedPriceCharges } from '../../../shared/phases.ts';
 import { ChangePanel } from '../components/ChangePanel.tsx';
 
 import { currentRoute } from '../router.ts';
-import { api, deleteSub, getState, savePerson, saveSettings, saveSub } from '../store.ts';
+import { api, deleteSub, getState, savePerson, saveSettings, saveSub, saveSubsBatch } from '../store.ts';
 import { run } from '../toast.ts';
 import { linkPerson } from './person-fields.tsx';
 
@@ -88,39 +88,27 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
           const err = validateExistingChildLink(target, final, item.follow, curSubs, today);
           if (err) throw new Error(err);
         }
-        // 先解除要解绑的子订阅，再保存主订阅，最后写入新增/新挂上的子订阅
-        const doneUnlink = new Set<string>();
-        const doneUpsert = new Set<string>();
-        try {
-          for (const childId of linked.unlink) {
-            const cur = getState().subscriptions.find((x) => x.id === childId);
-            if (cur) {
-              const next = unlinkChildSub(cur, final.id, today);
-              if (next !== cur) await saveSub(next);
-            }
-            doneUnlink.add(childId);
+        // 有子订阅关联变更时走单事务批量提交（解绑子卡 → 主卡 → 新建/挂接子卡一次原子落库），杜绝半成功状态
+        const batch: Subscription[] = [];
+        for (const childId of linked.unlink) {
+          const cur = getState().subscriptions.find((x) => x.id === childId);
+          if (cur) {
+            const next = unlinkChildSub(cur, final.id, today);
+            if (next !== cur) batch.push(next);
           }
-          await saveSub(final);
-          if (link.after) await savePerson(link.after);
-          for (const item of linked.upsert) {
-            if (item.kind === 'new') {
-              await saveSub(buildLinkedChildSub(item, final, today));
-              doneUpsert.add(item.id);
-            } else {
-              const cur = getState().subscriptions.find((x) => x.id === item.subId);
-              if (cur) await saveSub(applyChildLink(cur, final.id, item.follow, today));
-              doneUpsert.add(item.subId);
-            }
-          }
-        } catch (e) {
-          if (doneUnlink.size || doneUpsert.size) {
-            setLinked((prev) => ({
-              unlink: prev.unlink.filter((id) => !doneUnlink.has(id)),
-              upsert: prev.upsert.filter((x) => !doneUpsert.has(x.kind === 'new' ? x.id : x.subId)),
-            }));
-          }
-          throw e;
         }
+        batch.push(final);
+        for (const item of linked.upsert) {
+          if (item.kind === 'new') {
+            batch.push(buildLinkedChildSub(item, final, today));
+          } else {
+            const cur = getState().subscriptions.find((x) => x.id === item.subId);
+            if (cur) batch.push(applyChildLink(cur, final.id, item.follow, today));
+          }
+        }
+        if (batch.length > 1) await saveSubsBatch(batch);
+        else await saveSub(final);
+        if (link.after) await savePerson(link.after);
         writeDraft(key, undefined);
         onClose();
       },

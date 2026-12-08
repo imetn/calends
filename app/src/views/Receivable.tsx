@@ -22,7 +22,7 @@ import { CurrencySelect } from '../components/Picker.tsx';
 import { Sheet, tipProps, tipSet, TipTable } from '../components/overlays.tsx';
 import { Cell, Group } from '../components/ui.tsx';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
-import { NumInput, useSubmit } from '../components/inputs.tsx';
+import { NoteInput, NumInput, useSubmit } from '../components/inputs.tsx';
 import { run } from '../toast.ts';
 import { useReceiptFiles } from './detail/FilesCard.tsx';
 
@@ -236,7 +236,7 @@ export function ReceivableSheet({
             </Cell>
           )}
           <Cell label={t('receivable.note')}>
-            <input value={note} placeholder={t('receivable.notePh')} onChange={(e) => setNote(e.target.value)} />
+            <NoteInput value={note} placeholder={t('receivable.notePh')} onValue={setNote} />
           </Cell>
         </Group>
         {receiptFiles.group}
@@ -426,7 +426,7 @@ export function periodFields(
                   {
                     key: 'note',
                     label: t('receivable.note'),
-                    value: <input value={e.patch.note} placeholder={t('receivable.notePh')} onChange={(ev) => e.setNote(ev.currentTarget.value)} />,
+                    value: <NoteInput value={e.patch.note} placeholder={t('receivable.notePh')} onValue={e.setNote} />,
                   },
                 ]
               : data.note

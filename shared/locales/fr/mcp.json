@@ -12,7 +12,8 @@
     "createdCategory": "Catégorie créée : {name}",
     "createPerson": "Sera ajouté aux personnes : {name}",
     "createdPerson": "Ajouté aux personnes : {name}",
-    "transfer": "Cession"
+    "transfer": "Cession",
+    "resale": "Revenus de revente"
   },
   "error": {
     "shareFull": "« {name} » est complet ({seats} places)",
@@ -89,7 +90,8 @@
     "meterLinked": "« {name} » est lié depuis « {owner} » : saisissez les valeurs et renommez-le là-bas",
     "noMeters": "Cet abonnement n’a pas encore de compteurs ; définissez-les d’abord avec set_meters",
     "fileSource": "Indiquez une seule source de fichier : content_base64, url ou upload_link.",
-    "fileFetch": "Impossible de télécharger {url}"
+    "fileFetch": "Impossible de télécharger {url}",
+    "resaleOwner": "À quel abonnement imputer cette revente ? Candidats : {list}. Précisez owner ou for_date."
   },
   "tool": {
     "get_overview": "Aperçu du registre",
@@ -132,6 +134,7 @@
     "list_files": "Lister les fichiers",
     "get_file": "Lire un fichier",
     "upload_file": "Téléverser un fichier",
-    "update_file": "Modifier un fichier"
+    "update_file": "Modifier un fichier",
+    "record_resale": "Enregistrer une revente"
   }
 }

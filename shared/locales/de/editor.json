@@ -307,6 +307,11 @@
     "chooseSub": "Abo",
     "priceHint": "0 für einen kostenlosen Vorteil, sonst einen Preis für ein Add-on angeben.",
     "unlink": "Verknüpfung lösen",
-    "remove": "Entfernen"
+    "remove": "Entfernen",
+    "end": "Ende des Vorteils",
+    "afterEnd": "Danach",
+    "afterStop": "Beenden",
+    "afterFull": "Auf Vollpreis wechseln",
+    "fullPrice": "Vollpreis"
   }
 }

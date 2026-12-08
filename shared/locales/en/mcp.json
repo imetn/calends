@@ -12,7 +12,8 @@
     "createdCategory": "Created category: {name}",
     "createPerson": "Will create person: {name}",
     "createdPerson": "Created person: {name}",
-    "transfer": "Transfer"
+    "transfer": "Transfer",
+    "resale": "Resale proceeds"
   },
   "error": {
     "shareFull": "“{name}” is full ({seats} seats)",
@@ -89,7 +90,8 @@
     "meterLinked": "“{name}” is linked from “{owner}”: record values and rename it there",
     "noMeters": "This subscription has no meters yet; define them with set_meters first",
     "fileSource": "Give exactly one file source: content_base64, url or upload_link.",
-    "fileFetch": "Could not download {url}"
+    "fileFetch": "Could not download {url}",
+    "resaleOwner": "Which subscription should receive this resale? Candidates: {list}. Specify owner or provide the entitlement date in for_date."
   },
   "tool": {
     "get_overview": "Ledger overview",
@@ -132,6 +134,7 @@
     "list_files": "List files",
     "get_file": "Read file",
     "upload_file": "Upload file",
-    "update_file": "Update file"
+    "update_file": "Update file",
+    "record_resale": "Record resale proceeds"
   }
 }

@@ -35,7 +35,8 @@
     "tipNow": "Mes {month}, Cargos pendientes {pending}\nAcumulado {total}",
     "avg": "Media mensual",
     "peak": "Mes pico",
-    "peakAt": "Pico en {when}"
+    "peakAt": "Pico en {when}",
+    "resaleNote": "Incluye reventa {amount}"
   },
   "all": {
     "label": "Gasto total en suscripciones",

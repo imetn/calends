@@ -26,7 +26,8 @@
   "view": {
     "grid": "Thẻ",
     "list": "Danh sách",
-    "gantt": "Dòng thời gian"
+    "gantt": "Dòng thời gian",
+    "perks": "Quyền lợi"
   },
   "sort": {
     "label": "Sắp xếp",
@@ -138,5 +139,11 @@
   "monthlySame": "Bằng giá niêm yết",
   "bundle": {
     "followsParent": "Theo gói chính"
+  },
+  "perks": {
+    "filterResold": "Đã bán lại",
+    "empty": "Không có quyền lợi hay gói liên kết phù hợp",
+    "historicalBundle": "Từng liên kết",
+    "addon": "Mua kèm"
   }
 }

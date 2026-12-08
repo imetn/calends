@@ -281,6 +281,11 @@
     "chooseSub": "訂閱",
     "priceHint": "金額為 0 表示免費附贈，填寫金額則為付費加購。",
     "unlink": "解除關聯",
-    "remove": "移除"
+    "remove": "移除",
+    "end": "優惠 / 贈送截止日",
+    "afterEnd": "到期後",
+    "afterStop": "到期結束",
+    "afterFull": "自動轉全價",
+    "fullPrice": "恢復全價"
   }
 }

@@ -29,7 +29,7 @@ import { DatePicker } from '../../components/DatePicker.tsx';
 import { CatIcon, SubIcon } from '../../components/marks.tsx';
 import { Cell, Group } from '../../components/ui.tsx';
 import { Icon } from '../../components/icons.tsx';
-import { ClearablePreview, LinkInput, NumInput, Seg, Stepper, Toggle } from '../../components/inputs.tsx';
+import { ClearablePreview, LinkInput, NoteInput, NumInput, Seg, Stepper, Toggle } from '../../components/inputs.tsx';
 import { isDomainCat } from '../../derive.ts';
 
 import { stopForm } from '../../../../shared/stop-form.ts';
@@ -43,6 +43,7 @@ import { PersonProfileSheet } from '../PersonProfile.tsx';
 import { CurrencySelect, Picker, RegionSelect } from '../../components/Picker.tsx';
 
 import { transfersOf } from '../../../../shared/transfers.ts';
+import { perksOf } from '../../../../shared/perks.ts';
 
 import type { useEditorFields } from './useEditorFields.ts';
 import { CYCLES, STATUS } from './useEditorFields.ts';
@@ -378,10 +379,10 @@ export function SharingFields({ context }: { context: ReturnType<typeof useEdito
             />
           )}
           <Cell label={t('editor.field.notes')}>
-            <input
+            <NoteInput
               value={f.proxy.note ?? ''}
               placeholder={t('editor.proxy.notePlaceholder')}
-              onChange={(e) => up({ proxy: { ...f.proxy!, note: val(e) || undefined } })}
+              onValue={(v) => up({ proxy: { ...f.proxy!, note: v || undefined } })}
             />
           </Cell>
         </>
@@ -434,7 +435,7 @@ function IconField({ f, up }: { f: Subscription; up: (p: Partial<Subscription>) 
 }
 
 export function MoreFields({ context }: { context: ReturnType<typeof useEditorFields> }) {
-  const { isNew, f, up, state, today, val, lt, setTransfer, linkedItems, setBundleSheet, more } = context;
+  const { isNew, f, up, state, today, val, lt, setTransfer, setPerk, linkedItems, setBundleSheet, more } = context;
   // 下次扣款日按保存后的样子显示：改了周期或提前天数，这里跟着重算；手动改的直接存成下次扣款日
   const saved = state.subscriptions.find((s) => s.id === f.id);
   const manualDue =
@@ -479,6 +480,31 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
               ))
             ) : (
               <Cell label={<span className="muted">{t('editor.bundle.childrenNone')}</span>} />
+            )}
+          </Group>
+        )}
+        {/* 附带权益：配额、折扣资格等非独立订阅权益；完成时随整张表单保存 */}
+        {!f.proxy && (
+          <Group
+            title={t('detail.perk.titleShort')}
+            action={
+              <button type="button" className="btn plain" onClick={() => setPerk({})}>
+                <Plus size={14} /> {t('common.add')}
+              </button>
+            }
+          >
+            {f.perks?.length ? (
+              perksOf(f).map((pk) => (
+                <Cell key={pk.id} label={pk.name} onClick={() => setPerk({ perkId: pk.id })}>
+                  {pk.used ? (
+                    <span className="badge">{t('detail.perk.status.used')}</span>
+                  ) : pk.cycle ? (
+                    <span className="muted">{cycleLabel(pk.cycle)}</span>
+                  ) : null}
+                </Cell>
+              ))
+            ) : (
+              <Cell label={<span className="muted">{t('detail.perk.none')}</span>} />
             )}
           </Group>
         )}

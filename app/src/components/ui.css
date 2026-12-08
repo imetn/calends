@@ -286,6 +286,25 @@
   padding-left: 0;
   border-left: 0;
 }
+/* 宽容器单行内联指标（1–4 项）：按内容自然宽度弹性分配列宽（如长日期多拿一点、短金额少占一点），避免被刚性 25% 硬折两行；双行叠放与 5+ 项维持等分网格保证竖线对齐 */
+@container (min-width: 521px) {
+  .metric-cards.inline:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) .metric-grid {
+    display: flex;
+  }
+  .metric-cards.inline:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) .metric-grid > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .metric-cards.inline:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) .metric-grid > div:last-child {
+    padding-right: 0;
+  }
+  .metric-stack:has(> .metric-cards + .metric-cards) > .metric-cards.inline .metric-grid {
+    display: grid;
+  }
+  .metric-stack:has(> .metric-cards + .metric-cards) > .metric-cards.inline .metric-grid > div:last-child {
+    padding-right: 16px;
+  }
+}
 /* 八项排成两行四列：行间一条横线，各列竖线上下贯通、穿过横线 */
 .metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(5) {
   padding-left: 0;

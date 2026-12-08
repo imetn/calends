@@ -38,7 +38,8 @@ export const listWords = (q: string | undefined) => (q ?? '').trim().toLowerCase
 export function listHaystack(state: Pick<AppState, 'methods'> & Partial<Pick<AppState, 'subscriptions'>>, s: Subscription, today: string): string {
   const method = state.methods.find((m) => m.id === listMethod(s, today))?.name;
   const parent = state.subscriptions ? bundleSource(s, state.subscriptions, today)?.parent.name : undefined;
-  return [s.name, s.category, ...s.tags, s.notes, s.region, s.url, method, parent].filter(Boolean).join(' ').toLowerCase();
+  const perks = (s.perks ?? []).flatMap((p) => [p.name, p.note]);
+  return [s.name, s.category, ...s.tags, s.notes, s.region, s.url, method, parent, ...perks].filter(Boolean).join(' ').toLowerCase();
 }
 
 const literal: WordMatch = (word, text) => text.includes(word);

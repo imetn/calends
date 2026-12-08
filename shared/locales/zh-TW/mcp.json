@@ -12,7 +12,8 @@
     "createdCategory": "已新增分類：{name}",
     "createPerson": "將新增人員：{name}",
     "createdPerson": "已新增人員：{name}",
-    "transfer": "轉讓"
+    "transfer": "轉讓",
+    "resale": "轉賣收入"
   },
   "error": {
     "shareFull": "「{name}」已經坐滿了（{seats} 個位置）",
@@ -86,7 +87,8 @@
     "meterLinked": "「{name}」關聯自「{owner}」，請到該訂閱記錄數值或修改名稱",
     "noMeters": "這個訂閱還沒有用量指標，請先用 set_meters 定義",
     "fileSource": "請只提供一種檔案來源：content_base64、url 或 upload_link。",
-    "fileFetch": "無法下載 {url}"
+    "fileFetch": "無法下載 {url}",
+    "resaleOwner": "這筆轉賣收入應記到哪個訂閱？候選訂閱：{list}。請用 owner 指定歸屬訂閱，或用 for_date 提供權益所屬日期。"
   },
   "tool": {
     "get_overview": "帳本概況",
@@ -129,6 +131,7 @@
     "list_files": "檔案列表",
     "get_file": "讀取檔案",
     "upload_file": "上傳檔案",
-    "update_file": "修改檔案"
+    "update_file": "修改檔案",
+    "record_resale": "記錄轉賣收入"
   }
 }

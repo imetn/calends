@@ -17,6 +17,7 @@ import { waterfallDomain } from './chart-data.ts';
 import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
 import * as bundle from './bundle.ts';
+import * as perks from './perks.ts';
 import * as format from './format.ts';
 import * as fx from './fx.ts';
 import * as reports from './scope-report.ts';
@@ -113,6 +114,7 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     canUseSingleKey,
     ...billing,
     ...bundle,
+    ...perks,
     detailHistoryEnd,
     ...contract,
     contractNow: () => undefined,
@@ -207,6 +209,7 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     Seg: 'Seg',
     Stepper: 'Stepper',
     Toggle: 'Toggle',
+    NoteInput: 'NoteInput',
     SubIcon: 'SubIcon',
     TailName: 'TailName',
     CatIcon: 'CatIcon',
@@ -221,6 +224,10 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     Toolbar: 'Toolbar',
     ScopeReport: 'ScopeReport',
     Gantt: 'Gantt',
+    PerksView: 'PerksView',
+    PerksCard: 'PerksCard',
+    Resales: 'Resales',
+    Tag: 'Tag',
     Composition: 'Composition',
     useCallback: (fn: unknown) => fn,
     // 弹窗叠加层级（overlays 的 SheetNested）：测试里都当作最底层
@@ -1362,7 +1369,7 @@ test('收款表单按应收预填：上面只读的收费，默认勾最早没�
     const checked = render().filter((n) => n.type === 'input' && n.props.type === 'checkbox' && n.props.checked);
     assert.equal(checked.length, 1);
     assert.equal(input('receivable.amount', 'NumInput').props.value, due.amount);
-    input('receivable.note', 'input').props.onChange({ target: { value: '审查草稿' } });
+    input('receivable.note', 'NoteInput').props.onValue('审查草稿');
     input('receivable.receivedOn', 'DatePicker').props.onChange('2026-10-21');
     if (edit === 'amount' || edit === 'zero') input('receivable.amount', 'NumInput').props.onValue(edit === 'zero' ? 0 : 12.34);
     if (edit === 'currency') input('receivable.amount', 'CurrencySelect').props.onChange('EUR');
@@ -2297,8 +2304,8 @@ test('收款保存失败保留草稿且不关闭；重试成功只增加一条�
         closed++;
       },
     });
-  const note = () => render().find((n) => n.type === 'input' && n.props.placeholder === 'receivable.notePh')!;
-  note().props.onChange({ target: { value: 'keep draft' } });
+  const note = () => render().find((n) => n.type === 'NoteInput' && n.props.placeholder === 'receivable.notePh')!;
+  note().props.onValue('keep draft');
   const record = () =>
     all(render().find((n) => n.type === 'Sheet')!.props.foot)
       .find((n) => n.type === 'button' && n.children.includes('receivable.record'))!
@@ -4464,7 +4471,7 @@ test('点开已收的格子弹出这一笔的明细，可改可删；没收的�
       .find((n) => n.type === 'TipTable')!
       .props.rows.map((row: { value: { type?: string } }) => row.value?.type)
       .filter(Boolean),
-    ['DatePicker', 'NumInput', 'input'],
+    ['DatePicker', 'NumInput', 'NoteInput'],
   );
   assert.deepEqual(
     all(editing)
@@ -5101,4 +5108,49 @@ test('AI payment confirmation cards display original foreign currency and actual
     { subscription: { id: 'sub-multi', name: 'Fictional Multi-Phase', price: { amount: 15, currency: 'USD' } }, after: audState.subscriptions[2] },
   );
   assert.equal(rowMap(separatePeriodsRows).get('assistant.f.amount'), format.flow(-12, 'GBP'));
+});
+
+test('assistant summaryRows formats record_resale (add, cross-owner, delete) and update_subscription perks cleanly', () => {
+  const assistant = harness('../app/src/views/Assistant.tsx', 'summaryRows', {}, { storageKey: (s: string) => s, ...assistantFields });
+  const added = assistant.call(
+    'summaryRows',
+    'record_resale',
+    { subscription: 'child', date: '2026-06-05', for_date: '2026-05-20', amount: 18, currency: 'USD' },
+    st,
+    'USD',
+    {
+      source_subscription: 'child',
+      owner_subscription: { id: 'parent', name: 'Parent Bundle' },
+      resale: { item: 'Included Music', date: '2026-06-05', forDate: '2026-05-20', amount: 18, currency: 'USD', note: 'Sold slot' },
+    },
+  ) as Array<[string, unknown]>;
+  const addedText = JSON.stringify(added);
+  assert.ok(addedText.includes('Included Music'));
+  assert.ok(addedText.includes('Parent Bundle'));
+  assert.ok(addedText.includes('+$18.00') || addedText.includes('+$18'));
+  assert.ok(addedText.includes('Sold slot'));
+
+  const deleted = assistant.call('summaryRows', 'record_resale', { subscription: 'parent', delete_id: 'r1' }, st, 'USD', {
+    source_subscription: 'parent',
+    owner_subscription: { id: 'parent', name: 'Parent Bundle' },
+    resale: { item: 'Voucher', date: '2026-06-05', amount: 10, currency: 'USD' },
+  }) as Array<[string, unknown]>;
+  const delText = JSON.stringify(deleted);
+  assert.ok(delText.includes('Voucher'));
+  assert.ok(delText.includes('common.delete'));
+
+  const perksUpdate = assistant.call(
+    'summaryRows',
+    'update_subscription',
+    { subscription: 'parent', set: { perks: [{ name: 'Colab 2000h' }, { name: 'API $100' }] } },
+    st,
+    'USD',
+  ) as Array<[string, unknown]>;
+  assert.ok(JSON.stringify(perksUpdate).includes('Colab 2000h\\nAPI $100'));
+  assert.ok(!JSON.stringify(perksUpdate).includes('[object Object]'));
+
+  const perksClear = assistant.call('summaryRows', 'update_subscription', { subscription: 'parent', set: { perks: null } }, st, 'USD') as Array<
+    [string, unknown]
+  >;
+  assert.ok(JSON.stringify(perksClear).includes('common.clear'));
 });

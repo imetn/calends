@@ -67,7 +67,11 @@
     "bundleProxy": "Un paiement pour un tiers ne peut pas être lié à un abonnement principal",
     "bundleUsed": "Lié par {names} ; dissociez-les d’abord",
     "bundleHistory": "La liaison modifierait d’anciens paiements ou périodes de service. Liez à partir de la date voulue via Historique → Changer d’offre.",
-    "bonus": "La date de fin de la période offerte doit être postérieure à la date de début"
+    "bonus": "La date de fin de la période offerte doit être postérieure à la date de début",
+    "perk": "Avantage invalide : chaque entrée doit avoir un identifiant unique, un nom ainsi que des dates et un cycle valides",
+    "perkProxy": "Les abonnements payés pour un tiers ne peuvent pas contenir d'avantages",
+    "resale": "Revente invalide : identifiant unique, date valide, montant positif, devise et libellé requis",
+    "resaleProxy": "Les abonnements payés pour un tiers ne peuvent pas enregistrer de reventes"
   },
   "phase": {
     "switchTooEarly": "La date d’effet doit être postérieure au début de la phase actuelle",

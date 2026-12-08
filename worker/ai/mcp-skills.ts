@@ -119,7 +119,8 @@ Load this reference when importing multi-month bills, recording price/plan/regio
 - **Resubscribing after a real stop**: \`change_plan(action="resume", ...)\` to start a new phase while keeping the stopped history intact.
 
 ## Bundled Perks, Transfers & Meters
-- **Bundled perk / add-on**: pass \`bundle: { parent: "<parent id or name>", follow: true }\`. Free perks use \`price: 0\` and omit/\`null\` \`method\` (never invent a hypothetical MSRP).
+- **Bundled perk / add-on**: pass \`bundle: { parent: "<parent id or name>", follow: true }\` (or \`follow: false\` with \`end\` and \`after\` for a promo-to-full-price transition; pass \`from_perk\` to activate an existing parent perk atomically). Free perks use \`price: 0\` and omit/\`null\` \`method\` (never invent a hypothetical MSRP).
+- **Perks and resale receipts**: pass \`perks\` directly on \`create_subscription\` or replace them with \`update_subscription\` \`set.perks\` (omit \`id\` to auto-generate one; pass \`null\` to clear). Search perks with \`list_subscriptions\`, inspect \`get_subscription\`, and record/update/delete proceeds with \`record_resale\` (confirm \`owner\` or \`for_date\` when phases overlap). Include resale cash in \`spending_stats\` with \`include_resales: true\`.
 - **Second-hand takeover / handoff cash**: use \`record_transfer\`.
 - **Separate bill & payment dates**: \`update_subscription\` \`set.settlement\`.
 - **Custom usage metrics** (electricity, traffic, mileage): \`set_meters\` + \`add_readings\`; read computed totals and unit prices from \`get_subscription.meters\`.

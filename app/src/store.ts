@@ -457,6 +457,7 @@ export { toast, copyText, run, type ToastKind, type ToastOptions } from './toast
 export { writePref, usePref } from './prefs.ts';
 export const {
   saveSub,
+  saveSubsBatch,
   deleteSub,
   reorderMethods,
   saveMethod,

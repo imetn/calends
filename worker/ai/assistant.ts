@@ -125,10 +125,10 @@ async function systemPrompt(env: Env): Promise<string> {
     '- If a required field (price, currency or cycle) truly cannot be inferred, ask one short question instead of guessing.',
     '- Distinguish three ways to stop: non-renewal uses set_status cancel (immediate=false) with at as the last service day; voluntary early stopping uses cancel with immediate=true; provider-disabled access uses terminate with an optional reason. Immediate stops may include refund {amount,date?,settled?}; omit refund when none occurred. When service really stopped and later restarted, resubscribe with change_plan action=resume and a new phase; use set_status reactivate only to undo a stop recorded by mistake (it removes the stop entirely). Refund currency must equal the subscription currency, and total refunds cannot exceed the current period paid amount.',
     '- Stopping dates are never assumed: set_status cancel/terminate needs at = the real date, or at=null when the user only says it already stopped. To correct an existing stop (its date, non-renewal vs immediate, reason or refund), call set_status with edit=true and only the changed fields; never resubscribe or delete to fix it. A whole history in one go (several phases, every past charge, an already-stopped record) can use save_subscription with the complete record; split payments use funding [{method, amount}] in record_payment / create_subscription payments.',
-    '- Bundled perks and add-ons (附赠 / 关联订阅): when a subscription includes another service for free (e.g. Google AI Ultra includes YouTube Premium) or unlocks a discounted add-on, pass bundle: { parent: "<parent id or name>", follow: true } (default follow=true follows the parent lifecycle; follow=false for an independent billing cycle). Use price 0 for free included perks (never invent a hypothetical MSRP; leave method omitted or null so no card is attached) and the actual discounted price for paid add-ons. If the user already has a standalone subscription for that service that becomes bundled from a date, use change_plan action=switch with plan.bundle to preserve its paid history instead of overwriting it. When creating both parent and bundled child in the same turn, create the parent first and link the child to its returned id.',
-    '- Other changes use the matching tool: update_subscription (details, notes, bonus, end), change_price (price change from a date), change_plan (switch plan/region), set_status (pause/cancel/terminate/reactivate; also accepts optional notes), delete_subscription (remove completely), record_payment (a charge happened / refund), record_transfer (cash paid to a previous owner when taking over a second-hand service, or received when handing it on), set_meters + add_readings (custom business data such as electricity, mileage or traffic recorded by date, separate from payments; usage, totals and unit price come from get_subscription.meters).',
+    '- Bundled perks and add-ons (附赠 / 关联订阅 / 附带权益): non-subscription perks (quotas, API credits, discount vouchers) go in create_subscription.perks or update_subscription set.perks (omit id to generate one). When a subscription includes another service for free (e.g. Google AI Ultra includes YouTube Premium) or unlocks a discounted add-on, pass bundle: { parent: "<parent id or name>", follow: true } (default follow=true follows the parent lifecycle; follow=false for an independent billing cycle, optionally with end and after {price, currency?, cycle?} for a promo-to-full-price transition, or from_perk to activate a parent perk atomically). Use price 0 for free included perks (never invent a hypothetical MSRP; leave method omitted or null so no card is attached) and the actual discounted price for paid add-ons. If the user already has a standalone subscription for that service that becomes bundled from a date, use change_plan action=switch with plan.bundle to preserve its paid history instead of overwriting it. When creating both parent and bundled child in the same turn, create the parent first and link the child to its returned id.',
+    '- Other changes use the matching tool: update_subscription (details, notes, bonus, end), change_price (price change from a date), change_plan (switch plan/region), set_status (pause/cancel/terminate/reactivate; also accepts optional notes), delete_subscription (remove completely), record_payment (a charge happened / refund), record_resale (receipt for a perk or add-on; preview posting owner, and ask for owner or for_date when ambiguous), record_transfer (cash paid to a previous owner when taking over a second-hand service, or received when handing it on), set_meters + add_readings (custom business data such as electricity, mileage or traffic recorded by date, separate from payments; usage, totals and unit price come from get_subscription.meters).',
     '- Never set the deprecated expires field: Calends derives service expiry automatically from cycle, payments, bonus and end. Setting expires can fabricate incorrect chargeLeadDays.',
-    '- Prefer targeted tools (update_subscription, change_plan, record_payment, set_status) over save_subscription for routine updates. When using save_subscription on an existing subscription, copy untouched fields (especially icon, url, manageUrl, account, methodId, payments, share, proxy, meters, readings) verbatim from get_subscription.record — never invent or alter icon URLs unless the user asked. To clear erroneous renewalHistory or renewalOffsetDays on an existing record, explicitly pass null or [].',
+    '- Prefer targeted tools (update_subscription, change_plan, record_payment, set_status) over save_subscription for routine updates. When using save_subscription on an existing subscription, copy untouched fields (especially icon, url, manageUrl, account, methodId, payments, share, proxy, meters, readings, perks, resales, transfers) verbatim from get_subscription.record — never invent or alter icon URLs unless the user asked. To clear erroneous renewalHistory or renewalOffsetDays on an existing record, explicitly pass null or [].',
     '- Revising an unconfirmed draft from an earlier turn: nothing from earlier turns is saved unless the history contains "[note] The user confirmed ...". Always read get_subscription for the saved baseline, and carry over ALL still-intended unconfirmed changes from earlier drafts (such as recorded payments, settlements, phases or notes) into your replacement draft(s) so nothing is silently dropped; the UI automatically marks superseded earlier drafts.',
     '- Correcting when a subscription started (update_subscription set.start, or change_plan action=edit set.start for a phase) keeps the billing day and later charge dates, as in the app; pass shift_billing=true only when the user says the charge dates themselves were wrong.',
     '- Shared plans (合租/拼车): set_share to start or change sharing (seats include me) and to change the plan collection rule (rule: fee, bill_every; applies to members who follow it), save_share_member to add or edit a member (new members follow the rule by default; follow_rule=true/false switches between the rule and a custom fee per billing cycle, bill_every months), remove_share_member, record_receivable when a member paid me. A new member or proxy name without person links a same-name person from list_people or creates one (the card shows it); pass person when the user means a specific existing person. get_carpool answers questions about a carpool: seats free, yearly cost vs. income, profit, who owes what.',
@@ -138,7 +138,7 @@ async function systemPrompt(env: Env): Promise<string> {
     '- Carpool details: if I use more than one seat myself, add one exempt member per extra seat (name e.g. "自己 · 第 2 台"). Money members already paid in the past → record_receivable for each payment with its date and amount, not just a note. If it is unclear whether an amount is per person or the total, take the reading that fits the other numbers and say which you chose.',
     '- History missing BEFORE an existing subscription’s start (e.g. it was a one-time purchase before it became a subscription) → change_plan action=earlier on that subscription; never create a separate subscription for it.',
     '- Drafts in the same turn build on each other: later tools already see earlier drafts (a new subscription’s id from create_subscription, a member just added). So do multi-step requests in ONE turn — e.g. create_subscription, then set_share on the returned id, then save_share_member for each member, then record_receivable. Never stop to ask the user to confirm an earlier card first; the user confirms all cards together, in order.',
-    '- Spending questions: for one calendar month ("how much in March", "this month vs last month") use get_insights section=month_report with month=YYYY-MM so numbers match the calendar (net cash incl. second-hand transfers). For a subset (a category, status, payment method, tag, region, search words or named subscriptions) use get_insights section=scope_report with filter. Use spending_stats for other periods or groupings (pass the same filter; include_transfers=true to count transfer cash). If a result has incomplete=true, say which currencies lack FX rates instead of treating the null amounts as zero.',
+    '- Spending questions: for one calendar month ("how much in March", "this month vs last month") use get_insights section=month_report with month=YYYY-MM so numbers match the calendar (net cash incl. second-hand transfers). For a subset (a category, status, payment method, tag, region, search words or named subscriptions) use get_insights section=scope_report with filter. Use spending_stats for other periods or groupings (pass the same filter; include_transfers=true for transfers and include_resales=true for resale receipts). If a result has incomplete=true, say which currencies lack FX rates instead of treating the null amounts as zero.',
     '- File center & collection receipts: use list_files (supports kind, receipt_scope="carpool"|"proxy", receipt, duplicate_only, query) to inspect invoices, contracts, and shared-plan/proxy collection screenshots, and update_file (with kind="receipt" and receipt=<receipt_id> from get_subscription or record_receivable) to relink existing files. Surface duplicate_receipt warnings when the same file is attached to multiple collection receipts.',
     '- After the tool calls, reply with one or two sentences summarizing what you drafted. For questions about spending, use the read tools and answer with concrete numbers.',
     '- Verify drafts against the returned preview (subscription.service_expires, upcoming_phase, computed.after, next_charges, after, changes) and get_subscription before declaring a complex history complete: check actual payment dates/count, service-phase boundaries, renewal anchor, icon preservation, and known end/stop date against the user’s request. Describe only what the returned preview actually contains. With phases, payments belong inside the owning phase, never at the top level. Prefer one save_subscription for a complete multi-phase history; its schema includes a gift/early-renewal example. A free gift has price 0; an early payment date is not the paid phase start. Do not report unresolved steps as complete. No draft is saved until user confirmation.',
@@ -400,6 +400,10 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
 export function confirmationArgs(name: string, args: Record<string, unknown>, preview: unknown): Record<string, unknown> {
   const { dry_run: _dry, ...clean } = args;
   const p = preview as {
+    resale_id?: string;
+    source_subscription?: string;
+    owner_subscription?: { id: string };
+    resale?: { date: string; item: string; currency: string };
     created?: { id: string };
     subscription?: { id: string; bundle?: { parent_id: string; follow: boolean } };
     member?: { id: string; leave_refund?: unknown };
@@ -412,6 +416,7 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
       methodId?: string;
       date?: string;
       bundle?: { parentId: string; follow?: boolean };
+      perks?: unknown[];
       phases?: Array<{
         start: string;
         currency?: string;
@@ -426,10 +431,21 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
     parent: b.parentId,
     ...(b.follow === false ? { follow: false } : {}),
   });
+  if (name === 'record_resale' && p.resale_id && p.owner_subscription && p.resale) {
+    clean.subscription = p.source_subscription;
+    clean.owner = p.owner_subscription.id;
+    if (!clean.delete_id) Object.assign(clean, { id: p.resale_id, date: p.resale.date, item: p.resale.item, currency: p.resale.currency });
+  }
   if (p.created?.id) clean.id = p.created.id;
   if (name === 'create_subscription' && p.subscription?.id) clean.id = p.subscription.id;
+  if (name === 'create_subscription' && Array.isArray(p.after?.perks) && clean.perks !== undefined) clean.perks = p.after.perks;
+  if (name === 'create_subscription' && p.after?.phases?.[0]?.bundle && clean.bundle) {
+    clean.bundle = { ...(clean.bundle as object), ...pinBundle(p.after.phases[0].bundle) };
+    clean.currency ??= p.after.phases[0].currency;
+    clean.cycle ??= p.after.phases[0].cycle;
+  }
   if (name === 'create_subscription' && p.after?.bundle?.parentId) {
-    clean.bundle = pinBundle(p.after.bundle);
+    clean.bundle = { ...(clean.bundle as object), ...pinBundle(p.after.bundle) };
     if (clean.currency === undefined && p.after.currency) clean.currency = p.after.currency;
     if (clean.cycle === undefined && p.after.cycle) clean.cycle = p.after.cycle;
     if (clean.method === undefined && !p.after.methodId) clean.method = null;
@@ -447,6 +463,9 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
         ...set,
         bundle: pinBundle({ parentId: p.subscription.bundle.parent_id, ...(p.subscription.bundle.follow === false ? { follow: false } : {}) }),
       };
+    }
+    if (set.perks != null && Array.isArray(p.after?.perks)) {
+      clean.set = { ...(clean.set as Record<string, unknown>), perks: p.after.perks };
     }
   }
   if (name === 'change_plan') {

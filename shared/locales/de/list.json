@@ -27,7 +27,8 @@
   "view": {
     "grid": "Karten",
     "list": "Liste",
-    "gantt": "Zeitleiste"
+    "gantt": "Zeitleiste",
+    "perks": "Vorteile"
   },
   "sort": {
     "label": "Sortieren",
@@ -143,5 +144,11 @@
   "monthlySame": "Wie der Preis",
   "bundle": {
     "followsParent": "Folgt Hauptabo"
+  },
+  "perks": {
+    "filterResold": "Verkauft",
+    "empty": "Keine passenden Vorteile oder Zusatzabos",
+    "historicalBundle": "Früher verknüpft",
+    "addon": "Add-on"
   }
 }

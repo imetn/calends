@@ -27,7 +27,8 @@
   "view": {
     "grid": "Cards",
     "list": "List",
-    "gantt": "Timeline"
+    "gantt": "Timeline",
+    "perks": "Perks"
   },
   "sort": {
     "label": "Sort",
@@ -143,5 +144,11 @@
   "monthlySame": "Same as price",
   "bundle": {
     "followsParent": "Follows parent"
+  },
+  "perks": {
+    "filterResold": "Resold",
+    "empty": "No matching perks or bundled plans",
+    "historicalBundle": "Formerly linked",
+    "addon": "Add-on"
   }
 }

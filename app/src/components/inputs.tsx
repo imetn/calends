@@ -311,3 +311,35 @@ export function ClearablePreview({ children, label, onClear, disabled }: { child
     </span>
   );
 }
+
+/** 自动增高的行内多行备注输入：默认 1 行高，超长或回车自然换行，左侧标签对齐首行 */
+export function NoteInput({
+  value,
+  onValue,
+  className,
+  ...rest
+}: { value: string; onValue: (value: string) => void } & Omit<JSX.IntrinsicElements['textarea'], 'value' | 'onChange'>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = '0px';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      {...rest}
+      className={className ? `note-input ${className}` : 'note-input'}
+      value={value}
+      onChange={(e) => onValue(e.target.value)}
+    />
+  );
+}

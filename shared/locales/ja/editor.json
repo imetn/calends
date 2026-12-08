@@ -297,6 +297,11 @@
     "chooseSub": "サブスクリプション",
     "priceHint": "0 のままなら無料特典、金額を入れると有料アドオンとして登録されます。",
     "unlink": "関連付けを解除",
-    "remove": "削除"
+    "remove": "削除",
+    "end": "特典・割引の終了日",
+    "afterEnd": "終了後",
+    "afterStop": "そのまま終了",
+    "afterFull": "通常料金へ移行",
+    "fullPrice": "通常料金"
   }
 }

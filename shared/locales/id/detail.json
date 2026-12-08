@@ -271,5 +271,63 @@
     "fromFree": "Termasuk dengan {name}",
     "fromAddon": "Tambahan untuk {name}",
     "parentStatus": "Utama: {status}"
+  },
+  "perk": {
+    "title": "Keuntungan termasuk ({count})",
+    "titleShort": "Keuntungan termasuk",
+    "addTitle": "Tambah keuntungan",
+    "editTitle": "Edit keuntungan",
+    "name": "Nama keuntungan",
+    "namePlaceholder": "mis. Colab 2000 jam/bln, kredit API $200",
+    "cycle": "Siklus",
+    "followParent": "Mengikuti langganan utama",
+    "from": "Berlaku mulai",
+    "until": "Berlaku hingga",
+    "datesHint": "Kosongkan untuk mengikuti masa langganan utama.",
+    "used": "Sudah dipakai",
+    "markUsed": "Tandai terpakai",
+    "unmarkUsed": "Batalkan tanda terpakai",
+    "activate": "Buka sebagai langganan terkait",
+    "activated": "Langganan terkait dibuat",
+    "saved": "Keuntungan disimpan",
+    "foot": "Kuota, kredit API, atau voucher diskon. Tidak memengaruhi tagihan atau halaman publik.",
+    "none": "Belum ada keuntungan",
+    "untilShort": "Hingga {date}",
+    "fromShort": "Mulai {date}",
+    "status": {
+      "active": "Aktif",
+      "used": "Terpakai",
+      "expired": "Kedaluwarsa",
+      "paused": "Dijeda",
+      "ended": "Berakhir"
+    },
+    "oneOff": "Sekali pakai"
+  },
+  "resale": {
+    "title": "Hasil jual ulang",
+    "add": "Catat jual ulang",
+    "addShort": "Jual ulang",
+    "addTitle": "Catat hasil jual ulang",
+    "editTitle": "Edit catatan jual ulang",
+    "item": "Keuntungan / item",
+    "itemPlaceholder": "mis. Colab 2000 jam, keanggotaan bonus",
+    "customItem": "Item khusus",
+    "received": "Diterima",
+    "date": "Tanggal terima",
+    "forDate": "Tanggal hak",
+    "dateHint": "Tanggal hak opsional untuk penerimaan terlambat; kurs dan arus kas tetap mengikuti tanggal terima.",
+    "owner": "Masuk ke",
+    "pickOwner": "Pilih langganan",
+    "ownerHint": "Hasil jual ulang keanggotaan bonus gratis mengurangi biaya langganan utama.",
+    "ownerAmbiguous": "Tanggal ini melintasi perubahan fase. Pilih langganan tujuan secara eksplisit.",
+    "creditedTo": "Terjual {amount} (masuk {name})",
+    "kpiNote": "Penyedia {service}\nJual ulang {recovered}",
+    "saved": "Catatan jual ulang disimpan",
+    "evTitle": "Hasil jual ulang",
+    "foot": "Pendapatan jual ulang keuntungan. Mengurangi biaya bersih tanpa mengubah harga atau MRR.",
+    "none": "Belum ada catatan jual ulang",
+    "count": {
+      "other": "{count} transaksi"
+    }
   }
 }

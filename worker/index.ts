@@ -3,6 +3,7 @@ import { validateAvatar, validatePeopleAvatars } from '../shared/avatar.ts';
 import { normalizeBasePath, stripBase, siteUrl, withBase } from '../shared/base.ts';
 import { addDays, todayIn } from '../shared/billing.ts';
 import { bundleLinkError } from '../shared/bundle.ts';
+import { perkError, resaleError } from '../shared/perks.ts';
 import { meterLinkError } from '../shared/meters.ts';
 import {
   DEFAULT_SETTINGS,
@@ -270,6 +271,41 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (tm && method === 'DELETE') {
     await revokeToken(env, tm[1]);
     return json({ ok: true });
+  }
+  if (path === '/api/subscriptions/batch' && method === 'POST') {
+    const body = (await readJson(req)) as { subscriptions?: Subscription[] } | null;
+    const records = body?.subscriptions;
+    if (
+      !Array.isArray(records) ||
+      !records.length ||
+      records.some((s) => typeof s?.id !== 'string' || !/^[\w-]+$/.test(s.id)) ||
+      new Set(records.map((s) => s.id)).size !== records.length
+    )
+      return bad(t('mcp.error.invalidInput', { field: 'subscriptions' }));
+    return withRevRetry(async () => {
+      const { subscriptions, rev: expectedRev } = await loadSubsWithRev(env);
+      const [methods, fx, settings] = await Promise.all([loadMethods(env), getFx(env), getSettings(env)]);
+      const today = todayIn(settings.timezone);
+      const preparedList: Subscription[] = [];
+      let workingSubs = subscriptions;
+      for (const raw of records) {
+        const shapeError = perkError(raw) ?? resaleError(raw);
+        if (shapeError) return bad(shapeError);
+        const prepared = prepareSubWrite(
+          workingSubs.find((s) => s.id === raw.id),
+          raw,
+          today,
+          { subscriptions: workingSubs, methods, fx },
+        );
+        if (prepared.error !== undefined) return bad(prepared.error);
+        preparedList.push(prepared.sub);
+        workingSubs = [...workingSubs.filter((s) => s.id !== raw.id), prepared.sub];
+      }
+      const error = meterLinkError(subscriptions, workingSubs) ?? bundleLinkError(subscriptions, workingSubs);
+      if (error) return bad(error);
+      const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev);
+      return json({ subscriptions: preparedList }, 200, rev);
+    });
   }
   let m = path.match(/^\/api\/subscriptions\/([\w-]+)$/);
   if (m) {

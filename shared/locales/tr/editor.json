@@ -306,6 +306,11 @@
     "chooseSub": "Abonelik",
     "priceHint": "Dahil avantaj için 0 bırakın, ücretli eklenti için tutar girin.",
     "unlink": "Bağlantıyı kaldır",
-    "remove": "Kaldır"
+    "remove": "Kaldır",
+    "end": "Kampanya bitişi",
+    "afterEnd": "Bitiş sonrası",
+    "afterStop": "Sonlandır",
+    "afterFull": "Tam fiyata geç",
+    "fullPrice": "Tam fiyat"
   }
 }

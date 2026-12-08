@@ -25,6 +25,8 @@ import { catColor, categories, isDomainCat, subImage, toBase } from '../derive.t
 import { useIconPalette } from '../iconTint.ts';
 import { useOrig } from '../display.ts';
 import { Gantt } from './Gantt.tsx';
+import { PerksView } from './PerksView.tsx';
+import { hasPerksOrBundles } from '../../../shared/perks.ts';
 import { perLabel } from './Overview.tsx';
 import { SortControl } from '../components/SortControl.tsx';
 import { FacetRow } from '../components/FacetRow.tsx';
@@ -39,10 +41,10 @@ type Sort = 'next' | 'cost' | 'name' | 'category' | 'method' | 'amount' | 'start
 type Dir = 'asc' | 'desc';
 /** 各排序的默认方向：最近扣款在前、最贵在前、名称 A→Z、分类按设置里的顺序、最新开始在前 */
 const DEFAULT_DIR: Record<Sort, Dir> = { next: 'asc', cost: 'desc', name: 'asc', category: 'asc', method: 'asc', amount: 'desc', start: 'desc' };
-type View = 'grid' | 'list' | 'gantt';
+type View = 'grid' | 'list' | 'gantt' | 'perks';
 const isSort = (v: string): v is Sort => ['next', 'cost', 'name', 'category', 'method', 'amount', 'start'].includes(v);
 const isDir = (v: string): v is Dir => v === 'asc' || v === 'desc';
-const isView = (v: string): v is View => ['grid', 'list', 'gantt'].includes(v);
+const isView = (v: string): v is View => ['grid', 'list', 'gantt', 'perks'].includes(v);
 
 const FILTERS = (): Array<[Filter, string]> => [
   ['all', t('list.all')],
@@ -103,6 +105,9 @@ export function List({
   };
   const marked = (k: Sort) => isMarked(k, sort, dir, ['next', DEFAULT_DIR.next]);
   const [view, setView] = usePref<View>('list-view', 'grid', isView);
+  // 零侵入：仅当整本账存在至少 1 条权益或关联订阅、且不在分类页时显示第 4 格「权益」；无权益时派生回落为 grid，绝不覆写同步偏好
+  const showPerksTab = !category && hasPerksOrBundles(state.subscriptions);
+  const activeView: View = view === 'perks' && !showPerksTab ? 'grid' : view;
   // 金额显示：原币，或折算成侧边栏选的货币（大字为折算后，小字为原币）
   const orig = useOrig();
   const money2 = orig ? 'orig' : state.settings.baseCurrency;
@@ -252,7 +257,7 @@ export function List({
           </label>
         )}
         {/* 三种视图顶部一致；列表视图另可点表头排序，两处共用同一排序状态 */}
-        {!empty && (
+        {!empty && activeView !== 'perks' && (
           <SortControl
             value={sort}
             dir={dir}
@@ -278,18 +283,19 @@ export function List({
         {!empty && (
           <Seg
             small
-            value={view}
+            value={activeView}
             onChange={setView}
             options={[
               ['grid', t('list.view.grid')],
               ['list', t('list.view.list')],
               ['gantt', t('list.view.gantt')],
+              ...(showPerksTab ? ([['perks', t('list.view.perks')]] as Array<[View, string]>) : []),
             ]}
           />
         )}
       </Toolbar>
       <div className="page fade-in">
-        {!empty && (
+        {!empty && activeView !== 'perks' && (
           <div className="facets">
             {dirty && (
               <button
@@ -335,11 +341,13 @@ export function List({
         {empty ? (
           <EmptyState kind="subscriptions" size="hero" title={t('list.empty')} />
         ) : (
-          rows.length === 0 && <EmptyState kind="search" size="md" body={t('list.empty')} />
+          activeView !== 'perks' && rows.length === 0 && <EmptyState kind="search" size="md" body={t('list.empty')} />
         )}
-        {view === 'gantt' ? (
+        {activeView === 'perks' ? (
+          <PerksView state={state} today={today} query={q} onOpen={onOpen} />
+        ) : activeView === 'gantt' ? (
           rows.length > 0 && <Gantt rows={rows} state={state} today={today} onOpen={onOpen} />
-        ) : view === 'grid' ? (
+        ) : activeView === 'grid' ? (
           <div className="sgrid">
             {rows.map((s) => {
               const vs = viewOf(s);
@@ -575,7 +583,7 @@ export function List({
             </div>
           </div>
         )}
-        {dirty && rows.length > 0 && (
+        {dirty && activeView !== 'perks' && rows.length > 0 && (
           <ListReport
             key={reportKey}
             reportKey={reportKey}

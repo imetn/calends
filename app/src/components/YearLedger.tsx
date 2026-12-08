@@ -29,6 +29,7 @@ export function YearLedger<T>({
   keepSecond = false,
   extraHead,
   textLast = false,
+  countLabel,
 }: {
   /** 新的在前 */
   items: T[];
@@ -50,6 +51,8 @@ export function YearLedger<T>({
   extraHead?: string;
   /** 第四列是文字（服务期、缴费日）：靠左、常规字重，年份行不当合计加粗 */
   textLast?: boolean;
+  /** 自定义年份行条数文案（缺省使用 detail.stats.count） */
+  countLabel?: (count: number) => string;
 }) {
   const yearsOf = [...new Set(items.map((x) => dateOf(x).slice(0, 4)))];
   const grouped = shouldGroupYears(items, dateOf);
@@ -104,7 +107,7 @@ export function YearLedger<T>({
               >
                 <span className="ld-year-title">
                   <b>{t('calendar.yearTitle', { year: y })}</b>
-                  <small>{t('detail.stats.count', { count: list.length })}</small>
+                  <small>{countLabel ? countLabel(list.length) : t('detail.stats.count', { count: list.length })}</small>
                 </span>
                 <span className={second}>{sum.second}</span>
                 {extraHead && <span className="dt-ledger-extra">{sum.extra}</span>}

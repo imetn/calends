@@ -12,7 +12,8 @@
     "createdCategory": "Categoría creada: {name}",
     "createPerson": "Se añadirá a personas: {name}",
     "createdPerson": "Añadido a personas: {name}",
-    "transfer": "Traspaso"
+    "transfer": "Traspaso",
+    "resale": "Ingresos por reventa"
   },
   "error": {
     "shareFull": "«{name}» está completo ({seats} plazas)",
@@ -89,7 +90,8 @@
     "meterLinked": "«{name}» está vinculado desde «{owner}»: registra los valores y cambia su nombre allí",
     "noMeters": "Esta suscripción aún no tiene medidores; defínelos primero con set_meters",
     "fileSource": "Indica exactamente una fuente de archivo: content_base64, url o upload_link.",
-    "fileFetch": "No se pudo descargar {url}"
+    "fileFetch": "No se pudo descargar {url}",
+    "resaleOwner": "¿A qué suscripción asignar esta reventa? Candidatas: {list}. Indica owner o especifica for_date."
   },
   "tool": {
     "get_overview": "Resumen del registro",
@@ -132,6 +134,7 @@
     "list_files": "Listar archivos",
     "get_file": "Leer archivo",
     "upload_file": "Subir archivo",
-    "update_file": "Editar archivo"
+    "update_file": "Editar archivo",
+    "record_resale": "Registrar ingresos por reventa"
   }
 }

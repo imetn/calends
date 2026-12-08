@@ -33,6 +33,7 @@ import { FALLBACK_FX, addMonths, phaseSubs, diffDays } from './billing.ts';
 import { DEFAULT_SETTINGS } from './types.ts';
 import * as billing from './billing.ts';
 import * as bundle from './bundle.ts';
+import * as perks from './perks.ts';
 import { colorFor, isCustomColor } from './people.ts';
 import { detailForecast, detailHistoryEnd } from '../app/src/views/detail-data.ts';
 import type { AppState, Subscription } from './types.ts';
@@ -568,6 +569,7 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     Fragment: React.Fragment,
     ...billing,
     ...bundle,
+    ...perks,
     ...transfers,
     detailForecast,
     meterView: (sub: unknown) => sub,
@@ -615,6 +617,14 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     Meters: empty,
     BundleCard: empty,
     ParentCard: empty,
+    PerksCard: empty,
+    Resales: empty,
+    PerkSheet: empty,
+    ResaleSheet: empty,
+    LinkedSubSheet: empty,
+    saveSub: empty,
+    saveSubsBatch: empty,
+    toast: empty,
     Outcome: empty,
     Notices: empty,
     ShareCard: empty,

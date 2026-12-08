@@ -458,7 +458,7 @@ test('every new read tool and connection catalogue: read token visibility, title
   const before = await f.snapshot();
   const listed = await f.rpc('tools/list', {}, f.read);
   assert.equal(listed.tools.length, TOOLS.filter((x) => !x.write).length);
-  assert.equal(TOOLS.length, 41);
+  assert.equal(TOOLS.length, 42);
   // 助手不带搬运文件内容的两个工具：聊天里既交不出文件，也显示不了内容
   assert.deepEqual(
     ASSISTANT_TOOLS.map((x) => x.name),

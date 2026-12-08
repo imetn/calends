@@ -1,4 +1,6 @@
-import { amountTotal, chargesTotal, dueTotal, type FxTotal } from '../../shared/fx-total.ts';
+import { netCost } from '../../shared/transfers.ts';
+import { perkStatus, resalesForPerk, resaleValue } from '../../shared/perks.ts';
+import { sumTotals, amountTotal, chargesTotal, dueTotal, type FxTotal } from '../../shared/fx-total.ts';
 import { personSummary } from '../../shared/avatar.ts';
 import {
   renewalDates,
@@ -185,6 +187,34 @@ export function upcomingPhaseOut(view: Subscription, today: string) {
   };
 }
 
+export function netCostOut(st: AppState, s: Subscription, today: string, out?: string) {
+  const c = netCost(st, s, today, out ?? st.settings.baseCurrency);
+  return {
+    ...partialOut(c.partial),
+    currency: c.currency,
+    service: fin(c.service),
+    bought: fin(c.bought),
+    sold: fin(c.sold),
+    recovered: fin(c.recovered),
+    incomplete: c.incomplete,
+    net: fin(c.net),
+    holding_from: c.from,
+    holding_until: c.until,
+    holding_days: c.days,
+    per_month: fin(c.perMonth),
+    per_day: fin(c.perDay),
+    complete: !c.incomplete && !s.estimateFrom,
+  };
+}
+
+export function perksOut(st: AppState, s: Subscription, today: string, out?: string) {
+  return (s.perks ?? []).map((p) => {
+    const rows = resalesForPerk(s, p.id).filter((r) => r.date <= today);
+    const total = sumTotals(rows.map((r) => amountTotal(r.amount, r.currency, resaleValue(st, r, out))));
+    return { ...p, status: perkStatus(s, p, today), recovered: total.incomplete ? null : fin(total.value), incomplete: total.incomplete, ...partialOut(total) };
+  });
+}
+
 export function row(st: AppState, s: Subscription, today: string, out?: string) {
   const view = bundleView(s, st.subscriptions);
   const cur = currentPhase(view, today);
@@ -198,6 +228,18 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
   return {
     id: s.id,
     name: s.name,
+    ...(s.perks?.length
+      ? {
+          perks: s.perks.map((p) => ({
+            id: p.id,
+            name: p.name,
+            status: perkStatus(view, p, today),
+            used: !!p.used,
+            until: p.until ?? null,
+            linked_sub_id: p.linkedSubId ?? null,
+          })),
+        }
+      : {}),
     account: s.account ?? null,
     category: s.category,
     tags: s.tags,
@@ -321,6 +363,8 @@ export function computedOf(st: AppState, s: Subscription, today: string) {
     next_charge: nextCharge(s, today) ?? null,
     service_expires: serviceExpiresOf(s, today),
     last_charge: lastCharge(s, today) ?? null,
+    perks: perksOut(st, s, today),
+    net_cost: netCostOut(st, s, today),
     spent_total: { amount: fin(spent), currency: st.settings.baseCurrency, charges: all.length, ...gaps.out(), ...partialOut(chargesTotal(st, all)) },
     stop: stopSummary(currentPhase(s, today), today) ?? null,
     ...(up ? { upcoming_phase: up } : {}),

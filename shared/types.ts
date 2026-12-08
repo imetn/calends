@@ -57,6 +57,42 @@ export interface Transfer {
   note?: string;
 }
 
+/** 附带权益：挂在订阅顶层的纯描述项，不参与计费；不填时间字段即跟随主订阅生命周期 */
+export interface Perk {
+  id: string;
+  name: string;
+  /** 可选自定义生效日 YYYY-MM-DD */
+  from?: string;
+  /** 可选自定义到期日 YYYY-MM-DD（含） */
+  until?: string;
+  /** 可选自定义周期展示（如年付主订阅的每月配额），一期不做按期自动重置 */
+  cycle?: Cycle;
+  /** 轻状态：一次性权益手动勾选，或一键开通关联订阅后自动标 true */
+  used?: boolean;
+  /** 由该资格开通出的关联子订阅 ID（读时容错：子卡被删后保留已使用但不可跳转） */
+  linkedSubId?: string;
+  note?: string;
+}
+
+/** 转卖回血实收流水：真实收到第三方现金，写入时固化存于承担成本的归属订阅 */
+export interface Resale {
+  id: string;
+  /** 实际收款日 YYYY-MM-DD（决定现金月份与历史汇率，不用于反推归属） */
+  date: string;
+  /** 可选：权益所属日 YYYY-MM-DD（跨年迟收等场景下记录来源期，不参与汇率与现金月份） */
+  forDate?: string;
+  /** 严格有限正数 */
+  amount: number;
+  currency: string;
+  /** 必存名称快照（删除权益或子订阅后历史仍可读） */
+  item: string;
+  /** 来源为本订阅的某条 Perk（与 subId 严格互斥） */
+  perkId?: string;
+  /** 来源为某条免费附赠子订阅（与 perkId 严格互斥） */
+  subId?: string;
+  note?: string;
+}
+
 export interface PricePoint {
   /** 自该日起生效 */
   from: string;
@@ -394,6 +430,10 @@ export interface Subscription extends RenewalRules {
   payments?: Payment[];
   /** 转让收付（二手买入、卖出）；计入生命周期净成本与现金流，不计入 MRR、预测与扣款统计。公开页不下发 */
   transfers?: Transfer[];
+  /** 附带权益（配额、折扣资格、基础服务权益等，纯描述不计费）；私密，公开页不下发 */
+  perks?: Perk[];
+  /** 转卖回血实收流水（冲减本订阅净成本，支持负净成本即净赚）；私密，公开页不下发 */
+  resales?: Resale[];
   /** 下次扣款日：之后的扣款从这一天按周期推算 */
   nextDue?: string;
   /** 首期优惠：until 之前的扣款按优惠价，例如首年 5 折 */

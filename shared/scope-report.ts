@@ -36,6 +36,7 @@ import {
 import { bundleView, resolveState } from './bundle.ts';
 import type { AppState, Subscription } from './types.ts';
 import { transferRows } from './transfers.ts';
+import { resaleRows, resalesOf } from './perks.ts';
 
 export interface Comparison {
   amount: number;
@@ -167,7 +168,7 @@ function cashSpan(rows: Array<{ date: string; amount: number; partial?: FxTotal;
 }
 
 type CashRow = { sub: Subscription; date: string; amount: number; partial?: FxTotal; owed?: boolean; prepaid?: boolean };
-/** 净现金：扣款（我的份额、含退款）加转让收付；today 之后按当前计划预计。 */
+/** 净现金：扣款（我的份额、含退款）加转让收付与转卖收入；today 之后按当前计划预计。 */
 function cashRows(state: AppState, from: string, to: string, today: string, list = charges(state, from, to, today, true)): CashRow[] {
   return [
     ...list,
@@ -175,6 +176,7 @@ function cashRows(state: AppState, from: string, to: string, today: string, list
       ...r,
       partial: amountTotal(r.transfer.amount * (r.transfer.kind === 'buy' ? 1 : -1), r.transfer.currency, r.amount),
     })),
+    ...resaleRows(state, from, to, today),
   ];
 }
 
@@ -341,9 +343,18 @@ function details(
 function selectionCash(state: AppState, today: string): CashAccrual[] {
   return cashVsAccrual(state, today, 11, 0).map((row) => {
     if (row.month !== today.slice(0, 7)) return row;
-    const paid = charges(state, `${row.month}-01`, today, today);
+    const paid: CashRow[] = [...charges(state, `${row.month}-01`, today, today), ...resaleRows(state, `${row.month}-01`, today, today)];
     return { ...row, cash: sum(paid), partial: { ...row.partial, cash: rowTotal(paid) } };
   });
+}
+
+function earliestLedgerDay(subs: readonly Subscription[], today: string): string {
+  return subs.reduce((m, s) => {
+    let best = s.start < m ? s.start : m;
+    const firstResale = resalesOf(s)[0]?.date;
+    if (firstResale && firstResale < best) best = firstResale;
+    return best;
+  }, today);
 }
 
 /** Selection lifecycle, while retaining legacy block fields for external clients. */
@@ -353,10 +364,12 @@ export function scopeReport(state: AppState, subs: readonly Subscription[], toda
   const byId = new Map(full.subscriptions.map((s) => [s.id, s]));
   const resolvedSubs = subs.filter((s) => !s.proxy).map((s) => byId.get(s.id) ?? bundleView(s, full.subscriptions));
   const scoped = { ...full, subscriptions: resolvedSubs };
-  const first = scoped.subscriptions.reduce((m, s) => (s.start < m ? s.start : m), today);
+  const first = earliestLedgerDay(scoped.subscriptions, today);
   const rows = charges(scoped, first, today, today);
+  const resales = resaleRows(scoped, first, today, today);
+  const allRows: CashRow[] = [...rows, ...resales];
   const stops = stopHistory(scoped, today);
-  const spentBySub = scoped.subscriptions.map((sub) => ({ sub, total: rowTotal(rows.filter((r) => r.sub.id === sub.id)) }));
+  const spentBySub = scoped.subscriptions.map((sub) => ({ sub, total: rowTotal(allRows.filter((r) => r.sub.id === sub.id)) }));
   spentBySub.sort((a, b) => b.total.value - a.total.value || a.sub.id.localeCompare(b.sub.id));
   const stopped = scoped.subscriptions.filter((s) => isStopped(effectiveStatus(s, today)));
   const stoppedCount = stopped.length;
@@ -372,7 +385,7 @@ export function scopeReport(state: AppState, subs: readonly Subscription[], toda
     }),
   );
   const lifecycle: ScopeLifecycle = {
-    spent: rowTotal(rows),
+    spent: rowTotal(allRows),
     averageDays: scoped.subscriptions.length
       ? scoped.subscriptions.reduce((n, s) => {
           const last = phaseSubs(s)
@@ -468,13 +481,15 @@ function legacyScopeReport(state: AppState, subs: readonly Subscription[], today
   return { blocks };
 }
 
-/** 累计视角：从第一笔到今天按我的份额、扣除退款的实际支出；构成与排行也按累计金额。 */
+/** 累计视角：从第一笔到今天按我的份额、扣除退款与转卖收入的实际支出（不含二手转让以保持既有选区契约）。 */
 function totalReport(scoped: AppState, today: string, yearStart: string): ScopeReport {
-  const first = scoped.subscriptions.reduce((m, s) => (s.start < m ? s.start : m), today);
+  const first = earliestLedgerDay(scoped.subscriptions, today);
   const rows = charges(scoped, first, today, today);
-  const total = sum(rows);
+  const resales = resaleRows(scoped, first, today, today);
+  const allRows: CashRow[] = [...rows, ...resales].sort((a, b) => a.date.localeCompare(b.date) || a.sub.id.localeCompare(b.sub.id));
+  const total = sum(allRows);
   const bySub = new Map<string, { sub: Subscription; amount: number; partial: FxTotal }>();
-  for (const r of rows) {
+  for (const r of allRows) {
     const e = bySub.get(r.sub.id) ?? { sub: r.sub, amount: 0, partial: emptyTotal() };
     e.amount += r.amount;
     e.partial = sumTotals([e.partial, r.partial!]);
@@ -486,29 +501,25 @@ function totalReport(scoped: AppState, today: string, yearStart: string): ScopeR
       type: 'headline',
       mode: 'total',
       partial: {
-        total: rowTotal(rows),
-        average: scaleTotal(rowTotal(rows), 1 / Math.max(1, scoped.subscriptions.length)),
-        yearPaid: rowTotal(rows.filter((r) => r.date >= yearStart)),
+        total: rowTotal(allRows),
+        average: scaleTotal(rowTotal(allRows), 1 / Math.max(1, scoped.subscriptions.length)),
+        yearPaid: rowTotal(allRows.filter((r) => r.date >= yearStart)),
       },
       total,
       count: scoped.subscriptions.length,
       average: scoped.subscriptions.length ? total / scoped.subscriptions.length : 0,
-      yearPaid: sum(rows.filter((r) => r.date >= yearStart)),
-      since: rows[0]?.date ?? first,
+      yearPaid: sum(allRows.filter((r) => r.date >= yearStart)),
+      since: allRows[0]?.date ?? first,
     },
   ];
   const cash = selectionCash(scoped, today);
   if (cash.some((r) => r.cash !== 0)) blocks.push({ type: 'trend', mode: 'scope', rows: cash });
-  addComposition(
-    blocks,
-    composition(spent.map((r) => ({ key: r.sub.category, amount: r.amount, partial: r.partial }))),
-    composition(
-      rows.flatMap((r) =>
+  const methodRows = resales.length
+    ? spendPieces(allRows).map((p) => ({ key: p.methodId, amount: p.amount, partial: p.partial }))
+    : rows.flatMap((r) =>
         chargeSources(r.original).map((x) => ({ key: x.methodId ?? '', amount: r.amount * x.share, partial: scaleTotal(r.partial!, x.share) })),
-      ),
-    ),
-    true,
-  );
+      );
+  addComposition(blocks, composition(spent.map((r) => ({ key: r.sub.category, amount: r.amount, partial: r.partial }))), composition(methodRows), true);
   if (spent.length > 1) blocks.push({ type: 'top', mode: 'total', rows: spent.sort(byAmount).slice(0, 10) });
   blocks.push(
     ...details(
@@ -782,11 +793,11 @@ export function yearDays(state: AppState, today: string, year: number): DayCash[
   return out;
 }
 
-/** All-time net cash on the yearOutlook basis (my share, refunds and transfers, proxies excluded), through today. */
+/** All-time net cash on the yearOutlook basis (my share, refunds, transfers and resales, proxies excluded), through today. */
 export function allOutlook(state: AppState, today: string): AllOutlook {
   const full = resolveState(state);
   const scoped = { ...full, subscriptions: full.subscriptions.filter((s) => !s.proxy) };
-  const first = scoped.subscriptions.reduce((m, s) => (s.start < m ? s.start : m), today);
+  const first = earliestLedgerDay(scoped.subscriptions, today);
   const rows = cashRows(scoped, first, today, today, charges(scoped, first, today, today));
   const since = rows.reduce((m, r) => (r.date < m ? r.date : m), today);
   const months: MonthCash[] = [];
@@ -824,31 +835,129 @@ export function spendPiecesBetween(state: AppState, from: string, to: string, to
 }
 
 function spendPieces(rows: CashRow[]): SpendPiece[] {
-  const out = new Map<string, SpendPiece>();
+  // 1. 先按 (sub, method, currency, region) 聚合有符号扣款，让同卡同币种的原路退款先在本块内部抵消
+  const chargeBuckets = new Map<string, SpendPiece>();
   const keyOf = (p: { sub: Subscription; methodId: string; currency: string; region: string }) => `${p.sub.id}|${p.methodId}|${p.currency}|${p.region}`;
-  const add = (r: CashRow, methodId: string, currency: string, region: string, share: number) => {
-    const k = keyOf({ sub: r.sub, methodId, currency, region });
-    const e = out.get(k) ?? { sub: r.sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
-    e.amount += r.amount * share;
-    e.partial = sumTotals([e.partial, scaleTotal(rowTotal([r]), share)]);
-    out.set(k, e);
+  const subOrder: Subscription[] = [];
+  const subSeen = new Set<string>();
+  const trackSub = (s: Subscription) => {
+    if (subSeen.has(s.id)) return;
+    subSeen.add(s.id);
+    subOrder.push(s);
   };
   const charged = rows.filter((r): r is ChargeRow => 'original' in r);
-  for (const r of charged) for (const src of chargeSources(r.original)) add(r, src.methodId ?? '', r.original.currency, r.original.sub.region || '', src.share);
-  // 转让不经过卡，记到该订阅扣款最多的那一块，与扣款相抵；从没扣过款就按订阅自己的支付方式与币种
-  for (const r of rows.filter((r) => !('original' in r))) {
-    const main = [...out.values()].filter((p) => p.sub.id === r.sub.id).sort((a, b) => b.amount - a.amount)[0];
-    add(r, main?.methodId ?? r.sub.methodId ?? '', main?.currency ?? r.sub.currency, main?.region ?? r.sub.region ?? '', 1);
+  for (const r of charged) {
+    trackSub(r.sub);
+    for (const src of chargeSources(r.original)) {
+      const methodId = src.methodId ?? '';
+      const currency = r.original.currency;
+      const region = r.original.sub.region || '';
+      const k = keyOf({ sub: r.sub, methodId, currency, region });
+      const e = chargeBuckets.get(k) ?? { sub: r.sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+      e.amount += r.amount * src.share;
+      e.partial = sumTotals([e.partial, scaleTotal(rowTotal([r]), src.share)]);
+      chargeBuckets.set(k, e);
+    }
   }
-  // 退款记到别的卡或币种时会单独成负数块，构成图按分组丢掉负数后各视角合计就对不上；并入该订阅最大的正数块
-  for (const neg of [...out.values()].filter((p) => p.amount < 0)) {
-    const main = [...out.values()].filter((p) => p.sub.id === neg.sub.id && p.amount > 0).sort((a, b) => b.amount - a.amount)[0];
-    if (!main) continue;
-    main.amount += neg.amount;
-    main.partial = sumTotals([main.partial, neg.partial]);
-    out.delete(keyOf(neg));
+
+  // 2. 收集转让与转卖等旁路现金行（无原卡扣款来源）
+  const sideBySub = new Map<string, CashRow[]>();
+  for (const r of rows.filter((x) => !('original' in x))) {
+    trackSub(r.sub);
+    sideBySub.set(r.sub.id, [...(sideBySub.get(r.sub.id) ?? []), r]);
   }
-  return [...out.values()];
+
+  // 3. 按订阅归集：
+  //    - 缺汇率（incomplete）不做比例缩放，避免 NaN 污染已知块；
+  //    - 完整且净额 <= 0.005（如单订阅净赚）整体不进入正支出构成，杜绝多卡残留虚假正块；
+  //    - 完整且净额 > 0.005：按各正余额扣款块权重等比分配（零权重如纯二手买入回落到订阅自身维度）
+  const result: SpendPiece[] = [];
+  for (const sub of subOrder) {
+    const buckets = [...chargeBuckets.values()].filter((b) => b.sub.id === sub.id);
+    const sides = sideBySub.get(sub.id) ?? [];
+    const hasResale = sides.some((r) => 'resale' in r);
+
+    // 零侵入红线：无转卖记录的订阅严格沿用既有构成算法（转让与异卡退款并入最大块），确保旧账本 0 漂移
+    if (!hasResale) {
+      const local = new Map(buckets.map((b) => [keyOf(b), { ...b }]));
+      for (const r of sides) {
+        const main = [...local.values()].sort((a, b) => b.amount - a.amount)[0];
+        const methodId = main?.methodId ?? sub.methodId ?? '';
+        const currency = main?.currency ?? sub.currency;
+        const region = main?.region ?? sub.region ?? '';
+        const k = keyOf({ sub, methodId, currency, region });
+        const e = local.get(k) ?? { sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+        e.amount += r.amount;
+        e.partial = sumTotals([e.partial, rowTotal([r])]);
+        local.set(k, e);
+      }
+      for (const neg of [...local.values()].filter((p) => p.amount < 0)) {
+        const main = [...local.values()].filter((p) => p.amount > 0).sort((a, b) => b.amount - a.amount)[0];
+        if (!main) continue;
+        main.amount += neg.amount;
+        main.partial = sumTotals([main.partial, neg.partial]);
+        local.delete(keyOf(neg));
+      }
+      for (const p of local.values()) {
+        if (p.partial.incomplete || Math.abs(p.amount) > 1e-9) result.push(p);
+      }
+      continue;
+    }
+
+    const subPartial = sumTotals([...buckets.map((b) => b.partial), ...sides.map((r) => rowTotal([r]))]);
+    const subNet = buckets.reduce((a, b) => a + b.amount, 0) + sides.reduce((a, r) => a + r.amount, 0);
+
+    if (subPartial.incomplete || !Number.isFinite(subNet)) {
+      // 不完整订阅不缩放：保留各扣款块，将旁路现金并入最大已知块（或回落块），保持与历史不完整展示一致
+      const local = new Map(buckets.map((b) => [keyOf(b), { ...b }]));
+      for (const r of sides) {
+        const main = [...local.values()].sort(
+          (a, b) => (Number.isFinite(b.amount) ? b.amount : -Infinity) - (Number.isFinite(a.amount) ? a.amount : -Infinity),
+        )[0];
+        const methodId = main?.methodId ?? sub.methodId ?? '';
+        const currency = main?.currency ?? sub.currency;
+        const region = main?.region ?? sub.region ?? '';
+        const k = keyOf({ sub, methodId, currency, region });
+        const e = local.get(k) ?? { sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+        e.amount += r.amount;
+        e.partial = sumTotals([e.partial, rowTotal([r])]);
+        local.set(k, e);
+      }
+      for (const b of local.values()) {
+        if (b.partial.incomplete || b.amount > 0.005) result.push(b);
+      }
+      continue;
+    }
+
+    if (subNet <= 0.005) continue;
+
+    const posBuckets = buckets.filter((b) => b.amount > 0.005);
+    const posSum = posBuckets.reduce((a, b) => a + b.amount, 0);
+    if (posSum > 0.005) {
+      if (Math.abs(subNet - posSum) <= 1e-9) {
+        result.push(...posBuckets);
+      } else {
+        const factor = subNet / posSum;
+        for (const b of posBuckets) {
+          result.push({
+            ...b,
+            amount: b.amount * factor,
+            partial: scaleTotal(b.partial, factor),
+          });
+        }
+      }
+    } else {
+      result.push({
+        sub,
+        methodId: sub.methodId ?? '',
+        currency: sub.currency,
+        region: sub.region ?? '',
+        amount: subNet,
+        partial: subPartial,
+      });
+    }
+  }
+  return result;
 }
 
 /** Net cash per subscription, largest first; zero and net-refund rows dropped unless FX is missing. */

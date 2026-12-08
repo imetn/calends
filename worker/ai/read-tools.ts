@@ -28,7 +28,7 @@ import {
   type Charge,
 } from '../../shared/billing.ts';
 import { chargeBaseOrNaN, toBaseOrNaN } from '../../shared/fx.ts';
-import { bundleSource, bundleView, displayCycle, followsParent, resolveSubs } from '../../shared/bundle.ts';
+import { bundleView, displayCycle, followsParent, resolveSubs } from '../../shared/bundle.ts';
 import { cancelSavings, cashVsAccrual, events, insights, movement, mrrSeries, prepaidValue, stopLosses, topUpPlan, yearReview } from '../../shared/metrics.ts';
 import { proxyLedger } from '../../shared/proxy.ts';
 import { yearOutlook } from '../../shared/scope-report.ts';
@@ -36,10 +36,13 @@ import { paidThrough } from '../../shared/receivables.ts';
 import { namesInQuery, normName, peopleLedger, personAmounts } from '../../shared/people.ts';
 import { t } from '../../shared/i18n.ts';
 import { searchAppStore } from '../appstore.ts';
-import { filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
+import { resaleReport, filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
 import { objectSchema as obj } from '../../shared/tool-schema.ts';
 import { categoryCounts, categoryList } from '../../shared/categories.ts';
-import { netCost, transferRows, transferredStop, transferSign, transfersOf, transferValue } from '../../shared/transfers.ts';
+import { listHaystack } from '../../shared/list-scope.ts';
+import { resaleRows, resaleValue, resalesForChild, resalesOf } from '../../shared/perks.ts';
+import { perksOut, netCostOut } from './tool-views.ts';
+import { transferRows, transferredStop, transferSign, transfersOf, transferValue } from '../../shared/transfers.ts';
 import type { Tool } from './tool-kit.ts';
 import { state, findSub, rangeOf, chargesIn, groupOf, missingRates, outCcy, DATE, SUBREF, CURRENCY_OUT, PERIOD, str, date, methodRef } from './tool-kit.ts';
 import {
@@ -125,7 +128,7 @@ export const list_subscriptions: Tool = {
     query: {
       type: 'string',
       description:
-        'Search name, login account, tags, notes, category, region and payment method. Same-name subscriptions may belong to different accounts; inspect candidates instead of assuming duplicates.',
+        'Search name, login account, tags, notes, category, region, payment method and attached perks. Same-name subscriptions may belong to different accounts; inspect candidates instead of assuming duplicates.',
     },
     status: {
       type: 'string',
@@ -151,19 +154,11 @@ export const list_subscriptions: Tool = {
       .filter(
         (s) =>
           !q ||
-          [
-            s.name,
-            s.account,
-            ...s.tags,
-            s.notes,
-            s.category,
-            s.region,
-            st.methods.find((m) => m.id === s.methodId)?.name,
-            bundleSource(s, st.subscriptions, today)?.parent.name,
-          ]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase()
+          listHaystack(st, s, today).includes(q) ||
+          s.account?.toLowerCase().includes(q) ||
+          st.methods
+            .find((m) => m.id === s.methodId)
+            ?.name.toLowerCase()
             .includes(q),
       )
       .map((s) => row(st, s, today, out))
@@ -276,23 +271,10 @@ export const get_subscription: Tool = {
       // 业务数据（自定义指标与按期记录）；readings 只列 months_back 以内，累计与最近一期按全部记录
       meters: metersOut(s, today, from, st.subscriptions),
       // 生命周期净成本 = 服务付款 + 买入 − 卖出；持有期从最早买入（早于开始时）到最后一次卖出
-      net_cost: (() => {
-        const c = netCost(st, s, today, out ?? st.settings.baseCurrency);
-        return {
-          ...partialOut(c.partial),
-          currency: c.currency,
-          service: fin(c.service),
-          bought: fin(c.bought),
-          sold: fin(c.sold),
-          net: fin(c.net),
-          holding_from: c.from,
-          holding_until: c.until,
-          holding_days: c.days,
-          per_month: fin(c.perMonth),
-          per_day: fin(c.perDay),
-          complete: !c.incomplete && !s.estimateFrom,
-        };
-      })(),
+      net_cost: netCostOut(st, s, today, out),
+      perks: perksOut(st, s, today, out),
+      resales: resalesOf(s),
+      child_resales: resalesForChild(s.id, st.subscriptions).map(({ owner, resale }) => ({ owner_subscription: owner.id, ...resale })),
       phases: phaseSubs(view).map((v) => ({
         start: v.start,
         end: v.end ?? null,
@@ -408,7 +390,7 @@ export const list_charges: Tool = {
 export const spending_stats: Tool = {
   name: 'spending_stats',
   description:
-    'Aggregate spending over a period, grouped by month, year, category, payment method, currency, region or subscription. Cash basis: each past charge converted at its own day’s FX rate. scope=mine (default) excludes proxy payments and counts my share of shared plans. Provider charges only by default; include_transfers=true adds second-hand transfers dated up to today (buy = cost, sell = negative; grouped under their subscription, transfer currency and month, method = "transfer"), which matches the calendar month report total for a calendar month — for that whole report prefer get_insights section=month_report. filter narrows to a subset with the same rules as the web list filter and get_insights section=scope_report (proxy payments then never match). Charges without a usable FX rate make their group and the total null with incomplete=true and fx_missing currencies.',
+    'Aggregate spending over a period, grouped by month, year, category, payment method, currency, region or subscription. Cash basis: each past charge converted at its own day’s FX rate. scope=mine (default) excludes proxy payments and counts my share of shared plans. Provider charges only by default; include_transfers=true adds second-hand transfers dated up to today (buy = cost, sell = negative; grouped under their subscription, transfer currency and month, method = "transfer"), with include_resales=true this matches the calendar month report total for a calendar month — for that whole report prefer get_insights section=month_report. filter narrows to a subset with the same rules as the web list filter and get_insights section=scope_report (proxy payments then never match). Charges without a usable FX rate make their group and the total null with incomplete=true and fx_missing currencies.',
   inputSchema: obj({
     period: { ...PERIOD, default: 'this_year' },
     from: DATE,
@@ -416,6 +398,7 @@ export const spending_stats: Tool = {
     group_by: { type: 'string', enum: ['month', 'year', 'category', 'method', 'currency', 'region', 'subscription', 'none'], default: 'category' },
     scope: { type: 'string', enum: ['mine', 'gross', 'proxy'], default: 'mine' },
     include_projected: { type: 'boolean', default: true, description: 'Include projected (future) charges inside the period.' },
+    include_resales: { type: 'boolean', default: false, description: 'Include resale receipts as negative spending.' },
     include_transfers: { type: 'boolean', default: false, description: 'Add second-hand buy/sell cash (not with scope=proxy).' },
     filter: LIST_FILTER,
     top: { type: 'integer', default: 30 },
@@ -475,6 +458,20 @@ export const spending_stats: Tool = {
         transferTotal += v;
       }
     }
+    let resaleTotal = 0;
+    if (a.include_resales === true && scope !== 'proxy') {
+      for (const r of resaleRows(st, from, to, today)) {
+        if (ids && !ids.has(r.sub.id)) continue;
+        const v = -resaleValue(st, r.resale, out);
+        const [key, label] =
+          by === 'method'
+            ? ['resale', t('mcp.label.resale')]
+            : groupOf(by, { date: r.date, currency: r.resale.currency, sub: r.sub } as Charge, r.sub, undefined);
+        add(key, label, v, r.resale.currency, -r.resale.amount);
+        resaleTotal += v;
+        total += v;
+      }
+    }
     const list = [...groups.values()].sort((x, y) => (by === 'month' || by === 'year' ? x.key.localeCompare(y.key) : y.total - x.total));
     const ok = Number.isFinite(total);
     return {
@@ -484,6 +481,7 @@ export const spending_stats: Tool = {
       scope,
       total: ok ? round(total) : null,
       ...partialOut(sumTotals(list.map((g) => g.partial))),
+      ...(a.include_resales === true ? { resale_total: fin(resaleTotal) } : {}),
       ...(a.include_transfers === true ? { transfer_total: Number.isFinite(transferTotal) ? round(transferTotal) : null } : {}),
       incomplete: !ok,
       fx_missing: [...fxMissing].sort(),
@@ -734,8 +732,8 @@ export const get_insights: Tool = {
       const r = yearOutlook(st, today);
       const span = (x: { total: number; paid: number; pending: number; partial: { total: FxTotal } }) =>
         x.partial.total.incomplete
-          ? { total: null, paid: null, pending: null, ...partialOut(x.partial.total) }
-          : { total: fin(x.total), paid: fin(x.paid), pending: fin(x.pending), ...partialOut(x.partial.total) };
+          ? { total: null, paid: null, pending: null, incomplete: true, ...partialOut(x.partial.total) }
+          : { incomplete: false, total: fin(x.total), paid: fin(x.paid), pending: fin(x.pending), ...partialOut(x.partial.total) };
       // 无可比（对比期没有现金）为 null；缺汇率时 change 为 null
       const delta = (c?: { amount: number; percent?: number | null }) =>
         c
@@ -746,8 +744,9 @@ export const get_insights: Tool = {
       return {
         currency: base,
         basis:
-          'Net cash at my share: charges (refunds negative) plus second-hand transfers up to today; after today, forecast from current plans. Proxy payments excluded.',
+          'Net cash at my share: charges (refunds negative) plus second-hand transfers and resale receipts up to today; after today, forecast from current plans. Proxy payments excluded.',
         year: r.year,
+        ...resaleReport(st, r.year + '-01-01', r.year + '-12-31', today),
         this_year: span(r.current),
         same_period: {
           from: `${r.year}-01-01`,
@@ -773,6 +772,8 @@ export const get_insights: Tool = {
       return {
         currency: base,
         year: r.year,
+        ...resaleReport(st, r.year === 'all' ? '0001-01-01' : r.year + '-01-01', r.year === 'all' ? today : r.year + '-12-31', today),
+        incomplete: r.partial.total.incomplete,
         stop_loss: Number.isFinite(r.stopLoss) ? round(r.stopLoss) : null,
         stop_loss_incomplete: !Number.isFinite(r.stopLoss),
         total: fin(r.total),

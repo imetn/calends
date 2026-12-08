@@ -35,7 +35,8 @@
     "tipNow": "Mês {month}, Cobranças pendentes {pending}\nAcumulado {total}",
     "avg": "Média mensal",
     "peak": "Mês de pico",
-    "peakAt": "Pico em {when}"
+    "peakAt": "Pico em {when}",
+    "resaleNote": "Inclui revenda {amount}"
   },
   "all": {
     "label": "Gasto total com assinaturas",

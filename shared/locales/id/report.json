@@ -35,7 +35,8 @@
     "tipNow": "Bulan {month}, Tagihan mendatang {pending}\nKumulatif {total}",
     "avg": "Rata-rata bulanan",
     "peak": "Bulan tertinggi",
-    "peakAt": "Tertinggi {when}"
+    "peakAt": "Tertinggi {when}",
+    "resaleNote": "Termasuk jual ulang {amount}"
   },
   "all": {
     "label": "Total pengeluaran langganan",

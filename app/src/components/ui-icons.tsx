@@ -52,6 +52,7 @@ export const CircleCheck = makeIcon('circle-check');
 export const CircleStop = makeIcon('stop');
 export const CircleX = makeIcon('circle-x');
 export const Clock = makeIcon('clock');
+export const Coins = makeIcon('coins');
 export const Copy = makeIcon('copy');
 export const Eye = makeIcon('eye');
 export const EyeOff = makeIcon('eye-off');

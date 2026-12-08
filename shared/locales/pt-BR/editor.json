@@ -307,6 +307,11 @@
     "chooseSub": "Assinatura",
     "priceHint": "Deixe em 0 para um benefício incluído ou informe o valor para um adicional pago.",
     "unlink": "Desvincular",
-    "remove": "Remover"
+    "remove": "Remover",
+    "end": "Fim da promoção",
+    "afterEnd": "Após vencer",
+    "afterStop": "Encerrar",
+    "afterFull": "Mudar para preço cheio",
+    "fullPrice": "Preço cheio"
   }
 }

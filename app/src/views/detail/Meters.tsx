@@ -31,7 +31,7 @@ import { Panel } from '../../components/DetailKit.tsx';
 import { Picker } from '../../components/Picker.tsx';
 import { ChargeBars } from '../DetailChart.tsx';
 import { ChargeTip, chargeOpen, chargeUsage, fixedQty, unitMoney, withUnit } from './ChargeTip.tsx';
-import { NumInput, Seg, useSubmit } from '../../components/inputs.tsx';
+import { NoteInput, NumInput, Seg, useSubmit } from '../../components/inputs.tsx';
 import { ask, Sheet } from '../../components/overlays.tsx';
 import { Cell, Group, Metric } from '../../components/ui.tsx';
 import { saveSub } from '../../store.ts';
@@ -622,7 +622,7 @@ function ReadingSheet({
         </Group>
         <Group>
           <Cell label={t('editor.field.notes')}>
-            <input value={note} placeholder={t('editor.field.optional')} onChange={(e) => setNote((e.target as HTMLInputElement).value)} />
+            <NoteInput value={note} placeholder={t('editor.field.optional')} onValue={setNote} />
           </Cell>
         </Group>
       </div>

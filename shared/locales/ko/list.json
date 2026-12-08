@@ -26,7 +26,8 @@
   "view": {
     "grid": "카드",
     "list": "목록",
-    "gantt": "타임라인"
+    "gantt": "타임라인",
+    "perks": "혜택"
   },
   "sort": {
     "label": "정렬",
@@ -138,5 +139,11 @@
   "monthlySame": "표시 가격과 동일",
   "bundle": {
     "followsParent": "상위 구독 따름"
+  },
+  "perks": {
+    "filterResold": "재판매됨",
+    "empty": "일치하는 혜택이나 연결 구독이 없습니다",
+    "historicalBundle": "이전 연결",
+    "addon": "추가 구독"
   }
 }

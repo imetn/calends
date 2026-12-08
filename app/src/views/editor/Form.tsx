@@ -18,6 +18,7 @@ import { CategorySheet } from '../Categories.tsx';
 import { type StopForm } from '../../../../shared/stop-form.ts';
 
 import { TransferSheet } from '../../components/TransferSheet.tsx';
+import { PerkSheet } from '../../components/PerkSheet.tsx';
 import { LinkedSubSheet } from './LinkedSubSheet.tsx';
 import { childrenOf } from '../../../../shared/bundle.ts';
 import type { LinkedChildChange, LinkedChildView, LinkedPlan } from './linked.ts';
@@ -54,7 +55,7 @@ export function Form({
 }) {
   const context = useEditorFields({ isNew, stop, setStop, f, setF, up, linked, setLinked, state, today, history });
   const pick = useIconUpload(up);
-  const { method, lt, extras, transfer, setTransfer, bundleSheet, setBundleSheet, more, setMore, newCat, setNewCat, plans, loadPlans } = context;
+  const { method, lt, extras, transfer, setTransfer, perk, setPerk, bundleSheet, setBundleSheet, more, setMore, newCat, setNewCat, plans, loadPlans } = context;
   const savedChildren = new Map(childrenOf(f.id, state.subscriptions, today).map((c) => [c.sub.id, c.link.follow !== false]));
   const applyLinkedUpsert = (change: LinkedChildChange) => {
     setLinked((prev) => {
@@ -172,6 +173,17 @@ export function Form({
             setTransfer(null);
           }}
           onClose={() => setTransfer(null)}
+        />
+      )}
+      {perk && (
+        <PerkSheet
+          list={f.perks ?? []}
+          perkId={perk.perkId}
+          onSave={(next) => {
+            up({ perks: next.length ? next : undefined });
+            setPerk(null);
+          }}
+          onClose={() => setPerk(null)}
         />
       )}
       {bundleSheet && (

@@ -271,5 +271,63 @@
     "fromFree": "Đi kèm {name}",
     "fromAddon": "Gói thêm của {name}",
     "parentStatus": "Gói chính: {status}"
+  },
+  "perk": {
+    "title": "Quyền lợi kèm theo ({count})",
+    "titleShort": "Quyền lợi kèm theo",
+    "addTitle": "Thêm quyền lợi",
+    "editTitle": "Sửa quyền lợi",
+    "name": "Tên quyền lợi",
+    "namePlaceholder": "vd. Colab 2000g/tháng, $200 API, mã giảm 50%",
+    "cycle": "Chu kỳ",
+    "followParent": "Theo gói chính",
+    "from": "Hiệu lực từ",
+    "until": "Hết hạn vào",
+    "datesHint": "Để trống để theo thời hạn gói chính.",
+    "used": "Đã dùng",
+    "markUsed": "Đánh dấu đã dùng",
+    "unmarkUsed": "Bỏ đánh dấu đã dùng",
+    "activate": "Tạo gói liên kết",
+    "activated": "Đã tạo gói liên kết",
+    "saved": "Đã lưu quyền lợi",
+    "foot": "Hạn mức, tín dụng API, mã giảm giá. Không ảnh hưởng thanh toán hay trang công khai.",
+    "none": "Chưa có quyền lợi",
+    "untilShort": "Đến {date}",
+    "fromShort": "Từ {date}",
+    "status": {
+      "active": "Đang hiệu lực",
+      "used": "Đã dùng",
+      "expired": "Đã hết hạn",
+      "paused": "Tạm dừng",
+      "ended": "Đã hết"
+    },
+    "oneOff": "Một lần"
+  },
+  "resale": {
+    "title": "Thu nhập bán lại",
+    "add": "Ghi bán lại",
+    "addShort": "Bán lại",
+    "addTitle": "Ghi nhận thu nhập bán lại",
+    "editTitle": "Sửa bản ghi bán lại",
+    "item": "Quyền lợi / mục",
+    "itemPlaceholder": "vd. Colab 2000g, gói tặng kèm",
+    "customItem": "Mục tùy chỉnh",
+    "received": "Thực nhận",
+    "date": "Ngày nhận tiền",
+    "forDate": "Ngày quyền lợi",
+    "dateHint": "Ngày quyền lợi tùy chọn khi nhận tiền trễ; tỷ giá và dòng tiền vẫn tính theo ngày nhận.",
+    "owner": "Tính vào gói",
+    "pickOwner": "Chọn gói",
+    "ownerHint": "Tiền bán gói tặng miễn phí sẽ được trừ vào chi phí gói chính.",
+    "ownerAmbiguous": "Ngày này giao qua nhiều giai đoạn. Hãy chọn rõ gói cần ghi nhận.",
+    "creditedTo": "Đã bán {amount} (tính vào {name})",
+    "kpiNote": "Nhà cung cấp {service}\nBán lại {recovered}",
+    "saved": "Đã lưu bản ghi bán lại",
+    "evTitle": "Thu nhập bán lại",
+    "foot": "Thu nhập bán lại quyền lợi. Giảm chi phí ròng mà không đổi giá gốc hay MRR.",
+    "none": "Chưa có bản ghi bán lại",
+    "count": {
+      "other": "{count} giao dịch"
+    }
   }
 }

@@ -297,6 +297,11 @@
     "chooseSub": "Gói đăng ký",
     "priceHint": "Để 0 nếu là quyền lợi tặng kèm, hoặc nhập giá nếu mua thêm.",
     "unlink": "Hủy liên kết",
-    "remove": "Gỡ"
+    "remove": "Gỡ",
+    "end": "Ngày hết ưu đãi / tặng",
+    "afterEnd": "Sau khi hết hạn",
+    "afterStop": "Kết thúc",
+    "afterFull": "Chuyển sang giá gốc",
+    "fullPrice": "Giá gốc"
   }
 }

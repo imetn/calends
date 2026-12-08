@@ -67,7 +67,11 @@
     "bundleProxy": "Los pagos por terceros no pueden vincularse a una suscripción principal",
     "bundleUsed": "Vinculada por {names}; desvincúlalas primero",
     "bundleHistory": "Vincular cambiaría cargos o periodos de servicio anteriores. Vincula desde la fecha de vínculo en Historial → Cambiar plan.",
-    "bonus": "La fecha de fin del tiempo gratis debe ser posterior a la de inicio"
+    "bonus": "La fecha de fin del tiempo gratis debe ser posterior a la de inicio",
+    "perk": "Beneficio no válido: cada uno necesita un id único, nombre y fechas o ciclo válidos",
+    "perkProxy": "Las suscripciones pagadas por otros no pueden tener beneficios",
+    "resale": "Registro de reventa no válido: se requiere id único, fecha válida, importe positivo, moneda y concepto",
+    "resaleProxy": "Las suscripciones pagadas por otros no admiten ingresos por reventa"
   },
   "phase": {
     "switchTooEarly": "La fecha de entrada en vigor debe ser posterior al inicio de la fase actual",

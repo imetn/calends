@@ -67,7 +67,11 @@
     "bundleProxy": "Pagamentos para terceiros não podem ser vinculados a uma assinatura principal",
     "bundleUsed": "Vinculada por {names}; desvincule primeiro",
     "bundleHistory": "Vincular alteraria cobranças ou períodos de serviço anteriores. Vincule a partir da data do vínculo em Histórico → Mudar plano.",
-    "bonus": "A data de término do período grátis deve ser posterior à data de início"
+    "bonus": "A data de término do período grátis deve ser posterior à data de início",
+    "perk": "Benefício inválido: cada item precisa de id único, nome, datas e ciclo válidos",
+    "perkProxy": "Assinaturas pagas para terceiros não podem ter benefícios",
+    "resale": "Registro de revenda inválido: requer id único, data válida, valor positivo, moeda e item",
+    "resaleProxy": "Assinaturas pagas para terceiros não podem registrar receitas de revenda"
   },
   "phase": {
     "switchTooEarly": "A data de vigência deve ser posterior ao início da fase atual",

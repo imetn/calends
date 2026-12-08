@@ -12,7 +12,8 @@
     "createdCategory": "Создана категория: {name}",
     "createPerson": "Будет добавлен в список людей: {name}",
     "createdPerson": "Добавлен в список людей: {name}",
-    "transfer": "Передача"
+    "transfer": "Передача",
+    "resale": "Доход от перепродажи"
   },
   "error": {
     "shareFull": "«{name}» заполнена (мест: {seats})",
@@ -91,7 +92,8 @@
     "meterLinked": "«{name}» связан с показателем из «{owner}»: вносите значения и меняйте название там",
     "noMeters": "У этой подписки ещё нет показателей; сначала задайте их через set_meters",
     "fileSource": "Укажите ровно один источник файла: content_base64, url или upload_link.",
-    "fileFetch": "Не удалось скачать {url}"
+    "fileFetch": "Не удалось скачать {url}",
+    "resaleOwner": "К какой подписке отнести эту перепродажу? Варианты: {list}. Укажите owner или дату права в for_date."
   },
   "tool": {
     "get_overview": "Обзор учёта",
@@ -134,6 +136,7 @@
     "list_files": "Список файлов",
     "get_file": "Прочитать файл",
     "upload_file": "Загрузить файл",
-    "update_file": "Изменить файл"
+    "update_file": "Изменить файл",
+    "record_resale": "Записать доход от перепродажи"
   }
 }

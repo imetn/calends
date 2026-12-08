@@ -35,6 +35,37 @@ export function createLedgerWrites(
     );
   }
 
+  /** 单事务原子保存多条订阅（用于主卡 + 关联子卡同步保存、权益一键开通关联订阅） */
+  function saveSubsBatch(nextList: Subscription[]) {
+    if (!nextList.length) return Promise.resolve({ subscriptions: [] as Subscription[] });
+    setTimeout(() => void syncFx(), 500);
+    const st = getState();
+    const prepared = nextList.map((next) =>
+      resyncShares(
+        st,
+        st.subscriptions.find((x) => x.id === next.id),
+        next,
+      ),
+    );
+    return write(
+      (s) => {
+        let subscriptions = s.subscriptions;
+        for (const sub of prepared) subscriptions = upsertById(subscriptions, sub);
+        return { ...s, subscriptions };
+      },
+      () => api<{ subscriptions: Subscription[] }>('/api/subscriptions/batch', { method: 'POST', body: JSON.stringify({ subscriptions: prepared }) }),
+      (s, res) => {
+        if (!res?.subscriptions?.length) return s;
+        let subscriptions = s.subscriptions;
+        for (const saved of res.subscriptions) {
+          const sent = prepared.find((x) => x.id === saved.id);
+          if (sent && subscriptions.find((x) => x.id === saved.id) === sent) subscriptions = upsertById(subscriptions, saved);
+        }
+        return { ...s, subscriptions };
+      },
+    );
+  }
+
   function deleteSub(id: string) {
     // 服务端在同一事务里把它从公开页隐藏列表去掉（与 MCP delete_subscription 相同），本地同步
     return write(
@@ -164,6 +195,7 @@ export function createLedgerWrites(
 
   return {
     saveSub,
+    saveSubsBatch,
     deleteSub,
     reorderMethods,
     saveMethod,

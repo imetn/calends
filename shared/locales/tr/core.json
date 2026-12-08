@@ -67,7 +67,11 @@
     "bundleProxy": "Başkası adına ödenen abonelikler ana aboneliğe bağlanamaz",
     "bundleUsed": "{names} tarafından bağlı; önce oradan bağlantıyı kaldırın",
     "bundleHistory": "Bağlamak önceki ödemeleri veya hizmet süresini değiştirir. Geçmiş → Plan değiştir bölümünden bağlantı tarihinden itibaren bağlayın.",
-    "bonus": "Ücretsiz süre bitiş tarihi başlangıç tarihinden sonra olmalıdır"
+    "bonus": "Ücretsiz süre bitiş tarihi başlangıç tarihinden sonra olmalıdır",
+    "perk": "Geçersiz avantaj: benzersiz id, ad ve geçerli tarih/döngü gerekir",
+    "perkProxy": "Başkası adına ödenen aboneliklere avantaj eklenemez",
+    "resale": "Geçersiz yeniden satış kaydı: benzersiz id, geçerli tarih, pozitif tutar, para birimi ve öğe adı gerekir",
+    "resaleProxy": "Başkası adına ödenen aboneliklerde yeniden satış geliri kaydedilemez"
   },
   "phase": {
     "switchTooEarly": "Geçerlilik tarihi mevcut dönemin başlangıcından sonra olmalı",

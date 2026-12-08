@@ -1,6 +1,8 @@
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
 import { isStopped, pauseDay } from '../../../shared/billing.ts';
 import { bundleSource, bundleView, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
+import { amountTotal, formatTotal, sumTotals } from '../../../shared/fx-total.ts';
+import { perkStatus, resalesForPerk, resaleValue } from '../../../shared/perks.ts';
 import { meterView } from '../../../shared/meters.ts';
 import { createPortal } from 'react-dom';
 import { useRef, useState } from 'react';
@@ -31,7 +33,7 @@ import { PersonAvatar, personFor } from '../components/PersonAvatar.tsx';
 import { withProxyCharged } from '../../../shared/proxy.ts';
 import { subRegion } from '../region.ts';
 import { run } from '../toast.ts';
-import { saveSub } from '../store.ts';
+import { saveSub, saveSubsBatch } from '../store.ts';
 import { snapshot } from '../snapshot.ts';
 import { SubShare } from './SubShare.tsx';
 import { reactivate } from '../../../shared/phases.ts';
@@ -40,9 +42,13 @@ import { useMoneyPair } from '../components/MoneyPair.tsx';
 import { detailForecast } from './detail-data.ts';
 import { DetailHead, DetailSheet } from '../components/DetailKit.tsx';
 import { TransferSheet } from '../components/TransferSheet.tsx';
-import type { Transfer } from '../../../shared/types.ts';
+import { PerkSheet } from '../components/PerkSheet.tsx';
+import { ResaleSheet } from '../components/ResaleSheet.tsx';
+import { LinkedSubSheet } from './editor/LinkedSubSheet.tsx';
+import { buildLinkedChildSub, EMPTY_LINKED } from './editor/linked.ts';
+import type { Perk, Resale, Transfer } from '../../../shared/types.ts';
 import { TONE } from './detail/shared.tsx';
-import { Transfers } from './detail/Ledgers.tsx';
+import { Resales, Transfers } from './detail/Ledgers.tsx';
 import { regular } from './detail/shared.tsx';
 import { Kpis } from './detail/Kpis.tsx';
 import { Timeline, timelineAxis, type Range } from './detail/ChargeTimeline.tsx';
@@ -53,6 +59,7 @@ import { NoteBlock, ShareCard } from './detail/Summary.tsx';
 import { Charges } from './detail/Ledgers.tsx';
 import { Meters, usageMetrics } from './detail/Meters.tsx';
 import { BundleCard, ParentCard } from './detail/BundleCard.tsx';
+import { PerksCard } from './detail/PerksCard.tsx';
 import { canAttach, FilesCard } from './detail/FilesCard.tsx';
 import { filesRouteFor } from '../files.ts';
 import { go } from '../router.ts';
@@ -148,6 +155,20 @@ export function Detail({
   const [car, setCar] = useState(false);
   const [member, setMember] = useState<{ m?: ShareMember } | null>(null);
   const [transfer, setTransfer] = useState<{ index?: number } | null>(null);
+  const [perkSheet, setPerkSheet] = useState<{ perkId?: string } | null>(null);
+  const [resaleSheet, setResaleSheet] = useState<{ resaleId?: string; perk?: Perk } | null>(null);
+  const [activatePerk, setActivatePerk] = useState<Perk | null>(null);
+  const editingPerk = perkSheet?.perkId ? (sub.perks ?? []).find((p) => p.id === perkSheet.perkId) : undefined;
+  const editingLinkedSub = editingPerk?.linkedSubId ? state.subscriptions.find((x) => x.id === editingPerk.linkedSubId) : undefined;
+  const canActivateEditing = !!editingPerk && !editingPerk.linkedSubId && !isStopped(st) && (!editingPerk.until || editingPerk.until >= today);
+  const editingPerkSales = editingPerk ? resalesForPerk(sub, editingPerk.id).filter((r) => r.date <= today) : [];
+  const editingPerkRecovered = editingPerkSales.length
+    ? formatTotal(
+        sumTotals(editingPerkSales.map((r) => amountTotal(r.amount, r.currency, resaleValue(state, r, state.settings.baseCurrency)))),
+        state.settings.baseCurrency,
+        { direction: 1, compact: true },
+      )
+    : undefined;
   const root = useRef<HTMLDivElement>(null);
   // 回形针与拖入详情：上传为这个订阅的资料
   const attach = useUpload({ subId: sub.id, kind: 'sub', date: null });
@@ -323,6 +344,7 @@ export function Detail({
         {/* 合租、关联订阅比扣款记录重要，放在前面 */}
         <ShareCard sub={view} state={state} today={today} onCar={() => setCar(true)} onMember={(m) => setMember({ m })} />
         <BundleCard sub={sub} state={state} today={today} onOpen={onOpen} />
+        <PerksCard sub={sub} state={state} today={today} onEdit={(perkId) => setPerkSheet({ perkId })} />
         {charges}
         <FilesCard
           sub={sub}
@@ -335,6 +357,12 @@ export function Detail({
             onClose();
             go(filesRouteFor(sub.id));
           }}
+        />
+        <Resales
+          sub={sub}
+          state={state}
+          onRow={!state.readonly ? (resaleId) => setResaleSheet({ resaleId }) : undefined}
+          onAdd={!state.readonly && !sub.proxy ? () => setResaleSheet({}) : undefined}
         />
         <Transfers sub={sub} state={state} onRow={(index) => setTransfer({ index })} onAdd={() => setTransfer({})} />
         {/* 还没有指标时只留轻入口，放在记录后面不抢走势的位置 */}
@@ -375,6 +403,106 @@ export function Detail({
               }, t('detail.transfer.saved'))
             }
             onClose={() => setTransfer(null)}
+          />,
+          document.body,
+        )}
+      {perkSheet &&
+        createPortal(
+          <PerkSheet
+            list={sub.perks ?? []}
+            perkId={perkSheet.perkId}
+            initialView
+            readonly={!!state.readonly || !!sub.proxy}
+            status={editingPerk ? perkStatus(sub, editingPerk, today) : undefined}
+            recoveredText={editingPerkRecovered}
+            linkedSub={editingLinkedSub}
+            onOpenSub={
+              onOpen
+                ? (target) => {
+                    setPerkSheet(null);
+                    onOpen(target);
+                  }
+                : undefined
+            }
+            onToggleUsed={
+              editingPerk && !editingPerk.linkedSubId && !state.readonly && !sub.proxy
+                ? (nextUsed) => {
+                    const next = (sub.perks ?? []).map((p) => (p.id === editingPerk.id ? { ...p, used: nextUsed || undefined } : p));
+                    return run(() => saveSub({ ...sub, perks: next }), t('detail.perk.saved'));
+                  }
+                : undefined
+            }
+            onActivate={
+              canActivateEditing && editingPerk
+                ? () => {
+                    setPerkSheet(null);
+                    setActivatePerk(editingPerk);
+                  }
+                : undefined
+            }
+            onResale={
+              editingPerk && !state.readonly && !sub.proxy
+                ? () => {
+                    setPerkSheet(null);
+                    setResaleSheet({ perk: editingPerk });
+                  }
+                : undefined
+            }
+            onSave={(next: Perk[]) =>
+              run(async () => {
+                await saveSub({ ...sub, perks: next.length ? next : undefined });
+                setPerkSheet(null);
+              }, t('detail.perk.saved'))
+            }
+            onClose={() => setPerkSheet(null)}
+          />,
+          document.body,
+        )}
+      {resaleSheet &&
+        createPortal(
+          <ResaleSheet
+            sub={sub}
+            subs={state.subscriptions}
+            list={sub.resales ?? []}
+            resaleId={resaleSheet.resaleId}
+            perks={sub.perks ?? []}
+            defaultPerkId={resaleSheet.perk?.id}
+            defaultItem={resaleSheet.perk?.name}
+            currency={cur.currency}
+            today={today}
+            onSave={(next: Resale[], targetSubId: string, markPerkUsedId?: string) =>
+              run(async () => {
+                const target = targetSubId === sub.id ? sub : state.subscriptions.find((x) => x.id === targetSubId);
+                if (!target) return;
+                const nextPerks =
+                  markPerkUsedId && target.id === sub.id ? (target.perks ?? []).map((p) => (p.id === markPerkUsedId ? { ...p, used: true } : p)) : target.perks;
+                await saveSub({ ...target, resales: next.length ? next : undefined, perks: nextPerks?.length ? nextPerks : undefined });
+                setResaleSheet(null);
+              }, t('detail.resale.saved'))
+            }
+            onClose={() => setResaleSheet(null)}
+          />,
+          document.body,
+        )}
+      {activatePerk &&
+        createPortal(
+          <LinkedSubSheet
+            parent={sub}
+            isNewParent={false}
+            state={state}
+            today={today}
+            linked={EMPTY_LINKED}
+            fromPerk={activatePerk}
+            onSave={(change) => {
+              if (change.kind !== 'new') return;
+              const child = buildLinkedChildSub(change, sub, today);
+              const nextPerks = (sub.perks ?? []).map((p) => (p.id === activatePerk.id ? { ...p, used: true, linkedSubId: child.id } : p));
+              void run(async () => {
+                await saveSubsBatch([{ ...sub, perks: nextPerks }, child]);
+                setActivatePerk(null);
+              }, t('detail.perk.activated'));
+            }}
+            onClose={() => setActivatePerk(null)}
           />,
           document.body,
         )}

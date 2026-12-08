@@ -27,7 +27,8 @@
   "view": {
     "grid": "Cartes",
     "list": "Liste",
-    "gantt": "Frise"
+    "gantt": "Frise",
+    "perks": "Avantages"
   },
   "sort": {
     "label": "Trier",
@@ -143,5 +144,11 @@
   "monthlySame": "Identique au prix",
   "bundle": {
     "followsParent": "Suit le principal"
+  },
+  "perks": {
+    "filterResold": "Revendu",
+    "empty": "Aucun avantage ni abonnement lié correspondant",
+    "historicalBundle": "Anciennement lié",
+    "addon": "Option"
   }
 }

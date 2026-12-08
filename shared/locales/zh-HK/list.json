@@ -24,7 +24,8 @@
   "view": {
     "grid": "卡片",
     "list": "列表",
-    "gantt": "時間軸"
+    "gantt": "時間軸",
+    "perks": "權益"
   },
   "sort": {
     "label": "排序",
@@ -128,5 +129,11 @@
   "monthlySame": "同標價",
   "bundle": {
     "followsParent": "跟隨主訂閱"
+  },
+  "perks": {
+    "filterResold": "已回血",
+    "empty": "沒有符合的權益或關聯訂閱",
+    "historicalBundle": "曾關聯",
+    "addon": "加購"
   }
 }

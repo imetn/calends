@@ -12,7 +12,8 @@
     "createdCategory": "Kategorie erstellt: {name}",
     "createPerson": "Wird als Person angelegt: {name}",
     "createdPerson": "Person angelegt: {name}",
-    "transfer": "Übertragung"
+    "transfer": "Übertragung",
+    "resale": "Weiterverkaufserlöse"
   },
   "error": {
     "shareFull": "„{name}“ ist voll ({seats} Plätze)",
@@ -89,7 +90,8 @@
     "meterLinked": "„{name}“ ist mit einer Messgröße aus „{owner}“ verknüpft: Erfasse Werte und ändere den Namen dort",
     "noMeters": "Dieses Abo hat noch keine Messgrößen; zuerst mit set_meters festlegen",
     "fileSource": "Gib genau eine Dateiquelle an: content_base64, url oder upload_link.",
-    "fileFetch": "{url} konnte nicht heruntergeladen werden"
+    "fileFetch": "{url} konnte nicht heruntergeladen werden",
+    "resaleOwner": "Welchem Abo soll dieser Weiterverkauf zugeordnet werden? Kandidaten: {list}. Bitte owner angeben oder for_date setzen."
   },
   "tool": {
     "get_overview": "Kontoübersicht",
@@ -132,6 +134,7 @@
     "list_files": "Dateien auflisten",
     "get_file": "Datei lesen",
     "upload_file": "Datei hochladen",
-    "update_file": "Datei bearbeiten"
+    "update_file": "Datei bearbeiten",
+    "record_resale": "Weiterverkaufserlös erfassen"
   }
 }

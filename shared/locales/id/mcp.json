@@ -12,7 +12,8 @@
     "createdCategory": "Kategori dibuat: {name}",
     "createPerson": "Akan ditambahkan ke daftar orang: {name}",
     "createdPerson": "Ditambahkan ke daftar orang: {name}",
-    "transfer": "Pengalihan"
+    "transfer": "Pengalihan",
+    "resale": "Hasil jual ulang"
   },
   "error": {
     "shareFull": "“{name}” sudah penuh ({seats} kursi)",
@@ -86,7 +87,8 @@
     "meterLinked": "“{name}” ditautkan dari “{owner}”: catat nilai dan ubah namanya di sana",
     "noMeters": "Langganan ini belum punya meteran; tentukan dulu dengan set_meters",
     "fileSource": "Berikan tepat satu sumber file: content_base64, url, atau upload_link.",
-    "fileFetch": "Tidak dapat mengunduh {url}"
+    "fileFetch": "Tidak dapat mengunduh {url}",
+    "resaleOwner": "Langganan mana yang menerima hasil jual ulang ini? Kandidat: {list}. Tentukan owner atau isi for_date."
   },
   "tool": {
     "get_overview": "Ringkasan buku catatan",
@@ -129,6 +131,7 @@
     "list_files": "Daftar file",
     "get_file": "Baca file",
     "upload_file": "Unggah file",
-    "update_file": "Ubah file"
+    "update_file": "Ubah file",
+    "record_resale": "Catat hasil jual ulang"
   }
 }

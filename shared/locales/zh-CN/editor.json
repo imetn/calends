@@ -281,6 +281,11 @@
     "chooseSub": "订阅",
     "priceHint": "金额为 0 表示免费附赠，填写金额则为付费加购。",
     "unlink": "解除关联",
-    "remove": "移除"
+    "remove": "移除",
+    "end": "优惠 / 赠送截止日",
+    "afterEnd": "到期后",
+    "afterStop": "到期结束",
+    "afterFull": "自动转全价",
+    "fullPrice": "恢复全价"
   }
 }

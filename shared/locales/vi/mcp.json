@@ -12,7 +12,8 @@
     "createdCategory": "Đã tạo danh mục: {name}",
     "createPerson": "Sẽ thêm vào danh sách người: {name}",
     "createdPerson": "Đã thêm vào danh sách người: {name}",
-    "transfer": "Chuyển nhượng"
+    "transfer": "Chuyển nhượng",
+    "resale": "Thu nhập bán lại"
   },
   "error": {
     "shareFull": "“{name}” đã đủ chỗ ({seats} chỗ)",
@@ -86,7 +87,8 @@
     "meterLinked": "“{name}” được liên kết từ “{owner}”: hãy ghi giá trị và đổi tên tại đó",
     "noMeters": "Gói này chưa có chỉ số; hãy định nghĩa bằng set_meters trước",
     "fileSource": "Chỉ cung cấp đúng một nguồn tệp: content_base64, url hoặc upload_link.",
-    "fileFetch": "Không thể tải xuống {url}"
+    "fileFetch": "Không thể tải xuống {url}",
+    "resaleOwner": "Khoản bán lại này tính vào gói nào? Ứng viên: {list}. Hãy chỉ định owner hoặc cung cấp ngày quyền lợi trong for_date."
   },
   "tool": {
     "get_overview": "Tổng quan sổ",
@@ -129,6 +131,7 @@
     "list_files": "Danh sách tệp",
     "get_file": "Đọc tệp",
     "upload_file": "Tải tệp lên",
-    "update_file": "Sửa tệp"
+    "update_file": "Sửa tệp",
+    "record_resale": "Ghi nhận thu nhập bán lại"
   }
 }

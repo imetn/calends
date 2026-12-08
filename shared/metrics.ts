@@ -34,6 +34,7 @@ import { ccyName, cnDateAuto, money } from './format.ts';
 import { t } from './i18n.ts';
 import type { AppState, PaymentMethod, Subscription } from './types.ts';
 import { transferRows, transferredStop } from './transfers.ts';
+import { resaleRows } from './perks.ts';
 
 const MONTH = DAYS_PER_MONTH;
 
@@ -358,6 +359,15 @@ export function cashVsAccrual(state: AppState, today: string, back: number, fwd:
       }
       cur = segEnd;
     }
+  }
+  // 转卖回血：按收款月同时计入现金与权责（不改动既有 transfers 规则，严守旧账零漂移）
+  for (const r of resaleRows(state, first, last, today)) {
+    const row = rows.get(r.date.slice(0, 7));
+    if (!row) continue;
+    row.cash += r.amount;
+    row.accrual += r.amount;
+    row.partial.cash = sumTotals([row.partial.cash, r.partial]);
+    row.partial.accrual = sumTotals([row.partial.accrual, r.partial]);
   }
   return [...rows.values()];
 }
@@ -913,6 +923,15 @@ export function yearReview(state: AppState, today: string, year = today.slice(0,
   // 转让是现金流：买入加、卖出减，计入总额与各月，但不算扣款笔数和币种
   for (const r of transferRows(state, from, to, today)) {
     note(r.sub, r.date, amountTotal(r.transfer.amount * (r.transfer.kind === 'buy' ? 1 : -1), r.transfer.currency, r.amount));
+    total += r.amount;
+    const e = bySub.get(r.sub.id) ?? { sub: r.sub, sum: 0 };
+    e.sum += r.amount;
+    bySub.set(r.sub.id, e);
+    byMonth.set(r.date.slice(0, 7), (byMonth.get(r.date.slice(0, 7)) ?? 0) + r.amount);
+  }
+  // 转卖回血同样是现金流，冲减归属订阅与总额，不算服务商扣款笔数和币种
+  for (const r of resaleRows(state, from, to, today)) {
+    note(r.sub, r.date, r.partial);
     total += r.amount;
     const e = bySub.get(r.sub.id) ?? { sub: r.sub, sum: 0 };
     e.sum += r.amount;

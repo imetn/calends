@@ -35,7 +35,8 @@
     "tipNow": "Tháng {month}, Chờ trừ {pending}\nLũy kế {total}",
     "avg": "Trung bình tháng",
     "peak": "Tháng cao nhất",
-    "peakAt": "Cao nhất {when}"
+    "peakAt": "Cao nhất {when}",
+    "resaleNote": "Gồm thu bán lại {amount}"
   },
   "all": {
     "label": "Tổng chi tiêu đăng ký",
