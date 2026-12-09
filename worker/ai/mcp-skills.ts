@@ -54,15 +54,15 @@ description: ${SKILL_DESCRIPTION}
 
 Use this skill whenever reading, creating, updating, or auditing subscriptions, charges, wallets, shared plans (carpools), spending reports, or receipt files through the Calends MCP server.
 
-## 1. Pre-flight Context (Always Do First)
+## 1. Pre-flight Context
 
-1. Read the connection JSON in \`initialize.instructions\` or call \`get_settings\` first. It gives you:
+1. Read the connection JSON in \`initialize.instructions\` (or call \`get_settings\` if not present). It gives you:
    - \`today\`, \`timezone\`, \`base_currency\`, \`default_method_id\`, \`files_enabled\`
    - \`categories\`: exact category names already in the ledger
    - \`payment_methods\`: exact wallet/card \`id\`, \`name\`, \`kind\`, \`currency\`, \`region\`
-2. **Never invent an unknown category name.** Reuse an exact name from \`categories\` (or call \`list_categories\`). Only pass \`create_category: true\` (or call \`save_category action="create"\`) when the user explicitly wants a new category.
+2. **Reuse existing categories.** Pick an exact name from \`categories\` (call \`list_categories\` only if you need icons, colors, or counts). Only pass \`create_category: true\` (or call \`save_category action="create"\`) when the user explicitly wants a new category.
 3. **Match payment methods accurately.** Pick the matching \`id\` or exact \`name\` from \`payment_methods\` (e.g. a card, App Store region, or wallet mentioned on the receipt). Pass \`method: null\` when a subscription has no payment method (e.g. free bundled perk); omit \`method\` only when the default payment method applies.
-4. **Search before creating.** Call \`list_subscriptions\` by service name or account before creating a record so you know whether to update an existing subscription or create a separate one. Same-name subscriptions with different accounts, regions, or uses are independent — never merge or cancel merely because names match.
+4. **Check for existing records when ambiguous.** When the user might already track a service or mentions an existing account, call \`list_subscriptions\` by service name or account before creating so you know whether to update or create separately. Same-name subscriptions with different accounts, regions, or uses are independent — do not merge or cancel merely because names match.
 
 ## 2. Creating & Updating Subscriptions Accurately
 
@@ -78,7 +78,7 @@ Use this skill whenever reading, creating, updating, or auditing subscriptions, 
 - **Preserve history**: Never overwrite historical prices or plans with \`update_subscription\` when a real change happened on a date — use \`change_price\` or \`change_plan\`.
 - **Safe writes**: Preview non-trivial, batch, or destructive writes with \`dry_run: true\` first, verify the returned preview against the user's request, then execute with \`dry_run: false\`.
 
-## 3. Spending & Financial Reports (Never Do Mental Math)
+## 3. Spending & Financial Reports (Use Tool Totals)
 
 - **Single calendar month** (e.g. "how much in March", "this month vs last month"): call \`get_insights(section="month_report", month="YYYY-MM")\` so totals match the Calendar page (net cash including second-hand transfers).
 - **Filtered subset** (category, status, payment method, tag, region, search keywords, or specific subscriptions): call \`get_insights(section="scope_report", filter=...)\`.
@@ -96,7 +96,7 @@ const SUBSCRIPTIONS_REF_MD = `# Subscriptions, Billing History & Lifecycle Rules
 Load this reference when importing multi-month bills, recording price/plan/region changes, stopping subscriptions with refunds, linking bundled perks, or tracking usage meters.
 
 ## Multi-Month Bill Tables & Statements
-- A table with one row per month and one column per service/line is **ONE subscription per service** — never one subscription per month.
+- A table with one row per month and one column per service/line is **one subscription per service** — not one subscription per month.
 - \`start\` = first month with a real amount (day 1 if no day is shown). Blank/\`—\` cells are not charges.
 - \`price\` = latest month's amount.
 - When monthly amounts vary (usage-based bills), pass **every** listed month (including ones equal to \`price\`) inside \`create_subscription.payments\`; do not call \`change_price\` or \`record_payment\` separately.

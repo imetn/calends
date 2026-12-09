@@ -364,11 +364,11 @@ export async function probeProviderModel(
   const sessionId = crypto.randomUUID().replace(/-/g, '');
   const probe = async (forceOpenCode: boolean) => {
     const extraHeaders = providerRequestHeaders(baseUrl, { sessionId, forceOpenCodeSession: forceOpenCode });
-    const model = createLanguageModel({ ...cfg, baseUrl, model: modelId }, customFetch, extraHeaders);
+    const model = createLanguageModel({ ...cfg, effort: 'none', baseUrl, model: modelId }, customFetch, extraHeaders);
     await generateText({
       model,
       prompt: 'Reply with OK.',
-      maxOutputTokens: 16,
+      maxOutputTokens: 128,
       maxRetries: 0,
       abortSignal: signal,
       ...(extraHeaders ? { headers: extraHeaders } : {}),
