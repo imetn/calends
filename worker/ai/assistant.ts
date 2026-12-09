@@ -256,10 +256,20 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       const TURN_TIMEOUT_MS = 180_000;
       const withTurnTimeout = () => AbortSignal.any([signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const { turn, responseMessages, openCodeSession } = await streamTurn(cfg, sysPrompt, liveMessages, ASSISTANT_TOOLS, emit, withTurnTimeout(), undefined, 2, {
-          id: sessionId,
-          forceOpenCode,
-        });
+        const { turn, responseMessages, openCodeSession } = await streamTurn(
+          cfg,
+          sysPrompt,
+          liveMessages,
+          ASSISTANT_TOOLS,
+          emit,
+          withTurnTimeout(),
+          undefined,
+          2,
+          {
+            id: sessionId,
+            forceOpenCode,
+          },
+        );
         if (openCodeSession) forceOpenCode = true;
         const asstMsg = assistantMessage(turn);
         added.push(asstMsg);
