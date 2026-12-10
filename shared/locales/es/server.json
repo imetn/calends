@@ -55,7 +55,8 @@
   },
   "assistant": {
     "noKey": "Aún no hay una clave API de DeepSeek.",
-    "badTool": "Acción no admitida."
+    "badTool": "Acción no admitida.",
+    "applyUncertain": "No se pudo confirmar si se guardó. Revisa el registro antes de volver a intentarlo."
   },
   "invalidAvatar": "Imagen no válida",
   "avatarInvalid": "Usa un PNG/WebP cuadrado sin metadatos, de hasta 128×128 y 64 KB. Cargas: PNG/JPEG/WebP hasta 8 MB y 40 megapíxeles.",

@@ -33,7 +33,8 @@ import { TOOLS } from './mcp-tools.ts';
 import { classifyError, fetchProviderModels, probeProviderModel, streamTurn, toModelMessages } from './provider.ts';
 import { decodeEntities, state, type Tool, type ToolCtx } from './tool-kit.ts';
 import { searchAppStore } from '../appstore.ts';
-import { getKv, loadState, putKv } from '../store.ts';
+import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
+import { sha256 } from '../auth.ts';
 
 const KEY = 'assistant';
 /** 一次提问里最多跟模型来回几轮（每轮可能调用多个工具） */
@@ -408,16 +409,67 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
   });
 }
 
-/** 用户确认草稿：经同一个 MCP 工具真正执行（不再 dry_run） */
-export async function apply(env: Env, b: { tool?: string; args?: Record<string, unknown> }) {
+/** The confirmation may or may not have committed: the client must not offer a blind retry. */
+export class ApplyUncertainError extends Error {}
+
+/** Idempotency records for confirmations: one kv row per key, kept for a week and pruned on each apply. */
+const APPLY_TTL_MS = 7 * 86_400_000;
+const APPLY_PREFIX = 'assistant-apply:';
+type ApplyRecord = { state: 'pending' | 'done'; tool: string; exp: number; result?: Record<string, unknown> };
+
+/** 用户确认草稿：经同一个 MCP 工具真正执行（不再 dry_run）。带 key 时同一张卡只写一次，重复请求返回第一次的结果。 */
+export async function apply(env: Env, b: { tool?: string; args?: Record<string, unknown>; key?: unknown }, now = Date.now()) {
   const tool = ASSISTANT_TOOLS.find((x) => x.name === b.tool && x.write);
   if (!tool) throw new Error(t('server.assistant.badTool'));
+  if (b.key !== undefined && (typeof b.key !== 'string' || !b.key || b.key.length > 300)) throw new Error(t('mcp.error.invalidInput', { field: 'key' }));
+  const slot = typeof b.key === 'string' ? `${APPLY_PREFIX}${await sha256(b.key)}` : undefined;
+  if (slot) {
+    await env.DB.prepare(`DELETE FROM kv WHERE key LIKE '${APPLY_PREFIX}%' AND CAST(json_extract(value, '$.exp') AS INTEGER) < ?1`).bind(now).run();
+    const reserved = await env.DB.prepare("INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO NOTHING")
+      .bind(slot, JSON.stringify({ state: 'pending', tool: tool.name, exp: now + APPLY_TTL_MS } satisfies ApplyRecord))
+      .run();
+    if (!reserved.meta.changes) {
+      const prior = await getKv<ApplyRecord>(env, slot);
+      if (prior?.state === 'done' && prior.tool === tool.name && prior.result) return { ...prior.result, replayed: true };
+      // Same card still saving, or a previous attempt ended without a known outcome.
+      throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+    }
+  }
+  const release = async () => {
+    if (slot) await env.DB.prepare('DELETE FROM kv WHERE key = ?1').bind(slot).run();
+  };
+  let committed: Record<string, unknown>;
+  try {
+    committed = await commit(env, tool, b.args ?? {});
+  } catch (e) {
+    // Nothing was written: drop the reservation so the user can correct and retry.
+    if (!(e instanceof ApplyUncertainError)) await release().catch(() => {});
+    throw e;
+  }
+  if (slot) await putKv(env, slot, { state: 'done', tool: tool.name, exp: now + APPLY_TTL_MS, result: committed } satisfies ApplyRecord).catch(() => {});
+  return committed;
+}
+
+/** Preview, write, then read back. Errors thrown before the commit propagate; after it, the result is unverified instead. */
+async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const before = await loadState(env, false);
   const ctx: ToolCtx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' } };
-  const preview = await tool.run({ ...b.args, dry_run: true }, ctx);
-  const args = confirmationArgs(tool.name, b.args ?? {}, preview);
+  const preview = await tool.run({ ...input, dry_run: true }, ctx);
+  const args = confirmationArgs(tool.name, input, preview);
   const expected = (await state(ctx)).st;
-  const result = (await tool.run({ ...args, dry_run: false }, { env })) as Record<string, unknown>;
+  const revBefore = await getRev(env);
+  let result: Record<string, unknown>;
+  try {
+    result = (await tool.run({ ...args, dry_run: false }, { env })) as Record<string, unknown>;
+  } catch (e) {
+    // A rejected revision guard rolls the whole batch back.
+    if (e instanceof RevConflictError) throw e;
+    // Every ledger table bumps the revision in the same transaction as the write.
+    const rev = await getRev(env).catch(() => undefined);
+    if (rev === undefined) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+    if (rev === revBefore) throw e;
+    return { verification: { status: 'unverified', fields: [] } satisfies WriteVerification };
+  }
   // The write has committed: a failed read-back must never invite blind retries.
   let verification: WriteVerification;
   try {

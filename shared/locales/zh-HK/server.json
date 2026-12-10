@@ -46,7 +46,8 @@
   },
   "assistant": {
     "noKey": "尚未設定 DeepSeek API Key。",
-    "badTool": "不支援的操作。"
+    "badTool": "不支援的操作。",
+    "applyUncertain": "無法確認是否儲存成功。請先核對帳簿，勿重複提交。"
   },
   "invalidAvatar": "圖片無效",
   "avatarInvalid": "頭像須為不含中繼資料的正方形 PNG/WebP，最大 128×128、64 KB。上傳支援 PNG/JPEG/WebP，最大 8 MB、4000 萬像素。",

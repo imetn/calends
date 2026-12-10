@@ -55,7 +55,8 @@
   },
   "assistant": {
     "noKey": "Henüz DeepSeek API anahtarı ayarlanmadı.",
-    "badTool": "Desteklenmeyen işlem."
+    "badTool": "Desteklenmeyen işlem.",
+    "applyUncertain": "Kaydedilip kaydedilmediği doğrulanamadı. Yeniden denemeden önce defteri kontrol edin."
   },
   "invalidAvatar": "Geçersiz görsel",
   "avatarInvalid": "Meta veri içermeyen, kare PNG/WebP kullanın: en fazla 128×128 ve 64 KB. Yükleme: PNG/JPEG/WebP, en fazla 8 MB ve 40 megapiksel.",

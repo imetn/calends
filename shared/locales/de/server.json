@@ -55,7 +55,8 @@
   },
   "assistant": {
     "noKey": "Noch kein DeepSeek-API-Schlüssel eingerichtet.",
-    "badTool": "Nicht unterstützte Aktion."
+    "badTool": "Nicht unterstützte Aktion.",
+    "applyUncertain": "Das Speichern konnte nicht bestätigt werden. Prüfe das Buch, bevor du es erneut versuchst."
   },
   "invalidAvatar": "Ungültiges Bild",
   "avatarInvalid": "Quadratisches PNG/WebP ohne Metadaten, bis 128×128 und 64 KB. Uploads: PNG/JPEG/WebP bis 8 MB und 40 Megapixel.",

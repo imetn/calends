@@ -11,7 +11,7 @@ import { FileThumb } from '../components/FileSheet.tsx';
 import { PayBadge, SubIcon } from '../components/marks.tsx';
 import { sizeLabel } from '../files.ts';
 import { catColor } from '../derive.ts';
-import { isDateField, proposalDay } from './assistant-fields.ts';
+import { draftMoney, isDateField, proposalDay } from './assistant-fields.ts';
 import './assistant.css';
 import type { Part } from './assistant-chat.ts';
 
@@ -411,7 +411,9 @@ export function Proposal(props: {
       }
     | undefined;
   const perks = create && Array.isArray(a.perks) ? (a.perks as Array<{ name?: string }>).map((p) => p?.name).filter((x): x is string => !!x) : [];
-  const freeBundle = create && !!bundle && !(Number(a.price) > 0);
+  // 新建草稿的价格与币种：参数缺失时取预览里的值，仍缺就显示「—」
+  const draft: { amount?: number; currency?: string } = create ? draftMoney(a, part.preview) : {};
+  const freeBundle = create && !!bundle && !(Number(draft.amount) > 0);
   const bundleParentName = bundle
     ? (state.subscriptions.find((s) => s.id === bundle.parent || s.name === bundle.parent)?.name ??
       props.siblings.find((x) => x.tool === 'create_subscription' && x.args.id === bundle.parent)?.args.name ??
@@ -419,6 +421,8 @@ export function Proposal(props: {
       bundle.parent)
     : undefined;
   const history = create && Array.isArray(a.payments) ? (a.payments as Array<{ amount: number }>) : [];
+  const historySum = history.reduce((x, p) => x + Number(p?.amount), 0);
+  const historyTotal = Number.isFinite(historySum) ? historySum : null;
   // method=null 或免费附赠省略 method 时不绑定支付方式，卡片上不显示默认卡
   const method =
     state.methods.find((m) => m.id === a.method || m.name === a.method) ??
@@ -461,7 +465,7 @@ export function Proposal(props: {
           ? [
               [
                 t('editor.bundle.afterFull'),
-                `${money(Number(bundle.after.price), String(bundle.after.currency ?? a.currency ?? state.settings.baseCurrency))}${
+                `${money(Number(bundle.after.price), String(bundle.after.currency ?? draft.currency ?? state.settings.baseCurrency))}${
                   bundle.after.cycle ? ` / ${cycleLabel({ unit: bundle.after.cycle.unit, every: Number(bundle.after.cycle.every ?? 1) })}` : ''
                 }`,
               ] as [string, ReactNode],
@@ -476,7 +480,10 @@ export function Proposal(props: {
           ? [
               [
                 t('assistant.card.history'),
-                `${t('assistant.card.historyCount', { count: history.length })}\n${flow(-history.reduce((x, p) => x + p.amount, 0), String(a.currency))}`,
+                [
+                  t('assistant.card.historyCount', { count: history.length }),
+                  historyTotal != null && draft.currency ? flow(-historyTotal, draft.currency) : '—',
+                ].join('\n'),
               ] as [string, ReactNode],
             ]
           : []),
@@ -507,7 +514,7 @@ export function Proposal(props: {
             <span>{copyParts(`${FILE_EXT[fileMeta.mime].toUpperCase()}\n${sizeLabel(fileMeta.size)}`)}</span>
           ) : create && cyc ? (
             <span>
-              {freeBundle ? t('list.badge.included') : money(Number(a.price), String(a.currency))}{' '}
+              {freeBundle ? t('list.badge.included') : draft.amount != null && draft.currency ? money(draft.amount, draft.currency) : '—'}{' '}
               {cycleLabel({ unit: cyc.unit, every: Number(cyc.every ?? 1) })}
               {copyParts(a.category ? `\n${String(a.category)}` : '')}
             </span>

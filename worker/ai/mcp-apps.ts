@@ -811,11 +811,9 @@ const CARPOOL_CARD_SCRIPT = `
 
   function owedNum(m, preferConverted) {
     const obj = m.owed || (m.pending_amount && typeof m.pending_amount === 'object' ? m.pending_amount : null);
-    if (obj) {
-      if (preferConverted) return obj.converted != null ? Number(obj.converted) : null;
-      return obj.amount != null ? Number(obj.amount) : 0;
-    }
-    return typeof m.pending_amount === 'number' ? m.pending_amount : 0;
+    // Missing or null amounts stay unknown (shown as —), never "Settled".
+    const v = obj ? (preferConverted ? obj.converted : obj.amount) : m.pending_amount;
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
   }
 
   function renderPlan(p, baseCcy) {
@@ -849,10 +847,10 @@ const CARPOOL_CARD_SCRIPT = `
         ? '<div class="section-title">Members (' + members.length + ')</div><div class="list">' + members.map((m) => {
             const feeAmt = m.fee && typeof m.fee === 'object' ? m.fee.amount : m.fee;
             const feeCcy = (m.fee && typeof m.fee === 'object' ? m.fee.currency : m.fee_currency) || baseCcy;
-            const owed = owedNum(m, false) || 0;
+            const owed = owedNum(m, false);
             const owedCcy = (m.owed && m.owed.currency) || (m.pending_amount && m.pending_amount.currency) || feeCcy;
-            const tone = m.left ? '' : owed > 0 ? 'warn' : 'ok';
-            const badge = m.left ? 'Left ' + m.left : owed > 0 ? 'Owes ' + app.fmtMoney(owed, owedCcy) : 'Settled';
+            const tone = m.left || owed == null ? '' : owed > 0 ? 'warn' : 'ok';
+            const badge = m.left ? 'Left ' + m.left : owed == null ? '—' : owed > 0 ? 'Owes ' + app.fmtMoney(owed, owedCcy) : 'Settled';
             const paidUntil = m.paid_until || m.paid_through;
             const meta = [
               m.exempt ? 'Exempt' : (feeAmt != null ? app.fmtMoney(feeAmt, feeCcy) : ''),

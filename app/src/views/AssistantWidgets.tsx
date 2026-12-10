@@ -15,6 +15,7 @@ import { Metric, MetricCards } from '../components/ui.tsx';
 import { ArrowUpRight, ChevronDown, Eye } from '../components/ui-icons.tsx';
 import { sizeLabel } from '../files.ts';
 import type { Part } from './assistant-chat.ts';
+import { memberOwed } from './assistant-fields.ts';
 
 type ToolPart = Extract<Part, { kind: 'tool' }>;
 
@@ -424,12 +425,6 @@ interface CarpoolMemberRow {
   left?: string | null;
 }
 
-const memberOwed = (m: CarpoolMemberRow, converted: boolean): number | null => {
-  const box = m.owed ?? (m.pending_amount && typeof m.pending_amount === 'object' ? m.pending_amount : null);
-  if (box) return converted ? (box.converted ?? null) : (box.amount ?? 0);
-  return typeof m.pending_amount === 'number' ? m.pending_amount : 0;
-};
-
 interface CarpoolPlanRow {
   id?: string;
   name?: string;
@@ -481,11 +476,18 @@ function CarpoolResultWidget({ data, state, onOpenSub }: { data: Record<string, 
                 {members.slice(0, 8).map((m) => {
                   const feeAmt = m.fee && typeof m.fee === 'object' ? m.fee.amount : m.fee;
                   const feeCcy = (m.fee && typeof m.fee === 'object' ? m.fee.currency : m.fee_currency) ?? baseCcy;
-                  const owed = memberOwed(m, false) ?? 0;
+                  // 缺数据时显示「—」，不当作已结清
+                  const owed = memberOwed(m, false);
                   const owedCcy =
                     m.owed?.currency ?? (m.pending_amount && typeof m.pending_amount === 'object' ? m.pending_amount.currency : undefined) ?? feeCcy;
-                  const tone = m.left ? '' : owed > 0 ? 'warn' : 'ok';
-                  const badge = m.left ? `${t('assistant.f.left')} ${m.left}` : owed > 0 ? fmtAmount(owed, owedCcy) : t('assistant.widget.settled');
+                  const tone = m.left || owed == null ? '' : owed > 0 ? 'warn' : 'ok';
+                  const badge = m.left
+                    ? `${t('assistant.f.left')} ${m.left}`
+                    : owed == null
+                      ? '—'
+                      : owed > 0
+                        ? fmtAmount(owed, owedCcy)
+                        : t('assistant.widget.settled');
                   const detail = [m.exempt ? t('assistant.v.exempt') : feeAmt != null ? fmtAmount(feeAmt, feeCcy) : '', m.paid_until ?? m.paid_through]
                     .filter(Boolean)
                     .join('\n');

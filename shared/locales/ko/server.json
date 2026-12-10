@@ -50,7 +50,8 @@
   },
   "assistant": {
     "noKey": "DeepSeek API 키가 아직 설정되지 않았습니다.",
-    "badTool": "지원하지 않는 작업입니다."
+    "badTool": "지원하지 않는 작업입니다.",
+    "applyUncertain": "저장 여부를 확인하지 못했습니다. 다시 제출하기 전에 장부를 확인하세요."
   },
   "invalidAvatar": "잘못된 이미지",
   "avatarInvalid": "메타데이터 없는 정사각형 PNG/WebP(최대 128×128, 64 KB)를 사용하세요. 업로드: PNG/JPEG/WebP, 최대 8 MB 및 4천만 화소.",

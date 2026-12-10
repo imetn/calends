@@ -41,7 +41,7 @@ import { api, getState, refresh } from '../store.ts';
 import { copyText, toast } from '../toast.ts';
 import { newSub } from './editor/new-sub.ts';
 import { draftKey, writeDraft } from './editor/draft.ts';
-import { followAfterScroll, headAlignDelta, interrupted } from './assistant-fields.ts';
+import { appendTurn, draftMoney, followAfterScroll, headAlignDelta, interrupted, retryHistory, settleTurns } from './assistant-fields.ts';
 import { compressImage as compress, renderPdfToImages, setAssistantConfigured, takeHandoff, type HandoffReturn } from '../handoff.ts';
 import './assistant.css';
 import { Streamdown, type Components } from 'streamdown';
@@ -114,7 +114,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
   useEffect(() => {
     void api<Saved[]>('/api/assistant/chats')
       .then(
-        (list) => setPast(list.filter((c) => c.turns?.length)),
+        (list) => setPast(list.filter((c) => c.turns?.length).map((c) => ({ ...c, turns: settleTurns(c.turns) }))),
         () => {},
       )
       .finally(() => setPastLoaded(true));
@@ -216,6 +216,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     if (busy || (!text.trim() && !images.length)) return;
     const user: ChatTurn = { id: rid(), role: 'user', text, images, at: history.length };
     let bot: Extract<ChatTurn, { role: 'assistant' }> = { id: rid(), role: 'assistant', parts: [], status: 'streaming' };
+    const chatId = chat.id;
     setChat((c) => ({ ...c, history, turns: [...base, user, bot] }));
     setAtBottom(true);
     setBusy(true);
@@ -245,8 +246,9 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       setChat((c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? bot : x)) }));
     } finally {
       // 成功（或中途停止）才把这轮写进历史；出错的这轮不进历史，重试时原样再发
+      // 基于最新状态并入：流式期间确认草稿追加的备注要留在历史里，排在本轮消息之后
       const done = added as ApiMessage[] | null;
-      if (done) setChat((c) => ({ ...c, history: [...history, ...done] }));
+      if (done) setChat((c) => (c.id === chatId ? { ...c, history: appendTurn(c.history, history, done) } : c));
       // 连接结束却没收到 done（服务端或网络中途断开）：记为中断，可以重试，不当作已完成
       if (bot.status === 'streaming') {
         const cut = interrupted(bot);
@@ -262,7 +264,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     const i = chat.turns.map((x) => x.role).lastIndexOf('user');
     const u = chat.turns[i];
     if (!u || u.role !== 'user') return;
-    void send(u.text, u.images, chat.history.slice(0, u.at), chat.turns.slice(0, i));
+    void send(u.text, u.images, retryHistory(chat.history, u.at), chat.turns.slice(0, i));
   };
 
   const setPart = (turnId: string, partId: string, patch: Partial<Extract<Part, { kind: 'proposal' }>>) =>
@@ -295,7 +297,8 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       }
       const r = await api<{ subscription?: { id: string; name: string }; verification?: WriteVerification }>('/api/assistant/apply', {
         method: 'POST',
-        body: JSON.stringify({ tool: p.tool, args: p.args }),
+        // 幂等键：同一张卡重复确认（网络重试、多端）时服务端只写一次
+        body: JSON.stringify({ tool: p.tool, args: p.args, key: `${chat.id}:${turnId}:${p.id}` }),
       });
       const verified = r.verification?.status === 'verified';
       // 已由助手新建：不再提供回到旧草稿的返回，避免重复添加
@@ -357,10 +360,13 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         : a.method === null
           ? undefined
           : (state.methods.find((m) => m.id === a.method || m.name === a.method)?.id ?? state.settings.defaultMethodId);
+    const priced = draftMoney(a, p.preview);
+    const blank = newSub(String(a.start ?? after?.start ?? today), resolvedMethod, priced.currency ?? state.settings.baseCurrency);
     const draft: Subscription = {
-      ...newSub(String(a.start ?? after?.start ?? today), resolvedMethod, String(a.currency ?? after?.currency ?? state.settings.baseCurrency)),
+      ...blank,
       name: String(a.name ?? ''),
-      price: Number(a.price ?? 0),
+      // 缺价格时保持新建表单的空价格，由用户填写
+      price: priced.amount ?? blank.price,
       cycle: { unit: cyc.unit ?? 'month', every: Number(cyc.every ?? 1) },
       ...(a.category ? { category: String(a.category) } : {}),
       ...(a.region ? { region: String(a.region).toUpperCase() } : {}),

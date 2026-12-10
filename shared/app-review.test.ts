@@ -343,3 +343,76 @@ test('Issue #28：手机底栏显示时「回到底部」抬到输入框上方�
   const css = readFileSync(new URL('../app/src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /:root:has\(\.dock:not\(\.hide\)\) \.as-bottom \{\s*bottom: calc\(150px \+ var\(--tab-h\)\);/);
 });
+
+test('助手 H1：流式期间确认草稿追加的备注不被本轮结束时的旧历史覆盖，排在本轮消息之后', async () => {
+  const { appendTurn, retryHistory } = await import('../app/src/views/assistant-fields.ts');
+  const sent = [
+    { role: 'user', content: 'add Fictional Cloud' },
+    { role: 'assistant', content: 'draft ready' },
+  ];
+  const note = { role: 'user', content: '[note] The user confirmed create_subscription for "Fictional Cloud". Saved; read-back verified.' };
+  const done = [
+    { role: 'user', content: 'and Fictional Music' },
+    { role: 'assistant', content: 'second draft' },
+  ];
+  // 旧写法 [...sent, ...done] 会丢掉 note，模型以为没保存而再出同样的草稿
+  assert.deepEqual(appendTurn([...sent, note], sent, done), [...sent, ...done, note]);
+  assert.deepEqual(appendTurn(sent, sent, done), [...sent, ...done]);
+  // 重试截回发送时的历史，但保留之后已发生的写入备注
+  assert.deepEqual(retryHistory([...sent, ...done, note], 2), [...sent, note]);
+  assert.deepEqual(retryHistory([...sent, note], 2), [...sent, note]);
+  const src = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /history: \[\.\.\.history, \.\.\.done\]/);
+  assert.match(src, /appendTurn\(c\.history, history, done\)/);
+  assert.match(src, /retryHistory\(chat\.history, u\.at\)/);
+});
+
+test('助手 M3：读回会话时仍在保存的草稿记为未核对，不再永久禁用；服务端历史同样处理', async () => {
+  const { settleTurns } = await import('../app/src/views/assistant-fields.ts');
+  type T = { role: string; status?: string; error?: { kind: string; message: string }; parts?: Array<{ kind: string; state?: string; error?: string }> };
+  const turns = settleTurns<T>([
+    { role: 'user' },
+    { role: 'assistant', status: 'done', parts: [{ kind: 'text' }, { kind: 'proposal', state: 'applying' }, { kind: 'proposal', state: 'applied' }] },
+    { role: 'assistant', status: 'streaming', parts: [{ kind: 'proposal', state: 'applying' }] },
+  ]);
+  assert.equal(turns[1].parts?.[1].state, 'unverified');
+  assert.equal(turns[1].parts?.[1].error, 'assistant.saveUnknown');
+  assert.equal(turns[1].parts?.[2].state, 'applied');
+  assert.equal(turns[2].status, 'error');
+  assert.equal(turns[2].parts?.[0].state, 'unverified');
+  const src = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
+  assert.match(src, /setPast\(list\.filter\(\(c\) => c\.turns\?\.length\)\.map\(\(c\) => \(\{ \.\.\.c, turns: settleTurns\(c\.turns\) \}\)\)\)/);
+  // 确认时带上稳定的幂等键（对话 + 轮次 + 卡片）
+  assert.match(src, /key: `\$\{chat\.id\}:\$\{turnId\}:\$\{p\.id\}`/);
+});
+
+test('助手 H2：合租成员待收缺字段或金额为空时为未知（—），不显示已结清', async () => {
+  const { memberOwed } = await import('../app/src/views/assistant-fields.ts');
+  assert.equal(memberOwed({}, false), null);
+  assert.equal(memberOwed({}, true), null);
+  assert.equal(memberOwed({ owed: null, pending_amount: { amount: null, converted: null } }, false), null);
+  assert.equal(memberOwed({ owed: { amount: 30, converted: null } }, true), null);
+  assert.equal(memberOwed({ owed: null, pending_amount: { amount: 0, converted: 0 } }, false), 0);
+  assert.equal(memberOwed({ owed: { amount: 30, converted: 4.2 } }, false), 30);
+  assert.equal(memberOwed({ owed: { amount: 30, converted: 4.2 } }, true), 4.2);
+  assert.equal(memberOwed({ pending_amount: 12 }, false), 12);
+  const widgets = readFileSync(new URL('../app/src/views/AssistantWidgets.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(widgets, /memberOwed\(m, false\) \?\? 0/);
+});
+
+test('助手 H3：新建草稿缺价格或币种时取预览的值，仍缺则留空，不出现 0、NaN 或 undefined', async () => {
+  const { draftMoney } = await import('../app/src/views/assistant-fields.ts');
+  assert.deepEqual(draftMoney({ price: 9.99, currency: 'USD' }, {}), { amount: 9.99, currency: 'USD' });
+  assert.deepEqual(draftMoney({ name: 'Fictional Perk', bundle: { parent: 's1' } }, { subscription: { price: { amount: 0, currency: 'EUR' } } }), {
+    amount: 0,
+    currency: 'EUR',
+  });
+  assert.deepEqual(draftMoney({ price: 5 }, { after: { price: 5, currency: 'TRY' } }), { amount: 5, currency: 'TRY' });
+  assert.deepEqual(draftMoney({}, {}), { amount: undefined, currency: undefined });
+  assert.deepEqual(draftMoney({ price: null, currency: '' }, { subscription: { price: 'n/a' } }), { amount: undefined, currency: undefined });
+  const proposal = readFileSync(new URL('../app/src/views/AssistantProposal.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(proposal, /money\(Number\(a\.price\), String\(a\.currency\)\)/);
+  assert.doesNotMatch(proposal, /String\(a\.currency\)\)/);
+  const page = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /Number\(a\.price \?\? 0\)/);
+});

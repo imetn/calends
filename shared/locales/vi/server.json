@@ -50,7 +50,8 @@
   },
   "assistant": {
     "noKey": "Chưa cấu hình khóa API DeepSeek.",
-    "badTool": "Thao tác không được hỗ trợ."
+    "badTool": "Thao tác không được hỗ trợ.",
+    "applyUncertain": "Không thể xác nhận thay đổi đã được lưu. Hãy kiểm tra sổ trước khi thử lại."
   },
   "invalidAvatar": "Ảnh không hợp lệ",
   "avatarInvalid": "Dùng PNG/WebP vuông không có siêu dữ liệu, tối đa 128×128 và 64 KB. Tải lên PNG/JPEG/WebP tối đa 8 MB và 40 megapixel.",

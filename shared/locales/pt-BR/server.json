@@ -55,7 +55,8 @@
   },
   "assistant": {
     "noKey": "Nenhuma chave de API do DeepSeek configurada.",
-    "badTool": "Ação não suportada."
+    "badTool": "Ação não suportada.",
+    "applyUncertain": "Não foi possível confirmar o salvamento. Confira o registro antes de tentar novamente."
   },
   "invalidAvatar": "Imagem inválida",
   "avatarInvalid": "Use PNG/WebP quadrado sem metadados, até 128×128 e 64 KB. Envios: PNG/JPEG/WebP até 8 MB e 40 megapixels.",

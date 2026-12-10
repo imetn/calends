@@ -84,7 +84,7 @@ import {
 } from './autobackup.ts';
 import { countServer, countUsage, reportTelemetry, saveTelemetry, viewTelemetry } from './telemetry.ts';
 import { cleanCounts } from '../shared/telemetry.ts';
-import { apply, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
+import { apply, ApplyUncertainError, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
 import { PRIMARY_SKILL_URI, renderStandaloneSkillMd } from './ai/mcp-skills.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { t } from '../shared/i18n.ts';
@@ -627,7 +627,8 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       // A missing revision after commit must not turn a saved change into a retryable error.
       return json(result, 200, await getRev(env).catch(() => undefined));
     } catch (e) {
-      return bad(e instanceof Error ? e.message : String(e));
+      // 400 = nothing was written and the card may be retried; 503 = the outcome is unknown, so the client must not retry blindly.
+      return bad(e instanceof Error ? e.message : String(e), e instanceof ApplyUncertainError ? 503 : 400);
     }
   }
   if (path === '/api/appstore/search' && method === 'GET') {
