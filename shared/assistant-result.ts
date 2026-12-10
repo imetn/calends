@@ -1,4 +1,5 @@
 import type { AppState } from './types.ts';
+import { INVALID_INPUT } from './tool-schema.ts';
 
 export interface ToolFailure {
   id: string;
@@ -6,7 +7,7 @@ export interface ToolFailure {
   args: Record<string, unknown>;
   error: string;
   /**
-   * protocol: the call never reached a tool (unknown tool name, malformed JSON);
+   * protocol: the call named a tool that does not exist;
    * input: the arguments failed the tool's input schema (missing or misplaced field).
    * Omitted for failures raised by the tool itself.
    */
@@ -105,7 +106,16 @@ export function remainingFailures(failures: ToolFailure[], name: string, args: R
 }
 
 /**
- * Protocol failures (unknown tool, malformed JSON) say nothing about the user's request once the model moved on:
+ * Classify a failed call. Only an unknown tool is a pure protocol slip; malformed arguments to a real (possibly write)
+ * tool stay unresolved until a valid retry of that tool succeeds, so a final reply cannot hide an unfinished write.
+ */
+export function failureKind(toolFound: boolean, malformedArgs: boolean, error: unknown): ToolFailure['kind'] {
+  if (!toolFound) return 'protocol';
+  return !malformedArgs && (error as { code?: unknown } | null)?.code === INVALID_INPUT ? 'input' : undefined;
+}
+
+/**
+ * Protocol failures (an unknown tool) say nothing about the user's request once the model moved on:
  * drop them when a later tool call succeeded or the turn ended with a final reply.
  */
 export function settleProtocolFailures(failures: ToolFailure[], lastSuccessRound: number, finalReply: boolean): ToolFailure[] {

@@ -4,6 +4,7 @@ import {
   confirmInOrder,
   draftSignature,
   remainingFailures,
+  failureKind,
   settleProtocolFailures,
   shouldSupersede,
   writeMismatches,
@@ -165,4 +166,14 @@ test('shouldSupersede replaces stale drafts while preserving additive steps and 
   const stop2 = card('st2', 'set_status', { subscription: 'sub-1', action: 'cancel', at: '2027-01-01' }, 'pending', 'sub-1');
   assert.equal(shouldSupersede(stop1, stop2, false), true);
   assert.equal(shouldSupersede(stop1, stop2, true), false);
+});
+
+test('only an unknown tool is a protocol failure; malformed arguments to a real tool stay unresolved', () => {
+  assert.equal(failureKind(false, true, new Error('unknown tool')), 'protocol');
+  // Malformed JSON to a real tool is neither protocol (settled by any final reply) nor input
+  assert.equal(failureKind(true, true, new Error('invalid arguments')), undefined);
+  assert.equal(failureKind(true, false, Object.assign(new Error('x'), { code: 'invalid_input' })), 'input');
+  assert.equal(failureKind(true, false, new Error('tool rejected')), undefined);
+  const malformed: ToolFailure = { id: 'm', name: 'record_payment', args: {}, error: 'invalid arguments', round: 1 };
+  assert.deepEqual(settleProtocolFailures([malformed], 2, true), [malformed]);
 });

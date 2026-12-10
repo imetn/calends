@@ -23,13 +23,13 @@ import { locale, t } from '../../shared/i18n.ts';
 import {
   draftSignature,
   remainingFailures,
+  failureKind,
   settleProtocolFailures,
   writeMismatches,
   type AssistantOutcome,
   type ToolFailure,
   type WriteVerification,
 } from '../../shared/assistant-result.ts';
-import { INVALID_INPUT } from '../../shared/tool-schema.ts';
 import type { Env } from '../env.ts';
 import { TOOLS } from './mcp-tools.ts';
 import { classifyError, fetchProviderModels, probeProviderModel, streamTurn, toModelMessages } from './provider.ts';
@@ -348,7 +348,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
             }
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
-            const kind = !tool || parseError ? 'protocol' : (e as { code?: unknown })?.code === INVALID_INPUT ? 'input' : undefined;
+            const kind = failureKind(!!tool, !!parseError, e);
             failures = failures.filter((f) => f.id !== call.id);
             failures.push({ id: call.id, name: call.function.name, args, error: message, round, ...(kind ? { kind } : {}) });
             emit({ type: 'tool', id: call.id, name: call.function.name, args, status: 'error', error: message });
