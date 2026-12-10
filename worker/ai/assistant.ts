@@ -412,6 +412,9 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
 /** The confirmation may or may not have committed: the client must not offer a blind retry. */
 export class ApplyUncertainError extends Error {}
 
+/** HTTP status for a failed confirmation: 400 = nothing was written (retryable), 503 = outcome unknown (no blind retry). */
+export const applyErrorStatus = (e: unknown): 400 | 503 => (e instanceof ApplyUncertainError ? 503 : 400);
+
 /** Idempotency records for confirmations: one kv row per key, kept for a week and pruned on each apply. */
 const APPLY_TTL_MS = 7 * 86_400_000;
 const APPLY_PREFIX = 'assistant-apply:';
@@ -464,11 +467,15 @@ async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Pro
   } catch (e) {
     // A rejected revision guard rolls the whole batch back.
     if (e instanceof RevConflictError) throw e;
-    // Every ledger table bumps the revision in the same transaction as the write.
+    // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
     const rev = await getRev(env).catch(() => undefined);
-    if (rev === undefined) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
     if (rev === revBefore) throw e;
-    return { verification: { status: 'unverified', fields: [] } satisfies WriteVerification };
+    // A moved revision may be a concurrent writer (FX job, sync, MCP). Report success only when the intended
+    // change is provably in the ledger; otherwise the outcome is unknown.
+    const now = rev === undefined ? undefined : await loadState(env, false).catch(() => undefined);
+    const intended = writeMismatches(before, expected, before);
+    if (!now || !intended.length || writeMismatches(before, expected, now).length) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+    return { verification: { status: 'verified', fields: [] } satisfies WriteVerification };
   }
   // The write has committed: a failed read-back must never invite blind retries.
   let verification: WriteVerification;

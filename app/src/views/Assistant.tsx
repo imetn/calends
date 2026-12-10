@@ -365,7 +365,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     const draft: Subscription = {
       ...blank,
       name: String(a.name ?? ''),
-      // 缺价格时保持新建表单的空价格，由用户填写
+      // 缺价格时沿用新建表单的默认值：价格框显示为空（占位 0.00），不预填预览之外的数
       price: priced.amount ?? blank.price,
       cycle: { unit: cyc.unit ?? 'month', every: Number(cyc.every ?? 1) },
       ...(a.category ? { category: String(a.category) } : {}),

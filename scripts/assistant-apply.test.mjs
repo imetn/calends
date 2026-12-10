@@ -9,7 +9,8 @@ import { flatten, setLocale } from '../shared/i18n.ts';
 import core from '../shared/locales/en/core.json' with { type: 'json' };
 import server from '../shared/locales/en/server.json' with { type: 'json' };
 import mcpMsgs from '../shared/locales/en/mcp.json' with { type: 'json' };
-import { apply, ApplyUncertainError, ASSISTANT_TOOLS } from '../worker/ai/assistant.ts';
+import { readFileSync } from 'node:fs';
+import { apply, applyErrorStatus, ApplyUncertainError, ASSISTANT_TOOLS } from '../worker/ai/assistant.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
 import { loadState, upsert } from '../worker/store.ts';
 
@@ -70,7 +71,7 @@ test('提交前失败：抛出可重试的普通错误并释放幂等键，修�
   assert.equal((await payments(14)).length, 1);
 });
 
-test('提交后才抛错：仍返回成功且标为未核对，同键重试不重复写入', async () => {
+test('写入抛错但改动已落地：读回证明已提交，返回成功，同键重试不重复写入', async () => {
   const tool = ASSISTANT_TOOLS.find((x) => x.name === 'record_payment');
   const original = tool.run;
   tool.run = async (args, ctx) => {
@@ -80,7 +81,7 @@ test('提交后才抛错：仍返回成功且标为未核对，同键重试不�
   };
   try {
     const r = await apply(env, { ...pay(15), key: 'card-post' });
-    assert.equal(r.verification.status, 'unverified');
+    assert.equal(r.verification.status, 'verified');
     const again = await apply(env, { ...pay(15), key: 'card-post' });
     assert.equal(again.replayed, true);
   } finally {
@@ -98,4 +99,73 @@ test('同一键仍在保存或结果未知：报告不确定（503），不让�
     .run();
   await assert.rejects(apply(env, { ...pay(16), key: 'card-busy' }), (e) => e instanceof ApplyUncertainError);
   assert.equal((await payments(16)).length, 0);
+});
+
+const slotOf = async (key) => `assistant-apply:${Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))).toString('hex')}`;
+const slotState = async (key) => {
+  const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1')
+    .bind(await slotOf(key))
+    .first();
+  return row ? JSON.parse(row.value).state : undefined;
+};
+/** 让 record_payment 的真实写入换成 hook（dry_run 预览照旧） */
+async function withWrite(hook, fn) {
+  const tool = ASSISTANT_TOOLS.find((x) => x.name === 'record_payment');
+  const original = tool.run;
+  tool.run = async (args, ctx) => (args.dry_run === false ? hook(() => original(args, ctx)) : original(args, ctx));
+  try {
+    return await fn();
+  } finally {
+    tool.run = original;
+  }
+}
+const bumpRev = () => env.DB.prepare("UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev'").run();
+
+test('写入失败且期间别处推进了版本号、改动未落地：报告不确定（503），不存 done、不返回成功', async () => {
+  await withWrite(
+    async () => {
+      await bumpRev(); // 汇率任务、同步或外部 MCP 的并发提交
+      throw new Error('write rolled back');
+    },
+    () => assert.rejects(apply(env, { ...pay(17), key: 'card-concurrent' }), (e) => e instanceof ApplyUncertainError && applyErrorStatus(e) === 503),
+  );
+  assert.equal((await payments(17)).length, 0);
+  assert.equal(await slotState('card-concurrent'), 'pending');
+});
+
+test('写入抛错后版本号或读回读不到：报告不确定（503）', async () => {
+  const db = env.DB;
+  let broken = null;
+  env.DB = new Proxy(db, {
+    get(target, prop) {
+      if (broken === 'rev' && prop === 'prepare')
+        return (sql) => (sql.includes('AS rev') ? { first: () => Promise.reject(new Error('rev unavailable')) } : target.prepare(sql));
+      if (broken === 'state' && prop === 'batch') return () => Promise.reject(new Error('read-back unavailable'));
+      const v = Reflect.get(target, prop);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  });
+  try {
+    for (const [mode, amount] of [
+      ['rev', 18],
+      ['state', 19],
+    ])
+      await withWrite(
+        async (write) => {
+          await write();
+          broken = mode;
+          throw new Error('failed after write');
+        },
+        () => assert.rejects(apply(env, { ...pay(amount), key: `card-${mode}` }), (e) => applyErrorStatus(e) === 503),
+      ).finally(() => (broken = null));
+  } finally {
+    env.DB = db;
+  }
+});
+
+test('apply 异常的状态码：未写入为 400，结果未知为 503；接口按此映射', () => {
+  assert.equal(applyErrorStatus(new Error('validation')), 400);
+  assert.equal(applyErrorStatus(new ApplyUncertainError('unknown')), 503);
+  const index = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
+  assert.match(index, /await apply\(env,[\s\S]*?return bad\(e instanceof Error \? e\.message : String\(e\), applyErrorStatus\(e\)\);/);
 });
