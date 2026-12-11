@@ -5,6 +5,14 @@ export interface ToolFailure {
   name: string;
   args: Record<string, unknown>;
   error: string;
+  /**
+   * protocol: the call never reached a tool (unknown tool name, malformed JSON);
+   * input: the arguments failed the tool's input schema (missing or misplaced field).
+   * Omitted for failures raised by the tool itself.
+   */
+  kind?: 'protocol' | 'input';
+  /** Model round in which the call failed. */
+  round?: number;
 }
 export interface AssistantOutcome {
   status: 'complete' | 'partial' | 'limit';
@@ -84,10 +92,24 @@ export function remainingFailures(failures: ToolFailure[], name: string, args: R
     if (f.name !== name) return true;
     // Malformed JSON has no recoverable target/selector. A valid retry of that tool resolves it.
     if (!Object.keys(f.args).length) return false;
-    if (canonical(selector(f.args)) !== canonical(selector(args))) return true;
+    // A schema violation is corrected by adding or moving fields: the retry must keep every selector the
+    // failed call did give (same date, member, action …) but may add the ones it was missing.
+    if (f.kind === 'input') {
+      const failed = selector(f.args);
+      const retry = selector(args);
+      if (Object.entries(failed).some(([k, v]) => k !== 'fields' && canonical(v) !== canonical(retry[k]))) return true;
+    } else if (canonical(selector(f.args)) !== canonical(selector(args))) return true;
     const targets = refs(f.args).filter(Boolean);
     return targets.length > 0 && !targets.some((target) => identities.has(target));
   });
+}
+
+/**
+ * Protocol failures (unknown tool, malformed JSON) say nothing about the user's request once the model moved on:
+ * drop them when a later tool call succeeded or the turn ended with a final reply.
+ */
+export function settleProtocolFailures(failures: ToolFailure[], lastSuccessRound: number, finalReply: boolean): ToolFailure[] {
+  return failures.filter((f) => f.kind !== 'protocol' || !(finalReply || lastSuccessRound > (f.round ?? Infinity)));
 }
 
 /** Stop a dependent confirmation batch at the first failure or unverified write. */

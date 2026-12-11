@@ -44,9 +44,12 @@ export const billingSchema: Schema = {
 };
 export const drySchema: Schema = { type: 'boolean', description: 'Preview before/after and references without saving.' };
 
+/** Error code on input-schema violations, so the assistant can tell a correctable call from a tool failure. */
+export const INVALID_INPUT = 'invalid_input';
+
 export function validateToolInput(schema: Schema, value: unknown, path = 'arguments'): void {
   const fail = (field = path) => {
-    throw new Error(t('mcp.error.invalidInput', { field }));
+    throw Object.assign(new Error(t('mcp.error.invalidInput', { field })), { code: INVALID_INPUT });
   };
   const types = Array.isArray(schema.type) ? schema.type : [schema.type];
   if (

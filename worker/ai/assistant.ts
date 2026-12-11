@@ -23,11 +23,13 @@ import { locale, t } from '../../shared/i18n.ts';
 import {
   draftSignature,
   remainingFailures,
+  settleProtocolFailures,
   writeMismatches,
   type AssistantOutcome,
   type ToolFailure,
   type WriteVerification,
 } from '../../shared/assistant-result.ts';
+import { INVALID_INPUT } from '../../shared/tool-schema.ts';
 import type { Env } from '../env.ts';
 import { TOOLS } from './mcp-tools.ts';
 import { classifyError, fetchProviderModels, probeProviderModel, streamTurn, toModelMessages } from './provider.ts';
@@ -99,7 +101,7 @@ export async function testConfig(
 }
 
 /** 系统提示：今天、本位币、分类与支付方式，以及怎么把粘贴的内容整理成订阅 */
-async function systemPrompt(env: Env): Promise<string> {
+export async function systemPrompt(env: Env): Promise<string> {
   const st = await loadState(env, false);
   const today = todayIn(st.settings.timezone);
   const cats = categoryList(st.settings, st.subscriptions).map((c) => c.name);
@@ -147,6 +149,23 @@ async function systemPrompt(env: Env): Promise<string> {
 }
 
 type Emit = (event: Record<string, unknown>) => void;
+
+/**
+ * AI SDK answers calls it cannot dispatch (unknown tool, malformed JSON) with its own tool-error result in responseMessages.
+ * chat() answers every call itself, so drop those results: each tool_call_id must have exactly one result upstream.
+ */
+export function withoutSdkToolResults(messages: ModelMessage[], answered: ReadonlySet<string>): ModelMessage[] {
+  const out: ModelMessage[] = [];
+  for (const m of messages) {
+    if (m.role !== 'tool') {
+      out.push(m);
+      continue;
+    }
+    const content = m.content.filter((p) => !('toolCallId' in p) || !answered.has(p.toolCallId));
+    if (content.length) out.push({ ...m, content });
+  }
+  return out;
+}
 
 /** 交给模型的工具结果上限（字符） */
 const TOOL_RESULT_MAX = 24000;
@@ -253,6 +272,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       let forceOpenCode = false;
       const drafted = new Set<string>();
       let failures: ToolFailure[] = [];
+      let lastSuccessRound = -1;
       let exhausted = true;
       const TURN_TIMEOUT_MS = 180_000;
       const withTurnTimeout = () => AbortSignal.any([signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
@@ -274,10 +294,10 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
         if (openCodeSession) forceOpenCode = true;
         const asstMsg = assistantMessage(turn);
         added.push(asstMsg);
-        if (responseMessages.length) liveMessages.push(...responseMessages);
+        const calls = turn.toolCalls.filter(Boolean);
+        if (responseMessages.length) liveMessages.push(...withoutSdkToolResults(responseMessages, new Set(calls.map((c) => c.id))));
         else liveMessages.push(...toModelMessages([asstMsg], preset.protocol));
         if (turn.usage) emit({ type: 'usage', ...turn.usage });
-        const calls = turn.toolCalls.filter(Boolean);
         if (!calls.length) {
           exhausted = false;
           break;
@@ -309,6 +329,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
               const preview = await tool.run(draft, ctx);
               const clean = confirmationArgs(tool.name, draft, preview);
               drafted.add(sig);
+              lastSuccessRound = round;
               failures = remainingFailures(failures, tool.name, args, preview);
               emit({ type: 'tool', id: call.id, name: tool.name, args: clean, status: 'done' });
               emit({ type: 'proposal', id: call.id, tool: tool.name, args: clean, preview, filled });
@@ -320,14 +341,16 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
               });
             } else {
               const result = await tool.run(args, ctx);
+              lastSuccessRound = round;
               failures = remainingFailures(failures, tool.name, args, result);
               emit({ type: 'tool', id: call.id, name: tool.name, args, status: 'done', result });
               content = JSON.stringify(result);
             }
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
+            const kind = !tool || parseError ? 'protocol' : (e as { code?: unknown })?.code === INVALID_INPUT ? 'input' : undefined;
             failures = failures.filter((f) => f.id !== call.id);
-            failures.push({ id: call.id, name: call.function.name, args, error: message });
+            failures.push({ id: call.id, name: call.function.name, args, error: message, round, ...(kind ? { kind } : {}) });
             emit({ type: 'tool', id: call.id, name: call.function.name, args, status: 'error', error: message });
             const deletedNow = [...ctx.overlay.values()].some((v) => v === null);
             content = JSON.stringify({
@@ -362,6 +385,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
         }
         if (toolResults.length) liveMessages.push({ role: 'tool', content: toolResults });
       }
+      failures = settleProtocolFailures(failures, lastSuccessRound, !exhausted);
       if (exhausted) {
         try {
           const limitNote = `[Execution limit] No tool calls remain. Summarize only successfully prepared drafts and list unfinished steps. Nothing has been saved. Unresolved errors: ${JSON.stringify(failures.map(({ name, error }) => ({ name, error })))}`;

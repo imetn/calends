@@ -4,6 +4,7 @@ import {
   confirmInOrder,
   draftSignature,
   remainingFailures,
+  settleProtocolFailures,
   shouldSupersede,
   writeMismatches,
   type ProposalLike,
@@ -72,6 +73,52 @@ test('a recovered tool clears its failure without clearing another target or dat
   assert.deepEqual(
     remainingFailures(failures, 'record_payment', { subscription: 's', date: '2026-01-01', currency: 'USD' }, { subscription: { id: 's' } }).map((f) => f.id),
     ['b', 'c'],
+  );
+});
+
+test('a schema-corrected retry clears its failure; another target or a changed selector does not', () => {
+  const failed: ToolFailure = { id: 'a', name: 'set_status', args: { subscription: 's' }, error: 'Invalid tool input: arguments.action', kind: 'input' };
+  const dated: ToolFailure = { id: 'b', name: 'record_payment', args: { subscription: 's', date: '2026-01-01', amout: 5 }, error: 'invalid', kind: 'input' };
+  // Adding the missing action resolves it
+  assert.deepEqual(remainingFailures([failed], 'set_status', { subscription: 's', action: 'pause' }, { subscription: { id: 's' } }), []);
+  // Same correction on another subscription does not
+  assert.deepEqual(
+    remainingFailures([failed], 'set_status', { subscription: 'other', action: 'pause' }, { subscription: { id: 'other' } }).map((f) => f.id),
+    ['a'],
+  );
+  // Fixing a misspelt field keeps the date; a different date does not resolve it
+  assert.deepEqual(remainingFailures([dated], 'record_payment', { subscription: 's', date: '2026-01-01', amount: 5 }, { subscription: { id: 's' } }), []);
+  assert.deepEqual(
+    remainingFailures([dated], 'record_payment', { subscription: 's', date: '2026-02-01', amount: 5 }, { subscription: { id: 's' } }).map((f) => f.id),
+    ['b'],
+  );
+  // Without the input kind, a changed selector still keeps the failure
+  assert.deepEqual(
+    remainingFailures([{ ...failed, kind: undefined }], 'set_status', { subscription: 's', action: 'pause' }, { subscription: { id: 's' } }).map((f) => f.id),
+    ['a'],
+  );
+});
+
+test('protocol failures settle after a later success or a final reply; tool failures stay', () => {
+  const failures: ToolFailure[] = [
+    { id: 'p', name: 'wipe_ledger', args: {}, error: 'unknown tool wipe_ledger', kind: 'protocol', round: 2 },
+    { id: 't', name: 'record_payment', args: { subscription: 's' }, error: 'bad currency', round: 2 },
+  ];
+  assert.deepEqual(
+    settleProtocolFailures(failures, 1, false).map((f) => f.id),
+    ['p', 't'],
+  );
+  assert.deepEqual(
+    settleProtocolFailures(failures, 2, false).map((f) => f.id),
+    ['p', 't'],
+  );
+  assert.deepEqual(
+    settleProtocolFailures(failures, 3, false).map((f) => f.id),
+    ['t'],
+  );
+  assert.deepEqual(
+    settleProtocolFailures(failures, -1, true).map((f) => f.id),
+    ['t'],
   );
 });
 
