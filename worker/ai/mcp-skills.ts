@@ -72,6 +72,7 @@ Use this skill whenever reading, creating, updating, or auditing subscriptions, 
   - \`start\` = first charge/purchase date (or renewal date if only that is shown).
   - Trials: \`status: "trial"\` + \`trial_end\`.
   - Promotional first-period price: \`intro: { price, until }\`.
+  - Manual renewal (VPS, domains, prepaid plans that do not auto-charge): pass \`renewal: "manual"\` and optional \`next_due\` on \`create_subscription\` / \`update_subscription\`. To record a manual renewal and extend expiry, always use \`change_plan(action="renew", at="<pay date>", renew={...})\` — never \`record_payment\` (which is for refunds, adjustments, or failed charges on manual subscriptions).
 - **Icons & URLs**:
   - When \`icon\` is omitted on \`create_subscription\`, exact matches from \`search_services\` automatically fill \`icon\`, \`url\`, and \`category\` (\`service_match\` reports what was filled).
   - For services not matched automatically, call \`search_services\` or \`search_app_store\` (with \`country = region ?? "us"\`, preferring 256x256 artwork) and pass \`icon\` and \`url\`.
@@ -104,6 +105,7 @@ Load this reference when importing multi-month bills, recording price/plan/regio
 ## Price Changes, Plan Switches & Multi-Phase History
 - **Price change from a date**: call \`change_price\` (keeps earlier charges at the old price).
 - **Plan, cycle, currency, or region switch**: call \`change_plan\` (\`action: "switch"\`).
+- **Manual renewal**: call \`change_plan\` (\`action: "renew"\`, \`at: "<pay date>"\`, optional \`renew: { anchor?: "due" | "payDate", periods?, paid_amount?, price?, currency?, cycle?, method?, region?, renewal?: "manual" | "auto", settled?, note? }\`). When overdue (\`at > due\`), \`anchor: "due"\` (default) continues seamlessly from the previous expiry and \`anchor: "payDate"\` starts from \`at\` leaving a real gap on the timeline. Changing \`cycle\` or \`currency\` requires \`renew.price\`. Pass \`renew.renewal: "auto"\` to switch an overdue manual subscription back to auto-renewal.
 - **Missing history before current start** (e.g. one-time purchase before recurring plan): call \`change_plan\` (\`action: "earlier"\`); never create a duplicate subscription.
 - **Complete multi-phase history in one shot**: use \`save_subscription\` (with phases, per-phase payments, free intervals, or stop details). When \`phases\` is present, payments belong inside their owning phase, never at top level.
 - **Fixing a wrong start date**: \`update_subscription\` \`set.start\` keeps billing day and later dates; pass \`shift_billing: true\` only when the charge dates themselves were wrong.

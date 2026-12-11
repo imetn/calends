@@ -19,7 +19,12 @@
     "ending": "No se renueva",
     "ended": "Cancelada",
     "lifetime": "De por vida",
-    "terminated": "Desactivado"
+    "terminated": "Desactivado",
+    "manualDueToday": "Vence hoy",
+    "manualOverdue": {
+      "one": "Vencida {count} d",
+      "other": "Vencida {count} d"
+    }
   },
   "proxyExcluded": "Pago por otros\nno se cuenta",
   "perMonthApprox": "≈ {amount}/mes",
@@ -59,7 +64,8 @@
     "someone": "alguien",
     "parallel": "En paralelo",
     "included": "Incluida",
-    "addon": "Complemento"
+    "addon": "Complemento",
+    "manual": "Manual"
   },
   "col": {
     "name": "Suscripción",
@@ -150,5 +156,10 @@
     "empty": "No hay beneficios ni planes vinculados que coincidan",
     "historicalBundle": "Antes vinculado",
     "addon": "Complemento"
+  },
+  "manualDueToday": "Vence hoy",
+  "manualOverdue": {
+    "one": "Vencida hace {count} día",
+    "other": "Vencida hace {count} días"
   }
 }

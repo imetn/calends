@@ -111,7 +111,9 @@
     "iconUploadInvalid": "Bu görsel kullanılamıyor: en fazla 8 MB PNG/JPEG/WebP seçin",
     "iconUploadTooLarge": "Görsel sıkıştırıldıktan sonra hâlâ 64 KB’tan büyük: şeffaf arka planlı bir logo gibi daha sade bir görsel deneyin",
     "billing": "Ödeme",
-    "settlement": "Faturalar ve ödemeler"
+    "settlement": "Faturalar ve ödemeler",
+    "renewal": "Yenileme",
+    "manualDue": "Mevcut bitiş tarihi"
   },
   "share": {
     "none": "Yalnızca ben",
@@ -312,5 +314,9 @@
     "afterStop": "Sonlandır",
     "afterFull": "Tam fiyata geç",
     "fullPrice": "Tam fiyat"
+  },
+  "renewal": {
+    "auto": "Otomatik",
+    "manual": "Manuel"
   }
 }

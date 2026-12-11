@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Primeira cobrança após o teste",
-    "elapsed": "{pct}% do período decorrido"
+    "elapsed": "{pct}% do período decorrido",
+    "expires": "Vence em",
+    "dueToday": "Vence hoje",
+    "overdue": "Vencida"
   },
   "overlap": {
     "title": "Também ativo",
@@ -17,7 +20,8 @@
     "resume": "Retomar",
     "manage": "Gerenciar",
     "share": "Compartilhar",
-    "copyImage": "Copiar como imagem"
+    "copyImage": "Copiar como imagem",
+    "renew": "Renovar"
   },
   "toast": {
     "resumed": "Cobrança retomada",
@@ -347,5 +351,26 @@
       "one": "{count} venda",
       "other": "{count} vendas"
     }
+  },
+  "renew": {
+    "title": "Registrar renovação",
+    "confirm": "Renovar",
+    "saved": "Renovação registrada",
+    "payDate": "Data do pagamento",
+    "anchor": "Iniciar em",
+    "anchorSub": "Vencimento anterior: {date}",
+    "anchorPayDate": "Data do pagamento",
+    "anchorDue": "Vencimento anterior",
+    "periods": "Períodos",
+    "periodUnit": {
+      "one": "período",
+      "other": "períodos"
+    },
+    "paidAmount": "Total pago",
+    "notePlaceholder": "Observação da renovação (opcional)",
+    "previewManual": "Cobre {start} – {until}, próximo vencimento: {due}",
+    "previewAuto": "Cobre {start} – {until}, depois renova automaticamente em {due}",
+    "previewLifetime": "Muda para vitalício em {start} sem novas renovações",
+    "previewGap": "Mantém intervalo de {duration} ({from} – {to}), exibido tracejado na linha do tempo"
   }
 }

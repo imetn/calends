@@ -15,10 +15,12 @@ setLocale('en', [messages]);
 
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
-  create_subscription: '8be47f56526839c3b789bebc9961eee712de2eaf34a80d85ef7931da06623975',
+  create_subscription: 'b305fc3cc640848d976e8048396dbe42f35b8531beedb231ccc5a4f8ae3a0019',
   list_subscriptions: '2204c5ba00b0fe7e62be6b8225f169f996a6b00eb38b2c1d0af6fe2bf7ae35af',
-  save_subscription: 'b0da7661ca65e128a7aabca5da2d50a79a7515cc9dd5a03f81f6dba7fcac2f4a',
-  update_subscription: '475b04e13789cd70743222b96c117bb38e0657dfbbb7d59b1a38c0a7ea86fe28',
+  save_subscription: '2219212dcee4059230f578ed27aac1cba5621f781d2bc6ca685bb60c7649d5b8',
+  update_subscription: '7c65d17fc0f94f9db0ff308db52abd36280c2f439029c02cd5abe70b380cc93f',
+  change_plan: 'c7700dda5230327397c811963b5c6da5d263b42cc0fa642aa7014299ba81e321',
+  record_payment: 'b49e6c473e61c13efcc57f4654711cff57af3e6910955c01f38f352e0cf4b131',
   spending_stats: '69c7b6f97d76df89b75e944723d81db633b7f337b45c4d88e2c985f5d1517b5d',
   record_resale: '44eb14676dd432bd2c85712463c4c339ebfae53ed0a9666d2d1ebb894ea8df62',
 };

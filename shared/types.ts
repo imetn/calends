@@ -305,6 +305,8 @@ export interface Contract {
 export interface RenewalRules {
   /** 随阶段走的合同期 */
   contract?: Contract;
+  /** 手动续订：缺省为自动续订；为 'manual' 时到期后不自动推进周期或生成未付扣款，需显式手动续费推进（买断、后付费、账单与缴费分开记不适用）。 */
+  renewal?: 'manual';
   chargeLeadDays?: number;
   cancelLeadDays?: number;
   renewalHistory?: RenewalRule[];

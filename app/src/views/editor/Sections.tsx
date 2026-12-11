@@ -9,9 +9,12 @@ import { StopFields } from '../../components/StopPanel.tsx';
 import {
   addDays,
   addMonths,
+  autoToManualDue,
   contractFits,
   currentPhase,
   cycleLabel,
+  defaultManualDue,
+  isManual,
   isPostpaid,
   isSeparate,
   nextCharge,
@@ -146,7 +149,7 @@ export function BillingFields({ context }: { context: ReturnType<typeof useEdito
               onChange={(k) => {
                 const c = CYCLES.find(([key]) => key === k);
                 setCustom(!c);
-                if (c) up({ cycle: c[1] });
+                if (c) up({ cycle: c[1], ...(c[1].unit === 'lifetime' ? { renewal: undefined, nextDue: undefined } : {}) });
                 else up({ cycle: { unit: 'month', every: 2 } });
               }}
               options={[...CYCLES.map(([k]) => ({ value: k, label: cycleName(k) })), { value: 'custom', label: cycleName('custom') }]}
@@ -181,11 +184,52 @@ export function BillingFields({ context }: { context: ReturnType<typeof useEdito
               <Seg
                 small
                 value={f.billing ?? 'prepaid'}
-                onChange={(v) => up({ billing: v === 'postpaid' ? 'postpaid' : undefined })}
+                onChange={(v) =>
+                  up({
+                    billing: v === 'postpaid' ? 'postpaid' : undefined,
+                    ...(v === 'postpaid' ? { renewal: undefined, nextDue: undefined } : {}),
+                  })
+                }
                 options={[
                   ['prepaid', t('editor.billing.prepaid')],
                   ['postpaid', t('editor.billing.postpaid')],
                 ]}
+              />
+            </Cell>
+          )}
+          {f.cycle.unit !== 'lifetime' && f.billing !== 'postpaid' && f.settlement !== 'separate' && (
+            <Cell label={t('editor.field.renewal')}>
+              <Seg
+                small
+                value={f.renewal === 'manual' ? 'manual' : 'auto'}
+                onChange={(v) => {
+                  if (v === 'manual') {
+                    const saved = !isNew ? state.subscriptions.find((s) => s.id === f.id) : undefined;
+                    const wasAuto = !!saved && !isManual(currentPhase(saved, today));
+                    up({ renewal: 'manual', ...(wasAuto ? { nextDue: undefined } : {}) });
+                  } else {
+                    up({ renewal: undefined });
+                  }
+                }}
+                options={[
+                  ['auto', t('editor.renewal.auto')],
+                  ['manual', t('editor.renewal.manual')],
+                ]}
+              />
+            </Cell>
+          )}
+          {isManual(f) && (
+            <Cell label={t('editor.field.manualDue')}>
+              <DatePicker
+                value={
+                  f.nextDue ??
+                  (() => {
+                    const saved = !isNew ? state.subscriptions.find((s) => s.id === f.id) : undefined;
+                    const savedCur = saved ? currentPhase(saved, today) : undefined;
+                    return savedCur && !isManual(savedCur) ? autoToManualDue(savedCur, today) : defaultManualDue(f, today);
+                  })()
+                }
+                onChange={(v) => v && up({ nextDue: v })}
               />
             </Cell>
           )}
@@ -603,24 +647,25 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
                     ['together', t('editor.settlement.together')],
                     ['separate', t('editor.settlement.separate')],
                   ]}
-                  onChange={(v) => up(setSettlement(f, v === 'separate', today))}
+                  onChange={(v) => up({ ...setSettlement(f, v === 'separate', today), ...(v === 'separate' ? { renewal: undefined } : {}) })}
                 />
               </Cell>
-              {manualDue && (
+              {manualDue && !isManual(f) && (
                 <Cell label={t('core.renewal.nextDue')}>
                   <DatePicker value={manualDue} onChange={(v) => v && up({ nextDue: v })} />
                 </Cell>
               )}
-              {(['chargeLeadDays', 'cancelLeadDays'] as const).map((field) => (
-                <Cell key={field} label={t(`core.renewal.${field}`)}>
-                  <Stepper
-                    label={t(`core.renewal.${field}`)}
-                    value={f[field] ?? 0}
-                    unit={(n) => t('editor.unit.day', { count: n })}
-                    onChange={(n) => up({ [field]: n })}
-                  />
-                </Cell>
-              ))}
+              {!isManual(f) &&
+                (['chargeLeadDays', 'cancelLeadDays'] as const).map((field) => (
+                  <Cell key={field} label={t(`core.renewal.${field}`)}>
+                    <Stepper
+                      label={t(`core.renewal.${field}`)}
+                      value={f[field] ?? 0}
+                      unit={(n) => t('editor.unit.day', { count: n })}
+                      onChange={(n) => up({ [field]: n })}
+                    />
+                  </Cell>
+                ))}
             </Group>
             <ContractFields f={f} up={up} today={today} />
             <Group title={t('editor.more.remind')}>

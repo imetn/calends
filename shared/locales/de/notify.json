@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Einführungspreis endet, zurück zum regulären Preis",
     "headline": "{name} verlängert sich {when} für {price}",
-    "billHeadline": "{name} rechnet {when} ab: {price}"
+    "billHeadline": "{name} rechnet {when} ab: {price}",
+    "manualTag": "Manuelle Verlängerung",
+    "manualHeadline": "{name} läuft {when} ab (manuell, {price})",
+    "manualTodayHeadline": "{name} läuft heute ab — manuelle Verlängerung ({price})"
   },
   "ending": {
     "sub": "Endet {when}, keine Verlängerung",

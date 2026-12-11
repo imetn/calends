@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Termina el precio inicial y vuelve al precio normal",
     "headline": "{name} se renueva {when} por {price}",
-    "billHeadline": "{name} factura {when}: {price}"
+    "billHeadline": "{name} factura {when}: {price}",
+    "manualTag": "Renovación manual",
+    "manualHeadline": "{name} vence {when} (renovación manual, {price})",
+    "manualTodayHeadline": "{name} vence hoy — renovación manual ({price})"
   },
   "ending": {
     "sub": "Termina {when}, no se renovará",

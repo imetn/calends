@@ -206,7 +206,8 @@
     "invalid": "请输入 0 至 3660 的整数天数。",
     "tooLate": "本期已过取消截止，下一期仍会扣款",
     "cancelReminder": "请在 {date} 前取消，避免下一期扣款。",
-    "none": "不需要"
+    "none": "不需要",
+    "manualSwitchOverdue": "该手动续订已到期或逾期，请通过「续费」切回自动续订"
   },
   "contract": {
     "title": "合同期",

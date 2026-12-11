@@ -41,7 +41,9 @@
     "method": "Zahlung: {name}",
     "alarm": "{name} verlängert sich bald",
     "contract": "Vertrag von {name} verlängert sich",
-    "contractEnd": "Vertrag von {name} endet"
+    "contractEnd": "Vertrag von {name} endet",
+    "manualRenew": "{name} manuelle Verlängerung {price}",
+    "manualAlarm": "{name} läuft bald ab (manuelle Verlängerung)"
   },
   "invalidPerson": "Name ist erforderlich",
   "personNotFound": "Person nicht gefunden",

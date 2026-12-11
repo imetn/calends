@@ -35,7 +35,9 @@
     "method": "付款：{name}",
     "alarm": "{name} 即將扣款",
     "contract": "{name} 合約續約",
-    "contractEnd": "{name} 合約到期"
+    "contractEnd": "{name} 合約到期",
+    "manualRenew": "{name} 手動續訂 {price}",
+    "manualAlarm": "{name} 即將到期，需手動續訂"
   },
   "invalidPerson": "稱呼不能留空",
   "personNotFound": "搵唔到呢個人",

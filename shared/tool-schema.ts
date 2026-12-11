@@ -42,6 +42,12 @@ export const billingSchema: Schema = {
   description:
     'Omit (or null) for prepaid. postpaid = billed at the end of each cycle for the cycle just used: no charge on the start/anchor day, first bill one cycle later; after end/stop/pause one final bill still covers the last period started before it. No prepaid days, refund cap or "paid through". Ignored for lifetime.',
 };
+export const renewalSchema: Schema = {
+  type: 'string',
+  enum: ['manual'],
+  description:
+    'Omit (or null) for auto-renewal. manual = does not auto-advance or generate charges after nextDue; stays due/overdue until explicitly renewed. Ignored for lifetime, postpaid, or separate settlement.',
+};
 export const drySchema: Schema = { type: 'boolean', description: 'Preview before/after and references without saving.' };
 
 /** Error code on input-schema violations, so the assistant can tell a correctable call from a tool failure. */

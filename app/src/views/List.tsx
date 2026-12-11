@@ -5,7 +5,19 @@ import { copyParts } from '../components/copy.tsx';
 import { StopBadge, StopText, stopDescription, stopLabel } from '../components/StopPanel.tsx';
 import { base } from '../base.ts';
 import { useEffect, useState } from 'react';
-import { activePhases, currentPhase, diffDays, effectiveStatus, monthlyMine, nextCharge, priceAt, upcomingPhase, isStopped } from '../../../shared/billing.ts';
+import {
+  activePhases,
+  currentPhase,
+  diffDays,
+  effectiveStatus,
+  isManual,
+  manualDue,
+  monthlyMine,
+  nextCharge,
+  priceAt,
+  upcomingPhase,
+  isStopped,
+} from '../../../shared/billing.ts';
 import { bundleSource, bundleView, childrenOf, displayCycle, followsParent, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { detailHistoryEnd } from './detail-data.ts';
 import { cnDate, cnDateAuto, money, nearDate, relDays } from '../../../shared/format.ts';
@@ -198,12 +210,14 @@ export function List({
     // 金额按列里显示的那个数（当前阶段、下次扣款日的价格）折算成本位币，跨币种才比得准
     if (sort === 'amount') return n0(amountOf(a)) - n0(amountOf(b));
     if (sort === 'start') return a.start.localeCompare(b.start);
-    return (nextCharge(viewOf(a), today) ?? '').localeCompare(nextCharge(viewOf(b), today) ?? '');
+    const da = manualDue(viewOf(a), today)?.date ?? nextCharge(viewOf(a), today) ?? '';
+    const db = manualDue(viewOf(b), today)?.date ?? nextCharge(viewOf(b), today) ?? '';
+    return da.localeCompare(db);
   };
   const rows = mine.filter(match).sort((a, b) => {
     if (sort === 'next') {
-      const na = nextCharge(viewOf(a), today);
-      const nb = nextCharge(viewOf(b), today);
+      const na = manualDue(viewOf(a), today)?.date ?? nextCharge(viewOf(a), today);
+      const nb = manualDue(viewOf(b), today)?.date ?? nextCharge(viewOf(b), today);
       if (!na || !nb) return na ? -1 : nb ? 1 : 0;
     }
     return dir === 'asc' ? asc(a, b) : asc(b, a);
@@ -352,8 +366,9 @@ export function List({
             {rows.map((s) => {
               const vs = viewOf(s);
               const st = effectiveStatus(vs, today);
+              const md = manualDue(vs, today);
               const n = nextCharge(vs, today);
-              const d = n ? diffDays(today, n) : undefined;
+              const d = md && (!state.readonly || md.state === 'active') ? diffDays(today, md.date) : n ? diffDays(today, n) : undefined;
               const cur = currentPhase(vs, today);
               const histEnd = isStopped(st)
                 ? detailHistoryEnd(vs, today).date
@@ -370,15 +385,21 @@ export function List({
               const footText =
                 st === 'lifetime'
                   ? s.start.slice(0, 7)
-                  : n && !isStopped(st)
-                    ? nearDate(n, today)
-                    : histEnd && isStopped(st)
-                      ? cnDateAuto(histEnd, today)
-                      : histEnd && st === 'ending'
-                        ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
-                        : freeBundle && followsParent(cur) && !isStopped(st)
-                          ? t('list.bundle.followsParent')
-                          : '';
+                  : !state.readonly && md?.state === 'overdue'
+                    ? t('list.manualOverdue', { count: md.overdueDays })
+                    : !state.readonly && md?.state === 'due'
+                      ? t('list.manualDueToday')
+                      : n && !isStopped(st)
+                        ? nearDate(n, today)
+                        : md && !isStopped(st)
+                          ? cnDateAuto(md.date, today)
+                          : histEnd && isStopped(st)
+                            ? cnDateAuto(histEnd, today)
+                            : histEnd && st === 'ending'
+                              ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
+                              : freeBundle && followsParent(cur) && !isStopped(st)
+                                ? t('list.bundle.followsParent')
+                                : '';
               return (
                 <button key={s.id} className={`scard st-${st}`} onClick={() => onOpen(s)}>
                   <CardGlow sub={s} />
@@ -473,8 +494,9 @@ export function List({
               {rows.map((s) => {
                 const vs = viewOf(s);
                 const st = effectiveStatus(vs, today);
+                const md = manualDue(vs, today);
                 const n = nextCharge(vs, today);
-                const d = n ? diffDays(today, n) : undefined;
+                const d = md && (!state.readonly || md.state === 'active') ? diffDays(today, md.date) : n ? diffDays(today, n) : undefined;
                 const cur = currentPhase(vs, today);
                 const histEnd = isStopped(st)
                   ? detailHistoryEnd(vs, today).date
@@ -563,11 +585,23 @@ export function List({
                         t('list.status.lifetime')
                       ) : isStopped(st) ? (
                         <>{tx('list.endedOn', { date: <small>{histEnd ? cnDateAuto(histEnd, today) : '—'}</small> })}</>
+                      ) : !state.readonly && md?.state === 'overdue' ? (
+                        <>
+                          {cnDate(md.date)}
+                          <small>{t('list.manualOverdue', { count: md.overdueDays })}</small>
+                        </>
+                      ) : !state.readonly && md?.state === 'due' ? (
+                        <>
+                          {cnDate(md.date)}
+                          <small>{t('list.manualDueToday')}</small>
+                        </>
                       ) : n ? (
                         <>
                           {cnDate(n)}
                           <small>{relDays(d!)}</small>
                         </>
+                      ) : md ? (
+                        cnDate(md.date)
                       ) : st === 'ending' && histEnd ? (
                         // 不续订、已无下次扣款时显示停止日（含当天的最后服务日），与网格卡片一致
                         <>{tx('list.serviceUntil', { date: <small>{cnDateAuto(histEnd, today)}</small> })}</>
@@ -792,6 +826,7 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
   const vs = bundleView(s, subs);
   const st = effectiveStatus(vs, today);
   const cur = currentPhase(vs, today);
+  const md = manualDue(vs, today);
   const up = upcomingPhase(vs, today);
   const freeBundle = isFreeBundlePhase(cur);
   const kids = childrenOf(s.id, subs, today);
@@ -799,6 +834,13 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
     <>
       {st === 'upcoming' && !up && <span className="badge blue">{t('list.status.upcoming')}</span>}
       <StatusBadges st={st} />
+      {!state.readonly && md?.state === 'overdue' ? (
+        <span className="badge orange">{t('list.status.manualOverdue', { count: md.overdueDays })}</span>
+      ) : !state.readonly && md?.state === 'due' ? (
+        <span className="badge orange">{t('list.status.manualDueToday')}</span>
+      ) : isManual(cur) && !isStopped(st) ? (
+        <span className="badge">{t('list.badge.manual')}</span>
+      ) : null}
       {children}
       {freeBundle && <span className="badge blue">{t('list.badge.included')}</span>}
       {!freeBundle && cur.bundle?.parentId && <span className="badge">{t('list.badge.addon')}</span>}
@@ -827,10 +869,35 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
   const vs = bundleView(s, subs);
   const st = effectiveStatus(vs, today);
   const cur = currentPhase(vs, today);
+  const md = manualDue(vs, today);
   const up = upcomingPhase(vs, today);
   const freeBundle = isFreeBundlePhase(cur);
   const kids = childrenOf(s.id, subs, today);
   const out: Array<{ key: string; label: string; tip?: string; node: React.ReactNode }> = [];
+
+  if (!state.readonly && md?.state === 'overdue') {
+    const label = t('list.status.manualOverdue', { count: md.overdueDays });
+    out.push({
+      key: 'manual-due',
+      label,
+      node: (
+        <span key="manual-due" className="badge orange">
+          {label}
+        </span>
+      ),
+    });
+  } else if (!state.readonly && md?.state === 'due') {
+    const label = t('list.status.manualDueToday');
+    out.push({
+      key: 'manual-due',
+      label,
+      node: (
+        <span key="manual-due" className="badge orange">
+          {label}
+        </span>
+      ),
+    });
+  }
 
   if (st === 'terminated') {
     const label = t('list.status.terminated');
@@ -906,6 +973,20 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
       label,
       node: (
         <span key="st" className="badge blue">
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  const manualUrgent = !state.readonly && (md?.state === 'overdue' || md?.state === 'due');
+  if (isManual(cur) && !isStopped(st) && !manualUrgent) {
+    const label = t('list.badge.manual');
+    out.push({
+      key: 'manual',
+      label,
+      node: (
+        <span key="manual" className="badge">
           {label}
         </span>
       ),

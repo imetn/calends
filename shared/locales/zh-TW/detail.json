@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "試用結束後首次扣款",
-    "elapsed": "本期已過 {pct}%"
+    "elapsed": "本期已過 {pct}%",
+    "expires": "到期日",
+    "dueToday": "今日到期",
+    "overdue": "已逾期未續"
   },
   "overlap": {
     "title": "同時進行中",
@@ -17,7 +20,8 @@
     "resume": "恢復",
     "manage": "管理",
     "share": "分享",
-    "copyImage": "複製為圖片"
+    "copyImage": "複製為圖片",
+    "renew": "續費"
   },
   "toast": {
     "resumed": "已恢復計費",
@@ -317,5 +321,23 @@
     "foot": "記錄轉賣附帶權益或免費附贈會員的實收現金，沖減個人淨成本，不影響標價、MRR 與公開頁。",
     "none": "尚無轉賣紀錄",
     "count": "{count} 筆"
+  },
+  "renew": {
+    "title": "記錄續費",
+    "confirm": "確認續費",
+    "saved": "已記錄續費",
+    "payDate": "續費日期",
+    "anchor": "起算方式",
+    "anchorSub": "原到期日：{date}",
+    "anchorPayDate": "從續費日起算",
+    "anchorDue": "從原到期日順延",
+    "periods": "續費期數",
+    "periodUnit": "期",
+    "paidAmount": "本次實付",
+    "notePlaceholder": "續費備註（可選）",
+    "previewManual": "服務期：{start} – {until}，下次到期：{due}",
+    "previewAuto": "服務期：{start} – {until}，之後於 {due} 起自動續訂",
+    "previewLifetime": "將於 {start} 轉為買斷，不再續費",
+    "previewGap": "保留 {duration} 斷檔（{from} – {to}），時間軸將以虛線顯示"
   }
 }

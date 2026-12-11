@@ -16,7 +16,9 @@
     "ending": "到期不续",
     "ended": "已退订",
     "lifetime": "买断",
-    "terminated": "已停用"
+    "terminated": "已停用",
+    "manualDueToday": "今日待续",
+    "manualOverdue": "逾期 {count} 天"
   },
   "proxyExcluded": "代付\n不计入支出",
   "perMonthApprox": "≈ {amount}/月",
@@ -56,7 +58,8 @@
     "someone": "他人",
     "parallel": "并行",
     "included": "附赠",
-    "addon": "加购"
+    "addon": "加购",
+    "manual": "手动续订"
   },
   "col": {
     "name": "订阅",
@@ -135,5 +138,7 @@
     "empty": "没有匹配的权益或关联订阅",
     "historicalBundle": "曾关联",
     "addon": "加购"
-  }
+  },
+  "manualDueToday": "今日待续订",
+  "manualOverdue": "已逾期 {count} 天"
 }

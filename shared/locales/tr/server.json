@@ -41,7 +41,9 @@
     "method": "Ödeme: {name}",
     "alarm": "{name} yakında yenileniyor",
     "contract": "{name} sözleşmesi yenilenir",
-    "contractEnd": "{name} sözleşmesi sona erer"
+    "contractEnd": "{name} sözleşmesi sona erer",
+    "manualRenew": "{name} manuel yenileme {price}",
+    "manualAlarm": "{name} yakında sona eriyor (manuel yenileme)"
   },
   "invalidPerson": "Ad gerekli",
   "personNotFound": "Kişi bulunamadı",

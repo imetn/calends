@@ -16,7 +16,7 @@ import {
   type Charge,
   chargeSources,
 } from './billing.ts';
-import { diffDays, effectiveStatus, isStopped, lastCharge, latestDay, servedTime, undatedStop } from './billing.ts';
+import { diffDays, effectiveStatus, isManual, isStopped, lastCharge, latestDay, servedTime, undatedStop } from './billing.ts';
 import { chargeValue, toBaseOrNaN } from './fx.ts';
 import {
   stopHistory,
@@ -391,7 +391,7 @@ export function scopeReport(state: AppState, subs: readonly Subscription[], toda
           const last = phaseSubs(s)
             .filter((p) => p.start <= today)
             .at(-1);
-          if (last?.bundleAvail) return n + servedTime(s, today).days;
+          if (last?.bundleAvail || (last && !last.end && !last.stop && isManual(last))) return n + servedTime(s, today).days;
           const end = last?.stop?.date ?? last?.end ?? today;
           return n + Math.max(0, diffDays(s.start, end < today ? end : today));
         }, 0) / scoped.subscriptions.length

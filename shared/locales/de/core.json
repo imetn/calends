@@ -237,7 +237,8 @@
     "invalid": "Ganze Zahlen von 0 bis 3660 Tagen eingeben.",
     "tooLate": "Die Kündigungsfrist ist abgelaufen. Der nächste Zeitraum wird noch berechnet.",
     "cancelReminder": "Bis {date} kündigen, um die nächste Abbuchung zu vermeiden.",
-    "none": "Keine"
+    "none": "Keine",
+    "manualSwitchOverdue": "Dieses manuelle Abo ist fällig oder überfällig. Nutze „Verlängern“, um auf automatische Verlängerung umzustellen."
   },
   "contract": {
     "title": "Vertrag",

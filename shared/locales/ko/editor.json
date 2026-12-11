@@ -106,7 +106,9 @@
     "iconUploadInvalid": "이 이미지를 사용할 수 없습니다: 8MB 이하의 PNG/JPEG/WebP를 선택하세요",
     "iconUploadTooLarge": "압축 후에도 64KB를 넘습니다: 투명 배경 로고처럼 더 단순한 이미지를 사용해 보세요",
     "billing": "결제 방식",
-    "settlement": "청구와 납부"
+    "settlement": "청구와 납부",
+    "renewal": "갱신 방식",
+    "manualDue": "현재 만료일"
   },
   "share": {
     "none": "나만 사용",
@@ -303,5 +305,9 @@
     "afterStop": "만료 종료",
     "afterFull": "정가로 자동 전환",
     "fullPrice": "전환 정가"
+  },
+  "renewal": {
+    "auto": "자동 갱신",
+    "manual": "수동 갱신"
   }
 }

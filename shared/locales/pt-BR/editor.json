@@ -111,7 +111,9 @@
     "iconUploadInvalid": "Não é possível usar esta imagem: escolha um PNG/JPEG/WebP de até 8 MB",
     "iconUploadTooLarge": "A imagem ainda passa de 64 KB após a compressão: tente uma mais simples, como um logo com fundo transparente",
     "billing": "Pagamento",
-    "settlement": "Contas e pagamentos"
+    "settlement": "Contas e pagamentos",
+    "renewal": "Renovação",
+    "manualDue": "Vencimento atual"
   },
   "share": {
     "none": "Só eu",
@@ -313,5 +315,9 @@
     "afterStop": "Encerrar",
     "afterFull": "Mudar para preço cheio",
     "fullPrice": "Preço cheio"
+  },
+  "renewal": {
+    "auto": "Automática",
+    "manual": "Manual"
   }
 }

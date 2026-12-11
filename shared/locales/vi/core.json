@@ -226,7 +226,8 @@
     "invalid": "Nhập số ngày nguyên từ 0 đến 3660.",
     "tooLate": "Đã quá hạn hủy. Kỳ tiếp theo vẫn bị tính phí.",
     "cancelReminder": "Hủy trước {date} để tránh khoản thu tiếp theo.",
-    "none": "Không"
+    "none": "Không",
+    "manualSwitchOverdue": "Gói gia hạn thủ công này đã đến hạn hoặc quá hạn. Hãy dùng Gia hạn để chuyển lại sang tự động gia hạn."
   },
   "contract": {
     "title": "Hợp đồng",

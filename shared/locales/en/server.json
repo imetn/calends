@@ -41,7 +41,9 @@
     "method": "Payment: {name}",
     "alarm": "{name} renews soon",
     "contract": "{name} contract renews",
-    "contractEnd": "{name} contract ends"
+    "contractEnd": "{name} contract ends",
+    "manualRenew": "{name} manual renewal {price}",
+    "manualAlarm": "{name} expires soon (manual renewal)"
   },
   "invalidPerson": "Name is required",
   "personNotFound": "Person not found",

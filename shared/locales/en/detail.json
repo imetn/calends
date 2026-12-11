@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "First charge after trial",
-    "elapsed": "{pct}% of this period used"
+    "elapsed": "{pct}% of this period used",
+    "expires": "Expires",
+    "dueToday": "Due today",
+    "overdue": "Overdue"
   },
   "overlap": {
     "title": "Also running",
@@ -17,7 +20,8 @@
     "resume": "Resume",
     "manage": "Manage",
     "share": "Share",
-    "copyImage": "Copy as image"
+    "copyImage": "Copy as image",
+    "renew": "Renew"
   },
   "toast": {
     "resumed": "Billing resumed",
@@ -347,5 +351,26 @@
       "one": "{count} sale",
       "other": "{count} sales"
     }
+  },
+  "renew": {
+    "title": "Record renewal",
+    "confirm": "Renew",
+    "saved": "Renewal recorded",
+    "payDate": "Renewal date",
+    "anchor": "Start from",
+    "anchorSub": "Previous due date: {date}",
+    "anchorPayDate": "Renewal date",
+    "anchorDue": "Previous due date",
+    "periods": "Periods",
+    "periodUnit": {
+      "one": "period",
+      "other": "periods"
+    },
+    "paidAmount": "Total paid",
+    "notePlaceholder": "Renewal note (optional)",
+    "previewManual": "Covers {start} – {until}, next due {due}",
+    "previewAuto": "Covers {start} – {until}, then auto-renews from {due}",
+    "previewLifetime": "Switches to lifetime on {start} with no further renewals",
+    "previewGap": "Leaves a {duration} gap ({from} – {to}), shown dashed on the timeline"
   }
 }

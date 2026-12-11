@@ -88,7 +88,8 @@
     "noMeters": "Bu abonelikte henüz ölçüt yok; önce set_meters ile tanımlayın",
     "fileSource": "Tam olarak bir dosya kaynağı verin: content_base64, url veya upload_link.",
     "fileFetch": "{url} indirilemedi",
-    "resaleOwner": "Bu yeniden satış hangi aboneliğe işlenmeli? Adaylar: {list}. owner belirtin veya for_date girin."
+    "resaleOwner": "Bu yeniden satış hangi aboneliğe işlenmeli? Adaylar: {list}. owner belirtin veya for_date girin.",
+    "manualUseRenew": "Bu abonelik manuel yenileme kullanıyor. Yenileme kaydedip bitiş tarihini uzatmak için change_plan (action=\"renew\") kullanın (iade, düzeltme veya başarısız çekimler için record_payment kullanılabilir)."
   },
   "tool": {
     "get_overview": "Defter özeti",

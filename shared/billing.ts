@@ -223,11 +223,13 @@ export function subError(s: Subscription, subs?: readonly Subscription[]): strin
   if (!s.cycle || !['day', 'week', 'month', 'year', 'lifetime'].includes(s.cycle.unit) || !Number.isInteger(s.cycle.every) || !(s.cycle.every >= 1))
     return t('core.subError.cycle');
   if (s.billing != null && s.billing !== 'postpaid') return t('mcp.error.invalidInput', { field: 'billing' });
+  if (s.renewal != null && s.renewal !== 'manual') return t('mcp.error.invalidInput', { field: 'renewal' });
   if (s.settlement != null && s.settlement !== 'separate') return t('mcp.error.invalidInput', { field: 'settlement' });
   if (s.settledBefore != null && !validDay(s.settledBefore)) return t('mcp.error.invalidInput', { field: 'settledBefore' });
   const view = subs ? bundleView(s, subs) : s;
   for (const v of phaseSubs(view)) {
     if (v.billing != null && v.billing !== 'postpaid') return t('mcp.error.invalidInput', { field: 'billing' });
+    if (v.renewal != null && v.renewal !== 'manual') return t('mcp.error.invalidInput', { field: 'renewal' });
     if (v.estimateFrom && !validDay(v.estimateFrom)) return t('core.subError.start');
     if (v.billingStart && !validDay(v.billingStart)) return t('core.subError.start');
     if ([v.chargeLeadDays, v.cancelLeadDays, v.renewalOffsetDays].some((n) => n != null && (!Number.isInteger(n) || n < 0 || n > 3660)))
@@ -314,6 +316,7 @@ function shapeIssues(s: Subscription): Array<[key: string, error: string]> {
     if (!c || !['day', 'week', 'month', 'year', 'lifetime'].includes(c.unit) || !Number.isInteger(c.every) || !(c.every >= 1))
       add('cycle', c, t('core.subError.cycle'));
     if (p.billing != null && p.billing !== 'postpaid') add('billing', p.billing, t('mcp.error.invalidInput', { field: 'billing' }));
+    if (p.renewal != null && p.renewal !== 'manual') add('renewal', p.renewal, t('mcp.error.invalidInput', { field: 'renewal' }));
     day('end', p.end);
     if (isDay(p.end) && isDay(p.start) && p.end < p.start) add('end', [p.start, p.end], t('core.phase.endTooEarly'));
     day('nextDue', p.nextDue);
@@ -393,6 +396,7 @@ export function phaseSubs(s: Subscription): Subscription[] {
       stop: p.stop ?? (last ? s.stop : undefined),
       start: p.start,
       billingStart: p.billingStart,
+      renewal: p.renewal,
       chargeLeadDays: p.chargeLeadDays,
       cancelLeadDays: p.cancelLeadDays,
       renewalHistory: p.renewalHistory,
@@ -458,10 +462,12 @@ export function servedTime(s: Subscription, today: string): { days: number; gaps
   if (vs.some((v) => v.bundleAvail)) {
     const raw: Array<{ from: string; to?: string }> = [];
     for (const v of vs) {
+      const manualEnd = !v.end && isManual(v) ? manualDueOf(v) : undefined;
+      const capEnd = v.end ?? (manualEnd ? addDays(manualEnd, -1) : undefined);
       if (v.bundleAvail) {
-        raw.push(...intersectSpans(v.start, v.end, v.bundleAvail));
+        raw.push(...intersectSpans(v.start, capEnd, v.bundleAvail));
       } else {
-        raw.push({ from: v.start, ...(v.end ? { to: v.end } : {}) });
+        raw.push({ from: v.start, ...(capEnd ? { to: capEnd } : {}) });
       }
     }
     const merged = mergeInclusiveSpans(raw);
@@ -487,7 +493,8 @@ export function servedTime(s: Subscription, today: string): { days: number; gaps
     if (gapStart && gapStart < v.start) gaps.push({ from: gapStart, to: v.start, days: diffDays(gapStart, v.start) });
     if (v.start > today) return;
     const a = cursor > v.start ? cursor : v.start;
-    const b = v.end && v.end < today ? addDays(v.end, 1) : today;
+    const manualEnd = !v.end && isManual(v) ? manualDueOf(v) : undefined;
+    const b = v.end && v.end < today ? addDays(v.end, 1) : manualEnd && manualEnd < today ? manualEnd : today;
     if (b > a) {
       days += diffDays(a, b);
       cursor = b;
@@ -898,6 +905,94 @@ export function chargesBetween(s: Subscription, from: string, to: string, today:
 
 /** 账单与缴费分开记（买断不适用） */
 export const isSeparate = (s: Pick<Subscription, 'settlement' | 'cycle'>) => s.settlement === 'separate' && s.cycle.unit !== 'lifetime';
+
+/** 手动续订：到期后不自动推进周期或生成未付扣款（买断、后付费、分开记不适用） */
+export const isManual = (s: Pick<Subscription, 'renewal' | 'cycle' | 'billing' | 'settlement'>): boolean =>
+  s.renewal === 'manual' && s.cycle.unit !== 'lifetime' && s.billing !== 'postpaid' && s.settlement !== 'separate';
+
+const extendBonus = (s: Pick<Subscription, 'bonus'>, d: string) =>
+  s.bonus && validDay(s.bonus.from) && validDay(s.bonus.until) && d >= s.bonus.from && d < s.bonus.until ? s.bonus.until : d;
+
+/**
+ * 手动续订阶段的已付截止边界（首个未付续费日，已付覆盖到前一天）。
+ * 优先使用显式存储的 nextDue（若落在赠送期内自动顺延至赠送结束）；缺省时按最后一笔普通付款、试用结束日或首周期推算，不随 today 漂移。
+ */
+export function manualDueOf(s: Subscription): string | undefined {
+  if (!isManual(s)) return undefined;
+  if (s.nextDue && validDay(s.nextDue)) return extendBonus(s, s.nextDue);
+  const last = (s.payments ?? [])
+    .filter((p) => !p.kind)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(-1);
+  if (s.status === 'trial' && s.trialEnd && validDay(s.trialEnd) && (!last || paidService(s, last) < s.trialEnd)) return extendBonus(s, s.trialEnd);
+  if (last) return extendBonus(s, chargeServicePeriod(s, last.date, last.serviceDate).until);
+  return extendBonus(s, nthCharge(billingAnchor(s), s.cycle, 1));
+}
+
+/**
+ * 新建、补录或导入缺少 nextDue 的手动续订时，按写入当天的自动续订视图兜底到期边界（今天所在周期的下一个服务边界），
+ * 避免补录早期开始的手动订阅一保存就逾期几年；写入后作为固定 nextDue 持久化，不再随 today 漂移。
+ */
+export function defaultManualDue(s: Subscription, today: string): string | undefined {
+  if (!isManual(s)) return undefined;
+  const hasExplicitOrHistory =
+    (!!s.nextDue && validDay(s.nextDue)) ||
+    (s.payments ?? []).some((p) => !p.kind) ||
+    (s.status === 'trial' && !!s.trialEnd && validDay(s.trialEnd)) ||
+    billingAnchor(s) > today;
+  if (hasExplicitOrHistory) return manualDueOf(s);
+  const autoView: Subscription = { ...s, renewal: undefined, nextDue: undefined };
+  const due = renewalDates(autoView, today).serviceExpires ?? nextCharge(autoView, today);
+  return due ? extendBonus(s, due) : manualDueOf(s);
+}
+
+/** 自动续订切手动续订时，忽略老订阅可能残留的过期 nextDue，按自动视图计算当前服务到期边界。 */
+export function autoToManualDue(oldAuto: Subscription, today: string): string | undefined {
+  const due = renewalDates(oldAuto, today).serviceExpires ?? nextCharge(oldAuto, today);
+  if (due) return extendBonus(oldAuto, due);
+  return defaultManualDue({ ...oldAuto, renewal: 'manual', nextDue: undefined }, today);
+}
+
+/**
+ * 自动续订切手动续订时，将新到期边界之前、且已实际发生（非未来预测、服务期早于 due）的自动推算普通扣款固化进 payments，
+ * 避免已有部分付款/退款或残留旧 nextDue 的订阅切换后丢失推算历史，也绝不把未来提前扣款或未来月份写入账本。幂等。
+ */
+function materializeManualTransition(oldAuto: Subscription, recorded: Payment[] | undefined, due: string, today: string): Payment[] | undefined {
+  const cap = addDays(due, -1);
+  const endCap = cap < today ? cap : today;
+  const searchFrom = addDays(oldAuto.start, -(maxChargeLead(oldAuto) + 1));
+  if (endCap < searchFrom) return recorded;
+  const past = chargesBetween(oldAuto, searchFrom, endCap, today).filter((c) => !c.kind && !c.projected && (c.serviceDate ?? c.date) < due);
+  const existing = recorded ?? [];
+  const missing = past.filter((c) => !existing.some((r) => !r.kind && (r.date === c.date || (r.serviceDate && r.serviceDate === (c.serviceDate ?? c.date)))));
+  if (!missing.length) return recorded;
+  return [
+    ...existing,
+    ...missing.map((c): Payment => ({
+      date: c.date,
+      amount: c.amount,
+      ...(c.serviceDate ? { serviceDate: c.serviceDate } : {}),
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export type ManualDueState = 'active' | 'due' | 'overdue';
+
+/**
+ * 订阅当前的手动续订到期状态：
+ * 仅在当前生效阶段为手动续订、状态为 active、无结束日且到期前没有排好下一阶段时返回。
+ */
+export function manualDue(s: Subscription, today: string): { date: string; overdueDays: number; state: ManualDueState } | undefined {
+  if (effectiveStatus(s, today) !== 'active') return undefined;
+  const cur = currentPhase(s, today);
+  if (!isManual(cur) || cur.end || isFreeBundlePhase(cur)) return undefined;
+  const due = manualDueOf(cur);
+  if (!due) return undefined;
+  const up = upcomingPhase(s, today);
+  if (up && up.start <= due) return undefined;
+  const d = diffDays(today, due);
+  return { date: due, overdueDays: d < 0 ? -d : 0, state: d > 0 ? 'active' : d === 0 ? 'due' : 'overdue' };
+}
 
 /**
  * 现金口径的扣款：分开记时每笔缴费按实际缴费日记一条（不拆到账单），之后未缴的账单仍按账单日预测；
@@ -1435,21 +1530,38 @@ function chargesAsRecorded(s: Subscription, from: string, to: string, today: str
   const b = s.bonus;
   if (!b || !validDay(b.from) || !validDay(b.until) || s.cycle.unit === 'lifetime') return raw;
   // 赠送期：期间的预测扣款去掉，之后从赠送结束日重新按周期起算；实际扣款记录照旧保留
+  const manualStop = isManual(s) ? manualDueOf(s) : undefined;
   const paid = new Set((s.payments ?? []).map((p) => p.date));
   const settled = new Set((s.payments ?? []).map((p) => p.serviceDate));
   const lastPaid = (s.payments ?? []).filter((p) => !p.kind).reduce((m, p) => (p.date > m ? p.date : m), '');
   const keep = raw.filter((c) => paid.has(c.date) || (c.serviceDate ?? c.date) < b.from);
-  const after = schedule(s, b.until, from, to, today, lastPaid > renewalDate(s, b.until) ? lastPaid : addDays(renewalDate(s, b.until), -1));
+  const afterTo = manualStop && addDays(manualStop, -1) < to ? addDays(manualStop, -1) : to;
+  // 手动续订已有实付记录时以记录为准，绝不在赠送期后额外虚构未付扣款
+  const after =
+    manualStop && (s.payments?.length || b.until >= manualStop)
+      ? []
+      : schedule(s, b.until, from, afterTo, today, lastPaid > renewalDate(s, b.until) ? lastPaid : addDays(renewalDate(s, b.until), -1));
   // 后付费：赠送结束日起用的那一期才再出账单
   const postpaid = isPostpaid(s);
   return keep
-    .concat(after.filter((c) => !paid.has(c.date) && !settled.has(c.serviceDate ?? c.date) && known(c) && (!postpaid || (c.serviceDate ?? c.date) >= b.until)))
+    .concat(
+      after.filter(
+        (c) =>
+          !paid.has(c.date) &&
+          !settled.has(c.serviceDate ?? c.date) &&
+          known(c) &&
+          (!postpaid || (c.serviceDate ?? c.date) >= b.until) &&
+          (!manualStop ||
+            ((c.serviceDate ?? c.date) < manualStop && ((c.date === b.until && c.date < manualStop) || diffDays(c.date, manualStop) > cycleDays(s.cycle) / 2))),
+      ),
+    )
     .sort((x, y) => x.date.localeCompare(y.date));
 }
 
 function rawCharges(s: Subscription, from: string, to: string, today: string): Charge[] {
   const pays = (s.payments ?? []).slice().sort((a, b) => a.date.localeCompare(b.date));
   const renewals = pays.filter((p) => !p.kind);
+  const manualStop = isManual(s) ? manualDueOf(s) : undefined;
   // 后付费：停止日之后才出的最后一张账单仍属于停止前的服务期
   const postpaidBefore = (date: string, stop: string) => isPostpaid(s) && chargeServicePeriod(s, date).from <= stop;
   if (pays.length) {
@@ -1473,11 +1585,15 @@ function rawCharges(s: Subscription, from: string, to: string, today: string): C
     // 开始日之前付的首购结清的是开始那一期，不再推算出开始日这一笔
     const latest = renewals.at(-1)?.date;
     const last = !latest ? (s.billingStart ?? s.start) : paysFirstPeriod(s, latest) ? s.start : latest;
-    const future = schedule(s, s.nextDue ?? last, from, to, today, last, true);
+    // 手动续订：到期边界之后绝不自动生成或预测扣款
+    const future = manualStop ? [] : schedule(s, s.nextDue ?? last, from, to, today, last, true);
     const covered = new Set([...pays, ...future].map((p) => p.date));
+    const earlierCap = [to, s.billingStart ? addDays(s.billingStart, -1) : undefined, manualStop ? addDays(manualStop, -1) : undefined]
+      .filter((d): d is string => !!d)
+      .sort()[0];
     const earlier =
-      s.billingStart && s.start < s.billingStart
-        ? schedule(s, s.billingStart, from, to < s.billingStart ? to : addDays(s.billingStart, -1), today).filter((c) => !covered.has(c.date))
+      s.billingStart && s.start < s.billingStart && earlierCap >= from
+        ? schedule(s, s.billingStart, from, earlierCap, today).filter((c) => !covered.has(c.date))
         : [];
     return earlier.concat(out, future).sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -1486,6 +1602,14 @@ function rawCharges(s: Subscription, from: string, to: string, today: string): C
     return s.start >= from && s.start <= to ? [{ sub: s, date: s.start, amount: priceAt(s, s.start), currency: s.currency, projected: s.start > today }] : [];
   }
   const anchor = billingAnchor(s);
+  if (manualStop) {
+    if (s.status === 'trial' && s.trialEnd && manualStop <= s.trialEnd) return [];
+    const cap = to < manualStop ? to : addDays(manualStop, -1);
+    if (cap < from) return [];
+    return schedule(s, anchor, from, cap, today).filter(
+      (c) => (c.date === anchor && c.date < manualStop) || diffDays(c.date, manualStop) > cycleDays(s.cycle) / 2,
+    );
+  }
   if (s.nextDue) {
     const before = schedule(s, anchor, from, to < s.nextDue ? to : addDays(s.nextDue, -1), today).filter(
       (c) => diffDays(c.date, s.nextDue!) > cycleDays(s.cycle) / 2,
@@ -1560,6 +1684,22 @@ export function preserveRenewalHistory(previous: Subscription, next: Subscriptio
           { from: today, chargeLeadDays: next.chargeLeadDays ?? 0, cancelLeadDays: next.cancelLeadDays ?? 0 },
         ];
   const out: Subscription = { ...next, renewalHistory, renewalOffsetDays };
+  // 从自动续订切为手动续订：忽略老订阅可能残留的过期 nextDue，按自动视图钉住当前服务到期边界，并固化此前推算出的历史扣款
+  if (!isManual(old) && isManual(out)) {
+    const keepExplicit = !!out.nextDue && out.nextDue !== old.nextDue;
+    const due = keepExplicit ? out.nextDue! : autoToManualDue(old, today);
+    if (!due) return out;
+    if (!out.phases?.length) {
+      const payments = materializeManualTransition(old, out.payments ?? old.payments, due, today);
+      return { ...out, nextDue: due, ...(payments !== undefined ? { payments } : {}) };
+    }
+    const phases = out.phases.map((p) =>
+      p.start === old.start ? { ...p, payments: materializeManualTransition(old, p.payments ?? old.payments, due, today) } : p,
+    );
+    return { ...out, nextDue: due, phases };
+  }
+  // 手动续订的 nextDue 是显式已付边界，不是自动排期锚点；改周期、改开始日或提前天数时绝不重算它
+  if (isManual(out)) return out;
   // 表单没碰下次扣款日时才重算；手动填的、或这次保存前已重算过的（与库里不同）保持原样
   if (!old.nextDue || next.nextDue !== old.nextDue) return out;
   // 多段订阅的表单顶层没有这一段的记录和锚点，从这一段取
@@ -1650,6 +1790,10 @@ export function renewalDates(s: Subscription, from: string): { nextCharge?: stri
   const { until, allocationThrough } = chargeLookupWindow(s, from, 32);
   // 与 nextCharge 同一口径：跳过分开记已缴的账单与今天已记下的付款
   const charge = chargesBetween(s, from, until, from).find((c) => !c.kind && !c.paidOn && !isPaidOnDay(c, from));
+  const md = manualDue(s, from);
+  if (md && md.date >= from && (!charge || md.date < charge.date)) {
+    return { nextCharge: md.date, serviceExpires: md.date };
+  }
   if (!charge) return allocationThrough ? { allocationPending: true } : {};
   if (charge.sub.cycle.unit === 'lifetime') return {};
   const rule = renewalRuleAt(charge.sub, charge.date);
@@ -1790,6 +1934,7 @@ export function reconcileRenewalRules(previous: Subscription | undefined, next: 
     phases: undefined,
     expires: undefined,
     billingStart: undefined,
+    renewal: undefined,
     chargeLeadDays: undefined,
     cancelLeadDays: undefined,
     renewalHistory: undefined,
@@ -1824,6 +1969,10 @@ export function reconcileRenewalRules(previous: Subscription | undefined, next: 
     else delete out.renewalOffsetDays;
     if (revised.nextDue !== undefined) out.nextDue = revised.nextDue;
     else delete out.nextDue;
+    if (revised.payments !== p.payments) {
+      if (revised.payments !== undefined) out.payments = revised.payments;
+      else delete out.payments;
+    }
     return out;
   });
   const last = phases.reduce((a, b) => (b.start >= a.start ? b : a));
@@ -1848,7 +1997,12 @@ export function nextCharge(s: Subscription, today: string, asOf = true): string 
   // 提前续费后下一笔可能在将近两个周期之后；分开记时已预缴的账单（带 paidOn）不算下一笔
   const horizon = nextChargeHorizon(s, today);
   // 今天已经记下的付款是已扣的钱，不是下一笔；今天该扣而没记（推算、待缴）的仍算今天
-  return chargesBetween(s, today, horizon, today).find((c) => !c.kind && !c.paidOn && !(asOf && isPaidOnDay(c, today)))?.date;
+  const found = chargesBetween(s, today, horizon, today).find((c) => !c.kind && !c.paidOn && !(asOf && isPaidOnDay(c, today)))?.date;
+  // 手动续订未过期或今日到期时返回到期日（逾期则不返回过去日期，由 manualDue 单独呈现）
+  const md = manualDue(s, today);
+  const manual = md && md.date >= today ? md.date : undefined;
+  if (manual && (!found || manual < found)) return manual;
+  return found;
 }
 
 /** 整段账的起点：开始日前提前付的首期（paysFirstPeriod）也属于扣款记录；挪开始日留下的更早记录不算 */
@@ -1976,10 +2130,12 @@ function periodAsRecorded(s: Subscription, at: string, skipPauseCheck = false): 
   const next =
     s.cycle.unit === 'lifetime'
       ? addDays(at, 1)
-      : freeBundle
-        ? nthCharge(from, s.cycle, 1)
-        : (nextPaid(chargesAsRecorded(naturalOpen, addDays(at, 1), horizon, at).find((c) => !c.kind)?.date) ?? nthCharge(from, s.cycle, 1));
-  if ((s.chargeLeadDays ?? 0) > 0 || s.renewalHistory?.length) {
+      : isManual(s)
+        ? (manualDueOf(s) ?? nthCharge(from, s.cycle, 1))
+        : freeBundle
+          ? nthCharge(from, s.cycle, 1)
+          : (nextPaid(chargesAsRecorded(naturalOpen, addDays(at, 1), horizon, at).find((c) => !c.kind)?.date) ?? nthCharge(from, s.cycle, 1));
+  if (!isManual(s) && ((s.chargeLeadDays ?? 0) > 0 || s.renewalHistory?.length)) {
     const service = current ? chargeServicePeriod(s, current.date, current.serviceDate) : { from: s.start, until: next };
     const serviceFrom = sinceResume(service.from);
     return {
@@ -2217,6 +2373,11 @@ export function monthlyGross(s: Subscription, day?: string, fx: FxTable = FALLBA
     return others.reduce((a, v) => a + convert(monthlyGross(v, day), v.currency, cur.currency, fx), monthlyGross(cur, day));
   }
   if (s.cycle.unit === 'lifetime') return 0;
+  // 手动续订过期未续时不再计入当前月度固定成本（MRR），续费后恢复
+  if (day && isManual(s)) {
+    const due = manualDueOf(s);
+    if (due && day >= due) return 0;
+  }
   const p = day ? priceAt(s, day) : s.price;
   // 有赠送时长：这一期的钱摊到「周期 + 赠送」上，赠送结束后恢复正常
   const b = s.bonus;

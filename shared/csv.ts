@@ -1,5 +1,5 @@
 import type { AppState, Contract, Cycle, MethodKind, PaymentMethod, Subscription } from './types.ts';
-import { uid } from './billing.ts';
+import { isManual, manualDueOf, phaseSubs, uid } from './billing.ts';
 import { t } from './i18n.ts';
 
 export function parseCsv(text: string): string[][] {
@@ -66,27 +66,33 @@ export function exportCycle(c: Cycle): string {
   return c.every === 1 ? { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }[c.unit] : `Every ${c.every} ${c.unit}s`;
 }
 
-/** 本站导出的 CSV：Subscriptions 应用的列，加上合同期四列；顶层字段即最后一段 */
+/** 本站导出的 CSV：Subscriptions 应用的列，加上续订方式、到期日与合同期；顶层字段即最后一段 */
 export function exportSubscriptionsCsv(state: Pick<AppState, 'subscriptions' | 'methods'>): string {
-  const head = ['Name', 'Currency', 'Price', 'Category', 'Cycle', 'Starts', 'Ends', 'Tags', 'Payment Account', 'URL', 'Notes'];
+  const head = ['Name', 'Currency', 'Price', 'Category', 'Cycle', 'Starts', 'Ends', 'Tags', 'Payment Account', 'URL', 'Notes', 'Renewal', 'Next Due'];
   const contractHead = ['Contract Start', 'Contract Term', 'Contract Renews', 'Contract Notice Days'];
-  const rows = state.subscriptions.map((x) => [
-    x.name,
-    x.currency,
-    x.price,
-    x.category,
-    exportCycle(x.cycle),
-    x.start,
-    x.end ?? '',
-    x.tags.join(' '),
-    state.methods.find((m) => m.id === x.methodId)?.name ?? '',
-    x.url ?? '',
-    x.notes ?? '',
-    x.contract?.start ?? '',
-    x.contract ? exportCycle(x.contract.term) : '',
-    x.contract ? (x.contract.renew === 'none' ? 'No' : 'Yes') : '',
-    x.contract?.noticeDays ?? '',
-  ]);
+  const rows = state.subscriptions.map((x) => {
+    const last = phaseSubs(x).at(-1) ?? x;
+    const due = isManual(last) ? (manualDueOf(last) ?? '') : '';
+    return [
+      x.name,
+      x.currency,
+      x.price,
+      x.category,
+      exportCycle(x.cycle),
+      x.start,
+      x.end ?? '',
+      x.tags.join(' '),
+      state.methods.find((m) => m.id === x.methodId)?.name ?? '',
+      x.url ?? '',
+      x.notes ?? '',
+      x.renewal === 'manual' ? 'Manual' : '',
+      due,
+      x.contract?.start ?? '',
+      x.contract ? exportCycle(x.contract.term) : '',
+      x.contract ? (x.contract.renew === 'none' ? 'No' : 'Yes') : '',
+      x.contract?.noticeDays ?? '',
+    ];
+  });
   return toCsv([[...head, ...contractHead], ...rows]);
 }
 
@@ -179,6 +185,8 @@ export function importSubscriptionsCsv(text: string, existing: PaymentMethod[], 
       const start = mdy(rawStart) ?? (rawStart || undefined);
       const rawEnd = col(r, 'ends', 'end');
       const end = mdy(rawEnd);
+      const rawNextDue = col(r, 'next due', 'next payment');
+      const nextDue = mdy(rawNextDue) ?? (rawNextDue || undefined);
       const cycle = importCycle(col(r, 'cycle'));
       const tags = col(r, 'tags')
         .split(/[\s,，]+/)
@@ -205,12 +213,14 @@ export function importSubscriptionsCsv(text: string, existing: PaymentMethod[], 
         currency: ccy || undefined,
         cycle,
         start,
+        ...(nextDue ? { nextDue } : {}),
         end: end ?? (rawEnd || undefined),
         status: end && end < today ? 'cancelled' : 'active',
         methodId: methodFor(col(r, 'payment account', 'payment method'), ccy),
         url: col(r, 'url') || undefined,
         notes: col(r, 'notes') || undefined,
         region: REGION_BY_CCY[ccy] !== 'CN' && REGION_BY_CCY[ccy] !== 'US' ? REGION_BY_CCY[ccy] : undefined,
+        ...(col(r, 'renewal').toLowerCase() === 'manual' && cycle?.unit !== 'lifetime' ? { renewal: 'manual' as const } : {}),
         ...(contract ? { contract } : {}),
         createdAt: today,
       };

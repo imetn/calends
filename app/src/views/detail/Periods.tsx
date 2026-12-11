@@ -6,6 +6,7 @@ import {
   diffDays,
   effectiveStatus,
   isSeparate,
+  manualDue,
   memberAboard,
   periodBeforeRenewal,
   renewalDates,
@@ -26,7 +27,8 @@ import { detailForecast } from '../detail-data.ts';
 export function PeriodBar({ sub, today, split = false, titleOverride }: { sub: Subscription; today: string; split?: boolean; titleOverride?: string }) {
   const st = effectiveStatus(sub, today);
   const next = detailForecast(sub, today).charges[0];
-  if (!next) return null;
+  const md = manualDue(sub, today);
+  if (!next && !md) return null;
   const renewal = renewalDates(sub, addDays(today, 1));
   const bonus = sub.bonus && sub.bonus.from <= today && today <= sub.bonus.until ? sub.bonus : undefined;
   const bp = billingPeriod(sub, today);
@@ -34,6 +36,11 @@ export function PeriodBar({ sub, today, split = false, titleOverride }: { sub: S
   const renewed = bonus ? undefined : periodBeforeRenewal(sub, today);
   const kind: 'trial' | 'bonus' | 'paid' = st === 'trial' ? 'trial' : bonus ? 'bonus' : 'paid';
   const from = bonus ? bonus.from : renewed ? renewed.from : bp.from > today ? today : bp.from;
+  const title = titleOverride ?? t(split && kind === 'paid' ? 'detail.period.sub' : `detail.period.${kind}`);
+  if (!next) {
+    const end = bonus ? addDays(bonus.until, 1) : renewed ? renewed.until : md!.date;
+    return <Bar kind={kind} title={title} from={from} end={end} today={today} short={split} />;
+  }
   // 仅当下一笔是当前阶段的提前扣款时，服务期右端才延到服务边界；试用转正或明天才开始的新阶段不拉长本期进度条
   const serviceEnd =
     next.sub.cycle.unit !== 'lifetime' && next.sub.start === cur.start ? (next.serviceDate ?? chargeServicePeriod(next.sub, next.date).from) : undefined;
@@ -49,7 +56,6 @@ export function PeriodBar({ sub, today, split = false, titleOverride }: { sub: S
           : next.date;
   const cancelBy = renewal.cancelBy && renewal.cancelBy >= today && renewal.cancelBy < end ? renewal.cancelBy : undefined;
   const charge = next.date > today && next.date < end ? next.date : undefined;
-  const title = titleOverride ?? t(split && kind === 'paid' ? 'detail.period.sub' : `detail.period.${kind}`);
   const mark = cancelBy ? { date: cancelBy, label: t('core.renewal.cancelBy'), tone: 'cb' as const } : undefined;
   return <Bar kind={kind} title={title} from={from} end={end} today={today} short={split} mark={mark} charge={charge} />;
 }

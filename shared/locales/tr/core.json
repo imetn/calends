@@ -237,7 +237,8 @@
     "invalid": "0 ile 3660 arasında tam gün sayısı girin.",
     "tooLate": "İptal süresi geçti. Sonraki dönem yine tahsil edilecek.",
     "cancelReminder": "Sonraki ödemeyi önlemek için {date} tarihine kadar iptal edin.",
-    "none": "Yok"
+    "none": "Yok",
+    "manualSwitchOverdue": "Bu manuel abonelik bugün doluyor veya gecikmiş. Otomatik yenilemeye dönmek için Yenile seçeneğini kullanın."
   },
   "contract": {
     "title": "Sözleşme",

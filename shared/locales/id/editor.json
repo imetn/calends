@@ -106,7 +106,9 @@
     "iconUploadInvalid": "Gambar tidak dapat dipakai: pilih PNG/JPEG/WebP maksimal 8 MB",
     "iconUploadTooLarge": "Gambar masih lebih dari 64 KB setelah dikompresi: coba gambar yang lebih sederhana, misalnya logo berlatar transparan",
     "billing": "Pembayaran",
-    "settlement": "Tagihan & pembayaran"
+    "settlement": "Tagihan & pembayaran",
+    "renewal": "Perpanjangan",
+    "manualDue": "Tanggal berakhir saat ini"
   },
   "share": {
     "none": "Hanya saya",
@@ -303,5 +305,9 @@
     "afterStop": "Berakhir",
     "afterFull": "Lanjut harga normal",
     "fullPrice": "Harga normal"
+  },
+  "renewal": {
+    "auto": "Otomatis",
+    "manual": "Manual"
   }
 }

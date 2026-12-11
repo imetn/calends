@@ -88,7 +88,8 @@
     "noMeters": "Gói này chưa có chỉ số; hãy định nghĩa bằng set_meters trước",
     "fileSource": "Chỉ cung cấp đúng một nguồn tệp: content_base64, url hoặc upload_link.",
     "fileFetch": "Không thể tải xuống {url}",
-    "resaleOwner": "Khoản bán lại này tính vào gói nào? Ứng viên: {list}. Hãy chỉ định owner hoặc cung cấp ngày quyền lợi trong for_date."
+    "resaleOwner": "Khoản bán lại này tính vào gói nào? Ứng viên: {list}. Hãy chỉ định owner hoặc cung cấp ngày quyền lợi trong for_date.",
+    "manualUseRenew": "Gói này dùng gia hạn thủ công. Hãy dùng change_plan với action=\"renew\" để ghi nhận gia hạn và kéo dài ngày hết hạn (hoàn tiền, điều chỉnh hoặc lỗi vẫn dùng record_payment)."
   },
   "tool": {
     "get_overview": "Tổng quan sổ",

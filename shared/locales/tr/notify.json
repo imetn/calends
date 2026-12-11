@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Tanıtım fiyatı bitiyor, normal fiyata dönülüyor",
     "headline": "{name} {when} {price} karşılığında yenileniyor",
-    "billHeadline": "{name} faturası {when}: {price}"
+    "billHeadline": "{name} faturası {when}: {price}",
+    "manualTag": "Manuel yenileme",
+    "manualHeadline": "{name} {when} sona eriyor (manuel yenileme, {price})",
+    "manualTodayHeadline": "{name} bugün sona eriyor — manuel yenileme ({price})"
   },
   "ending": {
     "sub": "{when} sona eriyor, yenilenmeyecek",

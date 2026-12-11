@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Hết giá ưu đãi, trở về giá thường",
     "headline": "{name} gia hạn {when} với giá {price}",
-    "billHeadline": "{name} xuất hóa đơn {when}: {price}"
+    "billHeadline": "{name} xuất hóa đơn {when}: {price}",
+    "manualTag": "Gia hạn thủ công",
+    "manualHeadline": "{name} hết hạn {when} (gia hạn thủ công, {price})",
+    "manualTodayHeadline": "{name} hết hạn hôm nay — cần gia hạn thủ công ({price})"
   },
   "ending": {
     "sub": "Kết thúc {when}, không gia hạn",

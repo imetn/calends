@@ -39,7 +39,9 @@
     "method": "Thanh toán: {name}",
     "alarm": "{name} sắp gia hạn",
     "contract": "Hợp đồng {name} gia hạn",
-    "contractEnd": "Hợp đồng {name} kết thúc"
+    "contractEnd": "Hợp đồng {name} kết thúc",
+    "manualRenew": "{name} gia hạn thủ công {price}",
+    "manualAlarm": "{name} sắp hết hạn (gia hạn thủ công)"
   },
   "invalidPerson": "Cần nhập tên",
   "personNotFound": "Không tìm thấy người này",

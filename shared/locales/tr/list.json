@@ -19,7 +19,12 @@
     "ending": "Yenilenmeyecek",
     "ended": "İptal edildi",
     "lifetime": "Ömür boyu",
-    "terminated": "Kapatıldı"
+    "terminated": "Kapatıldı",
+    "manualDueToday": "Bugün bitiyor",
+    "manualOverdue": {
+      "one": "{count} gün gecikti",
+      "other": "{count} gün gecikti"
+    }
   },
   "proxyExcluded": "Başkası için ödendi\nsayılmaz",
   "perMonthApprox": "≈ {amount}/ay",
@@ -59,7 +64,8 @@
     "someone": "birisi",
     "parallel": "Paralel",
     "included": "Dahil",
-    "addon": "Eklenti"
+    "addon": "Eklenti",
+    "manual": "Manuel"
   },
   "col": {
     "name": "Abonelik",
@@ -150,5 +156,10 @@
     "empty": "Eşleşen avantaj veya bağlı abonelik yok",
     "historicalBundle": "Önceden bağlı",
     "addon": "Eklenti"
+  },
+  "manualDueToday": "Bugün bitiyor",
+  "manualOverdue": {
+    "one": "{count} gün gecikti",
+    "other": "{count} gün gecikti"
   }
 }

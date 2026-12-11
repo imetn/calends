@@ -39,7 +39,9 @@
     "method": "Pembayaran: {name}",
     "alarm": "{name} segera diperpanjang",
     "contract": "Kontrak {name} diperpanjang",
-    "contractEnd": "Kontrak {name} berakhir"
+    "contractEnd": "Kontrak {name} berakhir",
+    "manualRenew": "{name} perpanjangan manual {price}",
+    "manualAlarm": "{name} segera berakhir (perpanjangan manual)"
   },
   "invalidPerson": "Nama wajib diisi",
   "personNotFound": "Orang tidak ditemukan",

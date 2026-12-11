@@ -19,7 +19,12 @@
     "ending": "Wird nicht verlängert",
     "ended": "Gekündigt",
     "lifetime": "Lebenslang",
-    "terminated": "Gesperrt"
+    "terminated": "Gesperrt",
+    "manualDueToday": "Heute fällig",
+    "manualOverdue": {
+      "one": "{count} T. überfällig",
+      "other": "{count} T. überfällig"
+    }
   },
   "proxyExcluded": "Für andere bezahlt\nnicht mitgezählt",
   "perMonthApprox": "≈ {amount}/Mon.",
@@ -59,7 +64,8 @@
     "someone": "jemanden",
     "parallel": "Parallel",
     "included": "Inklusive",
-    "addon": "Add-on"
+    "addon": "Add-on",
+    "manual": "Manuell"
   },
   "col": {
     "name": "Abo",
@@ -150,5 +156,10 @@
     "empty": "Keine passenden Vorteile oder Zusatzabos",
     "historicalBundle": "Früher verknüpft",
     "addon": "Add-on"
+  },
+  "manualDueToday": "Heute fällig",
+  "manualOverdue": {
+    "one": "{count} Tag überfällig",
+    "other": "{count} Tage überfällig"
   }
 }

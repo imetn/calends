@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Fin du prix de lancement, retour au prix normal",
     "headline": "{name} se renouvelle {when} pour {price}",
-    "billHeadline": "{name} facture {when} : {price}"
+    "billHeadline": "{name} facture {when} : {price}",
+    "manualTag": "Renouvellement manuel",
+    "manualHeadline": "{name} expire {when} (renouvellement manuel, {price})",
+    "manualTodayHeadline": "{name} expire aujourd’hui — renouvellement manuel ({price})"
   },
   "ending": {
     "sub": "Se termine {when}, sans renouvellement",

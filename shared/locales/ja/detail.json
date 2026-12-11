@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "トライアル終了後の初回請求",
-    "elapsed": "今期 {pct}% 経過"
+    "elapsed": "今期 {pct}% 経過",
+    "expires": "有効期限",
+    "dueToday": "本日満了",
+    "overdue": "期限超過"
   },
   "overlap": {
     "title": "並行中",
@@ -17,7 +20,8 @@
     "resume": "再開",
     "manage": "管理",
     "share": "共有",
-    "copyImage": "画像としてコピー"
+    "copyImage": "画像としてコピー",
+    "renew": "更新する"
   },
   "toast": {
     "resumed": "請求を再開しました",
@@ -327,5 +331,23 @@
     "foot": "特典や無料付帯プランの転売収入を記録します。定価・MRR・公開ページには影響しません。",
     "none": "転売記録はありません",
     "count": "{count}件"
+  },
+  "renew": {
+    "title": "手動更新を記録",
+    "confirm": "更新を記録",
+    "saved": "更新を記録しました",
+    "payDate": "支払日",
+    "anchor": "起算日",
+    "anchorSub": "元の期限：{date}",
+    "anchorPayDate": "支払日から起算",
+    "anchorDue": "元の期限から継続",
+    "periods": "更新期間数",
+    "periodUnit": "期",
+    "paidAmount": "実支払額",
+    "notePlaceholder": "更新メモ（任意）",
+    "previewManual": "対象期間：{start} – {until}、次回期限：{due}",
+    "previewAuto": "対象期間：{start} – {until}、{due} から自動更新",
+    "previewLifetime": "{start} に買い切りへ移行し、以降の更新はありません",
+    "previewGap": "{duration}の空白期間（{from} – {to}）をタイムラインに破線で表示します"
   }
 }

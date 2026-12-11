@@ -21,7 +21,14 @@
     "ending": "Не продлевается",
     "ended": "Отменена",
     "lifetime": "Навсегда",
-    "terminated": "Отключено"
+    "terminated": "Отключено",
+    "manualDueToday": "Истекает сегодня",
+    "manualOverdue": {
+      "one": "Просрочено {count} дн.",
+      "few": "Просрочено {count} дн.",
+      "many": "Просрочено {count} дн.",
+      "other": "Просрочено {count} дн."
+    }
   },
   "proxyExcluded": "Оплата за других\nне учитывается",
   "perMonthApprox": "≈ {amount}/мес.",
@@ -61,7 +68,8 @@
     "someone": "кого-то",
     "parallel": "Параллельно",
     "included": "Включена",
-    "addon": "Дополнение"
+    "addon": "Дополнение",
+    "manual": "Вручную"
   },
   "col": {
     "name": "Подписка",
@@ -160,5 +168,12 @@
     "empty": "Нет подходящих привилегий или связанных подписок",
     "historicalBundle": "Ранее связана",
     "addon": "Дополнение"
+  },
+  "manualDueToday": "Истекает сегодня",
+  "manualOverdue": {
+    "one": "Просрочено {count} день",
+    "few": "Просрочено {count} дня",
+    "many": "Просрочено {count} дней",
+    "other": "Просрочено {count} дн."
   }
 }

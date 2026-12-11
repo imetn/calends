@@ -237,7 +237,8 @@
     "invalid": "Insira um número inteiro de 0 a 3660 dias.",
     "tooLate": "O prazo de cancelamento passou. O próximo período ainda será cobrado.",
     "cancelReminder": "Cancele até {date} para evitar a próxima cobrança.",
-    "none": "Nenhum"
+    "none": "Nenhum",
+    "manualSwitchOverdue": "Esta assinatura manual vence hoje ou está vencida. Use Renovar para voltar à renovação automática."
   },
   "contract": {
     "title": "Contrato",

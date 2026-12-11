@@ -91,7 +91,8 @@
     "noMeters": "Dieses Abo hat noch keine Messgrößen; zuerst mit set_meters festlegen",
     "fileSource": "Gib genau eine Dateiquelle an: content_base64, url oder upload_link.",
     "fileFetch": "{url} konnte nicht heruntergeladen werden",
-    "resaleOwner": "Welchem Abo soll dieser Weiterverkauf zugeordnet werden? Kandidaten: {list}. Bitte owner angeben oder for_date setzen."
+    "resaleOwner": "Welchem Abo soll dieser Weiterverkauf zugeordnet werden? Kandidaten: {list}. Bitte owner angeben oder for_date setzen.",
+    "manualUseRenew": "Dieses Abo nutzt manuelle Verlängerung. Verwende change_plan mit action=\"renew\", um eine Verlängerung zu buchen und das Ablaufdatum fortzuschreiben (refund/adjust/failed weiter über record_payment)."
   },
   "tool": {
     "get_overview": "Kontoübersicht",

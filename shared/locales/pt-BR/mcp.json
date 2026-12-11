@@ -91,7 +91,8 @@
     "noMeters": "Esta assinatura ainda não tem medidores; defina-os primeiro com set_meters",
     "fileSource": "Informe exatamente uma origem de arquivo: content_base64, url ou upload_link.",
     "fileFetch": "Não foi possível baixar {url}",
-    "resaleOwner": "Em qual assinatura registrar esta revenda? Candidatas: {list}. Informe owner ou for_date."
+    "resaleOwner": "Em qual assinatura registrar esta revenda? Candidatas: {list}. Informe owner ou for_date.",
+    "manualUseRenew": "Esta assinatura usa renovação manual. Use change_plan com action=\"renew\" para registrar a renovação e estender o vencimento (reembolso, ajuste ou falha continuam em record_payment)."
   },
   "tool": {
     "get_overview": "Visão geral",

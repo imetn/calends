@@ -124,7 +124,10 @@ test('offline ZIP/SQLite reads only business fields, preserves ownership/currenc
   assert.deepEqual(personal.subscriptions[0].tags, ['Work']);
   assert.match(personal.subscriptions[0].notes!, /Fictional member/);
   assert.match(personal.subscriptions[0].icon!, /^data:image\/png;base64,/);
-  assert.equal(work.subscriptions[0].status, 'paused');
+  assert.equal(work.subscriptions[0].status, 'active');
+  assert.equal(work.subscriptions[0].renewal, 'manual');
+  assert.equal(work.subscriptions[0].pausedAt, undefined);
+  assert.equal(work.subscriptions[0].nextDue, '2026-11-02');
   assert.equal(personal.subscriptions[0].remindDays, 3);
   assert.equal(work.subscriptions[0].remindDays, -1);
   assert.equal(readImportBackup(backup(), (bytes) => new SQL.Database(bytes)).rows.length, 2);

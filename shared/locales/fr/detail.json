@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Premier prélèvement après l’essai",
-    "elapsed": "{pct} % de la période écoulée"
+    "elapsed": "{pct} % de la période écoulée",
+    "expires": "Expire le",
+    "dueToday": "Expire aujourd’hui",
+    "overdue": "Expiré"
   },
   "overlap": {
     "title": "Aussi en cours",
@@ -17,7 +20,8 @@
     "resume": "Reprendre",
     "manage": "Gérer",
     "share": "Partager",
-    "copyImage": "Copier en image"
+    "copyImage": "Copier en image",
+    "renew": "Renouveler"
   },
   "toast": {
     "resumed": "Facturation reprise",
@@ -347,5 +351,26 @@
       "one": "{count} revente",
       "other": "{count} reventes"
     }
+  },
+  "renew": {
+    "title": "Enregistrer un renouvellement",
+    "confirm": "Renouveler",
+    "saved": "Renouvellement enregistré",
+    "payDate": "Date de paiement",
+    "anchor": "Débuter à partir du",
+    "anchorSub": "Échéance précédente : {date}",
+    "anchorPayDate": "Date de paiement",
+    "anchorDue": "Échéance précédente",
+    "periods": "Périodes",
+    "periodUnit": {
+      "one": "période",
+      "other": "périodes"
+    },
+    "paidAmount": "Montant payé",
+    "notePlaceholder": "Note de renouvellement (facultatif)",
+    "previewManual": "Couvre {start} – {until}, prochaine échéance : {due}",
+    "previewAuto": "Couvre {start} – {until}, puis renouvellement auto à partir du {due}",
+    "previewLifetime": "Passe en achat définitif le {start} sans renouvellement ultérieur",
+    "previewGap": "Laisse une interruption de {duration} ({from} – {to}), en pointillés sur la frise"
   }
 }

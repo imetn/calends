@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "優惠結束，恢復原價",
     "headline": "{name} {when}扣款 {price}",
-    "billHeadline": "{name} {when}出帳單 {price}"
+    "billHeadline": "{name} {when}出帳單 {price}",
+    "manualTag": "手動續訂",
+    "manualHeadline": "{name} {when}到期（手動續訂，{price}）",
+    "manualTodayHeadline": "{name} 今日到期，需手動續訂（{price}）"
   },
   "ending": {
     "sub": "{when}到期，不會自動續訂",

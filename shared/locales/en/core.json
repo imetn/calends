@@ -237,7 +237,8 @@
     "invalid": "Enter whole numbers from 0 to 3660 days.",
     "tooLate": "The cancellation deadline has passed. The next period will still be charged.",
     "cancelReminder": "Cancel by {date} to avoid the next charge.",
-    "none": "None"
+    "none": "None",
+    "manualSwitchOverdue": "This manual subscription is due or overdue. Use Renew to switch back to auto-renewal."
   },
   "contract": {
     "title": "Contract",

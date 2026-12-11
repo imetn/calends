@@ -7,6 +7,8 @@ import {
   chargesBetween,
   currentPhase,
   cycleLabel,
+  effectiveStatus,
+  isManual,
   isSeparate,
   nextChargeHorizon,
   phaseSubs,
@@ -59,7 +61,10 @@ export function PaymentSheet({
   const originalIndex = edit?.index;
   const originalPhase = edit?.phase;
   const [date, setDate] = useState(existingPay?.date ?? today);
-  const [kind, setKind] = useState<Kind>(existingPay?.kind ?? 'charge');
+  const initialPhase = edit?.phase ? (phaseSubs(sub).find((v) => v.start === edit.phase) ?? currentPhase(sub, today)) : currentPhase(sub, today);
+  const manualNoCharge = !edit && isManual(initialPhase) && !initialPhase.end && !initialPhase.stop && effectiveStatus(sub, today) === 'active';
+  const kindOptions: Kind[] = manualNoCharge ? ['refund', 'adjust', 'failed'] : KINDS;
+  const [kind, setKind] = useState<Kind>(existingPay?.kind ?? (manualNoCharge ? 'refund' : 'charge'));
   // 换区后新旧两段并行的日子：要选这笔记在哪一段（缺省为最晚开始的那段，修改时为原记录所在的段）
   const lanes = sub.phases?.length ? (kind === 'refund' ? phaseSubs(sub).filter((v) => v.start <= date) : activePhases(sub, date)) : [];
   const [lane, setLane] = useState(edit?.phase);
@@ -326,7 +331,7 @@ export function PaymentSheet({
                 setKind(k);
                 untrack();
               }}
-              options={KINDS.map((k) => ({ value: k, label: t(`editor.payment.kind.${k}`) }))}
+              options={kindOptions.map((k) => ({ value: k, label: t(`editor.payment.kind.${k}`) }))}
               ariaLabel={t('editor.payment.kind.label')}
             />
           </Cell>

@@ -1,6 +1,6 @@
 // Editable full records use the same domain validation as the web editor. This schema
 // describes the wire shape to models without rejecting preserved legacy extension fields.
-import { billingSchema, daySchema as day, nullable, type Schema } from './tool-schema.ts';
+import { billingSchema, daySchema as day, nullable, renewalSchema, type Schema } from './tool-schema.ts';
 import { MAX_BILL_MONTHS, type Phase, type Subscription } from './types.ts';
 
 const text: Schema = { type: 'string' };
@@ -54,6 +54,7 @@ const payment = record(
   ['date', 'amount'],
 );
 const renewal = {
+  renewal: renewalSchema,
   chargeLeadDays: { type: 'integer', minimum: 0, maximum: 3660 },
   cancelLeadDays: { type: 'integer', minimum: 0, maximum: 3660 },
   renewalOffsetDays: {

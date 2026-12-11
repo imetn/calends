@@ -106,7 +106,9 @@
     "iconUploadInvalid": "この画像は使えません：8 MB 以内の PNG/JPEG/WebP を選んでください",
     "iconUploadTooLarge": "圧縮しても 64 KB を超えています：透過背景のロゴなど、よりシンプルな画像をお試しください",
     "billing": "支払い方式",
-    "settlement": "請求と支払い"
+    "settlement": "請求と支払い",
+    "renewal": "更新方式",
+    "manualDue": "現在の期限"
   },
   "share": {
     "none": "自分だけ",
@@ -303,5 +305,9 @@
     "afterStop": "そのまま終了",
     "afterFull": "通常料金へ移行",
     "fullPrice": "通常料金"
+  },
+  "renewal": {
+    "auto": "自動更新",
+    "manual": "手動更新"
   }
 }

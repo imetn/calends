@@ -1,5 +1,17 @@
 import { isImageIcon } from '../shared/icon.ts';
-import { addDays, addMonths, chargesBetween, renewalRuleAt, todayIn, chargeMethodId, isSeparate, type Charge } from '../shared/billing.ts';
+import {
+  addDays,
+  addMonths,
+  chargesBetween,
+  currentPhase,
+  manualDue,
+  priceAt,
+  renewalRuleAt,
+  todayIn,
+  chargeMethodId,
+  isSeparate,
+  type Charge,
+} from '../shared/billing.ts';
 import { resolveState } from '../shared/bundle.ts';
 import { contractEvents } from '../shared/contract.ts';
 import { cnDateFull, money } from '../shared/format.ts';
@@ -112,6 +124,37 @@ export function buildIcs(state: AppState, siteUrl: string): string {
             `TRIGGER:-P${cancelLead + remind - 1}DT15H`,
             'END:VALARM',
           );
+      }
+      lines.push('END:VEVENT');
+    }
+    // 手动续订只在当前到期日放一条单次续费提醒事件，不向未来无限铺事件
+    const md = manualDue(s, today);
+    if (md && md.date >= from && md.date <= to) {
+      const cur = currentPhase(s, today);
+      const d = md.date.replace(/-/g, '');
+      const method = state.methods.find((m) => m.id === cur.methodId);
+      const price = priceAt(cur, md.date);
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${s.id}-manual-${d}@${new URL(siteUrl).host}`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${d}`,
+        `DTEND;VALUE=DATE:${addDays(md.date, 1).replace(/-/g, '')}`,
+        fold(
+          `SUMMARY:${icsText(`${s.icon && !isImageIcon(s.icon) ? s.icon + ' ' : ''}${t('server.ics.manualRenew', { name: s.name, price: money(price, cur.currency) })}`)}`,
+        ),
+        fold(`DESCRIPTION:${icsText([method ? t('server.ics.method', { name: method.name }) : '', s.category, `${siteUrl}/`].filter(Boolean).join('\n'))}`),
+        'TRANSP:TRANSPARENT',
+      );
+      if (remind >= 0 && md.date >= today) {
+        const trigger = remind === 0 ? 'PT9H' : `-P${remind - 1}DT15H`;
+        lines.push(
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          fold(`DESCRIPTION:${icsText(t('server.ics.manualAlarm', { name: s.name }))}`),
+          `TRIGGER:${trigger}`,
+          'END:VALARM',
+        );
       }
       lines.push('END:VEVENT');
     }

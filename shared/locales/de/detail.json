@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Erste Abbuchung nach dem Test",
-    "elapsed": "{pct} % dieses Zeitraums vergangen"
+    "elapsed": "{pct} % dieses Zeitraums vergangen",
+    "expires": "Läuft ab",
+    "dueToday": "Heute fällig",
+    "overdue": "Überfällig"
   },
   "overlap": {
     "title": "Läuft parallel",
@@ -17,7 +20,8 @@
     "resume": "Fortsetzen",
     "manage": "Verwalten",
     "share": "Teilen",
-    "copyImage": "Als Bild kopieren"
+    "copyImage": "Als Bild kopieren",
+    "renew": "Verlängern"
   },
   "toast": {
     "resumed": "Abrechnung fortgesetzt",
@@ -347,5 +351,26 @@
       "one": "{count} Verkauf",
       "other": "{count} Verkäufe"
     }
+  },
+  "renew": {
+    "title": "Verlängerung erfassen",
+    "confirm": "Verlängern",
+    "saved": "Verlängerung gespeichert",
+    "payDate": "Zahlungsdatum",
+    "anchor": "Beginnt ab",
+    "anchorSub": "Bisheriges Ablaufdatum: {date}",
+    "anchorPayDate": "Zahlungsdatum",
+    "anchorDue": "Bisheriges Ablaufdatum",
+    "periods": "Perioden",
+    "periodUnit": {
+      "one": "Periode",
+      "other": "Perioden"
+    },
+    "paidAmount": "Gesamtbetrag",
+    "notePlaceholder": "Notiz zur Verlängerung (optional)",
+    "previewManual": "Zeitraum: {start} – {until}, nächster Ablauf: {due}",
+    "previewAuto": "Zeitraum: {start} – {until}, danach automatische Verlängerung ab {due}",
+    "previewLifetime": "Wechselt ab {start} auf Einmalkauf ohne weitere Verlängerungen",
+    "previewGap": "Behält eine Lücke von {duration} ({from} – {to}), gestrichelt in der Zeitleiste"
   }
 }

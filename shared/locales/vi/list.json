@@ -18,7 +18,9 @@
     "ending": "Không gia hạn",
     "ended": "Đã hủy",
     "lifetime": "Trọn đời",
-    "terminated": "Đã vô hiệu hóa"
+    "terminated": "Đã vô hiệu hóa",
+    "manualDueToday": "Hết hạn hôm nay",
+    "manualOverdue": "Quá hạn {count} ngày"
   },
   "proxyExcluded": "Trả hộ\nkhông tính",
   "perMonthApprox": "≈ {amount}/tháng",
@@ -58,7 +60,8 @@
     "someone": "ai đó",
     "parallel": "Song song",
     "included": "Đi kèm",
-    "addon": "Mua thêm"
+    "addon": "Mua thêm",
+    "manual": "Thủ công"
   },
   "col": {
     "name": "Gói đăng ký",
@@ -145,5 +148,7 @@
     "empty": "Không có quyền lợi hay gói liên kết phù hợp",
     "historicalBundle": "Từng liên kết",
     "addon": "Mua kèm"
-  }
+  },
+  "manualDueToday": "Hết hạn hôm nay",
+  "manualOverdue": "Quá hạn {count} ngày"
 }

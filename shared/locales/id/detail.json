@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Tagihan pertama setelah uji coba",
-    "elapsed": "{pct}% periode ini berlalu"
+    "elapsed": "{pct}% periode ini berlalu",
+    "expires": "Berakhir",
+    "dueToday": "Berakhir hari ini",
+    "overdue": "Lewat jatuh tempo"
   },
   "overlap": {
     "title": "Juga berjalan",
@@ -17,7 +20,8 @@
     "resume": "Lanjutkan",
     "manage": "Kelola",
     "share": "Bagikan",
-    "copyImage": "Salin sebagai gambar"
+    "copyImage": "Salin sebagai gambar",
+    "renew": "Perpanjang"
   },
   "toast": {
     "resumed": "Tagihan dilanjutkan",
@@ -329,5 +333,23 @@
     "count": {
       "other": "{count} transaksi"
     }
+  },
+  "renew": {
+    "title": "Catat perpanjangan",
+    "confirm": "Perpanjang",
+    "saved": "Perpanjangan dicatat",
+    "payDate": "Tanggal bayar",
+    "anchor": "Mulai dari",
+    "anchorSub": "Tanggal berakhir sebelumnya: {date}",
+    "anchorPayDate": "Tanggal bayar",
+    "anchorDue": "Tanggal berakhir sebelumnya",
+    "periods": "Jumlah periode",
+    "periodUnit": "periode",
+    "paidAmount": "Total dibayar",
+    "notePlaceholder": "Catatan perpanjangan (opsional)",
+    "previewManual": "Berlaku {start} – {until}, berakhir berikutnya {due}",
+    "previewAuto": "Berlaku {start} – {until}, lalu perpanjang otomatis mulai {due}",
+    "previewLifetime": "Beralih ke seumur hidup pada {start} tanpa perpanjangan lagi",
+    "previewGap": "Menyisakan jeda {duration} ({from} – {to}), ditampilkan putus-putus di linimasa"
   }
 }

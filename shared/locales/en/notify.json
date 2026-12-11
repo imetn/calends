@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Intro price ends, back to regular price",
     "headline": "{name} renews {when} for {price}",
-    "billHeadline": "{name} bills {when}: {price}"
+    "billHeadline": "{name} bills {when}: {price}",
+    "manualTag": "Manual renewal",
+    "manualHeadline": "{name} expires {when} (manual renewal, {price})",
+    "manualTodayHeadline": "{name} expires today — manual renewal ({price})"
   },
   "ending": {
     "sub": "Ends {when}, won't renew",

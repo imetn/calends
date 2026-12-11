@@ -91,7 +91,8 @@
     "noMeters": "Cet abonnement n’a pas encore de compteurs ; définissez-les d’abord avec set_meters",
     "fileSource": "Indiquez une seule source de fichier : content_base64, url ou upload_link.",
     "fileFetch": "Impossible de télécharger {url}",
-    "resaleOwner": "À quel abonnement imputer cette revente ? Candidats : {list}. Précisez owner ou for_date."
+    "resaleOwner": "À quel abonnement imputer cette revente ? Candidats : {list}. Précisez owner ou for_date.",
+    "manualUseRenew": "Cet abonnement est en renouvellement manuel. Utilisez change_plan avec action=\"renew\" pour enregistrer un renouvellement et prolonger l’échéance (refund/adjust/failed restent sur record_payment)."
   },
   "tool": {
     "get_overview": "Aperçu du registre",

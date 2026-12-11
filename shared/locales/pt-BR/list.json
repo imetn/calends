@@ -19,7 +19,12 @@
     "ending": "Sem renovação",
     "ended": "Cancelada",
     "lifetime": "Vitalícia",
-    "terminated": "Desativado"
+    "terminated": "Desativado",
+    "manualDueToday": "Vence hoje",
+    "manualOverdue": {
+      "one": "{count} d em atraso",
+      "other": "{count} d em atraso"
+    }
   },
   "proxyExcluded": "Pago para outros\nnão contabilizado",
   "perMonthApprox": "≈ {amount}/mês",
@@ -59,7 +64,8 @@
     "someone": "alguém",
     "parallel": "Em paralelo",
     "included": "Inclusa",
-    "addon": "Adicional"
+    "addon": "Adicional",
+    "manual": "Manual"
   },
   "col": {
     "name": "Assinatura",
@@ -150,5 +156,10 @@
     "empty": "Nenhum benefício ou plano vinculado encontrado",
     "historicalBundle": "Antes vinculado",
     "addon": "Adicional"
+  },
+  "manualDueToday": "Vence hoje",
+  "manualOverdue": {
+    "one": "Atrasada há {count} dia",
+    "other": "Atrasada há {count} dias"
   }
 }

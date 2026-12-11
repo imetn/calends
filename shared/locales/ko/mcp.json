@@ -88,7 +88,8 @@
     "noMeters": "이 구독에는 아직 지표가 없습니다. 먼저 set_meters로 정의하세요",
     "fileSource": "파일 출처는 content_base64, url, upload_link 중 하나만 지정하세요.",
     "fileFetch": "{url}을(를) 다운로드할 수 없습니다",
-    "resaleOwner": "이 재판매 수익을 어느 구독에 반영할까요? 후보: {list}. owner를 지정하거나 for_date로 혜택 기준일을 입력해 주세요."
+    "resaleOwner": "이 재판매 수익을 어느 구독에 반영할까요? 후보: {list}. owner를 지정하거나 for_date로 혜택 기준일을 입력해 주세요.",
+    "manualUseRenew": "이 구독은 수동 갱신입니다. 갱신 기록과 만료일 연장은 change_plan(action=\"renew\")을 사용하세요(환불, 조정, 실패 기록은 record_payment 사용 가능)."
   },
   "tool": {
     "get_overview": "장부 개요",

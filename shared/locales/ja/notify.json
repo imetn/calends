@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "特典価格が終了し、通常価格に戻ります",
     "headline": "{name}が{when}に{price}で更新されます",
-    "billHeadline": "{name}の請求は{when}：{price}"
+    "billHeadline": "{name}の請求は{when}：{price}",
+    "manualTag": "手動更新",
+    "manualHeadline": "{name} は{when}に満了します（手動更新・{price}）",
+    "manualTodayHeadline": "{name} は本日満了です（手動更新・{price}）"
   },
   "ending": {
     "sub": "{when}に終了、更新はされません",

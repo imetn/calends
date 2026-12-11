@@ -45,7 +45,9 @@
     "method": "Оплата: {name}",
     "alarm": "Скоро продление {name}",
     "contract": "Договор {name} продлевается",
-    "contractEnd": "Договор {name} заканчивается"
+    "contractEnd": "Договор {name} заканчивается",
+    "manualRenew": "{name} ручное продление {price}",
+    "manualAlarm": "{name} скоро истекает (ручное продление)"
   },
   "invalidPerson": "Укажите имя",
   "personNotFound": "Человек не найден",

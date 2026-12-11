@@ -16,7 +16,9 @@ import {
   diffDays,
   effectiveStatus,
   isGap,
+  isManual,
   isSeparate,
+  manualDueOf,
   myShareFactor,
   monthlyGross,
   nextCharge,
@@ -291,20 +293,22 @@ export function events(state: AppState, today: string): LedgerEvent[] {
 function coverage(c: Charge): [string, string] {
   const s = c.sub;
   if (s.cycle.unit === 'lifetime') return [c.date, addDays(c.date, 1)];
-  if (s.chargeLeadDays || s.renewalHistory?.length) {
+  if (!isManual(s) && (s.chargeLeadDays || s.renewalHistory?.length)) {
     const period = chargeServicePeriod(s, c.date, c.serviceDate);
     return [period.from, s.end && s.end < period.until ? addDays(s.end, 1) : period.until];
   }
-  const horizon = addDays(c.date, Math.round(cycleDays(s.cycle) * 3) + 31);
-  const next = chargesBetween(
+  const start = c.serviceDate ?? c.date;
+  const horizon = addDays(start, Math.round(cycleDays(s.cycle) * 3) + 31);
+  const nextChargeObj = chargesBetween(
     { ...s, stop: undefined, end: undefined, bundleAvail: undefined, status: s.status === 'paused' || s.status === 'terminated' ? 'active' : s.status },
     addDays(c.date, 1),
     horizon,
     '9999-12-31',
-  ).find((charge) => !charge.kind)?.date;
-  let end = next ?? nthCharge(c.date, s.cycle, 1);
+  ).find((charge) => !charge.kind && (charge.serviceDate ?? charge.date) > start);
+  const next = nextChargeObj ? (nextChargeObj.serviceDate ?? nextChargeObj.date) : undefined;
+  let end = next ?? (isManual(s) ? (manualDueOf(s) ?? nthCharge(start, s.cycle, 1)) : nthCharge(start, s.cycle, 1));
   if (s.end && addDays(s.end, 1) < end) end = addDays(s.end, 1);
-  return [c.date, end];
+  return [start, end > start ? end : addDays(start, 1)];
 }
 
 export interface CashAccrual {

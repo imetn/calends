@@ -91,7 +91,8 @@
     "noMeters": "This subscription has no meters yet; define them with set_meters first",
     "fileSource": "Give exactly one file source: content_base64, url or upload_link.",
     "fileFetch": "Could not download {url}",
-    "resaleOwner": "Which subscription should receive this resale? Candidates: {list}. Specify owner or provide the entitlement date in for_date."
+    "resaleOwner": "Which subscription should receive this resale? Candidates: {list}. Specify owner or provide the entitlement date in for_date.",
+    "manualUseRenew": "This subscription uses manual renewal. Use change_plan with action=\"renew\" to record a renewal and extend its expiry date (use kind refund/adjust/failed here for non-renewal entries)."
   },
   "tool": {
     "get_overview": "Ledger overview",

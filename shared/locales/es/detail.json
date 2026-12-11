@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Primer cargo tras la prueba",
-    "elapsed": "{pct} % del periodo transcurrido"
+    "elapsed": "{pct} % del periodo transcurrido",
+    "expires": "Vence",
+    "dueToday": "Vence hoy",
+    "overdue": "Vencida"
   },
   "overlap": {
     "title": "También activo",
@@ -17,7 +20,8 @@
     "resume": "Reanudar",
     "manage": "Gestionar",
     "share": "Compartir",
-    "copyImage": "Copiar como imagen"
+    "copyImage": "Copiar como imagen",
+    "renew": "Renovar"
   },
   "toast": {
     "resumed": "Facturación reanudada",
@@ -347,5 +351,26 @@
       "one": "{count} venta",
       "other": "{count} ventas"
     }
+  },
+  "renew": {
+    "title": "Registrar renovación",
+    "confirm": "Renovar",
+    "saved": "Renovación registrada",
+    "payDate": "Fecha de pago",
+    "anchor": "Iniciar desde",
+    "anchorSub": "Vencimiento anterior: {date}",
+    "anchorPayDate": "Fecha de pago",
+    "anchorDue": "Vencimiento anterior",
+    "periods": "Períodos",
+    "periodUnit": {
+      "one": "período",
+      "other": "períodos"
+    },
+    "paidAmount": "Total pagado",
+    "notePlaceholder": "Nota de renovación (opcional)",
+    "previewManual": "Cubre {start} – {until}, próximo vencimiento: {due}",
+    "previewAuto": "Cubre {start} – {until}, luego se renueva automáticamente desde {due}",
+    "previewLifetime": "Pasa a compra única el {start} sin más renovaciones",
+    "previewGap": "Deja un hueco de {duration} ({from} – {to}), mostrado con línea discontinua"
   }
 }

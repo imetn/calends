@@ -19,7 +19,12 @@
     "ending": "Sans renouvellement",
     "ended": "Résilié",
     "lifetime": "À vie",
-    "terminated": "Désactivé"
+    "terminated": "Désactivé",
+    "manualDueToday": "Échéance aujourd’hui",
+    "manualOverdue": {
+      "one": "En retard de {count} j",
+      "other": "En retard de {count} j"
+    }
   },
   "proxyExcluded": "Payé pour d’autres\nnon compté",
   "perMonthApprox": "≈ {amount}/mois",
@@ -59,7 +64,8 @@
     "someone": "quelqu’un",
     "parallel": "En parallèle",
     "included": "Inclus",
-    "addon": "Option"
+    "addon": "Option",
+    "manual": "Manuel"
   },
   "col": {
     "name": "Abonnement",
@@ -150,5 +156,10 @@
     "empty": "Aucun avantage ni abonnement lié correspondant",
     "historicalBundle": "Anciennement lié",
     "addon": "Option"
+  },
+  "manualDueToday": "Échéance aujourd’hui",
+  "manualOverdue": {
+    "one": "En retard de {count} jour",
+    "other": "En retard de {count} jours"
   }
 }

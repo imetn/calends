@@ -3,6 +3,7 @@ import {
   setSettlement,
   cashChargesBetween,
   currentPhase,
+  isManual,
   isSeparate,
   effectiveStatus,
   isStopped,
@@ -21,6 +22,7 @@ import {
   deletePayment,
   dropPlan,
   prependPlan,
+  renewManual,
   resume,
   savePayment,
   switchPlan,
@@ -39,7 +41,7 @@ import { editStop } from '../../shared/stop-form.ts';
 import { iconInput } from '../../shared/icon.ts';
 import type { Payment, Perk, Subscription } from '../../shared/types.ts';
 import { t } from '../../shared/i18n.ts';
-import { billingSchema, drySchema, nullable, objectSchema as obj } from '../../shared/tool-schema.ts';
+import { billingSchema, drySchema, nullable, objectSchema as obj, renewalSchema } from '../../shared/tool-schema.ts';
 import { BONUS_DESCRIPTION, SETTLED_BEFORE, SETTLEMENT, SUBSCRIPTION_SCHEMA } from '../../shared/subscription-schema.ts';
 import { prepareSubWrite } from '../../shared/sub-write.ts';
 import { validateCurrency, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
@@ -134,7 +136,7 @@ function perksInput(raw: unknown): Perk[] | undefined {
 export const create_subscription: Tool = {
   name: 'create_subscription',
   description:
-    'Create a subscription. price is per cycle in the given currency (0 for a free perk bundled with a parent subscription). currency and cycle are required unless bundle is provided (they default from the parent subscription’s current phase). For a free bundled perk (bundle + price 0, no positive intro), omitting method leaves it without a payment method instead of applying the default card. Same name and start date with explicitly different login accounts are independent subscriptions. Otherwise a possible duplicate requires force=true. Use dry_run=true to preview first. When icon is omitted, a name or alias exactly matching a common service (see search_services) fills icon, url if omitted and category if omitted; service_match reports the result, and icon="" skips it. Call list_categories first and reuse an existing code/name. Unknown categories fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one. Past records can be created already stopped: status=cancelled with end = last service day, or status=cancelled / terminated without end when the stop date is unknown. method=null creates it without a payment method (no default). For a complete record with phases or stop details use save_subscription.',
+    'Create a subscription. price is per cycle in the given currency (0 for a free perk bundled with a parent subscription). currency and cycle are required unless bundle is provided (they default from the parent subscription’s current phase). Pass renewal="manual" (with optional next_due) for manual-renewal subscriptions that do not auto-charge on expiry. For a free bundled perk (bundle + price 0, no positive intro), omitting method leaves it without a payment method instead of applying the default card. Same name and start date with explicitly different login accounts are independent subscriptions. Otherwise a possible duplicate requires force=true. Use dry_run=true to preview first. When icon is omitted, a name or alias exactly matching a common service (see search_services) fills icon, url if omitted and category if omitted; service_match reports the result, and icon="" skips it. Call list_categories first and reuse an existing code/name. Unknown categories fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one. Past records can be created already stopped: status=cancelled with end = last service day, or status=cancelled / terminated without end when the stop date is unknown. method=null creates it without a payment method (no default). For a complete record with phases or stop details use save_subscription.',
   write: true,
   inputSchema: obj(
     {
@@ -152,6 +154,8 @@ export const create_subscription: Tool = {
         },
       },
       billing: billingSchema,
+      renewal: renewalSchema,
+      next_due: { ...DATE, description: 'Next due / expiry date (especially for manual-renewal subscriptions).' },
       start: {
         ...DATE,
         description:
@@ -268,6 +272,7 @@ export const create_subscription: Tool = {
       cycle: { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) },
       ...(bundle ? { bundle } : {}),
       ...(a.billing === 'postpaid' ? { billing: 'postpaid' as const } : {}),
+      ...(a.renewal === 'manual' ? { renewal: 'manual' as const } : {}),
       start,
       chargeLeadDays: a.chargeLeadDays == null ? undefined : Number(a.chargeLeadDays),
       cancelLeadDays: a.cancelLeadDays == null ? undefined : Number(a.cancelLeadDays),
@@ -281,6 +286,7 @@ export const create_subscription: Tool = {
       notes: str(a.notes),
       account,
       trialEnd: a.trial_end ? date(a.trial_end, 'trial_end') : undefined,
+      nextDue: a.next_due ? date(a.next_due, 'next_due') : undefined,
       end: a.end ? date(a.end, 'end') : undefined,
       intro,
       ...(perks?.length ? { perks } : {}),
@@ -317,6 +323,7 @@ export const create_subscription: Tool = {
           sub.status !== 'active' ||
           sub.contract ||
           a.billing ||
+          a.renewal ||
           a.trial_end ||
           a.chargeLeadDays != null ||
           a.cancelLeadDays != null)
@@ -450,7 +457,7 @@ function outsidePayments(previous: Subscription, moved: Subscription) {
 export const update_subscription: Tool = {
   name: 'update_subscription',
   description:
-    'Change descriptive fields and settings of a subscription (name, category, tags, url, notes, icon, payment method, region, billing (prepaid / postpaid), bills-and-payments settlement, reminder days, start, end date (no renewal after it), next due date, trial end). Only provided keys change. A start correction keeps the original billing anchor and future charge dates (preview next_charges) unless shift_billing=true. For price changes use change_price; for plan/region switches use change_plan. Call list_categories before assigning a category. Unknown names fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one.',
+    'Change descriptive fields and settings of a subscription (name, category, tags, url, notes, icon, payment method, region, billing (prepaid / postpaid), renewal (manual / null for auto), bills-and-payments settlement, reminder days, start, end date (no renewal after it), next due date, trial end). Only provided keys change. A start correction keeps the original billing anchor and future charge dates (preview next_charges) unless shift_billing=true. For price changes use change_price; for plan/region switches or manual renewals use change_plan. Call list_categories before assigning a category. Unknown names fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one.',
   write: true,
   inputSchema: obj(
     {
@@ -483,6 +490,7 @@ export const update_subscription: Tool = {
         method: { type: ['string', 'null'], description: 'Payment method id or name.' },
         region: { type: 'string' },
         billing: { ...nullable(billingSchema), description: `${billingSchema.description} Applies to the current phase.` },
+        renewal: { ...nullable(renewalSchema), description: `${renewalSchema.description} Applies to the current phase.` },
         remind_days: { type: ['integer', 'null'], minimum: -1, description: '-1 disables; null restores the global setting.' },
         end: { type: ['string', 'null'], description: 'YYYY-MM-DD, or null to clear (will renew again).' },
         next_due: { type: ['string', 'null'] },
@@ -552,6 +560,7 @@ export const update_subscription: Tool = {
     if ('method' in set) put('methodId', methodRef(st, set.method), 'method');
     if ('region' in set) put('region', str(set.region)?.toUpperCase());
     if ('billing' in set) put('billing', set.billing === 'postpaid' ? 'postpaid' : undefined);
+    if ('renewal' in set) put('renewal', set.renewal === 'manual' ? 'manual' : undefined);
     if ('remind_days' in set) put('remindDays', set.remind_days == null ? undefined : Number(set.remind_days), 'remind_days');
     for (const [k, f] of [
       ['end', 'end'],
@@ -610,12 +619,12 @@ export const change_plan: Tool = {
   name: 'change_plan',
   destructive: true,
   description:
-    'Correct an existing phase using action=edit, at=its exact start date, set=only changed fields (camelCase; null clears); preserves unrelated phases and payments. set.start moves the phase start like the web editor: recorded payments, stops and the billing anchor stay, so future charge dates are unchanged (preview next_charges); shift_billing=true moves the anchor too. action=remove deletes that phase and its payments, requires at least two phases; remove and drop accept only the subscription id or exact full name. Preview before rewriting history. Start a new phase of the same subscription: switch plan, region, currency or payment method from a date (action=switch), resubscribe after a gap or provider termination (action=resume, preserves the stopped phase), add missing history BEFORE the subscription’s start (action=earlier: at = when that earlier phase began, e.g. a one-time purchase before it became a subscription; it runs until the current first phase starts, or until earlier_until if there was a gap), or confirm / drop a planned future phase (action=confirm|drop, at = that phase’s start). Set plan.planned=true for an uncertain future switch. For action=switch, keep_previous_until keeps the previous phase running (and billing) in parallel until that date — e.g. a new Turkey account while the prepaid US one runs out; omit it for a seamless switch. A seamless switch effective on or before today between prepaid plans in the same currency returns upgrade_quote when the old plan has paid, unused days: credit (paid × unused days / period days), reset_first_payment and keep (prorated adjustment and the unchanged next charge date; null when the cycle changes or the old date cannot be kept). Providers differ, so ask the user which happened instead of guessing: upgrade.renewal=reset credits the unused value against the new plan’s first payment and restarts the cycle on `at`; upgrade.renewal=keep keeps the old billing date and records the prorated difference on `at` as an adjust payment (none when zero). upgrade.amount replaces the computed amount with what was actually paid. Without upgrade the new plan charges its full price from `at`.',
+    'Correct an existing phase using action=edit, at=its exact start date, set=only changed fields (camelCase; null clears); preserves unrelated phases and payments. set.start moves the phase start like the web editor: recorded payments, stops and the billing anchor stay, so future charge dates are unchanged (preview next_charges); shift_billing=true moves the anchor too. action=remove deletes that phase and its payments, requires at least two phases; remove and drop accept only the subscription id or exact full name. Preview before rewriting history. Record a renewal for a manual-renewal subscription using action=renew, at=payment date, and optional renew={anchor ("due" default continues from previous expiry; "payDate" starts from at leaving a gap when overdue), periods (default 1), paid_amount, price (required when renew.cycle changes), currency, cycle, method, region, renewal ("manual" default or "auto" to switch back to auto-renewal), settled, note}. Start a new phase of the same subscription: switch plan, region, currency or payment method from a date (action=switch), resubscribe after a gap or provider termination (action=resume, preserves the stopped phase), add missing history BEFORE the subscription’s start (action=earlier: at = when that earlier phase began, e.g. a one-time purchase before it became a subscription; it runs until the current first phase starts, or until earlier_until if there was a gap), or confirm / drop a planned future phase (action=confirm|drop, at = that phase’s start). Set plan.planned=true for an uncertain future switch. For action=switch, keep_previous_until keeps the previous phase running (and billing) in parallel until that date — e.g. a new Turkey account while the prepaid US one runs out; omit it for a seamless switch. A seamless switch effective on or before today between prepaid plans in the same currency returns upgrade_quote when the old plan has paid, unused days: credit (paid × unused days / period days), reset_first_payment and keep (prorated adjustment and the unchanged next charge date; null when the cycle changes or the old date cannot be kept). Providers differ, so ask the user which happened instead of guessing: upgrade.renewal=reset credits the unused value against the new plan’s first payment and restarts the cycle on `at`; upgrade.renewal=keep keeps the old billing date and records the prorated difference on `at` as an adjust payment (none when zero). upgrade.amount replaces the computed amount with what was actually paid. Without upgrade the new plan charges its full price from `at`.',
   write: true,
   inputSchema: obj(
     {
       subscription: SUBREF,
-      action: { type: 'string', enum: ['switch', 'resume', 'earlier', 'confirm', 'drop', 'edit', 'remove'] },
+      action: { type: 'string', enum: ['switch', 'resume', 'earlier', 'confirm', 'drop', 'edit', 'remove', 'renew'] },
       at: DATE,
       set: obj({
         start: { ...DATE, description: 'New phase start; keeps the billing anchor unless shift_billing=true.' },
@@ -624,6 +633,7 @@ export const change_plan: Tool = {
         currency: { type: 'string' },
         cycle: CYCLE,
         billing: nullable(billingSchema),
+        renewal: nullable(renewalSchema),
         method: { type: ['string', 'null'] },
         region: { type: ['string', 'null'] },
         note: { type: ['string', 'null'] },
@@ -661,6 +671,7 @@ export const change_plan: Tool = {
             description: `${BUNDLE.description} On action=switch, omitted keeps the current phase’s link and null unlinks it; on resume/earlier, omitted creates a standalone phase.`,
           },
           billing: billingSchema,
+          renewal: renewalSchema,
           method: { type: ['string', 'null'] },
           region: { type: 'string' },
           note: { type: 'string' },
@@ -668,6 +679,23 @@ export const change_plan: Tool = {
         },
         ['price'],
       ),
+      renew: obj({
+        anchor: {
+          type: 'string',
+          enum: ['due', 'payDate'],
+          description: 'When overdue (at > due): due (default) continues from previous expiry; payDate starts from at leaving a gap.',
+        },
+        periods: { type: 'integer', minimum: 1, maximum: 120, description: 'Number of periods to renew (default 1).' },
+        paid_amount: { type: 'number', minimum: 0, description: 'Actual total paid in currency (defaults to price × periods).' },
+        price: { type: 'number', minimum: 0, description: 'New per-period price (optional unless cycle changes).' },
+        currency: { type: 'string', description: 'ISO code (defaults to current phase currency).' },
+        cycle: { ...CYCLE, description: 'New billing cycle (requires renew.price when changed).' },
+        method: { type: ['string', 'null'], description: 'Payment method id or name; null clears.' },
+        region: { type: ['string', 'null'], description: 'ISO region code; null clears.' },
+        renewal: { type: 'string', enum: ['manual', 'auto'], description: 'Keep manual (default) or switch back to auto-renewal.' },
+        settled: obj({ amount: { type: 'number', minimum: 0 }, currency: { type: 'string' } }, ['amount', 'currency']),
+        note: { type: 'string' },
+      }),
       keep_previous_until: {
         ...DATE,
         description: 'action=switch only: the previous phase keeps running until this date (after `at`), overlapping the new one.',
@@ -724,6 +752,46 @@ export const change_plan: Tool = {
     }
     if (act === 'confirm') return commit(ctx, st, today, confirmPlan(s, at), a.dry_run, ['confirm_plan']);
     if (act === 'drop') return commit(ctx, st, today, dropPlan(s, at, st.subscriptions), a.dry_run, ['drop_plan']);
+    if (act === 'renew') {
+      const cur = currentPhase(s, today);
+      const p = (a.plan as Record<string, unknown> | undefined) ?? {};
+      const r = (a.renew as Record<string, unknown> | undefined) ?? {};
+      const currency = (str(r.currency) ?? str(p.currency) ?? cur.currency).toUpperCase();
+      if (!st.fx.rates[currency]) throw new Error(t('mcp.error.unsupportedCurrency', { code: currency }));
+      const cyc = (r.cycle ?? p.cycle ?? cur.cycle) as { unit?: Subscription['cycle']['unit']; every?: number };
+      if (!cyc?.unit) throw new Error(t('mcp.error.invalidInput', { field: 'renew.cycle' }));
+      const nextCycle: Subscription['cycle'] = { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) };
+      const cycleChanged = nextCycle.unit !== cur.cycle.unit || nextCycle.every !== cur.cycle.every;
+      const currencyChanged = currency !== cur.currency;
+      const rawPrice = r.price ?? p.price;
+      if ((cycleChanged || currencyChanged) && rawPrice == null) throw new Error(t('mcp.error.invalidInput', { field: 'renew.price' }));
+      const price = rawPrice != null ? num(rawPrice, 'renew.price') : cur.price;
+      const settledRaw = r.settled as { amount: unknown; currency: unknown } | undefined;
+      const settledCcy = settledRaw ? String(settledRaw.currency).toUpperCase() : undefined;
+      if (settledCcy && !st.fx.rates[settledCcy]) throw new Error(t('mcp.error.unsupportedCurrency', { code: settledCcy }));
+      const methodId = 'method' in r ? methodRef(st, r.method) : 'method' in p ? methodRef(st, p.method) : cur.methodId;
+      const region = 'region' in r ? str(r.region)?.toUpperCase() : 'region' in p ? str(p.region)?.toUpperCase() : cur.region;
+      const after = renewManual(
+        s,
+        {
+          payDate: at,
+          anchor: (r.anchor as 'payDate' | 'due' | undefined) ?? undefined,
+          price,
+          paidAmount: r.paid_amount != null ? num(r.paid_amount, 'renew.paid_amount') : undefined,
+          currency,
+          cycle: nextCycle,
+          periods: r.periods != null ? Number(r.periods) : undefined,
+          methodId,
+          region,
+          renewal: (r.renewal as 'manual' | 'auto' | undefined) ?? 'manual',
+          settled: settledRaw ? { amount: num(settledRaw.amount, 'renew.settled.amount'), currency: settledCcy! } : undefined,
+          note: str(r.note) ?? str(p.note),
+        },
+        today,
+        st.subscriptions,
+      );
+      return commit(ctx, st, today, after, a.dry_run, ['renew']);
+    }
     const p = a.plan as Record<string, unknown> | undefined;
     if (!p) throw new Error(t('mcp.error.needPlan'));
     const cur = currentPhase(s, today);
@@ -742,6 +810,7 @@ export const change_plan: Tool = {
       cycle: { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) },
       ...(bundle ? { bundle } : {}),
       ...(p.billing === 'postpaid' ? { billing: 'postpaid' as const } : {}),
+      ...(p.renewal === 'manual' ? { renewal: 'manual' as const } : {}),
       methodId: 'method' in p ? methodRef(st, p.method) : freeBundle ? undefined : cur.methodId,
       region: str(p.region)?.toUpperCase(),
       note: str(p.note),
@@ -896,7 +965,7 @@ export const set_status: Tool = {
 export const record_payment: Tool = {
   name: 'record_payment',
   description:
-    "Record or replace an actual charge (replace={date,index}, same-day zero-based index; phase selects overlapping history), refund (positive amount — stored negative; total refunds cannot exceed the current period paid amount), adjustment or failed charge for a subscription, in the subscription’s currency. Optional currency must equal the selected phase currency for every kind (charge, refund, adjust, failed); a different card currency belongs in settled. settled = what the card was actually charged in another currency (e.g. TRY subscription billed in USD). method = payment method (id or name) used for this one charge when it differs from the phase’s method; null clears it; omitted keeps a replaced charge’s own method. funding = one order paid from several sources (amounts in the subscription currency summing to amount, e.g. 178.80 = PayPal 168.05 + Balance 10.75); wallet balances are reduced by each part. funding and method are exclusive; null clears a split; omitted keeps a replaced charge’s split. periods = bill dates this charge settles, only for subscriptions with settlement 'separate' (one payment may settle several bills, a bill may take several payments); omitted pays the oldest unpaid bills first; null clears; omitted keeps a replaced charge’s periods. When the user pays several bills late in one payment, or pays future bills ahead, on a subscription without settlement 'separate', first switch it with update_subscription set.settlement='separate' (settledBefore = the first unpaid bill), then record the payment with periods; do not delete or rewrite inferred charges to fake the timing. Rejects same-day same-amount duplicates unless allow_duplicate.",
+    "Record or replace an actual charge (replace={date,index}, same-day zero-based index; phase selects overlapping history), refund (positive amount — stored negative; total refunds cannot exceed the current period paid amount), adjustment or failed charge for a subscription, in the subscription’s currency. For active manual-renewal subscriptions, use change_plan with action=renew to record a renewal and extend its expiry date (use kind refund/adjust/failed here for non-renewal entries). Optional currency must equal the selected phase currency for every kind (charge, refund, adjust, failed); a different card currency belongs in settled. settled = what the card was actually charged in another currency (e.g. TRY subscription billed in USD). method = payment method (id or name) used for this one charge when it differs from the phase’s method; null clears it; omitted keeps a replaced charge’s own method. funding = one order paid from several sources (amounts in the subscription currency summing to amount, e.g. 178.80 = PayPal 168.05 + Balance 10.75); wallet balances are reduced by each part. funding and method are exclusive; null clears a split; omitted keeps a replaced charge’s split. periods = bill dates this charge settles, only for subscriptions with settlement 'separate' (one payment may settle several bills, a bill may take several payments); omitted pays the oldest unpaid bills first; null clears; omitted keeps a replaced charge’s periods. When the user pays several bills late in one payment, or pays future bills ahead, on a subscription without settlement 'separate', first switch it with update_subscription set.settlement='separate' (settledBefore = the first unpaid bill), then record the payment with periods; do not delete or rewrite inferred charges to fake the timing. Rejects same-day same-amount duplicates unless allow_duplicate.",
   write: true,
   inputSchema: obj(
     {
@@ -932,6 +1001,18 @@ export const record_payment: Tool = {
     const s = findSub(st, a.subscription);
     const d = date(a.date, 'date', today);
     const kind = str(a.kind) ?? 'charge';
+    const targetPhase = a.phase ? phaseSubs(s).find((p) => p.start === a.phase) : currentPhase(s, d);
+    if (
+      !a.replace &&
+      kind === 'charge' &&
+      targetPhase &&
+      isManual(targetPhase) &&
+      !targetPhase.end &&
+      !targetPhase.stop &&
+      effectiveStatus(s, today) === 'active'
+    ) {
+      throw new Error(t('mcp.error.manualUseRenew'));
+    }
     const sign = kind === 'refund' ? -1 : 1;
     const amount = sign * Math.abs(num(a.amount, 'amount'));
     // 按实际付款日找：账单与缴费分开记时，权责口径的 charge 落在账单日

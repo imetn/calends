@@ -106,7 +106,9 @@
     "iconUploadInvalid": "Không dùng được ảnh này: hãy chọn PNG/JPEG/WebP tối đa 8 MB",
     "iconUploadTooLarge": "Ảnh vẫn lớn hơn 64 KB sau khi nén: hãy thử ảnh đơn giản hơn, như logo nền trong suốt",
     "billing": "Thanh toán",
-    "settlement": "Hóa đơn & thanh toán"
+    "settlement": "Hóa đơn & thanh toán",
+    "renewal": "Gia hạn",
+    "manualDue": "Ngày hết hạn hiện tại"
   },
   "share": {
     "none": "Chỉ mình tôi",
@@ -303,5 +305,9 @@
     "afterStop": "Kết thúc",
     "afterFull": "Chuyển sang giá gốc",
     "fullPrice": "Giá gốc"
+  },
+  "renewal": {
+    "auto": "Tự động",
+    "manual": "Thủ công"
   }
 }

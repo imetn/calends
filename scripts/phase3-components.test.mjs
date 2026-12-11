@@ -132,6 +132,8 @@ test('card and row badge rules distinguish empty owners, joined members and sche
     ...bundle,
     currentPhase: (s) => s,
     effectiveStatus: (s) => s.testStatus ?? 'active',
+    isManual: (s) => s.renewal === 'manual',
+    manualDue: (s) => s.testManualDue,
     upcomingPhase: (s) => s.testUp,
     t: String,
     StatusBadges: 'status',

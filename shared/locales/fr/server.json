@@ -41,7 +41,9 @@
     "method": "Paiement : {name}",
     "alarm": "{name} se renouvelle bientôt",
     "contract": "Reconduction du contrat {name}",
-    "contractEnd": "Fin du contrat {name}"
+    "contractEnd": "Fin du contrat {name}",
+    "manualRenew": "{name} renouvellement manuel {price}",
+    "manualAlarm": "{name} arrive à échéance (renouvellement manuel)"
   },
   "invalidPerson": "Le nom est requis",
   "personNotFound": "Personne introuvable",

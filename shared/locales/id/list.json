@@ -18,7 +18,9 @@
     "ending": "Tidak diperpanjang",
     "ended": "Dibatalkan",
     "lifetime": "Seumur hidup",
-    "terminated": "Dinonaktifkan"
+    "terminated": "Dinonaktifkan",
+    "manualDueToday": "Jatuh tempo hari ini",
+    "manualOverdue": "Lewat {count} hari"
   },
   "proxyExcluded": "Talangan\ntidak dihitung",
   "perMonthApprox": "≈ {amount}/bln",
@@ -58,7 +60,8 @@
     "someone": "seseorang",
     "parallel": "Paralel",
     "included": "Termasuk",
-    "addon": "Tambahan"
+    "addon": "Tambahan",
+    "manual": "Manual"
   },
   "col": {
     "name": "Langganan",
@@ -145,5 +148,7 @@
     "empty": "Tidak ada keuntungan atau paket terkait yang cocok",
     "historicalBundle": "Pernah terkait",
     "addon": "Tambahan"
-  }
+  },
+  "manualDueToday": "Berakhir hari ini",
+  "manualOverdue": "Lewat {count} hari"
 }

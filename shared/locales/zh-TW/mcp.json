@@ -88,7 +88,8 @@
     "noMeters": "這個訂閱還沒有用量指標，請先用 set_meters 定義",
     "fileSource": "請只提供一種檔案來源：content_base64、url 或 upload_link。",
     "fileFetch": "無法下載 {url}",
-    "resaleOwner": "這筆轉賣收入應記到哪個訂閱？候選訂閱：{list}。請用 owner 指定歸屬訂閱，或用 for_date 提供權益所屬日期。"
+    "resaleOwner": "這筆轉賣收入應記到哪個訂閱？候選訂閱：{list}。請用 owner 指定歸屬訂閱，或用 for_date 提供權益所屬日期。",
+    "manualUseRenew": "此訂閱為手動續訂，請改用 change_plan（action=\"renew\"）記錄續費並順延到期日（退款、補差或扣款失敗仍可用 record_payment）"
   },
   "tool": {
     "get_overview": "帳本概況",

@@ -1063,7 +1063,16 @@ test('subscription headings omit normal status badges and retain exceptional sta
   });
   assert.equal(result.fatal, false);
   for (const st of ['active', 'lifetime', 'trial', 'paused', 'ending', 'ended', 'terminated', 'upcoming']) {
-    const Header = new Function('React', 'sub', 'st', 'TONE', 't', `${result.code}; return Header;`)(React, { name: 'Orbit Notes' }, st, {}, (key) => key);
+    const Header = new Function('React', 'sub', 'st', 'TONE', 't', 'renewUrgent', 'md', 'state', `${result.code}; return Header;`)(
+      React,
+      { name: 'Orbit Notes' },
+      st,
+      {},
+      (key) => key,
+      false,
+      undefined,
+      { readonly: false },
+    );
     const html = renderToStaticMarkup(React.createElement(Header));
     assert.match(html, /Orbit Notes/);
     if (['active', 'lifetime'].includes(st)) assert.doesNotMatch(html, /dt-badge/);

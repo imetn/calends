@@ -226,7 +226,8 @@
     "invalid": "Masukkan bilangan bulat dari 0 hingga 3660 hari.",
     "tooLate": "Batas pembatalan telah lewat. Periode berikutnya tetap akan ditagih.",
     "cancelReminder": "Batalkan sebelum {date} untuk menghindari tagihan berikutnya.",
-    "none": "Tidak ada"
+    "none": "Tidak ada",
+    "manualSwitchOverdue": "Langganan manual ini jatuh tempo hari ini atau lewat jatuh tempo. Gunakan Perpanjang untuk beralih ke perpanjangan otomatis."
   },
   "contract": {
     "title": "Kontrak",

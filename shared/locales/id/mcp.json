@@ -88,7 +88,8 @@
     "noMeters": "Langganan ini belum punya meteran; tentukan dulu dengan set_meters",
     "fileSource": "Berikan tepat satu sumber file: content_base64, url, atau upload_link.",
     "fileFetch": "Tidak dapat mengunduh {url}",
-    "resaleOwner": "Langganan mana yang menerima hasil jual ulang ini? Kandidat: {list}. Tentukan owner atau isi for_date."
+    "resaleOwner": "Langganan mana yang menerima hasil jual ulang ini? Kandidat: {list}. Tentukan owner atau isi for_date.",
+    "manualUseRenew": "Langganan ini menggunakan perpanjangan manual. Gunakan change_plan dengan action=\"renew\" untuk mencatat perpanjangan dan memperpanjang tanggal berakhir (refund/adjust/failed tetap lewat record_payment)."
   },
   "tool": {
     "get_overview": "Ringkasan buku catatan",

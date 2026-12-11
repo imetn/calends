@@ -88,7 +88,8 @@
     "noMeters": "このサブスクにはまだ指標がありません。先に set_meters で定義してください",
     "fileSource": "ファイルの取得元は content_base64、url、upload_link のいずれか 1 つだけ指定してください。",
     "fileFetch": "{url} をダウンロードできませんでした",
-    "resaleOwner": "この転売収入をどのサブスクリプションに計上しますか？候補：{list}。owner を指定するか for_date で対象日を指定してください。"
+    "resaleOwner": "この転売収入をどのサブスクリプションに計上しますか？候補：{list}。owner を指定するか for_date で対象日を指定してください。",
+    "manualUseRenew": "このサブスクリプションは手動更新です。更新の記録と有効期限の延長には change_plan（action=\"renew\"）を使用してください（返金・調整・決済失敗は引き続き record_payment を使えます）。"
   },
   "tool": {
     "get_overview": "台帳の概要",

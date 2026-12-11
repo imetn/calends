@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Lần trừ tiền đầu sau dùng thử",
-    "elapsed": "Đã qua {pct}% kỳ này"
+    "elapsed": "Đã qua {pct}% kỳ này",
+    "expires": "Hết hạn",
+    "dueToday": "Hết hạn hôm nay",
+    "overdue": "Đã quá hạn"
   },
   "overlap": {
     "title": "Đang chạy song song",
@@ -17,7 +20,8 @@
     "resume": "Tiếp tục",
     "manage": "Quản lý",
     "share": "Chia sẻ",
-    "copyImage": "Sao chép thành ảnh"
+    "copyImage": "Sao chép thành ảnh",
+    "renew": "Gia hạn"
   },
   "toast": {
     "resumed": "Đã tiếp tục thanh toán",
@@ -329,5 +333,23 @@
     "count": {
       "other": "{count} giao dịch"
     }
+  },
+  "renew": {
+    "title": "Ghi nhận gia hạn",
+    "confirm": "Gia hạn",
+    "saved": "Đã ghi nhận gia hạn",
+    "payDate": "Ngày thanh toán",
+    "anchor": "Tính từ",
+    "anchorSub": "Ngày hết hạn cũ: {date}",
+    "anchorPayDate": "Ngày thanh toán",
+    "anchorDue": "Ngày hết hạn cũ",
+    "periods": "Số chu kỳ",
+    "periodUnit": "chu kỳ",
+    "paidAmount": "Tổng thực trả",
+    "notePlaceholder": "Ghi chú gia hạn (tùy chọn)",
+    "previewManual": "Hiệu lực: {start} – {until}, hết hạn kế tiếp: {due}",
+    "previewAuto": "Hiệu lực: {start} – {until}, sau đó tự động gia hạn từ {due}",
+    "previewLifetime": "Chuyển sang mua trọn đời vào {start}, không gia hạn thêm",
+    "previewGap": "Giữ khoảng trống {duration} ({from} – {to}), hiển thị nét đứt trên dòng thời gian"
   }
 }

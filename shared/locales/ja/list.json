@@ -18,7 +18,9 @@
     "ending": "更新なし",
     "ended": "解約済み",
     "lifetime": "買い切り",
-    "terminated": "利用停止"
+    "terminated": "利用停止",
+    "manualDueToday": "本日満了",
+    "manualOverdue": "{count}日超過"
   },
   "proxyExcluded": "立て替え\n集計対象外",
   "perMonthApprox": "≈ {amount}/月",
@@ -58,7 +60,8 @@
     "someone": "誰か",
     "parallel": "並行",
     "included": "付帯",
-    "addon": "追加"
+    "addon": "追加",
+    "manual": "手動更新"
   },
   "col": {
     "name": "サブスク",
@@ -145,5 +148,7 @@
     "empty": "該当する特典や関連プランはありません",
     "historicalBundle": "以前連携",
     "addon": "アドオン"
-  }
+  },
+  "manualDueToday": "本日満了",
+  "manualOverdue": "{count}日超過"
 }

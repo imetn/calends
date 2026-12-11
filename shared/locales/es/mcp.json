@@ -91,7 +91,8 @@
     "noMeters": "Esta suscripción aún no tiene medidores; defínelos primero con set_meters",
     "fileSource": "Indica exactamente una fuente de archivo: content_base64, url o upload_link.",
     "fileFetch": "No se pudo descargar {url}",
-    "resaleOwner": "¿A qué suscripción asignar esta reventa? Candidatas: {list}. Indica owner o especifica for_date."
+    "resaleOwner": "¿A qué suscripción asignar esta reventa? Candidatas: {list}. Indica owner o especifica for_date.",
+    "manualUseRenew": "Esta suscripción usa renovación manual. Usa change_plan con action=\"renew\" para registrar una renovación y extender el vencimiento (reembolsos, ajustes o fallos siguen en record_payment)."
   },
   "tool": {
     "get_overview": "Resumen del registro",

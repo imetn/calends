@@ -98,7 +98,9 @@
     "iconUploadInvalid": "無法使用這張圖片：請選擇 8 MB 以內的 PNG/JPEG/WebP",
     "iconUploadTooLarge": "圖片壓縮後仍超過 64 KB：換一張更簡單的圖片（如透明底 logo）試試",
     "billing": "付費方式",
-    "settlement": "帳單與繳費"
+    "settlement": "帳單與繳費",
+    "renewal": "續訂方式",
+    "manualDue": "目前到期日"
   },
   "share": {
     "none": "自用",
@@ -287,5 +289,9 @@
     "afterStop": "到期結束",
     "afterFull": "自動轉全價",
     "fullPrice": "恢復全價"
+  },
+  "renewal": {
+    "auto": "自動續訂",
+    "manual": "手動續訂"
   }
 }

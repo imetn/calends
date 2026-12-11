@@ -7,7 +7,7 @@ import { meterView } from '../../../shared/meters.ts';
 import { createPortal } from 'react-dom';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Paperclip, Pause, Pencil, Play, Plus, Settings2, Share } from '../components/ui-icons.tsx';
+import { Paperclip, Pause, Pencil, Play, Plus, Repeat2, Settings2, Share } from '../components/ui-icons.tsx';
 import {
   cashChargesBetween,
   chargesBetween,
@@ -15,11 +15,14 @@ import {
   currentPhase,
   cycleLabel,
   effectiveStatus,
+  isManual,
   isPostpaid,
   isSeparate,
+  manualDue,
   nextCharge,
   phaseSubs,
   priceAt,
+  upcomingPhase,
   type Charge,
 } from '../../../shared/billing.ts';
 import type { AppState, Payment, ShareMember, Subscription } from '../../../shared/types.ts';
@@ -27,6 +30,7 @@ import { CarSheet } from './carpool/CarSheet.tsx';
 import { carLedger } from '../../../shared/carpool.ts';
 import { MemberSheet } from './Members.tsx';
 import { PaymentSheet } from './PaymentSheet.tsx';
+import { RenewSheet } from './RenewSheet.tsx';
 import { IconButton } from '../components/ui.tsx';
 import { CatChip, RegionTag, SubIcon } from '../components/marks.tsx';
 import { PersonAvatar, personFor } from '../components/PersonAvatar.tsx';
@@ -150,6 +154,8 @@ export function Detail({
   const separate = phaseSubs(view).some(isSeparate);
   const paid = separate ? cashChargesBetween(view, historyStart(view), today, today) : history;
   const [pay, setPay] = useState<{ pay?: Payment; index?: number; phase?: string } | null>(null);
+  const [renewOpen, setRenewOpen] = useState(false);
+  const md = manualDue(view, today);
   const [share, setShare] = useState(false);
   // 合租弹窗：从详情的合租区点进去，看收了多少、付了多少；成员资料再叠一层
   const [car, setCar] = useState(false);
@@ -228,8 +234,11 @@ export function Detail({
     />
   );
   const events = !compact ? <Events sub={view} state={state} today={today} /> : null;
+  const canRenewManual = !state.readonly && !isStopped(st) && !paused && !parentPaused && isManual(cur) && !freeBundle && !upcomingPhase(view, today);
+  const renewUrgent = md?.state === 'due' || md?.state === 'overdue';
   const actions = (
     <>
+      {canRenewManual && <Act primary={renewUrgent} icon={<Repeat2 size={15} />} label={t('detail.action.renew')} onClick={() => setRenewOpen(true)} />}
       {/* 跟随主订阅的免费附赠：暂停停订都随主订阅，不单独暂停（已暂停的旧数据仍可恢复） */}
       {sub.cycle.unit !== 'lifetime' && !isStopped(st) && !parentPaused && (paused || !(freeBundle && followsParent(cur))) && (
         <Act
@@ -248,7 +257,7 @@ export function Detail({
       )}
       {st === 'terminated' && <Act icon={<Plus size={15} />} label={t('editor.change.resume')} onClick={onEdit} />}
       {sub.manageUrl && <Act icon={<Settings2 size={15} />} label={t('detail.action.manage')} href={sub.manageUrl} />}
-      <Act primary icon={<Pencil size={15} />} label={t('detail.action.edit')} onClick={onEdit} />
+      <Act primary={!renewUrgent} icon={<Pencil size={15} />} label={t('detail.action.edit')} onClick={onEdit} />
     </>
   );
   const utilityActions = (
@@ -265,13 +274,17 @@ export function Detail({
         icon={<SubIcon sub={sub} size={48} proxied parent={parentInfo?.parent} />}
         title={sub.name}
         badge={
-          st !== 'active' &&
-          st !== 'lifetime' && (
+          st !== 'active' && st !== 'lifetime' ? (
             <span className={`dt-badge dot ${TONE[st]}`}>
               <i />
               {t(`list.status.${st}`)}
             </span>
-          )
+          ) : !state.readonly && renewUrgent && md ? (
+            <span className="dt-badge dot warn">
+              <i />
+              {md.state === 'due' ? t('list.status.manualDueToday') : t('list.status.manualOverdue', { count: md.overdueDays })}
+            </span>
+          ) : undefined
         }
         meta={
           <>
@@ -302,6 +315,7 @@ export function Detail({
               </span>
             )}
             {isPostpaid(cur) && <span className="badge">{t('detail.billing.postpaid')}</span>}
+            {isManual(cur) && <span className="badge">{t('editor.renewal.manual')}</span>}
             {sub.category && <CatChip cat={sub.category} />}
           </>
         }
@@ -516,6 +530,7 @@ export function Detail({
           />,
           document.body,
         )}
+      {renewOpen && createPortal(<RenewSheet sub={sub} today={today} onClose={() => setRenewOpen(false)} />, document.body)}
     </div>
   );
   return (

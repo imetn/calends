@@ -39,7 +39,9 @@
     "method": "支払い方法：{name}",
     "alarm": "{name}がまもなく更新されます",
     "contract": "{name}の契約更新",
-    "contractEnd": "{name}の契約満了"
+    "contractEnd": "{name}の契約満了",
+    "manualRenew": "{name} 手動更新 {price}",
+    "manualAlarm": "{name} の有効期限が近づいています（手動更新）"
   },
   "invalidPerson": "呼び名を入力してください",
   "personNotFound": "相手が見つかりません",

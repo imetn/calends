@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Вводная цена заканчивается, далее обычная цена",
     "headline": "{name} продлится {when} за {price}",
-    "billHeadline": "{name}: счёт {when} на {price}"
+    "billHeadline": "{name}: счёт {when} на {price}",
+    "manualTag": "Ручное продление",
+    "manualHeadline": "{name} истекает {when} (ручное продление, {price})",
+    "manualTodayHeadline": "{name} истекает сегодня — нужно продлить вручную ({price})"
   },
   "ending": {
     "sub": "Закончится {when}, без продления",

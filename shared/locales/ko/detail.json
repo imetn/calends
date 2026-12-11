@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "체험 종료 후 첫 결제",
-    "elapsed": "이번 기간 {pct}% 경과"
+    "elapsed": "이번 기간 {pct}% 경과",
+    "expires": "만료일",
+    "dueToday": "오늘 만료",
+    "overdue": "만료됨"
   },
   "overlap": {
     "title": "함께 진행 중",
@@ -17,7 +20,8 @@
     "resume": "재개",
     "manage": "관리",
     "share": "공유",
-    "copyImage": "이미지로 복사"
+    "copyImage": "이미지로 복사",
+    "renew": "갱신"
   },
   "toast": {
     "resumed": "결제를 재개했습니다",
@@ -327,5 +331,23 @@
     "foot": "혜택이나 무료 포함 멤버십 재판매 수익을 기록합니다. 정가, MRR, 공개 페이지에는 영향을 주지 않습니다.",
     "none": "재판매 기록 없음",
     "count": "{count}건"
+  },
+  "renew": {
+    "title": "갱신 기록",
+    "confirm": "갱신 확인",
+    "saved": "갱신이 기록되었습니다",
+    "payDate": "결제일",
+    "anchor": "시작 기준",
+    "anchorSub": "기존 만료일: {date}",
+    "anchorPayDate": "결제일부터 시작",
+    "anchorDue": "기존 만료일부터 이어서",
+    "periods": "갱신 주기 수",
+    "periodUnit": "회",
+    "paidAmount": "실제 결제액",
+    "notePlaceholder": "갱신 메모 (선택)",
+    "previewManual": "이용 기간: {start} – {until}, 다음 만료: {due}",
+    "previewAuto": "이용 기간: {start} – {until}, {due}부터 자동 갱신",
+    "previewLifetime": "{start}에 영구 소장으로 전환되며 추가 갱신이 없습니다",
+    "previewGap": "{duration} 공백({from} – {to})이 타임라인에 점선으로 표시됩니다"
   }
 }

@@ -41,7 +41,9 @@
     "method": "Pago: {name}",
     "alarm": "{name} se renueva pronto",
     "contract": "Se renueva el contrato de {name}",
-    "contractEnd": "Termina el contrato de {name}"
+    "contractEnd": "Termina el contrato de {name}",
+    "manualRenew": "{name} renovación manual {price}",
+    "manualAlarm": "{name} vence pronto (renovación manual)"
   },
   "invalidPerson": "El nombre es obligatorio",
   "personNotFound": "Persona no encontrada",

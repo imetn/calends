@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Denemeden sonraki ilk ödeme",
-    "elapsed": "Bu dönemin %{pct} kadarı geçti"
+    "elapsed": "Bu dönemin %{pct} kadarı geçti",
+    "expires": "Bitiş tarihi",
+    "dueToday": "Bugün bitiyor",
+    "overdue": "Süresi doldu"
   },
   "overlap": {
     "title": "Birlikte devam eden",
@@ -17,7 +20,8 @@
     "resume": "Devam ettir",
     "manage": "Yönet",
     "share": "Paylaş",
-    "copyImage": "Görsel olarak kopyala"
+    "copyImage": "Görsel olarak kopyala",
+    "renew": "Yenile"
   },
   "toast": {
     "resumed": "Ödemeler devam ediyor",
@@ -338,5 +342,26 @@
       "one": "{count} satış",
       "other": "{count} satış"
     }
+  },
+  "renew": {
+    "title": "Yenileme kaydet",
+    "confirm": "Yenile",
+    "saved": "Yenileme kaydedildi",
+    "payDate": "Ödeme tarihi",
+    "anchor": "Başlangıç",
+    "anchorSub": "Önceki bitiş tarihi: {date}",
+    "anchorPayDate": "Ödeme tarihi",
+    "anchorDue": "Önceki bitiş tarihi",
+    "periods": "Dönem sayısı",
+    "periodUnit": {
+      "one": "dönem",
+      "other": "dönem"
+    },
+    "paidAmount": "Toplam ödenen",
+    "notePlaceholder": "Yenileme notu (isteğe bağlı)",
+    "previewManual": "Kapsam: {start} – {until}, sonraki bitiş: {due}",
+    "previewAuto": "Kapsam: {start} – {until}, ardından {due} itibarıyla otomatik yenilenir",
+    "previewLifetime": "{start} tarihinde ömür boyu plana geçer, tekrar yenilenmez",
+    "previewGap": "{duration} boşluk ({from} – {to}) bırakır, zaman çizelgesinde kesikli gösterilir"
   }
 }

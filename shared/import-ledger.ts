@@ -1,4 +1,4 @@
-import { addDays, CURRENCY_CODE, subError, uid, validDay } from './billing.ts';
+import { addDays, CURRENCY_CODE, defaultManualDue, subError, uid, validDay } from './billing.ts';
 import { importCycle, parseCsv, importSubscriptionsCsv } from './csv.ts';
 
 export { importCycle };
@@ -91,10 +91,11 @@ export function readImportCsv(csv: string, existing: PaymentMethod[], today: str
         currency: s.currency,
         cycle: s.cycle,
         start: s.start,
+        nextDue: s.nextDue,
         inactive: false,
         status: s.status,
         paymentMethod: legacy.methods.find((m) => m.id === s.methodId),
-        manual: false,
+        manual: s.renewal === 'manual',
         category: s.category,
         method: legacy.methods.find((m) => m.id === s.methodId)?.name,
         notes: s.notes,
@@ -240,10 +241,10 @@ export function prepareImport(
     if (method && !methods.some((m) => m.id === method!.id)) methods.push(method);
     const nextDue = r.nextDue && validDay(r.nextDue) ? r.nextDue : undefined;
     const end = r.end && validDay(r.end) ? r.end : undefined;
+    const manual = r.manual && cycle.unit !== 'lifetime';
     const notes = [
       r.notes,
       !r.start ? t('core.import.unknownStart') : '',
-      r.manual ? t('core.import.manual') : '',
       r.nextDue && !nextDue ? t('core.import.badDate', { field: t('core.import.nextDue'), value: r.nextDue }) : '',
       r.end && !end ? t('core.import.badDate', { field: t('core.import.end'), value: r.end }) : '',
     ]
@@ -264,8 +265,9 @@ export function prepareImport(
       end,
       region: r.region,
       url: r.url,
-      status: r.status ?? (r.inactive || r.manual ? 'paused' : 'active'),
-      pausedAt: r.inactive || r.manual ? today : undefined,
+      status: r.status ?? (r.inactive ? 'paused' : 'active'),
+      pausedAt: r.inactive ? today : undefined,
+      ...(manual ? { renewal: 'manual' as const } : {}),
       methodId: method?.id,
       notes: notes || undefined,
       createdAt: today,
@@ -273,6 +275,7 @@ export function prepareImport(
       ...(r.icon ? { icon: r.icon } : {}),
       ...(r.contract ? { contract: r.contract } : {}),
     };
+    if (manual && !sub.nextDue) sub.nextDue = defaultManualDue(sub, today);
     // An old next-payment date is preserved as source metadata, not invented as a payment.
     if (sub.nextDue && sub.nextDue < start) sub.billingStart = sub.nextDue;
     if (sub.cycle.unit === 'lifetime' && !source.historyComplete) sub.estimateFrom = addDays(today, 1);

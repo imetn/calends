@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "Harga promo berakhir, kembali ke harga normal",
     "headline": "{name} diperpanjang {when} seharga {price}",
-    "billHeadline": "{name} ditagih {when}: {price}"
+    "billHeadline": "{name} ditagih {when}: {price}",
+    "manualTag": "Perpanjangan manual",
+    "manualHeadline": "{name} berakhir {when} (perpanjangan manual, {price})",
+    "manualTodayHeadline": "{name} berakhir hari ini — perpanjangan manual ({price})"
   },
   "ending": {
     "sub": "Berakhir {when}, tidak diperpanjang",

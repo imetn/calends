@@ -14,9 +14,11 @@ import {
   chargeServicePeriod,
   isPostpaid,
   isSeparate,
+  manualDue,
   monthlyGross,
   overdueBills,
   phaseSubs,
+  priceAt,
   servedTime,
   type Charge,
 } from '../../../../shared/billing.ts';
@@ -194,8 +196,12 @@ export function Kpis({
   const nextValue = next ? chargeBaseOrNaN(state, next, base) : NaN;
   // 账单与缴费分开记且有欠缴时，第一格换成最早未缴的那期：欠几期、共欠多少
   const owed = overdueBills(sub, today);
+  const md = manualDue(sub, today);
   // 停止的订阅由下方停止卡片写停止日，这里不再重复
   const cur = currentPhase(sub, today);
+  const mdPrice = md ? priceAt(cur, md.date) : NaN;
+  const mdBase = md ? toBase(state, mdPrice, cur.currency) : NaN;
+  const mdMoney = md ? (Number.isFinite(mdBase) ? flow(-mdBase, base) : flow(-mdPrice, cur.currency)) : '';
   const endedDate = sub.end ?? (!end.unknown ? end.date : undefined);
   const ended = isStopped(st) && !!endedDate && !phaseSubs(sub).some((p) => p.stop);
   const pureFreePerk = isFreeBundlePhase(cur) && !hasFinancialHistory(sub, history);
@@ -237,6 +243,19 @@ export function Kpis({
       note={copyParts(
         [t('detail.settlement.owed', { count: owed.length }), formatTotal(chargesTotal(state, owed), base, { direction: -1, compact: true })].join('\n'),
       )}
+    />
+  ) : md ? (
+    <Metric
+      label={t(
+        !state.readonly && md.state === 'overdue'
+          ? 'detail.renewal.overdue'
+          : !state.readonly && md.state === 'due'
+            ? 'detail.renewal.dueToday'
+            : 'detail.renewal.expires',
+      )}
+      value={cnDateAuto(md.date, today)}
+      valueClassName={!state.readonly && md.state !== 'active' ? 'warn' : undefined}
+      note={copyParts([mdMoney, md.state === 'active' ? relDays(diffDays(today, md.date)) : ''].filter(Boolean).join('\n'))}
     />
   ) : next ? (
     <Metric
@@ -282,7 +301,7 @@ export function Kpis({
     <Panel className="dt-metrics metric-stack">
       <MetricCards inline>
         {firstCell}
-        {(owed.length || next || ended) && durationCell}
+        {(owed.length || md || next || ended) && durationCell}
         {/* 只有一笔时累计就是那一笔，扣款记录里已有，不再占一格 */}
         {/* 导入边界之前的历史没有记录：没有一笔时写「—」，小字说明只算导入之后 */}
         {/* 有转让时是净花费：买入、卖出各自的金额在下方转让卡片，这里只写合计 */}

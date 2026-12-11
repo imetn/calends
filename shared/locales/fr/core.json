@@ -237,7 +237,8 @@
     "invalid": "Saisissez un nombre entier de 0 à 3660 jours.",
     "tooLate": "Le délai d’annulation est dépassé. La prochaine période sera facturée.",
     "cancelReminder": "Annulez avant le {date} pour éviter le prochain prélèvement.",
-    "none": "Aucun"
+    "none": "Aucun",
+    "manualSwitchOverdue": "Cet abonnement manuel est échu ou en retard. Utilisez Renouveler pour repasser en renouvellement automatique."
   },
   "contract": {
     "title": "Contrat",

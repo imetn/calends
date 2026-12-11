@@ -18,7 +18,9 @@
     "ending": "갱신 안 함",
     "ended": "해지됨",
     "lifetime": "평생 이용",
-    "terminated": "사용 중지됨"
+    "terminated": "사용 중지됨",
+    "manualDueToday": "오늘 만료",
+    "manualOverdue": "{count}일 연체"
   },
   "proxyExcluded": "대신 결제\n집계 제외",
   "perMonthApprox": "≈ {amount}/월",
@@ -58,7 +60,8 @@
     "someone": "누군가",
     "parallel": "병행",
     "included": "포함",
-    "addon": "추가"
+    "addon": "추가",
+    "manual": "수동 갱신"
   },
   "col": {
     "name": "구독",
@@ -145,5 +148,7 @@
     "empty": "일치하는 혜택이나 연결 구독이 없습니다",
     "historicalBundle": "이전 연결",
     "addon": "추가 구독"
-  }
+  },
+  "manualDueToday": "오늘 만료",
+  "manualOverdue": "{count}일 지남"
 }

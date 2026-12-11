@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "试用结束后首次扣款",
-    "elapsed": "本期已过 {pct}%"
+    "elapsed": "本期已过 {pct}%",
+    "expires": "到期日",
+    "dueToday": "今日到期",
+    "overdue": "已逾期未续"
   },
   "overlap": {
     "title": "同时进行中",
@@ -17,7 +20,8 @@
     "resume": "恢复",
     "manage": "管理",
     "share": "分享",
-    "copyImage": "复制为图片"
+    "copyImage": "复制为图片",
+    "renew": "续费"
   },
   "toast": {
     "resumed": "已恢复计费",
@@ -317,5 +321,23 @@
     "foot": "记录转卖附带权益或免费附赠会员的实收现金，冲减个人净成本，不影响标价、MRR 与公开页。",
     "none": "暂无转卖记录",
     "count": "{count} 笔"
+  },
+  "renew": {
+    "title": "记录续费",
+    "confirm": "确认续费",
+    "saved": "已记录续费",
+    "payDate": "续费日期",
+    "anchor": "起算方式",
+    "anchorSub": "原到期日：{date}",
+    "anchorPayDate": "从续费日起算",
+    "anchorDue": "从原到期日顺延",
+    "periods": "续费期数",
+    "periodUnit": "期",
+    "paidAmount": "本次实付",
+    "notePlaceholder": "续费备注（可选）",
+    "previewManual": "服务期：{start} – {until}，下次到期：{due}",
+    "previewAuto": "服务期：{start} – {until}，之后于 {due} 起自动续订",
+    "previewLifetime": "将于 {start} 转为买断，不再续费",
+    "previewGap": "保留 {duration} 断档（{from} – {to}），时间轴将以虚线显示"
   }
 }
