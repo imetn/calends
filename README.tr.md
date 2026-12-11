@@ -55,6 +55,10 @@ Ne ödediğinizi, ne zaman yenileneceğini ve kimin size borçlu olduğunu takip
 
 ### Docker
 
+[![Weeny Cloud'a dağıtın](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/calends)
+
+Kurulum Docker imajını çalıştırır ve özel bir HTTPS adresi sağlar. Kurulum belirtecini almak için [kurulum kılavuzunu](https://weeny.cloud/recipes/calends#open-your-installation) izleyin.
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/imetn/calends/main/docker/compose.prebuilt.yml -o compose.yml
 docker compose up -d

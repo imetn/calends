@@ -56,6 +56,10 @@ Want a look first? [Try the live demo](https://demo.calends.date).
 
 ### Docker
 
+[![Deploy on Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/calends)
+
+The installer runs the Docker image and provides a private HTTPS URL. Follow the [setup guide](https://weeny.cloud/recipes/calends#open-your-installation) to retrieve your setup token.
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/imetn/calends/main/docker/compose.prebuilt.yml -o compose.yml
 docker compose up -d

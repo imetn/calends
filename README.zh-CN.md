@@ -56,6 +56,10 @@
 
 ### Docker
 
+[![部署到 Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/calends)
+
+安装器使用 Docker 镜像，并提供私有 HTTPS 地址。请按[设置指南](https://weeny.cloud/recipes/calends#open-your-installation)获取设置令牌。
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/imetn/calends/main/docker/compose.prebuilt.yml -o compose.yml
 docker compose up -d
