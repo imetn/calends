@@ -111,7 +111,9 @@
     "iconUploadInvalid": "Bu görsel kullanılamıyor: en fazla 8 MB PNG/JPEG/WebP seçin",
     "iconUploadTooLarge": "Görsel sıkıştırıldıktan sonra hâlâ 64 KB’tan büyük: şeffaf arka planlı bir logo gibi daha sade bir görsel deneyin",
     "billing": "Ödeme",
-    "settlement": "Faturalar ve ödemeler"
+    "settlement": "Faturalar ve ödemeler",
+    "renewal": "Yenileme",
+    "manualDue": "Mevcut bitiş tarihi"
   },
   "share": {
     "none": "Yalnızca ben",
@@ -263,7 +265,8 @@
     "sources": "Ödeme kaynakları",
     "addSource": "Kaynak ekle",
     "splitOk": "Toplam {amount}",
-    "splitLeft": "Dağıtılacak kalan: {amount}"
+    "splitLeft": "Dağıtılacak kalan: {amount}",
+    "previewLimit": "Önizleme en fazla 120 dönemi gösterir. Kaydederken tutarın tamamı kullanılır."
   },
   "timeline": {
     "home": "Bugüne dön (veya zaman çizelgesine çift tıklayın)"
@@ -305,6 +308,15 @@
     "chooseSub": "Abonelik",
     "priceHint": "Dahil avantaj için 0 bırakın, ücretli eklenti için tutar girin.",
     "unlink": "Bağlantıyı kaldır",
-    "remove": "Kaldır"
+    "remove": "Kaldır",
+    "end": "Kampanya bitişi",
+    "afterEnd": "Bitiş sonrası",
+    "afterStop": "Sonlandır",
+    "afterFull": "Tam fiyata geç",
+    "fullPrice": "Tam fiyat"
+  },
+  "renewal": {
+    "auto": "Otomatik",
+    "manual": "Manuel"
   }
 }

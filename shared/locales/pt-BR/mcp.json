@@ -12,7 +12,8 @@
     "createdCategory": "Categoria criada: {name}",
     "createPerson": "Será adicionado às pessoas: {name}",
     "createdPerson": "Adicionado às pessoas: {name}",
-    "transfer": "Transferência"
+    "transfer": "Transferência",
+    "resale": "Receitas de revenda"
   },
   "error": {
     "shareFull": "“{name}” está cheio ({seats} vagas)",
@@ -89,7 +90,9 @@
     "meterLinked": "“{name}” está vinculado a partir de “{owner}”: registre os valores e altere o nome por lá",
     "noMeters": "Esta assinatura ainda não tem medidores; defina-os primeiro com set_meters",
     "fileSource": "Informe exatamente uma origem de arquivo: content_base64, url ou upload_link.",
-    "fileFetch": "Não foi possível baixar {url}"
+    "fileFetch": "Não foi possível baixar {url}",
+    "resaleOwner": "Em qual assinatura registrar esta revenda? Candidatas: {list}. Informe owner ou for_date.",
+    "manualUseRenew": "Esta assinatura usa renovação manual. Use change_plan com action=\"renew\" para registrar a renovação e estender o vencimento (reembolso, ajuste ou falha continuam em record_payment)."
   },
   "tool": {
     "get_overview": "Visão geral",
@@ -132,6 +135,7 @@
     "list_files": "Listar arquivos",
     "get_file": "Ler arquivo",
     "upload_file": "Enviar arquivo",
-    "update_file": "Editar arquivo"
+    "update_file": "Editar arquivo",
+    "record_resale": "Registrar receita de revenda"
   }
 }

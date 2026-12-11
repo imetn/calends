@@ -18,7 +18,9 @@
     "ending": "Không gia hạn",
     "ended": "Đã hủy",
     "lifetime": "Trọn đời",
-    "terminated": "Đã vô hiệu hóa"
+    "terminated": "Đã vô hiệu hóa",
+    "manualDueToday": "Hết hạn hôm nay",
+    "manualOverdue": "Quá hạn {count} ngày"
   },
   "proxyExcluded": "Trả hộ\nkhông tính",
   "perMonthApprox": "≈ {amount}/tháng",
@@ -26,7 +28,8 @@
   "view": {
     "grid": "Thẻ",
     "list": "Danh sách",
-    "gantt": "Dòng thời gian"
+    "gantt": "Dòng thời gian",
+    "perks": "Quyền lợi"
   },
   "sort": {
     "label": "Sắp xếp",
@@ -57,7 +60,8 @@
     "someone": "ai đó",
     "parallel": "Song song",
     "included": "Đi kèm",
-    "addon": "Mua thêm"
+    "addon": "Mua thêm",
+    "manual": "Thủ công"
   },
   "col": {
     "name": "Gói đăng ký",
@@ -138,5 +142,13 @@
   "monthlySame": "Bằng giá niêm yết",
   "bundle": {
     "followsParent": "Theo gói chính"
-  }
+  },
+  "perks": {
+    "filterResold": "Đã bán lại",
+    "empty": "Không có quyền lợi hay gói liên kết phù hợp",
+    "historicalBundle": "Từng liên kết",
+    "addon": "Mua kèm"
+  },
+  "manualDueToday": "Hết hạn hôm nay",
+  "manualOverdue": "Quá hạn {count} ngày"
 }

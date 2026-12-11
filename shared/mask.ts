@@ -55,6 +55,7 @@ function publicPayment(pay: Payment): Payment {
     amount: pay.amount,
     currency: pay.currency,
     kind: pay.kind,
+    ...(pay.serviceDate ? { serviceDate: pay.serviceDate } : {}),
     settled: pay.settled && { amount: pay.settled.amount, currency: pay.settled.currency },
     methodId: pay.methodId,
     ...(pay.funding?.length ? { funding: pay.funding.map(({ methodId, amount }) => ({ methodId, amount })) } : {}),
@@ -109,6 +110,7 @@ function publicPhase(p: Phase, publicIdMap: ReadonlyMap<string, string>, today: 
     payments: p.payments?.filter((pay) => pay.kind !== 'refund').map(publicPayment),
     nextDue: p.nextDue,
     planned: p.planned,
+    renewal: p.renewal,
     chargeLeadDays: p.chargeLeadDays,
     cancelLeadDays: p.cancelLeadDays,
     renewalHistory: p.renewalHistory,
@@ -138,6 +140,7 @@ function publicSub(s: Subscription, cats: Category[], publicIdMap: ReadonlyMap<s
     start: s.start,
     billingStart: s.billingStart,
     estimateFrom: s.estimateFrom,
+    renewal: s.renewal,
     chargeLeadDays: s.chargeLeadDays,
     cancelLeadDays: s.cancelLeadDays,
     renewalHistory: s.renewalHistory,
@@ -193,7 +196,8 @@ const NEEDS_AMOUNTS: PublicPart[] = [
 /** 去掉扣款和价格历史，只留算出 day 当天价格所需的一条 */
 function withoutHistory<T extends Phase>(p: T, day: string): T {
   const price = priceAt(p as unknown as Subscription, day);
-  return { ...p, price, payments: undefined, priceHistory: undefined, renewalHistory: undefined, nextDue: undefined };
+  // 手动续订依赖 nextDue 作为已付截止边界（不推算未续费期），去掉历史时保留它
+  return { ...p, price, payments: undefined, priceHistory: undefined, renewalHistory: undefined, nextDue: p.renewal === 'manual' ? p.nextDue : undefined };
 }
 
 export function maskForPublic(state: AppState, opts: { untrimmed?: boolean } = {}): AppState {

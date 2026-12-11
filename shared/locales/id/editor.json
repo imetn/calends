@@ -106,7 +106,9 @@
     "iconUploadInvalid": "Gambar tidak dapat dipakai: pilih PNG/JPEG/WebP maksimal 8 MB",
     "iconUploadTooLarge": "Gambar masih lebih dari 64 KB setelah dikompresi: coba gambar yang lebih sederhana, misalnya logo berlatar transparan",
     "billing": "Pembayaran",
-    "settlement": "Tagihan & pembayaran"
+    "settlement": "Tagihan & pembayaran",
+    "renewal": "Perpanjangan",
+    "manualDue": "Tanggal berakhir saat ini"
   },
   "share": {
     "none": "Hanya saya",
@@ -254,7 +256,8 @@
     "sources": "Dibayar dengan",
     "addSource": "Tambah sumber",
     "splitOk": "Total {amount}, sesuai jumlah",
-    "splitLeft": "Sisa dialokasikan: {amount}"
+    "splitLeft": "Sisa dialokasikan: {amount}",
+    "previewLimit": "Pratinjau menampilkan hingga 120 periode. Penyimpanan menggunakan jumlah penuh."
   },
   "timeline": {
     "home": "Kembali ke hari ini (atau klik dua kali linimasa)"
@@ -296,6 +299,15 @@
     "chooseSub": "Langganan",
     "priceHint": "Biarkan 0 untuk manfaat gratis, atau isi harga untuk tambahan berbayar.",
     "unlink": "Lepas tautan",
-    "remove": "Hapus"
+    "remove": "Hapus",
+    "end": "Akhir promo / bonus",
+    "afterEnd": "Setelah berakhir",
+    "afterStop": "Berakhir",
+    "afterFull": "Lanjut harga normal",
+    "fullPrice": "Harga normal"
+  },
+  "renewal": {
+    "auto": "Otomatis",
+    "manual": "Manual"
   }
 }

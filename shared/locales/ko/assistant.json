@@ -259,7 +259,8 @@
     "spent": "누적 지출",
     "changes": "변경 항목",
     "funding": "결제 출처",
-    "bundle": "상위 구독"
+    "bundle": "상위 구독",
+    "settled": "실제 결제액"
   },
   "v": {
     "exempt": "납부 면제",

@@ -1,5 +1,26 @@
+export interface EmailBindingAttachment {
+  /** Base64 编码的附件字节 */
+  content: string;
+  filename: string;
+  type: string;
+  disposition: 'inline' | 'attachment';
+  /** 内联图片对应的 Content-ID（不含尖括号） */
+  contentId?: string;
+}
+
 export interface EmailBinding {
-  send(msg: { from: { email: string; name?: string } | string; to: string | string[]; subject: string; text: string; html: string }): Promise<unknown>;
+  /** 发信通道类型：Docker SMTP 适配器标记为 'smtp'，Cloudflare 绑定缺省视为 'cloudflare' */
+  kind?: 'cloudflare' | 'smtp';
+  /** 仅声明支持内联附件的绑定会收到 CID 改写后的 HTML 与附件列表，保持现有 Cloudflare 绑定行为不变 */
+  supportsInlineAttachments?: boolean;
+  send(msg: {
+    from: { email: string; name?: string } | string;
+    to: string | string[];
+    subject: string;
+    text: string;
+    html: string;
+    attachments?: readonly EmailBindingAttachment[];
+  }): Promise<unknown>;
 }
 
 export interface Env {
@@ -9,8 +30,10 @@ export interface Env {
   FILES?: R2Bucket;
   /** 文件总量上限（MB），缺省 300 */
   FILES_LIMIT_MB?: string;
-  /** Cloudflare Email Sending；不配置时邮件渠道不可用，其他渠道照常 */
+  /** Cloudflare Email Sending 或 Docker SMTP 适配器；不配置时邮件渠道不可用，其他渠道照常 */
   EMAIL?: EmailBinding;
+  /** Docker SMTP 环境变量配置有误时的脱敏诊断信息（绝不含密码） */
+  EMAIL_ERROR?: string;
   /** 站点地址（提醒里的链接）；不配置时用访问后台时记下的地址 */
   SITE_URL?: string;
   BASE_PATH?: string;

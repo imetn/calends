@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "優惠結束，恢復原價",
     "headline": "{name} {when}扣款 {price}",
-    "billHeadline": "{name} {when}出帳單 {price}"
+    "billHeadline": "{name} {when}出帳單 {price}",
+    "manualTag": "手動續訂",
+    "manualHeadline": "{name} {when}到期（手動續訂，{price}）",
+    "manualTodayHeadline": "{name} 今日到期，需手動續訂（{price}）"
   },
   "ending": {
     "sub": "{when}到期，不會自動續訂",
@@ -106,7 +109,8 @@
       "sendKey": " SendKey",
       "url": " URL"
     },
-    "emailNotConfigured": "這台伺服器尚未設定郵件寄送（需要 EMAIL 綁定和 MAIL_FROM），請改用其他管道，或參照 README 設定。"
+    "emailNotConfigured": "這台伺服器尚未設定郵件寄送（Cloudflare 需 EMAIL 綁定與 MAIL_FROM；Docker／自託管需設定 SMTP_HOST），請改用其他管道，或參照自託管文件設定。",
+    "invalidEmail": "收件信箱格式不正確"
   },
   "sender": "訂閱帳本",
   "contract": {

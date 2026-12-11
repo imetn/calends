@@ -128,11 +128,11 @@ export function ChargeTip({
       <b>{value}</b>
     </div>
   );
-  // 外币金额后面跟折合，同一行写完
+  // 外币金额后面跟折合，同一行写完（是否带约等于由调用方按是否汇率估算决定）
   const withFx = (value: ReactNode, list: Charge[]) => (
     <>
       {value}
-      {convert && <em className="cc-tip-x">≈ {convert(list)}</em>}
+      {convert && <em className="cc-tip-x">{convert(list)}</em>}
     </>
   );
   return (

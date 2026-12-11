@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Tagihan pertama setelah uji coba",
-    "elapsed": "{pct}% periode ini berlalu"
+    "elapsed": "{pct}% periode ini berlalu",
+    "expires": "Berakhir",
+    "dueToday": "Berakhir hari ini",
+    "overdue": "Lewat jatuh tempo"
   },
   "overlap": {
     "title": "Juga berjalan",
@@ -17,7 +20,8 @@
     "resume": "Lanjutkan",
     "manage": "Kelola",
     "share": "Bagikan",
-    "copyImage": "Salin sebagai gambar"
+    "copyImage": "Salin sebagai gambar",
+    "renew": "Perpanjang"
   },
   "toast": {
     "resumed": "Tagihan dilanjutkan",
@@ -75,7 +79,8 @@
     "add": "Tambah catatan (refund, penyesuaian, tagihan gagal, jumlah di kartu…)",
     "head": {
       "service": "Periode layanan",
-      "paid": "Dibayar pada"
+      "paid": "Dibayar pada",
+      "original": "Tagihan asli"
     },
     "to": "Sampai {date}"
   },
@@ -250,6 +255,7 @@
     "since": "Sejak {date}"
   },
   "settlement": {
+    "allocationPending": "Sebesar {amount} dari pembayaran pada {date} masih menunggu alokasi karena melampaui rentang perhitungan tagihan.",
     "due": "Jatuh tempo",
     "overdue": "Terlambat",
     "partial": "Dibayar sebagian",
@@ -269,5 +275,81 @@
     "fromFree": "Termasuk dengan {name}",
     "fromAddon": "Tambahan untuk {name}",
     "parentStatus": "Utama: {status}"
+  },
+  "perk": {
+    "title": "Keuntungan termasuk ({count})",
+    "titleShort": "Keuntungan termasuk",
+    "addTitle": "Tambah keuntungan",
+    "editTitle": "Edit keuntungan",
+    "name": "Nama keuntungan",
+    "namePlaceholder": "mis. Colab 2000 jam/bln, kredit API $200",
+    "cycle": "Siklus",
+    "followParent": "Mengikuti langganan utama",
+    "from": "Berlaku mulai",
+    "until": "Berlaku hingga",
+    "datesHint": "Kosongkan untuk mengikuti masa langganan utama.",
+    "used": "Sudah dipakai",
+    "markUsed": "Tandai terpakai",
+    "unmarkUsed": "Batalkan tanda terpakai",
+    "activate": "Buka sebagai langganan terkait",
+    "activated": "Langganan terkait dibuat",
+    "saved": "Keuntungan disimpan",
+    "foot": "Kuota, kredit API, atau voucher diskon. Tidak memengaruhi tagihan atau halaman publik.",
+    "none": "Belum ada keuntungan",
+    "untilShort": "Hingga {date}",
+    "fromShort": "Mulai {date}",
+    "status": {
+      "active": "Aktif",
+      "used": "Terpakai",
+      "expired": "Kedaluwarsa",
+      "paused": "Dijeda",
+      "ended": "Berakhir"
+    },
+    "oneOff": "Sekali pakai"
+  },
+  "resale": {
+    "title": "Hasil jual ulang",
+    "add": "Catat jual ulang",
+    "addShort": "Jual ulang",
+    "addTitle": "Catat hasil jual ulang",
+    "editTitle": "Edit catatan jual ulang",
+    "item": "Keuntungan / item",
+    "itemPlaceholder": "mis. Colab 2000 jam, keanggotaan bonus",
+    "customItem": "Item khusus",
+    "received": "Diterima",
+    "date": "Tanggal terima",
+    "forDate": "Tanggal hak",
+    "dateHint": "Tanggal hak opsional untuk penerimaan terlambat; kurs dan arus kas tetap mengikuti tanggal terima.",
+    "owner": "Masuk ke",
+    "pickOwner": "Pilih langganan",
+    "ownerHint": "Hasil jual ulang keanggotaan bonus gratis mengurangi biaya langganan utama.",
+    "ownerAmbiguous": "Tanggal ini melintasi perubahan fase. Pilih langganan tujuan secara eksplisit.",
+    "creditedTo": "Terjual {amount} (masuk {name})",
+    "kpiNote": "Penyedia {service}\nJual ulang {recovered}",
+    "saved": "Catatan jual ulang disimpan",
+    "evTitle": "Hasil jual ulang",
+    "foot": "Pendapatan jual ulang keuntungan. Mengurangi biaya bersih tanpa mengubah harga atau MRR.",
+    "none": "Belum ada catatan jual ulang",
+    "count": {
+      "other": "{count} transaksi"
+    }
+  },
+  "renew": {
+    "title": "Catat perpanjangan",
+    "confirm": "Perpanjang",
+    "saved": "Perpanjangan dicatat",
+    "payDate": "Tanggal bayar",
+    "anchor": "Mulai dari",
+    "anchorSub": "Tanggal berakhir sebelumnya: {date}",
+    "anchorPayDate": "Tanggal bayar",
+    "anchorDue": "Tanggal berakhir sebelumnya",
+    "periods": "Jumlah periode",
+    "periodUnit": "periode",
+    "paidAmount": "Total dibayar",
+    "notePlaceholder": "Catatan perpanjangan (opsional)",
+    "previewManual": "Berlaku {start} – {until}, berakhir berikutnya {due}",
+    "previewAuto": "Berlaku {start} – {until}, lalu perpanjang otomatis mulai {due}",
+    "previewLifetime": "Beralih ke seumur hidup pada {start} tanpa perpanjangan lagi",
+    "previewGap": "Menyisakan jeda {duration} ({from} – {to}), ditampilkan putus-putus di linimasa"
   }
 }

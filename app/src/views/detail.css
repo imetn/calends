@@ -196,10 +196,6 @@
 .dt-head > .ico-linked {
   grid-area: ico;
 }
-.dt-head > .ico,
-.dt-head > .ico-linked > .ico {
-  border-radius: var(--radius-md);
-}
 .dt-id {
   grid-area: id;
   min-width: 0;
@@ -756,11 +752,11 @@
 }
 .dt-prop {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   min-height: 38px;
-  padding: 6px 0;
+  padding: 9px 0;
   border-bottom: var(--hairline) solid var(--sep);
 }
 .dt-prop dt {
@@ -772,7 +768,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  text-align: right;
+  text-align: left;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   min-width: 0;
@@ -1626,10 +1622,48 @@
 }
 .dt-bundle-price {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .dt-bundle-price small {
   color: var(--label-2);
   font-size: var(--fs-1);
+}
+.dt-bundle-rec,
+.dt-perk-rec {
+  font-size: var(--fs-1);
+  font-weight: 600;
+  color: var(--gain);
+}
+.dt-perk-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 22.5%;
+  background: var(--fill-2);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.dt-perk-done .dt-perk-ico {
+  opacity: 0.55;
+}
+.dt-perk-done .dt-bundle-name b {
+  color: var(--label-2);
+  text-decoration: line-through;
+  text-decoration-color: var(--label-3);
+}
+.dt-perk-done .dt-bundle-main small {
+  opacity: 0.72;
+}
+.dt-resale-item {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

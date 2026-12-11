@@ -41,7 +41,9 @@
     "method": "Payment: {name}",
     "alarm": "{name} renews soon",
     "contract": "{name} contract renews",
-    "contractEnd": "{name} contract ends"
+    "contractEnd": "{name} contract ends",
+    "manualRenew": "{name} manual renewal {price}",
+    "manualAlarm": "{name} expires soon (manual renewal)"
   },
   "invalidPerson": "Name is required",
   "personNotFound": "Person not found",
@@ -55,7 +57,8 @@
   },
   "assistant": {
     "noKey": "No DeepSeek API key configured yet.",
-    "badTool": "Unsupported action."
+    "badTool": "Unsupported action.",
+    "applyUncertain": "Could not confirm whether this change was saved. Check the ledger before trying again."
   },
   "invalidAvatar": "Invalid image",
   "avatarInvalid": "Use a square PNG/WebP avatar up to 128×128 and 64 KB, without metadata. Uploads accept PNG/JPEG/WebP up to 8 MB and 40 megapixels.",

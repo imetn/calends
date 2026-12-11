@@ -15,13 +15,66 @@ export function proposalDay(v: unknown): string | undefined {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? cnDateFull(s) : s;
 }
 
-type Turn = { role: string; status?: string; error?: { kind: string; message: string } };
+type Turn = { role: string; status?: string; error?: { kind: string; message: string }; parts?: unknown[] };
 
 /** 没收到 done 就结束的回复：记为中断（网络类错误），界面显示重试入口，而不是当作已完成 */
 export const interrupted = <T extends Turn>(x: T): T => ({ ...x, status: 'error', error: { kind: 'network', message: t('assistant.interrupted') } });
 
-/** 读回本机保存的会话时，仍是 streaming 的回复已不可能继续：一律记为中断 */
-export const settleTurns = <T extends Turn>(turns: T[]): T[] => turns.map((x) => (x.role === 'assistant' && x.status === 'streaming' ? interrupted(x) : x));
+/** 关页时还在保存的草稿：是否写入未知，记为未核对（不能再点确认，也不再一直转圈） */
+const settleApplying = <T extends Turn>(x: T): T => {
+  if (!Array.isArray(x.parts) || !x.parts.some((p) => (p as { state?: string })?.state === 'applying')) return x;
+  const parts = x.parts.map((p) =>
+    (p as { state?: string })?.state === 'applying' ? { ...(p as object), state: 'unverified', error: t('assistant.saveUnknown') } : p,
+  );
+  return { ...x, parts };
+};
+
+/** 读回保存的会话（本机或服务端）时，仍是 streaming 的回复已不可能继续：一律记为中断；仍在保存的草稿记为未核对 */
+export const settleTurns = <T extends Turn>(turns: T[]): T[] =>
+  turns.map((x) => (x.role === 'assistant' ? settleApplying(x.status === 'streaming' ? interrupted(x) : x) : x));
+
+type Msg = { role: string; content?: unknown };
+const isNote = (m: Msg) => m.role === 'user' && typeof m.content === 'string' && m.content.startsWith('[note] ');
+
+/**
+ * 一轮回复结束时并入历史：发送时的历史 + 本轮消息，再接上流式期间追加的确认备注（[note]）。
+ * 不能用发送时的旧历史整个覆盖，否则模型看不到「已保存」，会再出同样的草稿。
+ */
+export function appendTurn<M extends Msg>(current: M[], sent: M[], done: M[]): M[] {
+  const later = current.length >= sent.length ? current.slice(sent.length) : current.filter(isNote);
+  return [...sent, ...done, ...later];
+}
+
+/** 重试 / 重新生成时截回发送时的历史，但保留之后的确认备注：那些写入已经发生 */
+export const retryHistory = <M extends Msg>(history: M[], at: number): M[] => [...history.slice(0, at), ...history.slice(at).filter(isNote)];
+
+interface OwedBox {
+  amount?: number | null;
+  converted?: number | null;
+}
+
+/** 合租成员待收：owed / pending_amount 缺失或金额为空时返回 null（显示「—」），不当作 0 已结清 */
+export function memberOwed(m: { owed?: OwedBox | null; pending_amount?: number | OwedBox | null }, converted: boolean): number | null {
+  const box = m.owed ?? (m.pending_amount && typeof m.pending_amount === 'object' ? m.pending_amount : null);
+  const v = box ? (converted ? box.converted : box.amount) : m.pending_amount;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * 新建草稿的价格与币种：先看参数，缺了再看预览里的订阅（subscription / after），仍缺则为 undefined。
+ * 不把缺失写成 0、NaN 或 "undefined"。
+ */
+export function draftMoney(a: Record<string, unknown>, preview: { subscription?: unknown; after?: unknown }): { amount?: number; currency?: string } {
+  const num = (v: unknown) => (v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+  const sub = (preview.subscription ?? {}) as { price?: unknown; currency?: unknown };
+  const after = (preview.after ?? {}) as { price?: unknown; currency?: unknown };
+  const subPrice = sub.price && typeof sub.price === 'object' ? (sub.price as { amount?: unknown; currency?: unknown }) : undefined;
+  return {
+    amount: num(a.price) ?? num(subPrice ? subPrice.amount : sub.price) ?? num(after.price),
+    currency: str(a.currency) ?? str(subPrice?.currency) ?? str(sub.currency) ?? str(after.currency),
+  };
+}
 
 /**
  * 有历史时把当前对话的分割线对齐到顶栏下方 12px 要滚的距离。

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FILE_EXT, type FileMeta } from '../../../shared/files.ts';
-import { money } from '../../../shared/format.ts';
+import { flow, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { copyParts } from '../components/copy.tsx';
@@ -15,6 +15,7 @@ import { Metric, MetricCards } from '../components/ui.tsx';
 import { ArrowUpRight, ChevronDown, Eye } from '../components/ui-icons.tsx';
 import { sizeLabel } from '../files.ts';
 import type { Part } from './assistant-chat.ts';
+import { memberOwed } from './assistant-fields.ts';
 
 type ToolPart = Extract<Part, { kind: 'tool' }>;
 
@@ -221,6 +222,10 @@ function SpendingResultWidget({ data }: { data: Record<string, unknown> }) {
     }
   }
 
+  if (data.recovered != null && Number.isFinite(Number(data.recovered)) && Number(data.recovered) > 0 && kpis.length < 4) {
+    kpis.push({ label: t('detail.resale.title'), value: flow(Number(data.recovered), ccy) });
+  }
+
   if (!kpis.length && !bars.length) return null;
   const maxBar = Math.max(0.01, ...bars.map((b) => (b.amount != null && Number.isFinite(b.amount) ? Math.abs(b.amount) : 0)));
 
@@ -262,7 +267,7 @@ function SpendingResultWidget({ data }: { data: Record<string, unknown> }) {
 
 function SubListResultWidget({ data, state, onOpenSub }: { data: Record<string, unknown>; state: AppState; onOpenSub: (id: string) => void }) {
   const [expanded, setExpanded] = useState(false);
-  const rows = Array.isArray(data.subscriptions) ? (data.subscriptions as SubResultRow[]) : [];
+  const rows = Array.isArray(data.items) ? (data.items as SubResultRow[]) : Array.isArray(data.subscriptions) ? (data.subscriptions as SubResultRow[]) : [];
   if (!rows.length) return null;
   const visible = expanded ? rows : rows.slice(0, 5);
 
@@ -318,6 +323,11 @@ function SubDetailResultWidget({
   const live = state.subscriptions.find((x) => x.id === s.id);
   const icon = live ?? { name: s.name, category: s.category ?? '' };
   const spent = (data.spent_total ?? data.spent) as { amount?: number | null; currency?: string } | undefined;
+  const netCost = data.net_cost as { net?: number | null; recovered?: number | null; currency?: string } | undefined;
+  const hasRecovered = netCost?.recovered != null && Number(netCost.recovered) > 0;
+  const perkRows = Array.isArray(data.perks)
+    ? (data.perks as Array<{ id?: string; name?: string; status?: string; recovered?: number | null; currency?: string }>)
+    : [];
   const rawFiles = Array.isArray(data.files) ? (data.files as FileResultRow[]) : [];
   const allFiles = state.files ?? [];
   const fileMetas = rawFiles.map((f) => allFiles.find((x) => x.id === f.id)).filter((x): x is FileMeta => !!x);
@@ -341,8 +351,42 @@ function SubDetailResultWidget({
       <MetricCards>
         <Metric label={t('assistant.widget.plan')} value={s.price ? `${fmtAmount(s.price.amount, s.price.currency)}${s.cycle ? ` / ${s.cycle}` : ''}` : '—'} />
         <Metric label={t('assistant.widget.nextCharge')} value={s.next_charge ?? '—'} />
-        {spent && <Metric label={t('assistant.f.spent')} value={fmtAmount(spent.amount, spent.currency)} />}
+        {hasRecovered && netCost ? (
+          <>
+            <Metric
+              label={netCost.net != null && netCost.net < 0 ? t('detail.transfer.netGain') : t('detail.transfer.net')}
+              value={netCost.net != null ? flow(-netCost.net, netCost.currency ?? spent?.currency ?? state.settings.baseCurrency) : '—'}
+            />
+            <Metric
+              label={t('detail.resale.title')}
+              value={flow(Number(netCost.recovered), netCost.currency ?? spent?.currency ?? state.settings.baseCurrency)}
+            />
+          </>
+        ) : (
+          spent && <Metric label={t('assistant.f.spent')} value={fmtAmount(spent.amount, spent.currency)} />
+        )}
       </MetricCards>
+      {perkRows.length > 0 && (
+        <div className="as-widget-list">
+          {perkRows.slice(0, 6).map((pk, i) => {
+            const st = pk.status ?? 'active';
+            const rec = pk.recovered != null && Number(pk.recovered) > 0 ? flow(Number(pk.recovered), pk.currency ?? state.settings.baseCurrency) : undefined;
+            return (
+              <div key={pk.id ?? i} className="as-widget-row static">
+                <span className="as-widget-main">
+                  <b className="text-ellipsis">{pk.name}</b>
+                </span>
+                <span className="as-widget-right">
+                  {rec && <b className="green">{rec}</b>}
+                  <span className={`as-widget-pill ${st === 'active' || st === 'used' ? 'ok' : st === 'paused' ? 'warn' : ''}`}>
+                    {t(`detail.perk.status.${st}`)}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {fileMetas.length > 0 && (
         <div className="as-file-chips">
           {fileMetas.slice(0, 4).map((f) => {
@@ -380,12 +424,6 @@ interface CarpoolMemberRow {
   owed?: MoneyBox | null;
   left?: string | null;
 }
-
-const memberOwed = (m: CarpoolMemberRow, converted: boolean): number | null => {
-  const box = m.owed ?? (m.pending_amount && typeof m.pending_amount === 'object' ? m.pending_amount : null);
-  if (box) return converted ? (box.converted ?? null) : (box.amount ?? 0);
-  return typeof m.pending_amount === 'number' ? m.pending_amount : 0;
-};
 
 interface CarpoolPlanRow {
   id?: string;
@@ -438,11 +476,18 @@ function CarpoolResultWidget({ data, state, onOpenSub }: { data: Record<string, 
                 {members.slice(0, 8).map((m) => {
                   const feeAmt = m.fee && typeof m.fee === 'object' ? m.fee.amount : m.fee;
                   const feeCcy = (m.fee && typeof m.fee === 'object' ? m.fee.currency : m.fee_currency) ?? baseCcy;
-                  const owed = memberOwed(m, false) ?? 0;
+                  // 缺数据时显示「—」，不当作已结清
+                  const owed = memberOwed(m, false);
                   const owedCcy =
                     m.owed?.currency ?? (m.pending_amount && typeof m.pending_amount === 'object' ? m.pending_amount.currency : undefined) ?? feeCcy;
-                  const tone = m.left ? '' : owed > 0 ? 'warn' : 'ok';
-                  const badge = m.left ? `${t('assistant.f.left')} ${m.left}` : owed > 0 ? fmtAmount(owed, owedCcy) : t('assistant.widget.settled');
+                  const tone = m.left || owed == null ? '' : owed > 0 ? 'warn' : 'ok';
+                  const badge = m.left
+                    ? `${t('assistant.f.left')} ${m.left}`
+                    : owed == null
+                      ? '—'
+                      : owed > 0
+                        ? fmtAmount(owed, owedCcy)
+                        : t('assistant.widget.settled');
                   const detail = [m.exempt ? t('assistant.v.exempt') : feeAmt != null ? fmtAmount(feeAmt, feeCcy) : '', m.paid_until ?? m.paid_through]
                     .filter(Boolean)
                     .join('\n');

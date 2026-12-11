@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Denemeden sonraki ilk ödeme",
-    "elapsed": "Bu dönemin %{pct} kadarı geçti"
+    "elapsed": "Bu dönemin %{pct} kadarı geçti",
+    "expires": "Bitiş tarihi",
+    "dueToday": "Bugün bitiyor",
+    "overdue": "Süresi doldu"
   },
   "overlap": {
     "title": "Birlikte devam eden",
@@ -17,7 +20,8 @@
     "resume": "Devam ettir",
     "manage": "Yönet",
     "share": "Paylaş",
-    "copyImage": "Görsel olarak kopyala"
+    "copyImage": "Görsel olarak kopyala",
+    "renew": "Yenile"
   },
   "toast": {
     "resumed": "Ödemeler devam ediyor",
@@ -75,7 +79,8 @@
     "add": "Kayıt ekle (iade, düzeltme, başarısız ödeme, kart tutarı…)",
     "head": {
       "service": "Hizmet dönemi",
-      "paid": "Ödeme tarihi"
+      "paid": "Ödeme tarihi",
+      "original": "Orijinal tutar"
     },
     "to": "{date} tarihine kadar"
   },
@@ -255,6 +260,7 @@
     "since": "{date} itibarıyla"
   },
   "settlement": {
+    "allocationPending": "{date} tarihindeki ödemenin {amount} tutarı, fatura takviminin hesaplama aralığını aştığı için henüz dağıtılamadı.",
     "due": "Ödenecek",
     "overdue": "Gecikmiş",
     "partial": "Kısmen ödendi",
@@ -277,5 +283,85 @@
     "fromFree": "{name} ile birlikte",
     "fromAddon": "{name} eklentisi",
     "parentStatus": "Ana abonelik: {status}"
+  },
+  "perk": {
+    "title": "Dahil avantajlar ({count})",
+    "titleShort": "Dahil avantajlar",
+    "addTitle": "Avantaj ekle",
+    "editTitle": "Avantajı düzenle",
+    "name": "Avantaj adı",
+    "namePlaceholder": "örn. Colab 2000 sa/ay, $200 API kredisi",
+    "cycle": "Döngü",
+    "followParent": "Ana plana uyar",
+    "from": "Başlangıç",
+    "until": "Bitiş",
+    "datesHint": "Ana aboneliği izlemek için boş bırakın.",
+    "used": "Kullanıldı",
+    "markUsed": "Kullanıldı işaretle",
+    "unmarkUsed": "Kullanılmadı işaretle",
+    "activate": "Bağlı plan olarak aç",
+    "activated": "Bağlı abonelik oluşturuldu",
+    "saved": "Avantajlar kaydedildi",
+    "foot": "Kotalar, API kredileri ve indirim hakları. Faturalandırmayı ve herkese açık sayfayı etkilemez.",
+    "none": "Avantaj eklenmedi",
+    "untilShort": "{date} tarihine kadar",
+    "fromShort": "{date} itibarıyla",
+    "status": {
+      "active": "Aktif",
+      "used": "Kullanıldı",
+      "expired": "Süresi doldu",
+      "paused": "Duraklatıldı",
+      "ended": "Sona erdi"
+    },
+    "oneOff": "Tek seferlik"
+  },
+  "resale": {
+    "title": "Yeniden satış geliri",
+    "add": "Satış kaydet",
+    "addShort": "Satış",
+    "addTitle": "Yeniden satış geliri kaydet",
+    "editTitle": "Satış kaydını düzenle",
+    "item": "Avantaj / öğe",
+    "itemPlaceholder": "örn. Colab 2000 sa, hediye üyelik",
+    "customItem": "Özel öğe",
+    "received": "Alınan",
+    "date": "Tahsilat tarihi",
+    "forDate": "Hak dönemi tarihi",
+    "dateHint": "Gecikmeli tahsilatlar için isteğe bağlı hak tarihi; kur ve nakit akışı tahsilat tarihini izler.",
+    "owner": "İşlenecek plan",
+    "pickOwner": "Abonelik seçin",
+    "ownerHint": "Ücretsiz dahil üyeliklerin satış geliri ana abonelik maliyetini düşürür.",
+    "ownerAmbiguous": "Bu tarih dönem değişiklikleriyle çakışıyor. Lütfen hedef aboneliği açıkça seçin.",
+    "creditedTo": "Satıldı {amount} ({name} hesabına işlendi)",
+    "kpiNote": "Sağlayıcı {service}\nSatış {recovered}",
+    "saved": "Satış kaydı kaydedildi",
+    "evTitle": "Yeniden satış",
+    "foot": "Avantaj satış gelirleri. Liste fiyatını ve MRR'yi değiştirmeden net maliyeti düşürür.",
+    "none": "Yeniden satış kaydı yok",
+    "count": {
+      "one": "{count} satış",
+      "other": "{count} satış"
+    }
+  },
+  "renew": {
+    "title": "Yenileme kaydet",
+    "confirm": "Yenile",
+    "saved": "Yenileme kaydedildi",
+    "payDate": "Ödeme tarihi",
+    "anchor": "Başlangıç",
+    "anchorSub": "Önceki bitiş tarihi: {date}",
+    "anchorPayDate": "Ödeme tarihi",
+    "anchorDue": "Önceki bitiş tarihi",
+    "periods": "Dönem sayısı",
+    "periodUnit": {
+      "one": "dönem",
+      "other": "dönem"
+    },
+    "paidAmount": "Toplam ödenen",
+    "notePlaceholder": "Yenileme notu (isteğe bağlı)",
+    "previewManual": "Kapsam: {start} – {until}, sonraki bitiş: {due}",
+    "previewAuto": "Kapsam: {start} – {until}, ardından {due} itibarıyla otomatik yenilenir",
+    "previewLifetime": "{start} tarihinde ömür boyu plana geçer, tekrar yenilenmez",
+    "previewGap": "{duration} boşluk ({from} – {to}) bırakır, zaman çizelgesinde kesikli gösterilir"
   }
 }

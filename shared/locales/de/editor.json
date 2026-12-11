@@ -111,7 +111,9 @@
     "iconUploadInvalid": "Bild nicht verwendbar: PNG/JPEG/WebP bis 8 MB wählen",
     "iconUploadTooLarge": "Bild ist nach dem Komprimieren noch über 64 KB: ein einfacheres versuchen, etwa ein Logo mit transparentem Hintergrund",
     "billing": "Zahlung",
-    "settlement": "Rechnungen & Zahlungen"
+    "settlement": "Rechnungen & Zahlungen",
+    "renewal": "Verlängerung",
+    "manualDue": "Aktuelles Ablaufdatum"
   },
   "share": {
     "none": "Nur ich",
@@ -263,7 +265,8 @@
     "sources": "Bezahlt mit",
     "addSource": "Quelle hinzufügen",
     "splitOk": "Ergibt {amount}",
-    "splitLeft": "Noch zuzuordnen: {amount}"
+    "splitLeft": "Noch zuzuordnen: {amount}",
+    "previewLimit": "Die Vorschau zeigt höchstens 120 Zeiträume. Beim Speichern gilt der volle Betrag."
   },
   "timeline": {
     "home": "Zurück zu heute (oder Zeitleiste doppelklicken)"
@@ -306,6 +309,15 @@
     "chooseSub": "Abo",
     "priceHint": "0 für einen kostenlosen Vorteil, sonst einen Preis für ein Add-on angeben.",
     "unlink": "Verknüpfung lösen",
-    "remove": "Entfernen"
+    "remove": "Entfernen",
+    "end": "Ende des Vorteils",
+    "afterEnd": "Danach",
+    "afterStop": "Beenden",
+    "afterFull": "Auf Vollpreis wechseln",
+    "fullPrice": "Vollpreis"
+  },
+  "renewal": {
+    "auto": "Automatisch",
+    "manual": "Manuell"
   }
 }

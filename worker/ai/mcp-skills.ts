@@ -54,15 +54,15 @@ description: ${SKILL_DESCRIPTION}
 
 Use this skill whenever reading, creating, updating, or auditing subscriptions, charges, wallets, shared plans (carpools), spending reports, or receipt files through the Calends MCP server.
 
-## 1. Pre-flight Context (Always Do First)
+## 1. Pre-flight Context
 
-1. Read the connection JSON in \`initialize.instructions\` or call \`get_settings\` first. It gives you:
+1. Read the connection JSON in \`initialize.instructions\` (or call \`get_settings\` if not present). It gives you:
    - \`today\`, \`timezone\`, \`base_currency\`, \`default_method_id\`, \`files_enabled\`
    - \`categories\`: exact category names already in the ledger
    - \`payment_methods\`: exact wallet/card \`id\`, \`name\`, \`kind\`, \`currency\`, \`region\`
-2. **Never invent an unknown category name.** Reuse an exact name from \`categories\` (or call \`list_categories\`). Only pass \`create_category: true\` (or call \`save_category action="create"\`) when the user explicitly wants a new category.
+2. **Reuse existing categories.** Pick an exact name from \`categories\` (call \`list_categories\` only if you need icons, colors, or counts). Only pass \`create_category: true\` (or call \`save_category action="create"\`) when the user explicitly wants a new category.
 3. **Match payment methods accurately.** Pick the matching \`id\` or exact \`name\` from \`payment_methods\` (e.g. a card, App Store region, or wallet mentioned on the receipt). Pass \`method: null\` when a subscription has no payment method (e.g. free bundled perk); omit \`method\` only when the default payment method applies.
-4. **Search before creating.** Call \`list_subscriptions\` by service name or account before creating a record so you know whether to update an existing subscription or create a separate one. Same-name subscriptions with different accounts, regions, or uses are independent — never merge or cancel merely because names match.
+4. **Check for existing records when ambiguous.** When the user might already track a service or mentions an existing account, call \`list_subscriptions\` by service name or account before creating so you know whether to update or create separately. Same-name subscriptions with different accounts, regions, or uses are independent — do not merge or cancel merely because names match.
 
 ## 2. Creating & Updating Subscriptions Accurately
 
@@ -72,13 +72,14 @@ Use this skill whenever reading, creating, updating, or auditing subscriptions, 
   - \`start\` = first charge/purchase date (or renewal date if only that is shown).
   - Trials: \`status: "trial"\` + \`trial_end\`.
   - Promotional first-period price: \`intro: { price, until }\`.
+  - Manual renewal (VPS, domains, prepaid plans that do not auto-charge): pass \`renewal: "manual"\` and optional \`next_due\` on \`create_subscription\` / \`update_subscription\`. To record a manual renewal and extend expiry, always use \`change_plan(action="renew", at="<pay date>", renew={...})\` — never \`record_payment\` (which is for refunds, adjustments, or failed charges on manual subscriptions).
 - **Icons & URLs**:
   - When \`icon\` is omitted on \`create_subscription\`, exact matches from \`search_services\` automatically fill \`icon\`, \`url\`, and \`category\` (\`service_match\` reports what was filled).
   - For services not matched automatically, call \`search_services\` or \`search_app_store\` (with \`country = region ?? "us"\`, preferring 256x256 artwork) and pass \`icon\` and \`url\`.
 - **Preserve history**: Never overwrite historical prices or plans with \`update_subscription\` when a real change happened on a date — use \`change_price\` or \`change_plan\`.
 - **Safe writes**: Preview non-trivial, batch, or destructive writes with \`dry_run: true\` first, verify the returned preview against the user's request, then execute with \`dry_run: false\`.
 
-## 3. Spending & Financial Reports (Never Do Mental Math)
+## 3. Spending & Financial Reports (Use Tool Totals)
 
 - **Single calendar month** (e.g. "how much in March", "this month vs last month"): call \`get_insights(section="month_report", month="YYYY-MM")\` so totals match the Calendar page (net cash including second-hand transfers).
 - **Filtered subset** (category, status, payment method, tag, region, search keywords, or specific subscriptions): call \`get_insights(section="scope_report", filter=...)\`.
@@ -96,7 +97,7 @@ const SUBSCRIPTIONS_REF_MD = `# Subscriptions, Billing History & Lifecycle Rules
 Load this reference when importing multi-month bills, recording price/plan/region changes, stopping subscriptions with refunds, linking bundled perks, or tracking usage meters.
 
 ## Multi-Month Bill Tables & Statements
-- A table with one row per month and one column per service/line is **ONE subscription per service** — never one subscription per month.
+- A table with one row per month and one column per service/line is **one subscription per service** — not one subscription per month.
 - \`start\` = first month with a real amount (day 1 if no day is shown). Blank/\`—\` cells are not charges.
 - \`price\` = latest month's amount.
 - When monthly amounts vary (usage-based bills), pass **every** listed month (including ones equal to \`price\`) inside \`create_subscription.payments\`; do not call \`change_price\` or \`record_payment\` separately.
@@ -104,6 +105,7 @@ Load this reference when importing multi-month bills, recording price/plan/regio
 ## Price Changes, Plan Switches & Multi-Phase History
 - **Price change from a date**: call \`change_price\` (keeps earlier charges at the old price).
 - **Plan, cycle, currency, or region switch**: call \`change_plan\` (\`action: "switch"\`).
+- **Manual renewal**: call \`change_plan\` (\`action: "renew"\`, \`at: "<pay date>"\`, optional \`renew: { anchor?: "due" | "payDate", periods?, paid_amount?, price?, currency?, cycle?, method?, region?, renewal?: "manual" | "auto", settled?, note? }\`). When overdue (\`at > due\`), \`anchor: "due"\` (default) continues seamlessly from the previous expiry and \`anchor: "payDate"\` starts from \`at\` leaving a real gap on the timeline. Changing \`cycle\` or \`currency\` requires \`renew.price\`. Pass \`renew.renewal: "auto"\` to switch an overdue manual subscription back to auto-renewal.
 - **Missing history before current start** (e.g. one-time purchase before recurring plan): call \`change_plan\` (\`action: "earlier"\`); never create a duplicate subscription.
 - **Complete multi-phase history in one shot**: use \`save_subscription\` (with phases, per-phase payments, free intervals, or stop details). When \`phases\` is present, payments belong inside their owning phase, never at top level.
 - **Fixing a wrong start date**: \`update_subscription\` \`set.start\` keeps billing day and later dates; pass \`shift_billing: true\` only when the charge dates themselves were wrong.
@@ -119,7 +121,8 @@ Load this reference when importing multi-month bills, recording price/plan/regio
 - **Resubscribing after a real stop**: \`change_plan(action="resume", ...)\` to start a new phase while keeping the stopped history intact.
 
 ## Bundled Perks, Transfers & Meters
-- **Bundled perk / add-on**: pass \`bundle: { parent: "<parent id or name>", follow: true }\`. Free perks use \`price: 0\` and omit/\`null\` \`method\` (never invent a hypothetical MSRP).
+- **Bundled perk / add-on**: pass \`bundle: { parent: "<parent id or name>", follow: true }\` (or \`follow: false\` with \`end\` and \`after\` for a promo-to-full-price transition; pass \`from_perk\` to activate an existing parent perk atomically). Free perks use \`price: 0\` and omit/\`null\` \`method\` (never invent a hypothetical MSRP).
+- **Perks and resale receipts**: pass \`perks\` directly on \`create_subscription\` or replace them with \`update_subscription\` \`set.perks\` (omit \`id\` to auto-generate one; pass \`null\` to clear). Search perks with \`list_subscriptions\`, inspect \`get_subscription\`, and record/update/delete proceeds with \`record_resale\` (confirm \`owner\` or \`for_date\` when phases overlap). Include resale cash in \`spending_stats\` with \`include_resales: true\`.
 - **Second-hand takeover / handoff cash**: use \`record_transfer\`.
 - **Separate bill & payment dates**: \`update_subscription\` \`set.settlement\`.
 - **Custom usage metrics** (electricity, traffic, mileage): \`set_meters\` + \`add_readings\`; read computed totals and unit prices from \`get_subscription.meters\`.

@@ -3,6 +3,7 @@ import { validateAvatar, validatePeopleAvatars } from '../shared/avatar.ts';
 import { normalizeBasePath, stripBase, siteUrl, withBase } from '../shared/base.ts';
 import { addDays, todayIn } from '../shared/billing.ts';
 import { bundleLinkError } from '../shared/bundle.ts';
+import { perkError, resaleError } from '../shared/perks.ts';
 import { meterLinkError } from '../shared/meters.ts';
 import {
   DEFAULT_SETTINGS,
@@ -100,7 +101,7 @@ import {
 } from './autobackup.ts';
 import { countServer, countUsage, reportTelemetry, saveTelemetry, viewTelemetry } from './telemetry.ts';
 import { cleanCounts } from '../shared/telemetry.ts';
-import { apply, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
+import { apply, applyErrorStatus, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
 import { PRIMARY_SKILL_URI, renderStandaloneSkillMd } from './ai/mcp-skills.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { WriteConflict, withWriteGuard } from './write-guard.ts';
@@ -132,6 +133,14 @@ const json = (data: unknown, status = 200, rev?: number | Revision) =>
     },
   });
 const bad = (msg: string, status = 400) => json({ error: msg }, status);
+
+function mailStatus(env: Env) {
+  return env.EMAIL && env.MAIL_FROM
+    ? { status: 'configured' as const, via: env.EMAIL.kind ?? ('cloudflare' as const), from: env.MAIL_FROM }
+    : env.EMAIL_ERROR
+      ? { status: 'invalid' as const, error: env.EMAIL_ERROR }
+      : { status: 'unconfigured' as const };
+}
 
 /** 批量导入时第一条不合格的订阅 */
 function invalidIn(subs: Subscription[], all: readonly Subscription[] = subs): string | undefined {
@@ -403,6 +412,41 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (og && method === 'DELETE') {
     await revokeOAuthGrant(env, og[1]);
     return json({ ok: true });
+  }
+  if (path === '/api/subscriptions/batch' && method === 'POST') {
+    const body = (await readJson(req)) as { subscriptions?: Subscription[] } | null;
+    const records = body?.subscriptions;
+    if (
+      !Array.isArray(records) ||
+      !records.length ||
+      records.some((s) => typeof s?.id !== 'string' || !/^[\w-]+$/.test(s.id)) ||
+      new Set(records.map((s) => s.id)).size !== records.length
+    )
+      return bad(t('mcp.error.invalidInput', { field: 'subscriptions' }));
+    return withRevRetry(async () => {
+      const { subscriptions, rev: expectedRev } = await loadSubsWithRev(env);
+      const [methods, fx, settings] = await Promise.all([loadMethods(env), getFx(env), getSettings(env)]);
+      const today = todayIn(settings.timezone);
+      const preparedList: Subscription[] = [];
+      let workingSubs = subscriptions;
+      for (const raw of records) {
+        const shapeError = perkError(raw) ?? resaleError(raw);
+        if (shapeError) return bad(shapeError);
+        const prepared = prepareSubWrite(
+          workingSubs.find((s) => s.id === raw.id),
+          raw,
+          today,
+          { subscriptions: workingSubs, methods, fx },
+        );
+        if (prepared.error !== undefined) return bad(prepared.error);
+        preparedList.push(prepared.sub);
+        workingSubs = [...workingSubs.filter((s) => s.id !== raw.id), prepared.sub];
+      }
+      const error = meterLinkError(subscriptions, workingSubs) ?? bundleLinkError(subscriptions, workingSubs);
+      if (error) return bad(error);
+      const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev);
+      return json({ subscriptions: preparedList }, 200, rev);
+    });
   }
   let m = path.match(/^\/api\/subscriptions\/([\w-]+)$/);
   if (m) {
@@ -732,7 +776,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     } catch (e) {
       // 并发冲突交给外层守卫重算或返回 409
       if (e instanceof WriteConflict) throw e;
-      return bad(e instanceof Error ? e.message : String(e));
+      return bad(e instanceof Error ? e.message : String(e), applyErrorStatus(e));
     }
   }
   if (path === '/api/appstore/search' && method === 'GET') {
@@ -742,6 +786,9 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/appstore/plans' && method === 'GET') {
     const url = new URL(req.url);
     return json(await appStorePlans(url.searchParams.get('id') ?? '', url.searchParams.get('country') ?? 'us'));
+  }
+  if (path === '/api/notify/mail-status' && method === 'GET') {
+    return json(mailStatus(env));
   }
   if (path === '/api/notify/preview' && method === 'GET') {
     const state = await loadState(env);
@@ -756,7 +803,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         : `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${t('notify.previewEmpty')}</title><p style="font:15px/1.6 system-ui,sans-serif;color:#555;text-align:center;margin-top:20vh">${t('notify.previewEmpty')}</p>`;
       return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     }
-    return json({ day, digests, log: log.results });
+    return json({ day, digests, log: log.results, mail: mailStatus(env) });
   }
   if (path === '/api/notify/test' && method === 'POST') {
     const state = await loadState(env);

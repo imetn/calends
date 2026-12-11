@@ -4,6 +4,7 @@ import { Plus, Settings2 } from '../../components/ui-icons.tsx';
 import { addDays, chargeServicePeriod, diffDays, isPostpaid, midDay, uid, type Charge } from '../../../../shared/billing.ts';
 import { bundleView } from '../../../../shared/bundle.ts';
 import { chargesTotal, formatTotal } from '../../../../shared/fx-total.ts';
+import { chargeKnownEstimated } from '../../../../shared/fx.ts';
 import { cnDateFull, weekdayOf, wholeCurrencies } from '../../../../shared/format.ts';
 import { intlLocale, t } from '../../../../shared/i18n.ts';
 import { numberFormat } from '../../../../shared/intl.ts';
@@ -30,7 +31,7 @@ import { Panel } from '../../components/DetailKit.tsx';
 import { Picker } from '../../components/Picker.tsx';
 import { ChargeBars } from '../DetailChart.tsx';
 import { ChargeTip, chargeOpen, chargeUsage, fixedQty, unitMoney, withUnit } from './ChargeTip.tsx';
-import { NumInput, Seg, useSubmit } from '../../components/inputs.tsx';
+import { NoteInput, NumInput, Seg, useSubmit } from '../../components/inputs.tsx';
 import { ask, Sheet } from '../../components/overlays.tsx';
 import { Cell, Group, Metric } from '../../components/ui.tsx';
 import { saveSub } from '../../store.ts';
@@ -237,7 +238,15 @@ export function Meters({
           state={state}
           today={today}
           whole={whole}
-          convert={c.currency !== base ? (l) => formatTotal(chargesTotal(state, l, base), base, { direction: -1 }) : undefined}
+          convert={
+            c.currency !== base
+              ? (l) =>
+                  formatTotal(chargesTotal(state, l, base), base, {
+                    direction: -1,
+                    approx: l.some((x) => chargeKnownEstimated(state, x, base)),
+                  })
+              : undefined
+          }
           usage={chargeUsage(summary.rows, c)}
           open={chargeOpen(summary.rows, c)}
           meter={cur}
@@ -613,7 +622,7 @@ function ReadingSheet({
         </Group>
         <Group>
           <Cell label={t('editor.field.notes')}>
-            <input value={note} placeholder={t('editor.field.optional')} onChange={(e) => setNote((e.target as HTMLInputElement).value)} />
+            <NoteInput value={note} placeholder={t('editor.field.optional')} onValue={setNote} />
           </Cell>
         </Group>
       </div>

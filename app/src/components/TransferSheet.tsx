@@ -6,7 +6,7 @@ import { DatePicker } from './DatePicker.tsx';
 import { CurrencySelect } from './Picker.tsx';
 import { Sheet } from './overlays.tsx';
 import { Cell, Group } from './ui.tsx';
-import { MoneyInput, Seg, useSubmit } from './inputs.tsx';
+import { MoneyInput, NoteInput, Seg, useSubmit } from './inputs.tsx';
 
 /**
  * 记一笔 / 修改一笔转让收付：二手买入付给原主的钱，或卖出时收到的钱。金额是实际现金，不推算剩余价值。
@@ -93,7 +93,7 @@ export function TransferSheet({
         </Group>
         <Group>
           <Cell label={t('editor.field.notes')}>
-            <input value={note} placeholder={t('editor.field.optional')} onChange={(e) => setNote((e.target as HTMLInputElement).value)} />
+            <NoteInput value={note} placeholder={t('editor.field.optional')} onValue={setNote} />
           </Cell>
         </Group>
       </div>

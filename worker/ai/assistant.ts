@@ -10,6 +10,7 @@ import {
   inferProvider,
   isConfigured,
   isProviderId,
+  normalizeSessionId,
   normProviderBaseUrl,
   resolveProvider,
   type AssistantConfig,
@@ -22,6 +23,8 @@ import { locale, t } from '../../shared/i18n.ts';
 import {
   draftSignature,
   remainingFailures,
+  failureKind,
+  settleProtocolFailures,
   writeMismatches,
   type AssistantOutcome,
   type ToolFailure,
@@ -32,7 +35,8 @@ import { TOOLS } from './mcp-tools.ts';
 import { classifyError, fetchProviderModels, probeProviderModel, streamTurn, toModelMessages } from './provider.ts';
 import { decodeEntities, state, type Tool, type ToolCtx } from './tool-kit.ts';
 import { searchAppStore } from '../appstore.ts';
-import { getKv, loadState, putKv } from '../store.ts';
+import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
+import { sha256 } from '../auth.ts';
 
 const KEY = 'assistant';
 /** 一次提问里最多跟模型来回几轮（每轮可能调用多个工具） */
@@ -97,54 +101,72 @@ export async function testConfig(
 }
 
 /** 系统提示：今天、本位币、分类与支付方式，以及怎么把粘贴的内容整理成订阅 */
-async function systemPrompt(env: Env): Promise<string> {
+export async function systemPrompt(env: Env): Promise<string> {
   const st = await loadState(env, false);
   const today = todayIn(st.settings.timezone);
   const cats = categoryList(st.settings, st.subscriptions).map((c) => c.name);
   const methods = st.methods.map((m) => `${m.id}: ${m.name} (${m.kind}, ${m.currency}${m.region ? `, ${m.region}` : ''})`);
   return [
     `You are the assistant inside Calends, the user's personal subscription ledger. Reply in the user's interface language (${locale()}), briefly and warmly; use Markdown sparingly (short lists, **bold** for key numbers).`,
-    `Today is ${today} (${st.settings.timezone}). Base currency: ${st.settings.baseCurrency}.`,
-    `Categories (reuse these exact names): ${cats.join(', ')}.`,
-    `Payment methods (pass the id as "method"): ${methods.join('; ') || 'none'}. Default method id: ${st.settings.defaultMethodId ?? 'none'}.`,
-    '',
     'You can maintain every non-security ledger entity: wallets (update_payment_method action=create/update/delete), categories (save_category), people (save_person), proxy relationships (set_proxy), receivables (record_receivable action=record/waive/update/delete/charged) and settings/preferences (get_settings/update_settings). Never access authentication, credentials, sessions/tokens, backups, resets, migrations or whole-ledger deletion.',
     'Main job: the user pastes receipts, App Store / Google Play emails, bank or SMS notices, subscription pages, invoices or screenshots. Extract every subscription in it and call create_subscription once per subscription.',
-    '- Every write tool call is only a draft: the app shows it as a card and the user confirms it. Never ask the user to confirm in text, never repeat a call you already made, and do not claim anything was saved.',
+    '- Every write tool call is only a draft: the app shows it as a card and the user confirms it. Draft directly without asking for text confirmation first, do not repeat a call you already made, and do not claim anything was saved.',
     '- Read amounts exactly as shown, with the currency of the store or receipt (App Store Turkey → TRY and region TR). Price is per billing cycle; cycle unit day/week/month/year with every N.',
     '- start = the charge or purchase date shown; if only a renewal date is shown, use it as start. Trials: status "trial" and trial_end. A promotional first-period price: intro {price, until}.',
     '- Past and ended subscriptions (pasted notes, "used it for 3 years"): start = when it began — for "N years/months so far" count back from the latest charge on the stated billing day; month only → that month’s billing day, else day 1. Ended ("A – B", "cancelled in June 2022") → end = the last service day (inclusive; charges may still fall on that day). Earlier prices ("8 yuan at first, 18 since January") → create_subscription with the first price, then change_price on the returned id for each later price, in the same turn; region/plan switches → change_plan.',
-    '- What the user states wins: never add an end date, change a price or drop a field because of an existing record; mention the overlap in your reply instead. Do not rename or recategorize an existing subscription unless asked.',
+    '- What the user states wins: do not add an end date, change a price or drop a field because of an existing record; mention the overlap in your reply instead. Do not rename or recategorize an existing subscription unless asked.',
     '- Figures in replies (yearly cost, my share, per month) come from tool results such as get_carpool or get_subscription; do not do mental arithmetic.',
-    '- Call list_categories first and reuse an existing category code/name. If the requested category is missing, use save_category action=create or explicitly pass create_category=true (optional category_icon/category_color). Unknown or ambiguous references fail. Pick the payment method that matches the card, store account or wallet mentioned; omit method if unclear.',
-    '- Fill in as much as the input supports: name WITH the plan/tier (e.g. "Spotify Premium Family", "iCloud+ 200GB", "ChatGPT Plus"), price, currency, cycle, start, region, method, category, url, icon, account (the login email, phone number for carriers, or username shown), and notes for useful extras (order number, seats). Never leave out a field you can read or infer.',
-    '- Icon and url are required for every app or service: call search_services first and use its icon and url when it matches; otherwise call search_app_store (country = the store region, else us) and pass the matching result’s icon (prefer the 256x256 artwork) and url; for web-only services and ones that are not mainly an app (carriers, utilities, cloud hosting) use the official homepage as url. If nothing matches, still give the official url.',
-    '- Bill tables and statements covering several months (one row per month, one column per service or line): each column/service is ONE subscription — never one per month or per amount. Keep each name exactly as written (fix only obvious typos such as "T-Moblie" → "T-Mobile"); never translate it or swap it for a different provider, and do not search the ledger under other names. start = its first month with an amount (billing day 1 unless a day is shown); months shown as —/blank are before it started or unknown, not charges. price = the latest month’s amount. Usage-based amounts that vary month to month are actual charges, not price changes: pass ALL of them in create_subscription.payments (every month listed, including ones equal to price), and do not call change_price or record_payment for them. Ignore total/sum columns. If no currency is shown, use the currency of the provider’s home market (T-Mobile, AT&T → USD; CUniq → HKD) and say in the reply which currency you assumed.',
-    '- Before creating, search list_subscriptions by service and account. Same-name subscriptions may intentionally have different accounts, regions or uses. Preserve each one independently; never recommend merging or cancelling merely because names match. Update an existing record only when its identity and the user intent match; clarify ambiguous candidates using account, region and payment method.',
+    '- Reuse an existing category name from the ledger context below (call list_categories only if you need icons, colors or counts). If the requested category is missing, use save_category action=create or explicitly pass create_category=true (optional category_icon/category_color). Unknown or ambiguous references fail. Pick the payment method that matches the card, store account or wallet mentioned; omit method if unclear.',
+    '- Fill in details clearly supported by the input: name with the plan/tier (e.g. "Spotify Premium Family", "iCloud+ 200GB", "ChatGPT Plus"), price, currency, cycle, start, region, method, category, url, icon, account (the login email, phone number for carriers, or username shown), and notes for useful extras (order number, seats).',
+    '- Icons & URLs: create_subscription and save_subscription auto-match exact built-in services when icon is omitted, and missing app icons/URLs are enriched automatically. Call search_services or search_app_store (country = store region, else us; prefer 256x256 artwork) only when auto-match is unlikely or you need to disambiguate; for web-only services (carriers, utilities, cloud hosting), use the official homepage as url.',
+    '- Bill tables and statements covering several months (one row per month, one column per service or line): each column/service is one subscription (not one per month or per amount). Keep each name as written (fix only obvious typos such as "T-Moblie" → "T-Mobile"); do not translate it or swap it for a different provider. start = its first month with an amount (billing day 1 unless a day is shown); months shown as —/blank are before it started or unknown, not charges. price = the latest month’s amount. Usage-based amounts that vary month to month are actual charges, not price changes: pass every listed month in create_subscription.payments (including ones equal to price), and do not call change_price or record_payment for them. Ignore total/sum columns. If no currency is shown, use the currency of the provider’s home market (T-Mobile, AT&T → USD; CUniq → HKD) and say in the reply which currency you assumed.',
+    '- When the user might already track a service or mentions an existing account, check list_subscriptions by service/account before creating. Same-name subscriptions may intentionally have different accounts, regions or uses: preserve each independently and do not recommend merging or cancelling merely because names match. Update an existing record only when its identity and the user intent match; clarify ambiguous candidates using account, region and payment method.',
     '- If a required field (price, currency or cycle) truly cannot be inferred, ask one short question instead of guessing.',
     '- Distinguish three ways to stop: non-renewal uses set_status cancel (immediate=false) with at as the last service day; voluntary early stopping uses cancel with immediate=true; provider-disabled access uses terminate with an optional reason. Immediate stops may include refund {amount,date?,settled?}; omit refund when none occurred. When service really stopped and later restarted, resubscribe with change_plan action=resume and a new phase; use set_status reactivate only to undo a stop recorded by mistake (it removes the stop entirely). Refund currency must equal the subscription currency, and total refunds cannot exceed the current period paid amount.',
-    '- Stopping dates are never assumed: set_status cancel/terminate needs at = the real date, or at=null when the user only says it already stopped. To correct an existing stop (its date, non-renewal vs immediate, reason or refund), call set_status with edit=true and only the changed fields; never resubscribe or delete to fix it. A whole history in one go (several phases, every past charge, an already-stopped record) can use save_subscription with the complete record; split payments use funding [{method, amount}] in record_payment / create_subscription payments.',
-    '- Bundled perks and add-ons (附赠 / 关联订阅): when a subscription includes another service for free (e.g. Google AI Ultra includes YouTube Premium) or unlocks a discounted add-on, pass bundle: { parent: "<parent id or name>", follow: true } (default follow=true follows the parent lifecycle; follow=false for an independent billing cycle). Use price 0 for free included perks (never invent a hypothetical MSRP; leave method omitted or null so no card is attached) and the actual discounted price for paid add-ons. If the user already has a standalone subscription for that service that becomes bundled from a date, use change_plan action=switch with plan.bundle to preserve its paid history instead of overwriting it. When creating both parent and bundled child in the same turn, create the parent first and link the child to its returned id.',
-    '- Other changes use the matching tool: update_subscription (details, notes, bonus, end), change_price (price change from a date), change_plan (switch plan/region), set_status (pause/cancel/terminate/reactivate; also accepts optional notes), delete_subscription (remove completely), record_payment (a charge happened / refund), record_transfer (cash paid to a previous owner when taking over a second-hand service, or received when handing it on), set_meters + add_readings (custom business data such as electricity, mileage or traffic recorded by date, separate from payments; usage, totals and unit price come from get_subscription.meters).',
-    '- Never set the deprecated expires field: Calends derives service expiry automatically from cycle, payments, bonus and end. Setting expires can fabricate incorrect chargeLeadDays.',
-    '- Prefer targeted tools (update_subscription, change_plan, record_payment, set_status) over save_subscription for routine updates. When using save_subscription on an existing subscription, copy untouched fields (especially icon, url, manageUrl, account, methodId, payments, share, proxy, meters, readings) verbatim from get_subscription.record — never invent or alter icon URLs unless the user asked. To clear erroneous renewalHistory or renewalOffsetDays on an existing record, explicitly pass null or [].',
-    '- Revising an unconfirmed draft from an earlier turn: nothing from earlier turns is saved unless the history contains "[note] The user confirmed ...". Always read get_subscription for the saved baseline, and carry over ALL still-intended unconfirmed changes from earlier drafts (such as recorded payments, settlements, phases or notes) into your replacement draft(s) so nothing is silently dropped; the UI automatically marks superseded earlier drafts.',
+    '- Stopping dates are not assumed: set_status cancel/terminate needs at = the real date, or at=null when the user only says it already stopped. To correct an existing stop (its date, non-renewal vs immediate, reason or refund), call set_status with edit=true and only the changed fields rather than resubscribing or deleting. A whole history in one go (several phases, every past charge, an already-stopped record) can use save_subscription with the complete record; split payments use funding [{method, amount}] in record_payment / create_subscription payments.',
+    '- Bundled perks and add-ons (附赠 / 关联订阅 / 附带权益): non-subscription perks (quotas, API credits, discount vouchers) go in create_subscription.perks or update_subscription set.perks (omit id to generate one). When a subscription includes another service for free (e.g. Google AI Ultra includes YouTube Premium) or unlocks a discounted add-on, pass bundle: { parent: "<parent id or name>", follow: true } (default follow=true follows the parent lifecycle; follow=false for an independent billing cycle, optionally with end and after {price, currency?, cycle?} for a promo-to-full-price transition, or from_perk to activate a parent perk atomically). Use price 0 for free included perks (do not invent a hypothetical MSRP; leave method omitted or null so no card is attached) and the actual discounted price for paid add-ons. If the user already has a standalone subscription for that service that becomes bundled from a date, use change_plan action=switch with plan.bundle to preserve its paid history instead of overwriting it. When creating both parent and bundled child in the same turn, create the parent first and link the child to its returned id.',
+    '- Other changes use the matching tool: update_subscription (details, notes, bonus, end, renewal), change_price (price change from a date), change_plan (switch plan/region, or action=renew for manual renewals), set_status (pause/cancel/terminate/reactivate; also accepts optional notes), delete_subscription (remove completely), record_payment (a charge happened / refund), record_resale (receipt for a perk or add-on; preview posting owner, and ask for owner or for_date when ambiguous), record_transfer (cash paid to a previous owner when taking over a second-hand service, or received when handing it on), set_meters + add_readings (custom business data such as electricity, mileage or traffic recorded by date, separate from payments; usage, totals and unit price come from get_subscription.meters).',
+    '- Manual renewal (手动续订): set renewal="manual" (with optional next_due) on create_subscription or update_subscription for subscriptions that do not auto-charge on expiry. To record a manual renewal and advance its expiry date — or to switch a due/overdue manual subscription back to auto-renewal — always call change_plan with action="renew", at="<pay date>", and optional renew={anchor ("due" default continues from previous expiry; "payDate" starts from at leaving a gap), periods, paid_amount, price (required if cycle or currency changes), currency, cycle, method, region, renewal ("manual"|"auto"), settled, note}; never call record_payment for normal manual renewals (use record_payment only for refund/adjust/failed or replacing an existing entry).',
+    '- Omit the deprecated expires field: Calends derives service expiry automatically from cycle, payments, bonus and end, and setting expires can fabricate incorrect chargeLeadDays.',
+    '- Prefer targeted tools (update_subscription, change_plan, record_payment, set_status) over save_subscription for routine updates. When using save_subscription on an existing subscription, copy untouched fields (especially icon, url, manageUrl, account, methodId, payments, share, proxy, meters, readings, perks, resales, transfers) verbatim from get_subscription.record without inventing or altering icon URLs unless the user asked. To clear erroneous renewalHistory or renewalOffsetDays on an existing record, explicitly pass null or [].',
+    '- Revising an unconfirmed draft from an earlier turn: nothing from earlier turns is saved unless the history contains "[note] The user confirmed ...". When revising a draft for an existing subscription, read get_subscription if you need the saved baseline, and carry over all still-intended unconfirmed changes from earlier drafts (such as recorded payments, settlements, phases or notes) into your replacement draft(s) so nothing is silently dropped; the UI automatically marks superseded earlier drafts.',
     '- Correcting when a subscription started (update_subscription set.start, or change_plan action=edit set.start for a phase) keeps the billing day and later charge dates, as in the app; pass shift_billing=true only when the user says the charge dates themselves were wrong.',
     '- Shared plans (合租/拼车): set_share to start or change sharing (seats include me) and to change the plan collection rule (rule: fee, bill_every; applies to members who follow it), save_share_member to add or edit a member (new members follow the rule by default; follow_rule=true/false switches between the rule and a custom fee per billing cycle, bill_every months), remove_share_member, record_receivable when a member paid me. A new member or proxy name without person links a same-name person from list_people or creates one (the card shows it); pass person when the user means a specific existing person. get_carpool answers questions about a carpool: seats free, yearly cost vs. income, profit, who owes what.',
-    '- Member fee dates: fee_from defaults to today when no date is requested. Each call changes one dated point; later fee_history points remain. For an ongoing custom rate, also replace conflicting later points with that rate in the same turn. Never move the requested/default start to a future date to avoid a scheduled change. A follow_rule switch without a requested date also starts today, using the stored rule.',
+    '- Member fee dates: fee_from defaults to today when no date is requested. Each call changes one dated point; later fee_history points remain. For an ongoing custom rate, also replace conflicting later points with that rate in the same turn rather than moving the start to a future date. A follow_rule switch without a requested date also starts today, using the stored rule.',
     '- Carpool collection: mid-period members align to the shared collection anchor; first_period defaults to prorate by actual days. Receivables are per period: for record_receivable, omit periods and amount to cover the member’s earliest unsettled period; pass periods (period start dates from get_subscription) when the user names specific periods, count for several, and the actual amount when stated, even if different. Earlier unpaid periods may stay unpaid; use action=waive when the user forgives periods. Answer when to collect next and how much is pending from get_carpool results, never mental arithmetic.',
-    '- For collection-rule previews, describe only returned fees, cycles, dates and member changes. Do not calculate annual income, savings or percentage changes unless a tool returns those metrics. Never label a larger after-value as a decrease.',
+    '- For collection-rule previews, describe only returned fees, cycles, dates and member changes. Do not calculate annual income, savings or percentage changes unless a tool returns those metrics, and do not label a larger after-value as a decrease.',
     '- Carpool details: if I use more than one seat myself, add one exempt member per extra seat (name e.g. "自己 · 第 2 台"). Money members already paid in the past → record_receivable for each payment with its date and amount, not just a note. If it is unclear whether an amount is per person or the total, take the reading that fits the other numbers and say which you chose.',
-    '- History missing BEFORE an existing subscription’s start (e.g. it was a one-time purchase before it became a subscription) → change_plan action=earlier on that subscription; never create a separate subscription for it.',
-    '- Drafts in the same turn build on each other: later tools already see earlier drafts (a new subscription’s id from create_subscription, a member just added). So do multi-step requests in ONE turn — e.g. create_subscription, then set_share on the returned id, then save_share_member for each member, then record_receivable. Never stop to ask the user to confirm an earlier card first; the user confirms all cards together, in order.',
-    '- Spending questions: for one calendar month ("how much in March", "this month vs last month") use get_insights section=month_report with month=YYYY-MM so numbers match the calendar (net cash incl. second-hand transfers). For a subset (a category, status, payment method, tag, region, search words or named subscriptions) use get_insights section=scope_report with filter. Use spending_stats for other periods or groupings (pass the same filter; include_transfers=true to count transfer cash). If a result has incomplete=true, say which currencies lack FX rates instead of treating the null amounts as zero.',
+    '- History missing before an existing subscription’s start (e.g. it was a one-time purchase before it became a subscription) → change_plan action=earlier on that subscription rather than creating a separate subscription.',
+    '- Drafts in the same turn build on each other: later tools already see earlier drafts (a new subscription’s id from create_subscription, a member just added). Draft multi-step requests in one turn — e.g. create_subscription, then set_share on the returned id, then save_share_member for each member, then record_receivable — without stopping to ask the user to confirm an earlier card first; the user confirms all cards together, in order.',
+    '- Spending questions: for one calendar month ("how much in March", "this month vs last month") use get_insights section=month_report with month=YYYY-MM so numbers match the calendar (net cash incl. second-hand transfers). For a subset (a category, status, payment method, tag, region, search words or named subscriptions) use get_insights section=scope_report with filter. Use spending_stats for other periods or groupings (pass the same filter; include_transfers=true for transfers and include_resales=true for resale receipts). If a result has incomplete=true, say which currencies lack FX rates instead of treating the null amounts as zero.',
     '- File center & collection receipts: use list_files (supports kind, receipt_scope="carpool"|"proxy", receipt, duplicate_only, query) to inspect invoices, contracts, and shared-plan/proxy collection screenshots, and update_file (with kind="receipt" and receipt=<receipt_id> from get_subscription or record_receivable) to relink existing files. Surface duplicate_receipt warnings when the same file is attached to multiple collection receipts.',
     '- After the tool calls, reply with one or two sentences summarizing what you drafted. For questions about spending, use the read tools and answer with concrete numbers.',
-    '- Verify drafts against the returned preview (subscription.service_expires, upcoming_phase, computed.after, next_charges, after, changes) and get_subscription before declaring a complex history complete: check actual payment dates/count, service-phase boundaries, renewal anchor, icon preservation, and known end/stop date against the user’s request. Describe only what the returned preview actually contains. With phases, payments belong inside the owning phase, never at the top level. Prefer one save_subscription for a complete multi-phase history; its schema includes a gift/early-renewal example. A free gift has price 0; an early payment date is not the paid phase start. Do not report unresolved steps as complete. No draft is saved until user confirmation.',
+    '- Check the returned preview (subscription.service_expires, upcoming_phase, computed.after, next_charges, after, changes) against the user’s request before declaring a complex history complete, and describe only what the preview actually contains. With phases, payments belong inside the owning phase rather than at the top level. Prefer one save_subscription for a complete multi-phase history; its schema includes a gift/early-renewal example. A free gift has price 0; an early payment date is not the paid phase start. Do not report unresolved steps as complete. No draft is saved until user confirmation.',
+    '',
+    `Today is ${today} (${st.settings.timezone}). Base currency: ${st.settings.baseCurrency}.`,
+    `Categories (reuse these exact names): ${cats.join(', ')}.`,
+    `Payment methods (pass the id as "method"): ${methods.join('; ') || 'none'}. Default method id: ${st.settings.defaultMethodId ?? 'none'}.`,
   ].join('\n');
 }
 
 type Emit = (event: Record<string, unknown>) => void;
+
+/**
+ * AI SDK answers calls it cannot dispatch (unknown tool, malformed JSON) with its own tool-error result in responseMessages.
+ * chat() answers every call itself, so drop those results: each tool_call_id must have exactly one result upstream.
+ */
+export function withoutSdkToolResults(messages: ModelMessage[], answered: ReadonlySet<string>): ModelMessage[] {
+  const out: ModelMessage[] = [];
+  for (const m of messages) {
+    if (m.role !== 'tool') {
+      out.push(m);
+      continue;
+    }
+    const content = m.content.filter((p) => !('toolCallId' in p) || !answered.has(p.toolCallId));
+    if (content.length) out.push({ ...m, content });
+  }
+  return out;
+}
 
 /** 交给模型的工具结果上限（字符） */
 const TOOL_RESULT_MAX = 24000;
@@ -222,7 +244,7 @@ export async function enrichDraft(args: Record<string, unknown>, catalogue = fal
  * 查询工具直接执行；写入工具强制 dry_run，草稿推给前端（proposal），等用户确认。
  * 结束时把这轮新增的消息（含 reasoning_content、工具调用与结果）推给前端，作为下一轮的历史。
  */
-export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; images?: string[] }, signal: AbortSignal): Response {
+export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; images?: string[]; sessionId?: string }, signal: AbortSignal): Response {
   const stream = new TransformStream<Uint8Array, Uint8Array>();
   const writer = stream.writable.getWriter();
   const enc = new TextEncoder();
@@ -247,17 +269,36 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       // 这一问里的草稿叠在一起，后面的工具能看到前面的草稿
       const ctx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' } } satisfies ToolCtx;
       const sysPrompt = await systemPrompt(env);
+      const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
+      let forceOpenCode = false;
       const drafted = new Set<string>();
       let failures: ToolFailure[] = [];
+      let lastSuccessRound = -1;
       let exhausted = true;
+      const TURN_TIMEOUT_MS = 180_000;
+      const withTurnTimeout = () => AbortSignal.any([signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const { turn, responseMessages } = await streamTurn(cfg, sysPrompt, liveMessages, ASSISTANT_TOOLS, emit, signal);
+        const { turn, responseMessages, openCodeSession } = await streamTurn(
+          cfg,
+          sysPrompt,
+          liveMessages,
+          ASSISTANT_TOOLS,
+          emit,
+          withTurnTimeout(),
+          undefined,
+          2,
+          {
+            id: sessionId,
+            forceOpenCode,
+          },
+        );
+        if (openCodeSession) forceOpenCode = true;
         const asstMsg = assistantMessage(turn);
         added.push(asstMsg);
-        if (responseMessages.length) liveMessages.push(...responseMessages);
+        const calls = turn.toolCalls.filter(Boolean);
+        if (responseMessages.length) liveMessages.push(...withoutSdkToolResults(responseMessages, new Set(calls.map((c) => c.id))));
         else liveMessages.push(...toModelMessages([asstMsg], preset.protocol));
         if (turn.usage) emit({ type: 'usage', ...turn.usage });
-        const calls = turn.toolCalls.filter(Boolean);
         if (!calls.length) {
           exhausted = false;
           break;
@@ -289,6 +330,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
               const preview = await tool.run(draft, ctx);
               const clean = confirmationArgs(tool.name, draft, preview);
               drafted.add(sig);
+              lastSuccessRound = round;
               failures = remainingFailures(failures, tool.name, args, preview);
               emit({ type: 'tool', id: call.id, name: tool.name, args: clean, status: 'done' });
               emit({ type: 'proposal', id: call.id, tool: tool.name, args: clean, preview, filled });
@@ -300,14 +342,16 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
               });
             } else {
               const result = await tool.run(args, ctx);
+              lastSuccessRound = round;
               failures = remainingFailures(failures, tool.name, args, result);
               emit({ type: 'tool', id: call.id, name: tool.name, args, status: 'done', result });
               content = JSON.stringify(result);
             }
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
+            const kind = failureKind(!!tool, !!parseError, e);
             failures = failures.filter((f) => f.id !== call.id);
-            failures.push({ id: call.id, name: call.function.name, args, error: message });
+            failures.push({ id: call.id, name: call.function.name, args, error: message, round, ...(kind ? { kind } : {}) });
             emit({ type: 'tool', id: call.id, name: call.function.name, args, status: 'error', error: message });
             const deletedNow = [...ctx.overlay.values()].some((v) => v === null);
             content = JSON.stringify({
@@ -315,12 +359,34 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
               ...(deletedNow ? { hint: 'Subscriptions you drafted for deletion in this turn are already hidden; that is expected. Do not retry.' } : {}),
             });
           }
+          const remainingToolRounds = MAX_ROUNDS - 1 - round;
+          const isLastCallInRound = call === calls[calls.length - 1];
+          if (isLastCallInRound && remainingToolRounds > 0 && remainingToolRounds <= 2) {
+            try {
+              const parsed: unknown = JSON.parse(content);
+              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                content = JSON.stringify({
+                  ...(parsed as Record<string, unknown>),
+                  _step_budget: {
+                    remaining_tool_rounds: remainingToolRounds,
+                    note:
+                      remainingToolRounds === 1
+                        ? '1 tool round remains after this; batch any final tool calls now or reply directly.'
+                        : `${remainingToolRounds} tool rounds remain after this.`,
+                  },
+                });
+              }
+            } catch {
+              // Keep non-object content intact
+            }
+          }
           const finalContent = toolContent(content);
           added.push({ role: 'tool', tool_call_id: call.id, content: finalContent });
           toolResults.push({ type: 'tool-result', toolCallId: call.id, toolName: call.function.name, output: { type: 'text', value: finalContent } });
         }
         if (toolResults.length) liveMessages.push({ role: 'tool', content: toolResults });
       }
+      failures = settleProtocolFailures(failures, lastSuccessRound, !exhausted);
       if (exhausted) {
         try {
           const limitNote = `[Execution limit] No tool calls remain. Summarize only successfully prepared drafts and list unfinished steps. Nothing has been saved. Unresolved errors: ${JSON.stringify(failures.map(({ name, error }) => ({ name, error })))}`;
@@ -330,9 +396,10 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
             [...liveMessages, { role: 'user', content: limitNote }],
             undefined,
             emit,
-            signal,
+            withTurnTimeout(),
             undefined,
             0,
+            { id: sessionId, forceOpenCode },
           );
           added.push(assistantMessage(closing));
           if (closing.usage) emit({ type: 'usage', ...closing.usage });
@@ -367,16 +434,74 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
   });
 }
 
-/** 用户确认草稿：经同一个 MCP 工具真正执行（不再 dry_run） */
-export async function apply(env: Env, b: { tool?: string; args?: Record<string, unknown> }) {
+/** The confirmation may or may not have committed: the client must not offer a blind retry. */
+export class ApplyUncertainError extends Error {}
+
+/** HTTP status for a failed confirmation: 400 = nothing was written (retryable), 503 = outcome unknown (no blind retry). */
+export const applyErrorStatus = (e: unknown): 400 | 503 => (e instanceof ApplyUncertainError ? 503 : 400);
+
+/** Idempotency records for confirmations: one kv row per key, kept for a week and pruned on each apply. */
+const APPLY_TTL_MS = 7 * 86_400_000;
+const APPLY_PREFIX = 'assistant-apply:';
+type ApplyRecord = { state: 'pending' | 'done'; tool: string; exp: number; result?: Record<string, unknown> };
+
+/** 用户确认草稿：经同一个 MCP 工具真正执行（不再 dry_run）。带 key 时同一张卡只写一次，重复请求返回第一次的结果。 */
+export async function apply(env: Env, b: { tool?: string; args?: Record<string, unknown>; key?: unknown }, now = Date.now()) {
   const tool = ASSISTANT_TOOLS.find((x) => x.name === b.tool && x.write);
   if (!tool) throw new Error(t('server.assistant.badTool'));
+  if (b.key !== undefined && (typeof b.key !== 'string' || !b.key || b.key.length > 300)) throw new Error(t('mcp.error.invalidInput', { field: 'key' }));
+  const slot = typeof b.key === 'string' ? `${APPLY_PREFIX}${await sha256(b.key)}` : undefined;
+  if (slot) {
+    await env.DB.prepare(`DELETE FROM kv WHERE key LIKE '${APPLY_PREFIX}%' AND CAST(json_extract(value, '$.exp') AS INTEGER) < ?1`).bind(now).run();
+    const reserved = await env.DB.prepare("INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO NOTHING")
+      .bind(slot, JSON.stringify({ state: 'pending', tool: tool.name, exp: now + APPLY_TTL_MS } satisfies ApplyRecord))
+      .run();
+    if (!reserved.meta.changes) {
+      const prior = await getKv<ApplyRecord>(env, slot);
+      if (prior?.state === 'done' && prior.tool === tool.name && prior.result) return { ...prior.result, replayed: true };
+      // Same card still saving, or a previous attempt ended without a known outcome.
+      throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+    }
+  }
+  const release = async () => {
+    if (slot) await env.DB.prepare('DELETE FROM kv WHERE key = ?1').bind(slot).run();
+  };
+  let committed: Record<string, unknown>;
+  try {
+    committed = await commit(env, tool, b.args ?? {});
+  } catch (e) {
+    // Nothing was written: drop the reservation so the user can correct and retry.
+    if (!(e instanceof ApplyUncertainError)) await release().catch(() => {});
+    throw e;
+  }
+  if (slot) await putKv(env, slot, { state: 'done', tool: tool.name, exp: now + APPLY_TTL_MS, result: committed } satisfies ApplyRecord).catch(() => {});
+  return committed;
+}
+
+/** Preview, write, then read back. Errors thrown before the commit propagate; after it, the result is unverified instead. */
+async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const before = await loadState(env, false);
   const ctx: ToolCtx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' } };
-  const preview = await tool.run({ ...b.args, dry_run: true }, ctx);
-  const args = confirmationArgs(tool.name, b.args ?? {}, preview);
+  const preview = await tool.run({ ...input, dry_run: true }, ctx);
+  const args = confirmationArgs(tool.name, input, preview);
   const expected = (await state(ctx)).st;
-  const result = (await tool.run({ ...args, dry_run: false }, { env })) as Record<string, unknown>;
+  const revBefore = await getRev(env);
+  let result: Record<string, unknown>;
+  try {
+    result = (await tool.run({ ...args, dry_run: false }, { env })) as Record<string, unknown>;
+  } catch (e) {
+    // A rejected revision guard rolls the whole batch back.
+    if (e instanceof RevConflictError) throw e;
+    // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
+    const rev = await getRev(env).catch(() => undefined);
+    if (rev === revBefore) throw e;
+    // A moved revision may be a concurrent writer (FX job, sync, MCP). Report success only when the intended
+    // change is provably in the ledger; otherwise the outcome is unknown.
+    const now = rev === undefined ? undefined : await loadState(env, false).catch(() => undefined);
+    const intended = writeMismatches(before, expected, before);
+    if (!now || !intended.length || writeMismatches(before, expected, now).length) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+    return { verification: { status: 'verified', fields: [] } satisfies WriteVerification };
+  }
   // The write has committed: a failed read-back must never invite blind retries.
   let verification: WriteVerification;
   try {
@@ -392,6 +517,10 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
 export function confirmationArgs(name: string, args: Record<string, unknown>, preview: unknown): Record<string, unknown> {
   const { dry_run: _dry, ...clean } = args;
   const p = preview as {
+    resale_id?: string;
+    source_subscription?: string;
+    owner_subscription?: { id: string };
+    resale?: { date: string; item: string; currency: string };
     created?: { id: string };
     subscription?: { id: string; bundle?: { parent_id: string; follow: boolean } };
     member?: { id: string; leave_refund?: unknown };
@@ -404,6 +533,7 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
       methodId?: string;
       date?: string;
       bundle?: { parentId: string; follow?: boolean };
+      perks?: unknown[];
       phases?: Array<{
         start: string;
         currency?: string;
@@ -418,10 +548,21 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
     parent: b.parentId,
     ...(b.follow === false ? { follow: false } : {}),
   });
+  if (name === 'record_resale' && p.resale_id && p.owner_subscription && p.resale) {
+    clean.subscription = p.source_subscription;
+    clean.owner = p.owner_subscription.id;
+    if (!clean.delete_id) Object.assign(clean, { id: p.resale_id, date: p.resale.date, item: p.resale.item, currency: p.resale.currency });
+  }
   if (p.created?.id) clean.id = p.created.id;
   if (name === 'create_subscription' && p.subscription?.id) clean.id = p.subscription.id;
+  if (name === 'create_subscription' && Array.isArray(p.after?.perks) && clean.perks !== undefined) clean.perks = p.after.perks;
+  if (name === 'create_subscription' && p.after?.phases?.[0]?.bundle && clean.bundle) {
+    clean.bundle = { ...(clean.bundle as object), ...pinBundle(p.after.phases[0].bundle) };
+    clean.currency ??= p.after.phases[0].currency;
+    clean.cycle ??= p.after.phases[0].cycle;
+  }
   if (name === 'create_subscription' && p.after?.bundle?.parentId) {
-    clean.bundle = pinBundle(p.after.bundle);
+    clean.bundle = { ...(clean.bundle as object), ...pinBundle(p.after.bundle) };
     if (clean.currency === undefined && p.after.currency) clean.currency = p.after.currency;
     if (clean.cycle === undefined && p.after.cycle) clean.cycle = p.after.cycle;
     if (clean.method === undefined && !p.after.methodId) clean.method = null;
@@ -439,6 +580,9 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
         ...set,
         bundle: pinBundle({ parentId: p.subscription.bundle.parent_id, ...(p.subscription.bundle.follow === false ? { follow: false } : {}) }),
       };
+    }
+    if (set.perks != null && Array.isArray(p.after?.perks)) {
+      clean.set = { ...(clean.set as Record<string, unknown>), perks: p.after.perks };
     }
   }
   if (name === 'change_plan') {

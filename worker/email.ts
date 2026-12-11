@@ -110,6 +110,98 @@ export interface EmailAttachment {
 const ALLOWED_INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const MAX_INLINE_ASSET_BYTES = 256 * 1024;
 const MAX_INLINE_TOTAL_BYTES = 1024 * 1024;
+const MAX_INLINE_CANDIDATES = 32;
+const MAX_INLINE_BUDGET_MS = 2_000;
+
+async function raceDeadline<T>(promise: Promise<T>, deadline: number): Promise<{ timedOut: true } | { timedOut: false; value: T }> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    promise.catch(() => {});
+    return { timedOut: true };
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<{ timedOut: true }>((resolve) => {
+      timer = setTimeout(() => resolve({ timedOut: true }), remaining);
+    });
+    const work = promise.then((value) => ({ timedOut: false as const, value }));
+    const result = await Promise.race([work, timeout]);
+    if (result.timedOut) work.catch(() => {});
+    return result;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/** 边读边计字节并受总时间预算约束；超限或超时立刻取消流，不把超大或卡死响应拖垮发信 */
+async function readBoundedBytes(res: Response, limit: number, deadline: number): Promise<{ bytes?: Uint8Array; timedOut: boolean }> {
+  if (limit <= 0) {
+    await raceDeadline(res.body?.cancel().catch(() => {}) ?? Promise.resolve(), deadline);
+    return { timedOut: Date.now() >= deadline };
+  }
+  const reader = res.body?.getReader();
+  if (!reader) {
+    try {
+      const buf = await raceDeadline(res.arrayBuffer(), deadline);
+      if (buf.timedOut) return { timedOut: true };
+      const bytes = new Uint8Array(buf.value);
+      return { bytes: bytes.byteLength > 0 && bytes.byteLength <= limit ? bytes : undefined, timedOut: false };
+    } catch {
+      return { timedOut: false };
+    }
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let timedOut = false;
+  try {
+    while (true) {
+      const next = await raceDeadline(reader.read(), deadline);
+      if (next.timedOut) {
+        timedOut = true;
+        void reader
+          .cancel()
+          .catch(() => {})
+          .finally(() => {
+            try {
+              reader.releaseLock();
+            } catch {
+              // reader already released
+            }
+          });
+        return { timedOut: true };
+      }
+      const { done, value } = next.value;
+      if (done) break;
+      if (!value?.byteLength) continue;
+      total += value.byteLength;
+      if (total > limit) {
+        await raceDeadline(
+          reader.cancel().catch(() => {}),
+          deadline,
+        );
+        return { timedOut: Date.now() >= deadline };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await raceDeadline(
+      reader.cancel().catch(() => {}),
+      deadline,
+    );
+    return { timedOut: Date.now() >= deadline };
+  } finally {
+    if (!timedOut) reader.releaseLock();
+  }
+  if (!total) return { timedOut: false };
+  if (chunks.length === 1) return { bytes: chunks[0], timedOut: false };
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return { bytes: out, timedOut: false };
+}
 
 /** 站内图标路径：图标库 SVG 转为对应的 /mail/*.png，其余非 SVG 站内相对路径原样返回 */
 export function localIconPath(icon: string): string | undefined {
@@ -158,20 +250,25 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-/** 从静态资源绑定读取邮件引用的站内图片，打包成可内嵌的 CID 附件；缺绑定、非图片或超限时跳过，不影响发信 */
+/** 从静态资源绑定读取邮件引用的站内图片，打包成可内嵌的 CID 附件；缺绑定、非图片、超时或超限时跳过，不影响发信 */
 export async function loadEmailAttachments(
   assets: Fetcher | undefined,
   paths: string[],
+  budgetMs = MAX_INLINE_BUDGET_MS,
 ): Promise<{ inline: Map<string, string>; attachments: EmailAttachment[] }> {
   const inline = new Map<string, string>();
   const attachments: EmailAttachment[] = [];
   if (!assets || !paths.length) return { inline, attachments };
   const seen = new Set<string>();
   const used = new Set<string>();
+  const deadline = Date.now() + budgetMs;
   let totalBytes = 0;
+  let candidates = 0;
   for (const path of paths) {
     if (seen.has(path)) continue;
     seen.add(path);
+    if (++candidates > MAX_INLINE_CANDIDATES) break;
+    if (Date.now() >= deadline) break;
     let url: URL;
     try {
       url = new URL(path, 'https://assets.local');
@@ -180,26 +277,32 @@ export async function loadEmailAttachments(
     }
     if (url.origin !== 'https://assets.local') continue;
     let res: Response;
+    const ac = typeof AbortController === 'function' ? new AbortController() : undefined;
     try {
-      res = await assets.fetch(new Request(url.toString()));
+      const pending = assets.fetch(new Request(url.toString(), ac ? { signal: ac.signal } : undefined));
+      const fetched = await raceDeadline(pending, deadline);
+      if (fetched.timedOut) {
+        ac?.abort();
+        void pending.then((late) => late.body?.cancel().catch(() => {})).catch(() => {});
+        break;
+      }
+      res = fetched.value;
     } catch {
       continue;
     }
     const contentType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
     const headerLen = Number(res.headers.get('content-length') ?? '0');
-    const overHeaderLimit =
-      Number.isFinite(headerLen) && headerLen > 0 && (headerLen > MAX_INLINE_ASSET_BYTES || totalBytes + headerLen > MAX_INLINE_TOTAL_BYTES);
-    if (!res.ok || !ALLOWED_INLINE_TYPES.has(contentType) || overHeaderLimit) {
-      await res.body?.cancel().catch(() => {});
+    const remaining = MAX_INLINE_TOTAL_BYTES - totalBytes;
+    const assetLimit = Math.min(MAX_INLINE_ASSET_BYTES, remaining);
+    const overHeaderLimit = Number.isFinite(headerLen) && headerLen > 0 && headerLen > assetLimit;
+    if (!res.ok || !ALLOWED_INLINE_TYPES.has(contentType) || overHeaderLimit || assetLimit <= 0) {
+      await raceDeadline(res.body?.cancel().catch(() => {}) ?? Promise.resolve(), deadline);
+      if (Date.now() >= deadline) break;
       continue;
     }
-    let bytes: Uint8Array;
-    try {
-      bytes = new Uint8Array(await res.arrayBuffer());
-    } catch {
-      continue;
-    }
-    if (!bytes.byteLength || bytes.byteLength > MAX_INLINE_ASSET_BYTES || totalBytes + bytes.byteLength > MAX_INLINE_TOTAL_BYTES) continue;
+    const { bytes, timedOut } = await readBoundedBytes(res, assetLimit, deadline);
+    if (timedOut) break;
+    if (!bytes) continue;
     totalBytes += bytes.byteLength;
     const cid = cidForAsset(path, used);
     const rawName = url.pathname.split('/').pop() ?? '';

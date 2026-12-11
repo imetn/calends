@@ -8,6 +8,7 @@ import { colorFor, isCustomColor, peopleLedger, personColor, refsFor, type Perso
 import { PERSON_COLORS, type AppState, type Person, type ShareMember, type Subscription } from '../../../shared/types.ts';
 import { Picker } from '../components/Picker.tsx';
 import { Cell, Group } from '../components/ui.tsx';
+import { NoteInput } from '../components/inputs.tsx';
 import { ask, Sheet } from '../components/overlays.tsx';
 import { ColorPop } from '../components/ColorPop.tsx';
 import { Icon } from '../components/icons.tsx';
@@ -325,7 +326,7 @@ export function ProfileFields({
         <ContactField via={via} value={f.contact} onVia={(v) => up({ contactVia: v })} onChange={(c) => up({ contactVia: via, contact: c || undefined })} />
       </Cell>
       <Cell label={t('family.member.note')}>
-        <input value={f.note ?? ''} disabled={ro} placeholder={t('people.sheet.notePh')} onChange={(e) => up({ note: val(e) || undefined })} />
+        <NoteInput value={f.note ?? ''} disabled={ro} placeholder={t('people.sheet.notePh')} onValue={(v) => up({ note: v || undefined })} />
       </Cell>
       <Cell label={t(f.avatar ? 'people.avatar.fallbackColor' : 'people.sheet.color')}>
         <span className="pp-colors" role="radiogroup" aria-label={t('people.sheet.color')}>

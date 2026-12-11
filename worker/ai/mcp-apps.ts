@@ -703,14 +703,24 @@ const SUBSCRIPTION_CARD_SCRIPT = `
     const priceText = s.price ? app.fmtMoney(s.price.amount, s.price.currency) + (s.cycle ? ' / ' + s.cycle : '') : '—';
     const meta = [s.category, s.region, s.method_name || s.method, s.account].filter(Boolean).join(' · ');
     const spentObj = d.spent_total || d.spent;
+    const md = s.manual_due;
     const kpis = [
       { label: 'Current Plan', value: priceText },
-      { label: 'Next Charge', value: s.next_charge || '—' },
-      { label: 'Service Expires', value: d.expires || s.service_expires || '—' },
+      md
+        ? { label: md.state === 'overdue' ? 'Overdue' : md.state === 'due' ? 'Due Today' : 'Manual Expires', value: md.date || '—' }
+        : { label: 'Next Charge', value: s.next_charge || '—' },
+      { label: 'Service Expires', value: d.expires || s.service_expires || (md ? md.date : '') || '—' },
       { label: 'Total Spent', value: spentObj ? app.fmtMoney(spentObj.amount, spentObj.currency) : '—' },
     ];
     const files = Array.isArray(d.files) ? d.files : [];
     const charges = Array.isArray(d.charges) ? d.charges.slice(-6).reverse() : [];
+    const manualPill = md && md.state === 'overdue'
+      ? '<span class="pill warn">Overdue ' + app.esc(md.overdue_days) + 'd</span>'
+      : md && md.state === 'due'
+        ? '<span class="pill warn">Due today</span>'
+        : s.renewal === 'manual'
+          ? '<span class="pill">Manual</span>'
+          : '';
 
     root.innerHTML =
       '<div class="head">' +
@@ -719,6 +729,7 @@ const SUBSCRIPTION_CARD_SCRIPT = `
             (st.list ? '<button class="btn" id="backBtn">← List</button>' : '') +
             '<span>' + app.esc(s.name || 'Subscription') + '</span>' +
             (s.status ? '<span class="pill ' + statusTone(s.status) + '">' + app.esc(s.status) + '</span>' : '') +
+            manualPill +
           '</h1>' +
           (meta ? '<div class="sub">' + app.esc(meta) + '</div>' : '') +
         '</div>' +
@@ -762,11 +773,20 @@ const SUBSCRIPTION_CARD_SCRIPT = `
       (rows.length
         ? '<div class="list">' + rows.map((s) => {
             const p = s.price ? app.fmtMoney(s.price.amount, s.price.currency) : '—';
-            const meta = [s.category, s.cycle, s.next_charge ? 'Next ' + s.next_charge : ''].filter(Boolean).join(' · ');
+            const md = s.manual_due;
+            const dateMeta = md
+              ? (md.state === 'overdue' ? 'Overdue ' + md.overdue_days + 'd (' + md.date + ')' : md.state === 'due' ? 'Due today' : 'Expires ' + md.date)
+              : (s.next_charge ? 'Next ' + s.next_charge : '');
+            const meta = [s.category, s.cycle, dateMeta].filter(Boolean).join(' · ');
+            const manualTag = md && (md.state === 'overdue' || md.state === 'due')
+              ? '<span class="pill warn">' + app.esc(md.state === 'overdue' ? 'Overdue ' + md.overdue_days + 'd' : 'Due today') + '</span>'
+              : s.renewal === 'manual'
+                ? '<span class="pill">Manual</span>'
+                : '';
             return (
               '<button class="row" data-id="' + app.esc(s.id) + '">' +
                 '<span class="row-main"><span class="row-title">' + app.esc(s.name) + '</span><span class="row-meta">' + app.esc(meta) + '</span></span>' +
-                '<span class="row-right"><b>' + app.esc(p) + '</b><span class="pill ' + statusTone(s.status) + '">' + app.esc(s.status || '') + '</span></span>' +
+                '<span class="row-right"><b>' + app.esc(p) + '</b>' + manualTag + '<span class="pill ' + statusTone(s.status) + '">' + app.esc(s.status || '') + '</span></span>' +
               '</button>'
             );
           }).join('') + '</div>'
@@ -811,11 +831,9 @@ const CARPOOL_CARD_SCRIPT = `
 
   function owedNum(m, preferConverted) {
     const obj = m.owed || (m.pending_amount && typeof m.pending_amount === 'object' ? m.pending_amount : null);
-    if (obj) {
-      if (preferConverted) return obj.converted != null ? Number(obj.converted) : null;
-      return obj.amount != null ? Number(obj.amount) : 0;
-    }
-    return typeof m.pending_amount === 'number' ? m.pending_amount : 0;
+    // Missing or null amounts stay unknown (shown as —), never "Settled".
+    const v = obj ? (preferConverted ? obj.converted : obj.amount) : m.pending_amount;
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
   }
 
   function renderPlan(p, baseCcy) {
@@ -849,10 +867,10 @@ const CARPOOL_CARD_SCRIPT = `
         ? '<div class="section-title">Members (' + members.length + ')</div><div class="list">' + members.map((m) => {
             const feeAmt = m.fee && typeof m.fee === 'object' ? m.fee.amount : m.fee;
             const feeCcy = (m.fee && typeof m.fee === 'object' ? m.fee.currency : m.fee_currency) || baseCcy;
-            const owed = owedNum(m, false) || 0;
+            const owed = owedNum(m, false);
             const owedCcy = (m.owed && m.owed.currency) || (m.pending_amount && m.pending_amount.currency) || feeCcy;
-            const tone = m.left ? '' : owed > 0 ? 'warn' : 'ok';
-            const badge = m.left ? 'Left ' + m.left : owed > 0 ? 'Owes ' + app.fmtMoney(owed, owedCcy) : 'Settled';
+            const tone = m.left || owed == null ? '' : owed > 0 ? 'warn' : 'ok';
+            const badge = m.left ? 'Left ' + m.left : owed == null ? '—' : owed > 0 ? 'Owes ' + app.fmtMoney(owed, owedCcy) : 'Settled';
             const paidUntil = m.paid_until || m.paid_through;
             const meta = [
               m.exempt ? 'Exempt' : (feeAmt != null ? app.fmtMoney(feeAmt, feeCcy) : ''),

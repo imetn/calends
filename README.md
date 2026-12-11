@@ -37,6 +37,7 @@ Track what you pay, when it renews, and who owes you. Calends brings subscriptio
 - **Balances and shared plans** — track prepaid credit and gift cards, estimate when balances run out, and manage payments for friends. Shared plans have dated collection rules, member overrides, per-period receipts with skipped-period collection, prepayments and waivers, overdue tracking and exit refunds; the member sheet uses a monthly period grid with receipt details on click, prepayments and waivers, while people have private avatars, custom colors and a separate account for each plan.
 - **Reports and calendar** — spending trends, a daily heatmap with optional 3D bars, cash vs. accrual, funding flows, region and category profiles, prepaid value, cancellation savings, subscription checkups and a shareable year in review. Includes month/year calendars and a private ICS feed.
 - **Search** — find Chinese names by full pinyin, initials or mixed syllables in the subscription list, command palette and pickers.
+- **Included perks and resale proceeds** — track non-subscription perks (quotas, API credits, vouchers), activate them into linked or promo-to-full-price subscriptions, and record resale cash to see real net cost or net gain.
 - **Renewal reminders** — email, Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan and custom webhooks.
 - **AI access** — query and update your ledger from an MCP-compatible assistant, with scoped tokens and previews for write operations.
 - **Files** — keep invoices, receipts and contracts with subscriptions, link them to charges or contract terms, preview images and PDFs, and export a full backup with file content.
@@ -77,7 +78,7 @@ For upgrades, HTTPS, configuration and other options, see the [self-hosting guid
 
 ## AI & MCP
 
-Ask “What renews next week?”, “How much did I spend this year?” or “Netflix went up to $17.99 from today.” Calends provides 41 tools over a stateless [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` using Streamable HTTP.
+Ask “What renews next week?”, “How much did I spend this year?” or “Netflix went up to $17.99 from today.” Calends provides 42 tools over a stateless [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` using Streamable HTTP.
 
 On the **AI access** page (`/connect`), create a read-only or read/write token, then connect your client. Opening `/mcp` in a browser takes you to this page; MCP clients use the `/mcp` endpoint:
 

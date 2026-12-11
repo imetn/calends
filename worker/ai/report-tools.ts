@@ -1,5 +1,6 @@
 import { partialOut } from './tool-views.ts';
-import { type FxTotal, emptyTotal } from '../../shared/fx-total.ts';
+import { resaleRows, resalesOf, resaleValue } from '../../shared/perks.ts';
+import { sumTotals, scaleTotal, type FxTotal, emptyTotal } from '../../shared/fx-total.ts';
 import { addDays, addMonths, chargesBetween, diffDays, phaseSubs } from '../../shared/billing.ts';
 import { resolveState } from '../../shared/bundle.ts';
 import { chargeFxMissing, convertOn } from '../../shared/fx.ts';
@@ -91,6 +92,13 @@ function fxGaps(st: AppState, subs: readonly Subscription[], from: string, to: s
       g.subs.add(s.id);
       g.rows.push({ date: tr.date, ...ref(s), kind: tr.kind, original: { amount: round(tr.amount), currency: tr.currency } });
     }
+    for (const r of resalesOf(s)) {
+      if (r.date < from || r.date > to || r.date > today || Number.isFinite(resaleValue(st, r))) continue;
+      g.months.add(r.date.slice(0, 7));
+      g.currencies.add(r.currency);
+      g.subs.add(s.id);
+      g.rows.push({ date: r.date, ...ref(s), kind: 'resale', original: { amount: r.amount, currency: r.currency } });
+    }
     for (const p of phaseSubs(s))
       if (!Number.isFinite(convertOn(1, p.currency, base, '9999-12-31', undefined, st.fx))) {
         g.currencies.add(p.currency);
@@ -106,6 +114,23 @@ const pct = (n: number | undefined) => (n == null || !Number.isFinite(n) ? null 
 const ref = (s: Subscription) => ({ subscription_id: s.id, name: s.name });
 const cmp = (c: Comparison | undefined, missing: boolean) =>
   !c ? null : missing ? { amount: null, percent: null } : { amount: num(c.amount), percent: pct(c.percent) };
+
+export function resaleReport(st: AppState, from: string, to: string, today: string) {
+  const rows = resaleRows(st, from, to, today);
+  const recovered = scaleTotal(sumTotals(rows.map((r) => r.partial)), -1);
+  return {
+    recovered: recovered.incomplete ? null : num(recovered.value),
+    recovered_partial: { ...partialOut(recovered), incomplete: recovered.incomplete },
+    resales: rows.map(({ sub, resale, amount }) => ({
+      ...ref(sub),
+      id: resale.id,
+      date: resale.date,
+      item: resale.item,
+      original: { amount: resale.amount, currency: resale.currency },
+      amount: num(amount),
+    })),
+  };
+}
 
 function chargeOut(st: AppState, r: ChargeRow) {
   const c = r.original;
@@ -303,11 +328,12 @@ export function monthReportOut(st: AppState, month: string, today: string) {
     today,
     currency: st.settings.baseCurrency,
     basis:
-      'Net cash at my share, each past charge at its own day’s FX; refunds negative. total/paid/pending and months include second-hand transfers (buy outflow, sell inflow) up to today; count, composition, top and upcoming exclude transfers. Proxy payments excluded.',
+      'Net cash at my share, each past charge at its own day’s FX; refunds negative. total/paid/pending and months include resale receipts and second-hand transfers (buy outflow, sell inflow) up to today; count, composition, top and upcoming exclude transfers. Proxy payments excluded.',
     ...gapsOut(g, from, to),
     blocks: r.blocks.map((b) => blockOut(st, b, missing)),
     months: r.months.map(monthOut),
     next_month: monthOut(r.next),
+    ...resaleReport(scoped, from, to, today),
     transfers: transfers.map((x) => ({
       date: x.date,
       ...ref(x.sub),
@@ -336,12 +362,13 @@ export function scopeReportOut(st: AppState, today: string, f: Record<string, un
   const bad = g.currencies.size > 0;
   const missing: Missing = { headline: bad, previous: bad, yearly: bad, trend: bad, composition: bad, subs: g.subs };
   return {
+    ...resaleReport({ ...st, subscriptions: subs }, '0001-01-01', today, today),
     as_of: today,
     known_total: partialOut(partial).known_total,
     totals: partialOut(partial),
     currency: st.settings.baseCurrency,
     basis:
-      'Selection lifecycle supplies all-history net cash at my share, average duration and complete recorded stops. Legacy headline blocks retain MRR/annual at current FX, paid this year and stop losses at my share; trend = 12 cash months through this month, paid through today (cash vs accrual); upcoming = next 30 days. Transfers are not part of this report. When nothing has recurring cost, the headline switches to lifetime totals (mode=total).',
+      'Selection lifecycle supplies all-history net cash at my share, average duration and complete recorded stops. Legacy headline blocks retain MRR/annual at current FX, paid this year and stop losses at my share; trend = 12 cash months through this month, paid through today (cash vs accrual); upcoming = next 30 days. Transfers are not part of this report. Resale receipts reduce net spending. When nothing has recurring cost, the headline switches to lifetime totals (mode=total).',
     lifecycle: report.lifecycle
       ? {
           cumulative_spending: lifecycleTotal(report.lifecycle.spent),

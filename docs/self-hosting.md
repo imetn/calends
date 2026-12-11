@@ -31,7 +31,7 @@ docker logs calends
 
 Open `http://localhost:8787/` and use the setup token printed in the logs on the login page. The named volume `calends-data` persists all of `/data`, including the SQLite database state and generated setup token. No Cloudflare account is required.
 
-For production, pin a full version tag such as `xizozhe/calends:1.84.0` and change it deliberately when upgrading. `latest` follows the main branch; `1.84` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
+For production, pin a full version tag such as `xizozhe/calends:1.91.0` and change it deliberately when upgrading. `latest` follows the main branch; `1.91` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
 
 If you use the [Compose file from the quick start](../README.md#docker), upgrade with `docker compose pull && docker compose up -d`.
 
@@ -54,7 +54,7 @@ Since v1.1.0, prebuilt images are published to both registries and can be pulled
 - Docker Hub: `xizozhe/calends` (equivalently `docker.io/xizozhe/calends`).
 - GitHub Container Registry (GHCR): `ghcr.io/imetn/calends`.
 
-Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `latest` for main-branch builds and version tags such as `1.84.0` and `1.84` for a `v1.84.0` release.
+Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `latest` for main-branch builds and version tags such as `1.91.0` and `1.91` for a `v1.91.0` release.
 
 Building from source does not depend on a published Calends image; it still downloads base images and build dependencies.
 
@@ -72,7 +72,7 @@ Compose builds `calends:local`, starts the service on port 8787 and mounts the n
 
 The supplied `docker/docker-compose.yml` builds from source. To use a prebuilt image instead, use [`docker/compose.prebuilt.yml`](../docker/compose.prebuilt.yml).
 
-Use `ghcr.io/imetn/calends:latest` as an alternative, or pin a version such as `1.84.0`. In `docker/`, run `docker compose -f compose.prebuilt.yml pull` followed by `docker compose -f compose.prebuilt.yml up -d` to start or upgrade this configuration. Compose recreates the container when the image changes and retains `calends_calends-data`.
+Use `ghcr.io/imetn/calends:latest` as an alternative, or pin a version such as `1.91.0`. In `docker/`, run `docker compose -f compose.prebuilt.yml pull` followed by `docker compose -f compose.prebuilt.yml up -d` to start or upgrade this configuration. Compose recreates the container when the image changes and retains `calends_calends-data`.
 
 To build and run without Compose, from the repository root:
 
@@ -103,14 +103,14 @@ On Debian or Ubuntu, one command installs Calends with its own copy of Node and 
 curl -fsSL https://calends.date/install.sh | sudo bash
 ```
 
-Run the same command to upgrade. It backs up your data, keeps your settings, and restores the previous version and its data if the new one doesn't start. `--version 1.84.0` installs a specific version, and `--uninstall` removes the program but keeps your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
+Run the same command to upgrade. It backs up your data, keeps your settings, and restores the previous version and its data if the new one doesn't start. `--version 1.91.0` installs a specific version, and `--uninstall` removes the program but keeps your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
 
 The rest of this section is the same installation done by hand, for other distributions.
 
 A small VPS doesn't need Docker. Since 1.26.0, each [release](https://github.com/imetn/calends/releases) includes a tarball that runs the same code as the image, needs no npm install, and works on x86 and ARM. It requires Linux, systemd and a system-wide Node 24 (check with `node -v`); the service can't read a Node installed under a home directory, such as with nvm.
 
 ```bash
-VERSION=1.84.0
+VERSION=1.91.0
 curl -fLO https://github.com/imetn/calends/releases/download/v$VERSION/calends-$VERSION.tar.gz
 curl -fLO https://github.com/imetn/calends/releases/download/v$VERSION/calends-$VERSION.tar.gz.sha256
 sha256sum -c calends-$VERSION.tar.gz.sha256
@@ -165,20 +165,21 @@ When a newer release is out, Settings marks the version row; open it for an exce
 
 For Cloudflare, set variables and bindings in your Wrangler configuration and use secrets for credentials. For Docker, pass supported environment variables with `-e` or through Compose.
 
-| Setting                                | Cloudflare                  | Docker                                   | Purpose                                                                                                                                                                              |
-| -------------------------------------- | --------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SETUP_TOKEN`                          | Secret                      | Environment variable; generated if unset | Used to set the owner password on a fresh install.                                                                                                                                   |
-| `SITE_URL`                             | Variable                    | Environment variable                     | Public URL used in reminders and calendar links; auto-detected if unset.                                                                                                             |
-| `TRUST_PROXY`                          | —                           | Environment variable                     | Usually leave unset. `off` ignores `X-Forwarded-For`; a comma-separated IP or CIDR list adds proxies to trust, such as another CDN. See [Custom domains](#custom-domains-and-https). |
-| `EMAIL`, `MAIL_FROM`, `MAIL_FROM_NAME` | Email binding and variables | Not configured by the image entrypoint   | Optional email delivery; see below. Other notification channels are configured in the app.                                                                                           |
-| `OLD_HOSTS`                            | Variable                    | Not forwarded by the image entrypoint    | Comma-separated old domains. With `SITE_URL` set, pages on these hosts redirect there with HTTP 301; API, MCP and calendar feeds remain accessible.                                  |
-| `BASE_PATH`                            | Variable                    | Build argument and environment variable  | Optional subpath without a trailing slash, e.g. `/calends`. Use the same value at build time and runtime; see [subpath deployment](#subpath-deployment).                             |
-| `CALENDS_TELEMETRY`, `DO_NOT_TRACK`    | Variable                    | Environment variable                     | `CALENDS_TELEMETRY=0` or `DO_NOT_TRACK=1` turns off anonymous usage statistics and locks the setting off; see [Privacy](../README.md#privacy).                                       |
-| `FILES`                                | R2 bucket binding           | Built in, stored under `DATA_DIR/files`  | Storage for the Files page. Without the binding on Cloudflare, uploads are turned off.                                                                                               |
-| `FILES_LIMIT_MB`                       | Variable                    | Environment variable                     | Total file storage limit in MB; default `300`. Each file is at most 10 MB.                                                                                                           |
-| `DATA_DIR`                             | —                           | Environment variable                     | SQLite data directory; default `/data`. Persist this directory in a volume.                                                                                                          |
-| `PORT`                                 | —                           | Environment variable                     | Listening port; default `8787`.                                                                                                                                                      |
-| `HOST`                                 | —                           | Environment variable                     | Listening address; default `0.0.0.0`. Without Docker, set `127.0.0.1` behind a reverse proxy. With Docker, leave it and publish with `-p 127.0.0.1:8787:8787`.                       |
+| Setting                                                        | Cloudflare                  | Docker                                             | Purpose                                                                                                                                                                              |
+| -------------------------------------------------------------- | --------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SETUP_TOKEN`                                                  | Secret                      | Environment variable; generated if unset           | Used to set the owner password on a fresh install.                                                                                                                                   |
+| `SITE_URL`                                                     | Variable                    | Environment variable                               | Public URL used in reminders and calendar links; auto-detected if unset.                                                                                                             |
+| `TRUST_PROXY`                                                  | —                           | Environment variable                               | Usually leave unset. `off` ignores `X-Forwarded-For`; a comma-separated IP or CIDR list adds proxies to trust, such as another CDN. See [Custom domains](#custom-domains-and-https). |
+| `EMAIL`, `MAIL_FROM`, `MAIL_FROM_NAME`                         | Email binding and variables | `MAIL_FROM` / `MAIL_FROM_NAME` with `SMTP_*` below | Optional email delivery; see [Email reminders](#email-reminders). Other notification channels are configured in the app.                                                             |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASS` | —                           | Environment variables                              | Native SMTP email delivery for Docker and `install.sh` installs; see [Email reminders](#email-reminders).                                                                            |
+| `OLD_HOSTS`                                                    | Variable                    | Not forwarded by the image entrypoint              | Comma-separated old domains. With `SITE_URL` set, pages on these hosts redirect there with HTTP 301; API, MCP and calendar feeds remain accessible.                                  |
+| `BASE_PATH`                                                    | Variable                    | Build argument and environment variable            | Optional subpath without a trailing slash, e.g. `/calends`. Use the same value at build time and runtime; see [subpath deployment](#subpath-deployment).                             |
+| `CALENDS_TELEMETRY`, `DO_NOT_TRACK`                            | Variable                    | Environment variable                               | `CALENDS_TELEMETRY=0` or `DO_NOT_TRACK=1` turns off anonymous usage statistics and locks the setting off; see [Privacy](../README.md#privacy).                                       |
+| `FILES`                                                        | R2 bucket binding           | Built in, stored under `DATA_DIR/files`            | Storage for the Files page. Without the binding on Cloudflare, uploads are turned off.                                                                                               |
+| `FILES_LIMIT_MB`                                               | Variable                    | Environment variable                               | Total file storage limit in MB; default `300`. Each file is at most 10 MB.                                                                                                           |
+| `DATA_DIR`                                                     | —                           | Environment variable                               | SQLite data directory; default `/data`. Persist this directory in a volume.                                                                                                          |
+| `PORT`                                                         | —                           | Environment variable                               | Listening port; default `8787`.                                                                                                                                                      |
+| `HOST`                                                         | —                           | Environment variable                               | Listening address; default `0.0.0.0`. Without Docker, set `127.0.0.1` behind a reverse proxy. With Docker, leave it and publish with `-p 127.0.0.1:8787:8787`.                       |
 
 For file uploads on Cloudflare, create a private R2 bucket with `npx wrangler r2 bucket create calends-files`, add `"r2_buckets": [{ "binding": "FILES", "bucket_name": "calends-files" }]` to your Wrangler configuration, then redeploy. Keep public access disabled. Without `FILES`, uploads are unavailable and the rest of the ledger continues to work. Docker stores content under `/data/files`; persist the entire `/data` volume.
 
@@ -252,9 +253,28 @@ Publish the port only to the proxy (`-p 127.0.0.1:8787:8787`). If Calends is rea
 
 ### Email reminders
 
-Cloudflare deployments can send email through the `EMAIL` binding. The repository's `wrangler.jsonc` contains commented examples for `send_email`, `MAIL_FROM` and `MAIL_FROM_NAME`; enable these with a verified sender. Then configure the notification channel in the app.
+Cloudflare deployments can send email through the `EMAIL` binding. The repository's `wrangler.jsonc` contains commented examples for `send_email`, `MAIL_FROM` and `MAIL_FROM_NAME`; enable these with a verified sender. Then configure the **Email** channel in the app.
 
-Self-hosted deployments routing email through an external SMTP relay or automation service can use a **Custom webhook** channel: the JSON payload includes `html` (Calends' built-in responsive HTML email) alongside `text`, `markdown`, `subject`, `intro`, `kind`, `sections` and `url`. For private or local-only installs whose mail provider proxies remote images, the payload also provides `inlineHtml` (using `cid:` references) and `attachments` (base64 `{ cid, filename, contentType, encoding, content }` entries for the Calends logo and bundled subscription/payment icons) so relays can attach them inline without exposing Calends publicly; if using `html` without inline attachments, set `SITE_URL` to a reachable external URL.
+Docker and `install.sh` deployments support native SMTP directly through environment variables (pass them in `docker-compose.yml` / container settings or `/etc/calends.env`, then add an **Email** channel with your recipient address in **Settings → Notification channels**):
+
+| Variable                 | Required                                | Default / Rules                                                                                                                                            |
+| ------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SMTP_HOST`              | Yes (enables SMTP)                      | Bare hostname or IP address (no `smtp://`, path, or `:port`).                                                                                              |
+| `SMTP_TLS`               | No                                      | `starttls`, `implicit`, or `plain`. Defaults to `implicit` when `SMTP_PORT=465`, otherwise `starttls` (STARTTLS upgrade is required and never downgrades). |
+| `SMTP_PORT`              | No                                      | `587` (`starttls`), `465` (`implicit`), or `25` (`plain`).                                                                                                 |
+| `SMTP_USER`, `SMTP_PASS` | Optional pair                           | Set both or omit both (use an app password for Gmail / Fastmail / QQ / 163). Disallowed when `SMTP_TLS=plain`.                                             |
+| `MAIL_FROM`              | Required unless `SMTP_USER` is an email | Single ASCII sender address; automatically reuses `SMTP_USER` when omitted and `SMTP_USER` is an email address.                                            |
+| `MAIL_FROM_NAME`         | No                                      | Sender display name; defaults to `Calends`.                                                                                                                |
+
+Notes for native SMTP:
+
+- Calends automatically embeds its logo and bundled subscription/payment icons as `cid:` inline attachments over SMTP, so private NAS or LAN installs show rich HTML reminder emails without exposing Calends publicly.
+- For private/self-signed SMTP certificates, mount the CA certificate and set Node's `NODE_EXTRA_CA_CERTS`.
+- Microsoft 365 / Outlook.com accounts that have disabled SMTP basic authentication are not supported by username/password SMTP; use another provider or a custom relay.
+- Invalid SMTP environment variables disable mail and log a sanitized diagnostic without blocking ledger startup; check the Email channel sheet in Settings and click **Test** after restarting.
+- Protect files containing `SMTP_PASS` (`docker-compose.yml`, `/etc/calends.env` with `chmod 600`) and host access: Calends clears `SMTP_PASS` from Node's `process.env` after startup, but container definitions and the OS initial process environment (`/proc/<pid>/environ`) still hold startup variables.
+
+If you prefer routing email through an external relay or automation service, **Custom webhook** remains available: the JSON payload includes `html`, `inlineHtml` (`cid:` references), `attachments` (`{ cid, filename, contentType, encoding, content }`), `text`, `markdown`, `subject`, `intro`, `kind`, `sections`, and `url`.
 
 Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan and custom webhooks need no additional server configuration.
 
@@ -270,7 +290,7 @@ Read the README and docs/self-hosting.md first.
    set it with node scripts/wrangler.mjs secret put SETUP_TOKEN, then run npm run deploy.
    Configure my custom domain in the active Wrangler configuration before deploying, if requested.
 3. Docker: prefer a prebuilt image from xizozhe/calends (or ghcr.io/imetn/calends).
-   Pin a version such as 1.84.0 for production, pull it, then run it on port 8787 with
+   Pin a version such as 1.91.0 for production, pull it, then run it on port 8787 with
    calends-data mounted at /data. Read the setup token with docker logs calends.
    Build from source only when needed, for example for subpath deployment.
    For public access, configure HTTPS with my chosen proxy.

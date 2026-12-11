@@ -458,6 +458,55 @@ export function parseModelsResponse(protocol: AiProtocol, body: unknown): string
   return [];
 }
 
+/** 判断端点是否属于 OpenCode（如 opencode.ai/zen/go、opencode.ai/inference/go 或保留路径的反代） */
+export function isOpenCodeBaseUrl(baseUrl: string | undefined): boolean {
+  const raw = (baseUrl ?? '').trim();
+  if (!raw) return false;
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase();
+    if (host === 'opencode.ai' || host.endsWith('.opencode.ai')) return true;
+    return /\/(?:zen|inference)\/go(?:\/|$)/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** 清理会话 ID 为稳定的短标识，仅保留安全 ASCII 字符 */
+export function normalizeSessionId(raw: string | undefined): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .trim()
+    .replace(/[^A-Za-z0-9_-]+/g, '')
+    .slice(0, 64);
+  return cleaned && cleaned !== 'ses_' ? cleaned : undefined;
+}
+
+/** 构造供应商所需的附加请求头：OpenCode Go 要求稳定会话 ID 与客户端标识用于路由与提示词缓存 */
+export function providerRequestHeaders(
+  baseUrl: string | undefined,
+  opts?: { sessionId?: string; forceOpenCodeSession?: boolean },
+): Record<string, string> | undefined {
+  const sid = normalizeSessionId(opts?.sessionId);
+  if (!sid) return undefined;
+  if (!opts?.forceOpenCodeSession && !isOpenCodeBaseUrl(baseUrl)) return undefined;
+  const value = sid.startsWith('ses_') ? sid : `ses_${sid}`;
+  return {
+    'x-opencode-session': value,
+    'user-agent': 'calends/1.0',
+  };
+}
+
+/** 判断上游错误是否为缺少 x-opencode-session 导致的 400/422 拒绝（兼容反代隐藏原始域名场景） */
+export function isMissingOpenCodeSessionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { status?: unknown; statusCode?: unknown; message?: unknown; responseBody?: unknown };
+  const status = typeof e.statusCode === 'number' ? e.statusCode : typeof e.status === 'number' ? e.status : undefined;
+  if (status !== undefined && status !== 400 && status !== 422) return false;
+  const text = `${typeof e.message === 'string' ? e.message : ''}\n${typeof e.responseBody === 'string' ? e.responseBody : ''}`;
+  return /x-opencode-session/i.test(text);
+}
+
 /** HTTP 错误码 → 错误类别（前端按类别给出提示与处理办法） */
 export type ErrorKind = 'auth' | 'balance' | 'rate' | 'params' | 'server' | 'network' | 'config';
 

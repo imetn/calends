@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OTHER, flowGraph, flowLevels, flowShares, netByItem, roundShares, shareProfile, streamLayers, waterfallDomain } from './chart-data.ts';
+import { OTHER, flowGraph, flowLayout, flowLevels, flowShares, netByItem, roundShares, shareProfile, streamLayers, waterfallDomain } from './chart-data.ts';
 
 const row = (from: string, to: string, value: number) => ({ from, fromLabel: from, to, toLabel: to, value });
 
@@ -192,4 +192,167 @@ test('flowShares 每层节点合计 100%，节点唯一的出线或入线与节�
   assert.equal(s.get('0\u0001a\u0001x'), s.get('0\u0001a'));
   assert.equal(s.get('1\u0001y\u00013'), s.get('2\u00013'));
   assert.equal(s.get('2\u00012'), s.get('2\u00013'));
+});
+
+function assertFlowLayoutInvariants(g: ReturnType<typeof flowLevels>, layout: ReturnType<typeof flowLayout>, barGap = 8, labelGap = 36) {
+  assert.ok(layout.k > 0);
+  assert.ok(layout.height >= 320);
+  g.levels.forEach((nodes, lv) => {
+    const pos = nodes.map((nd) => {
+      const p = layout.nodes[lv].get(nd.key)!;
+      assert.ok(p, `missing pos lv=${lv} key=${nd.key}`);
+      assert.ok(Math.abs(p.len - nd.value * layout.k) < 1e-9, '条高严格按金额比例');
+      assert.ok(Math.abs(p.mid - (p.o + p.len / 2)) < 1e-9, '标签中点与色条中点严格重合');
+      return p;
+    });
+    if (!pos.length) return;
+    assert.ok(pos[0].o >= -1e-6, '首个色条不越上界');
+    assert.ok(pos[0].mid >= labelGap / 2 - 1e-6, '首个标签不越上界');
+    const last = pos[pos.length - 1];
+    assert.ok(last.o + last.len <= layout.height + 1e-6, '末个色条不越下界');
+    assert.ok(last.mid + labelGap / 2 <= layout.height + 1e-6, '末个标签不越下界');
+    for (let i = 1; i < pos.length; i++) {
+      assert.ok(pos[i].mid - pos[i - 1].mid >= labelGap - 1e-6, `同层标签间距不足 lv=${lv} i=${i}`);
+      assert.ok(pos[i].o - (pos[i - 1].o + pos[i - 1].len) >= barGap - 1e-6, `同层色条间距不足 lv=${lv} i=${i}`);
+    }
+  });
+}
+
+test('flowLayout：Issue #45 大额分支叠加多个小额节点时，标签与色条严格对齐且不跨分类错位', () => {
+  const r = (m: string, c: string, s: string, v: number) => ({ path: [m, c, s], labels: [m, c, s], value: v });
+  const g = flowLevels(
+    [
+      r('m1', '健康', '乐刻运动', 2000),
+      r('m1', '健康', '练练健身', 87),
+      r('m1', 'AI', 'ChatGPT Plus', 393),
+      r('m2', 'AI', 'ChatGPT Plus', 107),
+      r('m2', 'AI', 'Google Gemini', 300),
+      r('m2', 'AI', 'X Premium', 70),
+      r('m1', '效率', 'WPS', 350),
+      r('m1', '效率', '滴答清单', 120),
+      r('m1', '效率', 'Notion', 180),
+      r('m1', '效率', 'Raycast', 100),
+      r('m1', '媒体', 'A', 300),
+      r('m1', '媒体', 'B', 100),
+      r('m1', '媒体', 'C', 50),
+      r('m1', '工具', 'IDM', 180),
+      r('m1', '工具', '小工具', 40),
+      r('m1', '影音', 'Spotify', 120),
+      r('m1', '云服务', 'iCloud', 80),
+    ],
+    [5, 6, 8],
+  );
+  const layout = flowLayout(g);
+  assertFlowLayoutInvariants(g, layout);
+  // 「健康」下最后一个色条必须完全位于「AI」首个订阅的标签之上，不会把 AI 标签推到健康色条旁边
+  const healthEnd = layout.nodes[2].get('练练健身')!;
+  const aiFirst = layout.nodes[2].get('ChatGPT Plus')!;
+  assert.ok(aiFirst.mid > healthEnd.o + healthEnd.len);
+  // 中间层「健康」「AI」应对齐各自子项区间附近（不缩在图中央）
+  const healthCat = layout.nodes[1].get('健康')!;
+  const aiCat = layout.nodes[1].get('AI')!;
+  const gym = layout.nodes[2].get('乐刻运动')!;
+  assert.ok(Math.abs(healthCat.mid - gym.mid) < 20);
+  assert.ok(Math.abs(aiCat.mid - layout.nodes[2].get('Google Gemini')!.mid) < 30);
+});
+
+test('flowLayout：极端偏斜（95% 单项）、均等 14 项、左层最长与空图都保持不变式', () => {
+  const r = (m: string, c: string, s: string, v: number) => ({ path: [m, c, s], labels: [m, c, s], value: v });
+  // 极端偏斜：1 个大项 + 13 个极小项
+  const skewed = flowLevels(
+    [r('m1', 'c1', 's0', 9500), ...Array.from({ length: 13 }, (_, i) => r(i % 2 ? 'm2' : 'm1', `c${(i % 5) + 2}`, `s${i + 1}`, 38))],
+    [5, 6, 8],
+  );
+  const skewedLayout = flowLayout(skewed);
+  assertFlowLayoutInvariants(skewed, skewedLayout);
+  assert.ok(skewed.total * skewedLayout.k >= 239.9, '极端偏斜时保底带子总厚度');
+
+  // 14 个均等项：保持标准高度不额外拉长
+  const even = flowLevels(
+    Array.from({ length: 14 }, (_, i) => r(`m${i % 2}`, `c${i % 6}`, `s${i}`, 100)),
+    [5, 6, 8],
+  );
+  const evenLayout = flowLayout(even);
+  assertFlowLayoutInvariants(even, evenLayout);
+  assert.equal(evenLayout.height, 14 * 36);
+
+  // 第一层节点最多（左层定锚、向右对齐）
+  const leftAnchor = flowLevels(
+    [r('m1', 'c1', 's1', 900), r('m2', 'c1', 's1', 10), r('m3', 'c2', 's2', 10), r('m4', 'c2', 's2', 10), r('m5', 'c2', 's2', 10)],
+    [5, 6, 8],
+  );
+  const leftLayout = flowLayout(leftAnchor);
+  assertFlowLayoutInvariants(leftAnchor, leftLayout);
+  // c2 与 s2 只接底部的 m3–m5，向右对齐后应落在图下半区而非贴顶
+  assert.ok(leftLayout.nodes[1].get('c2')!.mid > leftLayout.nodes[1].get('c1')!.mid);
+  assert.ok(Math.abs(leftLayout.nodes[2].get('s2')!.mid - leftLayout.nodes[1].get('c2')!.mid) < 1);
+
+  // 小而均衡的图走 kMax 快速分支，保持最小高度 320
+  const balanced = flowLevels([r('m1', 'c1', 's1', 50), r('m2', 'c2', 's2', 50)], [5, 6, 8]);
+  const balancedLayout = flowLayout(balanced);
+  assertFlowLayoutInvariants(balanced, balancedLayout);
+  assert.equal(balancedLayout.height, 320);
+  assert.ok(Math.abs(balanced.total * balancedLayout.k - (320 - 8)) < 1e-6);
+
+  // 中间层定锚：同时向左和向右松弛对齐
+  const midAnchor = flowLayout({
+    levels: [
+      [
+        { key: 'm1', label: 'M1', value: 80 },
+        { key: 'm2', label: 'M2', value: 20 },
+      ],
+      [
+        { key: 'c1', label: 'C1', value: 70 },
+        { key: 'c2', label: 'C2', value: 10 },
+        { key: 'c3', label: 'C3', value: 10 },
+        { key: 'c4', label: 'C4', value: 10 },
+      ],
+      [
+        { key: 's1', label: 'S1', value: 80 },
+        { key: 's2', label: 'S2', value: 20 },
+      ],
+    ],
+    links: [
+      { level: 0, from: 'm1', to: 'c1', value: 70 },
+      { level: 0, from: 'm1', to: 'c2', value: 10 },
+      { level: 0, from: 'm2', to: 'c3', value: 10 },
+      { level: 0, from: 'm2', to: 'c4', value: 10 },
+      { level: 1, from: 'c1', to: 's1', value: 70 },
+      { level: 1, from: 'c2', to: 's1', value: 10 },
+      { level: 1, from: 'c3', to: 's2', value: 10 },
+      { level: 1, from: 'c4', to: 's2', value: 10 },
+    ],
+    total: 100,
+  });
+  assert.ok(midAnchor.nodes[0].get('m2')!.mid > midAnchor.nodes[1].get('c2')!.mid);
+  assert.ok(midAnchor.nodes[2].get('s2')!.mid > midAnchor.nodes[1].get('c2')!.mid);
+
+  // 单节点层、混有空层、孤立节点、无效连线以及 barGap > labelGap 自定义参数都能安全排布
+  const mixed = flowLayout(
+    {
+      levels: [
+        [{ key: 'only', label: 'Only', value: 100 }],
+        [],
+        [
+          { key: 'a', label: 'A', value: 60 },
+          { key: 'b', label: 'B', value: 40 },
+        ],
+      ],
+      links: [
+        { level: 0, from: 'only', to: 'missing', value: 50 },
+        { level: 0, from: 'only', to: 'a', value: -10 },
+      ],
+      total: 100,
+    },
+    { barGap: 40, labelGap: 20, minHeight: 200, minBody: 120 },
+  );
+  assert.ok(mixed.k > 0);
+  assert.equal(mixed.nodes[1].size, 0);
+  assert.ok(mixed.nodes[2].get('b')!.o - (mixed.nodes[2].get('a')!.o + mixed.nodes[2].get('a')!.len) >= 40 - 1e-6);
+
+  // 空图和非有限合计不崩溃
+  const empty = flowLayout({ levels: [[], [], []], links: [], total: 0 });
+  assert.equal(empty.k, 0);
+  assert.equal(empty.height, 320);
+  assert.equal(flowLayout({ levels: [[{ key: 'a', label: 'A', value: 1 }]], links: [], total: Number.POSITIVE_INFINITY }).k, 0);
 });

@@ -4,7 +4,10 @@
   },
   "renewal": {
     "afterTrial": "Primeira cobrança após o teste",
-    "elapsed": "{pct}% do período decorrido"
+    "elapsed": "{pct}% do período decorrido",
+    "expires": "Vence em",
+    "dueToday": "Vence hoje",
+    "overdue": "Vencida"
   },
   "overlap": {
     "title": "Também ativo",
@@ -17,7 +20,8 @@
     "resume": "Retomar",
     "manage": "Gerenciar",
     "share": "Compartilhar",
-    "copyImage": "Copiar como imagem"
+    "copyImage": "Copiar como imagem",
+    "renew": "Renovar"
   },
   "toast": {
     "resumed": "Cobrança retomada",
@@ -78,7 +82,8 @@
     "add": "Adicionar registro (reembolso, ajuste, cobrança com falha, valor no cartão…)",
     "head": {
       "service": "Período de serviço",
-      "paid": "Pago em"
+      "paid": "Pago em",
+      "original": "Valor original"
     },
     "to": "Até {date}"
   },
@@ -264,6 +269,7 @@
     "since": "Desde {date}"
   },
   "settlement": {
+    "allocationPending": "Ainda falta alocar {amount} do pagamento de {date} porque o valor excede o intervalo de cálculo das cobranças.",
     "due": "A pagar",
     "overdue": "Vencida",
     "partial": "Paga em parte",
@@ -286,5 +292,85 @@
     "fromFree": "Incluso com {name}",
     "fromAddon": "Complemento de {name}",
     "parentStatus": "Principal: {status}"
+  },
+  "perk": {
+    "title": "Benefícios incluídos ({count})",
+    "titleShort": "Benefícios incluídos",
+    "addTitle": "Adicionar benefício",
+    "editTitle": "Editar benefício",
+    "name": "Nome",
+    "namePlaceholder": "ex. Colab 2000h/mês, US$ 200 API, cupom 50%",
+    "cycle": "Ciclo",
+    "followParent": "Segue o plano principal",
+    "from": "Válido a partir de",
+    "until": "Válido até",
+    "datesHint": "Deixe em branco para seguir a assinatura principal.",
+    "used": "Usado",
+    "markUsed": "Marcar como usado",
+    "unmarkUsed": "Marcar como não usado",
+    "activate": "Criar assinatura vinculada",
+    "activated": "Assinatura vinculada criada",
+    "saved": "Benefícios salvos",
+    "foot": "Cotas, créditos de API ou cupons. Não afeta cobranças nem a página pública.",
+    "none": "Nenhum benefício",
+    "untilShort": "Até {date}",
+    "fromShort": "A partir de {date}",
+    "status": {
+      "active": "Ativo",
+      "used": "Usado",
+      "expired": "Expirado",
+      "paused": "Pausado",
+      "ended": "Encerrado"
+    },
+    "oneOff": "Único"
+  },
+  "resale": {
+    "title": "Receitas de revenda",
+    "add": "Registrar revenda",
+    "addShort": "Revenda",
+    "addTitle": "Registrar receita de revenda",
+    "editTitle": "Editar revenda",
+    "item": "Benefício / item",
+    "itemPlaceholder": "ex. Colab 2000h, assinatura inclusa",
+    "customItem": "Item personalizado",
+    "received": "Recebido",
+    "date": "Data de recebimento",
+    "forDate": "Data do benefício",
+    "dateHint": "Data opcional do benefício para recebimentos posteriores; câmbio e fluxo seguem a data de recebimento.",
+    "owner": "Creditar em",
+    "pickOwner": "Selecionar assinatura",
+    "ownerHint": "Receitas de assinaturas inclusas gratuitas abatem o custo do plano principal.",
+    "ownerAmbiguous": "Esta data cruza fases ou vínculos anteriores. Selecione explicitamente a assinatura.",
+    "creditedTo": "Revendido {amount} (em {name})",
+    "kpiNote": "Provedor {service}\nRevenda {recovered}",
+    "saved": "Revenda salva",
+    "evTitle": "Receita de revenda",
+    "foot": "Receitas de revenda de benefícios. Reduz o custo líquido sem alterar preço de tabela ou MRR.",
+    "none": "Sem registros de revenda",
+    "count": {
+      "one": "{count} venda",
+      "other": "{count} vendas"
+    }
+  },
+  "renew": {
+    "title": "Registrar renovação",
+    "confirm": "Renovar",
+    "saved": "Renovação registrada",
+    "payDate": "Data do pagamento",
+    "anchor": "Iniciar em",
+    "anchorSub": "Vencimento anterior: {date}",
+    "anchorPayDate": "Data do pagamento",
+    "anchorDue": "Vencimento anterior",
+    "periods": "Períodos",
+    "periodUnit": {
+      "one": "período",
+      "other": "períodos"
+    },
+    "paidAmount": "Total pago",
+    "notePlaceholder": "Observação da renovação (opcional)",
+    "previewManual": "Cobre {start} – {until}, próximo vencimento: {due}",
+    "previewAuto": "Cobre {start} – {until}, depois renova automaticamente em {due}",
+    "previewLifetime": "Muda para vitalício em {start} sem novas renovações",
+    "previewGap": "Mantém intervalo de {duration} ({from} – {to}), exibido tracejado na linha do tempo"
   }
 }

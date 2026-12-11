@@ -8,7 +8,10 @@
   "renew": {
     "introEnds": "特典価格が終了し、通常価格に戻ります",
     "headline": "{name}が{when}に{price}で更新されます",
-    "billHeadline": "{name}の請求は{when}：{price}"
+    "billHeadline": "{name}の請求は{when}：{price}",
+    "manualTag": "手動更新",
+    "manualHeadline": "{name} は{when}に満了します（手動更新・{price}）",
+    "manualTodayHeadline": "{name} は本日満了です（手動更新・{price}）"
   },
   "ending": {
     "sub": "{when}に終了、更新はされません",
@@ -112,7 +115,8 @@
       "sendKey": "SendKey",
       "url": "URL"
     },
-    "emailNotConfigured": "このサーバーではメール送信が設定されていません（EMAIL バインディングと MAIL_FROM が必要）。別のチャネルを使うか、README を参照してください。"
+    "emailNotConfigured": "このサーバーではメール送信が設定されていません（Cloudflare では EMAIL バインディングと MAIL_FROM、Docker／セルフホストでは SMTP_HOST が必要です）。別の通知先を使うか、セルフホスト手順を参照してください。",
+    "invalidEmail": "宛先メールアドレスの形式が正しくありません"
   },
   "sender": "Calends",
   "contract": {

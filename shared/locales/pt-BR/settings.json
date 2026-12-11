@@ -191,7 +191,10 @@
     "kind": {
       "email": {
         "name": "E-mail",
-        "help": "Enviado pelo Cloudflare Email Sending; seu domínio precisa estar verificado na Cloudflare"
+        "help": "Usa Cloudflare Email Sending (binding EMAIL + MAIL_FROM) na Cloudflare, ou variáveis de ambiente SMTP_HOST em instalações Docker / auto-hospedadas.",
+        "readySmtp": "SMTP configurado (remetente {from}). Clique em Testar para verificar o envio.",
+        "readyCloudflare": "Cloudflare Email Sending configurado (remetente {from}). Clique em Testar para verificar o envio.",
+        "invalid": "Erro de configuração de e-mail do servidor: {error}"
       },
       "telegram": {
         "chatIdPlaceholder": "Seu ID de usuário ou de grupo",

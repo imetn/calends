@@ -14,7 +14,7 @@ import { flow, cnDate, cnDateFull, money } from '../../../../shared/format.ts';
 import { filesForReceipt } from '../../../../shared/files.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { tx } from '../../i18n.ts';
-import { chargeBaseOrNaN } from '../../../../shared/fx.ts';
+import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated } from '../../../../shared/fx.ts';
 import type { AppState, ShareMember, Subscription } from '../../../../shared/types.ts';
 
 import { FeeRuleFields, perBill } from '../member-fields.tsx';
@@ -248,8 +248,9 @@ export function CarSheet({
                     key="out"
                     items={outs}
                     dateOf={(r) => r.c.date}
-                    head={[t('family.sheet.chargeDate'), t('detail.field.method'), t('proxy.table.charged'), t('proxy.table.cost')]}
+                    head={[t('family.sheet.chargeDate'), t('detail.field.method'), t('detail.charges.head.original'), t('proxy.table.cost')]}
                     yearCells={(ys) => {
+                      const yearApprox = ys.some((r) => chargeKnownEstimated(state, r.c, base));
                       return {
                         second: <YearMethods ids={chargeMethodIds(ys.map((r) => r.c))} state={state} />,
                         orig: copyParts(
@@ -265,7 +266,7 @@ export function CarSheet({
                             ys.map((r) => r.c),
                           ),
                           base,
-                          { direction: -1 },
+                          { direction: -1, approx: yearApprox },
                         ),
                       };
                     }}
@@ -278,9 +279,14 @@ export function CarSheet({
                           {flow(-c.amount, c.currency)}
                         </>
                       ),
-                      base: Number.isFinite(v) ? flow(-v, base) : '—',
+                      base: Number.isFinite(v) ? (chargeBaseEstimated(c, base) ? `≈ ${flow(-v, base)}` : flow(-v, base)) : '—',
                     })}
                     rowKey={({ c }, i) => `${c.date}-${i}`}
+                    rowTitle={({ c }) =>
+                      c.settled && !c.projected && c.settled.currency !== base
+                        ? `${t('proxy.table.charged')} ${flow(-c.settled.amount, c.settled.currency)}`
+                        : c.note
+                    }
                   />
                 ) : (
                   <div className="car-empty">

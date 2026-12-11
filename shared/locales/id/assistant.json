@@ -259,7 +259,8 @@
     "spent": "Total pengeluaran",
     "changes": "Kolom berubah",
     "funding": "Dibayar dengan",
-    "bundle": "Tertaut ke"
+    "bundle": "Tertaut ke",
+    "settled": "Jumlah terbayar"
   },
   "v": {
     "exempt": "Tidak membayar",

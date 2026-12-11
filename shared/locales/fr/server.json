@@ -41,7 +41,9 @@
     "method": "Paiement : {name}",
     "alarm": "{name} se renouvelle bientôt",
     "contract": "Reconduction du contrat {name}",
-    "contractEnd": "Fin du contrat {name}"
+    "contractEnd": "Fin du contrat {name}",
+    "manualRenew": "{name} renouvellement manuel {price}",
+    "manualAlarm": "{name} arrive à échéance (renouvellement manuel)"
   },
   "invalidPerson": "Le nom est requis",
   "personNotFound": "Personne introuvable",
@@ -55,7 +57,8 @@
   },
   "assistant": {
     "noKey": "Aucune clé API DeepSeek configurée.",
-    "badTool": "Action non prise en charge."
+    "badTool": "Action non prise en charge.",
+    "applyUncertain": "Impossible de confirmer l’enregistrement. Vérifiez le registre avant de réessayer."
   },
   "invalidAvatar": "Image non valide",
   "avatarInvalid": "PNG/WebP carré sans métadonnées, jusqu’à 128×128 et 64 Ko. Envoi : PNG/JPEG/WebP jusqu’à 8 Mo et 40 mégapixels.",

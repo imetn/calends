@@ -16,7 +16,7 @@ test('compiled new payment initializes settlement without an edit record', () =>
   const code = compiled.code.replace(/^import .*;$/gm, '').replace('export function PaymentSheet', 'function PaymentSheet');
   const initialized = Symbol('settlement initialized');
   let states = 0;
-  const PaymentSheet = new Function('_c', 'useState', 'currentPhase', code + '; return PaymentSheet;')(
+  const PaymentSheet = new Function('_c', 'useState', 'currentPhase', 'isManual', 'effectiveStatus', code + '; return PaymentSheet;')(
     (n) => Array(n).fill(Symbol.for('react.memo_cache_sentinel')),
     (initial) => {
       if (++states === 6) {
@@ -26,6 +26,8 @@ test('compiled new payment initializes settlement without an edit record', () =>
       return [initial, () => {}];
     },
     (s) => s,
+    () => false,
+    () => 'active',
   );
   assert.throws(
     () => PaymentSheet({ sub: { price: 10, currency: 'USD', start: '2026-10-01' }, today: '2026-10-25', onClose() {} }),
@@ -43,9 +45,11 @@ test('compiled payment renders the whole new form including its unused delete ca
     _c: (n) => Array(n).fill(Symbol.for('react.memo_cache_sentinel')),
     useState: (v) => [v, () => {}],
     currentPhase: (s) => s,
+    effectiveStatus: () => 'active',
+    isManual: () => false,
     chargesBetween: () => [],
     isSeparate: () => false,
-    addMonths: (d) => d,
+    nextChargeHorizon: (_s, d) => d,
     settleBills: () => ({ bills: [], allocated: new Map(), credit: [] }),
     earlyRenewalEffect: () => undefined,
     multiPrepayStart: () => undefined,
@@ -63,6 +67,7 @@ test('compiled payment renders the whole new form including its unused delete ca
     'ConfirmButton',
     'Sheet',
     'MoneyInput',
+    'NoteInput',
     'Seg',
     'Cell',
     'Group',
@@ -121,6 +126,7 @@ test('editing an early payment keeps its owning phase unassigned and saves witho
     'ConfirmButton',
     'Sheet',
     'MoneyInput',
+    'NoteInput',
     'Seg',
     'Cell',
     'Group',
@@ -199,6 +205,7 @@ test('separate settlement payment preselects the oldest unpaid bills the amount 
     'ConfirmButton',
     'Sheet',
     'MoneyInput',
+    'NoteInput',
     'NumInput',
     'Seg',
     'Cell',

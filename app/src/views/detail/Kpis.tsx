@@ -14,15 +14,18 @@ import {
   chargeServicePeriod,
   isPostpaid,
   isSeparate,
+  manualDue,
   monthlyGross,
   overdueBills,
   phaseSubs,
+  priceAt,
   servedTime,
   type Charge,
 } from '../../../../shared/billing.ts';
 import { hasFinancialHistory, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { flow, cnDateAuto, cnDateFull, relDays } from '../../../../shared/format.ts';
 import { netCost, transfersOf } from '../../../../shared/transfers.ts';
+import { resalesOf } from '../../../../shared/perks.ts';
 import { chargeBaseOrNaN } from '../../../../shared/fx.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import type { ReactNode } from 'react';
@@ -83,9 +86,11 @@ export function Kpis({
   const base = state.settings.baseCurrency;
   const st = effectiveStatus(sub, today);
   const end = detailHistoryEnd(sub, today);
-  // 累计 = 服务付款 + 买入 − 卖出；有一笔转让缺汇率就不能求和：显示「—」，不能把缺的那笔当 0
+  // 累计 = 服务付款 + 买入 − 卖出 − 转卖回血；有一笔缺汇率就不能求和：显示「—」，不能把缺的那笔当 0
   const cost = netCost(state, sub, today, base);
   const transferred = transfersOf(sub).some((tr) => tr.date <= today);
+  const hasResales = resalesOf(sub).some((r) => r.date <= today);
+  const adjusted = transferred || hasResales;
   // 停用日不详时时长与均价算不准；卖出日已知则持有期到卖出为止，照常计算
   const undated = end.unknown && !transfersOf(sub).some((tr) => tr.kind === 'sell' && tr.date <= today);
   const total = cost.net;
@@ -110,7 +115,7 @@ export function Kpis({
   const lifetime = sub.cycle.unit === 'lifetime' && phaseSubs(sub).length === 1;
   // 订了不到一个月（或只有一笔）时，「实际每月」没有意义：改用标价折算的预计每月
   // An incomplete imported history cannot establish an average over the original service lifetime.
-  const young = !!sub.estimateFrom || active < 30 || (regular(history).length < 2 && !transferred);
+  const young = !!sub.estimateFrom || (!hasResales && active < 30) || (regular(history).length < 2 && !adjusted);
   // 均摊分母与 MCP 同一口径：预付费算到已付那期结束，有转让时按持有期（见 netCost）
   const spreadMonths = Math.max(1, cost.spreadDays / DAYS_PER_MONTH);
   const perMonth = young ? toBase(state, monthlyGross(currentPhase(sub, today), today, state.fx), currentPhase(sub, today).currency) : cost.perMonth;
@@ -155,8 +160,7 @@ export function Kpis({
   const lastYear = String(Number(year) - 1);
   const lastSame = paidIn(lastYear, `${lastYear}${today.slice(4)}`);
   const yearTrend = !lastSame.incomplete && lastSame.value > 0.005 ? yearTotal.value / lastSame.value - 1 : undefined;
-  const showYear =
-    !transferred && !cost.incomplete && !yearTotal.incomplete && yearTotal.value > 0.005 && Math.abs(yearTotal.value - cost.partial.value) > 0.005;
+  const showYear = !adjusted && !cost.incomplete && !yearTotal.incomplete && yearTotal.value > 0.005 && Math.abs(yearTotal.value - cost.partial.value) > 0.005;
   const postpaid = isPostpaid(currentPhase(sub, today));
   // 今年每月只给后付费（按用量出账、每期金额不同）：今年出账的实付 ÷ 这些账单覆盖的服务期，还没出的账单不进分母。
   // 预付费定价订阅照旧写实际每月，调价由单价走势表达；与全程平均差不到 5% 时也不换格
@@ -192,8 +196,12 @@ export function Kpis({
   const nextValue = next ? chargeBaseOrNaN(state, next, base) : NaN;
   // 账单与缴费分开记且有欠缴时，第一格换成最早未缴的那期：欠几期、共欠多少
   const owed = overdueBills(sub, today);
+  const md = manualDue(sub, today);
   // 停止的订阅由下方停止卡片写停止日，这里不再重复
   const cur = currentPhase(sub, today);
+  const mdPrice = md ? priceAt(cur, md.date) : NaN;
+  const mdBase = md ? toBase(state, mdPrice, cur.currency) : NaN;
+  const mdMoney = md ? (Number.isFinite(mdBase) ? flow(-mdBase, base) : flow(-mdPrice, cur.currency)) : '';
   const endedDate = sub.end ?? (!end.unknown ? end.date : undefined);
   const ended = isStopped(st) && !!endedDate && !phaseSubs(sub).some((p) => p.stop);
   const pureFreePerk = isFreeBundlePhase(cur) && !hasFinancialHistory(sub, history);
@@ -235,6 +243,19 @@ export function Kpis({
       note={copyParts(
         [t('detail.settlement.owed', { count: owed.length }), formatTotal(chargesTotal(state, owed), base, { direction: -1, compact: true })].join('\n'),
       )}
+    />
+  ) : md ? (
+    <Metric
+      label={t(
+        !state.readonly && md.state === 'overdue'
+          ? 'detail.renewal.overdue'
+          : !state.readonly && md.state === 'due'
+            ? 'detail.renewal.dueToday'
+            : 'detail.renewal.expires',
+      )}
+      value={cnDateAuto(md.date, today)}
+      valueClassName={!state.readonly && md.state !== 'active' ? 'warn' : undefined}
+      note={copyParts([mdMoney, md.state === 'active' ? relDays(diffDays(today, md.date)) : ''].filter(Boolean).join('\n'))}
     />
   ) : next ? (
     <Metric
@@ -280,27 +301,24 @@ export function Kpis({
     <Panel className="dt-metrics metric-stack">
       <MetricCards inline>
         {firstCell}
-        {(owed.length || next || ended) && durationCell}
+        {(owed.length || md || next || ended) && durationCell}
         {/* 只有一笔时累计就是那一笔，扣款记录里已有，不再占一格 */}
         {/* 导入边界之前的历史没有记录：没有一笔时写「—」，小字说明只算导入之后 */}
         {/* 有转让时是净花费：买入、卖出各自的金额在下方转让卡片，这里只写合计 */}
-        {(history.length !== 1 || transferred) && (
+        {(history.length !== 1 || adjusted) && (
           <Metric
             accessory={showYear ? <Trend pct={yearTrend} /> : undefined}
             label={
-              showYear
-                ? t('detail.stats.spentThisYear')
-                : transferred
-                  ? t(total < 0 ? 'detail.transfer.netGain' : 'detail.transfer.net')
-                  : t('detail.stats.spent')
+              showYear ? t('detail.stats.spentThisYear') : adjusted ? t(total < 0 ? 'detail.transfer.netGain' : 'detail.transfer.net') : t('detail.stats.spent')
             }
             value={
               showYear
                 ? formatTotal(yearTotal, base, { direction: -1, compact: true, main: true })
-                : sub.estimateFrom && !history.length && !transferred
+                : sub.estimateFrom && !history.length && !adjusted
                   ? '—'
                   : cumulative
             }
+            valueClassName={!showYear && adjusted && !cost.incomplete && total < 0 ? 'gain' : undefined}
             note={
               showYear
                 ? t('detail.stats.allTime', { amount: formatTotal(cost.partial, base, { direction: -1, compact: true }) })
@@ -308,9 +326,19 @@ export function Kpis({
                   ? cost.partial.known
                     ? totalNote(cost.partial)
                     : undefined
-                  : transferred
-                    ? t('detail.transfer.included')
-                    : undefined
+                  : hasResales
+                    ? copyParts(
+                        [
+                          t('detail.resale.kpiNote', {
+                            service: formatTotal(chargesTotal(state, history), base, { direction: -1, compact: true }),
+                            recovered: formatTotal(cost.recoveredPartial, base, { direction: 1, compact: true }),
+                          }),
+                          ...(transferred ? [t('detail.transfer.included')] : []),
+                        ].join('\n'),
+                      )
+                    : transferred
+                      ? t('detail.transfer.included')
+                      : undefined
             }
           />
         )}
@@ -361,7 +389,7 @@ export function Kpis({
             ) : undefined
           }
           // 写今年每月时不挂单价走势：角标会被读成「今年每月涨了多少」，今年比去年已在第三格
-          accessory={!lifetime && !undated && !transferred && !showYearMonthly ? <Trend pct={perTrend} /> : undefined}
+          accessory={!lifetime && !undated && !adjusted && !showYearMonthly ? <Trend pct={perTrend} /> : undefined}
         />
       </MetricCards>
       {usage && <MetricCards inline>{usage}</MetricCards>}

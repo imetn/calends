@@ -41,7 +41,9 @@
     "method": "Zahlung: {name}",
     "alarm": "{name} verlängert sich bald",
     "contract": "Vertrag von {name} verlängert sich",
-    "contractEnd": "Vertrag von {name} endet"
+    "contractEnd": "Vertrag von {name} endet",
+    "manualRenew": "{name} manuelle Verlängerung {price}",
+    "manualAlarm": "{name} läuft bald ab (manuelle Verlängerung)"
   },
   "invalidPerson": "Name ist erforderlich",
   "personNotFound": "Person nicht gefunden",
@@ -55,7 +57,8 @@
   },
   "assistant": {
     "noKey": "Noch kein DeepSeek-API-Schlüssel eingerichtet.",
-    "badTool": "Nicht unterstützte Aktion."
+    "badTool": "Nicht unterstützte Aktion.",
+    "applyUncertain": "Das Speichern konnte nicht bestätigt werden. Prüfe das Buch, bevor du es erneut versuchst."
   },
   "invalidAvatar": "Ungültiges Bild",
   "avatarInvalid": "Quadratisches PNG/WebP ohne Metadaten, bis 128×128 und 64 KB. Uploads: PNG/JPEG/WebP bis 8 MB und 40 Megapixel.",

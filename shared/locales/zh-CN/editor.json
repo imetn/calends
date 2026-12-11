@@ -98,7 +98,9 @@
     "iconUploadInvalid": "无法使用这张图片：请选择 8 MB 以内的 PNG/JPEG/WebP",
     "iconUploadTooLarge": "图片压缩后仍超过 64 KB：换一张更简单的图片（如透明底 logo）试试",
     "billing": "付费方式",
-    "settlement": "账单与缴费"
+    "settlement": "账单与缴费",
+    "renewal": "续订方式",
+    "manualDue": "当前到期日"
   },
   "share": {
     "none": "自用",
@@ -238,7 +240,8 @@
     "sources": "付款来源",
     "addSource": "添加来源",
     "splitOk": "合计 {amount}，与金额一致",
-    "splitLeft": "还差 {amount} 未分配"
+    "splitLeft": "还差 {amount} 未分配",
+    "previewLimit": "预览最多显示 120 期；保存时按实际金额处理。"
   },
   "timeline": {
     "home": "回到今天（也可以在时间线上双击）"
@@ -280,6 +283,15 @@
     "chooseSub": "订阅",
     "priceHint": "金额为 0 表示免费附赠，填写金额则为付费加购。",
     "unlink": "解除关联",
-    "remove": "移除"
+    "remove": "移除",
+    "end": "优惠 / 赠送截止日",
+    "afterEnd": "到期后",
+    "afterStop": "到期结束",
+    "afterFull": "自动转全价",
+    "fullPrice": "恢复全价"
+  },
+  "renewal": {
+    "auto": "自动续订",
+    "manual": "手动续订"
   }
 }

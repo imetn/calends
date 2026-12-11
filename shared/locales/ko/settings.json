@@ -183,7 +183,10 @@
     "kind": {
       "email": {
         "name": "이메일",
-        "help": "Cloudflare Email Sending으로 발송되며, 도메인이 Cloudflare에서 인증되어 있어야 합니다"
+        "help": "Cloudflare에서는 EMAIL 바인딩과 MAIL_FROM을, Docker/셀프호스트에서는 SMTP_HOST 등 환경 변수를 설정해 발송합니다.",
+        "readySmtp": "SMTP가 설정되었습니다(발신자 {from}). 테스트를 눌러 발송을 확인하세요.",
+        "readyCloudflare": "Cloudflare 이메일 발송이 설정되었습니다(발신자 {from}). 테스트를 눌러 발송을 확인하세요.",
+        "invalid": "서버 이메일 설정 오류: {error}"
       },
       "telegram": {
         "chatIdPlaceholder": "사용자 ID 또는 그룹 ID",

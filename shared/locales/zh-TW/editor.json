@@ -98,7 +98,9 @@
     "iconUploadInvalid": "無法使用這張圖片：請選擇 8 MB 以內的 PNG/JPEG/WebP",
     "iconUploadTooLarge": "圖片壓縮後仍超過 64 KB：換一張更簡單的圖片（如透明底 logo）試試",
     "billing": "付費方式",
-    "settlement": "帳單與繳費"
+    "settlement": "帳單與繳費",
+    "renewal": "續訂方式",
+    "manualDue": "目前到期日"
   },
   "share": {
     "none": "自用",
@@ -238,7 +240,8 @@
     "sources": "付款來源",
     "addSource": "新增來源",
     "splitOk": "合計 {amount}，與金額一致",
-    "splitLeft": "還差 {amount} 未分配"
+    "splitLeft": "還差 {amount} 未分配",
+    "previewLimit": "預覽最多顯示 120 期；儲存時按實際金額處理。"
   },
   "timeline": {
     "home": "回到今天（也可以在時間軸上點兩下）"
@@ -280,6 +283,15 @@
     "chooseSub": "訂閱",
     "priceHint": "金額為 0 表示免費附贈，填寫金額則為付費加購。",
     "unlink": "解除關聯",
-    "remove": "移除"
+    "remove": "移除",
+    "end": "優惠 / 贈送截止日",
+    "afterEnd": "到期後",
+    "afterStop": "到期結束",
+    "afterFull": "自動轉全價",
+    "fullPrice": "恢復全價"
+  },
+  "renewal": {
+    "auto": "自動續訂",
+    "manual": "手動續訂"
   }
 }

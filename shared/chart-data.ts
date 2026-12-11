@@ -172,6 +172,163 @@ export function flowLevels(rows: Array<{ path: string[]; labels: string[]; value
   };
 }
 
+export interface FlowNodePos {
+  /** 节点条起点（主轴坐标） */
+  o: number;
+  /** 节点条长度（与金额严格成正比） */
+  len: number;
+  /** 节点条中点；横排标签直接对齐到此处，不再把标签推离色条 */
+  mid: number;
+}
+
+export interface FlowLayout {
+  /** 主轴总高度 */
+  height: number;
+  /** 金额到像素的统一比例尺（各层节点与带子共用） */
+  k: number;
+  /** 每层各节点位置，按节点 key 索引 */
+  nodes: Array<Map<string, FlowNodePos>>;
+}
+
+export interface FlowLayoutOptions {
+  /** 同层节点条之间的最小间距 */
+  barGap?: number;
+  /** 同层标签中心之间的最小间距 */
+  labelGap?: number;
+  /** 主轴最小高度 */
+  minHeight?: number;
+  /** 金额高度偏斜时，整层带子总厚度的保底像素 */
+  minBody?: number;
+}
+
+/**
+ * 横排桑基的纵轴排布：在保持所有色条与带子严格按金额成比例的前提下，给相邻小节点留足标签行距，
+ * 让每个标签始终正对自己的色条，不会因避让重叠被推到相邻分类的色条旁。
+ * 最长的一层居中定锚，其余层按所连带子的实际接点向邻层对齐，同时保证条距与标签距都不越界。
+ */
+export function flowLayout(g: Pick<FlowLevels, 'levels' | 'links' | 'total'>, opts?: FlowLayoutOptions): FlowLayout {
+  const nonNeg = (v: number | undefined, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
+  const barGap = nonNeg(opts?.barGap, 8);
+  const labelGap = nonNeg(opts?.labelGap, 36);
+  const minHeight = nonNeg(opts?.minHeight, 320);
+  const minBody = nonNeg(opts?.minBody, 240);
+  if (!Number.isFinite(g.total) || !(g.total > 0) || !g.levels.length) {
+    return { height: minHeight, k: 0, nodes: g.levels.map(() => new Map()) };
+  }
+  const most = Math.max(...g.levels.map((l) => l.length));
+  const minSpan = Math.max(0, most - 1) * barGap;
+  const effectiveMinBody = opts?.minBody !== undefined ? minBody : Math.min(minBody, minHeight);
+  const baseHeight = Math.max(minHeight, most * labelGap, minSpan + effectiveMinBody);
+  const kMax = Math.min(...g.levels.map((l) => Math.max(0, baseHeight - barGap * Math.max(0, l.length - 1)) / g.total));
+  const kMin = Math.min(kMax, effectiveMinBody / g.total);
+  const half = (len: number) => Math.max(len / 2, labelGap / 2);
+  const pairGap = (a: number, b: number) => Math.max((a + b) / 2 + barGap, labelGap);
+  const pack = (nodes: FlowNode[], k: number) => {
+    if (!nodes.length) return { lens: [] as number[], mids: [] as number[], height: 0 };
+    const lens = nodes.map((nd) => Math.max(0, nd.value) * k);
+    const mids = [half(lens[0])];
+    for (let i = 1; i < lens.length; i++) mids.push(mids[i - 1] + pairGap(lens[i - 1], lens[i]));
+    return { lens, mids, height: mids[mids.length - 1] + half(lens[lens.length - 1]) };
+  };
+  const maxColHeight = (k: number) => Math.max(...g.levels.map((nodes) => pack(nodes, k).height));
+  let k = kMin;
+  if (maxColHeight(kMax) <= baseHeight) {
+    k = kMax;
+  } else if (maxColHeight(kMin) <= baseHeight) {
+    let lo = kMin;
+    let hi = kMax;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (maxColHeight(mid) <= baseHeight) lo = mid;
+      else hi = mid;
+    }
+    k = lo;
+  }
+  const packed = g.levels.map((nodes) => pack(nodes, k));
+  const height = Math.max(baseHeight, Math.ceil(Math.max(...packed.map((p) => p.height))));
+  const idx = g.levels.map((nodes) => new Map(nodes.map((nd, i) => [nd.key, i])));
+  const validLinks = g.links.filter((l) => l.value > 0 && idx[l.level]?.has(l.from) && idx[l.level + 1]?.has(l.to));
+  const sLocal = new Map<(typeof validLinks)[number], number>();
+  const dLocal = new Map<(typeof validLinks)[number], number>();
+  const outAcc = new Map<string, number>();
+  for (const l of [...validLinks].sort(
+    (a, b) => a.level - b.level || idx[a.level].get(a.from)! - idx[b.level].get(b.from)! || idx[a.level + 1].get(a.to)! - idx[b.level + 1].get(b.to)!,
+  )) {
+    const key = `${l.level}\u0001${l.from}`;
+    const o = outAcc.get(key) ?? 0;
+    sLocal.set(l, o);
+    outAcc.set(key, o + l.value * k);
+  }
+  const inAcc = new Map<string, number>();
+  for (const l of [...validLinks].sort(
+    (a, b) => a.level - b.level || idx[a.level + 1].get(a.to)! - idx[b.level + 1].get(b.to)! || idx[a.level].get(a.from)! - idx[b.level].get(b.from)!,
+  )) {
+    const key = `${l.level}\u0001${l.to}`;
+    const o = inAcc.get(key) ?? 0;
+    dLocal.set(l, o);
+    inAcc.set(key, o + l.value * k);
+  }
+  const relax = (nodes: FlowNode[], lens: number[], targets: number[]) => {
+    if (!nodes.length) return new Map<string, FlowNodePos>();
+    const lo = half(lens[0]);
+    const hi = height - half(lens[lens.length - 1]);
+    const out = targets.map((t) => Math.max(lo, Math.min(hi, t)));
+    for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + pairGap(lens[i - 1], lens[i]));
+    for (let i = out.length - 1; i >= 0; i--) {
+      out[i] = Math.min(out[i], i < out.length - 1 ? out[i + 1] - pairGap(lens[i], lens[i + 1]) : hi);
+    }
+    return new Map(nodes.map((nd, i) => [nd.key, { o: out[i] - lens[i] / 2, len: lens[i], mid: out[i] }]));
+  };
+  let anchor = 0;
+  for (let lv = 1; lv < packed.length; lv++) if (packed[lv].height > packed[anchor].height) anchor = lv;
+  const result: Array<Map<string, FlowNodePos>> = g.levels.map(() => new Map());
+  const anchorShift = (height - packed[anchor].height) / 2;
+  result[anchor] = new Map(
+    g.levels[anchor].map((nd, i) => {
+      const len = packed[anchor].lens[i];
+      const mid = packed[anchor].mids[i] + anchorShift;
+      return [nd.key, { o: mid - len / 2, len, mid }];
+    }),
+  );
+  for (let lv = anchor - 1; lv >= 0; lv--) {
+    const targets = g.levels[lv].map((nd, i) => {
+      const len = packed[lv].lens[i];
+      let sw = 0;
+      let sy = 0;
+      for (const l of validLinks) {
+        if (l.level !== lv || l.from !== nd.key) continue;
+        const w = l.value * k;
+        const dst = result[lv + 1].get(l.to)!;
+        const yTarget = dst.o + dLocal.get(l)! + w / 2;
+        const ds = sLocal.get(l)! + w / 2 - len / 2;
+        sw += l.value;
+        sy += l.value * (yTarget - ds);
+      }
+      return sw > 0 ? sy / sw : packed[lv].mids[i] + (height - packed[lv].height) / 2;
+    });
+    result[lv] = relax(g.levels[lv], packed[lv].lens, targets);
+  }
+  for (let lv = anchor + 1; lv < g.levels.length; lv++) {
+    const targets = g.levels[lv].map((nd, i) => {
+      const len = packed[lv].lens[i];
+      let sw = 0;
+      let sy = 0;
+      for (const l of validLinks) {
+        if (l.level !== lv - 1 || l.to !== nd.key) continue;
+        const w = l.value * k;
+        const src = result[lv - 1].get(l.from)!;
+        const ySource = src.o + sLocal.get(l)! + w / 2;
+        const dd = dLocal.get(l)! + w / 2 - len / 2;
+        sw += l.value;
+        sy += l.value * (ySource - dd);
+      }
+      return sw > 0 ? sy / sw : packed[lv].mids[i] + (height - packed[lv].height) / 2;
+    });
+    result[lv] = relax(g.levels[lv], packed[lv].lens, targets);
+  }
+  return { height, k, nodes: result };
+}
+
 /**
  * 各项占合计的整数百分比，最大余数法取整，合计 100。同额的项一起补或一起不补，同额永远显示同一个数；
  * 同额一组补不下时就此停住，合计差一点（不让小项越过大项）

@@ -12,7 +12,9 @@ import {
   coveredUntil,
   diffDays,
   effectiveStatus,
+  isManual,
   isStopped,
+  manualDueOf,
   stopSummary,
   phaseLanes,
   phaseSubs,
@@ -204,7 +206,9 @@ export function Gantt({
         }
         const st = effectiveStatus(v, today);
         const end = v.end ?? (st === 'ended' ? today : undefined);
-        segs.push({ v, from: v.start, to: end ?? addMonths(today, 6), open: !end });
+        // 手动续订在没有结束日时截在已付到期日，不画向未来无限延伸的渐隐条
+        const manualEnd = !end && isManual(v) ? manualDueOf(v) : undefined;
+        segs.push({ v, from: v.start, to: end ?? manualEnd ?? addMonths(today, 6), open: !end && !manualEnd });
       }
       const spans = segs.map((g) => ({ start: g.from, end: g.open ? undefined : g.to }));
       // 断订：前面所有段都已结束、下一段还没开始的空档（并行的旧段还在跑就不算）
@@ -625,7 +629,8 @@ export function Gantt({
                       const showUnusedAmount = !!unusedAmount;
                       if ((unused ? wastedUntil : to) < rStart || g.from > rEnd) return null;
                       const lifetime = g.v.cycle.unit === 'lifetime';
-                      const tip = `${g.v.region ? `${g.v.region}\n` : ''}${money(g.v.price, g.v.currency)}${lifetime ? t('list.gantt.lifetimeSuffix') : `/${perLabel(g.v)}`}\n${cnDate(g.from)} – ${g.open ? t('list.gantt.present') : cnDate(g.to)}${g.v.planned ? t('list.gantt.plannedSuffix') : ''}`;
+                      const tipEnd = g.open ? t('list.gantt.present') : cnDate(!g.v.end && isManual(g.v) ? addDays(g.to, -1) : g.to);
+                      const tip = `${g.v.region ? `${g.v.region}\n` : ''}${money(g.v.price, g.v.currency)}${lifetime ? t('list.gantt.lifetimeSuffix') : `/${perLabel(g.v)}`}\n${cnDate(g.from)} – ${tipEnd}${g.v.planned ? t('list.gantt.plannedSuffix') : ''}`;
                       // 买断：一个圆点（14px，top+4）与细线（2px，top+10），中心都压在胶囊中线 top+11 上；有结束日（如含一年更新、之后改订阅）时，再拉一条细线到结束日，和后面的虚线、下一段接上
                       if (lifetime)
                         return (
@@ -764,7 +769,7 @@ export function Gantt({
                             if (label) labeled = text;
                             const ptip = free
                               ? `${t('detail.period.bonus')}\n${cnDate(g.v.bonus!.from)} – ${cnDate(g.v.bonus!.until)}`
-                              : `${intro ? t('list.gantt.introPrefix') : ''}${money(amount, g.v.currency)}/${perLabel(g.v)}\n${cnDate(a)} – ${last && g.open ? t('list.gantt.present') : cnDate(b)}${g.v.region ? `\n${g.v.region}` : ''}${g.v.planned ? t('list.gantt.plannedSuffix') : ''}`;
+                              : `${intro ? t('list.gantt.introPrefix') : ''}${money(amount, g.v.currency)}/${perLabel(g.v)}\n${cnDate(a)} – ${last && g.open ? t('list.gantt.present') : cnDate(last && !g.open && !g.v.end && isManual(g.v) ? addDays(b, -1) : b)}${g.v.region ? `\n${g.v.region}` : ''}${g.v.planned ? t('list.gantt.plannedSuffix') : ''}`;
                             return (
                               <span
                                 key={a}

@@ -35,7 +35,8 @@
     "tipNow": "이번 달 {month}, 결제 예정 {pending}\n누적 {total}",
     "avg": "월평균",
     "peak": "최고 월",
-    "peakAt": "최고 {when}"
+    "peakAt": "최고 {when}",
+    "resaleNote": "재판매 수익 {amount} 포함"
   },
   "all": {
     "label": "누적 구독 지출",

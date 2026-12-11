@@ -310,4 +310,68 @@ test('CID 内联图片边界：重复路径去重、CID 碰撞后缀、大小上
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+
+  // 缺失 Content-Length 的超大响应流在读取过程中超限时立即取消流，不把整块读进内存
+  let chunksPulled = 0;
+  let streamCanceled = false;
+  const streamingAssets = {
+    async fetch() {
+      const body = new ReadableStream({
+        pull(ctrl) {
+          chunksPulled++;
+          if (chunksPulled > 20) {
+            ctrl.close();
+            return;
+          }
+          ctrl.enqueue(new Uint8Array(64 * 1024));
+        },
+        cancel() {
+          streamCanceled = true;
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'content-type': 'image/png' } });
+    },
+  } as unknown as Fetcher;
+  const over = await loadEmailAttachments(streamingAssets, ['/brands/stream-huge.png']);
+  assert.equal(over.attachments.length, 0);
+  assert.equal(streamCanceled, true);
+  assert.ok(chunksPulled <= 6, `expected early stream cancel, pulled ${chunksPulled} chunks`);
+
+  // fetch 或流读取卡死（含 cancel 卡死）时必须严格遵守总预算，立刻返回已加载的附件并中止底层 fetch 信号
+  let fetchAborted = false;
+  const hungFetchAssets = {
+    async fetch(req: Request) {
+      const { pathname } = new URL(req.url);
+      if (pathname === '/icons/icon-192.png') return new Response(png, { status: 200, headers: { 'content-type': 'image/png' } });
+      req.signal?.addEventListener('abort', () => {
+        fetchAborted = true;
+      });
+      return new Promise<Response>(() => {});
+    },
+  } as unknown as Fetcher;
+  const tFetch = Date.now();
+  const rFetch = await loadEmailAttachments(hungFetchAssets, ['/icons/icon-192.png', '/brands/hung.png'], 60);
+  assert.equal(rFetch.attachments.length, 1);
+  assert.equal(fetchAborted, true);
+  assert.ok(Date.now() - tFetch < 500, 'hung fetch must stop within budget');
+
+  const hungReadAssets = {
+    async fetch(req: Request) {
+      const { pathname } = new URL(req.url);
+      if (pathname === '/icons/icon-192.png') return new Response(png, { status: 200, headers: { 'content-type': 'image/png' } });
+      const body = new ReadableStream({
+        pull() {
+          return new Promise(() => {});
+        },
+        cancel() {
+          return new Promise(() => {});
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'content-type': 'image/png' } });
+    },
+  } as unknown as Fetcher;
+  const tRead = Date.now();
+  const rRead = await loadEmailAttachments(hungReadAssets, ['/icons/icon-192.png', '/brands/stalled.png'], 60);
+  assert.equal(rRead.attachments.length, 1);
+  assert.ok(Date.now() - tRead < 500, 'stalled stream read/cancel must stop within budget');
 });

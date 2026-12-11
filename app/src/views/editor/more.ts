@@ -6,6 +6,7 @@ export function editorMoreKeys(f: Subscription, domainCategory = false, hasChild
   const recurring = f.cycle.unit !== 'lifetime';
   return [
     !f.proxy && !hasAnyBundleLink(f) && hasChildren && 'editor.more.bundle',
+    !f.proxy && !!f.perks?.length && 'detail.perk.titleShort',
     recurring && f.intro && 'editor.more.intro',
     recurring && f.bonus && 'editor.more.bonus',
     recurring && f.remindDays != null && 'editor.more.remind',

@@ -264,7 +264,8 @@
     "spent": "Bisher ausgegeben",
     "changes": "Geänderte Felder",
     "funding": "Bezahlt mit",
-    "bundle": "Verknüpft mit"
+    "bundle": "Verknüpft mit",
+    "settled": "Abgerechneter Betrag"
   },
   "v": {
     "exempt": "Zahlt nicht",

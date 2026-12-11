@@ -8,6 +8,7 @@ import {
   Ban,
   CalendarClock,
   CircleStop,
+  Coins,
   Flag,
   Hourglass,
   Pause,
@@ -27,6 +28,7 @@ import { displayCycle, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { contractEvents } from '../../../../shared/contract.ts';
 import { cnDateFull, money } from '../../../../shared/format.ts';
 import { transfersOf } from '../../../../shared/transfers.ts';
+import { resalesOf } from '../../../../shared/perks.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { pricePoints } from '../../../../shared/phases.ts';
 import { t } from '../../../../shared/i18n.ts';
@@ -146,6 +148,16 @@ export function Events({ sub, state, today }: { sub: Subscription; state: AppSta
       sub: tr.note,
       tone: tr.kind === 'sell' ? 'ok' : 'acc',
       future: tr.date > today,
+    });
+  // 转卖收入事件（无金额，明细见转卖收入表）
+  for (const r of resalesOf(sub))
+    evs.push({
+      date: r.date,
+      icon: Coins,
+      title: t('detail.resale.evTitle'),
+      sub: [r.item, r.note].filter(Boolean).join(' — '),
+      tone: 'ok',
+      future: r.date > today,
     });
   // 合同续约与到期：已发生的都列，未来只列下一次
   const contract = contractEvents(sub, sub.start, addDays(today, 3660), today);

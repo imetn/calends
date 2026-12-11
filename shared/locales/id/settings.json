@@ -183,7 +183,10 @@
     "kind": {
       "email": {
         "name": "Email",
-        "help": "Dikirim lewat Cloudflare Email Sending; domain Anda harus terverifikasi di Cloudflare"
+        "help": "Menggunakan Cloudflare Email Sending (binding EMAIL + MAIL_FROM) di Cloudflare, atau variabel lingkungan SMTP_HOST pada instalasi Docker / self-hosted.",
+        "readySmtp": "SMTP sudah dikonfigurasi (pengirim {from}). Klik Uji untuk memverifikasi pengiriman.",
+        "readyCloudflare": "Cloudflare Email Sending sudah dikonfigurasi (pengirim {from}). Klik Uji untuk memverifikasi pengiriman.",
+        "invalid": "Kesalahan konfigurasi email server: {error}"
       },
       "telegram": {
         "chatIdPlaceholder": "ID pengguna atau ID grup Anda",

@@ -191,7 +191,10 @@
     "kind": {
       "email": {
         "name": "E-Mail",
-        "help": "Versand über Cloudflare Email Sending; deine Domain muss bei Cloudflare verifiziert sein"
+        "help": "Nutzt Cloudflare Email Sending (EMAIL-Binding + MAIL_FROM) auf Cloudflare oder SMTP_HOST-Umgebungsvariablen unter Docker / Self-Hosting.",
+        "readySmtp": "SMTP ist konfiguriert (Absender {from}). Klicke auf Testen, um den Versand zu prüfen.",
+        "readyCloudflare": "Cloudflare Email Sending ist konfiguriert (Absender {from}). Klicke auf Testen, um den Versand zu prüfen.",
+        "invalid": "Fehler in der Server-E-Mail-Konfiguration: {error}"
       },
       "telegram": {
         "chatIdPlaceholder": "Deine Benutzer- oder Gruppen-ID",

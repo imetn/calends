@@ -8,8 +8,10 @@ import {
   cycleDays,
   diffDays,
   effectiveStatus,
+  isManual,
   isPostpaid,
   isStopped,
+  manualDueOf,
   parseDay,
   phaseLanes,
   phaseSubs,
@@ -30,6 +32,11 @@ export const GANTT_STEP: Record<Exclude<GanttZoom, 'all'>, number> = { '3m': 3, 
  * 即过去各期 + 当前这一期 + 再往后一期，不一直铺到视窗尽头（末端由视图渐隐表示还会继续）。
  */
 export function ganttOpenEnd(v: Subscription, today: string): string {
+  // 手动续订在没有结束日时只画到已付到期日（不画向未来无限延伸的半透明条）
+  if (isManual(v)) {
+    const due = manualDueOf(v);
+    if (due) return due > v.start ? due : addDays(v.start, 1);
+  }
   const cyc = displayCycle(v, today);
   const days = Math.max(1, Math.ceil(cycleDays(cyc)));
   const from = v.start > today ? v.start : addDays(today, 1);
@@ -43,6 +50,10 @@ export function ganttOpenEnd(v: Subscription, today: string): string {
  */
 export function ganttPaidUntil(v: Subscription, from: string, today: string): string {
   if (from > today) return from;
+  if (isManual(v)) {
+    const due = manualDueOf(v);
+    if (due) return due;
+  }
   const last = chargesBetween(v, from, today, today)
     // 分开记时没缴的账单不算已付到
     .filter((c) => !c.kind && !c.unpaid && c.amount > 0)
@@ -231,7 +242,9 @@ export function yearsTimeline(subs: Subscription[], today: string): { rows: Year
       .filter((v) => v.start <= today)
       .flatMap((v) => {
         const paused = v.status === 'paused' ? v.pausedAt : undefined;
-        const stops = [v.end, v.stop?.date, paused].filter((d): d is string => !!d && d <= today).sort();
+        const manualEnd = !v.end && isManual(v) ? manualDueOf(v) : undefined;
+        const manualPaidEnd = manualEnd && manualEnd <= today ? addDays(manualEnd, -1) : undefined;
+        const stops = [v.end, v.stop?.date, paused, manualPaidEnd].filter((d): d is string => !!d && d <= today).sort();
         const rawTo = stops[0] && stops[0] > v.start ? stops[0] : stops[0] ? v.start : undefined;
         if (v.bundleAvail) {
           const spans = intersectSpans(v.start, rawTo, v.bundleAvail).filter((sp) => sp.from <= today);

@@ -33,7 +33,15 @@ export interface Preview {
   references?: unknown;
   created_category?: { name: string };
   created_person?: { name: string };
-  subscription?: { id: string; name: string; category?: string; price?: number; currency?: string; cycle?: string; next_charge?: string | null };
+  subscription?: {
+    id: string;
+    name: string;
+    category?: string;
+    price?: number | { amount?: number | null; currency?: string };
+    currency?: string;
+    cycle?: string;
+    next_charge?: string | null;
+  };
   next_charges?: Array<{ date: string; amount: number; currency: string }>;
 }
 

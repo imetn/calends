@@ -6,6 +6,10 @@
   max-width: 100%;
   min-width: 0;
 }
+.metric-note .copy-parts > span {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
 
 /* 只占一行：后面的部分换到第二行时被裁掉，不显示 */
 .copy-fit {

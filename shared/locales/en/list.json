@@ -19,7 +19,12 @@
     "ending": "Not renewing",
     "ended": "Canceled",
     "lifetime": "Lifetime",
-    "terminated": "Terminated"
+    "terminated": "Terminated",
+    "manualDueToday": "Due today",
+    "manualOverdue": {
+      "one": "{count}d overdue",
+      "other": "{count}d overdue"
+    }
   },
   "proxyExcluded": "Paid for others\nnot counted",
   "perMonthApprox": "≈ {amount}/mo",
@@ -27,7 +32,8 @@
   "view": {
     "grid": "Cards",
     "list": "List",
-    "gantt": "Timeline"
+    "gantt": "Timeline",
+    "perks": "Perks"
   },
   "sort": {
     "label": "Sort",
@@ -58,7 +64,8 @@
     "someone": "someone",
     "parallel": "Overlap",
     "included": "Included",
-    "addon": "Add-on"
+    "addon": "Add-on",
+    "manual": "Manual"
   },
   "col": {
     "name": "Subscription",
@@ -143,5 +150,16 @@
   "monthlySame": "Same as price",
   "bundle": {
     "followsParent": "Follows parent"
+  },
+  "perks": {
+    "filterResold": "Resold",
+    "empty": "No matching perks or bundled plans",
+    "historicalBundle": "Formerly linked",
+    "addon": "Add-on"
+  },
+  "manualDueToday": "Due today",
+  "manualOverdue": {
+    "one": "Overdue {count} day",
+    "other": "Overdue {count} days"
   }
 }

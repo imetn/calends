@@ -183,7 +183,10 @@
     "kind": {
       "email": {
         "name": "電子郵件",
-        "help": "經由 Cloudflare Email Sending 寄出，網域需已在 Cloudflare 驗證"
+        "help": "Cloudflare 部署需設定 EMAIL 綁定與 MAIL_FROM；Docker／自託管可在環境變數中設定 SMTP_HOST 等 SMTP 參數。",
+        "readySmtp": "已設定 SMTP（寄件人 {from}），可點擊「測試」驗證寄送。",
+        "readyCloudflare": "已設定 Cloudflare 郵件寄送（寄件人 {from}），可點擊「測試」驗證寄送。",
+        "invalid": "伺服器郵件設定有誤：{error}"
       },
       "telegram": {
         "chatIdPlaceholder": "你的使用者 ID 或群 ID",

@@ -111,7 +111,9 @@
     "iconUploadInvalid": "Não é possível usar esta imagem: escolha um PNG/JPEG/WebP de até 8 MB",
     "iconUploadTooLarge": "A imagem ainda passa de 64 KB após a compressão: tente uma mais simples, como um logo com fundo transparente",
     "billing": "Pagamento",
-    "settlement": "Contas e pagamentos"
+    "settlement": "Contas e pagamentos",
+    "renewal": "Renovação",
+    "manualDue": "Vencimento atual"
   },
   "share": {
     "none": "Só eu",
@@ -263,7 +265,8 @@
     "sources": "Pago com",
     "addSource": "Adicionar origem",
     "splitOk": "Soma {amount}",
-    "splitLeft": "Falta distribuir: {amount}"
+    "splitLeft": "Falta distribuir: {amount}",
+    "previewLimit": "A prévia mostra até 120 períodos. Ao salvar, o valor integral é usado."
   },
   "timeline": {
     "home": "Voltar para hoje (ou clique duas vezes na linha do tempo)"
@@ -306,6 +309,15 @@
     "chooseSub": "Assinatura",
     "priceHint": "Deixe em 0 para um benefício incluído ou informe o valor para um adicional pago.",
     "unlink": "Desvincular",
-    "remove": "Remover"
+    "remove": "Remover",
+    "end": "Fim da promoção",
+    "afterEnd": "Após vencer",
+    "afterStop": "Encerrar",
+    "afterFull": "Mudar para preço cheio",
+    "fullPrice": "Preço cheio"
+  },
+  "renewal": {
+    "auto": "Automática",
+    "manual": "Manual"
   }
 }

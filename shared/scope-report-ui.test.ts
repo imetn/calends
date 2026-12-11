@@ -17,6 +17,7 @@ import { waterfallDomain } from './chart-data.ts';
 import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
 import * as bundle from './bundle.ts';
+import * as perks from './perks.ts';
 import * as format from './format.ts';
 import * as fx from './fx.ts';
 import * as reports from './scope-report.ts';
@@ -113,6 +114,7 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     canUseSingleKey,
     ...billing,
     ...bundle,
+    ...perks,
     detailHistoryEnd,
     ...contract,
     contractNow: () => undefined,
@@ -207,6 +209,7 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     Seg: 'Seg',
     Stepper: 'Stepper',
     Toggle: 'Toggle',
+    NoteInput: 'NoteInput',
     SubIcon: 'SubIcon',
     TailName: 'TailName',
     CatIcon: 'CatIcon',
@@ -221,6 +224,10 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     Toolbar: 'Toolbar',
     ScopeReport: 'ScopeReport',
     Gantt: 'Gantt',
+    PerksView: 'PerksView',
+    PerksCard: 'PerksCard',
+    Resales: 'Resales',
+    Tag: 'Tag',
     Composition: 'Composition',
     useCallback: (fn: unknown) => fn,
     // 弹窗叠加层级（overlays 的 SheetNested）：测试里都当作最底层
@@ -1362,7 +1369,7 @@ test('收款表单按应收预填：上面只读的收费，默认勾最早没�
     const checked = render().filter((n) => n.type === 'input' && n.props.type === 'checkbox' && n.props.checked);
     assert.equal(checked.length, 1);
     assert.equal(input('receivable.amount', 'NumInput').props.value, due.amount);
-    input('receivable.note', 'input').props.onChange({ target: { value: '审查草稿' } });
+    input('receivable.note', 'NoteInput').props.onValue('审查草稿');
     input('receivable.receivedOn', 'DatePicker').props.onChange('2026-10-21');
     if (edit === 'amount' || edit === 'zero') input('receivable.amount', 'NumInput').props.onValue(edit === 'zero' ? 0 : 12.34);
     if (edit === 'currency') input('receivable.amount', 'CurrencySelect').props.onChange('EUR');
@@ -2297,8 +2304,8 @@ test('收款保存失败保留草稿且不关闭；重试成功只增加一条�
         closed++;
       },
     });
-  const note = () => render().find((n) => n.type === 'input' && n.props.placeholder === 'receivable.notePh')!;
-  note().props.onChange({ target: { value: 'keep draft' } });
+  const note = () => render().find((n) => n.type === 'NoteInput' && n.props.placeholder === 'receivable.notePh')!;
+  note().props.onValue('keep draft');
   const record = () =>
     all(render().find((n) => n.type === 'Sheet')!.props.foot)
       .find((n) => n.type === 'button' && n.children.includes('receivable.record'))!
@@ -2692,6 +2699,130 @@ test('成员表单：改自定义收费从生效日起记调价', async () => {
   assert.equal(m.custom, true);
   assert.equal(m.fee, 50);
   assert.deepEqual(m.feeHistory!.at(-1)!.from, today);
+});
+
+test('分开记的年付预缴三年后仍可在记账表单选择下一期', async () => {
+  const phases = await import('./phases.ts');
+  const sub: Subscription = {
+    id: 'fictional-prepaid-years',
+    name: 'Fictional',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    start: '2026-01-01',
+    cycle: { unit: 'year', every: 1 },
+    status: 'active',
+    settlement: 'separate',
+    settledBefore: '2026-01-01',
+    payments: [{ date: '2026-01-01', amount: 40 }],
+  };
+  const deps = {
+    ...phases,
+    Sheet: 'Sheet',
+    DatePicker: 'DatePicker',
+    CurrencySelect: 'CurrencySelect',
+    CurrencyTag: 'CurrencyTag',
+    MethodPicker: 'MethodPicker',
+    MoneyInput: 'MoneyInput',
+    ConfirmButton: 'ConfirmButton',
+    getState: () => ({ ...st, subscriptions: [sub] }),
+  };
+  const r = harness('../app/src/views/PaymentSheet.tsx', 'PaymentSheet', {}, deps);
+  const nodes = r.render('PaymentSheet', { sub, today: '2026-10-22', onClose() {} });
+  const choices = nodes.filter((n) => n.type === 'label' && n.props.className?.includes('rv-period'));
+  assert.ok(
+    choices.some((n) => JSON.stringify(n).includes('2030')),
+    '第四年之后的账单应可选',
+  );
+  nodes.find((n) => n.type === 'MoneyInput')!.props.onChange({ target: { value: '50' } });
+  const expanded = r.render('PaymentSheet', { sub, today: '2026-10-22', onClose() {} });
+  const selected = expanded.filter((n) => n.type === 'label' && n.props.className?.includes('rv-period on'));
+  assert.equal(selected.length, 5);
+  assert.ok(selected.some((n) => JSON.stringify(n).includes('2034')));
+});
+
+test('日付表单输入超大金额时限定预览数量且保留原金额', async () => {
+  const phases = await import('./phases.ts');
+  const sub: Subscription = {
+    id: 'daily-limit',
+    name: 'Fictional',
+    category: 'Tools',
+    tags: [],
+    price: 1,
+    currency: 'USD',
+    start: '2026-10-01',
+    cycle: { unit: 'day', every: 1 },
+    status: 'active',
+    settlement: 'separate',
+    settledBefore: '2026-10-01',
+  };
+  let saved: Subscription | undefined;
+  const deps = {
+    ...phases,
+    Sheet: 'Sheet',
+    DatePicker: 'DatePicker',
+    CurrencySelect: 'CurrencySelect',
+    CurrencyTag: 'CurrencyTag',
+    MethodPicker: 'MethodPicker',
+    MoneyInput: 'MoneyInput',
+    ConfirmButton: 'ConfirmButton',
+    getState: () => ({ ...st, subscriptions: [sub] }),
+    run: (fn: () => Promise<unknown>) => fn(),
+    saveSub: async (s: Subscription) => {
+      saved = s;
+    },
+  };
+  const r = harness('../app/src/views/PaymentSheet.tsx', 'PaymentSheet', {}, deps);
+  const render = () => r.render('PaymentSheet', { sub, today: '2026-10-22', onClose() {} });
+  render()
+    .find((n) => n.type === 'MoneyInput')!
+    .props.onChange({ target: { value: '100000000' } });
+  const nodes = render();
+  assert.equal(nodes.find((n) => n.type === 'MoneyInput')!.props.value, '100000000');
+  assert.ok(nodes.filter((n) => n.type === 'label' && n.props.className?.includes('rv-period')).length <= 120);
+  assert.ok(JSON.stringify(nodes).includes('editor.payment.previewLimit'));
+  await all(nodes.find((n) => n.type === 'Sheet')!.props.foot)
+    .find((n) => n.type === 'button' && String(n.props.className).includes('primary'))!
+    .props.onClick();
+  assert.equal(saved?.payments?.at(-1)?.amount, 100000000);
+});
+
+test('一起记模式输入大额提前续费时不显示分开记 120 期预览上限提示', async () => {
+  const phases = await import('./phases.ts');
+  const sub: Subscription = {
+    id: 'fictional-together-big',
+    name: 'CloudBox',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    start: '2026-09-01',
+    cycle: { unit: 'month', every: 1 },
+    status: 'active',
+    payments: [{ date: '2026-10-01', amount: 10 }],
+  };
+  const deps = {
+    ...phases,
+    Sheet: 'Sheet',
+    DatePicker: 'DatePicker',
+    CurrencySelect: 'CurrencySelect',
+    CurrencyTag: 'CurrencyTag',
+    MethodPicker: 'MethodPicker',
+    MoneyInput: 'MoneyInput',
+    ConfirmButton: 'ConfirmButton',
+    getState: () => ({ ...st, subscriptions: [sub] }),
+    run: (fn: () => Promise<unknown>) => fn(),
+    saveSub: async () => {},
+  };
+  const r = harness('../app/src/views/PaymentSheet.tsx', 'PaymentSheet', {}, deps);
+  const render = () => r.render('PaymentSheet', { sub, today: '2026-10-20', onClose() {} });
+  render()
+    .find((n) => n.type === 'MoneyInput')!
+    .props.onChange({ target: { value: '100000' } });
+  const json = JSON.stringify(render());
+  assert.ok(json.includes('editor.payment.earlyHint'));
+  assert.ok(!json.includes('editor.payment.previewLimit'));
 });
 
 test('卡与套餐币种不同时，扣款表单以卡上实扣为主输入，订单金额只展示并按卡上实扣保存', async () => {
@@ -4340,7 +4471,7 @@ test('点开已收的格子弹出这一笔的明细，可改可删；没收的�
       .find((n) => n.type === 'TipTable')!
       .props.rows.map((row: { value: { type?: string } }) => row.value?.type)
       .filter(Boolean),
-    ['DatePicker', 'NumInput', 'input'],
+    ['DatePicker', 'NumInput', 'NoteInput'],
   );
   assert.deepEqual(
     all(editing)
@@ -4748,4 +4879,278 @@ test('region legend accessible names retain amounts even when globe tags are hid
       else assert.ok(!button.props['aria-label'].includes('%'));
     }
   }
+});
+
+test('AI payment confirmation cards display original foreign currency and actual settled amount with correct labels', () => {
+  const audState: AppState = {
+    ...st,
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'AUD' },
+    methods: [{ id: 'm-card', name: 'Bank Card', kind: 'credit', currency: 'AUD' }],
+    subscriptions: [
+      {
+        id: 'sub-gbp',
+        name: 'Fictional UK Tool',
+        category: 'Tools',
+        tags: [],
+        start: '2025-11-28',
+        status: 'active',
+        price: 37.5,
+        currency: 'GBP',
+        cycle: { unit: 'lifetime', every: 1 },
+      },
+      {
+        id: 'sub-usd',
+        name: 'Fictional US App',
+        category: 'Tools',
+        tags: [],
+        start: '2026-01-01',
+        status: 'active',
+        price: 32,
+        currency: 'USD',
+        cycle: { unit: 'year', every: 1 },
+      },
+      {
+        id: 'sub-multi',
+        name: 'Fictional Multi-Phase',
+        category: 'Tools',
+        tags: [],
+        start: '2025-01-01',
+        status: 'active',
+        price: 15,
+        currency: 'USD',
+        cycle: { unit: 'month', every: 1 },
+        phases: [
+          { start: '2025-01-01', end: '2026-01-01', price: 12, currency: 'GBP', cycle: { unit: 'month', every: 1 } },
+          { start: '2026-01-01', price: 15, currency: 'USD', cycle: { unit: 'month', every: 1 } },
+        ],
+      },
+    ],
+  };
+  const assistant = harness(
+    '../app/src/views/Assistant.tsx',
+    'Proposal, summaryRows',
+    {},
+    {
+      CircleX: 'CircleX',
+      Check: 'Check',
+      CircleAlert: 'CircleAlert',
+      Eye: 'Eye',
+      Loader2: 'Loader2',
+      Pencil: 'Pencil',
+      ReceiptText: 'ReceiptText',
+      storageKey: (s: string) => s,
+      ...assistantFields,
+      catColor: () => '#888',
+      SubIcon: 'SubIcon',
+      PayBadge: 'PayBadge',
+      FileThumb: 'FileThumb',
+      sizeLabel: () => '',
+      FILE_EXT: {},
+    },
+  );
+  const textOf = (n: unknown): string =>
+    Array.isArray(n)
+      ? n.map(textOf).join('')
+      : n && typeof n === 'object' && 'children' in n
+        ? textOf((n as Node).children)
+        : n == null || typeof n === 'boolean'
+          ? ''
+          : String(n);
+
+  // Realistic worker preview shape: subscription.price is { amount, currency, converted, convertedCurrency } with no top-level currency
+  const gbpPart = {
+    kind: 'proposal' as const,
+    id: 'p1',
+    tool: 'record_payment',
+    args: {
+      subscription: 'sub-gbp',
+      replace: { date: '2026-11-27', index: 0 },
+      date: '2026-11-27',
+      amount: 37.5,
+      settled: { amount: 74.38, currency: 'AUD' },
+    },
+    preview: {
+      subscription: {
+        id: 'sub-gbp',
+        name: 'Fictional UK Tool',
+        category: 'Tools',
+        price: { amount: 37.5, currency: 'GBP', converted: 74.38, convertedCurrency: 'AUD' },
+        cycle: 'Lifetime',
+      },
+      after: audState.subscriptions[0],
+    },
+    state: 'pending' as const,
+  };
+  const card = assistant.render('Proposal', {
+    disabled: false,
+    siblings: [],
+    part: gbpPart,
+    state: audState,
+    onApply() {},
+    onEdit() {},
+    onDismiss() {},
+    onOpen() {},
+  });
+  const cardText = textOf(card);
+  assert.ok(cardText.includes(format.money(37.5, 'GBP')), `header should show GBP price: ${cardText}`);
+  assert.ok(cardText.includes(format.flow(-37.5, 'GBP')), `amount should show GBP: ${cardText}`);
+  assert.ok(cardText.includes('assistant.f.settled'), `settled label missing: ${cardText}`);
+  assert.ok(cardText.includes(format.flow(-74.38, 'AUD')), `settled should show AUD: ${cardText}`);
+  assert.ok(!cardText.includes('A$37.50'), `must not prefix foreign amount with A$: ${cardText}`);
+
+  // USD payment with AUD settlement (even without preview.after, using preview.subscription.price.currency)
+  const usdRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-usd', date: '2026-06-01', amount: 32, settled: { amount: 49.5, currency: 'AUD' } },
+    audState,
+    undefined,
+    { subscription: { id: 'sub-usd', name: 'Fictional US App', price: { amount: 32, currency: 'USD' }, cycle: 'Yearly' } },
+  );
+  const rowMap = (rows: Array<[string, unknown]>) => new Map(rows.map(([k, v]) => [k, textOf(v)]));
+  const usdMap = rowMap(usdRows);
+  assert.equal(usdMap.get('assistant.f.amount'), format.flow(-32, 'USD'));
+  assert.equal(usdMap.get('assistant.f.settled'), format.flow(-49.5, 'AUD'));
+
+  // Multi-phase subscription: updating an older GBP phase payment uses GBP, not current phase USD or base AUD
+  const multiRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-multi', replace: { date: '2025-11-28', index: 0 }, date: '2025-11-28', amount: 12, settled: { amount: 24.3, currency: 'AUD' } },
+    audState,
+    'USD',
+    {
+      subscription: { id: 'sub-multi', name: 'Fictional Multi-Phase', price: { amount: 15, currency: 'USD' } },
+      after: audState.subscriptions[2],
+    },
+  );
+  const multiMap = rowMap(multiRows);
+  assert.equal(multiMap.get('assistant.f.amount'), format.flow(-12, 'GBP'));
+  assert.equal(multiMap.get('assistant.f.settled'), format.flow(-24.3, 'AUD'));
+
+  // Refund with settled keeps positive sign for both currencies
+  const refundRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-gbp', kind: 'refund', date: '2026-12-01', amount: 10, settled: { amount: 19.8, currency: 'AUD' } },
+    audState,
+    undefined,
+    { subscription: { id: 'sub-gbp', name: 'Fictional UK Tool', price: { amount: 37.5, currency: 'GBP' } }, after: audState.subscriptions[0] },
+  );
+  const refundMap = rowMap(refundRows);
+  assert.equal(refundMap.get('assistant.f.amount'), format.flow(10, 'GBP'));
+  assert.equal(refundMap.get('assistant.f.settled'), format.flow(19.8, 'AUD'));
+
+  // change_price also reads currency from preview.subscription.price object instead of falling back to AUD
+  const priceRows = assistant.call('summaryRows', 'change_price', { subscription: 'sub-usd', amount: 35, from: '2026-12-01' }, audState, undefined, {
+    subscription: { id: 'sub-usd', name: 'Fictional US App', price: { amount: 32, currency: 'USD' } },
+    after: audState.subscriptions[1],
+  });
+  assert.equal(rowMap(priceRows).get('assistant.f.newPrice'), format.money(35, 'USD'));
+
+  // set_status with refund + settled shows both currencies accurately (including multi-phase stopped date via a.at)
+  const stopRows = assistant.call(
+    'summaryRows',
+    'set_status',
+    { subscription: 'sub-gbp', action: 'cancel', at: '2026-12-01', refund: { amount: 15, settled: { amount: 29.5, currency: 'AUD' } } },
+    audState,
+    undefined,
+    { subscription: { id: 'sub-gbp', name: 'Fictional UK Tool', price: { amount: 37.5, currency: 'GBP' } }, after: audState.subscriptions[0] },
+  );
+  const stopMap = rowMap(stopRows);
+  assert.equal(stopMap.get('core.paymentKind.refund'), format.flow(15, 'GBP'));
+  assert.equal(stopMap.get('assistant.f.settled'), format.flow(29.5, 'AUD'));
+
+  const multiStopRows = assistant.call(
+    'summaryRows',
+    'set_status',
+    { subscription: 'sub-multi', action: 'cancel', at: '2025-11-28', refund: { amount: 6, settled: { amount: 12.15, currency: 'AUD' } } },
+    audState,
+    'USD',
+    { subscription: { id: 'sub-multi', name: 'Fictional Multi-Phase', price: { amount: 15, currency: 'USD' } }, after: audState.subscriptions[2] },
+  );
+  assert.equal(rowMap(multiStopRows).get('core.paymentKind.refund'), format.flow(6, 'GBP'));
+
+  // Omitted date on a subscription with a planned future phase in another currency uses current phase (GBP), not future phase (USD)
+  const plannedSub: Subscription = {
+    id: 'sub-planned',
+    name: 'Fictional Planned Switch',
+    category: 'Tools',
+    tags: [],
+    start: '2025-01-01',
+    status: 'active',
+    price: 15,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    phases: [
+      { start: '2025-01-01', end: '2027-06-01', price: 37.5, currency: 'GBP', cycle: { unit: 'month', every: 1 } },
+      { start: '2027-06-01', price: 15, currency: 'USD', cycle: { unit: 'month', every: 1 }, planned: true },
+    ],
+  };
+  const omittedDateRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-planned', amount: 37.5, settled: { amount: 74.38, currency: 'AUD' } },
+    { ...audState, subscriptions: [...audState.subscriptions, plannedSub] },
+    'GBP',
+    { subscription: { id: 'sub-planned', name: 'Fictional Planned Switch', price: { amount: 37.5, currency: 'GBP' } }, after: plannedSub },
+  );
+  assert.equal(rowMap(omittedDateRows).get('assistant.f.amount'), format.flow(-37.5, 'GBP'));
+  assert.equal(rowMap(omittedDateRows).get('assistant.f.settled'), format.flow(-74.38, 'AUD'));
+
+  // Separate-settlement payment covering an older GBP period in 2025 while paid in 2026 uses periods[0]'s phase currency (GBP)
+  const separatePeriodsRows = assistant.call(
+    'summaryRows',
+    'record_payment',
+    { subscription: 'sub-multi', date: '2026-02-01', periods: ['2025-11-01'], amount: 12, settled: { amount: 24.3, currency: 'AUD' } },
+    audState,
+    'USD',
+    { subscription: { id: 'sub-multi', name: 'Fictional Multi-Phase', price: { amount: 15, currency: 'USD' } }, after: audState.subscriptions[2] },
+  );
+  assert.equal(rowMap(separatePeriodsRows).get('assistant.f.amount'), format.flow(-12, 'GBP'));
+});
+
+test('assistant summaryRows formats record_resale (add, cross-owner, delete) and update_subscription perks cleanly', () => {
+  const assistant = harness('../app/src/views/Assistant.tsx', 'summaryRows', {}, { storageKey: (s: string) => s, ...assistantFields });
+  const added = assistant.call(
+    'summaryRows',
+    'record_resale',
+    { subscription: 'child', date: '2026-06-05', for_date: '2026-05-20', amount: 18, currency: 'USD' },
+    st,
+    'USD',
+    {
+      source_subscription: 'child',
+      owner_subscription: { id: 'parent', name: 'Parent Bundle' },
+      resale: { item: 'Included Music', date: '2026-06-05', forDate: '2026-05-20', amount: 18, currency: 'USD', note: 'Sold slot' },
+    },
+  ) as Array<[string, unknown]>;
+  const addedText = JSON.stringify(added);
+  assert.ok(addedText.includes('Included Music'));
+  assert.ok(addedText.includes('Parent Bundle'));
+  assert.ok(addedText.includes('+$18.00') || addedText.includes('+$18'));
+  assert.ok(addedText.includes('Sold slot'));
+
+  const deleted = assistant.call('summaryRows', 'record_resale', { subscription: 'parent', delete_id: 'r1' }, st, 'USD', {
+    source_subscription: 'parent',
+    owner_subscription: { id: 'parent', name: 'Parent Bundle' },
+    resale: { item: 'Voucher', date: '2026-06-05', amount: 10, currency: 'USD' },
+  }) as Array<[string, unknown]>;
+  const delText = JSON.stringify(deleted);
+  assert.ok(delText.includes('Voucher'));
+  assert.ok(delText.includes('common.delete'));
+
+  const perksUpdate = assistant.call(
+    'summaryRows',
+    'update_subscription',
+    { subscription: 'parent', set: { perks: [{ name: 'Colab 2000h' }, { name: 'API $100' }] } },
+    st,
+    'USD',
+  ) as Array<[string, unknown]>;
+  assert.ok(JSON.stringify(perksUpdate).includes('Colab 2000h\\nAPI $100'));
+  assert.ok(!JSON.stringify(perksUpdate).includes('[object Object]'));
+
+  const perksClear = assistant.call('summaryRows', 'update_subscription', { subscription: 'parent', set: { perks: null } }, st, 'USD') as Array<
+    [string, unknown]
+  >;
+  assert.ok(JSON.stringify(perksClear).includes('common.clear'));
 });

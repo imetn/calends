@@ -35,7 +35,8 @@
     "tipNow": "Month {month}, Pending charges {pending}\nRunning total {total}",
     "avg": "Monthly avg",
     "peak": "Peak month",
-    "peakAt": "Peak in {when}"
+    "peakAt": "Peak in {when}",
+    "resaleNote": "Includes resale {amount}"
   },
   "all": {
     "label": "All-time subscription spend",

@@ -264,7 +264,8 @@
     "spent": "Spent to date",
     "changes": "Changed fields",
     "funding": "Paid with",
-    "bundle": "Linked to"
+    "bundle": "Linked to",
+    "settled": "Settled amount"
   },
   "v": {
     "exempt": "Doesn’t pay",

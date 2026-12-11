@@ -53,6 +53,7 @@ import { waterfallDomain } from '../../../shared/chart-data.ts';
 import { FlowCard, ProfileCard } from '../components/ReportCharts.tsx';
 import { carpoolYear } from '../../../shared/carpool.ts';
 import { proxyYear } from '../../../shared/proxy.ts';
+import { resaleRows } from '../../../shared/perks.ts';
 import { go } from '../router.ts';
 import { DayHeat, type DayHeatMode } from '../components/DayHeat.tsx';
 import { usePref } from '../prefs.ts';
@@ -240,6 +241,8 @@ function Hero({ state, today, year }: { state: AppState; today: string; year: nu
   const peak = r.months.reduce((a, m) => (m.total > a.total ? m : a), r.months[0]);
   const amount = (total: Parameters<typeof formatTotal>[0]) => formatTotal(total, base, { direction: -1, compact: true });
   const arrow = (v: number) => (!Number.isFinite(v) ? '—' : `${v > 0.005 ? '↑' : v < -0.005 ? '↓' : ''} ${money(Math.abs(v), base, { compact: true })}`.trim());
+  const rs = resaleRows(state, `${year}-01-01`, `${year}-12-31`, today);
+  const netGain = rs.length > 0 && !r.current.partial.total.incomplete && r.current.total < -0.005;
   return (
     <div className="card hero-card copy-card" data-copy-card>
       {/* 复制按钮与其他卡片一样放在整张卡片右上角 */}
@@ -248,9 +251,9 @@ function Hero({ state, today, year }: { state: AppState; today: string; year: nu
       </div>
       <div className="hero-l">
         <CardTitle as="div" className="stat-label">
-          {t('report.hero.label')}
+          {t(netGain ? 'detail.transfer.netGain' : 'report.hero.label')}
         </CardTitle>
-        <div className="hero-num">
+        <div className={`hero-num ${netGain ? 'gain' : ''}`}>
           <FxAmount total={r.current.partial.total} ccy={base} direction={-1} />
         </div>
         <div className="hero-delta stmt-delta">
@@ -259,6 +262,11 @@ function Hero({ state, today, year }: { state: AppState; today: string; year: nu
               <span className={delta > 0.5 ? 'up' : delta < -0.5 ? 'down' : ''}>{copyParts(arrow(delta))}</span>
               {t(year === cur ? 'report.year.vsLast' : 'report.year.vsPrev')}
             </>
+          )}
+          {rs.length > 0 && (
+            <span className="muted" style={{ marginLeft: change && Number.isFinite(delta) ? 8 : 0 }}>
+              {t('report.hero.resaleNote', { amount: formatTotal(scaleTotal(sumTotals(rs.map((x) => x.partial)), -1), base, { direction: 1, compact: true }) })}
+            </span>
           )}
         </div>
         <MetricCards plain>
@@ -315,6 +323,8 @@ function AllHero({ state, today }: { state: AppState; today: string }) {
   const peak = r.years.reduce((a, y) => (y.paid > a.paid ? y : a), r.years[0]);
   const peakMonth = r.months.reduce((a, m) => (m.total > a.total ? m : a), r.months[0]);
   const amount = (total: Parameters<typeof formatTotal>[0]) => formatTotal(total, base, { direction: -1, compact: true });
+  const rs = resaleRows(state, '0001-01-01', today, today);
+  const netGain = rs.length > 0 && !r.total.incomplete && r.total.value < -0.005;
   return (
     <div className="card hero-card copy-card" data-copy-card>
       {/* 复制按钮与其他卡片一样放在整张卡片右上角 */}
@@ -323,12 +333,19 @@ function AllHero({ state, today }: { state: AppState; today: string }) {
       </div>
       <div className="hero-l">
         <CardTitle as="div" className="stat-label">
-          {t('report.all.label')}
+          {t(netGain ? 'detail.transfer.netGain' : 'report.all.label')}
         </CardTitle>
-        <div className="hero-num">
+        <div className={`hero-num ${netGain ? 'gain' : ''}`}>
           <FxAmount total={r.total} ccy={base} direction={-1} />
         </div>
-        <div className="hero-delta">{t('report.all.since', { date: monthLabel(r.since.slice(0, 7)) })}</div>
+        <div className="hero-delta">
+          {t('report.all.since', { date: monthLabel(r.since.slice(0, 7)) })}
+          {rs.length > 0 && (
+            <span className="muted" style={{ marginLeft: 8 }}>
+              {t('report.hero.resaleNote', { amount: formatTotal(scaleTotal(sumTotals(rs.map((x) => x.partial)), -1), base, { direction: 1, compact: true }) })}
+            </span>
+          )}
+        </div>
         <MetricCards plain>
           <Metric
             label={t('report.all.last12')}
