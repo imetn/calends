@@ -258,7 +258,12 @@ test('W-7 对话按 UTF-8 字节限长；超长工具结果截断后仍是合法
 });
 
 test('助手：AI SDK 为无效调用自动生成的工具结果被剔除，每个 tool_call_id 只回灌我们自己的一条', () => {
-  const sdkError = { type: 'tool-result' as const, toolCallId: 'c1', toolName: 'wipe_ledger', output: { type: 'error-text' as const, value: 'AI_NoSuchToolError' } };
+  const sdkError = {
+    type: 'tool-result' as const,
+    toolCallId: 'c1',
+    toolName: 'wipe_ledger',
+    output: { type: 'error-text' as const, value: 'AI_NoSuchToolError' },
+  };
   const other = { type: 'tool-result' as const, toolCallId: 'c9', toolName: 'list_categories', output: { type: 'text' as const, value: '[]' } };
   const assistant = { role: 'assistant' as const, content: [{ type: 'tool-call' as const, toolCallId: 'c1', toolName: 'wipe_ledger', input: {} }] };
   const out = withoutSdkToolResults([assistant, { role: 'tool', content: [sdkError] }, { role: 'tool', content: [sdkError, other] }], new Set(['c1']));
