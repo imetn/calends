@@ -1,0 +1,73 @@
+name: Sync upstream
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Upstream branch or tag, e.g. main or v1.92.0
+        required: false
+        default: main
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # 仅给 Fork 或 Cloudflare 一键部署的副本使用，上游仓库自身跳过
+    if: github.repository != 'imetn/calends'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+
+      - name: Fast-forward from upstream
+        shell: bash
+        env:
+          UPSTREAM_URL: https://github.com/imetn/calends.git
+          TARGET_REF: ${{ inputs.ref || 'main' }}
+          TARGET_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          HAS_CUSTOM_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          TARGET_REF="${TARGET_REF#"${TARGET_REF%%[![:space:]]*}"}"
+          TARGET_REF="${TARGET_REF%"${TARGET_REF##*[![:space:]]}"}"
+          TARGET_REF="${TARGET_REF:-main}"
+          if [[ ! "$TARGET_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || ! git check-ref-format --allow-onelevel "$TARGET_REF"; then
+            safe_ref="${TARGET_REF//$'\r'/ }"
+            safe_ref="${safe_ref//$'\n'/ }"
+            echo "::error::Invalid upstream ref: $safe_ref"
+            exit 1
+          fi
+          if [[ ! "$TARGET_BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || ! git check-ref-format --allow-onelevel "$TARGET_BRANCH"; then
+            safe_branch="${TARGET_BRANCH//$'\r'/ }"
+            safe_branch="${safe_branch//$'\n'/ }"
+            echo "::error::Invalid target branch: $safe_branch"
+            exit 1
+          fi
+          # 清除 checkout 写入的认证头，避免把本仓库 token 发给公开上游
+          git -c http.https://github.com/.extraheader= fetch --no-tags -- "$UPSTREAM_URL" "$TARGET_REF"
+          target="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
+          if git merge-base --is-ancestor "$target" HEAD; then
+            echo "Already up to date with $TARGET_REF ($target)."
+            exit 0
+          fi
+          before="$(git rev-parse HEAD)"
+          if ! git merge --ff-only "$target"; then
+            echo "::error::Cannot fast-forward '$TARGET_BRANCH' to '$TARGET_REF'. If this repository has local commits or unrelated history, update from a local clone instead (see docs/self-hosting.md#upgrading)."
+            exit 1
+          fi
+          if ! git push origin "HEAD:refs/heads/$TARGET_BRANCH"; then
+            if [[ "$HAS_CUSTOM_TOKEN" != 'true' ]] && [[ -n "$(git log --format= --name-only "$before..HEAD" -- .github/workflows/)" ]]; then
+              echo "::error::Upstream changed files under .github/workflows/, which the default GITHUB_TOKEN cannot push. Sync once locally, or set UPSTREAM_SYNC_TOKEN to a PAT with Contents and Workflows write permissions (or classic workflow scope)."
+            fi
+            exit 1
+          fi
