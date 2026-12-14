@@ -165,16 +165,30 @@ function ConnectDeviceButton({ apps }: { apps: SyncTokensState }) {
 
 export function MobileAppTopSection({ apps, onDismiss }: { apps: SyncTokensState; onDismiss: (choice: 'hidden' | 'bottom') => void }) {
   const [choosing, setChoosing] = useState(false);
-  const firstChoice = useRef<HTMLButtonElement>(null);
   const dismissButton = useRef<HTMLButtonElement>(null);
+  const pressed = useRef<HTMLButtonElement | null>(null);
   const dismiss = choosing ? t('settings.security.apps.cancel') : t('settings.security.apps.dismiss');
-  useEffect(() => {
-    if (choosing) firstChoice.current?.focus({ preventScroll: true });
-  }, [choosing]);
   const cancel = () => {
+    pressed.current = null;
     setChoosing(false);
     dismissButton.current?.focus({ preventScroll: true });
   };
+  // 展开后的触摸和鼠标点击必须从该按钮重新按下。键盘和辅助技术可直接激活。
+  const choice = (action: 'hidden' | 'bottom' | 'cancel') => ({
+    onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+      pressed.current = event.currentTarget;
+    },
+    onPointerCancel() {
+      pressed.current = null;
+    },
+    onClick(event: React.MouseEvent<HTMLButtonElement>) {
+      const sameButton = pressed.current === event.currentTarget;
+      pressed.current = null;
+      if (event.detail !== 0 && !sameButton) return;
+      if (action === 'cancel') cancel();
+      else onDismiss(action);
+    },
+  });
   return (
     <div
       className="cell app-entry"
@@ -192,35 +206,34 @@ export function MobileAppTopSection({ apps, onDismiss }: { apps: SyncTokensState
           <span>{t('settings.security.apps.syncDescription')}</span>
         </div>
       </div>
-      <div className="app-entry-actions">
-        {choosing ? (
-          <>
-            <button ref={firstChoice} className="btn" type="button" onClick={() => onDismiss('hidden')}>
-              <EyeOff size={16} />
-              <span>{t('settings.security.apps.hideEntry')}</span>
-            </button>
-            <button className="btn" type="button" onClick={() => onDismiss('bottom')}>
-              <ArrowDownToLine size={16} />
-              <span>{t('settings.security.apps.moveToBottom')}</span>
-            </button>
-          </>
-        ) : (
-          <>
-            <TestFlightLink />
-            <ConnectDeviceButton apps={apps} />
-          </>
-        )}
-      </div>
+      {!choosing && (
+        <div className="app-entry-actions">
+          <TestFlightLink />
+          <ConnectDeviceButton apps={apps} />
+        </div>
+      )}
       <IconButton
         ref={dismissButton}
         className="app-entry-dismiss"
         aria-label={dismiss}
         title={dismiss}
         aria-expanded={choosing}
-        onClick={choosing ? cancel : () => setChoosing(true)}
+        {...(choosing ? choice('cancel') : { onClick: () => setChoosing(true) })}
       >
         {choosing ? <Undo2 size={16} /> : <Icon name="minus" />}
       </IconButton>
+      {choosing && (
+        <div className="app-entry-actions">
+          <button className="btn" type="button" {...choice('hidden')}>
+            <EyeOff size={16} />
+            <span>{t('settings.security.apps.hideEntry')}</span>
+          </button>
+          <button className="btn" type="button" {...choice('bottom')}>
+            <ArrowDownToLine size={16} />
+            <span>{t('settings.security.apps.moveToBottom')}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

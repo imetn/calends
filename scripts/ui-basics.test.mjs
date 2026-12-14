@@ -2524,7 +2524,13 @@ test('The device connection group precedes General and respects deployment, dock
     `${compile('MobileAppTopSection')}; return MobileAppTopSection;`,
   );
   const emptyIcon = () => null;
-  const clicks = new Map();
+  const controls = new Map();
+  const control = (key) => controls.get('settings.security.apps.' + key);
+  const click = (key, detail = 1) => control(key).onClick({ currentTarget: control(key), detail });
+  const tap = (key) => {
+    control(key).onPointerDown?.({ currentTarget: control(key) });
+    click(key);
+  };
   let choosing = false;
   let dock = 'top';
   const entry = Top(
@@ -2534,7 +2540,7 @@ test('The device connection group precedes General and respects deployment, dock
         const element = React.createElement(type, props, ...children);
         if (type === 'button' && props?.onClick) {
           const label = props['aria-label'] ?? children.find((child) => child?.type === 'span')?.props.children;
-          clicks.set(label, props.onClick);
+          controls.set(label, props);
         }
         return element;
       },
@@ -2553,11 +2559,11 @@ test('The device connection group precedes General and respects deployment, dock
     emptyIcon,
   );
   const renderTop = () => {
-    clicks.clear();
+    controls.clear();
     return renderToStaticMarkup(React.createElement(entry, { apps: {}, onDismiss: (choice) => (dock = choice) }));
   };
   const normal = renderTop();
-  assert.match(normal, /testflight.*pair-device/);
+  assert.match(normal, /testflight.*pair-device.*apps.dismiss/);
   assert.doesNotMatch(normal, /apps.hideEntry|apps.moveToBottom/);
   for (const [action, expected] of [
     ['cancel', 'top'],
@@ -2567,15 +2573,32 @@ test('The device connection group precedes General and respects deployment, dock
     choosing = false;
     dock = 'top';
     renderTop();
-    clicks.get('settings.security.apps.dismiss')();
+    tap('dismiss');
     assert.equal(dock, 'top');
     const options = renderTop();
     assert.doesNotMatch(options, /testflight|pair-device/);
-    assert.match(options, /apps.hideEntry.*apps.moveToBottom/);
-    clicks.get('settings.security.apps.' + action)();
+    assert.match(options, /apps.cancel.*apps.hideEntry.*apps.moveToBottom/, 'Tab from the toggle should reach both options');
+    for (const key of ['hideEntry', 'moveToBottom', 'cancel']) {
+      click(key);
+      assert.equal(dock, 'top', 'a trailing click without a new press must not dismiss the entry');
+      assert.equal(renderTop(), options, 'the choices must stay visible until the next press');
+    }
+    control(action).onPointerDown({ currentTarget: control(action) });
+    control(action).onPointerCancel();
+    click(action);
+    assert.equal(dock, 'top');
+    assert.equal(renderTop(), options);
+    tap(action);
     assert.equal(dock, expected);
     if (action === 'cancel') assert.equal(renderTop(), normal);
   }
+  choosing = false;
+  dock = 'top';
+  renderTop();
+  click('dismiss', 0);
+  assert.match(renderTop(), /apps.hideEntry.*apps.moveToBottom/);
+  click('moveToBottom', 0);
+  assert.equal(dock, 'bottom', 'keyboard and assistive clicks do not require a pointer');
   assert.match(settingsSrc, /appPosition === 'hidden' && \(\s*<IconButton[^>]*onClick=\{restoreAppEntry\}/);
   assert.match(settingsSrc, /const restoreAppEntry = \(\) => \{\s*setAppsDock\('top'\)/);
   const Link = new Function('React', 'base', 't', 'ArrowUpRight', `${compile('TestFlightLink')}; return TestFlightLink;`)(

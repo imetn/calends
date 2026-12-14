@@ -143,6 +143,8 @@
   box-shadow: inset 0 0 0 var(--hairline) var(--white-a4);
 }
 .app-entry .app-entry-dismiss {
+  grid-row: 1;
+  grid-column: 3;
   border-radius: 50%;
   aspect-ratio: 1;
 }
@@ -175,10 +177,6 @@
 @container (max-width: 585px) {
   .app-entry-brand {
     grid-column: 1 / 3;
-  }
-  .app-entry-dismiss {
-    grid-row: 1;
-    grid-column: 3;
   }
   .app-entry-actions {
     grid-row: 2;
