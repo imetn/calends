@@ -19,6 +19,7 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   // 可选：邮件提醒需要 Cloudflare Email Sending，取消注释并换成你在 Cloudflare 验证过的域名
   // "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["calends@example.com"] }],
+  // 隐藏设置页未连接时的 App 入口，可在下面的 vars 中加入 "CALENDS_APP_PROMO": "false"。
   // "vars": { "SITE_URL": "https://calends.example.com", "MAIL_FROM": "calends@example.com", "MAIL_FROM_NAME": "Calends" },
   "observability": { "enabled": true },
 }

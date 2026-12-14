@@ -21,6 +21,8 @@ services:
       # 访客 IP 自动判断，经反向代理访问时把上面的端口改成 127.0.0.1:8787:8787，别让人绕过代理直连
       # 其他 CDN 和内网直连的情况见 docs/self-hosting.zh-CN.md
       # TRUST_PROXY: "off"
+      # 设为 false 隐藏未连接时的 App 入口，保留设备管理
+      CALENDS_APP_PROMO: '${CALENDS_APP_PROMO:-true}'
       TZ: UTC
 
 volumes:

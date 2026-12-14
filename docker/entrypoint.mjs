@@ -55,7 +55,17 @@ if (!setupToken) {
 const assetsDir = process.env.ASSETS_DIR || fileURLToPath(new URL('../dist', import.meta.url));
 // 文件中心的内容放在数据卷里，随 /data 一起持久化与备份
 const env = { DB: db, ASSETS: createAssets(assetsDir), FILES: openR2(join(DATA, 'files')), SETUP_TOKEN: setupToken };
-for (const k of ['SITE_URL', 'OWNER_PASSCODE', 'BASE_PATH', 'CALENDS_TELEMETRY', 'DO_NOT_TRACK', 'FILES_LIMIT_MB', 'MAIL_FROM', 'MAIL_FROM_NAME']) {
+for (const k of [
+  'SITE_URL',
+  'OWNER_PASSCODE',
+  'BASE_PATH',
+  'CALENDS_APP_PROMO',
+  'CALENDS_TELEMETRY',
+  'DO_NOT_TRACK',
+  'FILES_LIMIT_MB',
+  'MAIL_FROM',
+  'MAIL_FROM_NAME',
+]) {
   if (process.env[k]) env[k] = process.env[k];
 }
 // 可选原生 SMTP：读取后立即清除环境变量里的明文密码；配置有误时只禁用邮件并记录脱敏诊断，不阻塞账本启动

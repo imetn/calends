@@ -221,7 +221,8 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/sync/v1/pair/redeem') {
     if (method !== 'POST') return json({ error: 'method_not_allowed', code: 'method_not_allowed' }, 405);
     const b = await req.json().catch(() => null);
-    if (!b || typeof b !== 'object' || typeof (b as { code?: unknown }).code !== 'string') return json({ error: 'invalid_request', code: 'invalid_request' }, 400);
+    if (!b || typeof b !== 'object' || typeof (b as { code?: unknown }).code !== 'string')
+      return json({ error: 'invalid_request', code: 'invalid_request' }, 400);
     const { code, name } = b as { code: string; name?: unknown };
     try {
       return json(await redeemPairCode(env, code, typeof name === 'string' ? name : ''));
@@ -234,7 +235,8 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   const syncAi = path.match(/^\/api\/sync\/v1\/assistant\/(chat|apply)$/);
   if (syncAi) {
     if (method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
-    if (!(await authenticateSync(req, env))) return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+    if (!(await authenticateSync(req, env)))
+      return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
     if (syncAi[1] === 'chat') {
       const body = (await readJson(req)) as Parameters<typeof chat>[1];
       await countServer(env, 'assistant.messages');
@@ -255,7 +257,13 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     const probe = live && dockerLiveHub.size && sync[1] === 'sync' && method === 'POST' && identity ? req.clone() : null;
     const res = await syncHandler(req, env, sync[1], identity, live ? { live: LIVE_SSE } : {});
     if (probe && res.ok) {
-      const [sent, got] = await Promise.all([probe.json().catch(() => null), res.clone().json().catch(() => null)]);
+      const [sent, got] = await Promise.all([
+        probe.json().catch(() => null),
+        res
+          .clone()
+          .json()
+          .catch(() => null),
+      ]);
       const installId = (sent as { installId?: unknown } | null)?.installId;
       const r = got as { cookie?: LiveHead; more?: boolean; gone?: unknown } | null;
       // 分页也传本页实际拿到的 cookie 作为 upTo：若后续页失败，服务端 head 超出本页 cookie 时不会误跳过发起方
@@ -381,8 +389,17 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     await revokeToken(env, tm[1]);
     return json({ ok: true });
   }
-  // 同步令牌管理（设置「安全 › 已连接的设备与应用」）：明文只在新建时返回一次
-  if (path === '/api/sync/tokens' && method === 'GET') return json((await listSyncTokens(env)).map(({ hash: _h, ...rest }) => rest));
+  // 同步令牌管理：明文只在新建时返回一次。仅设置页需要部署者的展示偏好，不写入账本或用户偏好。
+  if (path === '/api/sync/tokens' && method === 'GET') {
+    const tokens = (await listSyncTokens(env)).map(({ hash: _h, ...rest }) => rest);
+    if (new URL(req.url).searchParams.get('view') !== 'settings') return json(tokens);
+    const appPromo = !['0', 'false', 'off'].includes(
+      String(env.CALENDS_APP_PROMO ?? '')
+        .trim()
+        .toLowerCase(),
+    );
+    return json({ tokens, appPromo });
+  }
   if (path === '/api/sync/tokens' && method === 'POST') {
     const b = (await readJson(req)) as { name?: string };
     const { token, item } = await createSyncToken(env, String(b.name ?? ''));

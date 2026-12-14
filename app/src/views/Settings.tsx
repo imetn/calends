@@ -21,7 +21,17 @@ import { copyText, run, toast } from '../toast.ts';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { ChannelsGroup } from './Channels.tsx';
 import { SecurityGroup } from './Security.tsx';
-import { MobileAppBottomSection, MobileAppSheets, MobileAppTopSection, useSyncTokens } from './MobileAppSection.tsx';
+import { EyeOff } from '../components/ui-icons.tsx';
+import {
+  type AppDock,
+  appEntryPosition,
+  isAppDock,
+  MobileAppBottomSection,
+  MobileAppDevices,
+  MobileAppSheets,
+  MobileAppTopSection,
+  useSyncTokens,
+} from './MobileAppSection.tsx';
 import { CategoriesGroup } from './Categories.tsx';
 import { usePref } from '../prefs.ts';
 import { PublicSubsSheet, publicCandidates } from './PublicSubs.tsx';
@@ -175,8 +185,19 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
   const [reading, setReading] = useState(false);
   const [sendLog, setSendLog] = useState(false);
   const apps = useSyncTokens(!state.readonly);
-  const [appsDock, setAppsDock] = usePref<'top' | 'bottom'>('apps-dock', 'top', (v): v is 'top' | 'bottom' => v === 'top' || v === 'bottom');
-  const showAppsAtTop = !state.readonly && (apps.likelyConnected || appsDock === 'top');
+  const [appsDock, setAppsDock] = usePref<AppDock>('apps-dock', 'top', isAppDock);
+  const appPosition = appEntryPosition(apps, appsDock, state.readonly);
+  const restoreAppEntry = () => {
+    setAppsDock('top');
+    window.scrollTo({ top: 0 });
+  };
+  const dismissAppEntry = (choice: 'hidden' | 'bottom') => {
+    setAppsDock(choice);
+    toast(choice === 'hidden' ? t('settings.security.apps.hidden') : t('settings.security.apps.movedToBottom'), {
+      id: 'apps-dock',
+      action: { label: t('ui.undo'), onClick: restoreAppEntry },
+    });
+  };
 
   // 读取失败要显示出来：不能把失败当成「今天没有提醒」「汇率覆盖未知」
   const [failed, setFailed] = useState({ preview: false, fx: false });
@@ -284,17 +305,12 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
     <>
       <Toolbar title={t('settings.title')} />
       <div className="page fade-in stack" style={{ maxWidth: 720, gap: 26, margin: '0 auto' }}>
-        {showAppsAtTop && (
-          <MobileAppTopSection
-            state={state}
-            today={today}
-            apps={apps}
-            onMoveToBottom={() => {
-              setAppsDock('bottom');
-              toast(t('settings.security.apps.movedToBottom'));
-            }}
-          />
+        {(appPosition === 'top' || appPosition === 'manage') && (
+          <Group title={t('settings.security.apps.sectionTitle')}>
+            {appPosition === 'top' ? <MobileAppTopSection apps={apps} onDismiss={dismissAppEntry} /> : <MobileAppDevices apps={apps} tz={s.timezone} />}
+          </Group>
         )}
+
         <Group title={t('settings.general.title')}>
           <Cell label={t('settings.general.language')}>
             <Picker
@@ -577,7 +593,16 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
           )}
         </Group>
 
-        <Group title={t('settings.open.title')}>
+        <Group
+          title={t('settings.open.title')}
+          action={
+            appPosition === 'hidden' && (
+              <IconButton aria-label={t('settings.security.apps.restoreEntry')} title={t('settings.security.apps.restoreEntry')} onClick={restoreAppEntry}>
+                <EyeOff size={16} />
+              </IconButton>
+            )
+          }
+        >
           <Cell label={t('settings.open.ics')} onClick={() => setIcs(true)}>
             {s.icsToken ? t('settings.open.on') : t('settings.open.off')}
           </Cell>
@@ -594,9 +619,6 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
         </Group>
 
         {!state.readonly && <SecurityGroup state={state} />}
-        {!state.readonly && !showAppsAtTop && (
-          <MobileAppBottomSection apps={apps} tz={s.timezone} onPinToTop={() => setAppsDock('top')} />
-        )}
 
         <Group title={t('settings.data.title')}>
           <Cell
@@ -612,6 +634,8 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
         </Group>
 
         <TelemetryGroup />
+
+        {appPosition === 'bottom' && <MobileAppBottomSection apps={apps} onPinToTop={restoreAppEntry} />}
 
         <Group>
           <button className="cell tap logout-cell" onClick={() => logout()}>

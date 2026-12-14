@@ -31,7 +31,8 @@ const sub = (id: string, name: string) => ({ id, name, price: 5, currency: 'USD'
 const count = async (env: Env, sql: string) => Number(((await env.DB.prepare(sql).first()) as { n: number }).n);
 const objects = (env: Env) => count(env, 'SELECT count(*) AS n FROM sync_objects');
 const triggers = (env: Env) => count(env, `SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync\\_%' ESCAPE '\\'`);
-const meta = async (env: Env, key: string) => ((await env.DB.prepare('SELECT value FROM sync_meta WHERE key = ?1').bind(key).first()) as { value: string } | null)?.value;
+const meta = async (env: Env, key: string) =>
+  ((await env.DB.prepare('SELECT value FROM sync_meta WHERE key = ?1').bind(key).first()) as { value: string } | null)?.value;
 const head = (env: Env) => count(env, 'SELECT seq AS n FROM sync_head');
 
 async function fresh() {
@@ -74,6 +75,32 @@ function device(env: Env, installId = 'install-a') {
   };
 }
 
+test('设置页可隐藏 App 入口，不改变同步令牌列表、权限或休眠状态', async () => {
+  const env = await fresh();
+  const list = async (query = '?view=settings') => {
+    const res = await worker.fetch(new Request('https://example.test/api/sync/tokens' + query), env);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  assert.deepEqual(await list(), { tokens: [], appPromo: true });
+  for (const value of ['false', ' OFF ', '0', false]) {
+    env.CALENDS_APP_PROMO = value;
+    assert.deepEqual(await list(), { tokens: [], appPromo: false });
+  }
+  assert.deepEqual(await list(''), []);
+  assert.equal(await triggers(env), 0);
+  const { item } = await createSyncToken(env, 'Fictional phone');
+  const tokens = await list('');
+  assert.ok(Array.isArray(tokens));
+  assert.equal(tokens[0].id, item.id);
+  assert.ok(!('hash' in tokens[0]) && !('token' in tokens[0]));
+  assert.deepEqual(await list(), { tokens, appPromo: false });
+  env.CALENDS_APP_PROMO = 'true';
+  assert.deepEqual(await list(), { tokens, appPromo: true });
+  await revokeSyncToken(env, item.id);
+  assert.equal(await triggers(env), 0);
+});
+
 test('休眠：业务写入不产生 sync_objects、不装触发器；同步 409 sync_disabled；写守卫照常工作', async () => {
   const env = await fresh();
   assert.deepEqual(await syncState(env), { mode: 'off', triggers: 0 });
@@ -82,7 +109,11 @@ test('休眠：业务写入不产生 sync_objects、不装触发器；同步 409
   // 写守卫只依赖 kv.rev 与 write_cas：在守卫作用域里写入照常提交
   await withWriteGuard(env, () => upsert(env, 'subscriptions', 's2', sub('s2', 'Fictional Video')));
   const web = await worker.fetch(
-    new Request('https://example.test/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ weekStart: 1 }) }),
+    new Request('https://example.test/api/settings', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ weekStart: 1 }),
+    }),
     env,
   );
   assert.equal(web.status, 200);
@@ -107,7 +138,10 @@ test('第一个令牌启用：补登全部对象、序号 1..n、首连全量完
   assert.deepEqual(await syncState(env), { mode: 'tokens', triggers: SYNC_TRIGGERS.length });
   assert.notEqual(await meta(env, 'generation'), genBefore);
   // 补登 = 当前全部账本对象，按 sub、method、kv、fx 逐个编号
-  const rows = (sql: string) => env.DB.prepare(sql).all().then((r) => (r.results as Array<{ k: string }>).map((x) => x.k));
+  const rows = (sql: string) =>
+    env.DB.prepare(sql)
+      .all()
+      .then((r) => (r.results as Array<{ k: string }>).map((x) => x.k));
   const expected = [
     ...(await rows("SELECT 'sub/' || id AS k FROM subscriptions ORDER BY id")),
     ...(await rows("SELECT 'method/' || id AS k FROM methods ORDER BY id")),
@@ -138,7 +172,10 @@ test('第一个令牌启用：补登全部对象、序号 1..n、首连全量完
     );
   const reg = await (await post({ protocol: 1, installId: 'install-http', register: true })).json();
   assert.equal(reg.full, true);
-  assert.deepEqual((reg.objects as Array<[string, unknown]>).map(([k]) => k), expected);
+  assert.deepEqual(
+    (reg.objects as Array<[string, unknown]>).map(([k]) => k),
+    expected,
+  );
 
   // 增量：一次网页写入、一次删除，各推进一个序号
   const d = device(env);
@@ -156,7 +193,10 @@ test('第一个令牌启用：补登全部对象、序号 1..n、首连全量完
   const pushed = await d.push([{ name: 'patch@1', target: 'sub/s2', fields: { notes: { from: null, to: 'n' } } }]);
   assert.equal(pushed.status, 200);
   assert.deepEqual(pushed.body.rejections, []);
-  assert.deepEqual((pushed.body.objects ?? []).map(([k]) => k), ['sub/s2']);
+  assert.deepEqual(
+    (pushed.body.objects ?? []).map(([k]) => k),
+    ['sub/s2'],
+  );
 });
 
 test('吊销最后一个令牌停用；再次启用换代际，旧 cookie 只得到 full 整份，执行编号仍去重', async () => {
@@ -191,7 +231,10 @@ test('吊销最后一个令牌停用；再次启用换代际，旧 cookie 只得
   assert.equal(again.full, true, '旧 cookie 不得增量');
   assert.deepEqual(again.keys.filter((k) => k.startsWith('sub/')).sort(), ['sub/s1', 'sub/s2']);
   // 重发停用前已执行的 mid=1：跳过，不重复执行；编号接着 2
-  const replay = await d.send({ ackedMid: 0, mutations: [{ mid: 1, op: { name: 'patch@1', at: { date: DAY }, target: 'sub/s1', fields: { notes: { from: null, to: 'first' } } } }] });
+  const replay = await d.send({
+    ackedMid: 0,
+    mutations: [{ mid: 1, op: { name: 'patch@1', at: { date: DAY }, target: 'sub/s1', fields: { notes: { from: null, to: 'first' } } } }],
+  });
   assert.equal(replay.status, 200);
   assert.equal(replay.body.lastMutationId, 1);
   assert.equal((await loadState(env)).subscriptions.find((s) => s.id === 's1')?.notes, 'while-off');
@@ -236,7 +279,9 @@ test('吊销：还有别的令牌只删这一个；并发吊销最后两个令�
 
 test('isCasError 只认 sync_cas 的核对失败（D1、托管 d1-adapter、node:sqlite 与 App 的实测文案），其他约束失败照常抛', () => {
   assert.ok(isCasError(new Error('D1_ERROR: CHECK constraint failed: ok = 1: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_CHECK)')));
-  assert.ok(isCasError(new Error('D1_ERROR: batch statement 0 failed: CHECK constraint failed: ok = 1: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_CHECK)')));
+  assert.ok(
+    isCasError(new Error('D1_ERROR: batch statement 0 failed: CHECK constraint failed: ok = 1: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_CHECK)')),
+  );
   assert.ok(isCasError(new Error('CHECK constraint failed: ok = 1')));
   assert.ok(isCasError(new Error('CHECK constraint failed: sync_cas')));
   assert.ok(!isCasError(new Error('CHECK constraint failed: id = 1')));
@@ -262,7 +307,10 @@ test('灾备后重新核对托管启用：恢复的库回到休眠时，enableSy
   await enableSync(env);
   assert.equal((await syncState(env)).mode, 'hosted');
   // 模拟物理回滚到一份尚未启用托管的快照
-  await env.DB.batch([...SYNC_TRIGGERS.map((n) => env.DB.prepare(`DROP TRIGGER ${n}`)), env.DB.prepare("UPDATE sync_meta SET value = 'off' WHERE key = 'mode'")]);
+  await env.DB.batch([
+    ...SYNC_TRIGGERS.map((n) => env.DB.prepare(`DROP TRIGGER ${n}`)),
+    env.DB.prepare("UPDATE sync_meta SET value = 'off' WHERE key = 'mode'"),
+  ]);
   await enableSync(env);
   assert.equal((await syncState(env)).mode, 'off', '同一进程里记忆生效，没有重查');
   await disasterRecovery(env);
@@ -321,7 +369,9 @@ async function legacyDb(seed: (db: { exec: (sql: string) => void }) => void) {
 }
 
 test('旧库迁移：有同步令牌 → tokens，触发器、对象表与代际原样保留，已连接设备照常增量', async () => {
-  const env = await legacyDb(({ exec }) => exec("INSERT INTO sync_tokens (id, name, hash, prefix, created_at) VALUES ('t1', 'Fictional', 'h', 'cal_sync_x', '2026-01-01')"));
+  const env = await legacyDb(({ exec }) =>
+    exec("INSERT INTO sync_tokens (id, name, hash, prefix, created_at) VALUES ('t1', 'Fictional', 'h', 'cal_sync_x', '2026-01-01')"),
+  );
   assert.equal(await triggers(env), 12);
   const before = { gen: await meta(env, 'generation'), head: await head(env), objects: await objects(env) };
   assert.equal(before.objects, 2);
@@ -344,7 +394,9 @@ test('旧库迁移：没有令牌也没有安装 → off，卸触发器、清空
 });
 
 test('旧库迁移（托管）：连接过设备的库保持启用，enableSync 只改为 hosted、不换代际；吊销令牌不会停用托管', async () => {
-  const env = await legacyDb(({ exec }) => exec("INSERT INTO sync_clients (install_id, last_mutation_id, last_seen, gone, owner) VALUES ('i1', 3, '2026-01-01', 0, 'fam-1')"));
+  const env = await legacyDb(({ exec }) =>
+    exec("INSERT INTO sync_clients (install_id, last_mutation_id, last_seen, gone, owner) VALUES ('i1', 3, '2026-01-01', 0, 'fam-1')"),
+  );
   const gen = await meta(env, 'generation');
   await enableSync(env);
   assert.deepEqual(await syncState(env), { mode: 'hosted', triggers: 12 });
@@ -367,7 +419,10 @@ test('旧库迁移（托管）：从未连接过设备的库先休眠，enableSy
   const reg = await device(env).register();
   assert.equal(reg.status, 200);
   assert.equal(reg.body.full, true);
-  assert.deepEqual((reg.body.objects ?? []).map(([k]) => k).filter((k) => k.startsWith('sub/')), ['sub/s1', 'sub/s2']);
+  assert.deepEqual(
+    (reg.body.objects ?? []).map(([k]) => k).filter((k) => k.startsWith('sub/')),
+    ['sub/s1', 'sub/s2'],
+  );
 });
 
 test('新库托管：provision 时 enableSync 直接启用，不依赖 sync_tokens', async () => {
@@ -398,6 +453,9 @@ test('同步令牌的 hello 附运行方式与 AI 是否可用，AI 接口认同
   assert.equal(noToken.status, 401);
   const wrongMethod = await worker.fetch(new Request('https://example.test/api/sync/v1/assistant/apply', { headers: auth }), env);
   assert.equal(wrongMethod.status, 405);
-  const apply = await worker.fetch(new Request('https://example.test/api/sync/v1/assistant/apply', { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{}' }), env);
+  const apply = await worker.fetch(
+    new Request('https://example.test/api/sync/v1/assistant/apply', { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{}' }),
+    env,
+  );
   assert.notEqual(apply.status, 401);
 });

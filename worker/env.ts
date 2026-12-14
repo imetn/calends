@@ -50,6 +50,8 @@ export interface Env {
   /** 设为 0 关闭匿名使用统计（设置页的开关随之不可打开）；DO_NOT_TRACK=1 效果相同 */
   CALENDS_TELEMETRY?: string;
   DO_NOT_TRACK?: string;
+  /** 关闭设置页的 App 推荐，已有设备仍可管理，令牌与配对接口不变 */
+  CALENDS_APP_PROMO?: string | boolean;
   /** 仅本地：.dev.vars 设为 1 时跳过登录（不要在线上配置） */
   DEV_BYPASS_AUTH?: string;
 }

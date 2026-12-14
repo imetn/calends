@@ -13,6 +13,8 @@ services:
     volumes:
       - calends-data:/data
     environment:
+      # 设为 false 隐藏未连接时的 App 入口，保留设备管理
+      CALENDS_APP_PROMO: '${CALENDS_APP_PROMO:-true}'
       TZ: UTC
 
 volumes:
