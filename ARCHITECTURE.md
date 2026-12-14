@@ -316,6 +316,8 @@ The same bundle also ships without Docker: on each published release, [.github/w
 
 Persist Docker's entire `/data` directory in a volume. It contains the SQLite database with its WAL files, the generated setup-token file and file-center content under `/data/files`; do not assume the database is a single file directly named `/data/calends.sqlite`. Building an image does not publish it. Registry destinations, tags and supported build platforms are configured by [.github/workflows/docker.yml](.github/workflows/docker.yml), while actual publication must be verified against the registry.
 
+Forks and Deploy-to-Cloudflare copies can fast-forward their default branch through [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml), which is manual-only (`workflow_dispatch`, skipped on `imetn/calends`) so nothing upgrades automatically and local commits are never overwritten.
+
 ## Making a change
 
 Use the [code standards](docs/code-standards.md#verification) for verification and PR evidence. Existing domain tests run with `npm test`; they are not a browser or Worker integration suite. Local development uses Vite on port 5173 and a Worker on port 8787, with API proxying defined in [app/vite.config.ts](app/vite.config.ts).

@@ -155,7 +155,7 @@ sudo systemctl start calends
 
 有新版本时，设置里的版本行会标出来；点开可以看到更新内容摘录，以及按部署方式给出的一句升级说明（链接到本节），一行安装还会给出升级命令。升级前先在设置里导出备份。
 
-- **Cloudflare 部署按钮**：按钮把仓库复制到了你的 Git 账号，并接上了 Workers Builds，每次推送都会部署。把新版本合进你的仓库即可，例如在本地克隆里执行 `git pull https://github.com/imetn/calends main`，再 `git push`。如果 Git 提示历史不相关、拒绝合并，改为克隆 `imetn/calends` 按源码方式部署。
+- **Cloudflare 部署按钮**：按钮把仓库复制到了你的 Git 账号，并接上了 Workers Builds，每次推送都会部署。无需本地克隆时，可在你的 GitHub 仓库里打开 **Actions → Sync upstream → Run workflow** 一键快进同步上游 `main`（或填入指定版本标签如 `v1.92.0`；工作流仅支持手动触发，便于升级前先导出备份）。如果上游改动了 `.github/workflows/`，需本地同步一次，或在仓库 Secrets 中将 `UPSTREAM_SYNC_TOKEN` 设为具备 Contents 与 Workflows 写权限的 fine-grained PAT（或带 `workflow` 权限的 classic PAT）。若你的副本有本地提交，可在本地克隆里执行 `git pull https://github.com/imetn/calends main` 后 `git push`；如果 Git 提示历史不相关、拒绝合并，改为克隆 `imetn/calends` 按源码方式部署。
 - **从源码部署 Cloudflare**：`git pull && npm ci && npm run deploy`，部署时会执行新的迁移。
 - **Docker Compose**：`docker compose pull && docker compose up -d`。用 `docker run` 的，按[使用预构建镜像](#使用预构建镜像)拉取镜像并重建容器；从源码构建的，先 `git pull`，再 `docker compose up -d --build`。
 - **一行安装**：再执行一次 `curl -fsSL https://calends.date/install.sh | sudo bash`。
