@@ -220,7 +220,7 @@ export function MobileAppTopSection({ apps, onDismiss }: { apps: SyncTokensState
         aria-expanded={choosing}
         {...(choosing ? choice('cancel') : { onClick: () => setChoosing(true) })}
       >
-        {choosing ? <Undo2 size={16} /> : <Icon name="minus" />}
+        {choosing ? <Undo2 size={16} /> : <Icon name="x" size={16} />}
       </IconButton>
       {choosing && (
         <div className="app-entry-actions">
@@ -324,8 +324,18 @@ export function MobileAppSheets({ apps }: { apps: SyncTokensState }) {
 
 /** 本服务器给 App 用的地址：站点根加部署前缀，不带结尾斜杠 */
 const serverUrl = () => `${location.origin}${base('/')}`.replace(/\/$/, '');
-/** App 不放行明文 HTTP（无 ATS 例外）；本机开发地址除外 */
-const insecureOrigin = () => location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$/.test(location.hostname);
+/** 与 App 的扫码地址判断一致。只按浏览器已规范化的主机名提示，不解析 DNS，也不改变配对权限。 */
+function pairingHttpWarning({ protocol, hostname }: Pick<Location, 'protocol' | 'hostname'>) {
+  if (protocol !== 'http:') return;
+  const host = hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return 'local';
+  if (host === '[::1]' || /^\[(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(host)) return 'local';
+  if (!/^\d+(?:\.\d+){3}$/.test(host)) return 'public';
+  const [a, b] = host.split('.').map(Number);
+  const local =
+    a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  return local ? 'local' : 'public';
+}
 
 /** 本地生成的二维码（uqr，无网络请求）；始终白底黑块，深色模式下也能扫 */
 function QrCode({ text, dim }: { text: string; dim?: boolean }) {
@@ -406,6 +416,7 @@ export function PairSheet({
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState<'server' | 'code'>();
   const server = serverUrl();
+  const warning = pairingHttpWarning(location);
   // 连点「重新生成」时只认最后一次请求的结果，先回来的旧响应丢弃
   const seq = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -484,9 +495,9 @@ export function PairSheet({
       }
     >
       <div className="stack">
-        {insecureOrigin() && (
+        {warning && (
           <p className="pair-warn" role="alert">
-            {t('settings.security.apps.httpsWarn')}
+            {warning === 'local' ? t('settings.security.apps.localHttpWarn') : t('settings.security.apps.httpsWarn')}
           </p>
         )}
         <div className="pair-box">

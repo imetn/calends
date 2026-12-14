@@ -32,7 +32,6 @@
     "monday": "Montag",
     "sunday": "Sonntag",
     "telemetry": "Anonyme Nutzungsstatistik",
-    "telemetryForcedOff": "Für diese Installation aus",
     "telemetryNote": "Erfasst nur Nutzung und Versionsinfo. Deine Abos, Beträge und Kontodaten werden nie erfasst."
   },
   "sidebar": {
@@ -317,7 +316,8 @@
       "manualHint": "Wähle in der App deinen eigenen Server und tippe zum Kopieren.",
       "copy": "Kopieren",
       "code": "Kopplungscode",
-      "httpsWarn": "Diese Seite nutzt kein HTTPS, daher kann die Calends-App keine Verbindung herstellen. Öffne diesen Server über HTTPS und erzeuge einen neuen Code.",
+      "localHttpWarn": "HTTP überträgt den Kopplungscode und die Daten deines Kontobuchs unverschlüsselt. Verwende es nur in einem vertrauenswürdigen lokalen Netzwerk.",
+      "httpsWarn": "Öffentliche Server erfordern HTTPS. Öffne diesen Server über HTTPS und erstelle einen neuen Kopplungscode.",
       "connected": "{name} verbunden",
       "advanced": "Token manuell erzeugen",
       "title": "Calends App",

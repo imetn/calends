@@ -31,7 +31,6 @@
     "monday": "Senin",
     "sunday": "Minggu",
     "telemetry": "Statistik penggunaan anonim",
-    "telemetryForcedOff": "Dinonaktifkan untuk instalasi ini",
     "telemetryNote": "Hanya menghitung penggunaan dan info versi. Langganan, nominal, dan data buku catatan Anda tidak pernah dikumpulkan."
   },
   "sidebar": {
@@ -303,7 +302,8 @@
       "manualHint": "Di aplikasi, pilih server Anda sendiri, lalu ketuk untuk menyalin.",
       "copy": "Salin",
       "code": "Kode pemasangan",
-      "httpsWarn": "Halaman ini tidak memakai HTTPS, jadi aplikasi Calends tidak dapat terhubung. Buka server ini lewat HTTPS, lalu buat kode baru.",
+      "localHttpWarn": "HTTP mengirim kode pemasangan dan data buku besar tanpa enkripsi. Gunakan hanya di jaringan lokal tepercaya.",
+      "httpsWarn": "Server publik memerlukan HTTPS. Buka server ini melalui HTTPS dan buat kode pemasangan baru.",
       "connected": "{name} terhubung",
       "advanced": "Buat token secara manual",
       "title": "Calends App",

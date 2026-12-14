@@ -2426,7 +2426,11 @@ test('The unpaired backdrop cycles three hues in diagonal pairs and respects red
   const rules = leafRules(css);
   const backdrop = '.cell.app-entry::after';
   const moving = rules.filter(([, body]) => /\banimation:/.test(body));
-  assert.deepEqual(moving.map(([selector]) => selector), [backdrop], 'never animate the card or its controls');
+  assert.deepEqual(
+    moving.map(([selector]) => selector),
+    [backdrop],
+    'never animate the card or its controls',
+  );
   const motion = cssRules(css).find(([selector]) => selector === '@media (prefers-reduced-motion: no-preference)')?.[1] ?? '';
   assert.ok(motion.includes(moving[0][1]), 'motion requires the system preference to allow it');
   const entry = cssRules(css).find(([selector]) => selector === backdrop)?.[1] ?? '';
@@ -2447,22 +2451,102 @@ test('The unpaired backdrop cycles three hues in diagonal pairs and respects red
   };
   assert.equal(frame(entry).center, 20, 'reduced motion shows the first pair');
   const stops = cssRules(flow).map(([, body]) => frame(body));
-  assert.deepEqual(stops.map((s) => s.center).filter((x) => [20, 50, 80].includes(x)), [20, 50, 80]);
+  assert.deepEqual(
+    stops.map((s) => s.center).filter((x) => [20, 50, 80].includes(x)),
+    [20, 50, 80],
+  );
   // The narrow card shows the widest slice of the strip. Include both skewed corners.
   const stripWidth = 288 * (1 + Number(/inset: 0 -(\d+)%/.exec(entry)?.[1]) / 50);
   const halfSpan = (angle) => ((288 + 126 * Math.tan((Math.abs(angle) * Math.PI) / 180)) / stripWidth) * 50;
   const edges = [...entry.match(/linear-gradient\(([^;]+)\)/)[1].matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
-  const bands = [[edges[1], edges[2]], [edges[3], edges[4]]];
+  const bands = [
+    [edges[1], edges[2]],
+    [edges[3], edges[4]],
+  ];
   const turns = stops.slice(1).flatMap((s, i) => (s.angle * stops[i].angle < 0 ? [[stops[i], s]] : []));
   assert.equal(turns.length, bands.length);
   for (const [i, [left, right]] of bands.entries()) {
     assert.ok(right - left > 2 * Math.max(...stops.map((s) => halfSpan(s.angle))), 'never show three hues together');
     const span = Math.max(...turns[i].map((s) => halfSpan(s.angle)));
-    assert.ok(turns[i].every(({ center }) => center - span >= left && center + span <= right), 'turn within a solid band');
+    assert.ok(
+      turns[i].every(({ center }) => center - span >= left && center + span <= right),
+      'turn within a solid band',
+    );
   }
   for (const [selector, body] of rules) {
     if (/\.app-(devices|docked)\s*(?:,|$)/.test(selector)) assert.doesNotMatch(body, /background(?:-image|-color)?\s*:/, selector);
   }
+});
+
+test('Telemetry hides the entire group before loading or when disabled by deployment, but allows a personal opt-out to be reversed', () => {
+  const [, ast, source] = sources.find(([f]) => f === 'views/Settings.tsx');
+  const { code } = transformSync('Settings.tsx', source.slice(...functionRange(ast, 'TelemetryGroup')), {
+    lang: 'tsx',
+    jsx: { runtime: 'classic' },
+    reactCompiler: false,
+  });
+  const render = (view) => {
+    const component = new Function('React', 'useState', 'useEffect', 'Group', 'Cell', 'Toggle', 't', `${code};return TelemetryGroup;`)(
+      React,
+      () => [view],
+      () => {},
+      ({ foot, children }) => React.createElement('section', null, children, foot),
+      ({ label, children }) => React.createElement('label', null, label, children),
+      ({ checked }) => React.createElement('input', { type: 'checkbox', checked, readOnly: true }),
+      (key) => key,
+    );
+    return renderToStaticMarkup(React.createElement(component));
+  };
+  assert.equal(render(null), '');
+  for (const enabled of [true, false]) {
+    assert.equal(render({ enabled, forcedOff: true }), '');
+    const html = render({ enabled, forcedOff: false });
+    assert.match(html, /settings.general.telemetry.*type="checkbox".*settings.general.telemetryNote/);
+    assert.equal(html.includes('checked=""'), enabled);
+  }
+});
+
+test('Pairing distinguishes HTTP on local addresses from public HTTP and leaves HTTPS alone', () => {
+  const [, ast, source] = sources.find(([f]) => f === 'views/MobileAppSection.tsx');
+  const { code } = transformSync('MobileAppSection.tsx', source.slice(...functionRange(ast, 'pairingHttpWarning')), { lang: 'tsx' });
+  const warning = new Function(`${code};return pairingHttpWarning;`)();
+  const local = [
+    '192.168.1.33:80',
+    '10.1.2.3',
+    '172.16.0.1',
+    '172.31.255.255',
+    '169.254.1.2',
+    '100.64.0.1',
+    '100.127.255.255',
+    'nas.local',
+    'localhost',
+    'test.localhost',
+    '127.0.0.1',
+    '[::1]',
+    '[fc00::1]',
+    '[fd00::1]',
+    '[fe80::1]',
+    '[febf::1]',
+  ];
+  const remote = [
+    'example.org',
+    '192.168.1.33.example.org',
+    'nas',
+    '172.15.0.1',
+    '172.32.0.1',
+    '100.63.0.1',
+    '100.128.0.1',
+    '192.169.1.1',
+    '[2001:db8::1]',
+    '[fec0::1]',
+  ];
+  for (const host of [...local, ...remote]) {
+    assert.equal(warning(new URL('http://' + host + '/books')), local.includes(host) ? 'local' : 'public', host);
+    assert.equal(warning(new URL('https://' + host + '/books')), undefined, host);
+  }
+  const sheet = source.slice(...functionRange(ast, 'PairSheet'));
+  assert.match(sheet, /pairingHttpWarning\(location\)/);
+  assert.match(sheet, /warning === 'local' .*apps.localHttpWarn.*apps.httpsWarn/);
 });
 
 test('The device connection group precedes General and respects deployment, docking and device management', () => {
@@ -2553,7 +2637,7 @@ test('The device connection group precedes General and respects deployment, dock
     () => 'testflight',
     () => 'pair-device',
     'button',
-    emptyIcon,
+    ({ name }) => React.createElement('i', { 'data-icon': name }),
     emptyIcon,
     emptyIcon,
     emptyIcon,
@@ -2563,7 +2647,7 @@ test('The device connection group precedes General and respects deployment, dock
     return renderToStaticMarkup(React.createElement(entry, { apps: {}, onDismiss: (choice) => (dock = choice) }));
   };
   const normal = renderTop();
-  assert.match(normal, /testflight.*pair-device.*apps.dismiss/);
+  assert.match(normal, /testflight.*pair-device.*apps.dismiss.*data-icon="x"/);
   assert.doesNotMatch(normal, /apps.hideEntry|apps.moveToBottom/);
   for (const [action, expected] of [
     ['cancel', 'top'],
@@ -2576,7 +2660,7 @@ test('The device connection group precedes General and respects deployment, dock
     tap('dismiss');
     assert.equal(dock, 'top');
     const options = renderTop();
-    assert.doesNotMatch(options, /testflight|pair-device/);
+    assert.doesNotMatch(options, /testflight|pair-device|data-icon="x"/);
     assert.match(options, /apps.cancel.*apps.hideEntry.*apps.moveToBottom/, 'Tab from the toggle should reach both options');
     for (const key of ['hideEntry', 'moveToBottom', 'cancel']) {
       click(key);

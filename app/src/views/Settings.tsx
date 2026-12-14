@@ -717,12 +717,13 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
   );
 }
 
-/** 匿名使用统计：放在数据组之后、退出登录之前，组脚注明不收集账本内容。开关存在服务端；部署时用环境变量关掉的，只显示已关闭 */
+/** 仅在部署允许用户更改匿名统计时显示整个分组。 */
 function TelemetryGroup() {
   const [view, setView] = useState<{ enabled: boolean; forcedOff: boolean } | null>(null);
   useEffect(() => {
     api<{ enabled: boolean; forcedOff: boolean }>('/api/telemetry').then(setView, () => undefined);
   }, []);
+  if (!view || view.forcedOff) return null;
   const toggle = (enabled: boolean) =>
     run(async () => {
       setView((v) => v && { ...v, enabled });
@@ -731,12 +732,7 @@ function TelemetryGroup() {
   return (
     <Group foot={t('settings.general.telemetryNote')}>
       <Cell label={t('settings.general.telemetry')}>
-        {view &&
-          (view.forcedOff ? (
-            <span className="muted">{t('settings.general.telemetryForcedOff')}</span>
-          ) : (
-            <Toggle checked={view.enabled} onChange={(v) => void toggle(v)} label={t('settings.general.telemetry')} />
-          ))}
+        <Toggle checked={view.enabled} onChange={(v) => void toggle(v)} label={t('settings.general.telemetry')} />
       </Cell>
     </Group>
   );

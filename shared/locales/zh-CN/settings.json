@@ -31,7 +31,6 @@
     "monday": "周一开始",
     "sunday": "周日开始",
     "telemetry": "匿名使用统计",
-    "telemetryForcedOff": "已在部署中关闭",
     "telemetryNote": "仅统计使用情况和版本信息，不收集任何订阅、金额或账本信息。"
   },
   "sidebar": {
@@ -303,7 +302,8 @@
       "manualHint": "在 App 中选择自己的服务器，点按复制后填入。",
       "copy": "复制",
       "code": "配对码",
-      "httpsWarn": "当前地址不是 HTTPS，Calends App 无法连接。请通过 HTTPS 访问本服务器后重新生成。",
+      "localHttpWarn": "HTTP 会明文传输配对码和账本数据，请仅在可信的局域网内使用。",
+      "httpsWarn": "公网连接需要 HTTPS。请通过 HTTPS 打开本服务器，再重新生成配对码。",
       "connected": "已连接 {name}",
       "advanced": "手动生成令牌",
       "title": "Calends App",

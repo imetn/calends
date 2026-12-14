@@ -31,7 +31,6 @@
     "monday": "Thứ Hai",
     "sunday": "Chủ Nhật",
     "telemetry": "Thống kê sử dụng ẩn danh",
-    "telemetryForcedOff": "Đã tắt cho bản cài đặt này",
     "telemetryNote": "Chỉ thống kê mức sử dụng và thông tin phiên bản. Không bao giờ thu thập gói đăng ký, số tiền hay dữ liệu sổ của bạn."
   },
   "sidebar": {
@@ -303,7 +302,8 @@
       "manualHint": "Trong ứng dụng, chọn máy chủ của bạn rồi chạm để sao chép.",
       "copy": "Sao chép",
       "code": "Mã ghép nối",
-      "httpsWarn": "Trang này không dùng HTTPS nên ứng dụng Calends không thể kết nối. Hãy mở máy chủ này qua HTTPS rồi tạo mã mới.",
+      "localHttpWarn": "HTTP truyền mã ghép nối và dữ liệu sổ mà không mã hóa. Chỉ dùng trên mạng nội bộ đáng tin cậy.",
+      "httpsWarn": "Máy chủ công cộng yêu cầu HTTPS. Hãy mở máy chủ này qua HTTPS và tạo mã ghép nối mới.",
       "connected": "Đã kết nối {name}",
       "advanced": "Tạo token thủ công",
       "title": "Calends App",

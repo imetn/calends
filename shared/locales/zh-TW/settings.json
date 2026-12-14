@@ -31,7 +31,6 @@
     "monday": "週一開始",
     "sunday": "週日開始",
     "telemetry": "匿名使用統計",
-    "telemetryForcedOff": "已在部署中關閉",
     "telemetryNote": "僅統計使用情況與版本資訊，不收集任何訂閱、金額或帳本資訊。"
   },
   "sidebar": {
@@ -303,7 +302,8 @@
       "manualHint": "在 App 中選擇自己的伺服器，點按複製後填入。",
       "copy": "複製",
       "code": "配對碼",
-      "httpsWarn": "目前網址不是 HTTPS，Calends App 無法連線。請透過 HTTPS 開啟本伺服器後重新產生。",
+      "localHttpWarn": "HTTP 會以明文傳送配對碼和帳本資料，請僅在可信任的區域網路內使用。",
+      "httpsWarn": "透過網際網路連線需要 HTTPS。請以 HTTPS 開啟此伺服器，再重新產生配對碼。",
       "connected": "已連接 {name}",
       "advanced": "手動產生權杖",
       "title": "Calends App",

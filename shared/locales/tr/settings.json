@@ -32,7 +32,6 @@
     "monday": "Pazartesi",
     "sunday": "Pazar",
     "telemetry": "Anonim kullanım istatistikleri",
-    "telemetryForcedOff": "Bu kurulumda kapalı",
     "telemetryNote": "Yalnızca kullanım ve sürüm bilgisi sayılır. Abonelikleriniz, tutarlar ve defter verileriniz asla toplanmaz."
   },
   "sidebar": {
@@ -317,7 +316,8 @@
       "manualHint": "Uygulamada kendi sunucunuzu seçin, kopyalamak için dokunun.",
       "copy": "Kopyala",
       "code": "Eşleştirme kodu",
-      "httpsWarn": "Bu sayfa HTTPS değil, bu yüzden Calends uygulaması bağlanamaz. Sunucuyu HTTPS ile açıp yeni kod oluşturun.",
+      "localHttpWarn": "HTTP, eşleştirme kodunu ve defter verilerini şifrelemeden iletir. Yalnızca güvendiğiniz bir yerel ağda kullanın.",
+      "httpsWarn": "Genel sunucular için HTTPS gerekir. Bu sunucuyu HTTPS ile açıp yeni bir eşleştirme kodu oluşturun.",
       "connected": "{name} bağlandı",
       "advanced": "Elle token oluştur",
       "title": "Calends App",

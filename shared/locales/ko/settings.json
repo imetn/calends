@@ -31,7 +31,6 @@
     "monday": "월요일",
     "sunday": "일요일",
     "telemetry": "익명 사용 통계",
-    "telemetryForcedOff": "이 배포에서 꺼짐",
     "telemetryNote": "사용 현황과 버전 정보만 집계합니다. 구독, 금액, 장부 데이터는 절대 수집하지 않습니다."
   },
   "sidebar": {
@@ -303,7 +302,8 @@
       "manualHint": "앱에서 직접 운영하는 서버를 선택한 뒤 탭해 복사해 입력하세요.",
       "copy": "복사",
       "code": "페어링 코드",
-      "httpsWarn": "이 페이지는 HTTPS가 아니어서 Calends App이 연결할 수 없습니다. HTTPS로 이 서버를 연 뒤 다시 생성하세요.",
+      "localHttpWarn": "HTTP는 페어링 코드와 장부 데이터를 암호화하지 않고 전송합니다. 신뢰할 수 있는 로컬 네트워크에서만 사용하세요.",
+      "httpsWarn": "공개 서버에 연결하려면 HTTPS가 필요합니다. HTTPS로 이 서버를 열고 페어링 코드를 다시 생성하세요.",
       "connected": "{name} 연결됨",
       "advanced": "토큰 직접 생성",
       "title": "Calends App",

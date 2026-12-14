@@ -32,7 +32,6 @@
     "monday": "Lundi",
     "sunday": "Dimanche",
     "telemetry": "Statistiques d’utilisation anonymes",
-    "telemetryForcedOff": "Désactivées pour cette installation",
     "telemetryNote": "Seuls l’usage et la version sont comptés. Vos abonnements, montants et données du registre ne sont jamais collectés."
   },
   "sidebar": {
@@ -317,7 +316,8 @@
       "manualHint": "Dans l’app, choisissez votre serveur puis touchez pour copier.",
       "copy": "Copier",
       "code": "Code d'association",
-      "httpsWarn": "Cette page n'est pas en HTTPS : l'app Calends ne peut pas se connecter. Ouvrez ce serveur en HTTPS, puis générez un nouveau code.",
+      "localHttpWarn": "Avec HTTP, le code de jumelage et les données du registre circulent en clair. Utilisez HTTP uniquement sur un réseau local de confiance.",
+      "httpsWarn": "Les serveurs publics nécessitent HTTPS. Ouvrez ce serveur en HTTPS et générez un nouveau code de jumelage.",
       "connected": "{name} connecté",
       "advanced": "Générer un jeton manuellement",
       "title": "Calends App",

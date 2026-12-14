@@ -32,7 +32,6 @@
     "monday": "Lunes",
     "sunday": "Domingo",
     "telemetry": "Estadísticas de uso anónimas",
-    "telemetryForcedOff": "Desactivadas en esta instalación",
     "telemetryNote": "Solo se cuentan el uso y la versión. Nunca se recopilan tus suscripciones, importes ni datos del registro."
   },
   "sidebar": {
@@ -317,7 +316,8 @@
       "manualHint": "En la app, elige tu propio servidor y toca para copiar y pegar.",
       "copy": "Copiar",
       "code": "Código de vinculación",
-      "httpsWarn": "Esta página no usa HTTPS, así que la app Calends no puede conectarse. Abre este servidor por HTTPS y genera un código nuevo.",
+      "localHttpWarn": "HTTP envía el código de vinculación y los datos del libro sin cifrar. Úsalo solo en una red local de confianza.",
+      "httpsWarn": "Los servidores públicos requieren HTTPS. Abre este servidor mediante HTTPS y genera otro código de vinculación.",
       "connected": "{name} conectado",
       "advanced": "Generar un token manualmente",
       "title": "Calends App",

@@ -32,7 +32,6 @@
     "monday": "Monday",
     "sunday": "Sunday",
     "telemetry": "Anonymous usage stats",
-    "telemetryForcedOff": "Off for this deployment",
     "telemetryNote": "Only usage and version info is counted. Your subscriptions, amounts and ledger data are never collected."
   },
   "sidebar": {
@@ -317,7 +316,8 @@
       "manualHint": "In the app, choose your own server, then tap to copy and paste.",
       "copy": "Copy",
       "code": "Pairing code",
-      "httpsWarn": "This page isn't on HTTPS, so the Calends app can't connect. Open this server over HTTPS, then generate a new code.",
+      "localHttpWarn": "HTTP sends your pairing code and ledger data unencrypted. Use it only on a trusted local network.",
+      "httpsWarn": "Public servers require HTTPS. Open this server over HTTPS and generate a new pairing code.",
       "connected": "Connected {name}",
       "advanced": "Generate a token manually",
       "title": "Calends App",
