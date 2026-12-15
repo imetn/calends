@@ -6,14 +6,46 @@ import { currentPhase, cycleLabel, collectCurrencyOf, todayIn } from '../../../s
 import { FILE_EXT } from '../../../shared/files.ts';
 import { flow, billLabel, cnDate, money, numericDate } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { AppState, Subscription } from '../../../shared/types.ts';
+import type { AppState, Perk, Subscription } from '../../../shared/types.ts';
 import { FileThumb } from '../components/FileSheet.tsx';
-import { PayBadge, SubIcon } from '../components/marks.tsx';
+import { PayBadge, PerkIcon, SubIcon } from '../components/marks.tsx';
 import { sizeLabel } from '../files.ts';
 import { catColor } from '../derive.ts';
 import { draftMoney, isDateField, proposalDay } from './assistant-fields.ts';
 import './assistant.css';
 import type { Part } from './assistant-chat.ts';
+
+type PerkDraft = Pick<Perk, 'name' | 'icon'> & { id?: string };
+
+function resolvePreviewPerks(raw: unknown, preview?: Record<string, unknown>): PerkDraft[] {
+  if (!Array.isArray(raw) || !raw.length) return [];
+  const after = (preview?.after as Partial<Subscription> | undefined)?.perks;
+  const subPerks = (preview?.subscription as { perks?: PerkDraft[] } | undefined)?.perks;
+  const resolved = Array.isArray(after) && after.length ? after : Array.isArray(subPerks) && subPerks.length ? subPerks : undefined;
+  return (raw as Array<Partial<PerkDraft> | null | undefined>)
+    .map((p, i): PerkDraft | null => {
+      const name = typeof p?.name === 'string' ? p.name.trim() : '';
+      if (!name) return null;
+      const match = resolved?.[i]?.name === name ? resolved[i] : resolved?.find((x) => (p?.id && x.id === p.id) || x.name === name);
+      const explicitIcon = typeof p?.icon === 'string' ? p.icon.trim() : undefined;
+      const icon = p?.icon === '' ? undefined : explicitIcon || match?.icon;
+      return { id: p?.id ?? match?.id, name, ...(icon ? { icon } : {}) };
+    })
+    .filter((x): x is PerkDraft => !!x);
+}
+
+function PerkPreviewList({ items }: { items: PerkDraft[] }) {
+  return (
+    <span className="as-card-perks">
+      {items.map((pk, i) => (
+        <span key={pk.id ?? `${pk.name}-${i}`} className="as-card-perk">
+          <PerkIcon perk={pk} size={18} proxied />
+          <span className="text-ellipsis">{pk.name}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** 从工具预览的 subscription（新结构 price 为对象，旧快照为顶层 currency）提取标价与币种 */
 export function previewSubPrice(sub?: { price?: number | { amount?: number | null; currency?: string }; currency?: string }): {
@@ -192,7 +224,8 @@ export function summaryRows(
         add(t(`assistant.v.${rec.status === 'terminated' ? 'terminate' : 'cancel'}`), day(rec.stop?.date ?? rec.end) ?? t('assistant.v.dateUnknown'));
       add(t('assistant.f.phases'), rec.phases?.length ? String(rec.phases.length) : undefined);
       add(t('assistant.f.payments'), pays.length ? String(pays.length) : undefined);
-      add(t('detail.perk.titleShort'), rec.perks?.length ? rec.perks.map((p) => p.name).join('\n') : undefined);
+      const savePerks = resolvePreviewPerks(rec.perks, preview);
+      add(t('detail.perk.titleShort'), savePerks.length ? <PerkPreviewList items={savePerks} /> : undefined);
       add(t('detail.resale.title'), rec.resales?.length ? t('detail.resale.count', { count: rec.resales.length }) : undefined);
       add(t('assistant.f.spent'), computed?.spent_total?.amount != null ? money(computed.spent_total.amount, computed.spent_total.currency) : undefined);
       add(t('assistant.f.next_due'), day(computed?.next_charge));
@@ -377,10 +410,10 @@ export function summaryRows(
               ? v === null || (Array.isArray(v) && v.length === 0)
                 ? t('common.clear')
                 : Array.isArray(v)
-                  ? (v as Array<{ name?: string }>)
-                      .map((p) => p?.name)
-                      .filter(Boolean)
-                      .join('\n')
+                  ? (() => {
+                      const items = resolvePreviewPerks(v, preview);
+                      return items.length ? <PerkPreviewList items={items} /> : t('common.clear');
+                    })()
                   : String(v)
               : k === 'bundle'
                 ? bundleLabel(v)
@@ -418,10 +451,10 @@ export function summaryRows(
               ? v === null || (Array.isArray(v) && v.length === 0)
                 ? t('common.clear')
                 : Array.isArray(v)
-                  ? (v as Array<{ name?: string }>)
-                      .map((p) => p?.name)
-                      .filter(Boolean)
-                      .join('\n')
+                  ? (() => {
+                      const items = resolvePreviewPerks(v, preview);
+                      return items.length ? <PerkPreviewList items={items} /> : t('common.clear');
+                    })()
                   : String(v)
               : k === 'bundle'
                 ? bundleLabel(v)
@@ -471,12 +504,13 @@ export function Proposal(props: {
   );
   const sib = props.siblings.find((x) => x.tool === 'create_subscription' && x.args.id && x.args.id === sub?.id)?.args;
   const sibling = sib ? { icon: sib.icon ? String(sib.icon) : undefined, url: sib.url ? String(sib.url) : undefined } : undefined;
+  const previewAfter = (part.preview as { after?: Partial<Subscription> }).after;
   const icon: Pick<Subscription, 'name' | 'icon' | 'url' | 'category'> = {
     name,
-    // 同一轮先建的订阅还没保存时，从那张新建草稿里取图标和链接
-    icon: a.icon ? String(a.icon) : (state.subscriptions.find((s) => s.id === sub?.id)?.icon ?? sibling?.icon),
-    url: a.url ? String(a.url) : (state.subscriptions.find((s) => s.id === sub?.id)?.url ?? sibling?.url),
-    category: String(a.category ?? sub?.category ?? ''),
+    // 同一轮先建的订阅还没保存时，从那张新建草稿里取图标和链接；目录自动匹配或 from_perk 继承的图标从预览 after 取
+    icon: a.icon ? String(a.icon) : (state.subscriptions.find((s) => s.id === sub?.id)?.icon ?? previewAfter?.icon ?? sibling?.icon),
+    url: a.url ? String(a.url) : (state.subscriptions.find((s) => s.id === sub?.id)?.url ?? previewAfter?.url ?? sibling?.url),
+    category: String(a.category ?? sub?.category ?? previewAfter?.category ?? ''),
   };
   const cyc = a.cycle as { unit: Subscription['cycle']['unit']; every?: number } | undefined;
   const bundle = a.bundle as
@@ -488,15 +522,20 @@ export function Proposal(props: {
         after?: { price: number; currency?: string; cycle?: Subscription['cycle'] };
       }
     | undefined;
-  const perks = create && Array.isArray(a.perks) ? (a.perks as Array<{ name?: string }>).map((p) => p?.name).filter((x): x is string => !!x) : [];
+  const perks = create ? resolvePreviewPerks(a.perks, part.preview as Record<string, unknown>) : [];
   // 新建草稿的价格与币种：参数缺失时取预览里的值，仍缺就显示「—」
   const draft: { amount?: number; currency?: string } = create ? draftMoney(a, part.preview) : {};
   const freeBundle = create && !!bundle && !(Number(draft.amount) > 0);
+  const bundleParent = bundle ? state.subscriptions.find((s) => s.id === bundle.parent || s.name === bundle.parent) : undefined;
   const bundleParentName = bundle
-    ? (state.subscriptions.find((s) => s.id === bundle.parent || s.name === bundle.parent)?.name ??
+    ? (bundleParent?.name ??
       props.siblings.find((x) => x.tool === 'create_subscription' && x.args.id === bundle.parent)?.args.name ??
       (part.preview.subscription as { bundle?: { parent_name?: string | null } } | undefined)?.bundle?.parent_name ??
       bundle.parent)
+    : undefined;
+  const fromPerkRef = bundle?.from_perk ? String(bundle.from_perk) : undefined;
+  const matchedFromPerk = fromPerkRef
+    ? bundleParent?.perks?.find((p) => p.id === fromPerkRef || p.name.trim().toLowerCase() === fromPerkRef.trim().toLowerCase())
     : undefined;
   const history = create && Array.isArray(a.payments) ? (a.payments as Array<{ amount: number }>) : [];
   const historySum = history.reduce((x, p) => x + Number(p?.amount), 0);
@@ -537,7 +576,9 @@ export function Proposal(props: {
               ] as [string, ReactNode],
             ]
           : []),
-        ...(bundle?.from_perk ? [[t('detail.perk.activate'), String(bundle.from_perk)] as [string, ReactNode]] : []),
+        ...(fromPerkRef
+          ? [[t('detail.perk.activate'), matchedFromPerk ? <PerkPreviewList key="fp" items={[matchedFromPerk]} /> : fromPerkRef] as [string, ReactNode]]
+          : []),
         ...(bundle?.end ? [[t('editor.bundle.end'), proposalDay(bundle.end)] as [string, ReactNode]] : []),
         ...(bundle?.after
           ? [
@@ -549,7 +590,7 @@ export function Proposal(props: {
               ] as [string, ReactNode],
             ]
           : []),
-        ...(perks.length ? [[t('detail.perk.titleShort'), perks.join('\n')] as [string, ReactNode]] : []),
+        ...(perks.length ? [[t('detail.perk.titleShort'), <PerkPreviewList key="pk" items={perks} />] as [string, ReactNode]] : []),
         [t('assistant.card.start'), proposalDay(a.start) ?? t('assistant.card.today')],
         ...(a.renewal === 'manual' ? [[t('editor.field.renewal'), t('editor.renewal.manual')] as [string, ReactNode]] : []),
         ...(a.next_due

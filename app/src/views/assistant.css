@@ -503,6 +503,24 @@
 .as-card-rows dd .pay {
   justify-content: flex-end;
 }
+.as-card-perks {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: 100%;
+}
+.as-card-perk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.as-card-perk > .ico,
+.as-card-perk > .dt-perk-ico {
+  flex-shrink: 0;
+}
 .as-card-next {
   margin-top: 12px;
   padding: 10px 12px;
@@ -1220,6 +1238,44 @@
 .as-widget-right > b {
   font-size: var(--fs-2);
   font-weight: 600;
+}
+.as-widget-tags {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.as-widget-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.as-widget-sec-title {
+  font-size: var(--fs-1);
+  font-weight: 600;
+  color: var(--label-2);
+}
+.as-widget-perk-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.as-widget-perk-strip > .ico,
+.as-widget-perk-strip > .dt-perk-ico {
+  flex-shrink: 0;
+}
+.as-perk-done :is(.dt-perk-ico, .ico) {
+  opacity: 0.55;
+}
+.as-perk-done .as-widget-main b {
+  color: var(--label-2);
+  text-decoration: line-through;
 }
 .as-widget-more {
   display: inline-flex;

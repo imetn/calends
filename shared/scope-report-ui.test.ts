@@ -5142,12 +5142,24 @@ test('assistant summaryRows formats record_resale (add, cross-owner, delete) and
   const perksUpdate = assistant.call(
     'summaryRows',
     'update_subscription',
-    { subscription: 'parent', set: { perks: [{ name: 'Colab 2000h' }, { name: 'API $100' }] } },
+    { subscription: 'parent', set: { perks: [{ name: 'Colab 2000h', icon: '⚡' }, { name: 'API $100' }] } },
     st,
     'USD',
+    {
+      after: {
+        perks: [
+          { name: 'Colab 2000h', icon: '⚡' },
+          { name: 'API $100', icon: '/brands/openai.webp' },
+        ],
+      },
+    },
   ) as Array<[string, unknown]>;
-  assert.ok(JSON.stringify(perksUpdate).includes('Colab 2000h\\nAPI $100'));
-  assert.ok(!JSON.stringify(perksUpdate).includes('[object Object]'));
+  const perksText = JSON.stringify(perksUpdate);
+  assert.ok(perksText.includes('Colab 2000h'));
+  assert.ok(perksText.includes('API $100'));
+  assert.ok(perksText.includes('⚡'));
+  assert.ok(perksText.includes('/brands/openai.webp'));
+  assert.ok(!perksText.includes('[object Object]'));
 
   const perksClear = assistant.call('summaryRows', 'update_subscription', { subscription: 'parent', set: { perks: null } }, st, 'USD') as Array<
     [string, unknown]

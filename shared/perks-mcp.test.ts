@@ -7,6 +7,7 @@ import { MIGRATIONS } from '../worker/migrations.gen.ts';
 import { getRev, loadState, putKv, upsert } from '../worker/store.ts';
 import type { Env } from '../worker/env.ts';
 import { createToken } from '../worker/ai/mcp.ts';
+import { MCP_APP_URIS, readMcpAppResource } from '../worker/ai/mcp-apps.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 import { buildLinkedSubRecord } from './perks.ts';
 import { confirmationArgs } from '../worker/ai/assistant.ts';
@@ -373,8 +374,44 @@ test('perk icon: catalog auto-match, opt-out, explicit emoji/url and from_perk i
     bundle: { parent: created.subscription.id, from_perk: 'pk-custom', follow: true },
   });
   assert.equal(activated.after.icon, 'https://example.com/club.png');
+
+  // list_subscriptions exposes perk icons and linked_children icons for chat and MCP cards
+  const listed = await f.run('list_subscriptions', { query: '88VIP' });
+  const listedParent = listed.items.find((s: { id: string }) => s.id === created.subscription.id);
+  assert.equal(listedParent.perks.find((p: { id: string }) => p.id === 'pk-youku').icon, '/brands/youku.webp');
+  assert.equal(listedParent.perks.find((p: { id: string }) => p.id === 'pk-emoji').icon, '📦');
+  assert.equal(listedParent.linked_children.find((c: { id: string }) => c.id === activated.subscription.id).icon, 'https://example.com/club.png');
+
   assert.equal(
     (await f.call('update_subscription', { subscription: created.subscription.id, set: { perks: [{ name: 'Bad', icon: 'javascript:alert(1)' }] } })).isError,
     true,
   );
+});
+
+test('MCP App subscription-card & in-app assistant cards render perks, perk icons, linked children and manual due', () => {
+  const res = readMcpAppResource(MCP_APP_URIS.subscriptionCard);
+  assert.ok(res);
+  const html = res.contents[0].text;
+  // Every inline <script> inside the MCP App HTML must be valid JavaScript.
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(scripts.length >= 2);
+  for (const code of scripts) assert.equal(typeof new Function(code), 'function');
+
+  assert.match(html, /Attached Perks/);
+  assert.match(html, /Linked Subscriptions/);
+  assert.match(html, /Resale Recovered/);
+  assert.match(html, /perkBadge/);
+  assert.match(html, /Array\.isArray\(parsed\.data\.items\)/);
+  assert.match(html, /data:image\\\/\(png\|jpe\?g\|webp\|gif\);base64,/);
+
+  const widgets = readFileSync(new URL('../app/src/views/AssistantWidgets.tsx', import.meta.url), 'utf8');
+  assert.match(widgets, /<PerkIcon\b/);
+  assert.match(widgets, /linked_children/);
+  assert.match(widgets, /manual_due/);
+  assert.match(widgets, /detail\.perk\.title/);
+
+  const proposal = readFileSync(new URL('../app/src/views/AssistantProposal.tsx', import.meta.url), 'utf8');
+  assert.match(proposal, /<PerkIcon\b/);
+  assert.match(proposal, /resolvePreviewPerks/);
+  assert.match(proposal, /PerkPreviewList/);
 });
