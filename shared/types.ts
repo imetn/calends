@@ -61,6 +61,8 @@ export interface Transfer {
 export interface Perk {
   id: string;
   name: string;
+  /** 可选图标：站内路径、网址、上传图片 data URL 或 emoji；缺省渲染默认标签图标 */
+  icon?: string;
   /** 可选自定义生效日 YYYY-MM-DD */
   from?: string;
   /** 可选自定义到期日 YYYY-MM-DD（含） */

@@ -3,14 +3,20 @@ import { useState } from 'react';
 import { cycleLabel, uid } from '../../../shared/billing.ts';
 import { cnDateFull } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
+import { iconInput, isDataIcon } from '../../../shared/icon.ts';
 import type { Cycle, Perk, Subscription } from '../../../shared/types.ts';
 import { CYCLES as RENEW_CYCLES, cycleName } from './ChangePanel.tsx';
 import { DatePicker } from './DatePicker.tsx';
 import { Icon } from './icons.tsx';
+import { Pencil } from './ui-icons.tsx';
+import { PerkIcon } from './marks.tsx';
 import { Sheet } from './overlays.tsx';
 import { Picker } from './Picker.tsx';
 import { Cell, Group, IconButton } from './ui.tsx';
-import { NoteInput, Stepper, Toggle, useSubmit } from './inputs.tsx';
+import { ClearablePreview, LinkInput, NoteInput, Stepper, Toggle, useSubmit } from './inputs.tsx';
+import { getState } from '../store.ts';
+import { useIconUpload } from '../views/editor/icon-upload.tsx';
+import { NameField } from '../views/editor/NameField.tsx';
 
 const PERK_CYCLES: Array<[string, Cycle]> = [...RENEW_CYCLES];
 const matchPreset = (c?: Cycle) => (c ? PERK_CYCLES.find(([, p]) => p.unit === c.unit && p.every === c.every)?.[0] : undefined);
@@ -59,6 +65,7 @@ export function PerkSheet({
   const startInView = !!edit && initialView;
   const [editing, setEditing] = useState(!startInView);
   const [name, setName] = useState(edit?.name ?? '');
+  const [icon, setIcon] = useState(edit?.icon ?? '');
   const [from, setFrom] = useState(edit?.from ?? '');
   const [until, setUntil] = useState(edit?.until ?? '');
   const [cycle, setCycle] = useState<Cycle | undefined>(() => (edit?.cycle ? { ...edit.cycle } : undefined));
@@ -66,14 +73,28 @@ export function PerkSheet({
   const [used, setUsed] = useState(!!edit?.used);
   const [note, setNote] = useState(edit?.note ?? '');
 
+  const pick = useIconUpload((p) => setIcon(p.icon ?? ''));
+  const embedded = isDataIcon(icon);
+  const iconInvalid = (() => {
+    if (!icon.trim()) return false;
+    try {
+      iconInput(icon);
+      return false;
+    } catch {
+      return true;
+    }
+  })();
+
   const cycleKey = !cycle ? '' : customCycle ? 'custom' : (matchPreset(cycle) ?? 'custom');
   const dateInvalid = !!from && !!until && from > until;
-  const valid = name.trim().length > 0 && !dateInvalid;
+  const valid = name.trim().length > 0 && !dateInvalid && !iconInvalid;
+  const searchRegion = getState().settings.language?.startsWith('zh') ? 'cn' : 'us';
 
   const [busy, submit] = useSubmit();
   const enterEdit = () => {
     if (!edit) return;
     setName(edit.name);
+    setIcon(edit.icon ?? '');
     setFrom(edit.from ?? '');
     setUntil(edit.until ?? '');
     setCycle(edit.cycle ? { ...edit.cycle } : undefined);
@@ -84,9 +105,11 @@ export function PerkSheet({
   };
   const save = () => {
     if (!valid) return;
+    const cleanIcon = icon.trim();
     const item: Perk = {
       id: edit?.id ?? uid(),
       name: name.trim(),
+      ...(cleanIcon ? { icon: cleanIcon } : {}),
       ...(from ? { from } : {}),
       ...(until ? { until } : {}),
       ...(cycle ? { cycle: { ...cycle } } : {}),
@@ -125,6 +148,11 @@ export function PerkSheet({
       >
         <div className="stack">
           <Group>
+            {edit.icon && (
+              <Cell label={t('editor.field.icon')}>
+                <PerkIcon perk={edit} size={24} proxied />
+              </Cell>
+            )}
             {st !== 'active' && (
               <Cell label={t('editor.group.status')}>
                 <span className={`dt-badge ${st === 'used' ? 'ok' : st === 'paused' ? 'warn' : ''}`}>{t(`detail.perk.status.${st}`)}</span>
@@ -187,10 +215,63 @@ export function PerkSheet({
       }
     >
       <div className="stack">
-        <Group>
-          <Cell label={t('detail.perk.name')}>
-            <input value={name} placeholder={t('detail.perk.namePlaceholder')} onChange={(e) => setName((e.target as HTMLInputElement).value)} />
-          </Cell>
+        <div className="ed-id">
+          <button
+            type="button"
+            className="ed-id-icon"
+            aria-label={t('editor.field.iconChange')}
+            title={t('editor.field.iconUploadHelp')}
+            disabled={pick.busy}
+            onClick={pick.open}
+            onDragOver={pick.onDragOver}
+            onDrop={pick.onDrop}
+            onPaste={pick.onPaste}
+          >
+            <PerkIcon perk={{ name: name || ' ', icon: icon.trim() || undefined }} size={36} />
+            <span className="ed-id-edit" aria-hidden="true">
+              <Pencil size={15} strokeWidth={2.2} />
+            </span>
+          </button>
+          <div className="ed-id-main">
+            <NameField
+              value={name}
+              region={searchRegion}
+              placeholder={t('detail.perk.namePlaceholder')}
+              onChange={setName}
+              onPick={(h) => {
+                setName(h.name.split(/\s*[:：|]\s*|\s[-–—]\s/)[0].trim());
+                if (h.icon) setIcon(h.icon);
+              }}
+              onPickCatalog={(c) => {
+                setName(c.name);
+                if (c.icon) setIcon(c.icon);
+              }}
+            />
+          </div>
+        </div>
+        <Group foot={iconInvalid ? t('core.subError.perk') : undefined}>
+          <div className="cell icon-field" onDragOver={pick.onDragOver} onDrop={pick.onDrop}>
+            <span className="cell-l">
+              {t('editor.field.icon')}
+              {embedded && <small>{t('editor.field.iconImage')}</small>}
+            </span>
+            <span className="cell-r icon-actions">
+              <LinkInput
+                value={embedded ? '' : icon}
+                placeholder={embedded ? t('editor.field.iconImported') : t('editor.field.auto')}
+                aria-label={t('editor.field.icon')}
+                onChange={(e) => setIcon((e.target as HTMLInputElement).value)}
+                onPaste={pick.onPaste}
+              />
+              <button type="button" className="chip-btn" disabled={pick.busy} title={t('editor.field.iconUploadHelp')} onClick={pick.open}>
+                {t('editor.field.iconUpload')}
+              </button>
+              <ClearablePreview label={t('editor.field.iconClear')} disabled={pick.busy} onClear={icon.trim() ? () => setIcon('') : undefined}>
+                <PerkIcon perk={{ name: name || ' ', icon: icon.trim() || undefined }} size={28} />
+              </ClearablePreview>
+              {pick.input}
+            </span>
+          </div>
           <Cell label={t('detail.perk.cycle')}>
             <Picker
               value={cycleKey}

@@ -5,6 +5,7 @@ import { addDays, CURRENCY_CODE, effectiveStatus, isStopped, phaseSubs, validDay
 import { hasAnyBundleLink, isFreeBundlePhase, validBundleParent } from './bundle.ts';
 import { convertOn } from './fx.ts';
 import { t } from './i18n.ts';
+import { iconInput } from './icon.ts';
 import type { AppState, Cycle, Perk, Phase, Resale, Subscription } from './types.ts';
 
 export type PerkStatus = 'ended' | 'expired' | 'paused' | 'used' | 'active';
@@ -182,6 +183,14 @@ export function perkError(s: Pick<Subscription, 'perks' | 'proxy'>): string | un
     if (typeof p.id !== 'string' || !p.id.trim() || ids.has(p.id)) return t('core.subError.perk');
     ids.add(p.id);
     if (typeof p.name !== 'string' || !p.name.trim()) return t('core.subError.perk');
+    if (p.icon != null) {
+      if (typeof p.icon !== 'string') return t('core.subError.perk');
+      try {
+        iconInput(p.icon);
+      } catch {
+        return t('core.subError.perk');
+      }
+    }
     if (p.from != null && (typeof p.from !== 'string' || !validDay(p.from))) return t('core.subError.perk');
     if (p.until != null && (typeof p.until !== 'string' || !validDay(p.until))) return t('core.subError.perk');
     if (p.from && p.until && p.from > p.until) return t('core.subError.perk');
@@ -232,6 +241,7 @@ export function cleanPerks(list: Perk[] | undefined): Perk[] | undefined {
   const out = (list ?? []).map((p): Perk => ({
     id: p.id.trim(),
     name: p.name.trim(),
+    ...(p.icon?.trim() ? { icon: p.icon.trim() } : {}),
     ...(p.from ? { from: p.from } : {}),
     ...(p.until ? { until: p.until } : {}),
     ...(p.cycle ? { cycle: { unit: p.cycle.unit, every: p.cycle.every } } : {}),

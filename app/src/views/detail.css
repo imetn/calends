@@ -1649,8 +1649,19 @@
   justify-content: center;
   flex: none;
 }
-.dt-perk-done .dt-perk-ico {
+.dt-perk-done :is(.dt-perk-ico, .ico) {
   opacity: 0.55;
+}
+.ed-perk-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ed-perk-label > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dt-perk-done .dt-bundle-name b {
   color: var(--label-2);

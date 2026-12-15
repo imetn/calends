@@ -1,4 +1,4 @@
-import { Tag } from '../../components/ui-icons.tsx';
+import { PerkIcon } from '../../components/marks.tsx';
 import { amountTotal, formatTotal, sumTotals } from '../../../../shared/fx-total.ts';
 import { cycleLabel } from '../../../../shared/billing.ts';
 import { childrenOf } from '../../../../shared/bundle.ts';
@@ -50,9 +50,7 @@ export function PerksCard({ sub, state, today, onEdit }: { sub: Subscription; st
 
           return (
             <button key={pk.id} type="button" className={`dt-bundle-row ${done ? 'dt-perk-done' : ''}`} onClick={() => onEdit?.(pk.id)} disabled={!onEdit}>
-              <span className="dt-perk-ico" aria-hidden="true">
-                <Tag size={14} />
-              </span>
+              <PerkIcon perk={pk} size={28} proxied />
               <span className="dt-bundle-main">
                 <span className="dt-bundle-name">
                   <b>{pk.name}</b>

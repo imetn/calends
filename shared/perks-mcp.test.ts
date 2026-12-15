@@ -343,3 +343,38 @@ test('create_subscription accepts perks directly with optional auto-generated id
   assert.equal(afterUpdate.perks.length, 3);
   assert.ok(afterUpdate.perks[2].id);
 });
+
+test('perk icon: catalog auto-match, opt-out, explicit emoji/url and from_perk inheritance', async (t) => {
+  const f = await setup(t);
+  const created = await f.run('create_subscription', {
+    name: '88VIP Bundle',
+    price: 88,
+    currency: 'CNY',
+    cycle: { unit: 'year', every: 1 },
+    start: '2025-01-01',
+    perks: [
+      { id: 'pk-youku', name: '优酷' },
+      { id: 'pk-plain', name: '优酷', icon: '' },
+      { id: 'pk-emoji', name: '退货包运费', icon: '📦' },
+      { id: 'pk-custom', name: 'Custom Club', icon: 'https://example.com/club.png' },
+    ],
+  });
+  const detail = await f.run('get_subscription', { subscription: created.subscription.id });
+  assert.equal(detail.perks.find((p: { id: string }) => p.id === 'pk-youku').icon, '/brands/youku.webp');
+  assert.equal(detail.perks.find((p: { id: string }) => p.id === 'pk-plain').icon, undefined);
+  assert.equal(detail.perks.find((p: { id: string }) => p.id === 'pk-emoji').icon, '📦');
+  assert.equal(detail.perks.find((p: { id: string }) => p.id === 'pk-custom').icon, 'https://example.com/club.png');
+
+  // Activating a perk inherits its custom icon when child icon is omitted and name has no catalog match
+  const activated = await f.run('create_subscription', {
+    name: 'Custom Club',
+    price: 0,
+    start: '2025-02-01',
+    bundle: { parent: created.subscription.id, from_perk: 'pk-custom', follow: true },
+  });
+  assert.equal(activated.after.icon, 'https://example.com/club.png');
+  assert.equal(
+    (await f.call('update_subscription', { subscription: created.subscription.id, set: { perks: [{ name: 'Bad', icon: 'javascript:alert(1)' }] } })).isError,
+    true,
+  );
+});
