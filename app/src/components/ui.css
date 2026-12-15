@@ -395,6 +395,46 @@
   font-size: var(--fs-3);
   font-weight: 500;
 }
+/* 深色分享卡（订阅卡片 .sc、年度回顾 .review）里的指标格用半透明暗底白字，不沿用浅色页面的白底大卡 */
+.sc .metric-cards {
+  margin-top: 18px;
+}
+.review .metric-cards {
+  margin-top: 8px;
+}
+:is(.sc, .review) .metric-cards .metric-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+:is(.sc, .review) .metric-cards .metric-grid > div {
+  padding: 10px 12px;
+  gap: 2px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--white-a12) 8%, transparent);
+  box-shadow: none;
+}
+:is(.sc, .review) .metric-cards .metric-top {
+  min-height: 0;
+}
+:is(.sc, .review) .metric-cards :is(.metric-top > small, .metric-grid > div > small) {
+  color: inherit;
+  opacity: 0.65;
+}
+:is(.sc, .review)
+  .metric-cards
+  :is(.metric-value, .metric-value .amt, .metric-value .amt .cur, .metric-value .amt .dec, .metric-value > b, .metric-grid > div > b) {
+  color: inherit;
+  font-size: var(--fs-2);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.review .metric-cards :is(.metric-value, .metric-value .amt, .metric-value .amt .cur, .metric-value .amt .dec, .metric-value > b, .metric-grid > div > b) {
+  font-size: var(--fs-3);
+}
+:is(.sc, .review) .metric-cards :is(.metric-note, .metric-grid > div > span) {
+  color: inherit;
+  opacity: 0.78;
+}
 .metric-note,
 .metric-grid > div > span {
   color: var(--label-3);
