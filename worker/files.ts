@@ -55,7 +55,7 @@ const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
 export const filesEnabled = (env: Env) => !!env.FILES;
 
 function bucket(env: Env): R2Bucket {
-  if (!env.FILES) throw new HttpError(503, t('core.file.noStorage'));
+  if (!env.FILES) throw new HttpError(503, t('core.file.noStorage'), 'no_storage');
   return env.FILES;
 }
 
@@ -64,7 +64,7 @@ const limitBytes = (env: Env) => {
   return (Number.isFinite(mb) && mb > 0 ? mb : FILES_LIMIT_MB) * 1024 * 1024;
 };
 
-function toMeta(r: FileRow, dupReceipt = false): FileMeta {
+function toMeta(r: FileRow, dupReceipt = false, sync = false): FileMeta {
   let orphan: FileOrphan | undefined;
   try {
     // 快照由 SQL 写入：订阅没有图标时 icon 为 null，去掉空字段
@@ -74,6 +74,7 @@ function toMeta(r: FileRow, dupReceipt = false): FileMeta {
   }
   return {
     id: r.id,
+    ...(sync ? { sha256: r.sha256 } : {}),
     name: r.name,
     mime: r.mime as FileMime,
     size: r.size,
@@ -116,9 +117,9 @@ async function isDupReceipt(env: Env, r: Pick<FileRow, 'sha256' | 'kind' | 'sub_
 const SELECT = 'SELECT id, sha256, name, mime, size, sub_id, kind, date, receipt_id, orphan, thumb, pages, created_at FROM files';
 /** 与 loadState 同一个 batch 读取，元数据和账本来自同一个快照 */
 export const listFilesStmt = (env: Env) => env.DB.prepare(`${SELECT} ORDER BY created_at, id`);
-export const rowsToFiles = (rows: FileRow[]) => {
+export const rowsToFiles = (rows: FileRow[], sync = false) => {
   const dups = dupReceiptShas(rows);
-  return rows.map((r) => toMeta(r, dups.has(r.sha256)));
+  return rows.map((r) => toMeta(r, dups.has(r.sha256), sync));
 };
 
 async function getRow(env: Env, id: string): Promise<FileRow> {
@@ -133,6 +134,17 @@ async function usedBytes(env: Env): Promise<number> {
     used: number;
   }>();
   return row?.used ?? 0;
+}
+
+export async function fileQuota(env: Env, fileCount?: number) {
+  if (!filesEnabled(env)) return null;
+  return {
+    usedBytes: await usedBytes(env),
+    limitBytes: limitBytes(env),
+    fileCount: fileCount ?? (await env.DB.prepare('SELECT COUNT(*) AS n FROM files').first<number>('n')),
+    maxFiles: 10_000,
+    maxFileBytes: FILE_MAX_BYTES,
+  };
 }
 
 /** 查询参数里的挂法：sub 缺省为未关联；kind 缺省时带 receipt 按收款、带 date 按扣款、其余按资料 */
@@ -152,25 +164,44 @@ async function checkAnchor(env: Env, a: FileAnchor): Promise<void> {
 /** 读请求体并限长：声明超限直接拒绝，实际读到超限也拒绝 */
 async function readBody(req: Request, max: number): Promise<Uint8Array<ArrayBuffer>> {
   const declared = Number(req.headers.get('content-length'));
-  if (declared > max) throw new HttpError(413, t('core.file.tooLarge'));
-  const body = new Uint8Array(await req.arrayBuffer());
-  if (body.byteLength > max) throw new HttpError(413, t('core.file.tooLarge'));
-  if (!body.byteLength) throw new HttpError(400, t('core.file.empty'));
+  if (declared > max) throw new HttpError(413, t('core.file.tooLarge'), 'file_too_large');
+  const reader = req.body?.getReader();
+  if (!reader) throw new HttpError(400, t('core.file.empty'));
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) throw new HttpError(413, t('core.file.tooLarge'), 'file_too_large');
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!size) throw new HttpError(400, t('core.file.empty'));
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
   return body;
 }
 
 /** POST /api/files?sub=&kind=&date=：原始请求体，文件名在 X-File-Name（URL 编码） */
-export async function uploadFile(req: Request, env: Env): Promise<FileMeta> {
+export async function uploadFile(req: Request, env: Env, query = new URL(req.url).searchParams, sync = false): Promise<FileMeta> {
   bucket(env);
-  const anchor = anchorOf(new URL(req.url).searchParams);
+  const anchor = anchorOf(query);
   await checkAnchor(env, anchor);
   const body = await readBody(req, FILE_MAX_BYTES);
-  return storeFile(env, body, headerName(req), anchor);
+  return storeFile(env, body, decodedFileHeader(req, 'x-file-name'), anchor, sync);
 }
 
-/** X-File-Name 里的原始文件名（URL 编码；编码不对时按原样） */
-function headerName(req: Request): string {
-  const raw = req.headers.get('x-file-name') ?? '';
+/** 文件请求头的原始值（URL 编码；编码不对时按原样） */
+export function decodedFileHeader(req: Request, name: string): string {
+  const raw = req.headers.get(name) ?? '';
   try {
     return decodeURIComponent(raw);
   } catch {
@@ -182,17 +213,17 @@ function headerName(req: Request): string {
  * 存一份文件：网页上传、MCP 上传与上传链接共用。按文件头认类型、按内容哈希去重、检查总量，再写元数据。
  * 挂法在这里再校验一次（调用方可能先校验过，但写入前订阅可能已被删除）。
  */
-export async function storeFile(env: Env, body: Uint8Array<ArrayBuffer>, rawName: string, anchor: FileAnchor): Promise<FileMeta> {
+export async function storeFile(env: Env, body: Uint8Array<ArrayBuffer>, rawName: string, anchor: FileAnchor, sync = false): Promise<FileMeta> {
   const store = bucket(env);
   if (!body.byteLength) throw new HttpError(400, t('core.file.empty'));
-  if (body.byteLength > FILE_MAX_BYTES) throw new HttpError(413, t('core.file.tooLarge'));
+  if (body.byteLength > FILE_MAX_BYTES) throw new HttpError(413, t('core.file.tooLarge'), 'file_too_large');
   await checkAnchor(env, anchor);
   const mime = sniffMime(body);
-  if (!mime) throw new HttpError(415, t('core.file.badType'));
+  if (!mime) throw new HttpError(415, t('core.file.badType'), 'unsupported_media_type');
   const sha = hex(await crypto.subtle.digest('SHA-256', body));
   const known = await env.DB.prepare('SELECT 1 AS x FROM files WHERE sha256 = ?1 LIMIT 1').bind(sha).first();
   if (!known && (await usedBytes(env)) + body.byteLength > limitBytes(env)) {
-    throw new HttpError(413, t('core.file.full', { mb: Math.round(limitBytes(env) / 1024 / 1024) }));
+    throw new HttpError(413, t('core.file.full', { mb: Math.round(limitBytes(env) / 1024 / 1024) }), 'quota_exceeded');
   }
   // 已有元数据引用的对象不必重写；无人引用的旧对象可能正等着被清理，重写一次刷新它的时间
   if (!known || !(await store.head(blobKey(sha)))) await store.put(blobKey(sha), body, { httpMetadata: { contentType: mime } });
@@ -224,7 +255,7 @@ export async function storeFile(env: Env, body: Uint8Array<ArrayBuffer>, rawName
     .bind(row.id, row.sha256, row.name, row.mime, row.size, row.sub_id, row.kind, row.date, row.receipt_id, row.thumb, row.pages, row.created_at)
     .run();
   if (!r.meta.changes) throw new HttpError(400, t('core.file.noSub'));
-  return toMeta(row, await isDupReceipt(env, row));
+  return toMeta(row, await isDupReceipt(env, row), sync);
 }
 
 /** POST /api/files/:id/thumb[?pages=N]：浏览器生成的小图，按内容哈希共用；PDF 可顺带写入准确页数 */
@@ -233,7 +264,7 @@ export async function uploadThumb(req: Request, env: Env, id: string): Promise<F
   const row = await getRow(env, id);
   const body = await readBody(req, THUMB_MAX_BYTES);
   const mime = sniffMime(body);
-  if (!mime || mime === 'application/pdf') throw new HttpError(415, t('core.file.badType'));
+  if (!mime || mime === 'application/pdf') throw new HttpError(415, t('core.file.badType'), 'unsupported_media_type');
   const rawPages = new URL(req.url).searchParams.get('pages');
   const pages = row.mime === 'application/pdf' && rawPages != null ? (validPages(Number(rawPages)) ?? null) : null;
   await store.put(thumbKey(row.sha256), body, { httpMetadata: { contentType: mime } });
@@ -310,17 +341,17 @@ export async function zipFiles(env: Env, ids: string[]): Promise<Response> {
 }
 
 /** PATCH /api/files/:id {subId, kind, date, receiptId}：改关联或移回未关联；重新关联后不再标记来自已删除的订阅 */
-export async function patchFile(req: Request, env: Env, id: string): Promise<FileMeta> {
+export async function patchFile(req: Request, env: Env, id: string, sync = false): Promise<FileMeta> {
   const b = (await readJson(req)) as { subId?: unknown; kind?: unknown; date?: unknown; receiptId?: unknown };
   const subId = str(b.subId);
   const receiptId = subId ? str(b.receiptId) : null;
   const kind = subId ? ((str(b.kind) ?? (receiptId ? 'receipt' : str(b.date) ? 'charge' : 'sub')) as FileKind) : null;
   const anchor: FileAnchor = { subId, kind, date: subId ? str(b.date) : null, receiptId: kind === 'receipt' ? receiptId : null };
-  return relinkFile(env, id, anchor);
+  return relinkFile(env, id, anchor, sync);
 }
 
 /** 改挂法（网页改关联与 MCP 共用）；subId 为 null 时移回未关联 */
-export async function relinkFile(env: Env, id: string, anchor: FileAnchor): Promise<FileMeta> {
+export async function relinkFile(env: Env, id: string, anchor: FileAnchor, sync = false): Promise<FileMeta> {
   const row = await getRow(env, id);
   await checkAnchor(env, anchor);
   const date = anchor.kind === 'sub' ? null : anchor.date;
@@ -332,7 +363,7 @@ export async function relinkFile(env: Env, id: string, anchor: FileAnchor): Prom
     .run();
   if (!r.meta.changes) throw new HttpError(400, t('core.file.noSub'));
   const next: FileRow = { ...row, sub_id: anchor.subId, kind: anchor.kind, date, receipt_id: receiptId, orphan: null };
-  return toMeta(next, await isDupReceipt(env, next));
+  return toMeta(next, await isDupReceipt(env, next), sync);
 }
 
 /** 改原始文件名（MCP 用）：未关联的文件以它为显示名；已关联的显示名仍按订阅与那一项生成 */
@@ -529,7 +560,7 @@ export async function uploadByTicket(req: Request, env: Env, token: string): Pro
   const body = await readBody(req, FILE_MAX_BYTES);
   const used = await env.DB.prepare('DELETE FROM kv WHERE key = ?1').bind(key).run();
   if (!used.meta.changes) throw new HttpError(404, t('core.file.linkExpired'));
-  return storeFile(env, body, ticket.name ?? headerName(req), ticket.anchor);
+  return storeFile(env, body, ticket.name ?? decodedFileHeader(req, 'x-file-name'), ticket.anchor);
 }
 
 /** GET /api/files/out/:token：有效期内取原文件（下载名同网页下载） */

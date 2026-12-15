@@ -173,6 +173,8 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
   // 只有显式注册过的安装有写入资格；物理回滚抹掉了注册或进度 → 作废
   if (!row && !req.register) return gone(true, false);
   if (row && req.ackedMid > row.last) return gone(false, true);
+  // 物理回滚可能只抹掉其他端的写入，本机 ackedMid 仍相同。不能沿用超过当前库的游标或执行旧操作。
+  if (row && req.cookie?.gen === gen && req.cookie.seq > head) return gone(false, true);
 
   if (readOnly && (!row || req.mutations.length)) return denied;
 

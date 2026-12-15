@@ -10,7 +10,7 @@ export const SSE_HEARTBEAT_SEC = 25;
 
 export type LiveTransport = 'ws' | 'sse';
 
-/** hello 里的 live 字段：没有它就不支持实时提醒，App 照常轮询 */
+/** hello 里的 live 字段：没有它就不支持实时提醒，App 在启动、回到前台或手动刷新时拉取 */
 export interface LiveCapability {
   v: 1;
   transport: LiveTransport;
@@ -41,7 +41,7 @@ const isSeq = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const isGen = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const BYE: readonly LiveByeReason[] = ['revoked', 'gone', 'sync_disabled', 'replaced'];
 
-/** 校验 hello.live；不认识的版本或形状一律 null（App 退回轮询） */
+/** 校验 hello.live；不认识的版本或形状一律 null（App 退回按需同步） */
 export function parseLiveCapability(raw: unknown): LiveCapability | null {
   if (!isObj(raw) || raw.v !== 1) return null;
   if (raw.transport !== 'ws' && raw.transport !== 'sse') return null;

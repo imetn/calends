@@ -15,6 +15,7 @@ export const maxBodyFor = (pathname) => {
   // 登录与 OAuth 未鉴权端点先读请求体，放小才挡得住并发大包
   if (/\/api\/(login$|auth\/)|\/oauth\/(register|token|revoke)$/.test(pathname)) return 64 * 1024;
   // 文件上传、恢复时补回内容、MCP 的一次性上传链接：单个文件上限 10 MB，留一点余量
+  if (pathname.endsWith('/api/sync/v1/files')) return 11 * 1024 * 1024;
   if (/\/api\/files(\/blob\/[a-f0-9]{64}|\/in\/[\w-]+)?$/.test(pathname)) return 11 * 1024 * 1024;
   // MCP 上传文件时内容按 base64 放进 JSON：10 MB 文件约 13.4 MB
   if (pathname.endsWith('/mcp')) return 15 * 1024 * 1024;
@@ -120,7 +121,9 @@ export function createFront({ handle, healthy, trust = null, maxBody = maxBodyFo
     try {
       const url = requestUrl(req);
       const limit = maxBody(url.pathname);
-      if (Number(req.headers['content-length']) > limit) return plain(res, 413, 'payload too large');
+      // 手机文件由 Worker 先校验同步令牌，再按声明或已读字节数返回本地化的 file_too_large。
+      const syncUpload = req.method === 'POST' && url.pathname.endsWith('/api/sync/v1/files');
+      if (!syncUpload && Number(req.headers['content-length']) > limit) return plain(res, 413, 'payload too large');
       request = toRequest(req, res, url, trust, limit);
     } catch {
       return plain(res, 400, 'bad request');

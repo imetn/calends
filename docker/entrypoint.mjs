@@ -7,6 +7,7 @@ import worker from '../worker/index.ts';
 import { dockerLiveHub } from '../worker/live.ts';
 import { normalizeBasePath } from '../shared/base.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
+import { disasterRecovery } from '../worker/sync.ts';
 import { createAssets } from './assets.mjs';
 import { openD1 } from './d1.mjs';
 import { openR2 } from './r2.mjs';
@@ -25,6 +26,21 @@ const log = (...a) => console.log('[calends]', ...a);
 // 数据文件沿用早期版本（wrangler 本地模式）的位置和文件名：升级无需迁移数据，换回旧镜像也能读
 const DB_DIR = join(DATA, 'v3', 'd1', 'miniflare-D1DatabaseObject');
 const DB_FILE = join(DB_DIR, '9ba2b04bf514d9facfd57ed57d849e77241a7adc99d1c1545d06688b43d84248.sqlite');
+// 只供物理还原后离线执行一次。不能在挂错卷时新建空库，也不能启动 HTTP 或定时任务。
+if (process.argv.includes('--after-volume-restore')) {
+  if (!existsSync(DB_FILE)) throw new Error('No restored database in DATA_DIR');
+  const restored = openD1(DB_FILE);
+  try {
+    const env = { DB: restored };
+    if (!(await restored.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='subscriptions'").first())) throw new Error('Missing ledger tables');
+    await ensureMigrated(env);
+    await disasterRecovery(env);
+    log('Restored ledger ready. Previous sync installations retired.');
+  } finally {
+    restored.close();
+  }
+  process.exit(0);
+}
 mkdirSync(DB_DIR, { recursive: true });
 // 目录里有别的账本却找不到约定的文件时停下，绝不能悄悄新建一个空账本
 const others = readdirSync(DB_DIR).filter((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite');

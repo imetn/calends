@@ -162,7 +162,7 @@ Recomputing re-reads the database but replays the same request body, so it only 
 Live updates only tell an app that something changed; the data still comes from `POST /sync`. The wire format, constants and the client rule live in [shared/live-protocol.ts](../shared/live-protocol.ts) (protocol `v: 1`), shared by self-hosted servers, the hosted service and the app. Each message is `{"t":"hi","v":1,"gen","seq","hb"}` on connect, `{"t":"changed","gen","seq"}` when the sync head moves, or `{"t":"bye","reason"}` (`revoked`, `gone`, `sync_disabled`, `replaced`) before the server closes the stream. `gen` and `seq` use the same terms as the sync cookie. The app syncs when `shouldSyncOnPoke(cookie, head)` is true, which means it has no cookie, the generation differs or `seq` is ahead. It also syncs after every reconnect.
 
 - **Docker and script installs** answer `live: { v: 1, transport: "sse", path: "/api/sync/v1/live" }`. `GET /api/sync/v1/live?installId=…` with the sync Bearer token opens a `text/event-stream`. It sends `hi` at once, a `: ping` comment every 25 s (`SSE_HEARTBEAT_SEC`), and `changed` after any write that moves the head ([worker/live.ts](../worker/live.ts) `LiveHub`). After each non-GET request and each scheduled run the Worker compares the head with the last one it broadcast. A `POST /sync` skips the install that sent it unless the head has moved past the cookie that install just received. While anyone is subscribed, a check once a second also catches writes outside requests, such as streamed assistant writes and background FX refreshes. One process holds at most 64 streams (429 `too_many`). A new stream from the same token and install replaces the old one (`bye replaced`). Revoking a token ends its streams (`bye revoked`), and disabling sync ends all of them (`bye sync_disabled`, 409 on new subscriptions). Stopping the container closes streams without `bye`, and apps reconnect.
-- **Cloudflare Workers** keep no state between requests, so hello carries no `live`, `/api/sync/v1/live` answers 404 and apps poll.
+- **Cloudflare Workers** keep no state between requests, so hello carries no `live`, `/api/sync/v1/live` answers 404. The mobile app pulls on launch, on return to the foreground and on manual refresh. Local changes also trigger sync. There is no periodic polling while the app stays open.
 - **Hosting layers** pass their own capability as `syncHandler(…, { live })` or `syncHello(env, true, { live })` and read the head with `readHead(env)`. [worker/hosting.ts](../worker/hosting.ts) re-exports these together with the protocol helpers and the WebSocket close codes (`LIVE_WS_CLOSE`).
 
 Behind Nginx, turn off buffering for the stream and keep idle connections open longer than the heartbeat. Calends already sends `X-Accel-Buffering: no` and `Cache-Control: no-transform`, and never compresses `text/event-stream`:
@@ -182,7 +182,21 @@ Caddy and Traefik stream it without extra settings.
 
 ## Physical rollback
 
-After the database is rolled back by D1 Time Travel or by restoring a Docker volume, run `disasterRecovery(env)` from [worker/hosting.ts](../worker/hosting.ts) once before serving traffic again. It marks every install as gone and rotates the generation and `drEpoch`. Changes confirmed after the restore point are lost from the server. A device that still holds them can push them back with `import_ledger`.
+### Physical database restore
+
+Stop traffic and scheduled jobs first. This procedure only applies to physical database rollback, not ordinary in-app backup imports. Keep a separate copy of the restored database. Run exactly once before allowing any sync request, even when the server sequence already appears current.
+
+- Docker Compose (with the restored volume mounted and the service stopped): `docker compose run --rm --no-deps calends node docker/entrypoint.mjs --after-volume-restore`. For a script install, run the same Node command from the installation root with `DATA_DIR` set to the restored data directory. Wait for the success message before restarting.
+- Self-hosted D1 with sync installed: execute the following SQL on the restored database in the D1 console, with all writers stopped. Verify both statements succeeded before reopening access.
+
+```sql
+UPDATE sync_clients SET gone = 1 WHERE gone = 0;
+UPDATE sync_meta SET value = lower(hex(randomblob(8))) WHERE key IN ('generation', 'drEpoch');
+```
+
+A cursor ahead of the restored head in the same generation also retires that device. This check alone cannot detect a reused sequence number.
+
+For hosting integrations, after the database is rolled back by D1 Time Travel or by restoring a Docker volume, run `disasterRecovery(env)` from [worker/hosting.ts](../worker/hosting.ts) once before serving traffic again. It marks every install as gone and rotates the generation and `drEpoch`. Changes confirmed after the restore point are lost from the server. A device that still holds them can push them back with `import_ledger`.
 
 ## Tests
 

@@ -4,9 +4,11 @@ import { t } from '../shared/i18n.ts';
 /** 带状态码的错误：由 worker/index.ts 的总兜底转成对应的 JSON 响应 */
 export class HttpError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 

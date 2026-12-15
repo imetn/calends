@@ -1045,7 +1045,80 @@ test('审查 M3 P1-1：托管时安装归属首次写入它的主体；别的主
   assert.equal((await send('install-B', B, { register: true, drEpoch })).status, 200);
 
   // 自部署不传主体：owner 保持 NULL，行为同旧版
-  const self = await runSync(f.env, parseSyncRequest({ protocol: 1, reqId: 'r', installId: 'install-self', ledgerId: null, drEpoch, cookie: null, register: true }));
+  const self = await runSync(
+    f.env,
+    parseSyncRequest({ protocol: 1, reqId: 'r', installId: 'install-self', ledgerId: null, drEpoch, cookie: null, register: true }),
+  );
   assert.equal(self.status, 200);
   assert.deepEqual(await f.env.DB.prepare("SELECT owner FROM sync_clients WHERE install_id = 'install-self'").first(), { owner: null });
+});
+
+test('物理回滚后同代游标超过服务端时停用旧设备，新代仍然整份重拉', async () => {
+  const { env } = await fixture();
+  const a = await device(env);
+  const ahead = { ...(a.cookie as { gen: string; seq: number }), seq: 1000 };
+  const r = await a.send({ cookie: ahead });
+  assert.ok(r.body.gone);
+  assert.ok((await a.send({})).body.gone);
+  const b = await device(env, 'install-b');
+  const full = await b.send({ cookie: { gen: 'previous-generation', seq: ahead.seq } });
+  assert.equal(full.body.full, true);
+  assert.equal(full.body.gone, undefined);
+});
+
+test('并发迁移只认可已提交的同名迁移，其他错误不能吞掉', async () => {
+  const db = openD1(':memory:');
+  try {
+    const run = (binding: unknown) => ensureMigrated({ DB: binding } as Env);
+    await assert.rejects(
+      run({
+        ...db,
+        batch: async () => {
+          throw new Error('fixture database error');
+        },
+      }),
+      /fixture database error/,
+    );
+    await Promise.all([run({ ...db }), run({ ...db })]);
+    const { MIGRATIONS } = await import('../worker/migrations.gen.ts');
+    assert.equal(await db.prepare('SELECT count(*) AS n FROM d1_migrations').first('n'), MIGRATIONS.length);
+  } finally {
+    db.close();
+  }
+});
+
+test('v1 老设备改名保留手动续订，旧队列重放不覆盖其他设备已续订的账期', async () => {
+  const { env } = await fixture();
+  const a = await device(env, 'older-v1');
+  const b = await device(env, 'newer-v1');
+  const target = 'sub/manual1';
+  const doc = {
+    id: 'manual1',
+    name: 'Fixture',
+    status: 'active',
+    category: 'other',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    start: '2026-02-11',
+    cycle: { unit: 'month', every: 1 },
+    renewal: 'manual',
+    nextDue: '2026-03-11',
+  };
+  const replace = (hash: string | null, data: object) => ({ name: 'replace@1', target, doc: data, expect: hash ? { hash } : null });
+  const current = async () => (await loadState(env)).subscriptions.find((s) => s.id === doc.id)!;
+  assert.deepEqual((await a.push([replace(null, doc)])).body.rejections, []);
+  const created = await current();
+  assert.deepEqual((await a.push([replace(await contentHash(created), { ...created, name: 'Renamed' })])).body.rejections, []);
+  const renamed = await current();
+  assert.equal(renamed.renewal, 'manual');
+  assert.equal(renamed.nextDue, doc.nextDue);
+  const hash = await contentHash(renamed);
+  assert.deepEqual(
+    (await b.push([replace(hash, { ...renamed, nextDue: '2026-04-11', payments: [{ date: DAY, amount: 10, serviceDate: doc.nextDue }] })])).body.rejections,
+    [],
+  );
+  const stale = await a.push([replace(hash, { ...renamed, notes: 'old edit' })]);
+  assert.equal(stale.body.rejections?.[0]?.code, 'expect_failed');
+  assert.equal((await current()).nextDue, '2026-04-11');
 });

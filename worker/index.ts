@@ -110,17 +110,23 @@ import { ensureMigrated } from './migrate.ts';
 import { edgeCache, HttpError, readJson } from './http.ts';
 import {
   backupWithFiles,
+  decodedFileHeader,
   deleteFile,
   downloadByTicket,
+  fileQuota,
+  filesEnabled,
+  listFilesStmt,
   patchFile,
   putBlob,
   readFile,
+  rowsToFiles,
   saveFilePages,
   sweepFiles,
   uploadByTicket,
   uploadFile,
   uploadThumb,
   zipFiles,
+  type FileRow,
 } from './files.ts';
 
 const json = (data: unknown, status = 200, rev?: number | Revision) =>
@@ -204,6 +210,44 @@ const LIVE_SSE: LiveCapability = { v: 1, transport: 'sse', path: '/api/sync/v1/l
 /** POST /api/sync/v1/sync 成功后记下发起方，写后检查不再提醒它（见 fetch） */
 const liveNotes = new WeakMap<Request, LiveNotifyOptions>();
 
+const syncFilesPath = '/api/sync/v1/files';
+
+async function syncFiles(req: Request, env: Env, suffix: string): Promise<Response> {
+  const method = req.method;
+  const query = new URL(req.url).searchParams;
+  let allow: string;
+  if (suffix === '') {
+    if (method === 'GET') {
+      const files = rowsToFiles((await listFilesStmt(env).all<FileRow>()).results, true);
+      return json({ storage: filesEnabled(env), files, quota: await fileQuota(env, files.length) });
+    }
+    if (method === 'POST') {
+      for (const [key, header] of Object.entries({ sub: 'x-file-sub-id', kind: 'x-file-kind', date: 'x-file-date', receipt: 'x-file-receipt-id' })) {
+        if (req.headers.has(header)) query.set(key, decodedFileHeader(req, header));
+      }
+      const file = await uploadFile(req, env, query, true);
+      return json({ file, quota: await fileQuota(env) }, 201);
+    }
+    allow = 'GET, POST';
+  } else {
+    const match = /^\/([\w-]+)(\/content)?$/.exec(suffix);
+    if (!match) return bad('not_found', 404);
+    const [, id, content] = match;
+    if (content) {
+      if (method === 'GET') return readFile(env, id, { download: query.get('download') === '1', thumb: query.get('thumb') === '1' });
+      allow = 'GET';
+    } else {
+      if (method === 'PATCH') return json({ file: await patchFile(req, env, id, true) });
+      if (method === 'DELETE') {
+        await deleteFile(env, id);
+        return json({ deleted: true, quota: await fileQuota(env) });
+      }
+      allow = 'PATCH, DELETE';
+    }
+  }
+  return Response.json({ error: 'method_not_allowed' }, { status: 405, headers: { allow, 'cache-control': 'no-store' } });
+}
+
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
   // 实时提醒（docs/sync-api.md「Live updates」）：同步令牌鉴权的 SSE，只发「有变化」，数据仍走 POST sync
@@ -229,6 +273,20 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     } catch (e) {
       if (e instanceof PairError) return json({ error: e.code, code: e.code }, e.status);
       throw e;
+    }
+  }
+  if (path === syncFilesPath || path.startsWith(syncFilesPath + '/')) {
+    if (!(await authenticateSync(req, env))) {
+      return Response.json(
+        { error: 'invalid_token', code: 'invalid_token' },
+        { status: 401, headers: { 'www-authenticate': 'Bearer', 'cache-control': 'no-store' } },
+      );
+    }
+    try {
+      return await syncFiles(req, env, path.slice(syncFilesPath.length));
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      return json({ error: e.code ?? (e.status === 404 ? 'not_found' : 'invalid_request'), message: e.message }, e.status);
     }
   }
   // App 用同步令牌直接用这台服务器配好的 AI 助手：请求体与流格式同 /api/assistant/chat、/apply
