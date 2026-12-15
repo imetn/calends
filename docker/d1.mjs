@@ -77,6 +77,8 @@ export function openD1(file) {
     },
     /** 查真实的表：SELECT 1 不碰文件，卷失效了也会成功 */
     ping: () => db.prepare('SELECT count(*) FROM d1_migrations').get(),
+    /** 停机备份前主动刷盘并截断 WAL，保证主数据库文件自洽 */
+    checkpoint: () => db.exec('PRAGMA wal_checkpoint(TRUNCATE)'),
     close: () => db.close(),
   };
 }

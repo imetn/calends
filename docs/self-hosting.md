@@ -31,9 +31,9 @@ docker logs calends
 
 Open `http://localhost:8787/` and use the setup token printed in the logs on the login page. The named volume `calends-data` persists all of `/data`, including the SQLite database state and generated setup token. No Cloudflare account is required.
 
-For production, pin a full version tag such as `xizozhe/calends:1.95.0` and change it deliberately when upgrading. `latest` follows the main branch; `1.95` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
+For production, pin a full version tag such as `xizozhe/calends:1.95.0` and change it deliberately when upgrading. `latest` tracks the latest stable release; `main` follows the main branch; `1.95` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
 
-If you use the [Compose file from the quick start](../README.md#docker), upgrade with `docker compose pull && docker compose up -d`.
+If you use the [Compose file from the quick start](../README.md#docker) or `docker run`, you can update directly under **Settings → General** (with an optional **Automatic updates** toggle, off by default) without mounting `docker.sock` or installing Watchtower: Calends verifies the signed release manifest and checksum, unpacks the release under `/data/updater` on your persistent volume (so recreating the container keeps the updated version), backs up your SQLite ledger, and rolls back automatically if health checks fail. Pulling a newer Docker image later (`docker compose pull && docker compose up -d`) automatically takes precedence and cleans up older overlays. Set `CALENDS_IN_APP_UPDATE=0` if you prefer strictly immutable containers managed externally.
 
 To upgrade an installation using `latest`, pull the new image, then recreate the container with the same volume:
 
@@ -54,7 +54,7 @@ Since v1.1.0, prebuilt images are published to both registries and can be pulled
 - Docker Hub: `xizozhe/calends` (equivalently `docker.io/xizozhe/calends`).
 - GitHub Container Registry (GHCR): `ghcr.io/imetn/calends`.
 
-Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `latest` for main-branch builds and version tags such as `1.95.0` and `1.95` for a `v1.95.0` release.
+Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `main` for main-branch builds and version tags (`1.95.0`, `1.95`, and `latest`) for stable `v1.95.0` releases.
 
 Building from source does not depend on a published Calends image; it still downloads base images and build dependencies.
 
@@ -103,7 +103,7 @@ On Debian or Ubuntu, one command installs Calends with its own copy of Node and 
 curl -fsSL https://calends.date/install.sh | sudo bash
 ```
 
-Run the same command to upgrade. It backs up your data, keeps your settings, and restores the previous version and its data if the new one doesn't start. `--version 1.95.0` installs a specific version, and `--uninstall` removes the program but keeps your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
+Run the same command to upgrade, or click **Update** directly under **Settings → General** (which also includes an opt-in **Automatic updates** toggle, off by default). Both paths verify the signed release manifest and checksum, stop the service, back up your SQLite ledger, and automatically restore the previous version and ledger if the new release fails health checks. `--version 1.95.0` installs a specific version, and `--uninstall` removes the program and updater units while keeping your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
 
 The rest of this section is the same installation done by hand, for other distributions.
 
@@ -157,8 +157,8 @@ When a newer release is out, Settings marks the version row; open it for an exce
 
 - **Deploy to Cloudflare button**: the button copied this repository into your Git account and connected Workers Builds, which deploys every push. To update without cloning locally, open **Actions → Sync upstream → Run workflow** in your GitHub copy (it fast-forwards your default branch to upstream `main` by default, or to a release tag such as `v1.95.0`, and is manual-only so you can export a backup first). If upstream changed `.github/workflows/`, either sync once locally or set an `UPSTREAM_SYNC_TOKEN` secret to a fine-grained PAT with Contents and Workflows write access (or a classic PAT with `workflow` scope). If your copy has local commits, update from a local clone with `git pull https://github.com/imetn/calends main` and `git push`; if Git refuses to merge unrelated histories, clone `imetn/calends` and deploy from source instead.
 - **Cloudflare from source**: `git pull && npm ci && npm run deploy`. The deploy applies new migrations.
-- **Docker Compose**: `docker compose pull && docker compose up -d`. With `docker run`, pull the image and recreate the container as described in [Using prebuilt images](#using-prebuilt-images); when building from source, `git pull` and then `docker compose up -d --build`.
-- **One-line install**: run `curl -fsSL https://calends.date/install.sh | sudo bash` again.
+- **Docker (Compose / `docker run` / NAS panels)**: click **Update** under **Settings → General** (with optional daily automatic updates, no `docker.sock` required), or upgrade the image externally with `docker compose pull && docker compose up -d`. For `docker run` image upgrades, recreate the container as described in [Using prebuilt images](#using-prebuilt-images); for subpath (`BASE_PATH`) or custom source builds, `git pull` and run `docker compose up -d --build`.
+- **One-line install**: update directly from **Settings → General** (with optional daily automatic updates), or run `curl -fsSL https://calends.date/install.sh | sudo bash` again. Existing installs created before in-app updates were added enable the feature after running the install script once.
 - **Tarball without the installer**: follow the steps at the end of [Without Docker (systemd)](#without-docker-systemd).
 
 ## Configuration
@@ -177,6 +177,7 @@ For Cloudflare, set variables and bindings in your Wrangler configuration and us
 | `CALENDS_TELEMETRY`, `DO_NOT_TRACK`                            | Variable                    | Environment variable                               | `CALENDS_TELEMETRY=0` or `DO_NOT_TRACK=1` turns off anonymous usage statistics and locks the setting off; see [Privacy](../README.md#privacy).                                       |
 | `FILES`                                                        | R2 bucket binding           | Built in, stored under `DATA_DIR/files`            | Storage for the Files page. Without the binding on Cloudflare, uploads are turned off.                                                                                               |
 | `FILES_LIMIT_MB`                                               | Variable                    | Environment variable                               | Total file storage limit in MB; default `300`. Each file is at most 10 MB.                                                                                                           |
+| `CALENDS_IN_APP_UPDATE`                                        | —                           | Environment variable                               | Default enabled in Docker (`1`). Set `0` to turn off in-app one-click and automatic updates when managing upgrades externally (e.g. Watchtower).                                     |
 | `DATA_DIR`                                                     | —                           | Environment variable                               | SQLite data directory; default `/data`. Persist this directory in a volume.                                                                                                          |
 | `PORT`                                                         | —                           | Environment variable                               | Listening port; default `8787`.                                                                                                                                                      |
 | `HOST`                                                         | —                           | Environment variable                               | Listening address; default `0.0.0.0`. Without Docker, set `127.0.0.1` behind a reverse proxy. With Docker, leave it and publish with `-p 127.0.0.1:8787:8787`.                       |

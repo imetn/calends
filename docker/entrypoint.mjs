@@ -1,10 +1,12 @@
 // 容器入口：单个 Node 进程内打开数据库并迁移 → 准备初始化令牌 → 对外提供 Worker → 每 15 分钟触发一次定时任务（提醒；整点另做汇率维护）。
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pkg from '../package.json' with { type: 'json' };
 import worker from '../worker/index.ts';
 import { normalizeBasePath } from '../shared/base.ts';
+import { isUpdateActive, isUpdateWriteBlocked, parseUpdatePolicy, parseUpdateState } from '../shared/update.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
 import { createAssets } from './assets.mjs';
 import { openD1 } from './d1.mjs';
@@ -73,6 +75,93 @@ if (smtpParsed.status === 'configured') {
 }
 // 运行方式只用来在设置页给出升级命令；没有标记的 Node 安装（Docker、自己解压的压缩包）只给文档
 env.RUNTIME = process.env.CALENDS_RUNTIME || 'node';
+env.APP_VERSION = pkg.version;
+
+// 更新器桥接：
+// - systemd 模式：应用只读状态/策略文件，仅向独立收件箱写入极简请求，由宿主机 calends-update.service 执行
+// - Docker 容器模式（CALENDS_SUPERVISED=1）：由同容器 supervisor.sh 守护，写收件箱并发送 SIGUSR1 触发零停机预拉取与切换
+const updateDir = process.env.CALENDS_UPDATE_DIR;
+const updateInbox = process.env.CALENDS_UPDATE_INBOX;
+const supervised = process.env.CALENDS_SUPERVISED === '1';
+const supervisorPid = supervised ? Number(process.env.CALENDS_SUPERVISOR_PID || process.ppid) : 0;
+let writeInboxFn = null;
+let signalSupervisorFn = null;
+
+if (updateDir && updateInbox && existsSync(updateDir)) {
+  const readJson = (file) => {
+    try {
+      return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+    } catch {
+      return null;
+    }
+  };
+  const writeJsonAtomic = (file, payload) => {
+    mkdirSync(updateDir, { recursive: true });
+    const tmp = `${file}.tmp.${process.pid}.${Date.now()}`;
+    writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o644 });
+    renameSync(tmp, file);
+  };
+  const writeInbox = (payload) => {
+    mkdirSync(updateInbox, { recursive: true });
+    const tmp = join(updateInbox, `.request-${process.pid}-${Date.now()}.tmp`);
+    writeFileSync(tmp, `${JSON.stringify(payload)}\n`, { mode: 0o644 });
+    renameSync(tmp, join(updateInbox, 'request.json'));
+  };
+  const signalSupervisor = () => {
+    // 容器内 supervisor.sh 通常就是 PID 1，因此合法范围是 >= 1（仅排除 0 与负数）
+    if (supervised && Number.isInteger(supervisorPid) && supervisorPid >= 1) {
+      try {
+        process.kill(supervisorPid, 'SIGUSR1');
+      } catch (e) {
+        log('failed to signal update supervisor:', e);
+      }
+    }
+  };
+  writeInboxFn = writeInbox;
+  signalSupervisorFn = signalSupervisor;
+  env.UPDATER = {
+    read() {
+      const state = parseUpdateState(readJson(join(updateDir, 'state.json')));
+      const policy = parseUpdatePolicy(readJson(join(updateDir, 'policy.json')));
+      return { autoUpdate: policy?.autoUpdate ?? false, state };
+    },
+    requestUpgrade(targetVersion) {
+      const requestId = randomBytes(8).toString('hex');
+      const requestedAt = new Date().toISOString();
+      const queuedState = {
+        schema: 1,
+        phase: 'queued',
+        requestId,
+        trigger: 'manual',
+        fromVersion: pkg.version,
+        targetVersion,
+        startedAt: requestedAt,
+        updatedAt: requestedAt,
+      };
+      if (supervised) writeJsonAtomic(join(updateDir, 'state.json'), queuedState);
+      writeInbox({ action: 'upgrade', targetVersion, requestId, requestedAt });
+      signalSupervisor();
+      return { requestId, state: queuedState };
+    },
+    async setAutoUpdate(enabled) {
+      const requestedAt = new Date().toISOString();
+      if (supervised) {
+        writeJsonAtomic(join(updateDir, 'policy.json'), { schema: 1, autoUpdate: enabled, updatedAt: requestedAt });
+        return enabled;
+      }
+      const requestId = randomBytes(8).toString('hex');
+      writeInbox({ action: 'policy', autoUpdate: enabled, requestId, requestedAt });
+      const waitMs = Math.max(100, Number(process.env.CALENDS_POLICY_WAIT_MS) || 3000);
+      const deadline = Date.now() + waitMs;
+      while (Date.now() < deadline) {
+        const policy = parseUpdatePolicy(readJson(join(updateDir, 'policy.json')));
+        if (policy && policy.autoUpdate === enabled) return enabled;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      throw new Error('Timed out waiting for updater to persist auto-update policy');
+    },
+  };
+}
 
 const pending = new Set();
 const ctx = {
@@ -92,9 +181,12 @@ await ensureMigrated(env);
 // 4. 对外提供服务；还没设密码时把初始化令牌打在日志里
 const statusUrl = `http://127.0.0.1:${PORT}${BASE}/api/auth/status`;
 const status = await (await worker.fetch(new Request(statusUrl), env, ctx)).json();
+let stopping = false;
 const server = createFront({
   handle: (req) => worker.fetch(req, env, ctx),
   healthy: () => Boolean(db.ping()),
+  version: pkg.version,
+  isStopping: () => stopping || isUpdateWriteBlocked(env.UPDATER?.read().state?.phase),
   trust: proxyTrust(process.env.TRUST_PROXY, (item) => log(`TRUST_PROXY: ignoring "${item}", expected an IP or CIDR`)),
 }).listen(PORT, process.env.HOST || '0.0.0.0');
 log(`listening on port ${PORT} — open ${BASE}/ in your browser`);
@@ -107,7 +199,6 @@ if (status.needsSetup) {
 // 5. 定时任务：每 15 分钟触发一次（与 Cloudflare 上的配置一致）
 const CRON = '*/15 * * * *';
 let timer;
-let stopping = false;
 function scheduleNext() {
   const now = new Date();
   const next = new Date(now);
@@ -124,18 +215,53 @@ function scheduleNext() {
 }
 scheduleNext();
 
-// 6. 停止时等手头的请求和后台任务收尾，再关库让 WAL 落盘
+// Docker 容器自动更新检查：仅在 supervisor 守护且用户打开开关时定期通知 supervisor 执行 auto-check
+let autoUpdateTimer;
+if (supervised && env.UPDATER && writeInboxFn && signalSupervisorFn) {
+  const customInterval = Number(process.env.CALENDS_AUTO_UPDATE_INTERVAL_MS);
+  const intervalMs = Number.isFinite(customInterval) && customInterval >= 1000 ? customInterval : 24 * 60 * 60 * 1000;
+  const firstDelayMs = Number.isFinite(customInterval) && customInterval >= 1000 ? customInterval : (15 + Math.floor(Math.random() * 30)) * 60 * 1000;
+  const scheduleAutoCheck = (delay) => {
+    autoUpdateTimer = setTimeout(() => {
+      if (stopping) return;
+      try {
+        const cur = env.UPDATER.read();
+        if (cur.autoUpdate && !isUpdateActive(cur.state?.phase)) {
+          writeInboxFn({
+            action: 'auto-check',
+            requestId: `auto-${randomBytes(6).toString('hex')}`,
+            requestedAt: new Date().toISOString(),
+          });
+          signalSupervisorFn();
+        }
+      } catch (e) {
+        log('auto-update check trigger failed:', e);
+      }
+      if (!stopping) scheduleAutoCheck(intervalMs);
+    }, delay);
+    autoUpdateTimer.unref?.();
+  };
+  scheduleAutoCheck(firstDelayMs);
+}
+
+// 6. 停止时拒绝新写请求，等在途请求和后台任务收尾，主动刷盘 WAL 后再关库
 async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearTimeout(timer);
+  clearTimeout(autoUpdateTimer);
   await new Promise((resolve) => {
     server.close(resolve);
     server.closeIdleConnections();
-    setTimeout(resolve, 5000).unref();
+    setTimeout(resolve, 10_000).unref();
   });
-  await Promise.race([Promise.all(pending), new Promise((resolve) => setTimeout(resolve, 3000))]);
+  await Promise.race([Promise.all(pending), new Promise((resolve) => setTimeout(resolve, 8000))]);
   smtpBinding?.close();
+  try {
+    db.checkpoint();
+  } catch (e) {
+    log('WAL checkpoint before close failed:', e);
+  }
   db.close();
   process.exit(0);
 }
