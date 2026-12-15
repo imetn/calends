@@ -2478,7 +2478,7 @@ test('The unpaired backdrop cycles three hues in diagonal pairs and respects red
   }
 });
 
-test('Telemetry hides the entire group before loading or when disabled by deployment, but allows a personal opt-out to be reversed', () => {
+test('Telemetry keeps its note inside the switch row and hides the whole group while loading or disabled by deployment', () => {
   const [, ast, source] = sources.find(([f]) => f === 'views/Settings.tsx');
   const { code } = transformSync('Settings.tsx', source.slice(...functionRange(ast, 'TelemetryGroup')), {
     lang: 'tsx',
@@ -2486,12 +2486,11 @@ test('Telemetry hides the entire group before loading or when disabled by deploy
     reactCompiler: false,
   });
   const render = (view) => {
-    const component = new Function('React', 'useState', 'useEffect', 'Group', 'Cell', 'Toggle', 't', `${code};return TelemetryGroup;`)(
+    const component = new Function('React', 'useState', 'useEffect', 'Group', 'Toggle', 't', `${code};return TelemetryGroup;`)(
       React,
       () => [view],
       () => {},
-      ({ foot, children }) => React.createElement('section', null, children, foot),
-      ({ label, children }) => React.createElement('label', null, label, children),
+      ({ foot, children }) => React.createElement('section', null, children, foot && React.createElement('footer', null, foot)),
       ({ checked }) => React.createElement('input', { type: 'checkbox', checked, readOnly: true }),
       (key) => key,
     );
@@ -2501,7 +2500,8 @@ test('Telemetry hides the entire group before loading or when disabled by deploy
   for (const enabled of [true, false]) {
     assert.equal(render({ enabled, forcedOff: true }), '');
     const html = render({ enabled, forcedOff: false });
-    assert.match(html, /settings.general.telemetry.*type="checkbox".*settings.general.telemetryNote/);
+    assert.doesNotMatch(html, /<footer/);
+    assert.match(html, /class="cell">.*settings\.general\.telemetry<small[^>]*>settings\.general\.telemetryNote<\/small>.*type="checkbox"/);
     assert.equal(html.includes('checked=""'), enabled);
   }
 });
@@ -2564,8 +2564,8 @@ test('The device connection group precedes General and respects deployment, dock
   const generalGroup = settingsSrc.slice(general, settingsSrc.indexOf('</Group>', general));
   assert.match(generalGroup, /<Group [^>]+>\s*<Cell label=\{t\('settings\.general\.language'\)/);
   assert.doesNotMatch(generalGroup, /<MobileApp/);
-  const footer = settingsSrc.slice(settingsSrc.indexOf('<TelemetryGroup'), settingsSrc.indexOf('className="cell tap logout-cell"'));
-  assert.match(footer, /appPosition === 'bottom'[\s\S]*<MobileAppBottomSection[\s\S]*onPinToTop=\{restoreAppEntry\}/);
+  const footer = settingsSrc.slice(settingsSrc.indexOf("<Group title={t('settings.data.title')}"), settingsSrc.indexOf('className="cell tap logout-cell"'));
+  assert.match(footer, /appPosition === 'bottom'[\s\S]*<MobileAppBottomSection[\s\S]*onPinToTop=\{restoreAppEntry\}[\s\S]*<TelemetryGroup/);
 
   const [, ast, mobileSrc] = sources.find(([f]) => f === 'views/MobileAppSection.tsx');
   const compile = (name) =>

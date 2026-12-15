@@ -32,7 +32,7 @@
     "monday": "Monday",
     "sunday": "Sunday",
     "telemetry": "Anonymous usage stats",
-    "telemetryNote": "Only usage and version info is counted. Your subscriptions, amounts and ledger data are never collected."
+    "telemetryNote": "Only usage counts, version, language and deployment type are tracked."
   },
   "sidebar": {
     "thisMonth": "This month",

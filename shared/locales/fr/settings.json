@@ -32,7 +32,7 @@
     "monday": "Lundi",
     "sunday": "Dimanche",
     "telemetry": "Statistiques d’utilisation anonymes",
-    "telemetryNote": "Seuls l’usage et la version sont comptés. Vos abonnements, montants et données du registre ne sont jamais collectés."
+    "telemetryNote": "Seuls le nombre d’utilisations, la version, la langue et le mode de déploiement sont comptabilisés."
   },
   "sidebar": {
     "thisMonth": "Ce mois-ci",

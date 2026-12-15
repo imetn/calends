@@ -32,7 +32,7 @@
     "monday": "Lunes",
     "sunday": "Domingo",
     "telemetry": "Estadísticas de uso anónimas",
-    "telemetryNote": "Solo se cuentan el uso y la versión. Nunca se recopilan tus suscripciones, importes ni datos del registro."
+    "telemetryNote": "Solo se registran el número de usos, la versión, el idioma y el tipo de despliegue."
   },
   "sidebar": {
     "thisMonth": "Este mes",

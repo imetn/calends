@@ -32,7 +32,7 @@
     "monday": "Pazartesi",
     "sunday": "Pazar",
     "telemetry": "Anonim kullanım istatistikleri",
-    "telemetryNote": "Yalnızca kullanım ve sürüm bilgisi sayılır. Abonelikleriniz, tutarlar ve defter verileriniz asla toplanmaz."
+    "telemetryNote": "Yalnızca kullanım sayısı, sürüm, dil ve dağıtım yöntemi kaydedilir."
   },
   "sidebar": {
     "thisMonth": "Bu ay",

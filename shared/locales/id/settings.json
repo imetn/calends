@@ -31,7 +31,7 @@
     "monday": "Senin",
     "sunday": "Minggu",
     "telemetry": "Statistik penggunaan anonim",
-    "telemetryNote": "Hanya menghitung penggunaan dan info versi. Langganan, nominal, dan data buku catatan Anda tidak pernah dikumpulkan."
+    "telemetryNote": "Hanya jumlah penggunaan, versi, bahasa, dan metode penerapan yang dicatat."
   },
   "sidebar": {
     "thisMonth": "Bulan ini",

@@ -32,7 +32,7 @@
     "monday": "Montag",
     "sunday": "Sonntag",
     "telemetry": "Anonyme Nutzungsstatistik",
-    "telemetryNote": "Erfasst nur Nutzung und Versionsinfo. Deine Abos, Beträge und Kontodaten werden nie erfasst."
+    "telemetryNote": "Erfasst werden nur Nutzungshäufigkeit, Version, Sprache und Bereitstellungsart."
   },
   "sidebar": {
     "thisMonth": "Dieser Monat",

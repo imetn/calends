@@ -31,7 +31,7 @@
     "monday": "Thứ Hai",
     "sunday": "Chủ Nhật",
     "telemetry": "Thống kê sử dụng ẩn danh",
-    "telemetryNote": "Chỉ thống kê mức sử dụng và thông tin phiên bản. Không bao giờ thu thập gói đăng ký, số tiền hay dữ liệu sổ của bạn."
+    "telemetryNote": "Chỉ thống kê số lần sử dụng, phiên bản, ngôn ngữ và cách triển khai."
   },
   "sidebar": {
     "thisMonth": "Tháng này",

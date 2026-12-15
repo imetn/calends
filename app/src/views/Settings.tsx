@@ -633,9 +633,9 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
           {!state.readonly && <AutoBackupCell timezone={s.timezone} />}
         </Group>
 
-        <TelemetryGroup />
-
         {appPosition === 'bottom' && <MobileAppBottomSection apps={apps} onPinToTop={restoreAppEntry} />}
+
+        <TelemetryGroup />
 
         <Group>
           <button className="cell tap logout-cell" onClick={() => logout()}>
@@ -730,10 +730,14 @@ function TelemetryGroup() {
       setView(await api<{ enabled: boolean; forcedOff: boolean }>('/api/telemetry', { method: 'PUT', body: JSON.stringify({ enabled }) }));
     });
   return (
-    <Group foot={t('settings.general.telemetryNote')}>
-      <Cell label={t('settings.general.telemetry')}>
+    <Group>
+      <div className="cell">
+        <span className="telemetry-label">
+          {t('settings.general.telemetry')}
+          <small>{t('settings.general.telemetryNote')}</small>
+        </span>
         <Toggle checked={view.enabled} onChange={(v) => void toggle(v)} label={t('settings.general.telemetry')} />
-      </Cell>
+      </div>
     </Group>
   );
 }

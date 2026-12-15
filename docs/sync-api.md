@@ -136,7 +136,7 @@ A page holds at most 2 MiB of objects, counted in UTF-8 bytes (`PAGE_BYTES`); a 
 
 ## Dormant until enabled
 
-Sync starts dormant. Migrations only create empty tables, and `sync_meta.mode` is `off`. No triggers are installed on ledger tables, so business writes create no `sync_objects` rows and cost nothing extra. `POST /sync` answers 409 `sync_disabled` instead of returning partial data; `GET /hello` still answers 200, with `syncEnabled: false` when authenticated. With no devices, the owner can move the Calends App entry above sign-out. The deployment can hide the invitation with [`CALENDS_APP_PROMO=false`](self-hosting.md) without changing sync mode.
+Sync starts dormant. Migrations only create empty tables, and `sync_meta.mode` is `off`. No triggers are installed on ledger tables, so business writes create no `sync_objects` rows and cost nothing extra. `POST /sync` answers 409 `sync_disabled` instead of returning partial data; `GET /hello` still answers 200, with `syncEnabled: false` when authenticated. With no devices, the owner can move the Calends App entry below Data, before anonymous usage statistics and sign-out. The deployment can hide the invitation with [`CALENDS_APP_PROMO=false`](self-hosting.md) without changing sync mode.
 
 Enabling runs in one atomic batch ([worker/sync-mode.ts](../worker/sync-mode.ts) `enableSql`): it rotates the data generation, clears `sync_objects`, backfills one row per current object (subscriptions, methods, `kv/settings`, `kv/people`, dated FX) with consecutive sequence numbers, sets `sync_head` to the last one, installs the 12 change-tracking triggers and sets the mode. The first pull after that is a complete download, and later writes advance the sequence through the triggers as before.
 
