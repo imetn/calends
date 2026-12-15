@@ -587,7 +587,7 @@ function ReadingSheet({
       foot={
         <>
           {edit && (
-            <ConfirmButton disabled={busy} onConfirm={() => void submit(() => onSave(removeReading(sub, scope, edit.id)))}>
+            <ConfirmButton disabled={busy} onConfirm={() => submit(() => onSave(removeReading(sub, scope, edit.id)))}>
               {t('common.delete')}
             </ConfirmButton>
           )}

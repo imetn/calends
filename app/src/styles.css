@@ -733,6 +733,10 @@ a {
   gap: 10px;
   text-align: center;
 }
+.pair-box .as-link {
+  min-height: var(--ctl-h-md);
+  padding-inline: 8px;
+}
 .pair-hint-slot {
   display: grid;
   width: 100%;
@@ -871,6 +875,9 @@ a {
   color: var(--label-2);
   text-align: left;
   font-variant-numeric: tabular-nums;
+}
+.cell-r:has(> .confirm-btn) {
+  min-width: max-content;
 }
 .cell-r input:not([type='checkbox']),
 .cell-r textarea {
@@ -5594,6 +5601,35 @@ button.h-price-row:focus-visible {
 .btn.confirm-btn.armed {
   background: var(--red-9);
   color: var(--white-a12);
+}
+.btn.confirm-btn[aria-busy='true'] {
+  opacity: 1;
+}
+/* 两个状态占同一个网格，取较宽的文案，提交时按钮不跳动。 */
+.confirm-action {
+  display: inline-grid;
+  place-items: center;
+}
+.confirm-action > span {
+  grid-area: 1 / 1;
+}
+.confirm-action > [aria-hidden='true'] {
+  visibility: hidden;
+}
+.confirm-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-progress[aria-hidden='false'] svg {
+    animation: confirm-spin 750ms linear infinite;
+  }
+}
+@keyframes confirm-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 /* 停止面板：结束日正好是扣款日时的提醒 */
 .stop-warn {

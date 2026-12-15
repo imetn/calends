@@ -1,6 +1,6 @@
 // App 同步的独立凭据（docs/sync-api.md「鉴权」）：与 MCP 令牌分开存、分开验。
 // 同步令牌只能访问 /api/sync/v1/*，MCP 令牌（含写权限）访问不了同步；同步令牌也进不了 /mcp 和网页接口。
-// 在网页「设置 › 安全 › 已连接的设备与应用」签发；库里只存 SHA-256，明文只在签发时返回一次。
+// 在网页「设置 › 设备连接」签发；库里只存 SHA-256，明文只在签发时返回一次。
 // 官方托管不用这里：外层验过 aud=sync 的令牌后直接把 SyncIdentity 传给 syncHandler。
 import { randomToken, sha256 } from './auth.ts';
 import type { Env } from './env.ts';
@@ -9,8 +9,10 @@ import { casTail, disableSql, enableSql, isCasError, modeCas, stmts, syncState }
 /** 已验证的同步主体：自部署来自同步令牌，官方托管由外层注入 */
 export interface SyncIdentity {
   aud: 'sync';
-  /** 自部署的令牌 id，或托管侧的主体标识；只用于日志 */
+  /** 自部署的令牌 id，或托管侧的主体标识 */
   sub?: string;
+  /** 仅自部署令牌提供。服务端完成最后一页同步后调用，鉴权本身不计同步。 */
+  onSynced?: () => Promise<void>;
   /** 托管侧：稳定的设备／令牌家族标识，安装归属按它核对（见 sync.ts SyncPrincipal）；自部署不传 */
   owner?: string;
   /** 托管侧：false = 只读令牌；自部署不传（同步令牌可写） */
@@ -42,6 +44,22 @@ const fromRow = (r: Row): SyncToken => ({
 export async function listSyncTokens(env: Env): Promise<SyncToken[]> {
   const { results } = await env.DB.prepare('SELECT * FROM sync_tokens ORDER BY created_at, id').all<Row>();
   return results.map(fromRow);
+}
+
+// 旧版鉴权写入完整的 toISOString()，新同步只存 UTC 分钟（YYYY-MM-DDTHH:mmZ）。
+const utcMinute = (iso: string) => iso.slice(0, 16) + 'Z';
+function syncInstant(value?: string | null) {
+  if (value?.length !== 17) return;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return;
+  const iso = date.toISOString();
+  return utcMinute(iso) === value ? iso : undefined;
+}
+
+// 不迁移或猜测旧记录；设置页只展示新时间，旧客户端仍收到完整 ISO 时间的 lastUsedAt。
+export function syncTokenView({ hash: _hash, lastUsedAt, ...token }: SyncToken, settings: boolean) {
+  const time = syncInstant(lastUsedAt);
+  return settings ? { ...token, lastSyncedAt: time } : { ...token, lastUsedAt: time ?? lastUsedAt };
 }
 
 /**
@@ -122,9 +140,16 @@ export async function authenticateSync(req: Request, env: Env): Promise<SyncIden
   const hash = await sha256(raw);
   const tk = await env.DB.prepare('SELECT id, last_used_at FROM sync_tokens WHERE hash = ?1').bind(hash).first<Pick<Row, 'id' | 'last_used_at'>>();
   if (!tk) return undefined;
-  const now = new Date().toISOString();
-  // 最后使用时间按小时更新；只改本行，已吊销（行已删除）时命中 0 行
-  if (!tk.last_used_at || now.slice(0, 13) !== tk.last_used_at.slice(0, 13))
-    await env.DB.prepare('UPDATE sync_tokens SET last_used_at = ?2 WHERE id = ?1').bind(tk.id, now).run();
-  return { aud: 'sync', sub: tk.id };
+  return {
+    aud: 'sync',
+    sub: tk.id,
+    async onSynced() {
+      const minute = utcMinute(new Date().toISOString());
+      if (tk.last_used_at && tk.last_used_at >= minute && syncInstant(tk.last_used_at)) return;
+      // 仅替换鉴权时读到的旧值（包括空值和异常值）或更早的分钟。并发不回退，吊销后不补写。
+      await env.DB.prepare('UPDATE sync_tokens SET last_used_at = ?2 WHERE id = ?1 AND hash = ?3 AND (last_used_at IS ?4 OR last_used_at < ?2)')
+        .bind(tk.id, minute, hash, tk.last_used_at)
+        .run();
+    },
+  };
 }

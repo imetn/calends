@@ -216,6 +216,8 @@ export function SecurityGroup({ state }: { state: AppState }) {
             }
           >
             <ConfirmButton
+              confirmLabel={t('settings.security.confirmRemove')}
+              pendingLabel={t('settings.security.removing')}
               onConfirm={() => run(() => api(`/api/auth/passkey/${encodeURIComponent(p.id)}`, { method: 'DELETE' }).then(load), t('settings.security.removed'))}
             >
               {t('settings.security.remove')}

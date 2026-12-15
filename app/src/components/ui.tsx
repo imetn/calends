@@ -1,6 +1,6 @@
 import { copyParts } from './copy.tsx';
 import './ui.css';
-import type { ReactNode as ComponentChildren, CSSProperties, HTMLAttributes, JSX } from 'react';
+import type { ReactNode as ComponentChildren, CSSProperties, HTMLAttributes, JSX, Ref } from 'react';
 import { Children } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import { Icon } from './icons.tsx';
@@ -190,11 +190,13 @@ export function Cell({
   children,
   onClick,
   sub,
+  rowRef,
 }: {
   label: ComponentChildren;
   children?: ComponentChildren;
   onClick?: () => void;
   sub?: ComponentChildren;
+  rowRef?: Ref<HTMLDivElement>;
 }) {
   const inner = (
     <>
@@ -211,6 +213,8 @@ export function Cell({
       <Icon name="right" />
     </button>
   ) : (
-    <div className="cell">{inner}</div>
+    <div className="cell" ref={rowRef}>
+      {inner}
+    </div>
   );
 }

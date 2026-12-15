@@ -2617,18 +2617,19 @@ test('The device connection group precedes General and respects deployment, dock
   };
   let choosing = false;
   let dock = 'top';
-  const entry = Top(
-    {
-      ...React,
-      createElement(type, props, ...children) {
-        const element = React.createElement(type, props, ...children);
-        if (type === 'button' && props?.onClick) {
-          const label = props['aria-label'] ?? children.find((child) => child?.type === 'span')?.props.children;
-          controls.set(label, props);
-        }
-        return element;
-      },
+  const captureButtons = {
+    ...React,
+    createElement(type, props, ...children) {
+      const element = React.createElement(type, props, ...children);
+      if (type === 'button' && props?.onClick) {
+        const label = props['aria-label'] ?? children.find((child) => child?.type === 'span' && typeof child.props.children === 'string')?.props.children;
+        controls.set(label, props);
+      }
+      return element;
     },
+  };
+  const entry = Top(
+    captureButtons,
     () => [choosing, (next) => (choosing = next)],
     React.useRef,
     React.useEffect,
@@ -2697,7 +2698,7 @@ test('The device connection group precedes General and respects deployment, dock
   assert.ok(html.includes('rel="noopener noreferrer"'));
   assert.doesNotMatch(mobileSrc, /AppShowcaseVisual|app-hero/);
   assert.doesNotMatch(compile('MobileAppDevices'), /TestFlightLink|\bapp-entry\b/);
-  assert.match(compile('MobileAppDevices'), /ConfirmButton/);
+  assert.match(compile('DeviceRow'), /ConfirmButton/);
   assert.match(compile('PairSheet'), /onAdvanced/);
 
   const iconRange = functionRange(ast, 'CalendsAppIcon');
@@ -2715,4 +2716,107 @@ test('The device connection group precedes General and respects deployment, dock
   const frostIds = [...iconsHtml.matchAll(/id="(cai-frost-[^"]+)"/g)].map((m) => m[1]);
   assert.equal(frostIds.length, 2);
   assert.notEqual(frostIds[0], frostIds[1], 'CalendsAppIcon instances must use independent SVG gradient IDs');
+
+  let open = false;
+  const sheets = [];
+  const Bottom = new Function(
+    'React',
+    'useState',
+    't',
+    'Group',
+    'Icon',
+    'CatGlyph',
+    'CalendsAppIcon',
+    'TestFlightLink',
+    `${compile('ConnectDeviceButton')}; ${compile('MobileAppBottomSection')}; return MobileAppBottomSection;`,
+  )(
+    captureButtons,
+    () => [open, (next) => (open = next)],
+    (key) => key,
+    'div',
+    emptyIcon,
+    emptyIcon,
+    CalendsAppIcon,
+    Link,
+  );
+  const renderBottom = () => {
+    controls.clear();
+    const apps = { setSheet: (sheet) => sheets.push(sheet) };
+    return renderToStaticMarkup(React.createElement(Bottom, { apps, onPinToTop: () => (dock = 'top') }));
+  };
+  const closed = renderBottom();
+  assert.match(closed, /aria-expanded="false".*calends-app-ico.*width="24".*apps\.entry/);
+  assert.equal(controls.size, 1);
+  assert.doesNotMatch(closed, /apps\.joinTestFlight|apps\.connectDevice|apps\.advanced|apps\.pinToTop/);
+  click('entry');
+  const expanded = renderBottom();
+  assert.match(expanded, /aria-expanded="true".*app-entry-actions.*apps\.joinTestFlight.*apps\.connectDevice.*app-dock-tools.*apps\.advanced.*apps\.pinToTop/);
+  assert.equal(expanded.match(/class="cell /g).length, 2, 'one disclosure and one compact action area');
+  click('connectDevice');
+  click('advanced');
+  assert.deepEqual(sheets, ['pair', 'token']);
+  click('entry');
+  assert.equal(renderBottom(), closed);
+  assert.equal(dock, 'bottom');
+  click('entry');
+  renderBottom();
+  click('pinToTop');
+  assert.equal(dock, 'top');
+});
+
+test('connected devices offer a secondary token action before pairing and remove only after a successful request', async () => {
+  const { localTime } = await import('../shared/format.ts');
+  const [, ast, source] = sources.find(([f]) => f === 'views/MobileAppSection.tsx');
+  const code = ['CalendsAppIcon', 'ConnectDeviceButton', 'DeviceRow', 'MobileAppDevices'].map((name) => source.slice(...functionRange(ast, name))).join('\n');
+  const compiled = transformSync('MobileAppSection.tsx', code, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
+  const actions = [];
+  const removed = [];
+  let request;
+  const deps = {
+    React,
+    useRef: React.useRef,
+    t: (key, params) => (params?.time ? key + ' ' + params.time : key),
+    api: (url, init) => {
+      assert.equal(url, '/api/sync/tokens/fixture');
+      assert.equal(init.method, 'DELETE');
+      request = Promise.withResolvers();
+      return request.promise;
+    },
+    toast() {},
+    localTime,
+    useId: React.useId,
+    CatGlyph: () => null,
+    Cell: ({ sub, children }) => React.createElement('div', null, sub, children),
+    ConfirmButton: ({ onConfirm, children }) => {
+      actions.push(onConfirm);
+      return children;
+    },
+  };
+  const Devices = new Function(...Object.keys(deps), `${compiled.code}; return MobileAppDevices;`)(...Object.values(deps));
+  const device = { id: 'fixture', name: 'Demo', createdAt: '2026-12-14T17:07:59Z' };
+  const apps = { devices: { tokens: [device] }, removed: (id) => removed.push(id) };
+  const tz = 'Asia/Shanghai';
+  const render = () => renderToStaticMarkup(React.createElement(Devices, { apps, tz }));
+  const html = render();
+  const added = 'settings.security.addedAt ' + localTime(device.createdAt, tz);
+  assert.ok(html.includes(added));
+  assert.doesNotMatch(html, /settings\.security\.lastSynced/);
+  device.lastUsedAt = '2026-12-16T00:14:30Z';
+  assert.equal(render(), html, 'old servers reported authentication, not completed sync');
+  device.lastSyncedAt = '2026-12-16T01:34:00.000Z';
+  const synced = render();
+  assert.ok(synced.includes(added));
+  assert.ok(synced.includes('settings.security.lastSynced ' + localTime(device.lastSyncedAt, tz)));
+  assert.doesNotMatch(synced, /settings\.security\.lastUsed/);
+  assert.match(html, /class="calends-app-ico"[^>]*><svg [^>]*width="24" height="24"/);
+  assert.match(html, /apps\.advanced.*apps\.connectDevice.*security\.remove/);
+  assert.equal(html.match(/apps\.advanced/g).length, 1);
+  const failed = actions[0]();
+  request.reject(new Error('offline'));
+  await assert.rejects(failed, /offline/);
+  const success = actions[0]();
+  assert.deepEqual(removed, []);
+  request.resolve();
+  await success;
+  assert.deepEqual(removed, ['fixture']);
 });

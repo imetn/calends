@@ -141,7 +141,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
                   for (const f of anchored)
                     await relinkFile(f, { subId: sub.id, kind: f.kind ?? 'sub', date: f.kind === 'sub' ? null : (f.date ?? null) }).catch(() => {});
                 };
-                run(
+                return run(
                   async () => {
                     await deleteSub(sub.id);
                     writeDraft(key, undefined);

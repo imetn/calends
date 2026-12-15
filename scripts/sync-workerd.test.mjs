@@ -268,6 +268,10 @@ test('真实 HTTP 鉴权：同步只认同步令牌；MCP 写令牌、网页免�
   // 吊销后下次请求 401
   const list = (await call(mfA, '/api/sync/tokens')).body;
   const id = list.find((k) => sync.startsWith(k.prefix))?.id ?? list[list.length - 1].id;
+  const settings = (await call(mfA, '/api/sync/tokens?view=settings')).body;
+  const row = settings.tokens.find((k) => k.id === id);
+  assert.match(row.lastSyncedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:00\.000Z$/);
+  assert.equal(row.lastSyncedAt, list.find((k) => k.id === id).lastUsedAt);
   assert.equal((await call(mfA, `/api/sync/tokens/${id}`, { method: 'DELETE' })).status, 200);
   assert.equal((await call(mfA, '/api/sync/v1/sync', { method: 'POST', body, token: sync })).status, 401);
 });

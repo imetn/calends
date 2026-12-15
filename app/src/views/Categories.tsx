@@ -205,7 +205,7 @@ export function CategorySheet({ state, cat, onClose, onSaved }: { state: AppStat
   };
   const remove = async () => {
     if (!cat) return;
-    void run(async () => {
+    return run(async () => {
       await saveCategories(others, n ? { [cat.name]: target } : {});
       onClose();
     }, t('settings.cat.toast.deleted'));

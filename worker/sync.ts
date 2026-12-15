@@ -406,7 +406,20 @@ export async function syncHandler(req: Request, env: Env, path: string, identity
   try {
     const principal = identity!.owner !== undefined || identity!.canWrite !== undefined ? { owner: identity!.owner, canWrite: identity!.canWrite } : undefined;
     const r = await runSync(env, parseSyncRequest(body), { ...opts, ...(principal ? { principal } : {}) });
-    return json(r.body, r.status);
+    const response = json(r.body, r.status);
+    // 账本不匹配、安装作废也可能返回 200。只有完整拉取且没有编号缺口和未确认拒绝才记时间。
+    if (
+      identity?.onSynced &&
+      !req.signal.aborted &&
+      r.status === 200 &&
+      r.body.more === false &&
+      r.body.expected === null &&
+      Array.isArray(r.body.rejections) &&
+      !r.body.rejections.length
+    ) {
+      await identity.onSynced().catch(() => console.warn('[sync] Could not record sync time'));
+    }
+    return response;
   } catch (e) {
     if (e instanceof SyncHttpError) return json({ error: e.code, code: e.code }, e.status);
     throw e;

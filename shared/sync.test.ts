@@ -20,7 +20,7 @@ const hook = registerHooks({
   },
 });
 const { default: worker } = await import('../worker/index.ts');
-const { runSync, parseSyncRequest, disasterRecovery, changesSince } = await import('../worker/sync.ts');
+const { runSync, parseSyncRequest, disasterRecovery, changesSince, syncHandler } = await import('../worker/sync.ts');
 const { SYNC_INTENTS } = await import('../worker/sync-ops.ts');
 hook.deregister();
 
@@ -349,6 +349,101 @@ test('审查 P1-1：AI 关闭时 MCP 写令牌不能经同步 import_ledger 清�
   // AI 开关不影响同步
   await setAi(f.env, false);
   assert.equal((await f.call('sync', { method: 'POST', body: JSON.stringify({ protocol: 1, installId: 'app', register: true }), token: f.token })).status, 200);
+});
+
+test('设备时间只记录完整同步，保留添加时间并隔离旧使用记录、令牌和重复请求', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-15T03:08:42Z') });
+  const f = await fixture();
+  const { token, item } = await createSyncToken(f.env, 'Demo phone');
+  const view = async () => {
+    const res = await worker.fetch(new Request('https://example.test/api/sync/tokens?view=settings'), f.env);
+    const { tokens } = (await res.json()) as { tokens: Array<{ id: string; createdAt: string; lastSyncedAt?: string }> };
+    assert.ok(tokens.every((row) => !('hash' in row || 'token' in row || 'lastUsedAt' in row)));
+    assert.ok(tokens.every((row) => row.id === item.id || !row.lastSyncedAt));
+    const phone = tokens.find((row) => row.id === item.id)!;
+    assert.equal(phone.createdAt, item.createdAt);
+    return phone.lastSyncedAt;
+  };
+  const sync = async (body: object) => f.call('sync', { token, method: 'POST', body: JSON.stringify({ protocol: 1, installId: 'phone', ...body }) });
+  const db = f.env.DB;
+  const stamp = () => db.prepare('SELECT last_used_at FROM sync_tokens WHERE id = ?1').bind(item.id).first('last_used_at');
+  await f.call('hello', { token });
+  assert.equal(await stamp(), null);
+  await db.prepare('UPDATE sync_tokens SET last_used_at = ?1 WHERE id = ?2').bind('2026-13-01T12:30Z', item.id).run();
+  assert.equal(await view(), undefined);
+  const old = '2026-12-15T03:08:00.000Z';
+  await db.prepare('UPDATE sync_tokens SET last_used_at = ?1 WHERE id = ?2').bind(old, item.id).run();
+  assert.equal(await view(), undefined);
+  assert.equal((await sync({ protocol: 0 })).status, 400);
+  assert.equal((await (await sync({ register: true, ledgerId: 'other' })).json()).ledgerMismatch, true);
+  assert.ok((await (await sync({ installId: 'gone' })).json()).gone);
+  assert.equal(await stamp(), old);
+  const start = await (await sync({ register: true })).json();
+  const { ledgerId, drEpoch, cookie } = start;
+  assert.ok(cookie);
+  const initial = '2026-12-15T03:08:00.000Z';
+  assert.equal(await view(), initial);
+  const legacy = await (await worker.fetch(new Request('https://example.test/api/sync/tokens'), f.env)).json();
+  assert.equal(legacy.find((row: { id: string }) => row.id === item.id).lastUsedAt, initial);
+  await db.prepare('CREATE TABLE sync_writes (stamp TEXT)').run();
+  await db
+    .prepare('CREATE TRIGGER count_sync_writes AFTER UPDATE OF last_used_at ON sync_tokens BEGIN INSERT INTO sync_writes VALUES (new.last_used_at); END')
+    .run();
+  const pull = { ledgerId, drEpoch, cookie };
+  const completePull = async (ackedMid: number) => {
+    const res = await sync({ ...pull, ackedMid });
+    assert.equal(res.status, 200);
+    const page = await res.json();
+    assert.ok(page.cookie);
+    assert.equal(page.more, false);
+    assert.equal(page.expected, null);
+    assert.deepEqual(page.rejections, []);
+  };
+  t.mock.timers.tick(10_000);
+  await completePull(0);
+  assert.equal(await db.prepare('SELECT count(*) FROM sync_writes').first('count(*)'), 0);
+  t.mock.timers.tick(10_000);
+  const gap = await (await sync({ ...pull, mutations: [{ mid: 2, op: { name: 'noop@1' } }] })).json();
+  assert.equal(gap.expected, 1);
+  const rejected = await (await sync({ ...pull, mutations: [{ mid: 1, op: { name: 'patch@1', target: 'sub/missing', fields: {} } }] })).json();
+  assert.ok(rejected.rejections.length);
+  assert.equal(await view(), initial);
+  await Promise.all([completePull(1), completePull(1)]);
+  assert.equal(await view(), '2026-12-15T03:09:00.000Z');
+  assert.equal(await db.prepare('SELECT count(*) FROM sync_writes').first('count(*)'), 1);
+  t.mock.timers.setTime(Date.parse('2026-12-15T03:08:50Z'));
+  await completePull(1);
+  assert.equal(await view(), '2026-12-15T03:09:00.000Z', 'a slower clock must not move the displayed time backwards');
+});
+
+test('分页同步只在末页记时间，附加记录失败不影响已完成的同步', async () => {
+  const { env } = await fixture();
+  const seeded = await (await device(env)).push([SUB('first'), SUB('second', { name: 'Fictional Music' })]);
+  assert.deepEqual(seeded.body.rejections, []);
+  let calls = 0;
+  const identity = {
+    aud: 'sync' as const,
+    async onSynced() {
+      calls++;
+      throw new Error('unavailable');
+    },
+  };
+  const page = async (params: object, pageBytes?: number) => {
+    const req = new Request('https://example.test/api/sync/v1/sync', {
+      method: 'POST',
+      body: JSON.stringify({ protocol: 1, installId: 'pages', ...params }),
+    });
+    const res = await syncHandler(req, env, 'sync', identity, { pageBytes });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const first = await page({ register: true }, 1);
+  assert.equal(first.more, true);
+  assert.equal(calls, 0);
+  const final = await page({ cookie: first.cookie, ledgerId: first.ledgerId, drEpoch: first.drEpoch });
+  assert.equal(final.more, false);
+  assert.ok(final.cookie);
+  assert.equal(calls, 1);
 });
 
 test('审查 P1-1：同步令牌由网页签发、列出、吊销；吊销后立即 401；明文只返回一次、库里只存哈希', async () => {

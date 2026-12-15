@@ -172,7 +172,7 @@ export function PerkSheet({
       foot={
         <>
           {edit && (
-            <ConfirmButton disabled={busy} onConfirm={() => void submit(() => onSave(list.filter((x) => x.id !== edit.id)))}>
+            <ConfirmButton disabled={busy} onConfirm={() => submit(() => onSave(list.filter((x) => x.id !== edit.id)))}>
               {t('common.delete')}
             </ConfirmButton>
           )}

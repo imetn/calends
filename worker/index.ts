@@ -72,7 +72,7 @@ import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
 import { syncHandler } from './sync.ts';
 import { dockerLiveHub, type LiveNotifyOptions } from './live.ts';
 import type { LiveCapability, LiveHead } from '../shared/live-protocol.ts';
-import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken } from './sync-auth.ts';
+import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken, syncTokenView } from './sync-auth.ts';
 import { createPairCode, PairError, pairStatus, redeemPairCode } from './sync-pair.ts';
 import {
   authorizationServerMetadata,
@@ -391,8 +391,9 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   }
   // 同步令牌管理：明文只在新建时返回一次。仅设置页需要部署者的展示偏好，不写入账本或用户偏好。
   if (path === '/api/sync/tokens' && method === 'GET') {
-    const tokens = (await listSyncTokens(env)).map(({ hash: _h, ...rest }) => rest);
-    if (new URL(req.url).searchParams.get('view') !== 'settings') return json(tokens);
+    const settings = new URL(req.url).searchParams.get('view') === 'settings';
+    const tokens = (await listSyncTokens(env)).map((item) => syncTokenView(item, settings));
+    if (!settings) return json(tokens);
     const appPromo = !['0', 'false', 'off'].includes(
       String(env.CALENDS_APP_PROMO ?? '')
         .trim()

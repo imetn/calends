@@ -451,7 +451,7 @@ export function EntrySheet({ state, s, row, onClose }: { state: AppState; s: Sub
       foot={
         <>
           {rec && (
-            <ConfirmButton disabled={busy} hint={t('receivable.toastRemoved')} onConfirm={() => void remove()}>
+            <ConfirmButton disabled={busy} hint={t('receivable.toastRemoved')} onConfirm={remove}>
               {t('common.delete')}
             </ConfirmButton>
           )}

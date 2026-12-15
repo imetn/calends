@@ -782,7 +782,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
                 onConfirm={() => {
                   // 编辑期间新增了引用时，仍须先选择迁移目标。
                   if (methodReferences(getState(), m.id).length) return setDeleting(true);
-                  void run(async () => {
+                  return run(async () => {
                     await deleteMethod(m.id);
                     onClose();
                   }, t('wallet.editor.deleted'));

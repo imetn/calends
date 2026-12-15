@@ -19,7 +19,7 @@ export interface SyncToken {
   name: string;
   prefix: string;
   createdAt: string;
-  lastUsedAt?: string;
+  lastSyncedAt?: string;
 }
 
 interface DeviceSettings {
@@ -33,19 +33,34 @@ export function useSyncTokens(enabled: boolean) {
   const [devices, setDevices] = useState<DeviceSettings>();
   const [failed, setFailed] = useState(false);
   const [sheet, setSheet] = useState<'pair' | 'token'>();
-  const load = () =>
-    api<DeviceSettings | SyncToken[]>('/api/sync/tokens?view=settings').then(
-      (v) => {
-        // 旧服务器忽略 view，仍返回数组。新版在同一次请求中给出开关和列表，避免首帧误推。
-        setDevices(Array.isArray(v) ? { tokens: v, appPromo: true } : v);
-        setFailed(false);
-      },
-      () => setFailed(true),
-    );
+  const request = useRef(0);
+  const load = async () => {
+    const n = ++request.current;
+    try {
+      const v = await api<DeviceSettings | SyncToken[]>('/api/sync/tokens?view=settings');
+      if (n !== request.current) return;
+      // 旧服务器忽略 view，仍返回数组。
+      setDevices(Array.isArray(v) ? { tokens: v, appPromo: true } : v);
+      setFailed(false);
+    } catch {
+      if (n === request.current) setFailed(true);
+    }
+  };
+  const removed = (id: string) => {
+    // 吊销已经成功。即使后续刷新失败，也不要重新显示已断开的设备。
+    setDevices((prev) => prev && { ...prev, tokens: prev.tokens.filter((item) => item.id !== id) });
+    void load();
+  };
+  const refreshConnected = useEffectEvent(() => {
+    if (devices?.tokens.length) void load();
+  });
   useEffect(() => {
-    if (enabled) void load();
+    if (!enabled) return;
+    void load();
+    window.addEventListener('focus', refreshConnected);
+    return () => window.removeEventListener('focus', refreshConnected);
   }, [enabled]);
-  return { devices, failed, load, sheet, setSheet };
+  return { devices, failed, load, removed, sheet, setSheet };
 }
 
 export type AppDock = 'top' | 'bottom' | 'hidden';
@@ -238,37 +253,58 @@ export function MobileAppTopSection({ apps, onDismiss }: { apps: SyncTokensState
   );
 }
 
+function DeviceRow({ device, tz, onRemoved }: { device: SyncToken; tz: string; onRemoved: (id: string) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const times = [t('settings.security.addedAt', { time: localTime(device.createdAt, tz) })];
+  if (device.lastSyncedAt) times.push(t('settings.security.lastSynced', { time: localTime(device.lastSyncedAt, tz) }));
+  const remove = async () => {
+    await api(`/api/sync/tokens/${encodeURIComponent(device.id)}`, { method: 'DELETE' });
+    const el = row.current;
+    if (el?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const exit = el.animate(
+        [
+          { opacity: 1, height: `${el.offsetHeight}px`, overflow: 'hidden' },
+          { opacity: 0, height: '0px', minHeight: '0px', paddingBlock: '0px', overflow: 'hidden' },
+        ],
+        { duration: 180, easing: 'ease-out', fill: 'forwards' },
+      );
+      await exit.finished.catch(() => {});
+    }
+    onRemoved(device.id);
+    toast(t('settings.security.apps.removed'));
+  };
+  return (
+    <Cell rowRef={row} label={device.name} sub={times.join('\n')}>
+      <ConfirmButton onConfirm={remove} confirmLabel={t('settings.security.confirmRemove')} pendingLabel={t('settings.security.removing')}>
+        {t('settings.security.remove')}
+      </ConfirmButton>
+    </Cell>
+  );
+}
+
 export function MobileAppDevices({ apps, tz }: { apps: SyncTokensState; tz: string }) {
   const list = apps.devices?.tokens ?? [];
   return (
     <>
       <div className="cell app-devices">
-        <CalendsAppIcon size={32} />
-        <span>{t('settings.security.apps.title')}</span>
-        {list.length > 0 && <span className="app-device-count">{t('settings.security.deviceCount', { count: list.length })}</span>}
-        {list.length > 0 && <ConnectDeviceButton apps={apps} />}
+        <CalendsAppIcon size={24} />
+        <span className="app-device-info">
+          <span>{t('settings.security.apps.title')}</span>
+          {list.length > 0 && <span className="app-device-count">{t('settings.security.deviceCount', { count: list.length })}</span>}
+        </span>
+        {list.length > 0 && (
+          <>
+            <button type="button" className="btn plain app-token-link" onClick={() => apps.setSheet('token')}>
+              {t('settings.security.apps.advanced')}
+            </button>
+            <ConnectDeviceButton apps={apps} />
+          </>
+        )}
       </div>
       {apps.failed && <LoadFailed onRetry={() => void apps.load()} />}
-      {list.map((k) => (
-        <Cell
-          key={k.id}
-          label={k.name}
-          sub={
-            k.lastUsedAt
-              ? t('settings.security.lastUsed', { time: localTime(k.lastUsedAt, tz, { part: 'date' }) })
-              : t('settings.security.addedAt', { time: localTime(k.createdAt, tz, { part: 'date' }) })
-          }
-        >
-          <ConfirmButton
-            onConfirm={() =>
-              run(() => api(`/api/sync/tokens/${encodeURIComponent(k.id)}`, { method: 'DELETE' }).then(apps.load), t('settings.security.apps.removed'))
-            }
-          >
-            {t('settings.security.remove')}
-          </ConfirmButton>
-        </Cell>
+      {list.map((device) => (
+        <DeviceRow key={device.id} device={device} tz={tz} onRemoved={apps.removed} />
       ))}
-      {list.length > 0 && <Cell label={t('settings.security.apps.advanced')} onClick={() => apps.setSheet('token')} />}
     </>
   );
 }
@@ -278,24 +314,30 @@ export function MobileAppBottomSection({ apps, onPinToTop }: { apps: SyncTokensS
   const [open, setOpen] = useState(false);
   return (
     <Group>
-      <button type="button" className="cell tap" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="cell-l">{t('settings.security.apps.entry')}</span>
-        <span className="grow" />
+      <button type="button" className="cell tap app-dock-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <CalendsAppIcon size={24} />
+        <span className="grow">{t('settings.security.apps.entry')}</span>
         <span className="disclose">
           <Icon name="down" />
         </span>
       </button>
       {open && (
-        <>
-          <div className="cell app-docked">
-            <div className="app-entry-actions">
-              <TestFlightLink />
-              <ConnectDeviceButton apps={apps} />
-            </div>
+        <div className="cell app-docked">
+          <div className="app-entry-actions">
+            <TestFlightLink />
+            <ConnectDeviceButton apps={apps} />
           </div>
-          <Cell label={t('settings.security.apps.advanced')} onClick={() => apps.setSheet('token')} />
-          <Cell label={t('settings.security.apps.pinToTop')} onClick={onPinToTop} />
-        </>
+          <div className="app-dock-tools">
+            <button type="button" className="btn plain" onClick={() => apps.setSheet('token')}>
+              <Icon name="key" size={15} />
+              <span>{t('settings.security.apps.advanced')}</span>
+            </button>
+            <button type="button" className="btn plain" onClick={onPinToTop}>
+              <Icon name="arrow-up" size={15} />
+              <span>{t('settings.security.apps.pinToTop')}</span>
+            </button>
+          </div>
+        </div>
       )}
     </Group>
   );

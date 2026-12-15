@@ -53,7 +53,7 @@ export function TransferSheet({
       foot={
         <>
           {edit && (
-            <ConfirmButton disabled={busy} onConfirm={() => void submit(() => onSave(list.filter((_, i) => i !== index)))}>
+            <ConfirmButton disabled={busy} onConfirm={() => submit(() => onSave(list.filter((_, i) => i !== index)))}>
               {t('common.delete')}
             </ConfirmButton>
           )}

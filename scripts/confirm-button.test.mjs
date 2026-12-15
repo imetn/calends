@@ -5,22 +5,29 @@ import { transformSync } from 'oxc-transform-react';
 
 function driver() {
   const source = readFileSync(new URL('../app/src/components/ConfirmButton.tsx', import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '');
-  const result = transformSync('ConfirmButton.tsx', source, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
+  const inputs = readFileSync(new URL('../app/src/components/inputs.tsx', import.meta.url), 'utf8');
+  const submit = inputs.match(/export function useSubmit\(\)[\s\S]*?^}/m)[0];
+  const result = transformSync('ConfirmButton.tsx', submit + '\n' + source, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
   assert.equal(result.fatal, false);
-  let armed = false;
+  const hooks = [];
+  let cursor;
+  const errors = [];
   let previous;
   let cleanup;
   let timer;
   let delay;
   let calls = 0;
   let now = 0;
-  const ref = { current: 0 };
   const deps = {
     React: { createElement: (type, props, ...children) => ({ type, props, children }) },
     CircleHelp: 'CircleHelp',
     t: (key) => key,
-    useState: () => [armed, (value) => (armed = value)],
-    useRef: () => ref,
+    toast: (message) => errors.push(message),
+    useState(initial) {
+      const i = cursor++;
+      return [(hooks[i] ??= initial), (value) => (hooks[i] = value)];
+    },
+    useRef: (initial) => (hooks[cursor++] ??= { current: initial }),
     Date: { now: () => now },
     useEffect(effect, [value]) {
       if (previous === value) return;
@@ -39,7 +46,11 @@ function driver() {
   };
   const ConfirmButton = new Function(...Object.keys(deps), `${result.code.replace(/export /g, '')}; return ConfirmButton;`)(...Object.values(deps));
   return {
-    render: (props = {}) => ConfirmButton({ children: 'Remove', hint: 'Fictional consequence', onConfirm: () => calls++, ...props }).props,
+    errors,
+    render: (props = {}) => {
+      cursor = 0;
+      return ConfirmButton({ children: 'Remove', hint: 'Fictional consequence', onConfirm: () => calls++, ...props }).props;
+    },
     calls: () => calls,
     wait: (ms) => (now += ms),
     timeout() {
@@ -98,4 +109,38 @@ test('手滑双击不会删除：进入确认态 600ms 内的第二次点击被�
   d.wait(1);
   d.render().onClick();
   assert.equal(d.calls(), 1);
+});
+
+test('device removal stays busy until completion, blocks repeated clicks and recovers after failure', async () => {
+  const d = driver();
+  for (const fail of [true, false]) {
+    const request = Promise.withResolvers();
+    let calls = 0;
+    const render = () =>
+      d.render({
+        confirmLabel: 'Remove device?',
+        pendingLabel: 'Removing',
+        onConfirm: () => {
+          calls++;
+          return request.promise;
+        },
+      });
+    render().onClick();
+    assert.match(render()['aria-label'], /Remove device\?/);
+    d.wait(610);
+    const confirm = render();
+    const done = confirm.onClick();
+    confirm.onClick();
+    render().onBlur();
+    assert.equal(render().disabled, true);
+    assert.equal(render()['aria-busy'], true);
+    assert.equal(render()['aria-label'], 'Removing');
+    assert.equal(calls, 1);
+    if (fail) request.reject(new Error('Offline'));
+    else request.resolve();
+    await done;
+    assert.deepEqual(d.errors, ['Offline']);
+    assert.ok(!render().disabled && !render()['aria-busy']);
+    assert.equal(render().title, undefined);
+  }
 });

@@ -121,7 +121,7 @@ export function ResaleSheet({
             <ConfirmButton
               disabled={busy}
               onConfirm={() =>
-                void submit(() =>
+                submit(() =>
                   onSave(
                     list.filter((x) => x.id !== edit.id),
                     sub.id,
