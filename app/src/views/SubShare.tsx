@@ -1,30 +1,16 @@
-import { DAYS_PER_MONTH, durationLabel } from '../../../shared/billing.ts';
+import { DAYS_PER_MONTH, durationLabel, cycleLabel, diffDays, isStopped } from '../../../shared/billing.ts';
+import { subShareMetrics } from '../../../shared/metrics.ts';
 import { copyParts } from '../components/copy.tsx';
-import {
-  chargesBetween,
-  historyStart,
-  currentPhase,
-  cycleLabel,
-  diffDays,
-  effectiveStatus,
-  paidServedDays,
-  phaseSubs,
-  priceAt,
-  servedTime,
-  isStopped,
-} from '../../../shared/billing.ts';
 import { cnDate, cnDateFull, money, numericDate } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 
 /** 不是今年的日期带上年份 */
 const when = (d: string, today: string) => (d.slice(0, 4) === today.slice(0, 4) ? cnDate(d) : cnDateFull(d));
-import { chargeBaseOrNaN, chargeValue } from '../../../shared/fx.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { ShareSheet } from '../components/ShareSheet.tsx';
 import { MetricCards, Metric } from '../components/ui.tsx';
 import { FlagImg, SubIcon } from '../components/marks.tsx';
 import { catColor } from '../derive.ts';
-import { bundleView } from '../../../shared/bundle.ts';
 
 type Style = 'card' | 'receipt' | 'timeline' | 'poster' | 'years';
 const STYLES = (): Array<[Style, string]> => [
@@ -37,53 +23,23 @@ const STYLES = (): Array<[Style, string]> => [
 
 /** 一个订阅的完整故事：花了多少、订了多久、换过几次、每年多少 */
 function story(state: AppState, sub: Subscription, today: string) {
-  sub = bundleView(sub, state.subscriptions);
-  const base = state.settings.baseCurrency;
-  const charges = chargesBetween(sub, historyStart(sub), today, today).filter((c) => c.kind !== 'failed' && !c.unpaid);
-  // 图形（柱高）用缺汇率按 0 的值；显示的合计与年度金额缺汇率时为 NaN，显示「—」
-  const values = charges.map((c) => chargeValue(state, c));
-  const total = charges.reduce((a, c) => a + chargeBaseOrNaN(state, c), 0);
-  const vs = phaseSubs(sub);
-  // 并行的阶段不重复计天数；断档只算前面各段都已结束的空档
-  const { days: active, gaps } = servedTime(sub, today);
-  // 均摊分母：预付费算到已付那期结束
-  const paid = paidServedDays(sub, charges, today);
-  const years = new Map<string, number>();
-  charges.forEach((c, i) => years.set(c.date.slice(0, 4), (years.get(c.date.slice(0, 4)) ?? 0) + values[i]));
-  const yearMissing = new Set(charges.filter((c) => !Number.isFinite(chargeBaseOrNaN(state, c))).map((c) => c.date.slice(0, 4)));
-  const first = vs[0];
-  const cur = currentPhase(sub, today);
-  const p0 = priceAt(first, first.start);
-  const p1 = priceAt(cur, today < cur.start ? cur.start : today);
-  const same = first.currency === cur.currency && first.cycle.unit === cur.cycle.unit && first.cycle.every === cur.cycle.every && p0 > 0;
-  const y = Math.floor(active / 365);
-  const mo = Math.floor((active % 365) / DAYS_PER_MONTH);
+  const m = subShareMetrics(state, sub, today);
+  const y = Math.floor(m.active / 365);
+  const mo = Math.floor((m.active % 365) / DAYS_PER_MONTH);
   return {
-    base,
-    charges,
-    /** 扣了几次：退款、补差不算一次扣款 */
-    times: charges.filter((c) => !c.kind).length,
-    values,
-    total,
-    vs,
-    cur,
-    active,
-    gaps,
-    years: [...years].sort((a, b) => a[0].localeCompare(b[0])),
-    yearMissing,
-    duration: y
-      ? mo
-        ? t('share.dur.ym', { y, m: mo })
-        : t('share.dur.y', { count: y })
-      : mo
-        ? t('share.dur.m', { count: mo })
-        : t('share.dur.d', { count: active }),
-    perMonth: active > 0 ? total / Math.max(1, paid / DAYS_PER_MONTH) : 0,
-    perDay: active > 0 ? total / Math.max(1, paid) : 0,
-    change: same ? p1 / p0 - 1 : undefined,
-    p0,
-    p1,
-    status: effectiveStatus(sub, today),
+    ...m,
+    duration:
+      m.status === 'upcoming'
+        ? '—'
+        : m.active < 1
+          ? t('detail.kpi.startedToday')
+          : y
+            ? mo
+              ? t('share.dur.ym', { y, m: mo })
+              : t('share.dur.y', { count: y })
+            : mo
+              ? t('share.dur.m', { count: mo })
+              : t('share.dur.d', { count: m.active }),
   };
 }
 type Story = ReturnType<typeof story>;
