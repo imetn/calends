@@ -4,11 +4,12 @@ import { base } from '../base.ts';
 import type { ReactNode as ComponentChildren } from 'react';
 import { useState } from 'react';
 import { FLAGS } from '../display.ts';
-import type { CardNetwork, PaymentMethod, Subscription } from '../../../shared/types.ts';
+import type { CardNetwork, PaymentMethod, Perk, Subscription } from '../../../shared/types.ts';
 import { bankOf, BRANDS, brandOf, catColor, catIcon, faviconOf, isDomainCat, KIND_BG, paletteColor, methodLogo, methodRegion, NETWORKS } from '../derive.ts';
 import { CatGlyph } from './CatGlyph.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { Icon } from './icons.tsx';
+import { Tag } from './ui-icons.tsx';
 import { regionLabel } from '../region.ts';
 
 // ---------- 订阅图标：emoji > 图片 URL > 站点图标 > 渐变首字母 ----------
@@ -89,6 +90,18 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
   return (
     <span className="ico mono" style={style}>
       {letter}
+    </span>
+  );
+}
+
+/** 附带权益图标：设置了图标时复用 SubIcon（品牌图 / 网址 / 上传图 / emoji），未设置时回落默认标签图标 */
+export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name' | 'icon'>; size?: number; proxied?: boolean }) {
+  if (perk.icon?.trim()) {
+    return <SubIcon sub={{ name: perk.name, icon: perk.icon, category: '' }} size={size} proxied={proxied} />;
+  }
+  return (
+    <span className="dt-perk-ico" style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true">
+      <Tag size={Math.max(12, Math.round(size * 0.5))} />
     </span>
   );
 }

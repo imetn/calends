@@ -395,3 +395,24 @@ test('旧账本 spendPieces 零漂移（transfers 与异卡退款均并入最大
   assert.equal(missRes.kind, 'ambiguous');
   if (missRes.kind === 'ambiguous') assert.equal(missRes.reason, 'missing-parent');
 });
+
+test('perk icon 校验、归一化与非法值拦截', () => {
+  const valid = mkSub('picon', {
+    perks: [
+      { id: 'p1', name: '优酷 VIP', icon: ' /brands/youku.webp ' },
+      { id: 'p2', name: '电影券', icon: '🎬' },
+      { id: 'p3', name: '自定义图标', icon: 'https://example.com/icon.png' },
+      { id: 'p4', name: '空图标回落默认', icon: '   ' },
+    ],
+  });
+  assert.equal(subError(valid), undefined);
+  const cleaned = cleanPerks(valid.perks)!;
+  assert.equal(cleaned[0].icon, '/brands/youku.webp');
+  assert.equal(cleaned[1].icon, '🎬');
+  assert.equal(cleaned[2].icon, 'https://example.com/icon.png');
+  assert.equal('icon' in cleaned[3], false);
+
+  assert.ok(subError(mkSub('bad-scheme', { perks: [{ id: 'p1', name: 'x', icon: 'javascript:alert(1)' }] })));
+  assert.ok(subError(mkSub('bad-text', { perks: [{ id: 'p1', name: 'x', icon: 'too-long-text' }] })));
+  assert.ok(subError(mkSub('bad-path', { perks: [{ id: 'p1', name: 'x', icon: '//evil.test/a.png' }] })));
+});

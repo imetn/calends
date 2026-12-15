@@ -15,10 +15,10 @@ setLocale('en', [messages]);
 
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
-  create_subscription: 'b305fc3cc640848d976e8048396dbe42f35b8531beedb231ccc5a4f8ae3a0019',
+  create_subscription: '35dac75e386534c1c0e2283529c0aa6411e734e28d5572a552c8da5650a094c2',
   list_subscriptions: '2204c5ba00b0fe7e62be6b8225f169f996a6b00eb38b2c1d0af6fe2bf7ae35af',
-  save_subscription: '2219212dcee4059230f578ed27aac1cba5621f781d2bc6ca685bb60c7649d5b8',
-  update_subscription: '7c65d17fc0f94f9db0ff308db52abd36280c2f439029c02cd5abe70b380cc93f',
+  save_subscription: '02179fc21efc1203635abef33c30b6e591eb7b1b5bd3ca8b461cd5771247150a',
+  update_subscription: '53ed8a2b3ae071e8f7097b6d7b5ed67f99057f386212b2a4f4b935be7d03e9d2',
   change_plan: 'c7700dda5230327397c811963b5c6da5d263b42cc0fa642aa7014299ba81e321',
   record_payment: 'b49e6c473e61c13efcc57f4654711cff57af3e6910955c01f38f352e0cf4b131',
   spending_stats: '69c7b6f97d76df89b75e944723d81db633b7f337b45c4d88e2c985f5d1517b5d',

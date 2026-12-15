@@ -235,6 +235,7 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
           perks: s.perks.map((p) => ({
             id: p.id,
             name: p.name,
+            ...(p.icon ? { icon: p.icon } : {}),
             status: perkStatus(view, p, today),
             used: !!p.used,
             until: p.until ?? null,
@@ -288,6 +289,7 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
             return {
               id: c.id,
               name: c.name,
+              ...(c.icon ? { icon: c.icon } : {}),
               status: effectiveStatus(cv, today),
               price: money(st, cc.price, cc.currency, undefined, out),
               cycle: cycleLabel(displayCycle(cc, cycleDay)),

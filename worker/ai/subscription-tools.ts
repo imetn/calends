@@ -96,6 +96,7 @@ const PERK_ITEM = obj(
   {
     id: { type: 'string', description: 'Optional stable perk id; omitted generates a new id.' },
     name: { type: 'string' },
+    icon: { type: 'string', description: ICON_DESCRIPTION },
     from: DATE,
     until: DATE,
     cycle: CYCLE,
@@ -109,10 +110,10 @@ const PERKS_INPUT = {
   type: 'array',
   items: PERK_ITEM,
   description:
-    'Non-subscription perks attached to this plan (quotas, API credits, discount vouchers). Omit id to generate one; omit dates to follow the parent subscription.',
+    'Non-subscription perks attached to this plan (quotas, API credits, discount vouchers). Omit id to generate one; omit dates to follow the parent subscription. When icon is omitted, an exact service-name match fills the catalog icon; pass icon="" to keep the default tag.',
 };
 
-function perksInput(raw: unknown): Perk[] | undefined {
+function perksInput(st: AppState, raw: unknown): Perk[] | undefined {
   if (raw == null) return undefined;
   if (!Array.isArray(raw)) throw new Error(t('mcp.error.invalidInput', { field: 'perks' }));
   return raw.map((item, i) => {
@@ -120,9 +121,12 @@ function perksInput(raw: unknown): Perk[] | undefined {
     const p = item as Record<string, unknown>;
     const cyc = p.cycle as { unit?: Perk['cycle'] extends infer C ? (C extends { unit: infer U } ? U : never) : never; every?: number } | undefined;
     const note = str(p.note)?.trim();
+    const name = decodeEntities(String(p.name ?? '').trim());
+    const icon = p.icon === undefined ? serviceFill(st, name, { url: true, category: true }).icon : iconInput(p.icon);
     return {
       id: str(p.id)?.trim() || uid(),
-      name: decodeEntities(String(p.name ?? '').trim()),
+      name,
+      ...(icon ? { icon } : {}),
       ...(p.from != null ? { from: date(p.from, `perks[${i}].from`) } : {}),
       ...(p.until != null ? { until: date(p.until, `perks[${i}].until`) } : {}),
       ...(cyc?.unit ? { cycle: { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) } } : {}),
@@ -260,7 +264,7 @@ export const create_subscription: Tool = {
       ? { price: num((a.intro as { price: unknown }).price, 'intro.price'), until: date((a.intro as { until: unknown }).until, 'intro.until') }
       : undefined;
     const freeBundle = isFreeBundlePhase({ bundle, price, intro });
-    const perks = perksInput(a.perks);
+    const perks = perksInput(st, a.perks);
     let sub: Subscription = {
       // 确认草稿时沿用草稿里生成的 id，后续基于它的草稿（合租、成员）才能对上
       id: str(a.id) && !st.subscriptions.some((s) => s.id === str(a.id)) ? str(a.id)! : uid(),
@@ -336,6 +340,7 @@ export const create_subscription: Tool = {
       if (perk.used || perk.linkedSubId) throw new Error(t('mcp.error.invalidInput', { field: 'from_perk (already used)' }));
       if (isStopped(effectiveStatus(parent, today))) throw new Error(t('mcp.error.invalidInput', { field: 'from_perk (parent stopped)' }));
       if (perk.until && perk.until < today) throw new Error(t('mcp.error.invalidInput', { field: 'from_perk (expired)' }));
+      if (a.icon === undefined && !sub.icon && perk.icon) sub = { ...sub, icon: perk.icon };
       const child = prepareSubWrite(undefined, sub, today, st);
       if (child.error !== undefined) throw new Error(child.error);
       const afterSt = { ...st, subscriptions: [...st.subscriptions, child.sub] };
@@ -551,7 +556,7 @@ export const update_subscription: Tool = {
     if ('name' in set) put('name', String(set.name).trim());
     const category = 'category' in set ? subscriptionCategory(st, set.category, a) : undefined;
     if (category) put('category', category.name);
-    if ('perks' in set) put('perks', perksInput(set.perks));
+    if ('perks' in set) put('perks', perksInput(st, set.perks));
     if ('tags' in set) put('tags', Array.isArray(set.tags) ? set.tags.map(String) : []);
     if ('url' in set) put('url', str(set.url));
     if ('manage_url' in set) put('manageUrl', str(set.manage_url), 'manage_url');

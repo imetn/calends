@@ -60,7 +60,7 @@ export function LinkedSubSheet({
   // 新建子订阅字段
   const draft = edit?.draft;
   const [name, setName] = useState(draft?.name ?? fromPerk?.name ?? '');
-  const [icon, setIcon] = useState<string | undefined>(draft?.icon);
+  const [icon, setIcon] = useState<string | undefined>(draft?.icon ?? fromPerk?.icon);
   const [url, setUrl] = useState<string | undefined>(draft?.url);
   const [category, setCategory] = useState(draft?.category ?? (parent.category || presetCat('tools')));
   const [price, setPrice] = useState<number>(draft?.price ?? 0);

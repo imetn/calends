@@ -52,12 +52,14 @@ export const GENRE_CAT: Record<string, string> = {
 export function NameField({
   value,
   region,
+  placeholder,
   onChange: onInput,
   onPick,
   onPickCatalog,
 }: {
   value: string;
   region: string;
+  placeholder?: string;
   onChange: (v: string) => void;
   onPick: (h: AppHit) => void;
   onPickCatalog: (c: CatalogItem) => void;
@@ -108,7 +110,7 @@ export function NameField({
       <input
         value={value}
         autoFocus={!value}
-        placeholder={t('editor.name.placeholder')}
+        placeholder={placeholder ?? t('editor.name.placeholder')}
         onChange={(e) => {
           const v = (e.target as HTMLInputElement).value;
           onInput(v);

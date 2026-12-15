@@ -239,6 +239,7 @@ const full = {
         {
           id: text,
           name: text,
+          icon: text,
           from: day,
           until: day,
           cycle,

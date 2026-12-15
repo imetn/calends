@@ -2,14 +2,15 @@
 // 让只读工具结果（文件列表、账单概览/统计、订阅卡片、合租明细）在聊天气泡里可直接浏览、点开预览，而不是只看原始 JSON。
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { cycleLabel } from '../../../shared/billing.ts';
 import { FILE_EXT, type FileMeta } from '../../../shared/files.ts';
-import { flow, money } from '../../../shared/format.ts';
+import { cnDateFull, flow, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { AppState } from '../../../shared/types.ts';
+import type { AppState, Cycle } from '../../../shared/types.ts';
 import { copyParts } from '../components/copy.tsx';
 import { FileBadges, FileThumb, fileLabel } from '../components/FileSheet.tsx';
 import { ImageZoom } from '../components/ImageZoom.tsx';
-import { SubIcon } from '../components/marks.tsx';
+import { PerkIcon, SubIcon } from '../components/marks.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Metric, MetricCards } from '../components/ui.tsx';
 import { ArrowUpRight, ChevronDown, Eye } from '../components/ui-icons.tsx';
@@ -32,18 +33,82 @@ interface FileResultRow {
   size?: number;
 }
 
+interface ManualDueInfo {
+  date?: string;
+  state?: 'upcoming' | 'due' | 'overdue';
+  overdue_days?: number;
+}
+
+interface LinkedChildRow {
+  id: string;
+  name: string;
+  icon?: string;
+  status?: string;
+  price?: { amount: number | null; currency: string };
+  cycle?: string;
+  follow?: boolean;
+  upcoming?: boolean;
+}
+
+interface PerkResultRow {
+  id?: string;
+  name?: string;
+  icon?: string;
+  status?: string;
+  from?: string;
+  until?: string | null;
+  cycle?: Cycle;
+  note?: string;
+  used?: boolean;
+  linkedSubId?: string;
+  linked_sub_id?: string | null;
+  recovered?: number | null;
+  currency?: string;
+}
+
 interface SubResultRow {
   id: string;
   name: string;
+  icon?: string;
   status?: string;
   category?: string;
   cycle?: string;
+  renewal?: 'manual' | 'auto' | null;
+  manual_due?: ManualDueInfo | null;
   next_charge?: string | null;
   service_expires?: string | null;
   account?: string | null;
   region?: string | null;
   method_name?: string | null;
+  method?: string | null;
   price?: { amount: number | null; currency: string };
+  bundle?: { parent_id?: string; parent_name?: string | null; follow?: boolean; parent_missing?: boolean } | null;
+  perks?: PerkResultRow[];
+  linked_children?: LinkedChildRow[];
+}
+
+const PERK_ORDER: Record<string, number> = { active: 0, paused: 0, used: 1, expired: 2, ended: 2 };
+
+function manualDueLabel(md: ManualDueInfo): string {
+  if (md.state === 'overdue') return t('detail.renewal.overdue');
+  if (md.state === 'due') return t('detail.renewal.dueToday');
+  return t('detail.renewal.expires');
+}
+
+function perkMetaText(pk: PerkResultRow): string {
+  return [
+    pk.cycle ? cycleLabel(pk.cycle) : undefined,
+    pk.from && pk.until
+      ? `${cnDateFull(pk.from)} – ${cnDateFull(pk.until)}`
+      : pk.until
+        ? t('detail.perk.untilShort', { date: cnDateFull(pk.until) })
+        : pk.from
+          ? t('detail.perk.fromShort', { date: cnDateFull(pk.from) })
+          : undefined,
+    pk.note,
+  ]
+    .filter(Boolean)
+    .join(' / ');
 }
 
 interface BarRow {
@@ -280,18 +345,48 @@ function SubListResultWidget({ data, state, onOpenSub }: { data: Record<string, 
       <div className="as-widget-list">
         {visible.map((r) => {
           const live = state.subscriptions.find((s) => s.id === r.id);
-          const icon = live ?? { name: r.name, category: r.category ?? '' };
-          const meta = [r.category, r.cycle, r.next_charge ? `${t('assistant.widget.nextCharge')} ${r.next_charge}` : ''].filter(Boolean).join('\n');
+          const icon = live ?? { name: r.name, icon: r.icon, category: r.category ?? '' };
+          const md = r.manual_due;
+          const dateMeta = md
+            ? md.date
+              ? `${manualDueLabel(md)} ${md.date}`
+              : manualDueLabel(md)
+            : r.next_charge
+              ? `${t('assistant.widget.nextCharge')} ${r.next_charge}`
+              : '';
+          const meta = [r.bundle?.parent_name ? t('detail.bundle.withParent', { name: r.bundle.parent_name }) : '', r.category, r.cycle, dateMeta]
+            .filter(Boolean)
+            .join('\n');
+          const rowPerks = (r.perks ?? []).filter((pk) => pk.name);
+          const childCount = r.linked_children?.length ?? 0;
+          const freeIncluded = !!r.bundle && r.price?.amount === 0;
           return (
             <button key={r.id} type="button" className="as-widget-row" disabled={!live} onClick={() => live && onOpenSub(live.id)}>
               <SubIcon sub={icon} size={30} />
               <span className="as-widget-main">
                 <b className="text-ellipsis">{r.name}</b>
                 <small className="text-ellipsis">{copyParts(meta)}</small>
+                {(rowPerks.length > 0 || childCount > 0) && (
+                  <span className="as-widget-perk-strip">
+                    {rowPerks.slice(0, 3).map((pk, i) => {
+                      const livePerk = live?.perks?.find((x) => (pk.id && x.id === pk.id) || x.name === pk.name);
+                      return <PerkIcon key={pk.id ?? i} perk={{ name: pk.name ?? '', icon: pk.icon ?? livePerk?.icon }} size={16} proxied />;
+                    })}
+                    {rowPerks.length > 0 && <span>{t('detail.perk.title', { count: rowPerks.length })}</span>}
+                    {childCount > 0 && <span>{t('detail.bundle.title', { count: childCount })}</span>}
+                  </span>
+                )}
               </span>
               <span className="as-widget-right">
-                <b>{r.price ? fmtAmount(r.price.amount, r.price.currency) : '—'}</b>
-                {r.status && <span className={`as-widget-pill ${statusTone(r.status)}`}>{r.status}</span>}
+                <b>{freeIncluded ? t('list.badge.included') : r.price ? fmtAmount(r.price.amount, r.price.currency) : '—'}</b>
+                <span className="as-widget-tags">
+                  {md && (md.state === 'overdue' || md.state === 'due') ? (
+                    <span className="as-widget-pill warn">{manualDueLabel(md)}</span>
+                  ) : r.renewal === 'manual' ? (
+                    <span className="as-widget-pill">{t('list.badge.manual')}</span>
+                  ) : null}
+                  {r.status && <span className={`as-widget-pill ${statusTone(r.status)}`}>{r.status}</span>}
+                </span>
               </span>
             </button>
           );
@@ -318,19 +413,31 @@ function SubDetailResultWidget({
   onOpenSub: (id: string) => void;
   onOpenFile: (id: string, list: FileMeta[]) => void;
 }) {
+  const [expandedPerks, setExpandedPerks] = useState(false);
   const s = (data.subscription ?? data) as SubResultRow | undefined;
   if (!s?.id || !s?.name) return null;
   const live = state.subscriptions.find((x) => x.id === s.id);
-  const icon = live ?? { name: s.name, category: s.category ?? '' };
+  const icon = live ?? { name: s.name, icon: s.icon, category: s.category ?? '' };
   const spent = (data.spent_total ?? data.spent) as { amount?: number | null; currency?: string } | undefined;
   const netCost = data.net_cost as { net?: number | null; recovered?: number | null; currency?: string } | undefined;
   const hasRecovered = netCost?.recovered != null && Number(netCost.recovered) > 0;
-  const perkRows = Array.isArray(data.perks)
-    ? (data.perks as Array<{ id?: string; name?: string; status?: string; recovered?: number | null; currency?: string }>)
-    : [];
+  const linkedChildren = Array.isArray(s.linked_children) ? s.linked_children : [];
+  const linkedChildIds = new Set(linkedChildren.map((c) => c.id));
+  const rawPerks = Array.isArray(data.perks) ? (data.perks as PerkResultRow[]) : Array.isArray(s.perks) ? s.perks : [];
+  const perkRows = rawPerks
+    .filter((pk) => {
+      const linkedId = pk.linkedSubId ?? pk.linked_sub_id;
+      return !linkedId || !linkedChildIds.has(linkedId);
+    })
+    .map((pk, index) => ({ pk, index, st: pk.status ?? 'active' }))
+    .sort((a, b) => (PERK_ORDER[a.st] ?? 0) - (PERK_ORDER[b.st] ?? 0) || a.index - b.index);
+  const visiblePerks = expandedPerks ? perkRows : perkRows.slice(0, 6);
   const rawFiles = Array.isArray(data.files) ? (data.files as FileResultRow[]) : [];
   const allFiles = state.files ?? [];
   const fileMetas = rawFiles.map((f) => allFiles.find((x) => x.id === f.id)).filter((x): x is FileMeta => !!x);
+  const md = s.manual_due;
+  const freeIncluded = !!s.bundle && s.price?.amount === 0;
+  const methodLabel = s.method_name ?? s.method;
 
   return (
     <div className="as-widget">
@@ -339,18 +446,34 @@ function SubDetailResultWidget({
           <SubIcon sub={icon} size={32} />
           <span className="as-widget-main">
             <b className="text-ellipsis">{s.name}</b>
-            <small className="text-ellipsis">{copyParts([s.category, s.region, s.method_name, s.account].filter(Boolean).join('\n'))}</small>
+            <small className="text-ellipsis">
+              {copyParts(
+                [s.bundle?.parent_name ? t('detail.bundle.withParent', { name: s.bundle.parent_name }) : '', s.category, s.region, methodLabel, s.account]
+                  .filter(Boolean)
+                  .join('\n'),
+              )}
+            </small>
           </span>
         </span>
-        {live && (
-          <button type="button" className="btn plain as-widget-btn" onClick={() => onOpenSub(live.id)}>
-            {t('assistant.card.view')} <ArrowUpRight size={13} />
-          </button>
-        )}
+        <span className="as-widget-tags">
+          {md && (md.state === 'overdue' || md.state === 'due') ? (
+            <span className="as-widget-pill warn">{manualDueLabel(md)}</span>
+          ) : s.renewal === 'manual' ? (
+            <span className="as-widget-pill">{t('list.badge.manual')}</span>
+          ) : null}
+          {live && (
+            <button type="button" className="btn plain as-widget-btn" onClick={() => onOpenSub(live.id)}>
+              {t('assistant.card.view')} <ArrowUpRight size={13} />
+            </button>
+          )}
+        </span>
       </div>
       <MetricCards>
-        <Metric label={t('assistant.widget.plan')} value={s.price ? `${fmtAmount(s.price.amount, s.price.currency)}${s.cycle ? ` / ${s.cycle}` : ''}` : '—'} />
-        <Metric label={t('assistant.widget.nextCharge')} value={s.next_charge ?? '—'} />
+        <Metric
+          label={t('assistant.widget.plan')}
+          value={freeIncluded ? t('list.badge.included') : s.price ? `${fmtAmount(s.price.amount, s.price.currency)}${s.cycle ? ` / ${s.cycle}` : ''}` : '—'}
+        />
+        {md ? <Metric label={manualDueLabel(md)} value={md.date ?? '—'} /> : <Metric label={t('assistant.widget.nextCharge')} value={s.next_charge ?? '—'} />}
         {hasRecovered && netCost ? (
           <>
             <Metric
@@ -366,25 +489,71 @@ function SubDetailResultWidget({
           spent && <Metric label={t('assistant.f.spent')} value={fmtAmount(spent.amount, spent.currency)} />
         )}
       </MetricCards>
-      {perkRows.length > 0 && (
-        <div className="as-widget-list">
-          {perkRows.slice(0, 6).map((pk, i) => {
-            const st = pk.status ?? 'active';
-            const rec = pk.recovered != null && Number(pk.recovered) > 0 ? flow(Number(pk.recovered), pk.currency ?? state.settings.baseCurrency) : undefined;
-            return (
-              <div key={pk.id ?? i} className="as-widget-row static">
-                <span className="as-widget-main">
-                  <b className="text-ellipsis">{pk.name}</b>
-                </span>
-                <span className="as-widget-right">
-                  {rec && <b className="green">{rec}</b>}
-                  <span className={`as-widget-pill ${st === 'active' || st === 'used' ? 'ok' : st === 'paused' ? 'warn' : ''}`}>
-                    {t(`detail.perk.status.${st}`)}
+      {linkedChildren.length > 0 && (
+        <div className="as-widget-sec">
+          <div className="as-widget-sec-title">{t('detail.bundle.title', { count: linkedChildren.length })}</div>
+          <div className="as-widget-list">
+            {linkedChildren.map((c) => {
+              const childLive = state.subscriptions.find((x) => x.id === c.id);
+              const childIcon = childLive ?? { name: c.name, icon: c.icon, category: '' };
+              const isFree = c.price?.amount === 0;
+              const childMeta = [
+                c.follow === false ? t('detail.bundle.modeIndependent') : t('detail.bundle.modeFollow'),
+                c.upcoming ? t('detail.bundle.upcoming') : '',
+              ]
+                .filter(Boolean)
+                .join(' / ');
+              return (
+                <button key={c.id} type="button" className="as-widget-row" disabled={!childLive} onClick={() => childLive && onOpenSub(childLive.id)}>
+                  <SubIcon sub={childIcon} size={26} proxied />
+                  <span className="as-widget-main">
+                    <b className="text-ellipsis">{c.name}</b>
+                    {childMeta && <small className="text-ellipsis">{childMeta}</small>}
                   </span>
-                </span>
-              </div>
-            );
-          })}
+                  <span className="as-widget-right">
+                    <b>
+                      {isFree ? t('list.badge.included') : c.price ? `${fmtAmount(c.price.amount, c.price.currency)}${c.cycle ? ` / ${c.cycle}` : ''}` : '—'}
+                    </b>
+                    {c.status && <span className={`as-widget-pill ${statusTone(c.status)}`}>{c.status}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {perkRows.length > 0 && (
+        <div className="as-widget-sec">
+          <div className="as-widget-sec-title">{t('detail.perk.title', { count: perkRows.length })}</div>
+          <div className="as-widget-list">
+            {visiblePerks.map(({ pk, st }, i) => {
+              const done = st === 'used' || st === 'expired' || st === 'ended';
+              const livePerk = live?.perks?.find((x) => (pk.id && x.id === pk.id) || x.name === pk.name);
+              const meta = perkMetaText(pk);
+              const rec = pk.recovered != null && Number(pk.recovered) > 0 ? flow(Number(pk.recovered), pk.currency ?? state.settings.baseCurrency) : undefined;
+              return (
+                <div key={pk.id ?? i} className={`as-widget-row static${done ? ' as-perk-done' : ''}`}>
+                  <PerkIcon perk={{ name: pk.name ?? '', icon: pk.icon ?? livePerk?.icon }} size={26} proxied />
+                  <span className="as-widget-main">
+                    <b className="text-ellipsis">{pk.name}</b>
+                    {meta && <small className="text-ellipsis">{meta}</small>}
+                  </span>
+                  <span className="as-widget-right">
+                    {rec && <b className="green">{rec}</b>}
+                    <span className={`as-widget-pill ${st === 'active' || st === 'used' ? 'ok' : st === 'paused' ? 'warn' : ''}`}>
+                      {t(`detail.perk.status.${st}`)}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {perkRows.length > 6 && (
+            <button type="button" className="as-widget-more" onClick={() => setExpandedPerks((v) => !v)}>
+              <span>{expandedPerks ? t('assistant.widget.collapse') : t('assistant.widget.showAll', { count: perkRows.length })}</span>
+              <ChevronDown size={14} className={expandedPerks ? 'rot' : ''} />
+            </button>
+          )}
         </div>
       )}
       {fileMetas.length > 0 && (
