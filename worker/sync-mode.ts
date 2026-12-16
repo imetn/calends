@@ -193,7 +193,7 @@ export async function reconcileSync(env: Env): Promise<void> {
   else if (mode !== 'off' && triggers < SYNC_TRIGGERS.length) await switchMode(env, mode, stmts(env, enableSql(mode)));
 }
 
-const hosted = new WeakMap<object, Promise<void>>();
+const hosted = new WeakSet<object>();
 
 /** 忘掉该库的托管启用记录（disasterRecovery 之后调用）：恢复的库 mode 可能回到 off，下一次 enableSync 重新核对 */
 export function forgetHostedSync(env: Env): void {
@@ -203,25 +203,22 @@ export function forgetHostedSync(env: Env): void {
 /**
  * 托管启用（hosting.ts 的 enableSync 在迁移之后调用）：mode 置为 hosted，之后不随令牌停用。
  * 已经是 tokens 且触发器齐全（旧版 0009 一直开着的托管库）时只改 mode，不换代际，已连接的设备照常增量。
- * 按 env.DB 记一次，同一个库重复调用不再查库。
+ * 按 env.DB 仅记已完成状态，绝不跨请求共享未完成的 Promise；重复调用直接返回，并发冷启动由 switchMode CAS 协调。
  */
-export function enableHostedSync(env: Env): Promise<void> {
-  let p = hosted.get(env.DB);
-  if (!p) {
-    p = (async () => {
-      for (let i = 0; i < 5; i++) {
-        const { mode, triggers } = await syncState(env);
-        const complete = triggers === SYNC_TRIGGERS.length;
-        if (mode === 'hosted' && complete) return;
-        const body = mode !== 'off' && complete ? stmts(env, [setMode('hosted')]) : stmts(env, enableSql('hosted'));
-        if (await switchMode(env, mode, body)) return;
-      }
-      throw new Error('sync mode kept changing');
-    })().catch((e) => {
-      hosted.delete(env.DB);
-      throw e;
-    });
-    hosted.set(env.DB, p);
+export async function enableHostedSync(env: Env): Promise<void> {
+  if (hosted.has(env.DB)) return;
+  for (let i = 0; i < 5; i++) {
+    const { mode, triggers } = await syncState(env);
+    const complete = triggers === SYNC_TRIGGERS.length;
+    if (mode === 'hosted' && complete) {
+      hosted.add(env.DB);
+      return;
+    }
+    const body = mode !== 'off' && complete ? stmts(env, [setMode('hosted')]) : stmts(env, enableSql('hosted'));
+    if (await switchMode(env, mode, body)) {
+      hosted.add(env.DB);
+      return;
+    }
   }
-  return p;
+  throw new Error('sync mode kept changing');
 }
