@@ -196,7 +196,7 @@ const STATIC_RESOURCES: readonly StaticResource[] = [
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
-let cachedSkillPromise: Promise<SkillEntry> | undefined;
+let cachedSkill: SkillEntry | undefined;
 
 async function buildPrimarySkill(): Promise<SkillEntry> {
   const resources: SkillResourceRef[] = [];
@@ -215,9 +215,9 @@ async function buildPrimarySkill(): Promise<SkillEntry> {
   };
 }
 
-function getPrimarySkill(): Promise<SkillEntry> {
-  cachedSkillPromise ??= buildPrimarySkill();
-  return cachedSkillPromise;
+async function getPrimarySkill(): Promise<SkillEntry> {
+  if (!cachedSkill) cachedSkill = await buildPrimarySkill();
+  return cachedSkill;
 }
 
 /** SEP-2640 skills/list */
