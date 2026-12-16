@@ -170,6 +170,8 @@ test('HTTP 层：访客 IP 不能自报，超大请求被拒绝，重复 Set-Coo
   }
   assert.equal(maxBodyFor('/calends/api/backup'), 20 * 1024 * 1024);
   assert.equal(maxBodyFor('/api/assistant/chat'), 20 * 1024 * 1024, '带图的助手对话会超过默认上限');
+  assert.equal(maxBodyFor('/api/sync/v1/assistant/chat'), 20 * 1024 * 1024, 'App 走自部署助手对话同样放宽到 20 MB');
+  assert.equal(maxBodyFor('/calends/api/sync/v1/assistant/chat'), 20 * 1024 * 1024);
   assert.equal(maxBodyFor('/calends/api/files'), 11 * 1024 * 1024, '单个文件 10 MB 要能上传');
   assert.equal(maxBodyFor(`/api/files/blob/${'a'.repeat(64)}`), 11 * 1024 * 1024);
   assert.equal(maxBodyFor('/api/files/abc/thumb'), 4 * 1024 * 1024);

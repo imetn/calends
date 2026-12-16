@@ -457,5 +457,19 @@ test('同步令牌的 hello 附运行方式与 AI 是否可用，AI 接口认同
     new Request('https://example.test/api/sync/v1/assistant/apply', { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: '{}' }),
     env,
   );
-  assert.notEqual(apply.status, 401);
+  assert.equal(apply.status, 400);
+  // 同一幂等键处于 pending（结果未知）时，同步端 apply 必须返回 503 而非 400
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sync-pending-key'))).toString('hex');
+  await env.DB.prepare("INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now'))")
+    .bind(`assistant-apply:${hash}`, JSON.stringify({ state: 'pending', tool: 'record_payment', exp: Date.now() + 60_000 }))
+    .run();
+  const uncertain = await worker.fetch(
+    new Request('https://example.test/api/sync/v1/assistant/apply', {
+      method: 'POST',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ tool: 'record_payment', args: {}, key: 'sync-pending-key' }),
+    }),
+    env,
+  );
+  assert.equal(uncertain.status, 503);
 });

@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { apply, applyErrorStatus, ApplyUncertainError, ASSISTANT_TOOLS } from '../worker/ai/assistant.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
 import { loadState, upsert } from '../worker/store.ts';
+import { WriteConflict, withWriteGuard } from '../worker/write-guard.ts';
 
 let dir;
 let env;
@@ -163,9 +164,39 @@ test('写入抛错后版本号或读回读不到：报告不确定（503）', as
   }
 });
 
+test('withWriteGuard 下的并发冲突：WriteConflict 不误判为 503，释放幂等键并自动重算一次', async () => {
+  let hits = 0;
+  const res = await withWrite(
+    async (write) => {
+      if (hits++ === 0) await bumpRev();
+      return write();
+    },
+    () => withWriteGuard(env, () => apply(env, { ...pay(20), key: 'card-guard-retry' })),
+  );
+  assert.equal(hits, 2);
+  assert.equal(res.verification.status, 'verified');
+  assert.equal((await payments(20)).length, 1);
+  assert.equal(await slotState('card-guard-retry'), 'done');
+
+  // 两次都冲突时抛出 WriteConflict，且释放幂等键（未写入）
+  await withWrite(
+    async (write) => {
+      await bumpRev();
+      return write();
+    },
+    () => assert.rejects(withWriteGuard(env, () => apply(env, { ...pay(21), key: 'card-guard-409' })), (e) => e instanceof WriteConflict),
+  );
+  assert.equal((await payments(21)).length, 0);
+  assert.equal(await slotState('card-guard-409'), undefined);
+});
+
 test('apply 异常的状态码：未写入为 400，结果未知为 503；接口按此映射', () => {
   assert.equal(applyErrorStatus(new Error('validation')), 400);
   assert.equal(applyErrorStatus(new ApplyUncertainError('unknown')), 503);
   const index = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
-  assert.match(index, /await apply\(env,[\s\S]*?return bad\(e instanceof Error \? e\.message : String\(e\), applyErrorStatus\(e\)\);/);
+  assert.equal(
+    index.match(/await apply\(env,[\s\S]*?return bad\(e instanceof Error \? e\.message : String\(e\), applyErrorStatus\(e\)\);/g)?.length,
+    2,
+    '网页端与同步端 /assistant/apply 都必须按 applyErrorStatus 映射状态码',
+  );
 });

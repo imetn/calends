@@ -36,6 +36,7 @@ import { classifyError, fetchProviderModels, probeProviderModel, streamTurn, toM
 import { decodeEntities, state, type Tool, type ToolCtx } from './tool-kit.ts';
 import { searchAppStore } from '../appstore.ts';
 import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
+import { WriteConflict } from '../write-guard.ts';
 import { sha256 } from '../auth.ts';
 
 const KEY = 'assistant';
@@ -490,8 +491,8 @@ async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Pro
   try {
     result = (await tool.run({ ...args, dry_run: false }, { env })) as Record<string, unknown>;
   } catch (e) {
-    // A rejected revision guard rolls the whole batch back.
-    if (e instanceof RevConflictError) throw e;
+    // A rejected revision/CAS guard rolls the whole batch back; nothing was written.
+    if (e instanceof RevConflictError || e instanceof WriteConflict) throw e;
     // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
     const rev = await getRev(env).catch(() => undefined);
     if (rev === revBefore) throw e;

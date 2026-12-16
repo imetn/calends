@@ -300,11 +300,16 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       await countServer(env, 'assistant.messages');
       return chat(env, body, req.signal);
     }
+    const body = (await readJson(req)) as Parameters<typeof apply>[1];
     try {
-      const result = await apply(env, (await readJson(req)) as Parameters<typeof apply>[1]);
-      return json(result, 200, await getRev(env).catch(() => undefined));
+      return await withWriteGuard(env, async () => {
+        const result = await apply(env, body);
+        // A missing revision after commit must not turn a saved change into a retryable error.
+        return json(result, 200, await getRev(env).catch(() => undefined));
+      });
     } catch (e) {
-      return bad(e instanceof Error ? e.message : String(e));
+      if (e instanceof WriteConflict) return json({ error: e.message, code: e.code }, 409);
+      return bad(e instanceof Error ? e.message : String(e), applyErrorStatus(e));
     }
   }
   const sync = path.match(/^\/api\/sync\/v1\/([a-z]+)$/);
