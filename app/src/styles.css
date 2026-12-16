@@ -3130,7 +3130,7 @@ button.bl-col {
   display: block;
   height: 100%;
   border-radius: var(--radius-sm);
-  background: var(--gray-2);
+  background: var(--white-a12);
 }
 .rv-foot {
   text-align: center;
@@ -8574,6 +8574,10 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   letter-spacing: -0.04em;
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
+}
+/* 暗色模式下 Radix --gray-12 反转成浅灰；深色分享卡（含海报）固定深底，防止白字撞浅底 */
+:root[data-theme='dark'] :is(.sc, .review, .sp, .ps) {
+  background: var(--gray-2);
 }
 .sc-bar {
   position: relative;

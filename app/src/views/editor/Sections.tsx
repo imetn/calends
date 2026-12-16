@@ -29,7 +29,7 @@ import { cnDateFull, flow, money } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { REMIND_DAYS, type Contract, type Cycle, type SubStatus, type Subscription } from '../../../../shared/types.ts';
 import { DatePicker } from '../../components/DatePicker.tsx';
-import { CatIcon, SubIcon } from '../../components/marks.tsx';
+import { CatIcon, PerkIcon, SubIcon } from '../../components/marks.tsx';
 import { Cell, Group } from '../../components/ui.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { ClearablePreview, LinkInput, NoteInput, NumInput, Seg, Stepper, Toggle } from '../../components/inputs.tsx';
@@ -539,7 +539,16 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
           >
             {f.perks?.length ? (
               perksOf(f).map((pk) => (
-                <Cell key={pk.id} label={pk.name} onClick={() => setPerk({ perkId: pk.id })}>
+                <Cell
+                  key={pk.id}
+                  label={
+                    <span className="ed-perk-label">
+                      <PerkIcon perk={pk} size={22} />
+                      <span>{pk.name}</span>
+                    </span>
+                  }
+                  onClick={() => setPerk({ perkId: pk.id })}
+                >
                   {pk.used ? (
                     <span className="badge">{t('detail.perk.status.used')}</span>
                   ) : pk.cycle ? (

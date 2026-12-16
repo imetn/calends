@@ -108,3 +108,149 @@ test('ensureMigrated applies fresh/upgrade databases and shares Wrangler migrati
     }
   }
 });
+
+test('ensureMigrated never shares an in-flight Promise across requests (canceled cold start & concurrent races)', async () => {
+  const { ensureMigrated } = await import('../worker/migrate.ts?migration-test=isolation');
+
+  // 1) Simulate a canceled cold-start request whose first D1 call never settles:
+  //    a second request on the same env.DB must run independently and succeed instead of hanging/poisoning the isolate.
+  let prepareCalls = 0;
+  let stallFirst = true;
+  const db1 = new DatabaseSync(':memory:');
+  db1.exec('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE)');
+  for (const m of MIGRATIONS) {
+    db1.exec(readFileSync(new URL(`../worker/migrations/${m.name}`, import.meta.url), 'utf8'));
+    db1.prepare('INSERT INTO d1_migrations (name) VALUES (?)').run(m.name);
+  }
+  const env1 = {
+    DB: {
+      prepare(sql: string) {
+        prepareCalls++;
+        const isStalled = stallFirst;
+        stallFirst = false;
+        let args: string[] = [];
+        const q = {
+          bind(...values: string[]) {
+            args = values;
+            return q;
+          },
+          async all() {
+            return { results: db1.prepare(sql).all(...args) };
+          },
+          async run() {
+            if (isStalled) return new Promise(() => {});
+            return db1.prepare(sql).run(...args);
+          },
+        };
+        return q;
+      },
+      async batch() {
+        throw new Error('no batch expected for already-migrated DB');
+      },
+    },
+  } as unknown as Env;
+
+  try {
+    // Fire canceled/stalled request #1 (never settles) without awaiting it.
+    void ensureMigrated(env1);
+    // Request #2 must NOT await request #1's in-flight Promise; it completes independently.
+    await ensureMigrated(env1);
+    const callsAfterDone = prepareCalls;
+    // Request #3 hits the WeakSet fast path with zero DB calls.
+    await ensureMigrated(env1);
+    assert.equal(prepareCalls, callsAfterDone);
+  } finally {
+    db1.close();
+  }
+
+  // 2) Concurrent cold start on a fresh DB: both run independently; racing batch conflict re-reads d1_migrations and succeeds.
+  const db2 = new DatabaseSync(':memory:');
+  let batchAttempts = 0;
+  let releaseGate!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseGate = resolve;
+  });
+  let readCount = 0;
+  const env2 = {
+    DB: {
+      prepare(sql: string) {
+        let args: string[] = [];
+        const q = {
+          bind(...values: string[]) {
+            args = values;
+            return q;
+          },
+          async all() {
+            const res = { results: db2.prepare(sql).all(...args) };
+            // Hold both concurrent cold-start callers after reading the empty migration list so both race on batch().
+            if (sql.includes('SELECT name FROM d1_migrations') && readCount < 2) {
+              readCount++;
+              if (readCount === 2) releaseGate();
+              await gate;
+            }
+            return res;
+          },
+          runSync() {
+            return db2.prepare(sql).run(...args);
+          },
+          async run() {
+            return db2.prepare(sql).run(...args);
+          },
+        };
+        return q;
+      },
+      async batch(statements: Array<{ runSync: () => unknown }>) {
+        batchAttempts++;
+        db2.exec('BEGIN');
+        try {
+          for (const statement of statements) statement.runSync();
+          db2.exec('COMMIT');
+        } catch (error) {
+          db2.exec('ROLLBACK');
+          throw error;
+        }
+      },
+    },
+  } as unknown as Env;
+
+  try {
+    await Promise.all([ensureMigrated(env2), ensureMigrated(env2)]);
+    assert.ok(batchAttempts > MIGRATIONS.length, 'both concurrent cold-start callers ran independently and resolved the race');
+    assert.equal(db2.prepare('SELECT count(*) AS n FROM d1_migrations').get()!.n, MIGRATIONS.length);
+  } finally {
+    db2.close();
+  }
+
+  // 3) Transient failure does not poison future calls; genuine non-race SQL error is rethrown.
+  let failOnce = true;
+  const env3 = {
+    DB: {
+      prepare(sql: string) {
+        let args: string[] = [];
+        const q = {
+          bind(...values: string[]) {
+            args = values;
+            return q;
+          },
+          async all() {
+            return { results: MIGRATIONS.map((m) => ({ name: m.name })) };
+          },
+          async run() {
+            if (failOnce) {
+              failOnce = false;
+              throw new Error('transient D1 error');
+            }
+            void sql;
+            void args;
+            return {};
+          },
+        };
+        return q;
+      },
+      async batch() {},
+    },
+  } as unknown as Env;
+
+  await assert.rejects(() => ensureMigrated(env3), /transient D1 error/);
+  await ensureMigrated(env3);
+});

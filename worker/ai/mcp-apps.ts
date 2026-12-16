@@ -200,6 +200,19 @@ button.row:hover { background: var(--surface); }
 .empty { padding: 28px 16px; text-align: center; color: var(--muted); font-size: 12.5px; }
 .section-title { font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 2px 0 0; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.perk-ico {
+  width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); overflow: hidden;
+}
+.perk-ico-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.row.done .row-title { color: var(--muted); text-decoration: line-through; }
+.row.done .perk-ico { opacity: 0.55; }
+.row-tags { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.link-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: 500 11px/1.4 var(--font); cursor: pointer;
+}
+.link-btn:hover { background: var(--surface-2); color: var(--fg); }
 `;
 
 /** 极简零依赖的 MCP Apps postMessage JSON-RPC 2.0 桥接层，遵循 io.modelcontextprotocol/ui 规范 */
@@ -680,6 +693,36 @@ const SUBSCRIPTION_CARD_SCRIPT = `
     return '';
   }
 
+  function perkStatusInfo(s) {
+    if (s === 'used') return { label: 'Used', tone: 'ok', done: true };
+    if (s === 'paused') return { label: 'Paused', tone: 'warn', done: false };
+    if (s === 'expired') return { label: 'Expired', tone: '', done: true };
+    if (s === 'ended') return { label: 'Ended', tone: '', done: true };
+    return { label: 'Active', tone: 'ok', done: false };
+  }
+
+  function perkCycleText(c) {
+    if (!c || !c.unit) return '';
+    const n = Number(c.every || 1);
+    const map = { day: 'day', week: 'wk', month: 'mo', year: 'yr' };
+    const u = map[c.unit] || c.unit;
+    return n > 1 ? 'Every ' + n + ' ' + u : '/' + u;
+  }
+
+  function perkBadge(pk) {
+    const raw = typeof pk.icon === 'string' ? pk.icon.trim() : '';
+    if (/^data:image\\/(png|jpe?g|webp|gif);base64,/i.test(raw)) {
+      return '<span class="perk-ico"><img class="perk-ico-img" src="' + app.esc(raw) + '" alt="" /></span>';
+    }
+    if (raw && !/^(\\/|https?:|data:)/i.test(raw)) {
+      return '<span class="perk-ico">' + app.esc(raw) + '</span>';
+    }
+    const ch = String(pk.name || 'P').trim().slice(0, 1).toUpperCase() || 'P';
+    return '<span class="perk-ico">' + app.esc(ch) + '</span>';
+  }
+
+  const PERK_ORDER = { active: 0, paused: 0, used: 1, expired: 2, ended: 2 };
+
   async function inspectSub(id) {
     st.loading = true;
     st.err = '';
@@ -700,18 +743,42 @@ const SUBSCRIPTION_CARD_SCRIPT = `
   function renderDetail() {
     const d = st.detail;
     const s = d.subscription || d;
-    const priceText = s.price ? app.fmtMoney(s.price.amount, s.price.currency) + (s.cycle ? ' / ' + s.cycle : '') : '—';
+    const freeIncluded = !!(s.bundle && s.price && s.price.amount === 0);
+    const priceText = freeIncluded
+      ? 'Included'
+      : s.price
+        ? app.fmtMoney(s.price.amount, s.price.currency) + (s.cycle ? ' / ' + s.cycle : '')
+        : '—';
     const meta = [s.category, s.region, s.method_name || s.method, s.account].filter(Boolean).join(' · ');
     const spentObj = d.spent_total || d.spent;
+    const netCost = d.net_cost;
+    const hasRecovered = !!(netCost && netCost.recovered != null && Number(netCost.recovered) > 0);
     const md = s.manual_due;
     const kpis = [
       { label: 'Current Plan', value: priceText },
       md
         ? { label: md.state === 'overdue' ? 'Overdue' : md.state === 'due' ? 'Due Today' : 'Manual Expires', value: md.date || '—' }
         : { label: 'Next Charge', value: s.next_charge || '—' },
-      { label: 'Service Expires', value: d.expires || s.service_expires || (md ? md.date : '') || '—' },
-      { label: 'Total Spent', value: spentObj ? app.fmtMoney(spentObj.amount, spentObj.currency) : '—' },
+      hasRecovered
+        ? {
+            label: netCost.net != null && netCost.net < 0 ? 'Net Gain' : 'Net Cost',
+            value: netCost.net != null ? app.fmtMoney(Math.abs(netCost.net), netCost.currency || (spentObj && spentObj.currency)) : '—',
+          }
+        : { label: 'Service Expires', value: d.expires || s.service_expires || (md ? md.date : '') || '—' },
+      hasRecovered
+        ? { label: 'Resale Recovered', value: '+' + app.fmtMoney(netCost.recovered, netCost.currency || (spentObj && spentObj.currency)) }
+        : { label: 'Total Spent', value: spentObj ? app.fmtMoney(spentObj.amount, spentObj.currency) : '—' },
     ];
+    const linkedChildren = Array.isArray(s.linked_children) ? s.linked_children : [];
+    const linkedChildIds = new Set(linkedChildren.map((c) => c.id));
+    const rawPerks = Array.isArray(d.perks) ? d.perks : Array.isArray(s.perks) ? s.perks : [];
+    const perks = rawPerks
+      .filter((pk) => {
+        const lid = pk.linkedSubId || pk.linked_sub_id;
+        return !lid || !linkedChildIds.has(lid);
+      })
+      .map((pk, idx) => ({ pk, idx, st: pk.status || 'active' }))
+      .sort((a, b) => (PERK_ORDER[a.st] ?? 0) - (PERK_ORDER[b.st] ?? 0) || a.idx - b.idx);
     const files = Array.isArray(d.files) ? d.files : [];
     const charges = Array.isArray(d.charges) ? d.charges.slice(-6).reverse() : [];
     const manualPill = md && md.state === 'overdue'
@@ -721,6 +788,11 @@ const SUBSCRIPTION_CARD_SCRIPT = `
         : s.renewal === 'manual'
           ? '<span class="pill">Manual</span>'
           : '';
+    const parentChip = s.bundle && s.bundle.parent_name
+      ? (s.bundle.parent_id
+          ? '<button class="link-btn" data-open-sub="' + app.esc(s.bundle.parent_id) + '">With ' + app.esc(s.bundle.parent_name) + '</button>'
+          : '<span class="pill">With ' + app.esc(s.bundle.parent_name) + '</span>')
+      : '';
 
     root.innerHTML =
       '<div class="head">' +
@@ -730,11 +802,52 @@ const SUBSCRIPTION_CARD_SCRIPT = `
             '<span>' + app.esc(s.name || 'Subscription') + '</span>' +
             (s.status ? '<span class="pill ' + statusTone(s.status) + '">' + app.esc(s.status) + '</span>' : '') +
             manualPill +
+            parentChip +
           '</h1>' +
           (meta ? '<div class="sub">' + app.esc(meta) + '</div>' : '') +
         '</div>' +
       '</div>' +
       '<div class="kpis">' + kpis.map((k) => '<div class="kpi"><small>' + app.esc(k.label) + '</small><b>' + app.esc(k.value) + '</b></div>').join('') + '</div>' +
+      (linkedChildren.length
+        ? '<div class="section-title">Linked Subscriptions (' + linkedChildren.length + ')</div><div class="list">' + linkedChildren.map((c) => {
+            const cPrice = c.price && c.price.amount === 0
+              ? 'Included'
+              : c.price
+                ? app.fmtMoney(c.price.amount, c.price.currency) + (c.cycle ? ' / ' + c.cycle : '')
+                : '—';
+            const cMeta = [c.follow === false ? 'Independent' : 'Follows parent', c.upcoming ? 'Upcoming' : ''].filter(Boolean).join(' · ');
+            return (
+              '<button class="row" data-open-sub="' + app.esc(c.id) + '">' +
+                perkBadge(c) +
+                '<span class="row-main"><span class="row-title">' + app.esc(c.name) + '</span>' +
+                (cMeta ? '<span class="row-meta">' + app.esc(cMeta) + '</span>' : '') + '</span>' +
+                '<span class="row-right"><b>' + app.esc(cPrice) + '</b>' +
+                (c.status ? '<span class="pill ' + statusTone(c.status) + '">' + app.esc(c.status) + '</span>' : '') + '</span>' +
+              '</button>'
+            );
+          }).join('') + '</div>'
+        : '') +
+      (perks.length
+        ? '<div class="section-title">Attached Perks (' + perks.length + ')</div><div class="list">' + perks.map(({ pk, st: pkSt }) => {
+            const info = perkStatusInfo(pkSt);
+            const datePart = pk.from && pk.until ? pk.from + ' – ' + pk.until : pk.until ? 'Until ' + pk.until : pk.from ? 'From ' + pk.from : '';
+            const pkMeta = [perkCycleText(pk.cycle), datePart, pk.note].filter(Boolean).join(' · ');
+            const rec = pk.recovered != null && Number(pk.recovered) > 0
+              ? '+' + app.fmtMoney(pk.recovered, pk.currency || (spentObj && spentObj.currency))
+              : '';
+            return (
+              '<div class="row' + (info.done ? ' done' : '') + '">' +
+                perkBadge(pk) +
+                '<div class="row-main"><div class="row-title">' + app.esc(pk.name || 'Perk') + '</div>' +
+                (pkMeta ? '<div class="row-meta">' + app.esc(pkMeta) + '</div>' : '') + '</div>' +
+                '<div class="row-right">' +
+                  (rec ? '<b style="color:var(--ok)">' + app.esc(rec) + '</b>' : '') +
+                  '<span class="pill ' + info.tone + '">' + app.esc(info.label) + '</span>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('') + '</div>'
+        : '') +
       (charges.length
         ? '<div class="section-title">Recent Charges</div><div class="list">' + charges.map((c) =>
             '<div class="row"><div class="row-main"><div class="row-title">' + app.esc(c.date) + (c.kind && c.kind !== 'charge' ? ' · ' + app.esc(c.kind) : '') + '</div>' +
@@ -754,30 +867,42 @@ const SUBSCRIPTION_CARD_SCRIPT = `
 
     const back = document.getElementById('backBtn');
     if (back) back.addEventListener('click', () => { st.detail = null; render(); });
+    root.querySelectorAll('[data-open-sub]').forEach((b) => b.addEventListener('click', () => inspectSub(b.getAttribute('data-open-sub'))));
     app.scheduleSize();
   }
 
   function renderList() {
     const d = st.list || {};
-    const all = Array.isArray(d.subscriptions) ? d.subscriptions : [];
+    const all = Array.isArray(d.items) ? d.items : Array.isArray(d.subscriptions) ? d.subscriptions : [];
     const q = st.q.trim().toLowerCase();
-    const rows = all.filter((s) => !q || String(s.name || '').toLowerCase().includes(q) || String(s.category || '').toLowerCase().includes(q) || String(s.account || '').toLowerCase().includes(q));
+    const rows = all.filter((s) =>
+      !q ||
+      String(s.name || '').toLowerCase().includes(q) ||
+      String(s.category || '').toLowerCase().includes(q) ||
+      String(s.account || '').toLowerCase().includes(q) ||
+      (Array.isArray(s.perks) && s.perks.some((p) => String(p.name || '').toLowerCase().includes(q)))
+    );
 
     root.innerHTML =
       '<div class="head">' +
         '<h1 class="title">Subscriptions <span class="pill">' + rows.length + '</span></h1>' +
         (st.loading ? '<span class="pill accent">Loading…</span>' : '') +
       '</div>' +
-      '<div class="toolbar"><input class="search" id="q" type="search" placeholder="Filter by name, category, account…" value="' + app.esc(st.q) + '" /></div>' +
+      '<div class="toolbar"><input class="search" id="q" type="search" placeholder="Filter by name, category, account, perk…" value="' + app.esc(st.q) + '" /></div>' +
       (st.err ? '<div class="notice">' + app.esc(st.err) + '</div>' : '') +
       (rows.length
         ? '<div class="list">' + rows.map((s) => {
-            const p = s.price ? app.fmtMoney(s.price.amount, s.price.currency) : '—';
+            const freeIncluded = !!(s.bundle && s.price && s.price.amount === 0);
+            const p = freeIncluded ? 'Included' : s.price ? app.fmtMoney(s.price.amount, s.price.currency) : '—';
             const md = s.manual_due;
             const dateMeta = md
               ? (md.state === 'overdue' ? 'Overdue ' + md.overdue_days + 'd (' + md.date + ')' : md.state === 'due' ? 'Due today' : 'Expires ' + md.date)
               : (s.next_charge ? 'Next ' + s.next_charge : '');
-            const meta = [s.category, s.cycle, dateMeta].filter(Boolean).join(' · ');
+            const meta = [s.bundle && s.bundle.parent_name ? 'With ' + s.bundle.parent_name : '', s.category, s.cycle, dateMeta].filter(Boolean).join(' · ');
+            const perkCount = Array.isArray(s.perks) ? s.perks.length : 0;
+            const childCount = Array.isArray(s.linked_children) ? s.linked_children.length : 0;
+            const extraTags = (perkCount ? '<span class="pill sm">' + perkCount + ' perk' + (perkCount === 1 ? '' : 's') + '</span>' : '')
+              + (childCount ? '<span class="pill sm">' + childCount + ' linked</span>' : '');
             const manualTag = md && (md.state === 'overdue' || md.state === 'due')
               ? '<span class="pill warn">' + app.esc(md.state === 'overdue' ? 'Overdue ' + md.overdue_days + 'd' : 'Due today') + '</span>'
               : s.renewal === 'manual'
@@ -785,8 +910,9 @@ const SUBSCRIPTION_CARD_SCRIPT = `
                 : '';
             return (
               '<button class="row" data-id="' + app.esc(s.id) + '">' +
-                '<span class="row-main"><span class="row-title">' + app.esc(s.name) + '</span><span class="row-meta">' + app.esc(meta) + '</span></span>' +
-                '<span class="row-right"><b>' + app.esc(p) + '</b>' + manualTag + '<span class="pill ' + statusTone(s.status) + '">' + app.esc(s.status || '') + '</span></span>' +
+                '<span class="row-main"><span class="row-title">' + app.esc(s.name) + '</span>' +
+                '<span class="row-meta"><span>' + app.esc(meta) + '</span>' + extraTags + '</span></span>' +
+                '<span class="row-right"><b>' + app.esc(p) + '</b><span class="row-tags">' + manualTag + '<span class="pill ' + statusTone(s.status) + '">' + app.esc(s.status || '') + '</span></span></span>' +
               '</button>'
             );
           }).join('') + '</div>'
@@ -809,7 +935,7 @@ const SUBSCRIPTION_CARD_SCRIPT = `
     if (msg.method !== 'ui/notifications/tool-result') return;
     const parsed = app.extractData(msg.params);
     if (!parsed.data) return;
-    if (Array.isArray(parsed.data.subscriptions)) {
+    if (Array.isArray(parsed.data.items) || Array.isArray(parsed.data.subscriptions)) {
       st.list = parsed.data;
       st.detail = null;
     } else if (parsed.data.subscription || parsed.data.id) {
@@ -942,7 +1068,7 @@ const APPS: McpAppDef[] = [
     uri: MCP_APP_URIS.subscriptionCard,
     name: 'calends-subscription-card',
     title: 'Calends Subscription Card',
-    description: 'Interactive subscription list and detail viewer with renewal dates, recent charges, and linked files.',
+    description: 'Interactive subscription list and detail viewer with renewal dates, attached perks, linked subscriptions, recent charges, and linked files.',
     body: '<main class="app" id="root"></main>',
     script: SUBSCRIPTION_CARD_SCRIPT,
   },

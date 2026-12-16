@@ -11,10 +11,9 @@ import { netCost } from '../../../shared/transfers.ts';
 import type { AppState, Perk, Resale, Subscription } from '../../../shared/types.ts';
 import { EmptyState } from '../components/EmptyGraphic.tsx';
 import { Seg } from '../components/inputs.tsx';
-import { SubIcon } from '../components/marks.tsx';
+import { PerkIcon, SubIcon } from '../components/marks.tsx';
 import { PerkSheet } from '../components/PerkSheet.tsx';
 import { ResaleSheet } from '../components/ResaleSheet.tsx';
-import { Tag } from '../components/ui-icons.tsx';
 import { saveSub, saveSubsBatch } from '../store.ts';
 import { run } from '../toast.ts';
 import { useTextSearch } from '../use-search.ts';
@@ -223,9 +222,7 @@ export function PerksView({ state, today, query, onOpen }: { state: AppState; to
                         className={`dt-bundle-row ${done ? 'dt-perk-done' : ''}`}
                         onClick={() => setPerkModal({ parentId: parent.id, perkId: pk.id })}
                       >
-                        <span className="dt-perk-ico" aria-hidden="true">
-                          <Tag size={14} />
-                        </span>
+                        <PerkIcon perk={pk} size={26} proxied />
                         <span className="dt-bundle-main">
                           <span className="dt-bundle-name">
                             <b>{pk.name}</b>

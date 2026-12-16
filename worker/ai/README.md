@@ -65,6 +65,6 @@ Transfer labels use Bought / Sold (买入 / 卖出 in Simplified Chinese) across
 
 ### Perks and resale receipts
 
-Pass `perks` directly in `create_subscription`, or use `update_subscription.set.perks` to replace the perk list (or null to clear it); omitting `id` generates a new perk id. With `create_subscription.bundle`, `from_perk` links the new subscription and marks the parent perk used atomically. Set `follow: false`, `end` and `after` for a promotion followed by independent billing.
+Pass `perks` directly in `create_subscription`, or use `update_subscription.set.perks` to replace the perk list (or null to clear it); omitting `id` generates a new perk id, and each perk accepts an optional `icon` (auto-matched from exact catalog services when omitted; pass `""` to keep the default tag). With `create_subscription.bundle`, `from_perk` links the new subscription, inherits `perk.icon` when no icon is supplied, and marks the parent perk used atomically. Set `follow: false`, `end` and `after` for a promotion followed by independent billing.
 
 Use `record_resale` for perk proceeds. The receipt date determines the cash period and FX. The entitlement date (`for_date`) or an explicit posting subscription (`owner`) resolves phase ambiguity. Preview the posting owner and net cost with `dry_run`. Reuse the receipt ID to replace it or pass `delete_id` to remove it. Reports include resale cash and omit private resale notes. For custom spending aggregates opt in with `include_resales: true`.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FALLBACK_FX } from './billing.ts';
+import { DAYS_PER_MONTH, FALLBACK_FX } from './billing.ts';
 import {
   cancelSavings,
   cashVsAccrual,
@@ -16,6 +16,7 @@ import {
   spendingMonths,
   spendingYearMark,
   isSpendingPeriod,
+  subShareMetrics,
   topUpPlan,
 } from './metrics.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
@@ -433,4 +434,47 @@ test('月度支出横轴：年份只写在显示出来的第一格和跨年后�
     marked('2026-11-10', 'extended', (i) => (17 - i) % 3 === 0),
     ['2026-02', '2027-02'],
   );
+});
+
+test('订阅分享指标：当天起订已扣款时按已覆盖期均摊，不归零也不掩盖缺汇率 NaN', () => {
+  const today = '2026-12-15';
+  const baseState = (s: Subscription, fx = FALLBACK_FX) => state([s], { settings: { ...DEFAULT_SETTINGS, baseCurrency: 'CNY' }, fx });
+
+  // 当天起订的年付订阅（已扣 ¥74.94）：active=0、paid=365，月均与日均按 365 天均摊而非 0
+  const yearly = sub({ name: 'CloudBox Yearly', price: 74.94, currency: 'CNY', cycle: { unit: 'year', every: 1 }, start: today });
+  const yRes = subShareMetrics(baseState(yearly), yearly, today);
+  assert.equal(yRes.active, 0);
+  assert.equal(yRes.paid, 365);
+  assert.equal(yRes.times, 1);
+  assert.ok(Math.abs(yRes.perMonth - 74.94 / (365 / DAYS_PER_MONTH)) < 1e-6);
+  assert.ok(Math.abs(yRes.perDay - 74.94 / 365) < 1e-6);
+
+  // 当天起订的月付订阅（已扣 ¥74.94）：paid=31，按 31 天均摊
+  const monthly = sub({ name: 'CloudBox Monthly', price: 74.94, currency: 'CNY', cycle: { unit: 'month', every: 1 }, start: today });
+  const mRes = subShareMetrics(baseState(monthly), monthly, today);
+  assert.equal(mRes.active, 0);
+  assert.equal(mRes.paid, 31);
+  assert.ok(Math.abs(mRes.perMonth - 74.94 / (31 / DAYS_PER_MONTH)) < 1e-6);
+  assert.ok(Math.abs(mRes.perDay - 74.94 / 31) < 1e-6);
+
+  // 当天买断（active=0 且 paid=0）：按最少 1 个月 / 1 天计算，不归零
+  const lifetime = sub({ name: 'Lifetime App', price: 74.94, currency: 'CNY', cycle: { unit: 'lifetime', every: 1 }, start: today });
+  const lRes = subShareMetrics(baseState(lifetime), lifetime, today);
+  assert.equal(lRes.perMonth, 74.94);
+  assert.equal(lRes.perDay, 74.94);
+
+  // 当天起订但缺少汇率：total/perMonth/perDay 保持 NaN，不静默显示 0
+  const missingFx = sub({ name: 'Unknown CCY', price: 10, currency: 'ZZZ', cycle: { unit: 'month', every: 1 }, start: today });
+  const fRes = subShareMetrics(baseState(missingFx, { base: 'CNY', updated: today, rates: { CNY: 1 } }), missingFx, today);
+  assert.ok(Number.isNaN(fRes.total));
+  assert.ok(Number.isNaN(fRes.perMonth));
+  assert.ok(Number.isNaN(fRes.perDay));
+
+  // 尚未开始的订阅：无扣款时总额与均摊均为 0
+  const upcoming = sub({ name: 'Future Sub', price: 74.94, currency: 'CNY', cycle: { unit: 'month', every: 1 }, start: '2026-12-20' });
+  const uRes = subShareMetrics(baseState(upcoming), upcoming, today);
+  assert.equal(uRes.status, 'upcoming');
+  assert.equal(uRes.total, 0);
+  assert.equal(uRes.perMonth, 0);
+  assert.equal(uRes.perDay, 0);
 });

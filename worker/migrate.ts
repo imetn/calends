@@ -1,21 +1,17 @@
-// 启动时自动迁移：每个数据库只检查一次，缺哪条补哪条（与 wrangler 的 d1_migrations 表兼容）。
+// 启动时自动迁移：每个数据库完成检查后记入 WeakSet，缺哪条补哪条（与 wrangler 的 d1_migrations 表兼容）。
 // 按 env.DB 记录：一个进程里挂多个库（托管时每个账本一个库）时各自迁移，互不以为已完成。
+// 不跨请求缓存未完成的 Promise：在 Cloudflare Workers (workerd) 中，跨请求 await 另一个请求的 D1 I/O Promise
+// 会触发隔离错误，且首个请求被客户端取消（outcome=canceled）时会留下失效 Promise 导致整个 isolate 持续 500。
 import type { Env } from './env.ts';
 import { MIGRATIONS } from './migrations.gen.ts';
 import { reconcileSync } from './sync-mode.ts';
 
-const done = new WeakMap<object, Promise<void>>();
+const migrated = new WeakSet<object>();
 
-export function ensureMigrated(env: Env): Promise<void> {
-  let p = done.get(env.DB);
-  if (!p) {
-    p = run(env).catch((e) => {
-      done.delete(env.DB);
-      throw e;
-    });
-    done.set(env.DB, p);
-  }
-  return p;
+export async function ensureMigrated(env: Env): Promise<void> {
+  if (migrated.has(env.DB)) return;
+  await run(env);
+  migrated.add(env.DB);
 }
 
 async function run(env: Env): Promise<void> {
@@ -30,7 +26,7 @@ async function run(env: Env): Promise<void> {
     try {
       await env.DB.batch([...m.statements.map((s) => env.DB.prepare(s)), env.DB.prepare('INSERT INTO d1_migrations (name) VALUES (?1)').bind(m.name)]);
     } catch (error) {
-      // 不同 Worker 可能同时读到旧清单。只认另一个事务已经完整提交的同名迁移，其他失败原样上报。
+      // 并发冷启动或多个 Worker 可能同时读到旧清单：仅当另一事务已提交同名迁移时跳过，其余失败原样抛出。
       applied = await readApplied();
       if (!applied.has(m.name)) throw error;
       continue;
