@@ -330,11 +330,12 @@
       "pinToTop": "Replacer en haut",
       "joinTestFlight": "Rejoindre TestFlight",
       "syncDescription": "Synchronisez vos comptes sur iPhone et iPad",
-      "androidInDevelopment": "Application Android en développement",
       "dismiss": "Masquer ou réduire",
       "hideEntry": "Masquer",
       "hidden": "Connexion des appareils masquée",
-      "restoreEntry": "Réafficher la connexion des appareils"
+      "restoreEntry": "Réafficher la connexion des appareils",
+      "openInApp": "Ouvrir dans Calends",
+      "link": "Lien d’appairage"
     }
   },
   "cat": {

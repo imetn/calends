@@ -330,11 +330,12 @@
       "pinToTop": "Move to top of Settings",
       "joinTestFlight": "Join TestFlight",
       "syncDescription": "Sync your ledger on iPhone and iPad",
-      "androidInDevelopment": "Android app in development",
       "dismiss": "Hide or collapse",
       "hideEntry": "Hide",
       "hidden": "Device connections hidden",
-      "restoreEntry": "Show device connections again"
+      "restoreEntry": "Show device connections again",
+      "openInApp": "Open in Calends",
+      "link": "Pairing link"
     }
   },
   "cat": {

@@ -330,11 +330,12 @@
       "pinToTop": "Üste taşı",
       "joinTestFlight": "TestFlight’a katıl",
       "syncDescription": "Defterini iPhone ve iPad’de eşzamanla",
-      "androidInDevelopment": "Android uygulaması geliştiriliyor",
       "dismiss": "Gizle veya daralt",
       "hideEntry": "Gizle",
       "hidden": "Cihaz bağlantıları gizlendi",
-      "restoreEntry": "Cihaz bağlantılarını tekrar göster"
+      "restoreEntry": "Cihaz bağlantılarını tekrar göster",
+      "openInApp": "Calends içinde aç",
+      "link": "Eşleştirme bağlantısı"
     }
   },
   "cat": {

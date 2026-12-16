@@ -2805,7 +2805,7 @@ test('connected devices offer a secondary token action before pairing and remove
   assert.equal(render(), html, 'old servers reported authentication, not completed sync');
   device.lastSyncedAt = '2026-12-16T01:34:00.000Z';
   const synced = render();
-  assert.ok(synced.includes(added));
+  assert.doesNotMatch(synced, /settings\.security\.addedAt/);
   assert.ok(synced.includes('settings.security.lastSynced ' + localTime(device.lastSyncedAt, tz)));
   assert.doesNotMatch(synced, /settings\.security\.lastUsed/);
   assert.match(html, /class="calends-app-ico"[^>]*><svg [^>]*width="24" height="24"/);

@@ -316,11 +316,12 @@
       "pinToTop": "移回设置顶部",
       "joinTestFlight": "加入 TestFlight",
       "syncDescription": "在 iPhone 和 iPad 上同步账本",
-      "androidInDevelopment": "Android 版开发中",
       "dismiss": "隐藏或收起",
       "hideEntry": "不显示",
       "hidden": "已隐藏设备连接",
-      "restoreEntry": "重新显示设备连接"
+      "restoreEntry": "重新显示设备连接",
+      "openInApp": "在 Calends 中打开",
+      "link": "配对链接"
     }
   },
   "cat": {

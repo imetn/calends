@@ -316,11 +316,12 @@
       "pinToTop": "설정 상단으로 이동",
       "joinTestFlight": "TestFlight 참여",
       "syncDescription": "iPhone과 iPad에서 장부 동기화",
-      "androidInDevelopment": "Android 앱 개발 중",
       "dismiss": "숨기기 또는 접기",
       "hideEntry": "숨기기",
       "hidden": "기기 연결을 숨겼습니다",
-      "restoreEntry": "기기 연결 다시 표시"
+      "restoreEntry": "기기 연결 다시 표시",
+      "openInApp": "Calends에서 열기",
+      "link": "페어링 링크"
     }
   },
   "cat": {

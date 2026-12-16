@@ -316,11 +316,12 @@
       "pinToTop": "設定の上部に戻す",
       "joinTestFlight": "TestFlight に参加",
       "syncDescription": "iPhone と iPad で台帳を同期",
-      "androidInDevelopment": "Android 版は開発中です",
       "dismiss": "非表示または折りたたむ",
       "hideEntry": "表示しない",
       "hidden": "デバイス接続を非表示にしました",
-      "restoreEntry": "デバイス接続を再表示"
+      "restoreEntry": "デバイス接続を再表示",
+      "openInApp": "Calends で開く",
+      "link": "ペアリングリンク"
     }
   },
   "cat": {

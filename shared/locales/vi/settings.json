@@ -316,11 +316,12 @@
       "pinToTop": "Đưa lên đầu Cài đặt",
       "joinTestFlight": "Tham gia TestFlight",
       "syncDescription": "Đồng bộ sổ trên iPhone và iPad",
-      "androidInDevelopment": "Ứng dụng Android đang được phát triển",
       "dismiss": "Ẩn hoặc thu gọn",
       "hideEntry": "Ẩn",
       "hidden": "Đã ẩn kết nối thiết bị",
-      "restoreEntry": "Hiện lại kết nối thiết bị"
+      "restoreEntry": "Hiện lại kết nối thiết bị",
+      "openInApp": "Mở trong Calends",
+      "link": "Liên kết ghép nối"
     }
   },
   "cat": {

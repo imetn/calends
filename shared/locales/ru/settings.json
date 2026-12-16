@@ -358,11 +358,12 @@
       "pinToTop": "Вернуть наверх",
       "joinTestFlight": "Вступить в TestFlight",
       "syncDescription": "Синхронизация учёта на iPhone и iPad",
-      "androidInDevelopment": "Приложение для Android в разработке",
       "dismiss": "Скрыть или свернуть",
       "hideEntry": "Скрыть",
       "hidden": "Подключение устройств скрыто",
-      "restoreEntry": "Снова показать подключение устройств"
+      "restoreEntry": "Снова показать подключение устройств",
+      "openInApp": "Открыть в Calends",
+      "link": "Ссылка подключения"
     }
   },
   "cat": {

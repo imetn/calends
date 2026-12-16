@@ -316,11 +316,12 @@
       "pinToTop": "移回設定頂部",
       "joinTestFlight": "加入 TestFlight",
       "syncDescription": "在 iPhone 和 iPad 上同步帳簿",
-      "androidInDevelopment": "Android 版開發中",
       "dismiss": "隱藏或收起",
       "hideEntry": "不顯示",
       "hidden": "已隱藏裝置連線",
-      "restoreEntry": "重新顯示裝置連線"
+      "restoreEntry": "重新顯示裝置連線",
+      "openInApp": "在 Calends 中打開",
+      "link": "配對連結"
     }
   },
   "cat": {

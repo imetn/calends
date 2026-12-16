@@ -255,8 +255,9 @@ export function MobileAppTopSection({ apps, onDismiss }: { apps: SyncTokensState
 
 function DeviceRow({ device, tz, onRemoved }: { device: SyncToken; tz: string; onRemoved: (id: string) => void }) {
   const row = useRef<HTMLDivElement>(null);
-  const times = [t('settings.security.addedAt', { time: localTime(device.createdAt, tz) })];
-  if (device.lastSyncedAt) times.push(t('settings.security.lastSynced', { time: localTime(device.lastSyncedAt, tz) }));
+  const time = device.lastSyncedAt
+    ? t('settings.security.lastSynced', { time: localTime(device.lastSyncedAt, tz) })
+    : t('settings.security.addedAt', { time: localTime(device.createdAt, tz) });
   const remove = async () => {
     await api(`/api/sync/tokens/${encodeURIComponent(device.id)}`, { method: 'DELETE' });
     const el = row.current;
@@ -274,7 +275,7 @@ function DeviceRow({ device, tz, onRemoved }: { device: SyncToken; tz: string; o
     toast(t('settings.security.apps.removed'));
   };
   return (
-    <Cell rowRef={row} label={device.name} sub={times.join('\n')}>
+    <Cell rowRef={row} label={device.name} sub={time}>
       <ConfirmButton onConfirm={remove} confirmLabel={t('settings.security.confirmRemove')} pendingLabel={t('settings.security.removing')}>
         {t('settings.security.remove')}
       </ConfirmButton>
@@ -350,7 +351,6 @@ export function MobileAppSheets({ apps }: { apps: SyncTokensState }) {
       {apps.sheet === 'pair' && (
         <PairSheet
           onAdvanced={() => apps.setSheet('token')}
-          showAndroidNote={!!apps.devices?.appPromo && apps.devices.tokens.length === 0}
           onClose={() => apps.setSheet(undefined)}
           onConnected={(device) => {
             void apps.load();
@@ -404,10 +404,20 @@ function QrCode({ text, dim }: { text: string; dim?: boolean }) {
 
 type PairStatus = { status: 'pending' | 'expired' | 'invalid' } | { status: 'connected'; device: { id: string; name: string } };
 
+/** 仅在手机 / iPad 等移动设备上主推一键唤起；桌面端保留扫码为主，避免未装桌面协议时点击报错。 */
+export function isMobilePairingDevice(
+  nav: Partial<Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'>> = typeof navigator !== 'undefined' ? navigator : {},
+): boolean {
+  const ua = nav.userAgent ?? '';
+  if (/iPhone|iPad|iPod|Android|HarmonyOS|OpenHarmony|Mobile/i.test(ua)) return true;
+  return nav.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1;
+}
+
 export function PairCopyRow({
   label,
   value,
   mono,
+  link,
   dim,
   disabled,
   copied,
@@ -416,6 +426,7 @@ export function PairCopyRow({
   label: string;
   value: string;
   mono?: boolean;
+  link?: boolean;
   dim?: boolean;
   disabled?: boolean;
   copied: boolean;
@@ -425,7 +436,7 @@ export function PairCopyRow({
     <button type="button" className="cell tap pair-copy-row" disabled={disabled || !value} onClick={onCopy}>
       <span className="pair-copy-meta">
         <span className="pair-copy-label">{label}</span>
-        <span className={`pair-copy-val${mono ? ' mono' : ''}`} style={dim ? { opacity: 0.4 } : undefined}>
+        <span className={`pair-copy-val${mono ? ' mono' : ''}${link ? ' link' : ''}`} style={dim ? { opacity: 0.4 } : undefined}>
           {value || '\u00a0'}
         </span>
       </span>
@@ -438,7 +449,9 @@ export function PairCopyRow({
 }
 
 /**
- * 扫码连接手机：生成一次性配对码（5 分钟、用一次），二维码内容 calends://connect?server=…&code=…。
+ * 扫码 / 一键唤起连接手机：生成一次性配对码（5 分钟、用一次），二维码与唤起链接均为 calends://connect?server=…&code=…。
+ * 二维码始终置顶；移动端在下方增加「在 Calends 中打开」主按钮，桌面端不展示该按钮以免无协议时报错，
+ * 手动模式提供服务器、配对码与配对链接一键复制。
  * 倒计时按服务器给的 ttlMs 与本地单调时钟，不受两端时钟偏差影响；码有效期间每 3 秒凭码查一次兑换结果，
  * 只有这个码换出的令牌才算连上（别的标签页手动签发不算），过期或被新码覆盖即停查。
  */
@@ -446,24 +459,25 @@ export function PairSheet({
   onClose,
   onConnected,
   onAdvanced,
-  showAndroidNote,
+  mobile,
 }: {
   onClose: () => void;
   onConnected: (device: { id: string; name: string }) => void;
   onAdvanced: () => void;
-  showAndroidNote: boolean;
+  mobile?: boolean;
 }) {
+  const isMobile = useMemo(() => (mobile !== undefined ? mobile : isMobilePairingDevice()), [mobile]);
   const [pair, setPair] = useState<{ code: string; deadline: number; gone?: boolean }>();
   const [now, setNow] = useState(() => performance.now());
   const [manual, setManual] = useState(false);
-  const [copied, setCopied] = useState<'server' | 'code'>();
+  const [copied, setCopied] = useState<'server' | 'code' | 'link'>();
   const server = serverUrl();
   const warning = pairingHttpWarning(location);
   // 连点「重新生成」时只认最后一次请求的结果，先回来的旧响应丢弃
   const seq = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
-  const copy = (field: 'server' | 'code', value: string) => {
+  const copy = (field: 'server' | 'code' | 'link', value: string) => {
     void copyText(value, t('settings.security.apps.copied')).then((ok) => {
       if (!ok) return;
       setCopied(field);
@@ -565,6 +579,15 @@ export function PairSheet({
                     copied={copied === 'code'}
                     onCopy={() => pair && copy('code', pair.code)}
                   />
+                  <PairCopyRow
+                    label={t('settings.security.apps.link')}
+                    value={url}
+                    link
+                    dim={expired}
+                    disabled={!live}
+                    copied={copied === 'link'}
+                    onCopy={() => live && copy('link', url)}
+                  />
                 </div>
               </div>
             ) : pair ? (
@@ -576,13 +599,27 @@ export function PairSheet({
           <p className="pair-hint" aria-live="polite" style={expired ? { color: 'var(--red)' } : undefined}>
             {!pair ? '\u00a0' : expired ? t('settings.security.apps.expired') : t('settings.security.apps.expiresIn', { time: clock })}
           </p>
-          <button type="button" className="btn tinted pair-mode-btn" onClick={() => setManual((m) => !m)}>
-            {manual ? t('settings.security.apps.backToQr') : t('settings.security.apps.manual')}
-          </button>
+          <div className="pair-actions">
+            {isMobile && !manual && (
+              <a
+                className="btn primary pair-open-btn"
+                href={live ? url : undefined}
+                aria-disabled={!live || undefined}
+                onClick={(e) => {
+                  if (!live) e.preventDefault();
+                }}
+              >
+                <span>{t('settings.security.apps.openInApp')}</span>
+                <ArrowUpRight size={15} />
+              </a>
+            )}
+            <button type="button" className="btn tinted pair-mode-btn" aria-pressed={manual} onClick={() => setManual((m) => !m)}>
+              {manual ? t('settings.security.apps.backToQr') : t('settings.security.apps.manual')}
+            </button>
+          </div>
           <button type="button" className="as-link" onClick={onAdvanced}>
             {t('settings.security.apps.advanced')}
           </button>
-          {showAndroidNote && <p className="pair-hint">{t('settings.security.apps.androidInDevelopment')}</p>}
         </div>
       </div>
     </Sheet>

@@ -330,11 +330,12 @@
       "pinToTop": "Nach oben verschieben",
       "joinTestFlight": "TestFlight beitreten",
       "syncDescription": "Dein Kassenbuch auf iPhone und iPad synchronisieren",
-      "androidInDevelopment": "Die Android-App ist in Entwicklung",
       "dismiss": "Ausblenden oder einklappen",
       "hideEntry": "Ausblenden",
       "hidden": "Geräteverbindungen ausgeblendet",
-      "restoreEntry": "Geräteverbindungen wieder anzeigen"
+      "restoreEntry": "Geräteverbindungen wieder anzeigen",
+      "openInApp": "In Calends öffnen",
+      "link": "Kopplungslink"
     }
   },
   "cat": {

@@ -330,11 +330,12 @@
       "pinToTop": "Mover para o topo",
       "joinTestFlight": "Entrar no TestFlight",
       "syncDescription": "Sincronize suas contas no iPhone e no iPad",
-      "androidInDevelopment": "App para Android em desenvolvimento",
       "dismiss": "Ocultar ou recolher",
       "hideEntry": "Ocultar",
       "hidden": "Conexões de dispositivos ocultas",
-      "restoreEntry": "Mostrar conexões de dispositivos novamente"
+      "restoreEntry": "Mostrar conexões de dispositivos novamente",
+      "openInApp": "Abrir no Calends",
+      "link": "Link de pareamento"
     }
   },
   "cat": {

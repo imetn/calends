@@ -807,6 +807,17 @@ a {
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
 }
+.pair-copy-val.link {
+  font-family: var(--mono);
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--label-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
 .pair-copy-tag {
   flex-shrink: 0;
   display: inline-flex;
@@ -830,8 +841,26 @@ a {
   background: var(--green-3);
   color: var(--green);
 }
-.pair-mode-btn {
+.pair-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   margin-top: 2px;
+}
+.pair-open-btn {
+  min-width: 210px;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+.pair-open-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.pair-mode-btn {
+  min-width: 210px;
+  justify-content: center;
 }
 .btn.tinted.pair-mode-btn:hover {
   background: var(--gray-5);

@@ -316,11 +316,12 @@
       "pinToTop": "Pindah ke atas",
       "joinTestFlight": "Gabung TestFlight",
       "syncDescription": "Sinkronkan buku kas di iPhone dan iPad",
-      "androidInDevelopment": "Aplikasi Android sedang dikembangkan",
       "dismiss": "Sembunyikan atau ciutkan",
       "hideEntry": "Sembunyikan",
       "hidden": "Koneksi perangkat disembunyikan",
-      "restoreEntry": "Tampilkan lagi koneksi perangkat"
+      "restoreEntry": "Tampilkan lagi koneksi perangkat",
+      "openInApp": "Buka di Calends",
+      "link": "Tautan penyandingan"
     }
   },
   "cat": {
