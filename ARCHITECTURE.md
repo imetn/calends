@@ -316,7 +316,7 @@ The same bundle also ships without Docker: on each published release, [.github/w
 
 Persist Docker's entire `/data` directory in a volume. It contains the SQLite database with its WAL files, the generated setup-token file and file-center content under `/data/files`; do not assume the database is a single file directly named `/data/calends.sqlite`. Building an image does not publish it. Registry destinations, tags and supported build platforms are configured by [.github/workflows/docker.yml](.github/workflows/docker.yml), while actual publication must be verified against the registry.
 
-Forks and Deploy-to-Cloudflare copies can fast-forward their default branch through [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml), which is manual-only (`workflow_dispatch`, skipped on `imetn/calends`) so nothing upgrades automatically and local commits are never overwritten.
+Forks and Deploy-to-Cloudflare copies can fast-forward their default branch through [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml) (always skipped on `imetn/calends` and strictly `--ff-only`, so local commits are never overwritten): manually via `workflow_dispatch` (`main`, `latest`, or a specific tag), or automatically every 6 hours (`15 */6 * * *`) only when the fork opts in by setting repository variable `CALENDS_AUTO_SYNC=true` (defaults to `latest`, resolved via the public `releases/latest` redirect without burning unauthenticated GitHub API quota, or overridden by `CALENDS_AUTO_SYNC_REF`).
 
 ## Making a change
 

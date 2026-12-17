@@ -891,15 +891,28 @@ function CfUpdaterConfigSheet({
           }
         >
           <Cell label={t('settings.update.cfAccountId')}>
-            <input {...fieldProps} value={accountId} placeholder="32-hex Account ID" onChange={(e) => setAccountId(e.target.value)} />
+            <input
+              {...fieldProps}
+              aria-label={t('settings.update.cfAccountId')}
+              value={accountId}
+              placeholder="32-hex Account ID"
+              onChange={(e) => setAccountId(e.target.value)}
+            />
           </Cell>
           <Cell label={t('settings.update.cfScriptName')}>
-            <input {...fieldProps} value={scriptName} placeholder="calends" onChange={(e) => setScriptName(e.target.value)} />
+            <input
+              {...fieldProps}
+              aria-label={t('settings.update.cfScriptName')}
+              value={scriptName}
+              placeholder="calends"
+              onChange={(e) => setScriptName(e.target.value)}
+            />
           </Cell>
           <Cell label={t('settings.update.cfToken')}>
             <input
               type="password"
               autoComplete="new-password"
+              aria-label={t('settings.update.cfToken')}
               value={token}
               placeholder={cf?.hasToken ? t('settings.update.cfTokenKept') : 'Cloudflare API Token'}
               onChange={(e) => setToken(e.target.value)}
