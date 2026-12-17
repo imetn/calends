@@ -735,8 +735,9 @@ function VersionCells() {
     <span style={{ color: 'var(--accent)' }}>{t('settings.update.check')}</span>
   );
   const [sheet, setSheet] = useState(false);
-  const canOpenSheet = Boolean(update || active || rolledBack || lastFailed);
-  // 面板开着时既没有新版也没有进行中/异常状态才自动关闭
+  const [cfSheet, setCfSheet] = useState(false);
+  const canOpenSheet = Boolean(update || active || rolledBack || lastFailed || updater?.cf?.previousVersionId);
+  // 面板开着时既没有新版也没有进行中/异常/可回滚状态才自动关闭
   useEffect(() => {
     if (!canOpenSheet) setSheet(false);
   }, [canOpenSheet]);
@@ -776,13 +777,143 @@ function VersionCells() {
           status
         )}
       </Cell>
+      {updater?.runtime === 'cloudflare' && updater.reason !== 'base_path_unsupported' && (
+        <Cell label={t('settings.update.cfConfig')} onClick={() => setCfSheet(true)}>
+          <span className={updater.cf?.configured ? 'badge' : 'muted'}>
+            {t(updater.cf?.configured ? 'settings.update.cfConfigured' : 'settings.update.cfNotConfigured')}
+          </span>
+        </Cell>
+      )}
       {updater?.supported && (
         <Cell label={t('settings.update.auto')}>
           <Toggle checked={updater.autoUpdate} disabled={savingAuto || active} onChange={(v) => void toggleAuto(v)} label={t('settings.update.auto')} />
         </Cell>
       )}
-      {sheet && canOpenSheet && <UpgradeSheet release={update} updater={updater} onUpdaterChange={setUpdater} onClose={() => setSheet(false)} />}
+      {sheet && canOpenSheet && (
+        <UpgradeSheet
+          release={update}
+          updater={updater}
+          onUpdaterChange={setUpdater}
+          onOpenCfConfig={() => {
+            setSheet(false);
+            setCfSheet(true);
+          }}
+          onClose={() => setSheet(false)}
+        />
+      )}
+      {cfSheet && updater?.runtime === 'cloudflare' && (
+        <CfUpdaterConfigSheet updater={updater} onUpdaterChange={setUpdater} onClose={() => setCfSheet(false)} />
+      )}
     </>
+  );
+}
+
+function CfUpdaterConfigSheet({
+  updater,
+  onUpdaterChange,
+  onClose,
+}: {
+  updater: UpdateStatusResponse;
+  onUpdaterChange: (next: UpdateStatusResponse) => void;
+  onClose: () => void;
+}) {
+  const cf = updater.cf;
+  const [accountId, setAccountId] = useState(cf?.accountId ?? '');
+  const [scriptName, setScriptName] = useState(cf?.scriptName || 'calends');
+  const [token, setToken] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const next = await api<UpdateStatusResponse>('/api/update/cf-config', {
+        method: 'PUT',
+        body: JSON.stringify({ accountId: accountId.trim(), scriptName: scriptName.trim(), token: token.trim() || undefined }),
+      });
+      onUpdaterChange(next);
+      toast(t('settings.update.cfSaved'));
+      onClose();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const clear = async () => {
+    setSaving(true);
+    try {
+      const next = await api<UpdateStatusResponse>('/api/update/cf-config', { method: 'DELETE' });
+      onUpdaterChange(next);
+      toast(t('settings.update.cfCleared'));
+      onClose();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const foot = (
+    <div className="sheet-actions">
+      {cf?.configured && (
+        <button type="button" className="btn ghost" disabled={saving} onClick={() => void clear()}>
+          {t('settings.update.cfClear')}
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn accent"
+        disabled={saving || !accountId.trim() || !scriptName.trim() || (!token.trim() && !cf?.hasToken)}
+        onClick={() => void save()}
+      >
+        {t('settings.update.cfSave')}
+      </button>
+    </div>
+  );
+
+  return (
+    <Sheet narrow title={t('settings.update.cfTitle')} onClose={onClose} foot={foot}>
+      <div className="stack">
+        <p className="muted" style={{ margin: 0, fontSize: 'var(--fs-2)', lineHeight: 1.6 }}>
+          {t('settings.update.cfHint')}
+        </p>
+        <div className="field">
+          <label htmlFor="cf-upd-account">{t('settings.update.cfAccountId')}</label>
+          <input
+            id="cf-upd-account"
+            className="input"
+            value={accountId}
+            placeholder="32-hex Account ID"
+            autoComplete="off"
+            onChange={(e) => setAccountId(e.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="cf-upd-script">{t('settings.update.cfScriptName')}</label>
+          <input
+            id="cf-upd-script"
+            className="input"
+            value={scriptName}
+            placeholder="calends"
+            autoComplete="off"
+            onChange={(e) => setScriptName(e.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="cf-upd-token">{t('settings.update.cfToken')}</label>
+          <input
+            id="cf-upd-token"
+            type="password"
+            className="input"
+            value={token}
+            placeholder={cf?.hasToken ? t('settings.update.cfTokenKept') : 'Cloudflare API Token'}
+            autoComplete="new-password"
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </div>
+      </div>
+    </Sheet>
   );
 }
 
@@ -819,11 +950,13 @@ function UpgradeSheet({
   release,
   updater,
   onUpdaterChange,
+  onOpenCfConfig,
   onClose,
 }: {
   release?: ReleaseInfo;
   updater: UpdateStatusResponse | null;
   onUpdaterChange: (next: UpdateStatusResponse) => void;
+  onOpenCfConfig?: () => void;
   onClose: () => void;
 }) {
   const [info, setInfo] = useState<UpdateStatusResponse | null>(updater);
@@ -860,10 +993,48 @@ function UpgradeSheet({
   const liveState = localState;
   const targetVersion = liveState?.targetVersion || release?.version;
   const inProgress = Boolean(pendingId || isUpdateActive(liveState?.phase));
+  const isCloudflare = info?.runtime === 'cloudflare';
 
-  // 更新进行中时轮询 /api/update：服务重启期间容忍断连与 502/503，确认新版本上线后刷新 SW 并重载
+  const triggerReload = () => {
+    setReloading(true);
+    setPendingId(null);
+    clearUpdateCache();
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => reg?.update())
+        .catch(() => {});
+    }
+    setTimeout(() => window.location.reload(), 800);
+  };
+
+  // Cloudflare 分步推进：每次 POST /api/update/step 只上传一小批变更静态资源或切流，兼容 Free Plan 10ms CPU 限制
+  const driveCfSteps = async (ver: string) => {
+    for (let i = 0; i < 60; i++) {
+      const stepped = await api<{ ok: boolean; state: UpdateStateRecord; done: boolean; stepPending: boolean }>('/api/update/step', {
+        method: 'POST',
+      });
+      setLocalState(stepped.state);
+      if (stepped.done || !stepped.stepPending) {
+        if (stepped.state.phase === 'succeeded') {
+          const fresh = await api<UpdateStatusResponse>('/api/update').catch(() => null);
+          if (fresh) {
+            setInfo(fresh);
+            onUpdaterChange(fresh);
+          }
+          if (!ver || fresh?.version === ver || stepped.state.phase === 'succeeded') triggerReload();
+        } else {
+          setPendingId(null);
+        }
+        return;
+      }
+    }
+    setPendingId(null);
+  };
+
+  // 非 Cloudflare（systemd / Docker）更新进行中时轮询 /api/update：服务重启期间容忍断连与 502/503，确认新版本上线后刷新 SW 并重载
   useEffect(() => {
-    if (!info?.supported || !inProgress || reloading) return;
+    if (!info?.supported || isCloudflare || !inProgress || reloading) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
@@ -879,16 +1050,7 @@ function UpgradeSheet({
           setInfo(data);
           onUpdaterChange(data);
           if (targetVersion && data.version === targetVersion && !isUpdateActive(data.state?.phase)) {
-            setReloading(true);
-            setPendingId(null);
-            clearUpdateCache();
-            if ('serviceWorker' in navigator) {
-              void navigator.serviceWorker
-                .getRegistration()
-                .then((reg) => reg?.update())
-                .catch(() => {});
-            }
-            setTimeout(() => window.location.reload(), 800);
+            triggerReload();
             return;
           }
           if (data.state && (!pendingId || data.state.requestId === pendingId)) {
@@ -909,7 +1071,7 @@ function UpgradeSheet({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [info?.supported, inProgress, reloading, pendingId, targetVersion, onUpdaterChange]);
+  }, [info?.supported, isCloudflare, inProgress, reloading, pendingId, targetVersion, onUpdaterChange]);
 
   const startUpgrade = async () => {
     if (!release || starting || inProgress) return;
@@ -917,15 +1079,35 @@ function UpgradeSheet({
     if (!ok) return;
     setStarting(true);
     try {
-      const res = await api<{ ok: boolean; requestId: string; state: UpdateStateRecord }>('/api/update/start', {
+      const res = await api<{ ok: boolean; requestId: string; state: UpdateStateRecord; done?: boolean; stepPending?: boolean }>('/api/update/start', {
         method: 'POST',
         body: JSON.stringify({ targetVersion: release.version }),
       });
       setPendingId(res.requestId);
       setLocalState(res.state);
       setReconnecting(false);
+      if (isCloudflare && res.stepPending) {
+        await driveCfSteps(release.version);
+      }
     } catch (e) {
-      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'));
+      setPendingId(null);
+      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const rollbackCf = async () => {
+    const prevVer = info?.cf?.previousVersion || 'previous';
+    const ok = await ask(t('settings.update.rollbackConfirm', { version: prevVer }), { ok: t('settings.update.rollbackNow', { version: prevVer }) });
+    if (!ok) return;
+    setStarting(true);
+    try {
+      await api('/api/update/rollback', { method: 'POST' });
+      toast(t('settings.update.rollbackDone', { version: prevVer }));
+      triggerReload();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
     } finally {
       setStarting(false);
     }
@@ -942,19 +1124,33 @@ function UpgradeSheet({
   );
   const phaseKey = liveState?.phase ? PHASE_KEYS[liveState.phase] : undefined;
   const phaseText = reconnecting ? t('settings.update.reconnecting') : phaseKey ? t(phaseKey, { version: targetVersion ?? '' }) : t('settings.update.updating');
-  const waitingManifest = supported && release?.manifestReady === false && !inProgress && !reloading;
+  const manifestReady = isCloudflare ? release?.cfManifestReady : release?.manifestReady;
+  const waitingManifest = supported && manifestReady === false && !inProgress && !reloading;
+  const canRollbackCf = Boolean(isCloudflare && supported && info?.cf?.previousVersionId && !inProgress && !reloading);
 
   const foot =
-    supported && release && !inProgress && !reloading ? (
-      waitingManifest ? (
-        <button type="button" className="btn" disabled={u.checking} onClick={() => void checkUpdateNow()}>
-          {t('settings.update.recheck')}
-        </button>
-      ) : (
-        <button type="button" className="btn accent" disabled={starting} onClick={() => void startUpgrade()}>
-          {t('settings.update.installNow', { version: release.version })}
-        </button>
-      )
+    supported && !inProgress && !reloading && (release || canRollbackCf) ? (
+      <div className="sheet-actions">
+        {canRollbackCf && (
+          <button type="button" className="btn ghost" disabled={starting} onClick={() => void rollbackCf()}>
+            {t('settings.update.rollbackNow', { version: info?.cf?.previousVersion || 'previous' })}
+          </button>
+        )}
+        {release &&
+          (waitingManifest ? (
+            <button type="button" className="btn" disabled={u.checking} onClick={() => void checkUpdateNow()}>
+              {t('settings.update.recheck')}
+            </button>
+          ) : (
+            <button type="button" className="btn accent" disabled={starting} onClick={() => void startUpgrade()}>
+              {t('settings.update.installNow', { version: release.version })}
+            </button>
+          ))}
+      </div>
+    ) : !supported && info?.reason === 'cf_not_configured' && onOpenCfConfig ? (
+      <button type="button" className="btn accent" onClick={onOpenCfConfig}>
+        {t('settings.update.cfOpenConfig')}
+      </button>
     ) : undefined;
 
   return (

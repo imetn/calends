@@ -155,7 +155,8 @@ sudo systemctl start calends
 
 有新版本时，设置里的版本行会标出来；点开可以看到更新内容摘录，以及按部署方式给出的一句升级说明（链接到本节），一行安装还会给出升级命令。升级前先在设置里导出备份。
 
-- **Cloudflare 部署按钮**：按钮把仓库复制到了你的 Git 账号，并接上了 Workers Builds，每次推送都会部署。无需本地克隆时，可在你的 GitHub 仓库里打开 **Actions → Sync upstream → Run workflow** 一键快进同步上游 `main`（或填入指定版本标签如 `v1.95.0`；工作流仅支持手动触发，便于升级前先导出备份）。如果上游改动了 `.github/workflows/`，需本地同步一次，或在仓库 Secrets 中将 `UPSTREAM_SYNC_TOKEN` 设为具备 Contents 与 Workflows 写权限的 fine-grained PAT（或带 `workflow` 权限的 classic PAT）。若你的副本有本地提交，可在本地克隆里执行 `git pull https://github.com/imetn/calends main` 后 `git push`；如果 Git 提示历史不相关、拒绝合并，改为克隆 `imetn/calends` 按源码方式部署。
+- **Cloudflare 应用内一键更新与自动更新（无需 Git Fork）**：在 **设置 → 通用 → Cloudflare 自动更新** 中填写 Account ID、Worker 名称和仅限当前 Worker 的单脚本 `Workers Scripts: Edit` API 令牌（保存前会实时校验，令牌仅存在服务端私有表、不进备份与公开页）。配置后即可在设置页直接一键升级、一键回滚到上一 Worker 版本，或开启每日自动更新；新版本上线后首次请求会自动执行 D1 迁移。
+- **Cloudflare 部署按钮**：按钮把仓库复制到了你的 Git 账号，并接上了 Workers Builds，每次推送都会部署。除使用上面的应用内更新外，也可在你的 GitHub 仓库里打开 **Actions → Sync upstream → Run workflow** 一键快进同步上游 `main`（或填入指定版本标签如 `v1.95.0`；工作流仅支持手动触发，便于升级前先导出备份）。如果上游改动了 `.github/workflows/`，需本地同步一次，或在仓库 Secrets 中将 `UPSTREAM_SYNC_TOKEN` 设为具备 Contents 与 Workflows 写权限的 fine-grained PAT（或带 `workflow` 权限的 classic PAT）。若你的副本有本地提交，可在本地克隆里执行 `git pull https://github.com/imetn/calends main` 后 `git push`；如果 Git 提示历史不相关、拒绝合并，改为克隆 `imetn/calends` 按源码方式部署。
 - **从源码部署 Cloudflare**：`git pull && npm ci && npm run deploy`，部署时会执行新的迁移。
 - **Docker（Compose / `docker run` / NAS 面板）**：可直接在 **设置 → 通用** 点「立即更新」（支持按需开启每日自动更新，无需 `docker.sock`），或从宿主机执行 `docker compose pull && docker compose up -d` 拉取新镜像。用 `docker run` 换镜像时按[使用预构建镜像](#使用预构建镜像)重建容器；子路径（`BASE_PATH`）或定制源码构建时，先 `git pull` 再 `docker compose up -d --build`。
 - **一行安装**：可直接在 **设置 → 通用** 点「立即更新」（支持按需开启每日自动更新），或再执行一次 `curl -fsSL https://calends.date/install.sh | sudo bash`。旧版脚本安装重跑一次命令即可接入设置页一键更新。

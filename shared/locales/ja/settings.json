@@ -507,7 +507,24 @@
       "installing": "v{version} をインストール中…",
       "starting": "新バージョンを起動中…",
       "verifying_health": "新バージョンを検証中…"
-    }
+    },
+    "cfConfig": "Cloudflare 自動更新",
+    "cfConfigured": "設定済み",
+    "cfNotConfigured": "未設定",
+    "cfTitle": "Cloudflare 更新設定",
+    "cfHint": "この Worker のみに限定した Workers Scripts: Edit トークンを設定すると、設定画面からワンクリック更新、自動更新、ロールバックが可能になります。トークンはバックアップや公開ページに含まれません。",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker 名",
+    "cfToken": "API トークン",
+    "cfTokenKept": "保存済み（空欄で維持）",
+    "cfSave": "確認して保存",
+    "cfSaved": "Cloudflare 更新設定を保存しました",
+    "cfClear": "削除",
+    "cfCleared": "Cloudflare 更新設定を削除しました",
+    "cfOpenConfig": "Cloudflare トークンを設定",
+    "rollbackNow": "v{version} にロールバック",
+    "rollbackConfirm": "Cloudflare Worker を v{version} に戻しますか？",
+    "rollbackDone": "v{version} に戻しました。再読み込み中…"
   },
   "autobackup": {
     "title": "自動バックアップ",

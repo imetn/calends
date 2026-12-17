@@ -525,7 +525,24 @@
       "installing": "Installation de v{version}…",
       "starting": "Démarrage de la nouvelle version…",
       "verifying_health": "Vérification de la nouvelle version…"
-    }
+    },
+    "cfConfig": "Mises à jour Cloudflare",
+    "cfConfigured": "Configuré",
+    "cfNotConfigured": "Non configuré",
+    "cfTitle": "Paramètres de mise à jour Cloudflare",
+    "cfHint": "Ajoutez un jeton API limité à ce Worker (Workers Scripts: Edit) pour activer la mise à jour en un clic, les mises à jour automatiques et la restauration. Le jeton reste exclu des sauvegardes.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Nom du Worker",
+    "cfToken": "Jeton API",
+    "cfTokenKept": "Enregistré (laisser vide pour conserver)",
+    "cfSave": "Vérifier et enregistrer",
+    "cfSaved": "Paramètres Cloudflare enregistrés",
+    "cfClear": "Effacer",
+    "cfCleared": "Paramètres Cloudflare effacés",
+    "cfOpenConfig": "Configurer le jeton Cloudflare",
+    "rollbackNow": "Revenir à v{version}",
+    "rollbackConfirm": "Basculer le Worker Cloudflare vers v{version} ?",
+    "rollbackDone": "Restauré vers v{version}. Rechargement…"
   },
   "autobackup": {
     "title": "Sauvegarde automatique",

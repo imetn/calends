@@ -2,6 +2,7 @@
  * 自托管应用内更新的共享协议：发布清单校验、任务状态结构与自动更新策略。
  * 纯逻辑模块，不依赖浏览器或 Node API，供前端、Worker 与独立更新器共用。
  */
+import type { CfUpdaterConfigView } from './cf-update.ts';
 import { compareVersions, isNewer, parseVersion, RELEASE_REPO } from './version.ts';
 
 export const MANIFEST_FILENAME = 'release-manifest.json';
@@ -63,7 +64,7 @@ export interface UpdatePolicy {
   updatedAt?: string;
 }
 
-export type UpdateUnavailableReason = 'unsupported_runtime' | 'updater_not_installed' | 'base_path_unsupported';
+export type UpdateUnavailableReason = 'unsupported_runtime' | 'updater_not_installed' | 'base_path_unsupported' | 'cf_not_configured';
 
 export interface UpdateStatusResponse {
   supported: boolean;
@@ -72,6 +73,10 @@ export interface UpdateStatusResponse {
   autoUpdate: boolean;
   state: UpdateStateRecord | null;
   reason?: UpdateUnavailableReason;
+  /** Cloudflare 直更配置与回滚信息（仅 runtime === 'cloudflare' 时附带，不含明文 Token） */
+  cf?: CfUpdaterConfigView;
+  /** 存在正在分步推进中的 Cloudflare 更新会话时为 true，前端据此继续调用 /api/update/step */
+  stepPending?: boolean;
 }
 
 export const ACTIVE_UPDATE_PHASES = new Set<UpdatePhase>([

@@ -525,7 +525,24 @@
       "installing": "Instalando v{version}…",
       "starting": "Iniciando nova versão…",
       "verifying_health": "Verificando nova versão…"
-    }
+    },
+    "cfConfig": "Atualizações do Cloudflare",
+    "cfConfigured": "Configurado",
+    "cfNotConfigured": "Não configurado",
+    "cfTitle": "Configurações de atualização Cloudflare",
+    "cfHint": "Informe um token de API restrito a este Worker (Workers Scripts: Edit) para habilitar atualizações em um clique, automáticas e reversão. O token não entra em backups.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Nome do Worker",
+    "cfToken": "Token de API",
+    "cfTokenKept": "Salvo (deixe em branco para manter)",
+    "cfSave": "Verificar e salvar",
+    "cfSaved": "Configurações do Cloudflare salvas",
+    "cfClear": "Limpar",
+    "cfCleared": "Configurações do Cloudflare removidas",
+    "cfOpenConfig": "Configurar token Cloudflare",
+    "rollbackNow": "Reverter para v{version}",
+    "rollbackConfirm": "Voltar o Worker do Cloudflare para v{version}?",
+    "rollbackDone": "Revertido para v{version}. Recarregando…"
   },
   "autobackup": {
     "title": "Backup automático",

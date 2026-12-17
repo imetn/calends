@@ -28,10 +28,14 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run package:tarball
+      - run: npm run package:cf
       - name: Start the packaged app
         run: |
           VERSION="${TAG#v}"
           test -f "build/release/calends-$VERSION.tar.gz"
+          test -f "build/release/calends-cf-worker-$VERSION.mjs"
+          test -f "build/release/calends-cf-assets-$VERSION.bin"
+          test -f "build/release/cf-release-manifest.json"
           work="$(mktemp -d)"
           tar -xzf "build/release/calends-$VERSION.tar.gz" -C "$work" --strip-components=1
           test -f "$work/docker/updater.mjs"
@@ -57,14 +61,31 @@ jobs:
             node scripts/release-manifest.mjs verify \
               --manifest build/release/release-manifest.json \
               --sig build/release/release-manifest.json.sig
+            node scripts/release-manifest.mjs sign \
+              --manifest build/release/cf-release-manifest.json \
+              --out build/release/cf-release-manifest.json.sig
+            node scripts/release-manifest.mjs verify \
+              --manifest build/release/cf-release-manifest.json \
+              --sig build/release/cf-release-manifest.json.sig
           fi
       # 写权限只给上传这一步，安装依赖和构建时拿不到；不用 --clobber 避免覆盖已发布资产，manifest 最后上传作为就绪信号
       - run: |
-          gh release upload "$TAG" build/release/*.tar.gz build/release/*.sha256 install.sh
+          gh release upload "$TAG" \
+            build/release/*.tar.gz \
+            build/release/*.sha256 \
+            build/release/calends-cf-worker-*.mjs \
+            build/release/calends-cf-assets-*.bin \
+            install.sh
           if [ -f build/release/release-manifest.json.sig ]; then
-            gh release upload "$TAG" build/release/release-manifest.json build/release/release-manifest.json.sig
+            gh release upload "$TAG" \
+              build/release/release-manifest.json \
+              build/release/release-manifest.json.sig \
+              build/release/cf-release-manifest.json \
+              build/release/cf-release-manifest.json.sig
           else
-            gh release upload "$TAG" build/release/release-manifest.json
+            gh release upload "$TAG" \
+              build/release/release-manifest.json \
+              build/release/cf-release-manifest.json
           fi
         env:
           GH_TOKEN: ${{ github.token }}

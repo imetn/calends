@@ -507,7 +507,24 @@
       "installing": "v{version} 설치 중…",
       "starting": "새 버전 시작 중…",
       "verifying_health": "새 버전 확인 중…"
-    }
+    },
+    "cfConfig": "Cloudflare 자동 업데이트",
+    "cfConfigured": "설정됨",
+    "cfNotConfigured": "미설정",
+    "cfTitle": "Cloudflare 업데이트 설정",
+    "cfHint": "이 Worker 전용 Workers Scripts: Edit 토큰을 입력하면 설정에서 원클릭 업데이트, 자동 업데이트, 롤백을 사용할 수 있습니다. 토큰은 백업과 공개 페이지에 포함되지 않습니다.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker 이름",
+    "cfToken": "API 토큰",
+    "cfTokenKept": "저장됨(비워 두면 유지)",
+    "cfSave": "확인 및 저장",
+    "cfSaved": "Cloudflare 업데이트 설정이 저장되었습니다",
+    "cfClear": "지우기",
+    "cfCleared": "Cloudflare 업데이트 설정이 삭제되었습니다",
+    "cfOpenConfig": "Cloudflare 토큰 설정",
+    "rollbackNow": "v{version}(으)로 롤백",
+    "rollbackConfirm": "Cloudflare Worker 트래픽을 v{version}(으)로 되돌릴까요?",
+    "rollbackDone": "v{version}(으)로 복원했습니다. 새로고침 중…"
   },
   "autobackup": {
     "title": "자동 백업",

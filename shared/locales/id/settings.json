@@ -507,7 +507,24 @@
       "installing": "Memasang v{version}…",
       "starting": "Menjalankan versi baru…",
       "verifying_health": "Memverifikasi versi baru…"
-    }
+    },
+    "cfConfig": "Pembaruan Cloudflare",
+    "cfConfigured": "Terkonfigurasi",
+    "cfNotConfigured": "Belum diatur",
+    "cfTitle": "Pengaturan pembaruan Cloudflare",
+    "cfHint": "Masukkan token API khusus Worker ini (Workers Scripts: Edit) untuk mengaktifkan pembaruan satu klik, otomatis, dan rollback. Token tidak ikut dalam cadangan.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Nama Worker",
+    "cfToken": "Token API",
+    "cfTokenKept": "Tersimpan (kosongkan untuk mempertahankan)",
+    "cfSave": "Verifikasi dan simpan",
+    "cfSaved": "Pengaturan Cloudflare disimpan",
+    "cfClear": "Hapus",
+    "cfCleared": "Pengaturan Cloudflare dihapus",
+    "cfOpenConfig": "Atur token Cloudflare",
+    "rollbackNow": "Kembalikan ke v{version}",
+    "rollbackConfirm": "Kembalikan trafik Cloudflare Worker ke v{version}?",
+    "rollbackDone": "Dikembalikan ke v{version}. Memuat ulang…"
   },
   "autobackup": {
     "title": "Cadangan otomatis",

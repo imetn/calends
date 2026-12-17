@@ -70,6 +70,8 @@ export interface ReleaseInfo {
   notes?: ReleaseNote[];
   /** 发布清单与签名是否已上传至该 Release（缺省表示未知/旧缓存） */
   manifestReady?: boolean;
+  /** Cloudflare 专用发布清单与签名是否已上传至该 Release */
+  cfManifestReady?: boolean;
 }
 
 /** 摘录最多保留的段落和列表项（小标题不计） */
@@ -242,6 +244,7 @@ export function parseRelease(json: unknown): ReleaseInfo | null {
       r.assets.map((a) => (a && typeof a === 'object' && typeof (a as { name?: unknown }).name === 'string' ? (a as { name: string }).name : '')),
     );
     info.manifestReady = names.has('release-manifest.json') && names.has('release-manifest.json.sig');
+    info.cfManifestReady = names.has('cf-release-manifest.json') && names.has('cf-release-manifest.json.sig');
   }
   return info;
 }
@@ -258,13 +261,14 @@ export function parseUpdateCache(raw: string | null): UpdateCache | null {
   try {
     const j = JSON.parse(raw) as { checkedAt?: unknown; latest?: unknown };
     if (typeof j.checkedAt !== 'number' || !Number.isFinite(j.checkedAt)) return null;
-    const latest = j.latest as { version?: unknown; url?: unknown; notes?: unknown; manifestReady?: unknown } | undefined;
+    const latest = j.latest as { version?: unknown; url?: unknown; notes?: unknown; manifestReady?: unknown; cfManifestReady?: unknown } | undefined;
     const ok = latest && typeof latest.version === 'string' && typeof latest.url === 'string' && parseVersion(latest.version);
     if (!ok) return { checkedAt: j.checkedAt, latest: undefined };
     const info: ReleaseInfo = { version: latest.version as string, url: latest.url as string };
     const notes = parseNotes(latest.notes);
     if (notes) info.notes = notes;
     if (typeof latest.manifestReady === 'boolean') info.manifestReady = latest.manifestReady;
+    if (typeof latest.cfManifestReady === 'boolean') info.cfManifestReady = latest.cfManifestReady;
     return { checkedAt: j.checkedAt, latest: info };
   } catch {
     return null;

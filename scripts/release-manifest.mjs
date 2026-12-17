@@ -10,6 +10,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RELEASE_PUBLIC_KEY_PEM } from '../shared/release-key.ts';
+import { parseCfReleaseManifest } from '../shared/cf-update.ts';
 import { isStrictReleaseVersion, parseReleaseManifest } from '../shared/update.ts';
 
 export function generateManifest({
@@ -132,7 +133,8 @@ function main() {
       process.exit(1);
     }
     const bytes = readFileSync(manifestPath);
-    if (!parseReleaseManifest(JSON.parse(bytes.toString('utf8')))) {
+    const jsonObj = JSON.parse(bytes.toString('utf8'));
+    if (!parseReleaseManifest(jsonObj) && !parseCfReleaseManifest(jsonObj)) {
       console.error('Manifest failed schema validation');
       process.exit(1);
     }
@@ -147,7 +149,8 @@ function main() {
     const sigPath = String(opts.sig || `${manifestPath}.sig`);
     const pub = typeof opts['public-key-file'] === 'string' ? readFileSync(opts['public-key-file'], 'utf8') : RELEASE_PUBLIC_KEY_PEM;
     const bytes = readFileSync(manifestPath);
-    const parsed = parseReleaseManifest(JSON.parse(bytes.toString('utf8')));
+    const jsonObj = JSON.parse(bytes.toString('utf8'));
+    const parsed = parseReleaseManifest(jsonObj) ?? parseCfReleaseManifest(jsonObj);
     if (!parsed) {
       console.error('Manifest failed schema validation');
       process.exit(1);
@@ -158,7 +161,8 @@ function main() {
       console.error(`Signature verification failed: ${res.reason}`);
       process.exit(1);
     }
-    console.log(`verified ${parsed.version} (${parsed.tarball.file})`);
+    const artifact = 'tarball' in parsed ? parsed.tarball.file : parsed.worker.file;
+    console.log(`verified ${parsed.version} (${artifact})`);
     return;
   }
 

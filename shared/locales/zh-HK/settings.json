@@ -507,7 +507,24 @@
       "installing": "正在安裝 v{version}…",
       "starting": "正在啟動新版本…",
       "verifying_health": "正在驗證新版本…"
-    }
+    },
+    "cfConfig": "Cloudflare 自動更新",
+    "cfConfigured": "已設定",
+    "cfNotConfigured": "未設定",
+    "cfTitle": "設定 Cloudflare 自動更新",
+    "cfHint": "填入此 Worker 專屬的單一腳本 Workers Scripts: Edit 權杖後，即可於設定頁一鍵更新、開啟自動更新或還原至上一版本。權杖只保存於伺服器資料庫，不會進入備份或公開頁。",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker 名稱",
+    "cfToken": "API 權杖",
+    "cfTokenKept": "已保存，留空則沿用原權杖",
+    "cfSave": "驗證並保存",
+    "cfSaved": "已保存 Cloudflare 更新設定",
+    "cfClear": "清除設定",
+    "cfCleared": "已清除 Cloudflare 更新設定",
+    "cfOpenConfig": "設定 Cloudflare 權杖",
+    "rollbackNow": "還原至 v{version}",
+    "rollbackConfirm": "將 Cloudflare Worker 流量切回升級前的 v{version}，確定還原？",
+    "rollbackDone": "已切回 v{version}，正在重新載入…"
   },
   "autobackup": {
     "title": "自動備份",

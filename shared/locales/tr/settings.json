@@ -525,7 +525,24 @@
       "installing": "v{version} kuruluyor…",
       "starting": "Yeni sürüm başlatılıyor…",
       "verifying_health": "Yeni sürüm doğrulanıyor…"
-    }
+    },
+    "cfConfig": "Cloudflare güncellemeleri",
+    "cfConfigured": "Yapılandırıldı",
+    "cfNotConfigured": "Ayarlanmadı",
+    "cfTitle": "Cloudflare güncelleme ayarları",
+    "cfHint": "Tek tıkla güncelleme, otomatik güncelleme ve geri alma için yalnızca bu Worker ile sınırlı Workers Scripts: Edit belirtecini girin. Belirteç yedeklere dahil edilmez.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker adı",
+    "cfToken": "API belirteci",
+    "cfTokenKept": "Kaydedildi (korumak için boş bırakın)",
+    "cfSave": "Doğrula ve kaydet",
+    "cfSaved": "Cloudflare güncelleme ayarları kaydedildi",
+    "cfClear": "Temizle",
+    "cfCleared": "Cloudflare güncelleme ayarları temizlendi",
+    "cfOpenConfig": "Cloudflare belirtecini ayarla",
+    "rollbackNow": "v{version} sürümüne dön",
+    "rollbackConfirm": "Cloudflare Worker trafiği v{version} sürümüne döndürülsün mü?",
+    "rollbackDone": "v{version} sürümüne dönüldü. Yenileniyor…"
   },
   "autobackup": {
     "title": "Otomatik yedekleme",
