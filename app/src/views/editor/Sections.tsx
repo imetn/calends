@@ -9,7 +9,6 @@ import { StopFields } from '../../components/StopPanel.tsx';
 import {
   addDays,
   addMonths,
-  autoToManualDue,
   contractFits,
   currentPhase,
   cycleLabel,
@@ -36,7 +35,7 @@ import { ClearablePreview, LinkInput, NoteInput, NumInput, Seg, Stepper, Toggle 
 import { isDomainCat } from '../../derive.ts';
 
 import { stopForm } from '../../../../shared/stop-form.ts';
-import { syncPhase, reactivate } from '../../../../shared/phases.ts';
+import { canShiftPhaseBilling, reactivate, syncPhase } from '../../../../shared/phases.ts';
 import { CYCLES as RENEW_CYCLES, cycleName } from '../../components/ChangePanel.tsx';
 import { MethodPicker } from '../../components/MethodPicker.tsx';
 import { ContactField, contactText } from '../../components/Contact.tsx';
@@ -51,8 +50,11 @@ import { perksOf } from '../../../../shared/perks.ts';
 import type { useEditorFields } from './useEditorFields.ts';
 import { CYCLES, STATUS } from './useEditorFields.ts';
 
-export function BillingFields({ context }: { context: ReturnType<typeof useEditorFields> }) {
+export function BillingFields({ context, onStart }: { context: ReturnType<typeof useEditorFields>; onStart: (start: string, nextStart?: string) => void }) {
   const { isNew, f, up, state, today, phoneCat, setCustom, cycleKey, catOptions, setNewCat, plans, setPlans, hasChildren } = context;
+  const singlePhase = (f.phases?.length ?? 0) <= 1;
+  const { start, billingStart } = f.phases?.[0] ?? f;
+  const startLabel = t(f.cycle.unit === 'lifetime' ? 'editor.field.purchased' : 'editor.field.start');
   const parents = hasChildren ? [] : linkableParents(state.subscriptions, isNew ? undefined : f);
   const currentParentId = f.bundle?.parentId ?? '';
   const currentParent = currentParentId ? state.subscriptions.find((x) => x.id === currentParentId) : undefined;
@@ -225,8 +227,7 @@ export function BillingFields({ context }: { context: ReturnType<typeof useEdito
                   f.nextDue ??
                   (() => {
                     const saved = !isNew ? state.subscriptions.find((s) => s.id === f.id) : undefined;
-                    const savedCur = saved ? currentPhase(saved, today) : undefined;
-                    return savedCur && !isManual(savedCur) ? autoToManualDue(savedCur, today) : defaultManualDue(f, today);
+                    return (saved && preserveRenewalHistory(saved, f, today).nextDue) ?? defaultManualDue(f, today);
                   })()
                 }
                 onChange={(v) => v && up({ nextDue: v })}
@@ -265,9 +266,16 @@ export function BillingFields({ context }: { context: ReturnType<typeof useEdito
           }
         />
       </Cell>
-      {isNew && (
-        <Cell label={t(f.cycle.unit === 'lifetime' ? 'editor.field.purchased' : 'editor.field.start')}>
-          <DatePicker value={f.start} onChange={(v) => up({ start: v ?? today })} />
+      {(isNew || singlePhase) && (
+        <Cell label={startLabel}>
+          <DatePicker ariaLabel={startLabel} value={isNew ? f.start : start} onChange={(v) => (isNew ? up({ start: v ?? today }) : v && onStart(start, v))} />
+        </Cell>
+      )}
+      {!isNew && singlePhase && billingStart && billingStart !== start && canShiftPhaseBilling(f, start) && (
+        <Cell label={t('editor.field.billingAnchorHint', { date: cnDateFull(billingStart) })}>
+          <button type="button" className="btn plain" onClick={() => onStart(start)}>
+            {t('editor.field.alignBilling')}
+          </button>
         </Cell>
       )}
       <Cell label={t('editor.field.region')}>

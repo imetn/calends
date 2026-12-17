@@ -71,7 +71,7 @@ export function DatePicker({
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState((value ?? today).slice(0, 7));
   const [cursor, setCursor] = useState(value ?? today);
-  const [draft, setDraft] = useState(value ?? '');
+  const [draft, setDraft] = useState('');
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState(false);
   // 进入输入模式时沿用日期按钮当时的宽度，切换前后不跳宽
@@ -79,10 +79,6 @@ export function DatePicker({
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLSpanElement>(null);
   const errorId = useId();
-
-  useEffect(() => {
-    setDraft(value ?? '');
-  }, [value]);
 
   // 进入输入模式后自动聚焦并全选，直接可改
   useEffect(() => {
@@ -151,7 +147,6 @@ export function DatePicker({
   const pick = (d: string) => {
     if (disabled(d)) return;
     onChange(d);
-    setDraft(d);
     setError(undefined);
     setOpen(false);
   };
@@ -177,16 +172,14 @@ export function DatePicker({
       return;
     }
     setError(undefined);
-    setDraft(parsed);
     onChange(parsed);
     setEditing(false);
   };
   const cancel = () => {
-    setDraft(value ?? '');
     setError(undefined);
     setEditing(false);
   };
-  const years = yearWindow(value, draft);
+  const years = yearWindow(value);
   const [y, m] = month.split('-').map(Number);
 
   return (
@@ -231,7 +224,7 @@ export function DatePicker({
         // 点外层空白处（内边距、间隙）仍然打开月历，与之前整块可点一致。
         <span
           ref={trigger}
-          className={`dp-btn ${draft ? '' : 'empty'} ${open ? 'open' : ''} ${error ? 'invalid' : ''}`}
+          className={`dp-btn ${value ? '' : 'empty'} ${open ? 'open' : ''} ${error ? 'invalid' : ''}`}
           onClick={(e) => {
             if (e.target !== e.currentTarget) return;
             // 包在 <label> 里时阻止 label 再把点击转给内层按钮，否则月历开了又立刻关上
@@ -243,7 +236,8 @@ export function DatePicker({
             <Icon name="cal" />
             {/* 显示按当前语言写日期（中文「2026年10月25日」）；手动输入时仍可填 2026-10-25 等格式 */}
             <span className="dp-val">
-              {draft ? (ISO.test(draft) ? (compact ? numericDate(draft, { year: true }) : cnDateFull(draft)) : draft) : placeholder}
+              {/* 日期可能因校验失败或取消确认而未被接受，只显示外层实际采用的值。 */}
+              {value ? (ISO.test(value) ? (compact ? numericDate(value, { year: true }) : cnDateFull(value)) : value) : placeholder}
             </span>
           </button>
           <IconButton className="dp-edit" aria-label={t('picker.date.type')} tabIndex={-1} onClick={startEditing}>
@@ -324,7 +318,6 @@ export function DatePicker({
                 type="button"
                 className="btn plain"
                 onClick={() => {
-                  setDraft('');
                   setError(undefined);
                   onChange(undefined);
                   setOpen(false);

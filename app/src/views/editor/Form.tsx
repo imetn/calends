@@ -41,6 +41,7 @@ export function Form({
   today,
   history,
   onIconBusy,
+  onStart,
 }: {
   isNew: boolean;
   stop?: StopForm;
@@ -54,6 +55,7 @@ export function Form({
   today: string;
   history?: ReactNode;
   onIconBusy?: (busy: boolean) => void;
+  onStart: (start: string, nextStart?: string) => void;
 }) {
   const context = useEditorFields({ isNew, stop, setStop, f, setF, up, linked, setLinked, state, today, history });
   const pick = useIconUpload(up);
@@ -153,7 +155,7 @@ export function Form({
       </div>
 
       {/* 二、怎么付钱 */}
-      <BillingFields context={context} />
+      <BillingFields context={context} onStart={onStart} />
 
       {/* 三、现在的状态 */}
       {!lt && <StatusFields context={context} />}

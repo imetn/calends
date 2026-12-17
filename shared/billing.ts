@@ -1665,7 +1665,19 @@ function sameRenewalHistory(a: Subscription['renewalHistory'], b: Subscription['
 
 /** 更新当前阶段规则，旧规则留在历史中；存储的下次扣款日随规则、周期、计费锚点一起重算（手动改了的除外）。调用方在 syncPhase 前使用。 */
 export function preserveRenewalHistory(previous: Subscription, next: Subscription, today: string): Subscription {
-  const old = currentPhase(migrateRenewalRules(previous), today);
+  const cur = next.phases?.length ? currentPhase(next, today) : next;
+  const saved = migrateRenewalRules(previous);
+  let old = currentPhase(saved, today);
+  // 开始日跨过今天，表单可能已切到另一段。优先按开始日配对，移动了标识才按原顺序找。
+  if (next.phases?.length && cur.start !== old.start) {
+    const before = phaseSubs(saved);
+    const after = phaseSubs(next);
+    const match =
+      before.find((p) => p.start === cur.start) ?? (before.length === after.length ? before[after.findIndex((p) => p.start === cur.start)] : undefined);
+    if (!match) return next;
+    old = match;
+  }
+  const anchorMoved = (old.billingStart ?? old.start) !== (cur.billingStart ?? cur.start);
   const sameRules = (old.chargeLeadDays ?? 0) === (next.chargeLeadDays ?? 0) && (old.cancelLeadDays ?? 0) === (next.cancelLeadDays ?? 0);
   const initial = { from: old.start, chargeLeadDays: old.chargeLeadDays ?? 0, cancelLeadDays: old.cancelLeadDays ?? 0 };
   // 显式提交了修改后（或清空）的 renewalHistory / renewalOffsetDays 时尊重调用方意图；省略或与旧值语义相同时保留并按生效日追加历史
@@ -1687,14 +1699,19 @@ export function preserveRenewalHistory(previous: Subscription, next: Subscriptio
   // 从自动续订切为手动续订：忽略老订阅可能残留的过期 nextDue，按自动视图钉住当前服务到期边界，并固化此前推算出的历史扣款
   if (!isManual(old) && isManual(out)) {
     const keepExplicit = !!out.nextDue && out.nextDue !== old.nextDue;
-    const due = keepExplicit ? out.nextDue! : autoToManualDue(old, today);
+    // 同次更正开始日时，用更正后的起点和初始价格日期推算。保留旧周期和原价，避免把新方案追溯到历史。
+    const autoSource: Subscription =
+      anchorMoved || old.start !== cur.start
+        ? { ...old, start: cur.start, billingStart: cur.billingStart, priceHistory: cur.priceHistory, nextDue: anchorMoved ? undefined : old.nextDue }
+        : old;
+    const due = keepExplicit ? out.nextDue! : autoToManualDue(autoSource, today);
     if (!due) return out;
     if (!out.phases?.length) {
-      const payments = materializeManualTransition(old, out.payments ?? old.payments, due, today);
+      const payments = materializeManualTransition(autoSource, out.payments ?? old.payments, due, today);
       return { ...out, nextDue: due, ...(payments !== undefined ? { payments } : {}) };
     }
     const phases = out.phases.map((p) =>
-      p.start === old.start ? { ...p, payments: materializeManualTransition(old, p.payments ?? old.payments, due, today) } : p,
+      p.start === cur.start ? { ...p, payments: materializeManualTransition(autoSource, p.payments ?? old.payments, due, today) } : p,
     );
     return { ...out, nextDue: due, phases };
   }
@@ -1704,12 +1721,9 @@ export function preserveRenewalHistory(previous: Subscription, next: Subscriptio
   if (!old.nextDue || next.nextDue !== old.nextDue) return out;
   // 多段订阅的表单顶层没有这一段的记录和锚点，从这一段取
   const basis: Subscription = next.phases?.length
-    ? { ...out, phases: undefined, start: old.start, billingStart: old.billingStart, payments: old.payments }
+    ? { ...out, phases: undefined, start: cur.start, billingStart: cur.billingStart, payments: cur.payments }
     : out;
-  const moved =
-    old.cycle.unit !== next.cycle.unit ||
-    old.cycle.every !== next.cycle.every ||
-    (!next.phases?.length && (old.billingStart ?? old.start) !== (next.billingStart ?? next.start));
+  const moved = old.cycle.unit !== next.cycle.unit || old.cycle.every !== next.cycle.every || anchorMoved;
   if (moved) return { ...out, nextDue: rebaseNextDue(basis, old.nextDue) };
   if (sameRules || old.nextDue <= today || old.nextDue === billingAnchor(old)) return out;
   // 只改了提前扣款天数：同一期服务，按新天数换算扣款日（不早于今天）

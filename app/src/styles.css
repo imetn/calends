@@ -4293,6 +4293,16 @@ button.h-price-row:focus-visible {
   font-size: var(--fs-2);
   margin: 6px 16px;
 }
+.h-anchor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--fs-1);
+  color: var(--label-3);
+}
 .h-par {
   font-weight: 500;
 }

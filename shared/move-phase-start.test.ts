@@ -12,7 +12,18 @@ import {
   stopSummary,
   subError,
 } from './billing.ts';
-import { deletePayment, movePhaseStart, paymentsOutsideMovedPhase, savePayment, setPhaseEnd, stopSubscription, switchPlan } from './phases.ts';
+import {
+  canShiftPhaseBilling,
+  clearPhaseBillingStart,
+  upgradePlan,
+  deletePayment,
+  movePhaseStart,
+  paymentsOutsideMovedPhase,
+  savePayment,
+  setPhaseEnd,
+  stopSubscription,
+  switchPlan,
+} from './phases.ts';
 import { maskForPublic } from './mask.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 
@@ -372,4 +383,35 @@ test('shiftBilling moves the billing anchor with the start; the default keeps it
   assert.deepEqual(days(shifted), new Set(['10']));
   const lifetime = base({ start: '2026-01-15', cycle: { unit: 'lifetime', every: 1 } });
   assert.equal(movePhaseStart(lifetime, '2026-01-15', '2026-01-10', { shiftBilling: true }).payments, undefined);
+});
+
+test('已停用、有实付及保留原扣款日的零补差升级不随开始日重排，也不提供复位', () => {
+  const s = base({ start: '2026-01-31', cycle: { unit: 'month', every: 1 } });
+  const start = '2026-02-12';
+  const kept = upgradePlan(s, start, { price: 80, currency: s.currency, cycle: s.cycle }, start, 'keep', 0);
+  assert.equal(kept.phases![1].billingStart, s.start);
+  assert.equal(kept.phases![1].payments?.length ?? 0, 0);
+  const moved = movePhaseStart(kept, start, '2026-02-16');
+  for (const record of [
+    kept,
+    moved,
+    stopSubscription(s, start, 'terminate'),
+    { ...s, status: 'cancelled' as const },
+    { ...s, payments: [{ date: start, amount: 0 }] },
+  ]) {
+    const key = phaseSubs(record).at(-1)!.start;
+    assert.equal(canShiftPhaseBilling(record, key), false);
+    assert.equal(clearPhaseBillingStart(record, key), record);
+  }
+  assert.equal(canShiftPhaseBilling(s, s.start), true);
+  const later = switchPlan(s, '2026-04-01', { price: 60, currency: s.currency, cycle: s.cycle });
+  const old = movePhaseStart(later, '2026-04-01', '2026-03-31');
+  const corrected = clearPhaseBillingStart(old, '2026-03-31');
+  assert.equal(old.phases![1].billingStart, '2026-04-01');
+  assert.equal(corrected.phases![1].billingStart, undefined);
+  assert.deepEqual(corrected.phases![0], old.phases![0]);
+  assert.deepEqual(
+    chargesBetween(corrected, '2026-03-31', '2026-05-31', start).map((c) => c.date),
+    ['2026-03-31', '2026-04-30', '2026-05-31'],
+  );
 });
