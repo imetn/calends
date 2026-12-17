@@ -11,6 +11,7 @@ import { t } from '../../../shared/i18n.ts';
 import { Toaster } from 'sonner';
 import { Icon } from './icons.tsx';
 import { attachSheetDrag, isDragInputTarget } from './sheet-drag.ts';
+import { usePopNestedOverlay } from './Pop.tsx';
 import { IconButton } from './ui.tsx';
 import { Cell } from './ui.tsx';
 
@@ -46,6 +47,7 @@ export function Sheet(props: {
   actions?: ComponentChildren;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
+  usePopNestedOverlay(dialog, '.sheet');
   // 兜底：焦点不在弹窗里（如落在 body 上）时 react-aria 收不到 Esc，这里替最上面那层关掉
   const close = useEffectEvent(() => props.onClose());
   const [me] = useState(() => ({ seq: ++sheetSeq }));
