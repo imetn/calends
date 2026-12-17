@@ -1039,7 +1039,7 @@ function UpgradeSheet({
     cfDrivingRef.current = true;
     setCfStepError(false);
     try {
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 120; i++) {
         if (!mountedRef.current) return;
         let stepped: { ok: boolean; state: UpdateStateRecord; done: boolean; stepPending: boolean };
         try {

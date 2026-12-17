@@ -589,6 +589,19 @@ test('Cloudflare 自动更新：超过 30 个变更资产在会话过期前完�
     assert.equal(afterDelete.cf?.hasToken, false);
     assert.equal(afterDelete.state, null);
 
+    // 回归 3.5：自动会话续期遇到永久错误（如令牌被吊销返回 403）必须立刻落盘 failed，不能在后续 tick 无限重试
+    await saveCfUpdaterConfig(env, { accountId: ACCOUNT_ID, scriptName: SCRIPT_NAME, token: validToken, autoUpdate: true }, opts);
+    uploadedSet.clear();
+    const tRenewStart = tReady + 60 * 60_000;
+    const startedRenew = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0', trigger: 'auto' }, { ...opts, nowMs: tRenewStart });
+    assert.equal(startedRenew.ok, true);
+    // 46 分钟后触发续期，同时模拟令牌已被吊销（CF 返回 403）
+    validToken = 'revoked-token';
+    await scheduledCfUpdate(env, '1.95.0', tRenewStart + 46 * 60_000, opts);
+    const afterRevokedRenew = await viewCfUpdateStatus(env, '1.95.0', tRenewStart + 46 * 60_000);
+    assert.equal(afterRevokedRenew.state?.phase, 'failed', '续期遇到 403 永久错误应立刻转为 failed');
+    assert.equal(afterRevokedRenew.stepPending, false, '转为 failed 后不得保留活跃会话继续无限重试');
+
     // 回归 4：前端 Settings.tsx 重开弹窗时自动续传 Cloudflare 未完成会话、遇到 409 短等重试并在出错时对账服务端状态
     const settingsSrc = readFileSync(new URL('../app/src/views/Settings.tsx', import.meta.url), 'utf8');
     assert.match(settingsSrc, /if \(!info\?\.supported \|\| !isCloudflare \|\| !info\.stepPending/);

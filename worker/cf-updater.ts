@@ -507,8 +507,9 @@ export async function startCfUpdate(
   const fail = async (errorCode: string, errorMessage: string, status = 502) => {
     const at = isoAt(opts.nowMs);
     const failedState: UpdateStateRecord = { ...baseState, phase: 'failed', updatedAt: at, finishedAt: at, errorCode, errorMessage };
-    // 自动续期遇到临时网络错时不覆盖原本尚余有效期的会话，让下一次 tick 有机会重试
-    if (!forceRenew) {
+    const transient = status >= 500 || errorCode === 'manifest_unavailable';
+    // 自动续期仅对临时错误（网络/5xx）保留尚余有效期的原会话，永久错误（验签失败/4xx/令牌吊销）立刻落盘 failed
+    if (!forceRenew || !transient) {
       await saveStoredState(env, { state: failedState });
     }
     return { ok: false as const, error: errorMessage, status, state: failedState };
@@ -614,7 +615,8 @@ export async function startCfUpdate(
     return { ok: true, requestId, state: nextState, done: false, stepPending: true };
   } catch (e) {
     const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'cf_session_failed';
-    return fail(code, e instanceof Error ? e.message : String(e), 502);
+    const status = typeof (e as { status?: unknown })?.status === 'number' ? (e as { status: number }).status : 502;
+    return fail(code, e instanceof Error ? e.message : String(e), status);
   }
 }
 
@@ -946,6 +948,8 @@ export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs:
       );
       if (!renewed.ok) {
         console.error('[cf-update] scheduled session renewal failed:', renewed.error);
+        // 若原会话已超过有效期仍续期失败，调用 stepCfUpdate 执行 session_expired 收尾，绝不无限重试
+        if (ageMs > SESSION_MAX_AGE_MS) await advanceBounded(1);
         return;
       }
       if (!renewed.done) await advanceBounded(MAX_CRON_STEPS_PER_TICK - 1);
