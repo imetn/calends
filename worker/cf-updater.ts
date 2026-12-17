@@ -39,7 +39,7 @@ import { getKv, putKv } from './store.ts';
 const CONFIG_KEY = 'cf_updater_config';
 const STATE_KEY = 'cf_updater_state';
 const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
-const AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SESSION_MAX_AGE_MS = 50 * 60 * 1000; // Cloudflare assets upload JWT 有效期约 1 小时
 const MAX_FILES_PER_STEP = 10;
 const MAX_BYTES_PER_STEP = 2 * 1024 * 1024;

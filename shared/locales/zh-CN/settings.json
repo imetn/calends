@@ -512,7 +512,7 @@
     "cfConfigured": "已配置",
     "cfNotConfigured": "未配置",
     "cfTitle": "配置 Cloudflare 自动更新",
-    "cfHint": "填写当前 Worker 专属的单脚本 Workers Scripts: Edit 令牌后，可在设置页直接一键更新、开启自动更新或回滚到上一版本。令牌仅加密保存在服务端数据库，不会进入备份或公开页。",
+    "cfHint": "填写当前 Worker 专属的单脚本 Workers Scripts: Edit 令牌后，可在设置页直接一键更新、开启自动更新或回滚到上一版本。令牌仅保存在服务端数据库，不会进入备份或公开页。",
     "cfAccountId": "Account ID",
     "cfScriptName": "Worker 名称",
     "cfToken": "API 令牌",

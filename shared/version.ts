@@ -7,8 +7,8 @@ export const RELEASE_REPO = 'imetn/calends';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
 /** 全部版本列表：跨了几个版本升级时，中间版本的说明只能去这里看 */
 export const RELEASES_PAGE = `https://github.com/${RELEASE_REPO}/releases`;
-/** 每台设备自动检查的最短间隔：一天可能发几个版本，按天查会让「已是最新」和更新红点过时（issue #21） */
-export const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
+/** 每台设备自动检查的最短间隔：每 6 小时最多一次，避免频繁请求 GitHub 接口，同时当天内能看到新版本 */
+export const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
 /** 打开设置页时，上次检查早于这个间隔就再查一次，版本行不显示过时的「已是最新」 */
 export const SETTINGS_CHECK_INTERVAL = 5 * 60 * 1000;
 

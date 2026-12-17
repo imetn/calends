@@ -530,7 +530,7 @@
     "cfConfigured": "Configured",
     "cfNotConfigured": "Not set",
     "cfTitle": "Cloudflare update settings",
-    "cfHint": "Provide an API token scoped only to this Worker (Workers Scripts: Edit) to enable one-click updates, optional daily auto-updates, and rollback directly in Settings. The token stays on your server and is excluded from backups and public responses.",
+    "cfHint": "Provide an API token scoped only to this Worker (Workers Scripts: Edit) to enable one-click updates, optional automatic updates, and rollback directly in Settings. The token stays on your server and is excluded from backups and public responses.",
     "cfAccountId": "Account ID",
     "cfScriptName": "Worker name",
     "cfToken": "API token",

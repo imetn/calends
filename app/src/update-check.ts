@@ -88,7 +88,7 @@ export function clearUpdateCache() {
 }
 
 /**
- * 应用加载、回到前台时调用（每台设备每小时最多一次），打开设置页时按更短的间隔调用；失败静默。
+ * 应用加载、回到前台时调用（每台设备每 6 小时最多一次），打开设置页时按更短的间隔调用；失败静默。
  * vite dev 和非正式版本号（不是 x.y.z）不自动检查，避免开发时反复请求、拿开发版本去比；手动检查不受影响。
  */
 export function autoCheckUpdate(interval = UPDATE_CHECK_INTERVAL, now = Date.now()) {
