@@ -498,7 +498,6 @@
     "fullNotes": "Full release notes",
     "allReleases": "All releases",
     "auto": "Automatic updates",
-    "autoHint": "Check daily and install stable releases automatically; rolls back on failure",
     "updating": "Updating…",
     "rolledBackBadge": "Rolled back",
     "installNow": "Update to v{version}",
@@ -525,7 +524,24 @@
       "installing": "Installing v{version}…",
       "starting": "Starting new version…",
       "verifying_health": "Verifying new version…"
-    }
+    },
+    "cfConfig": "Cloudflare updates",
+    "cfConfigured": "Configured",
+    "cfNotConfigured": "Not set",
+    "cfTitle": "Cloudflare update settings",
+    "cfHint": "Cloudflare Workers Scripts: Edit applies at the account level. For stricter D1 isolation, set CF_UPDATE_API_TOKEN as a Worker secret (or use a dedicated account and revoke after manual updates).",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker name",
+    "cfToken": "API token",
+    "cfTokenKept": "Saved; leave blank to keep existing token",
+    "cfSave": "Verify and save",
+    "cfSaved": "Cloudflare update settings saved",
+    "cfClear": "Clear",
+    "cfCleared": "Cloudflare update settings cleared",
+    "cfOpenConfig": "Configure Cloudflare token",
+    "rollbackNow": "Roll back to v{version}",
+    "rollbackConfirm": "Switch Cloudflare Worker traffic back to v{version}?",
+    "rollbackDone": "Rolled back to v{version}. Reloading…"
   },
   "autobackup": {
     "title": "Automatic backup",

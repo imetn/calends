@@ -536,8 +536,9 @@ test('安装脚本：下载中断不会执行半截，随版本发布，只信�
   assert.match(script, /stop_service_strict/, '停服失败必须中止，不能继续拷贝数据库');
   assert.doesNotMatch(readFileSync(new URL('../docker/calends.service', import.meta.url), 'utf8'), /CALENDS_RUNTIME/, '自己解压的压缩包不标记，不推安装脚本');
   const releaseWf = readFileSync(new URL('../.github/workflows/release-tarball.yml', import.meta.url), 'utf8');
-  assert.match(releaseWf, /gh release upload .* install\.sh/);
+  assert.match(releaseWf, /gh release upload[\s\S]*install\.sh/);
   assert.match(releaseWf, /release-manifest\.json/);
+  assert.match(releaseWf, /cf-release-manifest\.json/);
   assert.doesNotMatch(releaseWf, /gh release upload[^\n]*--clobber/, '已发布资产不允许静默覆盖');
 });
 

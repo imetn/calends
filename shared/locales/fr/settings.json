@@ -498,7 +498,6 @@
     "fullNotes": "Notes de version complètes",
     "allReleases": "Toutes les versions",
     "auto": "Mises à jour automatiques",
-    "autoHint": "Vérifie chaque jour les versions stables et restaure automatiquement en cas d’échec",
     "updating": "Mise à jour…",
     "rolledBackBadge": "Restauré",
     "installNow": "Mettre à jour vers v{version}",
@@ -525,7 +524,24 @@
       "installing": "Installation de v{version}…",
       "starting": "Démarrage de la nouvelle version…",
       "verifying_health": "Vérification de la nouvelle version…"
-    }
+    },
+    "cfConfig": "Mises à jour Cloudflare",
+    "cfConfigured": "Configuré",
+    "cfNotConfigured": "Non configuré",
+    "cfTitle": "Paramètres de mise à jour Cloudflare",
+    "cfHint": "Workers Scripts: Edit s’applique au niveau du compte Cloudflare. Pour ne pas stocker le jeton dans D1, utilisez le secret Worker CF_UPDATE_API_TOKEN ou un compte dédié et révoquez-le après mise à jour.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Nom du Worker",
+    "cfToken": "Jeton API",
+    "cfTokenKept": "Enregistré (laisser vide pour conserver)",
+    "cfSave": "Vérifier et enregistrer",
+    "cfSaved": "Paramètres Cloudflare enregistrés",
+    "cfClear": "Effacer",
+    "cfCleared": "Paramètres Cloudflare effacés",
+    "cfOpenConfig": "Configurer le jeton Cloudflare",
+    "rollbackNow": "Revenir à v{version}",
+    "rollbackConfirm": "Basculer le Worker Cloudflare vers v{version} ?",
+    "rollbackDone": "Restauré vers v{version}. Rechargement…"
   },
   "autobackup": {
     "title": "Sauvegarde automatique",

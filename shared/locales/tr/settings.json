@@ -498,7 +498,6 @@
     "fullNotes": "Tüm sürüm notları",
     "allReleases": "Tüm sürümler",
     "auto": "Otomatik güncellemeler",
-    "autoHint": "Her gün kararlı sürümleri denetler ve hata durumunda otomatik geri alır",
     "updating": "Güncelleniyor…",
     "rolledBackBadge": "Geri alındı",
     "installNow": "v{version} sürümüne güncelle",
@@ -525,7 +524,24 @@
       "installing": "v{version} kuruluyor…",
       "starting": "Yeni sürüm başlatılıyor…",
       "verifying_health": "Yeni sürüm doğrulanıyor…"
-    }
+    },
+    "cfConfig": "Cloudflare güncellemeleri",
+    "cfConfigured": "Yapılandırıldı",
+    "cfNotConfigured": "Ayarlanmadı",
+    "cfTitle": "Cloudflare güncelleme ayarları",
+    "cfHint": "Workers Scripts: Edit izni Cloudflare hesap düzeyinde geçerlidir. Belirteci D1 içinde saklamamak için CF_UPDATE_API_TOKEN Worker sırrını kullanın veya manuel güncellemeden sonra iptal edin.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker adı",
+    "cfToken": "API belirteci",
+    "cfTokenKept": "Kaydedildi (korumak için boş bırakın)",
+    "cfSave": "Doğrula ve kaydet",
+    "cfSaved": "Cloudflare güncelleme ayarları kaydedildi",
+    "cfClear": "Temizle",
+    "cfCleared": "Cloudflare güncelleme ayarları temizlendi",
+    "cfOpenConfig": "Cloudflare belirtecini ayarla",
+    "rollbackNow": "v{version} sürümüne dön",
+    "rollbackConfirm": "Cloudflare Worker trafiği v{version} sürümüne döndürülsün mü?",
+    "rollbackDone": "v{version} sürümüne dönüldü. Yenileniyor…"
   },
   "autobackup": {
     "title": "Otomatik yedekleme",

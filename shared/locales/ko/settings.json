@@ -480,7 +480,6 @@
     "fullNotes": "전체 릴리스 노트",
     "allReleases": "모든 릴리스",
     "auto": "자동 업데이트",
-    "autoHint": "매일 안정 버전을 확인해 자동 설치하며 실패 시 복구합니다",
     "updating": "업데이트 중…",
     "rolledBackBadge": "복구됨",
     "installNow": "v{version}으로 업데이트",
@@ -507,7 +506,24 @@
       "installing": "v{version} 설치 중…",
       "starting": "새 버전 시작 중…",
       "verifying_health": "새 버전 확인 중…"
-    }
+    },
+    "cfConfig": "Cloudflare 자동 업데이트",
+    "cfConfigured": "설정됨",
+    "cfNotConfigured": "미설정",
+    "cfTitle": "Cloudflare 업데이트 설정",
+    "cfHint": "Workers Scripts: Edit 권한은 Cloudflare 계정 단위로 적용됩니다. D1 저장을 피하려면 Worker Secret CF_UPDATE_API_TOKEN을 설정하거나 전용 계정을 사용하고 수동 업데이트 후 폐기하세요.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker 이름",
+    "cfToken": "API 토큰",
+    "cfTokenKept": "저장됨(비워 두면 유지)",
+    "cfSave": "확인 및 저장",
+    "cfSaved": "Cloudflare 업데이트 설정이 저장되었습니다",
+    "cfClear": "지우기",
+    "cfCleared": "Cloudflare 업데이트 설정이 삭제되었습니다",
+    "cfOpenConfig": "Cloudflare 토큰 설정",
+    "rollbackNow": "v{version}(으)로 롤백",
+    "rollbackConfirm": "Cloudflare Worker 트래픽을 v{version}(으)로 되돌릴까요?",
+    "rollbackDone": "v{version}(으)로 복원했습니다. 새로고침 중…"
   },
   "autobackup": {
     "title": "자동 백업",

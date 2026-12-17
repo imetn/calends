@@ -150,7 +150,7 @@ test('更新内容摘录：几百字的正常条目完整保留，不截半句',
   ]);
 });
 
-test('自动检查每台设备每小时最多一次；失败只记时间并保留上次版本', () => {
+test('自动检查每台设备每 6 小时最多一次；失败只记时间并保留上次版本', () => {
   const now = Date.UTC(2026, 10, 16, 8);
   assert.equal(autoCheckDue(null, now), true);
   assert.equal(autoCheckDue({ checkedAt: now - UPDATE_CHECK_INTERVAL + 1 }, now), false);
@@ -211,9 +211,10 @@ test('公开页不检查更新：入口依赖里没有检查模块，也不请�
 test('issue #21：一天发多个版本时不会整天停在「已是最新」', () => {
   const now = Date.UTC(2026, 10, 19, 12, 45);
   const r = (version: string) => ({ version, url: `https://github.com/imetn/calends/releases/tag/v${version}` });
-  // 10:47 升到 1.43.0 后查过一次，12:41 发了 1.44.0：一小时后的刷新或回到前台会重查
-  assert.equal(UPDATE_CHECK_INTERVAL, 60 * 60 * 1000);
-  assert.equal(autoCheckDue({ checkedAt: now - 2 * 60 * 60 * 1000, latest: r('1.43.0') }, now, UPDATE_CHECK_INTERVAL, '1.43.0'), true);
+  // 刚查过不到 6 小时不重复打扰；满 6 小时后的刷新或回到前台会重查
+  assert.equal(UPDATE_CHECK_INTERVAL, 6 * 60 * 60 * 1000);
+  assert.equal(autoCheckDue({ checkedAt: now - 2 * 60 * 60 * 1000, latest: r('1.43.0') }, now, UPDATE_CHECK_INTERVAL, '1.43.0'), false);
+  assert.equal(autoCheckDue({ checkedAt: now - 6 * 60 * 60 * 1000, latest: r('1.43.0') }, now, UPDATE_CHECK_INTERVAL, '1.43.0'), true);
   // 打开设置页：结果超过 5 分钟就重查，5 分钟内不重复请求
   assert.equal(autoCheckDue({ checkedAt: now - SETTINGS_CHECK_INTERVAL, latest: r('1.43.0') }, now, SETTINGS_CHECK_INTERVAL, '1.43.0'), true);
   assert.equal(autoCheckDue({ checkedAt: now - 60_000, latest: r('1.43.0') }, now, SETTINGS_CHECK_INTERVAL, '1.43.0'), false);

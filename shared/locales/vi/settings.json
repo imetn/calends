@@ -480,7 +480,6 @@
     "fullNotes": "Ghi chú phát hành đầy đủ",
     "allReleases": "Tất cả phiên bản",
     "auto": "Tự động cập nhật",
-    "autoHint": "Kiểm tra bản ổn định hằng ngày và tự động khôi phục nếu thất bại",
     "updating": "Đang cập nhật…",
     "rolledBackBadge": "Đã khôi phục",
     "installNow": "Cập nhật lên v{version}",
@@ -507,7 +506,24 @@
       "installing": "Đang cài đặt v{version}…",
       "starting": "Đang khởi chạy phiên bản mới…",
       "verifying_health": "Đang xác minh phiên bản mới…"
-    }
+    },
+    "cfConfig": "Cập nhật Cloudflare",
+    "cfConfigured": "Đã cấu hình",
+    "cfNotConfigured": "Chưa cấu hình",
+    "cfTitle": "Cài đặt cập nhật Cloudflare",
+    "cfHint": "Quyền Workers Scripts: Edit áp dụng ở cấp tài khoản Cloudflare. Để không lưu token trong D1, hãy đặt Worker secret CF_UPDATE_API_TOKEN hoặc dùng tài khoản riêng và thu hồi sau khi cập nhật.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Tên Worker",
+    "cfToken": "API token",
+    "cfTokenKept": "Đã lưu (để trống để giữ nguyên)",
+    "cfSave": "Xác minh và lưu",
+    "cfSaved": "Đã lưu cài đặt cập nhật Cloudflare",
+    "cfClear": "Xóa",
+    "cfCleared": "Đã xóa cài đặt cập nhật Cloudflare",
+    "cfOpenConfig": "Cấu hình token Cloudflare",
+    "rollbackNow": "Quay lại v{version}",
+    "rollbackConfirm": "Chuyển lưu lượng Cloudflare Worker về v{version}?",
+    "rollbackDone": "Đã quay lại v{version}. Đang tải lại…"
   },
   "autobackup": {
     "title": "Sao lưu tự động",

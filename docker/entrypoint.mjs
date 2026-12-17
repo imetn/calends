@@ -219,7 +219,7 @@ scheduleNext();
 let autoUpdateTimer;
 if (supervised && env.UPDATER && writeInboxFn && signalSupervisorFn) {
   const customInterval = Number(process.env.CALENDS_AUTO_UPDATE_INTERVAL_MS);
-  const intervalMs = Number.isFinite(customInterval) && customInterval >= 1000 ? customInterval : 24 * 60 * 60 * 1000;
+  const intervalMs = Number.isFinite(customInterval) && customInterval >= 1000 ? customInterval : 6 * 60 * 60 * 1000;
   const firstDelayMs = Number.isFinite(customInterval) && customInterval >= 1000 ? customInterval : (15 + Math.floor(Math.random() * 30)) * 60 * 1000;
   const scheduleAutoCheck = (delay) => {
     autoUpdateTimer = setTimeout(() => {

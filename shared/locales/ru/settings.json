@@ -534,7 +534,6 @@
     "fullNotes": "Полный список изменений",
     "allReleases": "Все версии",
     "auto": "Автообновление",
-    "autoHint": "Ежедневно проверяет стабильные релизы и откатывает изменения при ошибке",
     "updating": "Обновление…",
     "rolledBackBadge": "Откат",
     "installNow": "Обновить до v{version}",
@@ -561,7 +560,24 @@
       "installing": "Установка v{version}…",
       "starting": "Запуск новой версии…",
       "verifying_health": "Проверка новой версии…"
-    }
+    },
+    "cfConfig": "Обновления Cloudflare",
+    "cfConfigured": "Настроено",
+    "cfNotConfigured": "Не настроено",
+    "cfTitle": "Настройки обновлений Cloudflare",
+    "cfHint": "Право Workers Scripts: Edit действует на уровне аккаунта Cloudflare. Чтобы не хранить токен в D1, задайте его через секрет Worker CF_UPDATE_API_TOKEN или отзывайте после ручного обновления.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Имя Worker",
+    "cfToken": "API-токен",
+    "cfTokenKept": "Сохранён (оставьте пустым, чтобы не менять)",
+    "cfSave": "Проверить и сохранить",
+    "cfSaved": "Настройки Cloudflare сохранены",
+    "cfClear": "Очистить",
+    "cfCleared": "Настройки Cloudflare удалены",
+    "cfOpenConfig": "Настроить токен Cloudflare",
+    "rollbackNow": "Откатить до v{version}",
+    "rollbackConfirm": "Переключить Cloudflare Worker обратно на v{version}?",
+    "rollbackDone": "Откат к v{version} выполнен. Перезагрузка…"
   },
   "autobackup": {
     "title": "Автоматическое резервное копирование",

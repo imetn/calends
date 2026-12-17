@@ -498,7 +498,6 @@
     "fullNotes": "Notas completas",
     "allReleases": "Todas las versiones",
     "auto": "Actualizaciones automáticas",
-    "autoHint": "Comprueba a diario las versiones estables y revierte automáticamente si falla",
     "updating": "Actualizando…",
     "rolledBackBadge": "Revertido",
     "installNow": "Actualizar a v{version}",
@@ -525,7 +524,24 @@
       "installing": "Instalando v{version}…",
       "starting": "Iniciando nueva versión…",
       "verifying_health": "Verificando nueva versión…"
-    }
+    },
+    "cfConfig": "Actualizaciones de Cloudflare",
+    "cfConfigured": "Configurado",
+    "cfNotConfigured": "Sin configurar",
+    "cfTitle": "Ajustes de actualización de Cloudflare",
+    "cfHint": "Workers Scripts: Edit se aplica a nivel de cuenta en Cloudflare. Para no guardar el token en D1, configúralo como secreto CF_UPDATE_API_TOKEN o usa una cuenta dedicada y revócalo tras actualizar.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Nombre del Worker",
+    "cfToken": "Token API",
+    "cfTokenKept": "Guardado (déjalo vacío para mantenerlo)",
+    "cfSave": "Verificar y guardar",
+    "cfSaved": "Configuración de Cloudflare guardada",
+    "cfClear": "Borrar",
+    "cfCleared": "Configuración de Cloudflare borrada",
+    "cfOpenConfig": "Configurar token de Cloudflare",
+    "rollbackNow": "Revertir a v{version}",
+    "rollbackConfirm": "¿Volver el Worker de Cloudflare a v{version}?",
+    "rollbackDone": "Revertido a v{version}. Recargando…"
   },
   "autobackup": {
     "title": "Copia automática",

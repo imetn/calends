@@ -498,7 +498,6 @@
     "fullNotes": "Vollständige Versionshinweise",
     "allReleases": "Alle Versionen",
     "auto": "Automatische Updates",
-    "autoHint": "Prüft täglich auf stabile Versionen und setzt bei Fehlern automatisch zurück",
     "updating": "Wird aktualisiert…",
     "rolledBackBadge": "Zurückgesetzt",
     "installNow": "Auf v{version} aktualisieren",
@@ -525,7 +524,24 @@
       "installing": "v{version} wird installiert…",
       "starting": "Neue Version wird gestartet…",
       "verifying_health": "Neue Version wird geprüft…"
-    }
+    },
+    "cfConfig": "Cloudflare-Updates",
+    "cfConfigured": "Konfiguriert",
+    "cfNotConfigured": "Nicht eingerichtet",
+    "cfTitle": "Cloudflare-Update-Einstellungen",
+    "cfHint": "Workers Scripts: Edit gilt auf Cloudflare-Kontoebene. Um das Token nicht in D1 zu speichern, nutze das Worker-Secret CF_UPDATE_API_TOKEN oder ein eigenes Konto und widerrufe es nach manuellen Updates.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker-Name",
+    "cfToken": "API-Token",
+    "cfTokenKept": "Gespeichert (leer lassen zum Behalten)",
+    "cfSave": "Prüfen und speichern",
+    "cfSaved": "Cloudflare-Update-Einstellungen gespeichert",
+    "cfClear": "Entfernen",
+    "cfCleared": "Cloudflare-Update-Einstellungen entfernt",
+    "cfOpenConfig": "Cloudflare-Token einrichten",
+    "rollbackNow": "Zurück zu v{version}",
+    "rollbackConfirm": "Cloudflare Worker zurück auf v{version} schalten?",
+    "rollbackDone": "Auf v{version} zurückgesetzt. Seite wird neu geladen…"
   },
   "autobackup": {
     "title": "Automatische Sicherung",
