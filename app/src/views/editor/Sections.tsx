@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { EditorStatus } from './useEditorFields.ts';
 import { MemberSheet } from '../Members.tsx';
 import { isDataIcon } from '../../../../shared/icon.ts';
-import { useIconUpload } from './icon-upload.tsx';
+import { type useIconUpload } from './icon-upload.tsx';
 
 import { StopFields } from '../../components/StopPanel.tsx';
 import {
@@ -444,9 +444,8 @@ export function SharingFields({ context }: { context: ReturnType<typeof useEdito
   );
 }
 
-/** 订阅图标：上传本地图片（缩成 128px 内嵌进数据里），也可拖入、粘贴图片；与钱包 Logo 一样，点「链接」才展开网址 / emoji 输入 */
-function IconField({ f, up }: { f: Subscription; up: (p: Partial<Subscription>) => void }) {
-  const pick = useIconUpload(up);
+/** 订阅图标：上传本地图片（缩成 128px 内嵌进数据里），也可拖入、粘贴图片或图片链接；与钱包 Logo 一样行内输入 */
+function IconField({ f, up, pick }: { f: Subscription; up: (p: Partial<Subscription>) => void; pick: ReturnType<typeof useIconUpload> }) {
   const embedded = isDataIcon(f.icon);
   return (
     <div className="cell icon-field" onDragOver={pick.onDragOver} onDrop={pick.onDrop}>
@@ -460,25 +459,39 @@ function IconField({ f, up }: { f: Subscription; up: (p: Partial<Subscription>) 
         {/* 内嵌图片不把整串 base64 塞进来：留空并提示，输入网址或 emoji 即替换 */}
         <LinkInput
           value={embedded ? '' : (f.icon ?? '')}
-          placeholder={embedded ? t('editor.field.iconImported') : t('editor.field.auto')}
+          placeholder={pick.busy ? t('editor.field.iconSaving') : embedded ? t('editor.field.iconImported') : t('editor.field.auto')}
           aria-label={t('editor.field.icon')}
-          onChange={(e) => up({ icon: (e.target as HTMLInputElement).value || undefined })}
+          disabled={pick.busy}
+          onChange={(e) => {
+            pick.cancel();
+            up({ icon: (e.target as HTMLInputElement).value || undefined });
+          }}
           onPaste={pick.onPaste}
         />
         <button type="button" className="chip-btn" disabled={pick.busy} title={t('editor.field.iconUploadHelp')} onClick={pick.open}>
           {t('editor.field.iconUpload')}
         </button>
         {/* 网址和 emoji 删掉输入就清空；上传的图片输入框里没有内容，悬停图标出现 × 清除 */}
-        <ClearablePreview label={t('editor.field.iconClear')} disabled={pick.busy} onClear={embedded ? () => up({ icon: undefined }) : undefined}>
+        <ClearablePreview
+          label={t('editor.field.iconClear')}
+          disabled={pick.busy}
+          onClear={
+            embedded
+              ? () => {
+                  pick.cancel();
+                  up({ icon: undefined });
+                }
+              : undefined
+          }
+        >
           <SubIcon sub={f} size={28} />
         </ClearablePreview>
-        {pick.input}
       </span>
     </div>
   );
 }
 
-export function MoreFields({ context }: { context: ReturnType<typeof useEditorFields> }) {
+export function MoreFields({ context, iconPick }: { context: ReturnType<typeof useEditorFields>; iconPick: ReturnType<typeof useIconUpload> }) {
   const { isNew, f, up, state, today, val, lt, setTransfer, setPerk, linkedItems, setBundleSheet, more } = context;
   // 下次扣款日按保存后的样子显示：改了周期或提前天数，这里跟着重算；手动改的直接存成下次扣款日
   const saved = state.subscriptions.find((s) => s.id === f.id);
@@ -744,7 +757,7 @@ export function MoreFields({ context }: { context: ReturnType<typeof useEditorFi
           <Cell label={t('editor.field.manageUrl')}>
             <input value={f.manageUrl ?? ''} placeholder={t('editor.field.optional')} onChange={(e) => up({ manageUrl: val(e) || undefined })} />
           </Cell>
-          <IconField f={f} up={up} />
+          <IconField f={f} up={up} pick={iconPick} />
           {isDomainCat(f.category) && (
             <Cell label={t('editor.field.showDomain')} sub={t(f.showOnPublic ? 'editor.field.showDomainOn' : 'editor.field.showDomainOff')}>
               <Toggle label={t('editor.field.showDomain')} checked={!!f.showOnPublic} onChange={(v) => up({ showOnPublic: v || undefined })} />

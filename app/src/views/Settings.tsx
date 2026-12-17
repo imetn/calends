@@ -18,6 +18,8 @@ import { ClearablePreview, LinkInput, Toggle } from '../components/inputs.tsx';
 import { adoptRestored, api, logout, refreshFx, rotateIcs, saveSettings, saveSub, syncFx } from '../store.ts';
 import { backupFilesUrl, putBlobs, readBackupZip } from '../files.ts';
 import { copyText, run, toast } from '../toast.ts';
+import { compressSiteAvatar } from '../handoff.ts';
+import { useRemoteImagePaste } from '../remote-icon.ts';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { ChannelsGroup } from './Channels.tsx';
 import { SecurityGroup } from './Security.tsx';
@@ -307,7 +309,14 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
               onBlur={() => name.trim() !== s.displayName && run(() => saveSettings({ displayName: name.trim() }), t('settings.toast.saved'))}
             />
           </Cell>
-          <AvatarField avatar={s.avatar} onChange={(v) => run(() => saveSettings({ avatar: v as string | undefined }), t('settings.toast.saved'))} />
+          <AvatarField
+            avatar={s.avatar}
+            onChange={(v, opts) =>
+              opts?.silent
+                ? saveSettings({ avatar: v as string | undefined })
+                : run(() => saveSettings({ avatar: v as string | undefined }), t('settings.toast.saved'))
+            }
+          />
           <Cell label={t('settings.general.startPage')}>
             <Picker
               value={s.startPage ?? ''}
@@ -854,7 +863,7 @@ export function AvatarField({
   fallback?: string;
   defaultLabel?: string;
   linkHint?: string;
-  onChange: (v: string | null) => void | Promise<unknown>;
+  onChange: (v: string | null, opts?: { silent?: boolean }) => void | Promise<unknown>;
 }) {
   const linkOf = (v?: string) => (v?.startsWith('data:') ? '' : (v ?? ''));
   const [url, setUrl] = useState(linkOf(avatar));
@@ -866,23 +875,22 @@ export function AvatarField({
   }
   const file = useRef<HTMLInputElement>(null);
   const set = onChange;
+  const remote = useRemoteImagePaste({
+    compress: compressSiteAvatar,
+    onSave: async (dataUrl) => {
+      await set(dataUrl, { silent: true });
+      setUrl('');
+    },
+    onFallback: (u) => {
+      setUrl(u);
+      if (u !== linkOf(avatar)) void Promise.resolve(set(u, { silent: true })).catch(() => {});
+    },
+  });
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target as HTMLInputElement;
     const fl = input.files?.[0];
     input.value = '';
-    if (!fl) return;
-    const img = new Image();
-    img.onload = () => {
-      const n = 256;
-      const side = Math.min(img.width, img.height);
-      const c = document.createElement('canvas');
-      c.width = c.height = n;
-      c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, n, n);
-      URL.revokeObjectURL(img.src);
-      setUrl('');
-      void set(c.toDataURL('image/webp', 0.9));
-    };
-    img.src = URL.createObjectURL(fl);
+    if (fl) void remote.runFile(fl);
   };
   let source = defaultLabel;
   // 用了外部链接时，标签下换成链接的隐私说明（公开页头像会被访客浏览器直接请求）
@@ -898,14 +906,32 @@ export function AvatarField({
         <span className="cell-r">
           <LinkInput
             value={url}
+            placeholder={remote.busy ? t('editor.field.iconSaving') : undefined}
             aria-label={t('wallet.logo.link')}
-            onChange={(e) => setUrl((e.target as HTMLInputElement).value)}
-            onBlur={() => url.trim() !== linkOf(avatar) && void set(url.trim() || null)}
+            disabled={remote.busy}
+            onChange={(e) => {
+              remote.cancel();
+              setUrl((e.target as HTMLInputElement).value);
+            }}
+            onBlur={() => !remote.busy && url.trim() !== linkOf(avatar) && void set(url.trim() || null)}
+            onPaste={remote.onPaste}
           />
-          <button type="button" className="chip-btn" onClick={() => file.current?.click()}>
+          <button type="button" className="chip-btn" disabled={remote.busy} onClick={() => file.current?.click()}>
             {t('wallet.logo.upload')}
           </button>
-          <ClearablePreview label={t('wallet.logo.clear')} onClear={avatar?.startsWith('data:') ? () => (setUrl(''), void set(null)) : undefined}>
+          <ClearablePreview
+            label={t('wallet.logo.clear')}
+            disabled={remote.busy}
+            onClear={
+              avatar?.startsWith('data:')
+                ? () => {
+                    remote.cancel();
+                    setUrl('');
+                    void set(null);
+                  }
+                : undefined
+            }
+          >
             <img className="avatar-preview" src={base(avatarOf({ avatar: avatar ?? fallback }))} alt="" />
           </ClearablePreview>
           <input ref={file} type="file" accept="image/*" hidden onChange={onFile} />

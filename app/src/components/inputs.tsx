@@ -281,18 +281,21 @@ export function Stepper({
 /** 图片链接输入框：失焦时长链接只显示域名和文件名，聚焦后恢复完整链接可改 */
 export function LinkInput({ value, onFocus, onBlur, ...rest }: Omit<JSX.IntrinsicElements['input'], 'value'> & { value: string }) {
   const [editing, setEditing] = useState(false);
+  // 禁用聚焦中的输入框时浏览器不会派发 blur；同步退出编辑态，避免恢复可用后长链接卡在未简写状态
+  if (editing && rest.disabled) setEditing(false);
+  const active = editing && !rest.disabled;
   const short = shortLink(value);
   const ref = useRef<HTMLInputElement>(null);
   // 窄屏放不下简写时滚到末尾，露出文件名而不是被截掉
   useLayoutEffect(() => {
-    if (!editing && ref.current) ref.current.scrollLeft = ref.current.scrollWidth;
-  }, [editing, short]);
+    if (!active && ref.current) ref.current.scrollLeft = ref.current.scrollWidth;
+  }, [active, short]);
   return (
     <input
       {...rest}
       ref={ref}
-      value={editing ? value : short}
-      title={!editing && short !== value ? value : undefined}
+      value={active ? value : short}
+      title={!active && short !== value ? value : undefined}
       onFocus={(e) => (setEditing(true), onFocus?.(e))}
       onBlur={(e) => (setEditing(false), onBlur?.(e))}
     />

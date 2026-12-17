@@ -54,6 +54,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
   };
 
   const [busy, submit] = useSubmit();
+  const [iconBusy, setIconBusy] = useState(false);
   const save = async () => {
     if (!priceValid) return;
     let out: Subscription;
@@ -170,7 +171,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
           >
             {t('common.cancel')}
           </button>
-          <button className="btn primary" disabled={busy || !f.name.trim() || !priceValid} onClick={() => void submit(save)}>
+          <button className="btn primary" disabled={busy || iconBusy || !f.name.trim() || !priceValid} onClick={() => void submit(save)}>
             {isNew ? t('common.add') : t('common.done')}
           </button>
         </>
@@ -220,6 +221,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
           setStop={setStop}
           linked={linked}
           setLinked={setLinked}
+          onIconBusy={setIconBusy}
           history={!isNew && <ChangePanel key={historyReset} f={f} setF={setF} state={state} today={today} onPriceValidity={setPriceValid} />}
         />
       </div>

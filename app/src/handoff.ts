@@ -126,43 +126,223 @@ export function takeHandoff(): HandoffPayload | null {
   }
 }
 
+const LOCAL_ICON_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const REMOTE_ICON_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'image/svg+xml',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'image/bmp',
+  'image/apng',
+]);
+const UPSCALE_ICON_TYPES = new Set(['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']);
+const IMG_ELEMENT_ONLY_TYPES = new Set(['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']);
+
+function normalizeImageMime(raw: string): string {
+  const mime = raw.split(';')[0].trim().toLowerCase();
+  return mime === 'image/jpg' ? 'image/jpeg' : mime;
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('read failed')));
+    reader.onerror = () => reject(reader.error ?? new Error('read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('decode failed'));
+    el.src = src;
+  });
+}
+
+/** 计算归一化像素尺寸（把任意正数 viewBox 映射到 maxEdge，兼顾小数与超大坐标系） */
+function normalizedSvgPixels(svgTag: string, maxEdge = 256): { width: number; height: number } {
+  const m = /viewBox\s*=\s*["']\s*[\d.eE+-]+[\s,]+[\d.eE+-]+[\s,]+([\d.eE+-]+)[\s,]+([\d.eE+-]+)\s*["']/i.exec(svgTag);
+  const w = m ? Number(m[1]) : 0;
+  const h = m ? Number(m[2]) : 0;
+  if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+    const k = maxEdge / Math.max(w, h);
+    return { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) };
+  }
+  return { width: maxEdge, height: maxEdge };
+}
+
+/** 给缺省或百分比宽高的 <svg> 补写显式像素 width/height，避免 Firefox/Safari 在 drawImage 时画出全透明空图 */
+async function patchSvgDimensions(file: Blob): Promise<string | undefined> {
+  const text = await file.text();
+  const openTag = /<svg\b[^>]*>/i.exec(text);
+  if (!openTag) return undefined;
+  const { width, height } = normalizedSvgPixels(openTag[0]);
+  const cleaned = openTag[0].replace(/\s+(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  const patched = `${text.slice(0, openTag.index)}${cleaned.slice(0, -1)} width="${width}" height="${height}">${text.slice(openTag.index + openTag[0].length)}`;
+  return blobToDataUrl(new Blob([patched], { type: 'image/svg+xml' }));
+}
+
+function safeToDataUrl(canvas: HTMLCanvasElement, type: string, quality?: number): string | undefined {
+  try {
+    const url = canvas.toDataURL(type, quality);
+    return isDataIcon(url) ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 在浏览器内把图片 Blob 解码成可画进 canvas 的图像：优先 createImageBitmap，SVG/ICO 回落 data URL + Image（不依赖 blob: CSP） */
+async function decodeImage(file: Blob, mime: string): Promise<{ source: CanvasImageSource; width: number; height: number; close?: () => void }> {
+  if (!IMG_ELEMENT_ONLY_TYPES.has(mime) && typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file);
+      return { source: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close() };
+    } catch {
+      /* 部分格式（如动态 GIF/特殊编码）由 Image 回落尝试 */
+    }
+  }
+  let img = await loadHtmlImage(await blobToDataUrl(file));
+  const badSize = !img.naturalWidth || !img.naturalHeight || img.naturalWidth < 1 || img.naturalHeight < 1 || img.naturalWidth * img.naturalHeight > 40_000_000;
+  if (badSize && mime === 'image/svg+xml') {
+    const patchedSrc = await patchSvgDimensions(file);
+    if (patchedSrc) img = await loadHtmlImage(patchedSrc);
+  }
+  if (!img.naturalWidth || !img.naturalHeight) throw new Error('decode failed');
+  return { source: img, width: img.naturalWidth, height: img.naturalHeight };
+}
+
 /**
- * 本地图片 → 订阅图标：等比缩进 128 见方、保留透明，重新编码（丢掉原图元数据），
+ * 本地或在线拉取的图片 → 订阅图标：等比缩进 128 见方、保留透明，重新编码（丢掉原图元数据与 SVG 脚本），
  * 优先 WebP，浏览器不支持时回落 PNG；结果再过一遍 iconInput，保证与导入、MCP 写入的约束一致。
  */
-export async function compressIcon(file: Blob): Promise<string> {
+export async function compressIcon(file: Blob, opts: { remote?: boolean } = {}): Promise<string> {
   const invalid = () => new Error(t('editor.field.iconUploadInvalid'));
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > AVATAR_INPUT_MAX_BYTES) throw invalid();
-  let bmp: ImageBitmap;
+  const mime = normalizeImageMime(file.type);
+  const allowed = opts.remote ? REMOTE_ICON_TYPES : LOCAL_ICON_TYPES;
+  if (!allowed.has(mime) || !file.size || file.size > AVATAR_INPUT_MAX_BYTES) throw invalid();
+  let decoded: Awaited<ReturnType<typeof decodeImage>>;
   try {
-    bmp = await createImageBitmap(file);
+    decoded = await decodeImage(file, mime);
   } catch {
     throw invalid();
   }
   try {
-    const fit = iconFit(bmp.width, bmp.height);
+    const fit = iconFit(decoded.width, decoded.height, ICON_UPLOAD_SIZE, !!opts.remote && UPSCALE_ICON_TYPES.has(mime));
     if (!fit) throw invalid();
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = ICON_UPLOAD_SIZE;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw invalid();
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(bmp, fit.x, fit.y, fit.w, fit.h);
+    ctx.drawImage(decoded.source, fit.x, fit.y, fit.w, fit.h);
+    let encodedAny = false;
     for (const q of [0.9, 0.8, 0.65, 0.5]) {
-      const url = canvas.toDataURL('image/webp', q);
-      const data = isDataIcon(url) ? url : canvas.toDataURL('image/png');
+      const webp = safeToDataUrl(canvas, 'image/webp', q);
+      const data = webp ?? safeToDataUrl(canvas, 'image/png');
+      if (!data) throw invalid();
+      encodedAny = true;
       try {
         const icon = iconInput(data);
         if (icon) return icon;
       } catch {
         /* 超出大小上限：降低质量再试；PNG 没有质量可调，直接失败 */
       }
-      if (!url.startsWith('data:image/webp')) break;
+      if (!webp) break;
     }
+    if (!encodedAny) throw invalid();
     // 图能解码、只是压不进 64 KB（多见于不支持 WebP 编码、回落 PNG 的浏览器）：别让人以为是格式或 8 MB 的问题
     throw new Error(t('editor.field.iconUploadTooLarge'));
   } finally {
-    bmp.close();
+    decoded.close?.();
+  }
+}
+
+/** 支付方式自定义 Logo：等比缩至长边 ≤ 160px 并转为内嵌图片（保留透明与宽标比例），不依赖 blob: URL */
+export async function compressLogo(file: Blob): Promise<string> {
+  const invalid = () => new Error(t('editor.field.iconUploadInvalid'));
+  const mime = normalizeImageMime(file.type);
+  if ((mime && !REMOTE_ICON_TYPES.has(mime)) || !file.size || file.size > AVATAR_INPUT_MAX_BYTES) throw invalid();
+  let decoded: Awaited<ReturnType<typeof decodeImage>>;
+  try {
+    decoded = await decodeImage(file, mime);
+  } catch {
+    throw invalid();
+  }
+  try {
+    if (
+      !Number.isFinite(decoded.width) ||
+      !Number.isFinite(decoded.height) ||
+      decoded.width < 1 ||
+      decoded.height < 1 ||
+      decoded.width * decoded.height > 40_000_000
+    )
+      throw invalid();
+    const max = 160;
+    const k = UPSCALE_ICON_TYPES.has(mime) ? max / Math.max(decoded.width, decoded.height) : Math.min(1, max / Math.max(decoded.width, decoded.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(decoded.width * k));
+    canvas.height = Math.max(1, Math.round(decoded.height * k));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw invalid();
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
+    for (const q of [0.9, 0.8, 0.65, 0.5]) {
+      const webp = safeToDataUrl(canvas, 'image/webp', q);
+      const data = webp ?? safeToDataUrl(canvas, 'image/png');
+      if (!data) throw invalid();
+      if (data.length <= 200_000) return data;
+      if (!webp) break;
+    }
+    throw new Error(t('editor.field.iconUploadTooLarge'));
+  } finally {
+    decoded.close?.();
+  }
+}
+
+/** 站点/公开页头像：居中裁成 256×256 WebP（回落 PNG），确保不超过服务端 300 KB 字符上限 */
+export async function compressSiteAvatar(file: Blob): Promise<string> {
+  const invalid = () => new Error(t('server.invalidAvatar'));
+  const mime = normalizeImageMime(file.type);
+  if ((mime && !REMOTE_ICON_TYPES.has(mime)) || !file.size || file.size > AVATAR_INPUT_MAX_BYTES) throw invalid();
+  let decoded: Awaited<ReturnType<typeof decodeImage>>;
+  try {
+    decoded = await decodeImage(file, mime);
+  } catch {
+    throw invalid();
+  }
+  try {
+    if (
+      !Number.isFinite(decoded.width) ||
+      !Number.isFinite(decoded.height) ||
+      decoded.width < 1 ||
+      decoded.height < 1 ||
+      decoded.width * decoded.height > 40_000_000
+    )
+      throw invalid();
+    const n = 256;
+    const side = Math.min(decoded.width, decoded.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = n;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw invalid();
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(decoded.source, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side, 0, 0, n, n);
+    for (const q of [0.9, 0.8, 0.65, 0.5]) {
+      const webp = safeToDataUrl(canvas, 'image/webp', q);
+      const data = webp ?? safeToDataUrl(canvas, 'image/png');
+      if (!data) throw invalid();
+      if (data.length <= 300_000) return data;
+      if (!webp) break;
+    }
+    throw invalid();
+  } finally {
+    decoded.close?.();
   }
 }
 

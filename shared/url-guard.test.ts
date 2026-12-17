@@ -17,6 +17,7 @@ test('图片中转只允许公网 https 地址：回环、私网、链路本地�
     'ftp://example.com/a.png',
     'not a url',
     'https://localhost/a.png',
+    'https://localhost./a.png',
     'https://foo.localhost/a.png',
     'https://printer.local/a.png',
     'https://db.internal/a.png',

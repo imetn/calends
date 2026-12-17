@@ -69,7 +69,7 @@ import type { Revision } from './store.ts';
 import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
 import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
-import { fetchPublic } from './url-guard.ts';
+import { proxyImage } from './img.ts';
 import { TOOLS, toolTitle } from './ai/mcp-tools.ts';
 import { appStorePlans, searchAppStore } from './appstore.ts';
 import { exportAll, parseBackup, restoreAll } from './backup.ts';
@@ -89,7 +89,7 @@ import { PRIMARY_SKILL_URI, renderStandaloneSkillMd } from './ai/mcp-skills.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { t } from '../shared/i18n.ts';
 import { ensureMigrated } from './migrate.ts';
-import { edgeCache, HttpError, readJson } from './http.ts';
+import { HttpError, readJson } from './http.ts';
 import {
   backupWithFiles,
   deleteFile,
@@ -210,16 +210,9 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/state' && method === 'GET') return json(await loadState(env));
   if (method !== 'GET' && !dev && !sameOrigin(req)) return bad('forbidden', 403);
 
-  // 图片中转：分享图要把订阅图标画进 canvas，跨域图片会污染画布，所以经同源转一道。只转 https 的图片，限 1MB
+  // 图片中转：供导出画布同源加载，以及粘贴在线图标时由后端拉取一次后转存本地
   if (path === '/api/img' && method === 'GET') {
-    // 只转公网地址，跳转的每一跳也检查：不能被拿来探测服务器所在的内网
-    const res = await fetchPublic(new URL(req.url).searchParams.get('u') ?? '', edgeCache(86400, true));
-    if (!res) return bad('bad url', 400);
-    const type = res.headers.get('content-type') ?? '';
-    if (!res.ok || !type.startsWith('image/')) return bad('not an image', 502);
-    const body = await res.arrayBuffer();
-    if (body.byteLength > 1_000_000) return bad('too large', 413);
-    return new Response(body, { headers: { 'content-type': type, 'cache-control': 'private, max-age=86400' } });
+    return proxyImage(new URL(req.url).searchParams.get('u') ?? '', { signal: req.signal });
   }
   // 文件中心：内容经登录会话读写；公开页拿不到，MCP 只能经上方的限时文件链接或文件工具
   if (path === '/api/files' && method === 'POST') return json(await uploadFile(req, env), 201);

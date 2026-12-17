@@ -93,6 +93,7 @@ export function PerkSheet({
   const [busy, submit] = useSubmit();
   const enterEdit = () => {
     if (!edit) return;
+    pick.cancel();
     setName(edit.name);
     setIcon(edit.icon ?? '');
     setFrom(edit.from ?? '');
@@ -205,10 +206,21 @@ export function PerkSheet({
             </ConfirmButton>
           )}
           <span className="grow" />
-          <button type="button" className="btn" onClick={startInView ? () => setEditing(false) : onClose}>
+          <button
+            type="button"
+            className="btn"
+            onClick={
+              startInView
+                ? () => {
+                    pick.cancel();
+                    setEditing(false);
+                  }
+                : onClose
+            }
+          >
             {t('common.cancel')}
           </button>
-          <button type="button" className="btn primary" disabled={busy || !valid} onClick={save}>
+          <button type="button" className="btn primary" disabled={busy || pick.busy || !valid} onClick={save}>
             {t('common.save')}
           </button>
         </>
@@ -239,10 +251,12 @@ export function PerkSheet({
               placeholder={t('detail.perk.namePlaceholder')}
               onChange={setName}
               onPick={(h) => {
+                pick.cancel();
                 setName(h.name.split(/\s*[:：|]\s*|\s[-–—]\s/)[0].trim());
                 if (h.icon) setIcon(h.icon);
               }}
               onPickCatalog={(c) => {
+                pick.cancel();
                 setName(c.name);
                 if (c.icon) setIcon(c.icon);
               }}
@@ -258,15 +272,30 @@ export function PerkSheet({
             <span className="cell-r icon-actions">
               <LinkInput
                 value={embedded ? '' : icon}
-                placeholder={embedded ? t('editor.field.iconImported') : t('editor.field.auto')}
+                placeholder={pick.busy ? t('editor.field.iconSaving') : embedded ? t('editor.field.iconImported') : t('editor.field.auto')}
                 aria-label={t('editor.field.icon')}
-                onChange={(e) => setIcon((e.target as HTMLInputElement).value)}
+                disabled={pick.busy}
+                onChange={(e) => {
+                  pick.cancel();
+                  setIcon((e.target as HTMLInputElement).value);
+                }}
                 onPaste={pick.onPaste}
               />
               <button type="button" className="chip-btn" disabled={pick.busy} title={t('editor.field.iconUploadHelp')} onClick={pick.open}>
                 {t('editor.field.iconUpload')}
               </button>
-              <ClearablePreview label={t('editor.field.iconClear')} disabled={pick.busy} onClear={icon.trim() ? () => setIcon('') : undefined}>
+              <ClearablePreview
+                label={t('editor.field.iconClear')}
+                disabled={pick.busy}
+                onClear={
+                  icon.trim()
+                    ? () => {
+                        pick.cancel();
+                        setIcon('');
+                      }
+                    : undefined
+                }
+              >
                 <PerkIcon perk={{ name: name || ' ', icon: icon.trim() || undefined }} size={28} />
               </ClearablePreview>
               {pick.input}

@@ -523,6 +523,7 @@ test('钱包 Logo 与头像：图片链接行内输入，实际图标固定在�
     assert.doesNotMatch(src, /setLink|linkBtn/, file);
     assert.match(src, /<span className="cell-r">\s*<LinkInput\s/, file);
     const row = src.slice(src.indexOf('<div className="cell logo-field">'));
+    assert.match(row, /onPaste=\{remote\.onPaste\}/, `${file}：粘贴在线图片链接走后端转存本地`);
     const preview = row.search(/<MethodMark|className="avatar-preview"/);
     assert.ok(preview > row.indexOf("t('wallet.logo.clear')"), `${file}：图标在上传、清除按钮之后`);
   }
@@ -552,6 +553,8 @@ test('上传头像的空链接框未编辑时失焦保留头像，编辑链接�
         'avatarOf',
         'LinkInput',
         'ClearablePreview',
+        'compressSiteAvatar',
+        'useRemoteImagePaste',
         `${result.code}; return AvatarField;`,
       )(
         React,
@@ -562,6 +565,8 @@ test('上传头像的空链接框未编辑时失焦保留头像，编辑链接�
         (v: { avatar?: string }) => v.avatar,
         'input',
         'ClearablePreview',
+        async () => '',
+        () => ({ busy: false, cancel: () => {}, onPaste: () => {}, runFile: async () => {} }),
       );
       const render = () => {
         cursor = 0;
