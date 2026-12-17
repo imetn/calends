@@ -49,7 +49,7 @@ jobs:
           if [[ "$TARGET_REF" == "latest" ]]; then
             # 通过公开 releases/latest 跳转解析最新稳定版标签，不消耗 GitHub API 限额
             latest_url="${UPSTREAM_LATEST_URL:-https://github.com/imetn/calends/releases/latest}"
-            resolved="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$latest_url")"
+            resolved="$(curl -fsSL --max-time 30 --retry 2 -o /dev/null -w '%{url_effective}' "$latest_url")"
             tag="${resolved##*/}"
             if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
               echo "::error::Could not resolve latest stable release tag from $latest_url"
