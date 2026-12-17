@@ -343,17 +343,37 @@ test('Cloudflare 全链路分步更新、Range 切片校验、绑定继承、一
     await scheduledCfUpdate(env, '1.95.0', tSkip, opts);
     assert.equal(activeVersionId, 'ver-1950', '已回滚的 1.96.0 不能在 6 小时后被自动更新撤销回滚');
 
-    // 8. 清除配置后重新通过 Worker Secret CF_UPDATE_API_TOKEN 注入令牌：D1 中绝不写入明文令牌，Cron 正常自动升级
+    // 8. 先在设置页存入明文令牌，随后配置 Worker Secret CF_UPDATE_API_TOKEN：读取状态时自动清空 D1 残留令牌，且新保存绝不落盘
+    const rawBefore = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind('cf_updater_config').first<{ value: string }>();
+    assert.equal(rawBefore?.value.includes('scoped-worker-token'), true);
+    env.CF_UPDATE_API_TOKEN = 'scoped-worker-token';
+    await viewCfUpdateStatus(env, '1.95.0', tSkip);
+    const rawScrubbed = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind('cf_updater_config').first<{ value: string }>();
+    assert.equal(rawScrubbed?.value.includes('scoped-worker-token'), false, '配置 Secret 后应主动清理 D1 中残留的旧明文令牌');
+
     await deleteCfUpdaterConfig(env);
     assert.equal((await viewCfUpdateStatus(env, '1.96.0')).supported, false);
-    env.CF_UPDATE_API_TOKEN = 'scoped-worker-token';
     const savedEnv = await saveCfUpdaterConfig(env, { accountId: ACCOUNT_ID, scriptName: SCRIPT_NAME, token: '', autoUpdate: true }, opts);
     assert.equal(savedEnv.ok, true);
     const rawKv = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind('cf_updater_config').first<{ value: string }>();
     assert.ok(rawKv);
     assert.equal(rawKv.value.includes('scoped-worker-token'), false, '配置了 CF_UPDATE_API_TOKEN Secret 时绝不可把令牌写入 D1');
 
-    await scheduledCfUpdate(env, '1.95.0', tSkip + 7 * 3600_000, opts);
+    // 验证默认 GitHub 路径走 github.com/imetn/calends/releases/latest 跳转（不消耗 api.github.com 60次/小时限额）
+    let hitReleasesLatest = false;
+    const defaultGhFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      assert.equal(url.includes('api.github.com'), false, 'Cron 自动检查不得请求未认证的 api.github.com');
+      if (url === 'https://github.com/imetn/calends/releases/latest') {
+        hitReleasesLatest = true;
+        const r = new Response('', { status: 200 });
+        Object.defineProperty(r, 'url', { value: 'https://github.com/imetn/calends/releases/tag/v1.96.0' });
+        return r;
+      }
+      return mockFetch(input, init);
+    };
+    await scheduledCfUpdate(env, '1.95.0', tSkip + 7 * 3600_000, { cfApiBase: opts.cfApiBase, publicKeyPem: publicKey, fetchFn: defaultGhFetch });
+    assert.equal(hitReleasesLatest, true);
     assert.equal(activeVersionId, 'ver-1960');
     const afterAuto = await viewCfUpdateStatus(env, '1.96.0', tSkip + 7 * 3600_000);
     assert.equal(afterAuto.state?.phase, 'succeeded');
@@ -483,13 +503,13 @@ test('Cloudflare 自动更新：超过 30 个变更资产在会话过期前完�
     const opts = { releaseUrl: 'https://mock.invalid/releases', cfApiBase: 'https://api.mock.invalid/client/v4', publicKeyPem: publicKey, fetchFn: mockFetch };
     await saveCfUpdaterConfig(env, { accountId: ACCOUNT_ID, scriptName: SCRIPT_NAME, token: validToken, autoUpdate: true }, opts);
 
-    // 回归 0：刚发版但清单还在构建（404）时，自动检查既不写失败状态也不消耗 6 小时冷却，下一刻钟自动重试成功
+    // 回归 0：刚发版但清单还在构建（404）时，60 分钟宽限期内不写失败状态也不消耗冷却；超过 60 分钟则进入正常 6 小时冷却避免无限重试
     const t0 = Date.UTC(2026, 11, 17, 10, 0, 0);
     let manifestReadyNow = false;
     const gatedFetch: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url.endsWith('/releases/latest')) {
-        return new Response(JSON.stringify({ tag_name: 'v1.96.0', published_at: new Date(t0 - 2 * 60_000).toISOString() }), {
+        return new Response(JSON.stringify({ tag_name: 'v1.96.0' }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
@@ -503,44 +523,49 @@ test('Cloudflare 自动更新：超过 30 个变更资产在会话过期前完�
     await scheduledCfUpdate(env, '1.95.0', t0, gatedOpts);
     const after404 = await viewCfUpdateStatus(env, '1.95.0', t0);
     assert.equal(after404.state, null, '清单 404 不应覆盖成 failed 状态');
-    assert.equal(after404.cf?.lastAutoCheckAt, undefined, '清单 404 在宽限期内不应消耗 6 小时冷却');
+    assert.equal(after404.cf?.lastAutoCheckAt, undefined, '清单 404 在 60 分钟宽限期内不应消耗 6 小时冷却');
+    // 超过 60 分钟清单仍 404：应记入 lastAutoCheckAt 避免每 15 分钟无限重试
+    await scheduledCfUpdate(env, '1.95.0', t0 + 61 * 60_000, gatedOpts);
+    const afterGrace = await viewCfUpdateStatus(env, '1.95.0', t0 + 61 * 60_000);
+    assert.ok(afterGrace.cf?.lastAutoCheckAt, '超过 60 分钟宽限后应记入冷却时间');
 
-    // 回归 1：15 分钟后清单就绪，36 个变更资产按 Free Plan 6 文件/步 在 3 次 Cron tick（30 分钟）内完成，远低于 50 分钟会话有效期
+    // 回归 1：冷却结束后清单就绪，36 个变更资产按 Free Plan 6 文件/步 在 3 次 Cron tick（30 分钟）内完成，远低于 50 分钟会话有效期
     manifestReadyNow = true;
-    await scheduledCfUpdate(env, '1.95.0', t0 + 15 * 60_000, gatedOpts);
+    const tReady = t0 + 8 * 3600_000;
+    await scheduledCfUpdate(env, '1.95.0', tReady, gatedOpts);
     assert.equal(uploadedSet.size, 12, '首轮 Cron 启动后应推进 2 批共 12 个资源');
-    await scheduledCfUpdate(env, '1.95.0', t0 + 30 * 60_000, gatedOpts);
+    await scheduledCfUpdate(env, '1.95.0', tReady + 15 * 60_000, gatedOpts);
     assert.equal(uploadedSet.size, 30, '第二轮 Cron 应推进 3 批共 30 个资源');
-    await scheduledCfUpdate(env, '1.95.0', t0 + 45 * 60_000, gatedOpts);
+    await scheduledCfUpdate(env, '1.95.0', tReady + 30 * 60_000, gatedOpts);
     assert.equal(uploadedSet.size, allHashes.length);
     assert.equal(activeVersionId, 'ver-1960');
-    assert.equal((await viewCfUpdateStatus(env, '1.96.0', t0 + 45 * 60_000)).state?.phase, 'succeeded');
+    assert.equal((await viewCfUpdateStatus(env, '1.96.0', tReady + 30 * 60_000)).state?.phase, 'succeeded');
 
     // 回归 1.5：并发调用 stepCfUpdate 必须由租约互斥拦截（返回 409），绝不重复切流或覆盖结果
     activeVersionId = 'ver-1950';
-    const startedConcurrent = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: t0 + 50 * 60_000 });
+    const startedConcurrent = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: tReady + 35 * 60_000 });
     assert.equal(startedConcurrent.ok, true);
     let concurrentStatus = 0;
     onDeployInFlight = async () => {
-      const r2 = await stepCfUpdate(env, { ...opts, nowMs: t0 + 50 * 60_000 });
+      const r2 = await stepCfUpdate(env, { ...opts, nowMs: tReady + 35 * 60_000 });
       assert.equal(r2.ok, false);
       concurrentStatus = r2.status;
     };
-    const r1 = await stepCfUpdate(env, { ...opts, nowMs: t0 + 50 * 60_000 });
+    const r1 = await stepCfUpdate(env, { ...opts, nowMs: tReady + 35 * 60_000 });
     assert.equal(r1.ok, true);
     assert.equal(concurrentStatus, 409, '并发步进应收到 409 互斥拒绝');
 
     // 回归 2：最终切流请求在途时，用户并发关闭自动更新并轮换令牌，部署完成后新设置与新令牌必须保留
     activeVersionId = 'ver-1950';
-    const started1 = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: t0 + 55 * 60_000 });
+    const started1 = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: tReady + 40 * 60_000 });
     assert.equal(started1.ok, true);
     onDeployInFlight = async () => {
       validToken = 'tok-v2';
       await saveCfUpdaterConfig(env, { accountId: ACCOUNT_ID, scriptName: SCRIPT_NAME, token: 'tok-v2', autoUpdate: false }, opts);
     };
-    const deployed1 = await stepCfUpdate(env, { ...opts, nowMs: t0 + 55 * 60_000 });
+    const deployed1 = await stepCfUpdate(env, { ...opts, nowMs: tReady + 40 * 60_000 });
     assert.equal(deployed1.ok, true);
-    const afterModify = await viewCfUpdateStatus(env, '1.96.0', t0 + 55 * 60_000);
+    const afterModify = await viewCfUpdateStatus(env, '1.96.0', tReady + 40 * 60_000);
     assert.equal(afterModify.autoUpdate, false, '部署期间关闭的自动更新不能被旧快照恢复为 true');
     assert.equal(afterModify.cf?.previousVersionId, 'ver-1950', '同一 Worker 的回滚元数据仍应写入');
     // 验证存储的新令牌未退回旧令牌（回滚请求使用 tok-v2 才能通过鉴权）
@@ -550,24 +575,25 @@ test('Cloudflare 自动更新：超过 30 个变更资产在会话过期前完�
     // 回归 3：最终切流请求在途时，用户清除了配置，部署完成后绝不能复活已删除凭据与自动更新开关
     activeVersionId = 'ver-1950';
     await setCfAutoUpdate(env, true);
-    const started2 = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: t0 + 60 * 60_000 });
+    const started2 = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: tReady + 45 * 60_000 });
     assert.equal(started2.ok, true);
     onDeployInFlight = async () => {
       await deleteCfUpdaterConfig(env);
     };
-    const deployed2 = await stepCfUpdate(env, { ...opts, nowMs: t0 + 60 * 60_000 });
+    const deployed2 = await stepCfUpdate(env, { ...opts, nowMs: tReady + 45 * 60_000 });
     assert.equal(deployed2.ok, true);
-    const afterDelete = await viewCfUpdateStatus(env, '1.96.0', t0 + 60 * 60_000);
+    const afterDelete = await viewCfUpdateStatus(env, '1.96.0', tReady + 45 * 60_000);
     assert.equal(afterDelete.supported, false);
     assert.equal(afterDelete.reason, 'cf_not_configured');
     assert.equal(afterDelete.autoUpdate, false);
     assert.equal(afterDelete.cf?.hasToken, false);
     assert.equal(afterDelete.state, null);
 
-    // 回归 4：前端 Settings.tsx 重开弹窗时自动续传 Cloudflare 未完成会话并在出错时对账服务端状态
+    // 回归 4：前端 Settings.tsx 重开弹窗时自动续传 Cloudflare 未完成会话、遇到 409 短等重试并在出错时对账服务端状态
     const settingsSrc = readFileSync(new URL('../app/src/views/Settings.tsx', import.meta.url), 'utf8');
     assert.match(settingsSrc, /if \(!info\?\.supported \|\| !isCloudflare \|\| !info\.stepPending/);
     assert.match(settingsSrc, /const reconcileUpdateStatus = async/);
+    assert.match(settingsSrc, /status === 409/);
   } finally {
     close();
     rmSync(work, { recursive: true, force: true });

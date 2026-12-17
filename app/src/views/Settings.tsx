@@ -1041,9 +1041,18 @@ function UpgradeSheet({
     try {
       for (let i = 0; i < 60; i++) {
         if (!mountedRef.current) return;
-        const stepped = await api<{ ok: boolean; state: UpdateStateRecord; done: boolean; stepPending: boolean }>('/api/update/step', {
-          method: 'POST',
-        });
+        let stepped: { ok: boolean; state: UpdateStateRecord; done: boolean; stepPending: boolean };
+        try {
+          stepped = await api<{ ok: boolean; state: UpdateStateRecord; done: boolean; stepPending: boolean }>('/api/update/step', {
+            method: 'POST',
+          });
+        } catch (stepErr) {
+          if ((stepErr as { status?: number })?.status === 409) {
+            await new Promise((r) => setTimeout(r, 1500));
+            continue;
+          }
+          throw stepErr;
+        }
         if (!mountedRef.current) return;
         setLocalState(stepped.state);
         if (stepped.done || !stepped.stepPending) {

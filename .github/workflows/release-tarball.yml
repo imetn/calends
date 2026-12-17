@@ -70,34 +70,42 @@ jobs:
           node scripts/release-manifest.mjs verify \
             --manifest build/release/cf-release-manifest.json \
             --sig build/release/cf-release-manifest.json.sig
-      # 写权限只给上传这一步，安装依赖和构建时拿不到；不覆盖已发布资产，跳过已存在项确保重跑幂等，manifest 最后上传作为就绪信号
+      # 写权限只给上传这一步，安装依赖和构建时拿不到；两组各自以 .sig 存在作为不可变发布信号，未完成重跑时只清理该组残余再完整上传（绝不使用 --clobber）
       - run: |
+          VERSION="${TAG#v}"
           existing="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          upload_missing() {
-            local files=()
-            for f in "$@"; do
-              local name
-              name="$(basename "$f")"
-              if printf '%s\n' "$existing" | grep -Fxq "$name"; then
-                echo "Skipping already-uploaded asset: $name"
-              else
-                files+=("$f")
+          has_asset() { printf '%s\n' "$existing" | grep -Fxq "$1"; }
+          clean_partial() {
+            for name in "$@"; do
+              if has_asset "$name"; then
+                gh release delete-asset "$TAG" "$name" --yes
               fi
             done
-            if [ "${#files[@]}" -gt 0 ]; then
-              gh release upload "$TAG" "${files[@]}"
-            fi
           }
-          upload_missing \
-            build/release/*.tar.gz \
-            build/release/*.sha256 \
-            build/release/calends-cf-worker-*.mjs \
-            build/release/calends-cf-assets-*.bin \
-            install.sh
-          upload_missing \
-            build/release/release-manifest.json \
-            build/release/release-manifest.json.sig \
-            build/release/cf-release-manifest.json \
-            build/release/cf-release-manifest.json.sig
+
+          if has_asset "release-manifest.json.sig"; then
+            echo "Signed tarball release assets already published for $TAG; skipping."
+          else
+            clean_partial "calends-$VERSION.tar.gz" "calends-$VERSION.tar.gz.sha256" "install.sh" "release-manifest.json"
+            gh release upload "$TAG" \
+              "build/release/calends-$VERSION.tar.gz" \
+              "build/release/calends-$VERSION.tar.gz.sha256" \
+              install.sh
+            gh release upload "$TAG" \
+              build/release/release-manifest.json \
+              build/release/release-manifest.json.sig
+          fi
+
+          if has_asset "cf-release-manifest.json.sig"; then
+            echo "Signed Cloudflare release assets already published for $TAG; skipping."
+          else
+            clean_partial "calends-cf-worker-$VERSION.mjs" "calends-cf-assets-$VERSION.bin" "cf-release-manifest.json"
+            gh release upload "$TAG" \
+              "build/release/calends-cf-worker-$VERSION.mjs" \
+              "build/release/calends-cf-assets-$VERSION.bin"
+            gh release upload "$TAG" \
+              build/release/cf-release-manifest.json \
+              build/release/cf-release-manifest.json.sig
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

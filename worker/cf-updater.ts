@@ -44,7 +44,7 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SESSION_MAX_AGE_MS = 50 * 60 * 1000; // Cloudflare assets upload JWT 有效期约 1 小时
 const SESSION_RENEW_BUFFER_MS = 5 * 60 * 1000;
-const STEP_LEASE_MS = 60 * 1000; // 单步互斥租约，防止并发标签页或 Cron 重叠推进同一会话
+const STEP_LEASE_MS = 150 * 1000; // 单步互斥租约（高于最坏 4×25s 请求超时），防止并发标签页或 Cron 重叠推进同一会话
 const MANIFEST_GRACE_MS = 60 * 60 * 1000; // 新发版后等待发布工作流上传清单的宽限期
 const MAX_FILES_PER_STEP = 6;
 const MAX_BYTES_PER_STEP = 512 * 1024;
@@ -62,6 +62,9 @@ interface CfUpdaterConfig {
   previousVersion?: string;
   /** 一键回滚后记录被放弃的版本号，避免自动更新再次装回该版本 */
   skippedVersion?: string;
+  /** 新发版但清单尚未上传完（404）时记录首次发现时间，用于限制 60 分钟宽限期 */
+  pendingVersion?: string;
+  pendingVersionFirstSeenAt?: string;
   lastAutoCheckAt?: string;
   updatedAt: string;
 }
@@ -140,18 +143,27 @@ async function updateConfigIfPresent(
   expected: { accountId: string; scriptName: string },
   patch: (cur: CfUpdaterConfig) => CfUpdaterConfig | null,
 ): Promise<boolean> {
+  const hasEnvToken = Boolean(String(env.CF_UPDATE_API_TOKEN ?? '').trim());
   for (let attempt = 0; attempt < 4; attempt++) {
     const found = await getConfigRaw(env);
     if (!found) return false;
     if (found.cfg.accountId !== expected.accountId || found.cfg.scriptName !== expected.scriptName) return false;
-    const next = patch(found.cfg);
-    if (!next) return false;
+    const patched = patch(found.cfg);
+    if (!patched) return false;
+    // 若已配置 Worker Secret CF_UPDATE_API_TOKEN，顺手清理 D1 里可能残留的旧明文令牌
+    const next = hasEnvToken && patched.token ? { ...patched, token: '' } : patched;
     const serialized = JSON.stringify(next);
     const res = await env.DB.prepare('UPDATE kv SET value = ?1 WHERE key = ?2 AND value = ?3').bind(serialized, CONFIG_KEY, found.raw).run();
     const changes = Number((res as { meta?: { changes?: unknown } })?.meta?.changes ?? 0);
     if (changes > 0) return true;
   }
   return false;
+}
+
+/** 检测到已改用 Worker Secret 时，主动清理早先在设置页存入 D1 的残留明文令牌 */
+async function scrubStoredTokenIfEnvPresent(env: Env, cfg: CfUpdaterConfig | undefined): Promise<void> {
+  if (!cfg?.token || !String(env.CF_UPDATE_API_TOKEN ?? '').trim()) return;
+  await updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({ ...cur, token: '' }));
 }
 
 async function getStoredStateRaw(env: Env): Promise<{ raw: string; data: StoredCfUpdateState } | undefined> {
@@ -335,6 +347,7 @@ function buildConfigView(env: Env, cfg: CfUpdaterConfig | undefined): CfUpdaterC
 
 export async function viewCfUpdateStatus(env: Env, currentVersion: string, nowMs = Date.now()): Promise<UpdateStatusResponse> {
   const [cfg, storedFound] = await Promise.all([getConfig(env), getStoredStateRaw(env)]);
+  await scrubStoredTokenIfEnvPresent(env, cfg);
   const stored = storedFound?.data;
   const cf = buildConfigView(env, cfg);
   const activeSession = stored?.session;
@@ -494,7 +507,10 @@ export async function startCfUpdate(
   const fail = async (errorCode: string, errorMessage: string, status = 502) => {
     const at = isoAt(opts.nowMs);
     const failedState: UpdateStateRecord = { ...baseState, phase: 'failed', updatedAt: at, finishedAt: at, errorCode, errorMessage };
-    await saveStoredState(env, { state: failedState });
+    // 自动续期遇到临时网络错时不覆盖原本尚余有效期的会话，让下一次 tick 有机会重试
+    if (!forceRenew) {
+      await saveStoredState(env, { state: failedState });
+    }
     return { ok: false as const, error: errorMessage, status, state: failedState };
   };
 
@@ -877,27 +893,21 @@ export async function rollbackCfUpdate(
   }
 }
 
-async function fetchLatestReleaseInfo(fetchFn: typeof fetch, releaseBase: string): Promise<{ version: string; publishedAtMs?: number } | null> {
-  const defaultBase = `https://github.com/${RELEASE_REPO}/releases`;
-  const url =
-    releaseBase.replace(/\/+$/, '') === defaultBase
-      ? `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`
-      : `${releaseBase.replace(/\/+$/, '')}/latest`;
-  const res = await fetchFn(url, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': 'calends-updater' },
+/** 通过 github.com/.../releases/latest 跳转解析最新版本（不消耗 api.github.com 未认证共享出口 IP 60 次/小时限额） */
+async function fetchLatestReleaseVersion(fetchFn: typeof fetch, releaseBase: string): Promise<string | null> {
+  const res = await fetchFn(`${releaseBase.replace(/\/+$/, '')}/latest`, {
+    headers: { 'user-agent': 'calends-updater' },
     redirect: 'follow',
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) return null;
   const m = /\/tag\/v?(\d+\.\d+\.\d+)$/.exec(res.url);
-  if (m) return { version: m[1] };
+  if (m) return m[1];
   try {
-    const j = (await res.json()) as { tag_name?: unknown; version?: unknown; published_at?: unknown; draft?: unknown; prerelease?: unknown };
+    const j = (await res.json()) as { tag_name?: unknown; version?: unknown; draft?: unknown; prerelease?: unknown };
     if (j.draft === true || j.prerelease === true) return null;
     const v = String(j.tag_name || j.version || '').replace(/^v/, '');
-    if (!isStrictReleaseVersion(v)) return null;
-    const publishedAtMs = typeof j.published_at === 'string' ? Date.parse(j.published_at) : NaN;
-    return { version: v, publishedAtMs: Number.isFinite(publishedAtMs) ? publishedAtMs : undefined };
+    return isStrictReleaseVersion(v) ? v : null;
   } catch {
     return null;
   }
@@ -909,6 +919,7 @@ export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs:
   if (env.BASE_PATH && env.BASE_PATH.trim() && env.BASE_PATH.trim() !== '/') return;
   const cfg = await getConfig(env);
   if (!cfg?.accountId || !cfg.scriptName || !resolveCfToken(env, cfg) || !cfg.autoUpdate) return;
+  await scrubStoredTokenIfEnvPresent(env, cfg);
 
   const stepOpts: CfUpdateOptions = { ...opts, nowMs };
   const advanceBounded = async (budget: number) => {
@@ -951,6 +962,8 @@ export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs:
     updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
       ...cur,
       lastAutoCheckAt: isoAt(nowMs),
+      pendingVersion: undefined,
+      pendingVersionFirstSeenAt: undefined,
     }));
 
   if (!isStrictReleaseVersion(currentVersion)) {
@@ -960,17 +973,28 @@ export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs:
 
   const fetchFn = opts.fetchFn ?? fetch;
   const releaseBase = opts.releaseUrl ?? `https://github.com/${RELEASE_REPO}/releases`;
-  const latestInfo = await fetchLatestReleaseInfo(fetchFn, releaseBase).catch(() => null);
-  if (!latestInfo || !isNewer(latestInfo.version, currentVersion) || cfg.skippedVersion === latestInfo.version) {
+  const latest = await fetchLatestReleaseVersion(fetchFn, releaseBase).catch(() => null);
+  if (!latest || !isNewer(latest, currentVersion) || cfg.skippedVersion === latest) {
     await markChecked();
     return;
   }
 
-  const started = await startCfUpdate(env, { targetVersion: latestInfo.version, currentVersion, trigger: 'auto' }, stepOpts);
+  const started = await startCfUpdate(env, { targetVersion: latest, currentVersion, trigger: 'auto' }, stepOpts);
   if (!started.ok) {
-    // 刚发版且清单尚在构建上传中（404 且发布不到 1 小时）：不写失败状态、不消耗 6 小时冷却，下一刻钟自动重试
-    const withinGrace = latestInfo.publishedAtMs === undefined || nowMs - latestInfo.publishedAtMs < MANIFEST_GRACE_MS;
-    if (started.manifestNotReady && withinGrace) return;
+    // 刚发版且清单尚在构建上传中（404）：按首次见到该版本起算最多 60 分钟宽限，不写失败状态、不消耗 6 小时冷却；超过 60 分钟恢复正常冷却避免无限重试
+    if (started.manifestNotReady) {
+      const firstSeenMs = cfg.pendingVersion === latest && cfg.pendingVersionFirstSeenAt ? Date.parse(cfg.pendingVersionFirstSeenAt) : nowMs;
+      if (Number.isFinite(firstSeenMs) && nowMs - firstSeenMs < MANIFEST_GRACE_MS) {
+        if (cfg.pendingVersion !== latest || !cfg.pendingVersionFirstSeenAt) {
+          await updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
+            ...cur,
+            pendingVersion: latest,
+            pendingVersionFirstSeenAt: isoAt(nowMs),
+          }));
+        }
+        return;
+      }
+    }
     await markChecked();
     if (started.status !== 409) console.error('[cf-update] scheduled auto-update start failed:', started.error);
     return;
