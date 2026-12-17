@@ -5,6 +5,7 @@ import { ccyFlag, ccyName } from '../display.ts';
 import { Icon } from './icons.tsx';
 import { touchFirst } from './inputs.tsx';
 import { Pop } from './Pop.tsx';
+import { scrollIntoContainer } from './pop-scroll.ts';
 import { useTextSearch } from '../use-search.ts';
 
 /**
@@ -54,7 +55,9 @@ export function CurrencyPicker({
     if (q) setHi(0);
   }, [q]);
   useEffect(() => {
-    list.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: 'nearest' });
+    const box = list.current;
+    const item = box?.querySelector<HTMLElement>(`[data-i="${hi}"]`);
+    if (box && item) scrollIntoContainer(box, item);
   }, [hi, open]);
 
   const close = () => {
