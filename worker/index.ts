@@ -1,4 +1,17 @@
+import pkg from '../package.json' with { type: 'json' };
 import { bundleChildrenError, prepareSubWrite, validSub } from '../shared/sub-write.ts';
+import { isStrictReleaseVersion, isUpdateActive, type UpdateStatusResponse } from '../shared/update.ts';
+import { isNewer } from '../shared/version.ts';
+import {
+  deleteCfUpdaterConfig,
+  rollbackCfUpdate,
+  saveCfUpdaterConfig,
+  scheduledCfUpdate,
+  setCfAutoUpdate,
+  startCfUpdate,
+  stepCfUpdate,
+  viewCfUpdateStatus,
+} from './cf-updater.ts';
 import { validateAvatar, validatePeopleAvatars } from '../shared/avatar.ts';
 import { normalizeBasePath, stripBase, siteUrl, withBase } from '../shared/base.ts';
 import { addDays, todayIn } from '../shared/billing.ts';
@@ -412,8 +425,98 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     if (!sub && method === 'PATCH') return json(await patchFile(req, env, fileId));
     if (!sub && method === 'DELETE') return (await deleteFile(env, fileId), json({ ok: true }));
   }
-  // 已登录：运行方式，设置页据此给出升级方法
-  if (path === '/api/runtime' && method === 'GET') return json({ runtime: env.RUNTIME ?? 'cloudflare' });
+  // 已登录：运行方式与服务端版本，设置页据此给出升级方法或启用应用内更新
+  const runtime = env.RUNTIME ?? 'cloudflare';
+  const version = env.APP_VERSION || pkg.version;
+  if (path === '/api/runtime' && method === 'GET') return json({ runtime, version });
+  if (path === '/api/update' && method === 'GET') {
+    const basePath = normalizeBasePath(env.BASE_PATH);
+    if (basePath) {
+      const res: UpdateStatusResponse = { supported: false, runtime, version, autoUpdate: false, state: null, reason: 'base_path_unsupported' };
+      return json(res);
+    }
+    if (runtime === 'cloudflare') {
+      return json(await viewCfUpdateStatus(env, version));
+    }
+    if (!env.UPDATER) {
+      const res: UpdateStatusResponse = {
+        supported: false,
+        runtime,
+        version,
+        autoUpdate: false,
+        state: null,
+        reason: runtime === 'installer' ? 'updater_not_installed' : 'unsupported_runtime',
+      };
+      return json(res);
+    }
+    const { autoUpdate, state } = env.UPDATER.read();
+    const res: UpdateStatusResponse = { supported: true, runtime, version, autoUpdate, state };
+    return json(res);
+  }
+  if (path === '/api/update/cf-config' && method === 'PUT') {
+    if (runtime !== 'cloudflare' || normalizeBasePath(env.BASE_PATH)) return bad('cloudflare updater is not available', 400);
+    const body = await readJson<unknown>(req);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return bad('invalid request body', 400);
+    const saved = await saveCfUpdaterConfig(env, body as { accountId?: unknown; scriptName?: unknown; token?: unknown; autoUpdate?: unknown });
+    if (!saved.ok) return bad(saved.error, saved.status);
+    return json(await viewCfUpdateStatus(env, version));
+  }
+  if (path === '/api/update/cf-config' && method === 'DELETE') {
+    if (runtime !== 'cloudflare') return bad('cloudflare updater is not available', 400);
+    await deleteCfUpdaterConfig(env);
+    return json(await viewCfUpdateStatus(env, version));
+  }
+  if (path === '/api/update/start' && method === 'POST') {
+    if (normalizeBasePath(env.BASE_PATH)) return bad('in-app update is not available', 400);
+    const body = await readJson<unknown>(req);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return bad('invalid targetVersion', 400);
+    const targetVersion = (body as { targetVersion?: unknown }).targetVersion;
+    if (!isStrictReleaseVersion(targetVersion)) return bad('invalid targetVersion', 400);
+    if (!isNewer(targetVersion, version)) return bad('targetVersion must be newer than current version', 400);
+    if (runtime === 'cloudflare') {
+      const started = await startCfUpdate(env, { targetVersion, currentVersion: version, trigger: 'manual' });
+      if (!started.ok) return json({ error: started.error, state: started.state }, started.status);
+      return json(started, 202);
+    }
+    if (!env.UPDATER) return bad('in-app update is not available', 400);
+    const current = env.UPDATER.read();
+    if (isUpdateActive(current.state?.phase)) return json({ error: 'update already in progress', state: current.state }, 409);
+    const started = env.UPDATER.requestUpgrade(targetVersion);
+    return json({ ok: true, ...started }, 202);
+  }
+  if (path === '/api/update/step' && method === 'POST') {
+    if (runtime !== 'cloudflare' || normalizeBasePath(env.BASE_PATH)) return bad('cloudflare updater is not available', 400);
+    const stepped = await stepCfUpdate(env);
+    if (!stepped.ok) return json({ error: stepped.error, state: stepped.state }, stepped.status);
+    return json(stepped);
+  }
+  if (path === '/api/update/rollback' && method === 'POST') {
+    if (runtime !== 'cloudflare' || normalizeBasePath(env.BASE_PATH)) return bad('cloudflare updater is not available', 400);
+    const rolled = await rollbackCfUpdate(env, version);
+    if (!rolled.ok) return bad(rolled.error, rolled.status);
+    return json(rolled);
+  }
+  if (path === '/api/update/policy' && method === 'POST') {
+    if (normalizeBasePath(env.BASE_PATH)) return bad('in-app update is not available', 400);
+    const body = await readJson<unknown>(req);
+    const autoUpdateVal = body && typeof body === 'object' && !Array.isArray(body) ? (body as { autoUpdate?: unknown }).autoUpdate : undefined;
+    if (typeof autoUpdateVal !== 'boolean') return bad('invalid autoUpdate', 400);
+    if (runtime === 'cloudflare') {
+      try {
+        const autoUpdate = await setCfAutoUpdate(env, autoUpdateVal);
+        return json({ ok: true, autoUpdate });
+      } catch (e) {
+        return bad(e instanceof Error ? e.message : 'cloudflare updater is not configured', 400);
+      }
+    }
+    if (!env.UPDATER) return bad('in-app update is not available', 400);
+    try {
+      const autoUpdate = await env.UPDATER.setAutoUpdate(autoUpdateVal);
+      return json({ ok: true, autoUpdate });
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : 'failed to persist auto-update policy', 504);
+    }
+  }
   // 已登录：账号安全
   if (path === '/api/auth/security' && method === 'GET') return json({ passkeys: await listPasskeys(env), sessions: await listSessions(req, env) });
   const sess = path.match(/^\/api\/auth\/sessions\/(\w+)$/);
@@ -1026,6 +1129,7 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   if (new Date(controller.scheduledTime).getUTCMinutes() >= 15) {
     await scheduledNotifications(env, controller.scheduledTime);
     await scheduledAutoBackup(env, controller.scheduledTime);
+    await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
     return;
   }
   const fx = await getFx(env);
@@ -1037,4 +1141,5 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   await sweepFiles(env).catch((e) => console.error('[files]', e));
   await sweepOAuth(env).catch((e) => console.error('[oauth]', e));
   await reportTelemetry(env).catch((e) => console.error('[telemetry]', e));
+  await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
 }

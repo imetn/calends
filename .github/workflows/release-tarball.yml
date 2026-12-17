@@ -28,17 +28,84 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run package:tarball
+      - run: npm run package:cf
       - name: Start the packaged app
         run: |
           VERSION="${TAG#v}"
           test -f "build/release/calends-$VERSION.tar.gz"
+          test -f "build/release/calends-cf-worker-$VERSION.mjs"
+          test -f "build/release/calends-cf-assets-$VERSION.bin"
+          test -f "build/release/cf-release-manifest.json"
           work="$(mktemp -d)"
           tar -xzf "build/release/calends-$VERSION.tar.gz" -C "$work" --strip-components=1
+          test -f "$work/docker/updater.mjs"
           DATA_DIR="$work/data" PORT=18787 NODE_OPTIONS=--disable-warning=ExperimentalWarning node "$work/docker/entrypoint.mjs" &
-          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:18787/healthz
+          pid=$!
+          health="$(curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:18787/healthz)"
+          echo "$health" | grep -q "\"version\":\"$VERSION\""
           curl -fsS http://127.0.0.1:18787/ | grep -q '<div id="app"'
-          kill $!
-      # 写权限只给上传这一步，安装依赖和构建时拿不到
-      - run: gh release upload "$TAG" build/release/*.tar.gz build/release/*.sha256 install.sh --clobber
+          kill "$pid"
+      - name: Generate and sign release manifest
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "ERROR: RELEASE_SIGNING_KEY secret is required to publish signed release manifests." >&2
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          node scripts/release-manifest.mjs generate \
+            --tarball "build/release/calends-$VERSION.tar.gz" \
+            --version "$VERSION" \
+            --out build/release/release-manifest.json
+          node scripts/release-manifest.mjs sign \
+            --manifest build/release/release-manifest.json \
+            --out build/release/release-manifest.json.sig
+          node scripts/release-manifest.mjs verify \
+            --manifest build/release/release-manifest.json \
+            --sig build/release/release-manifest.json.sig
+          node scripts/release-manifest.mjs sign \
+            --manifest build/release/cf-release-manifest.json \
+            --out build/release/cf-release-manifest.json.sig
+          node scripts/release-manifest.mjs verify \
+            --manifest build/release/cf-release-manifest.json \
+            --sig build/release/cf-release-manifest.json.sig
+      # 写权限只给上传这一步，安装依赖和构建时拿不到；两组各自以 .sig 存在作为不可变发布信号，未完成重跑时只清理该组残余再完整上传（绝不使用 --clobber）
+      - run: |
+          VERSION="${TAG#v}"
+          existing="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          has_asset() { printf '%s\n' "$existing" | grep -Fxq "$1"; }
+          clean_partial() {
+            for name in "$@"; do
+              if has_asset "$name"; then
+                gh release delete-asset "$TAG" "$name" --yes
+              fi
+            done
+          }
+
+          if has_asset "release-manifest.json.sig"; then
+            echo "Signed tarball release assets already published for $TAG; skipping."
+          else
+            clean_partial "calends-$VERSION.tar.gz" "calends-$VERSION.tar.gz.sha256" "install.sh" "release-manifest.json"
+            gh release upload "$TAG" \
+              "build/release/calends-$VERSION.tar.gz" \
+              "build/release/calends-$VERSION.tar.gz.sha256" \
+              install.sh
+            gh release upload "$TAG" \
+              build/release/release-manifest.json \
+              build/release/release-manifest.json.sig
+          fi
+
+          if has_asset "cf-release-manifest.json.sig"; then
+            echo "Signed Cloudflare release assets already published for $TAG; skipping."
+          else
+            clean_partial "calends-cf-worker-$VERSION.mjs" "calends-cf-assets-$VERSION.bin" "cf-release-manifest.json"
+            gh release upload "$TAG" \
+              "build/release/calends-cf-worker-$VERSION.mjs" \
+              "build/release/calends-cf-assets-$VERSION.bin"
+            gh release upload "$TAG" \
+              build/release/cf-release-manifest.json \
+              build/release/cf-release-manifest.json.sig
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

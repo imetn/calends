@@ -18,7 +18,7 @@ StateDirectory=calends
 MemoryMax=512M
 Restart=always
 RestartSec=5
-TimeoutStopSec=15
+TimeoutStopSec=25
 
 [Install]
 WantedBy=multi-user.target

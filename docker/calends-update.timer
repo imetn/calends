@@ -1,0 +1,12 @@
+# Calends 可选自动更新定时器（默认关闭；在「设置 → 通用」开启后由更新器启用，每 6 小时检查一次）
+[Unit]
+Description=Periodic Calends automatic update check (every 6 hours)
+
+[Timer]
+OnCalendar=00/6:30:00
+RandomizedDelaySec=20m
+Persistent=true
+Unit=calends-auto-update.service
+
+[Install]
+WantedBy=timers.target

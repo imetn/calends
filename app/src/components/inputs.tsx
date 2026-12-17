@@ -211,9 +211,9 @@ export function useWidth<T extends HTMLElement = HTMLDivElement>() {
   return [ref, w] as const;
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
-    <AriaSwitch className="toggle" isSelected={checked} onChange={onChange} aria-label={label}>
+    <AriaSwitch className="toggle" isSelected={checked} isDisabled={disabled} onChange={onChange} aria-label={label}>
       <i />
     </AriaSwitch>
   );

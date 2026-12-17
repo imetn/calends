@@ -1,0 +1,12 @@
+# Calends 每日自动更新检查任务（仅在 policy.json 开启 autoUpdate 时执行升级）
+[Unit]
+Description=Calends automatic update check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/lock/calends-update.lock /opt/calends-node/bin/node /opt/calends-updater/updater.mjs auto-check
+TimeoutStartSec=300
+StandardOutput=journal
+StandardError=journal

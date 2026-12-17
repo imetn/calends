@@ -18,6 +18,7 @@ import { LiveHub } from '../worker/live.ts';
 const DB_NAME = join('v3', 'd1', 'miniflare-D1DatabaseObject', '9ba2b04bf514d9facfd57ed57d849e77241a7adc99d1c1545d06688b43d84248.sqlite');
 const root = mkdtempSync(join(tmpdir(), 'calends-runtime-'));
 const bundle = join(root, 'entrypoint.mjs');
+const updaterBundle = join(root, 'updater.mjs');
 const dist = join(root, 'dist');
 
 const freePort = () =>
@@ -93,6 +94,12 @@ before(() => {
     { encoding: 'utf8' },
   );
   assert.equal(built.status, 0, built.stderr);
+  const builtUpdater = spawnSync(
+    'npx',
+    ['esbuild', 'docker/updater.mjs', '--bundle', '--platform=node', '--format=esm', '--target=node24', `--outfile=${updaterBundle}`, '--log-level=error'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(builtUpdater.status, 0, builtUpdater.stderr);
   mkdirSync(join(dist, 'assets'), { recursive: true });
   writeFileSync(join(dist, 'index.html'), `<!doctype html><title>calends</title>${'<!-- x -->'.repeat(300)}`);
   writeFileSync(join(dist, 'assets', 'app-abc123.js'), `console.log(1);${' '.repeat(3000)}`);
@@ -339,7 +346,8 @@ test('运行时：设置密码、登录、读写账本，重启后数据还在�
 
   // 运行方式只给登录后看；没有标记的 Node 安装报 node，设置页只给文档不给命令
   assert.equal((await send(run.port, { path: '/api/runtime' })).status, 401);
-  assert.deepEqual(JSON.parse((await send(run.port, { path: '/api/runtime', headers: { cookie } })).text()), { runtime: 'node' });
+  const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  assert.deepEqual(JSON.parse((await send(run.port, { path: '/api/runtime', headers: { cookie } })).text()), { runtime: 'node', version: pkgVersion });
 
   const state = await send(run.port, { path: '/api/state', headers: { cookie } });
   assert.equal(state.status, 200, state.text());
@@ -449,6 +457,9 @@ test('镜像：不再依赖 wrangler，探活不新起 Node，堆有上限', () 
   assert.match(file, /--max-old-space-size=/);
   assert.doesNotMatch(file, /CALENDS_RUNTIME/, 'Docker 的升级方式不止一种，只给文档不给命令');
   assert.match(file, /HEALTHCHECK .*CMD bash -c .*\/healthz/);
+  assert.match(file, /docker\/updater\.mjs/);
+  assert.match(file, /docker\/supervisor\.sh/);
+  assert.match(file, /CMD \["bash", "\/app\/docker\/supervisor\.sh"\]/);
   assert.match(readFileSync(new URL('../docker/docker-compose.yml', import.meta.url), 'utf8'), /mem_limit:/);
 });
 
@@ -464,7 +475,16 @@ test('压缩包：目录与镜像相同，解压后不靠环境变量就能找�
   mkdirSync(join(repo, 'docker'));
   cpSync(dist, join(repo, 'dist'), { recursive: true });
   cpSync(bundle, join(repo, 'build', 'docker', 'entrypoint.mjs'));
-  for (const f of ['docker/calends.service', 'LICENSE']) cpSync(new URL(`../${f}`, import.meta.url), join(repo, f));
+  cpSync(updaterBundle, join(repo, 'build', 'docker', 'updater.mjs'));
+  for (const f of [
+    'docker/calends.service',
+    'docker/calends-update.path',
+    'docker/calends-update.service',
+    'docker/calends-update.timer',
+    'docker/calends-auto-update.service',
+    'LICENSE',
+  ])
+    cpSync(new URL(`../${f}`, import.meta.url), join(repo, f));
   writeFileSync(join(repo, 'package.json'), '{"version":"9.8.0"}');
 
   const packer = fileURLToPath(new URL('./package-tarball.mjs', import.meta.url));
@@ -482,8 +502,17 @@ test('压缩包：目录与镜像相同，解压后不靠环境变量就能找�
   const extracted = join(root, 'tarball-out');
   mkdirSync(extracted);
   assert.equal(spawnSync('tar', ['-xzf', join(out, 'calends-9.8.0.tar.gz'), '-C', extracted, '--strip-components=1']).status, 0);
-  assert.deepEqual(readdirSync(extracted).sort(), ['LICENSE', 'calends.service', 'dist', 'docker']);
-  assert.deepEqual(readdirSync(join(extracted, 'docker')), ['entrypoint.mjs']);
+  assert.deepEqual(readdirSync(extracted).sort(), [
+    'LICENSE',
+    'calends-auto-update.service',
+    'calends-update.path',
+    'calends-update.service',
+    'calends-update.timer',
+    'calends.service',
+    'dist',
+    'docker',
+  ]);
+  assert.deepEqual(readdirSync(join(extracted, 'docker')).sort(), ['entrypoint.mjs', 'updater.mjs']);
 
   const data = join(root, 'tarball-data');
   const run = await start(data, { ASSETS_DIR: undefined, SETUP_TOKEN: 'fictional-token' }, join(extracted, 'docker', 'entrypoint.mjs'));
@@ -604,8 +633,16 @@ test('安装脚本：下载中断不会执行半截，随版本发布，只信�
   for (const line of top.split('\n').filter((x) => x && !x.startsWith('#'))) assert.match(line, /^(set -euo pipefail|[A-Z_]+=.*|main "\$@")$/);
   assert.match(script, /sha256sum -c --quiet "\$file\.sha256"/);
   assert.match(script, /Environment=CALENDS_RUNTIME=installer/, '设置页据此给出重跑安装脚本的升级命令');
+  assert.match(script, /cp -a "\$entry" "\$target\/" \|\| exit 1/, '备份循环必须把 cp 失败传出子 shell');
+  assert.match(script, /cp -a "\$entry" "\$DATA\/" \|\| exit 1/, '恢复循环必须把 cp 失败传出子 shell');
+  assert.match(script, /flock -n 9/, '安装脚本与后台更新器共用互斥锁');
+  assert.match(script, /stop_service_strict/, '停服失败必须中止，不能继续拷贝数据库');
   assert.doesNotMatch(readFileSync(new URL('../docker/calends.service', import.meta.url), 'utf8'), /CALENDS_RUNTIME/, '自己解压的压缩包不标记，不推安装脚本');
-  assert.match(readFileSync(new URL('../.github/workflows/release-tarball.yml', import.meta.url), 'utf8'), /gh release upload .* install\.sh/);
+  const releaseWf = readFileSync(new URL('../.github/workflows/release-tarball.yml', import.meta.url), 'utf8');
+  assert.match(releaseWf, /gh release upload[\s\S]*install\.sh/);
+  assert.match(releaseWf, /release-manifest\.json/);
+  assert.match(releaseWf, /cf-release-manifest\.json/);
+  assert.doesNotMatch(releaseWf, /gh release upload[^\n]*--clobber/, '已发布资产不允许静默覆盖');
 });
 
 test('运行时：打包后的单文件入口支持原生 SMTP 发信（含 CID 内联图标）与配置有误时的降级诊断', async () => {
@@ -722,5 +759,176 @@ test('运行时：打包后的单文件入口支持原生 SMTP 发信（含 CID 
     }
   } finally {
     await new Promise((r) => smtpSrv.close(r));
+  }
+});
+
+test('运行时：/healthz 返回版本号，/api/update 校验鉴权、同源、防降级并安全写入更新收件箱', async () => {
+  const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const updateDir = join(root, 'updater-state');
+  const updateInbox = join(root, 'updater-inbox');
+  mkdirSync(updateDir, { recursive: true });
+  mkdirSync(updateInbox, { recursive: true });
+  writeFileSync(join(updateDir, 'policy.json'), JSON.stringify({ schema: 1, autoUpdate: false }));
+  writeFileSync(join(updateDir, 'state.json'), JSON.stringify({ schema: 1, phase: 'idle', updatedAt: '2026-12-12T00:00:00Z' }));
+
+  const run = await start(join(root, 'updater-api-data'), {
+    SETUP_TOKEN: 'fictional-upd-token',
+    CALENDS_RUNTIME: 'installer',
+    CALENDS_UPDATE_DIR: updateDir,
+    CALENDS_UPDATE_INBOX: updateInbox,
+    CALENDS_POLICY_WAIT_MS: '250',
+  });
+  try {
+    // 1. /healthz 返回 JSON 含精确版本号
+    const hz = await send(run.port, { path: '/healthz' });
+    assert.equal(hz.status, 200);
+    assert.deepEqual(JSON.parse(hz.text()), { ok: true, version: pkgVersion });
+
+    // 2. 未登录拒绝访问全部更新接口
+    assert.equal((await send(run.port, { path: '/api/update' })).status, 401);
+    assert.equal((await json(run.port, '/api/update/start', { targetVersion: '9.9.9' })).status, 401);
+    assert.equal((await json(run.port, '/api/update/policy', { autoUpdate: true })).status, 401);
+
+    // 3. 登录并核对 /api/runtime 与 /api/update
+    const setup = await json(run.port, '/api/auth/setup', { setupToken: 'fictional-upd-token', password: 'fictional-password-1' });
+    assert.equal(setup.status, 200);
+    const cookie = String(setup.headers['set-cookie']).split(';')[0];
+
+    const rt = JSON.parse((await send(run.port, { path: '/api/runtime', headers: { cookie } })).text());
+    assert.deepEqual(rt, { runtime: 'installer', version: pkgVersion });
+
+    const st = JSON.parse((await send(run.port, { path: '/api/update', headers: { cookie } })).text());
+    assert.equal(st.supported, true);
+    assert.equal(st.version, pkgVersion);
+    assert.equal(st.autoUpdate, false);
+
+    // 4. 跨站 POST 被 sameOrigin 拒绝；降级/同版本被拒绝
+    assert.equal((await json(run.port, '/api/update/start', { targetVersion: '9.9.9' }, { cookie, origin: 'https://evil.example' })).status, 403);
+    assert.equal((await json(run.port, '/api/update/start', { targetVersion: pkgVersion }, { cookie })).status, 400);
+    assert.equal((await json(run.port, '/api/update/start', { targetVersion: '0.1.0' }, { cookie })).status, 400);
+    assert.equal((await json(run.port, '/api/update/start', { targetVersion: '9.9.9-rc.1' }, { cookie })).status, 400);
+
+    // 5. 合法升级请求写入收件箱并返回 202
+    const startRes = await json(run.port, '/api/update/start', { targetVersion: '9.9.9' }, { cookie });
+    assert.equal(startRes.status, 202);
+    const started = JSON.parse(startRes.text());
+    assert.equal(started.ok, true);
+    assert.equal(started.state.phase, 'queued');
+    const inboxReq = JSON.parse(readFileSync(join(updateInbox, 'request.json'), 'utf8'));
+    assert.equal(inboxReq.action, 'upgrade');
+    assert.equal(inboxReq.targetVersion, '9.9.9');
+    assert.equal(inboxReq.requestId, started.requestId);
+
+    // 6. 更新进行中时重复点击返回 409
+    writeFileSync(
+      join(updateDir, 'state.json'),
+      JSON.stringify({ schema: 1, phase: 'downloading', targetVersion: '9.9.9', updatedAt: '2026-12-12T00:01:00Z' }),
+    );
+    assert.equal((await json(run.port, '/api/update/start', { targetVersion: '9.9.9' }, { cookie })).status, 409);
+
+    // 7. 策略切换请求写入收件箱
+    setTimeout(() => {
+      writeFileSync(join(updateDir, 'policy.json'), JSON.stringify({ schema: 1, autoUpdate: true }));
+    }, 100);
+    const polRes = await json(run.port, '/api/update/policy', { autoUpdate: true }, { cookie });
+    assert.equal(polRes.status, 200);
+    assert.deepEqual(JSON.parse(polRes.text()), { ok: true, autoUpdate: true });
+    const polReq = JSON.parse(readFileSync(join(updateInbox, 'request.json'), 'utf8'));
+    assert.equal(polReq.action, 'policy');
+    assert.equal(polReq.autoUpdate, true);
+
+    // 8. 宿主机更新器未在超时前落盘 policy.json 时必须返回 504，不能假报成功
+    const timeoutRes = await json(run.port, '/api/update/policy', { autoUpdate: false }, { cookie });
+    assert.equal(timeoutRes.status, 504);
+    assert.equal(JSON.parse(readFileSync(join(updateDir, 'policy.json'), 'utf8')).autoUpdate, true);
+  } finally {
+    await stop(run);
+  }
+});
+
+test('运行时（Docker supervisor 模式）：直接持久化自动更新策略并立即写入 queued 状态', async () => {
+  const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const dataDir = join(root, 'docker-supervised-data');
+  const updateDir = join(dataDir, 'updater');
+  const updateInbox = join(updateDir, 'inbox');
+  mkdirSync(updateInbox, { recursive: true });
+  writeFileSync(join(updateDir, 'policy.json'), JSON.stringify({ schema: 1, autoUpdate: false }));
+  writeFileSync(join(updateDir, 'state.json'), JSON.stringify({ schema: 1, phase: 'idle', updatedAt: '2026-12-17T00:00:00Z' }));
+
+  const run = await start(dataDir, {
+    SETUP_TOKEN: 'fictional-docker-upd-token',
+    CALENDS_SUPERVISED: '1',
+    CALENDS_SUPERVISOR_PID: '0',
+    CALENDS_UPDATE_DIR: updateDir,
+    CALENDS_UPDATE_INBOX: updateInbox,
+  });
+  try {
+    const setup = await json(run.port, '/api/auth/setup', { setupToken: 'fictional-docker-upd-token', password: 'fictional-password-1' });
+    assert.equal(setup.status, 200);
+    const cookie = String(setup.headers['set-cookie']).split(';')[0];
+
+    const st = JSON.parse((await send(run.port, { path: '/api/update', headers: { cookie } })).text());
+    assert.equal(st.supported, true);
+    assert.equal(st.runtime, 'node');
+    assert.equal(st.version, pkgVersion);
+
+    // 容器模式切换自动更新立刻写 policy.json，无需等待宿主机服务
+    const polRes = await json(run.port, '/api/update/policy', { autoUpdate: true }, { cookie });
+    assert.equal(polRes.status, 200);
+    assert.equal(JSON.parse(readFileSync(join(updateDir, 'policy.json'), 'utf8')).autoUpdate, true);
+
+    // 容器模式发起升级同时写入 queued state 与 inbox
+    const startRes = await json(run.port, '/api/update/start', { targetVersion: '9.9.9' }, { cookie });
+    assert.equal(startRes.status, 202);
+    assert.equal(JSON.parse(readFileSync(join(updateDir, 'state.json'), 'utf8')).phase, 'queued');
+    assert.equal(JSON.parse(readFileSync(join(updateInbox, 'request.json'), 'utf8')).targetVersion, '9.9.9');
+
+    // 回归：verifying_health 阶段（尚未确认成功、仍可能回滚）必须以 503 拦住账本与 MCP 写入，只放行读与探活
+    writeFileSync(
+      join(updateDir, 'state.json'),
+      JSON.stringify({ schema: 1, phase: 'verifying_health', targetVersion: '9.9.9', updatedAt: '2026-12-17T00:02:00Z' }),
+    );
+    assert.equal((await send(run.port, { path: '/healthz' })).status, 200);
+    assert.equal((await send(run.port, { path: '/api/auth/status' })).status, 200);
+    assert.equal((await send(run.port, { path: '/api/update', headers: { cookie } })).status, 200);
+    const blockedSub = await send(run.port, {
+      method: 'PUT',
+      path: '/api/subscriptions/blocked-1',
+      headers: { cookie, 'content-type': 'application/json', origin: `http://127.0.0.1:${run.port}` },
+      body: JSON.stringify({
+        id: 'blocked-1',
+        name: 'Blocked',
+        category: 'ai',
+        price: 10,
+        currency: 'USD',
+        start: '2026-01-01',
+        cycle: { unit: 'month', every: 1 },
+        status: 'active',
+      }),
+    });
+    assert.equal(blockedSub.status, 503);
+    const blockedMcp = await json(run.port, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    assert.equal(blockedMcp.status, 503);
+
+    // 验证完成后立刻放开写入
+    writeFileSync(join(updateDir, 'state.json'), JSON.stringify({ schema: 1, phase: 'succeeded', targetVersion: '9.9.9', updatedAt: '2026-12-17T00:02:05Z' }));
+    const allowedSub = await send(run.port, {
+      method: 'PUT',
+      path: '/api/subscriptions/allowed-1',
+      headers: { cookie, 'content-type': 'application/json', origin: `http://127.0.0.1:${run.port}` },
+      body: JSON.stringify({
+        id: 'allowed-1',
+        name: 'Allowed',
+        category: 'ai',
+        price: 10,
+        currency: 'USD',
+        start: '2026-01-01',
+        cycle: { unit: 'month', every: 1 },
+        status: 'active',
+      }),
+    });
+    assert.equal(allowedSub.status, 200);
+  } finally {
+    await stop(run);
   }
 });

@@ -1,0 +1,12 @@
+# Calends 独立宿主机更新服务：运行在独立 cgroup 中，停服与重启 calends.service 不会中断自身
+[Unit]
+Description=Calends self-hosted updater
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -w 5 /run/lock/calends-update.lock /opt/calends-node/bin/node /opt/calends-updater/updater.mjs handle-inbox
+TimeoutStartSec=300
+StandardOutput=journal
+StandardError=journal

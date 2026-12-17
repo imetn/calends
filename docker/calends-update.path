@@ -1,0 +1,10 @@
+# 监听 Calends 设置页写入的更新请求文件，按需唤醒独立更新服务（空闲零内存）
+[Unit]
+Description=Watch Calends in-app update requests
+
+[Path]
+PathExists=/var/lib/private/calends-update-inbox/request.json
+Unit=calends-update.service
+
+[Install]
+WantedBy=multi-user.target

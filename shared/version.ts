@@ -7,8 +7,8 @@ export const RELEASE_REPO = 'imetn/calends';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
 /** 全部版本列表：跨了几个版本升级时，中间版本的说明只能去这里看 */
 export const RELEASES_PAGE = `https://github.com/${RELEASE_REPO}/releases`;
-/** 每台设备自动检查的最短间隔：一天可能发几个版本，按天查会让「已是最新」和更新红点过时（issue #21） */
-export const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
+/** 每台设备自动检查的最短间隔：每 6 小时最多一次，避免频繁请求 GitHub 接口，同时当天内能看到新版本 */
+export const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
 /** 打开设置页时，上次检查早于这个间隔就再查一次，版本行不显示过时的「已是最新」 */
 export const SETTINGS_CHECK_INTERVAL = 5 * 60 * 1000;
 
@@ -68,6 +68,10 @@ export interface ReleaseInfo {
   url: string;
   /** release 正文的摘录；没有正文、或是旧版本存下的缓存时没有这一项 */
   notes?: ReleaseNote[];
+  /** 发布清单与签名是否已上传至该 Release（缺省表示未知/旧缓存） */
+  manifestReady?: boolean;
+  /** Cloudflare 专用发布清单与签名是否已上传至该 Release */
+  cfManifestReady?: boolean;
 }
 
 /** 摘录最多保留的段落和列表项（小标题不计） */
@@ -226,7 +230,7 @@ function parseNotes(raw: unknown): ReleaseNote[] | undefined {
 /** 从 GitHub releases/latest 的响应里取版本、发布页和正文摘录；草稿、预发布、非语义化标签或别处的链接一律不认 */
 export function parseRelease(json: unknown): ReleaseInfo | null {
   if (!json || typeof json !== 'object') return null;
-  const r = json as { tag_name?: unknown; html_url?: unknown; draft?: unknown; prerelease?: unknown; body?: unknown };
+  const r = json as { tag_name?: unknown; html_url?: unknown; draft?: unknown; prerelease?: unknown; body?: unknown; assets?: unknown };
   if (r.draft === true || r.prerelease === true) return null;
   if (typeof r.tag_name !== 'string' || typeof r.html_url !== 'string') return null;
   const v = parseVersion(r.tag_name);
@@ -235,6 +239,13 @@ export function parseRelease(json: unknown): ReleaseInfo | null {
   const info: ReleaseInfo = { version: plainVersion(r.tag_name).replace(/\+.*$/, ''), url: r.html_url };
   const notes = typeof r.body === 'string' ? releaseNotes(r.body) : [];
   if (notes.length) info.notes = notes;
+  if (Array.isArray(r.assets)) {
+    const names = new Set(
+      r.assets.map((a) => (a && typeof a === 'object' && typeof (a as { name?: unknown }).name === 'string' ? (a as { name: string }).name : '')),
+    );
+    info.manifestReady = names.has('release-manifest.json') && names.has('release-manifest.json.sig');
+    info.cfManifestReady = names.has('cf-release-manifest.json') && names.has('cf-release-manifest.json.sig');
+  }
   return info;
 }
 
@@ -250,12 +261,14 @@ export function parseUpdateCache(raw: string | null): UpdateCache | null {
   try {
     const j = JSON.parse(raw) as { checkedAt?: unknown; latest?: unknown };
     if (typeof j.checkedAt !== 'number' || !Number.isFinite(j.checkedAt)) return null;
-    const latest = j.latest as { version?: unknown; url?: unknown; notes?: unknown } | undefined;
+    const latest = j.latest as { version?: unknown; url?: unknown; notes?: unknown; manifestReady?: unknown; cfManifestReady?: unknown } | undefined;
     const ok = latest && typeof latest.version === 'string' && typeof latest.url === 'string' && parseVersion(latest.version);
     if (!ok) return { checkedAt: j.checkedAt, latest: undefined };
     const info: ReleaseInfo = { version: latest.version as string, url: latest.url as string };
     const notes = parseNotes(latest.notes);
     if (notes) info.notes = notes;
+    if (typeof latest.manifestReady === 'boolean') info.manifestReady = latest.manifestReady;
+    if (typeof latest.cfManifestReady === 'boolean') info.cfManifestReady = latest.cfManifestReady;
     return { checkedAt: j.checkedAt, latest: info };
   } catch {
     return null;
