@@ -1,3 +1,11 @@
+import type { UpdateStateRecord } from '../shared/update.ts';
+
+export interface UpdaterBinding {
+  read(): { autoUpdate: boolean; state: UpdateStateRecord | null };
+  requestUpgrade(targetVersion: string): { requestId: string; state: UpdateStateRecord };
+  setAutoUpdate(enabled: boolean): Promise<boolean>;
+}
+
 export interface EmailBindingAttachment {
   /** Base64 编码的附件字节 */
   content: string;
@@ -39,6 +47,10 @@ export interface Env {
   BASE_PATH?: string;
   /** 运行方式：install.sh 安装为 installer，其他 Node 安装（含 Docker）为 node；不设即 Cloudflare。只用来给出升级方法 */
   RUNTIME?: string;
+  /** 服务端构建版本号（Docker/Node 入口注入，缺省从 package.json 读取） */
+  APP_VERSION?: string;
+  /** 仅当宿主机独立更新器已配置时由 entrypoint 注入；绝不暴露给 MCP 或公开页 */
+  UPDATER?: UpdaterBinding;
   MAIL_FROM?: string;
   MAIL_FROM_NAME?: string;
   /** 旧版：口令直接放在密钥里；第一次登录成功后会转存为哈希，之后可以删除 */

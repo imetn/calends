@@ -81,6 +81,10 @@ function toRequest(req, res, url, trust, limit) {
 }
 
 const plain = (res, status, text) => res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' }).end(text);
+const healthJson = (res, ok, version) =>
+  res
+    .writeHead(ok ? 200 : 503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    .end(JSON.stringify(version ? { ok, version } : { ok }));
 
 async function writeResponse(req, res, response) {
   const headers = new Headers(response.headers);
@@ -105,7 +109,7 @@ async function writeResponse(req, res, response) {
 }
 
 /** handle 是 Worker 的 fetch；healthy 只在进程内查一次数据库，健康检查因此不经过 Worker */
-export function createFront({ handle, healthy, trust = null, maxBody = maxBodyFor }) {
+export function createFront({ handle, healthy, version = '', isStopping = () => false, trust = null, maxBody = maxBodyFor }) {
   return createServer(async (req, res) => {
     if (req.url === '/healthz') {
       let ok = false;
@@ -114,7 +118,12 @@ export function createFront({ handle, healthy, trust = null, maxBody = maxBodyFo
       } catch (e) {
         console.error('[calends] health check failed:', e);
       }
-      return plain(res, ok ? 200 : 503, ok ? 'ok' : 'unavailable');
+      return healthJson(res, ok, version);
+    }
+    if (isStopping() && req.method !== 'GET' && req.method !== 'HEAD') {
+      return res
+        .writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '5' })
+        .end(JSON.stringify({ error: 'restarting' }));
     }
     let request;
     try {

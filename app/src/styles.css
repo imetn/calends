@@ -3431,6 +3431,40 @@ button.bl-col {
   line-height: 1.55;
   color: var(--label-2);
 }
+.upgrade-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: var(--hairline) solid var(--sep);
+  background: var(--card);
+  font-size: var(--fs-2);
+  line-height: 1.5;
+}
+.upgrade-status.ok {
+  border-color: var(--green-6);
+  background: var(--green-2);
+}
+.upgrade-status.warn {
+  border-color: var(--amber-6);
+  background: var(--amber-2);
+}
+.upgrade-status.err {
+  border-color: var(--red-6);
+  background: var(--red-2);
+}
+.upgrade-status-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--label);
+}
+.upgrade-status-detail {
+  margin: 0;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  overflow-wrap: anywhere;
+}
 /* 命令和复制图标同在代码框里：命令可换行，图标贴右上角 */
 .upgrade-command {
   display: flex;

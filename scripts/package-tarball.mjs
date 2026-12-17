@@ -27,7 +27,10 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(stage, 'docker'), { recursive: true });
 cpSync(join(repo, 'dist'), join(stage, 'dist'), { recursive: true });
 cpSync(join(repo, 'build', 'docker', 'entrypoint.mjs'), join(stage, 'docker', 'entrypoint.mjs'));
-cpSync(join(repo, 'docker', 'calends.service'), join(stage, 'calends.service'));
+cpSync(join(repo, 'build', 'docker', 'updater.mjs'), join(stage, 'docker', 'updater.mjs'));
+for (const unit of ['calends.service', 'calends-update.path', 'calends-update.service', 'calends-update.timer', 'calends-auto-update.service']) {
+  cpSync(join(repo, 'docker', unit), join(stage, unit));
+}
 cpSync(join(repo, 'LICENSE'), join(stage, 'LICENSE'));
 
 const file = `${name}.tar.gz`;

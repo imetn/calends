@@ -34,11 +34,37 @@ jobs:
           test -f "build/release/calends-$VERSION.tar.gz"
           work="$(mktemp -d)"
           tar -xzf "build/release/calends-$VERSION.tar.gz" -C "$work" --strip-components=1
+          test -f "$work/docker/updater.mjs"
           DATA_DIR="$work/data" PORT=18787 NODE_OPTIONS=--disable-warning=ExperimentalWarning node "$work/docker/entrypoint.mjs" &
-          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:18787/healthz
+          pid=$!
+          health="$(curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:18787/healthz)"
+          echo "$health" | grep -q "\"version\":\"$VERSION\""
           curl -fsS http://127.0.0.1:18787/ | grep -q '<div id="app"'
-          kill $!
-      # 写权限只给上传这一步，安装依赖和构建时拿不到
-      - run: gh release upload "$TAG" build/release/*.tar.gz build/release/*.sha256 install.sh --clobber
+          kill "$pid"
+      - name: Generate and sign release manifest
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          VERSION="${TAG#v}"
+          node scripts/release-manifest.mjs generate \
+            --tarball "build/release/calends-$VERSION.tar.gz" \
+            --version "$VERSION" \
+            --out build/release/release-manifest.json
+          if [ -n "$RELEASE_SIGNING_KEY" ]; then
+            node scripts/release-manifest.mjs sign \
+              --manifest build/release/release-manifest.json \
+              --out build/release/release-manifest.json.sig
+            node scripts/release-manifest.mjs verify \
+              --manifest build/release/release-manifest.json \
+              --sig build/release/release-manifest.json.sig
+          fi
+      # 写权限只给上传这一步，安装依赖和构建时拿不到；不用 --clobber 避免覆盖已发布资产，manifest 最后上传作为就绪信号
+      - run: |
+          gh release upload "$TAG" build/release/*.tar.gz build/release/*.sha256 install.sh
+          if [ -f build/release/release-manifest.json.sig ]; then
+            gh release upload "$TAG" build/release/release-manifest.json build/release/release-manifest.json.sig
+          else
+            gh release upload "$TAG" build/release/release-manifest.json
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

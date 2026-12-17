@@ -17,11 +17,14 @@ ENV NODE_ENV=production \
     PORT=8787 \
     DATA_DIR=/data \
     NODE_OPTIONS="--max-old-space-size=192 --disable-warning=ExperimentalWarning"
-# 运行时只需要打包好的 Worker 和前端，不装任何 npm 依赖
+# 运行时只需要打包好的 Worker、更新器和前端，不装任何 npm 依赖
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/build/docker/entrypoint.mjs ./docker/entrypoint.mjs
+COPY --from=build /app/build/docker/updater.mjs ./docker/updater.mjs
+COPY --from=build /app/build/docker/.version ./.version
+COPY --from=build /app/docker/supervisor.sh ./docker/supervisor.sh
 VOLUME ["/data"]
 EXPOSE 8787
 # 用 bash 发请求，不为探活每次新起一个 Node 进程；/healthz 只查一次数据库，不进 Worker
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/${PORT:-8787} && printf "GET /healthz HTTP/1.0\r\n\r\n" >&3 && head -n1 <&3 | grep -q " 200 "'
-CMD ["node", "docker/entrypoint.mjs"]
+CMD ["bash", "/app/docker/supervisor.sh"]
