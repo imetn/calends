@@ -23,6 +23,7 @@ import {
   paidService,
   pausedFromOf,
   phaseSubs,
+  preserveRenewalHistory,
   settleLegacyEarly,
   setSettlement,
   settleBills,
@@ -592,6 +593,44 @@ export function movePhaseStart(s: Subscription, start: string, nextStart: string
   const error = subError(next);
   if (error) throw new Error(error);
   return next;
+}
+
+/** 网页更正开始日时只移动推算的扣款。后续阶段沿用的更早锚点可能来自保留原扣款日的升级（即使补差为零）。 */
+export function canShiftPhaseBilling(s: Subscription, start: string): boolean {
+  const phases = phaseSubs(s);
+  const i = phases.findIndex((p) => p.start === start);
+  const p = phases[i];
+  if (!p || p.payments?.length || p.stop || p.status === 'cancelled' || p.status === 'terminated') return false;
+  return !(i > 0 && p.billingStart && p.billingStart < p.start);
+}
+
+/** 旧版网页可能只改了开始日。用户明确选择后，按已经保存的开始日重新推算，读取时不自动改账。 */
+export function clearPhaseBillingStart(s: Subscription, start: string): Subscription {
+  if (!canShiftPhaseBilling(s, start)) return s;
+  const phases = phasesOf(s);
+  const p = phases.find((v) => v.start === start)!;
+  if (!p.billingStart) return s;
+  p.billingStart = undefined;
+  const next = s.phases?.length ? mirror(s, phases) : { ...s, billingStart: undefined };
+  const error = subError(next);
+  if (error) throw new Error(error);
+  return next;
+}
+
+/** 网页日期更正（省略新日期表示明确按已存的开始日计费）。当前阶段由保存表单时统一处理。 */
+export function correctPhaseStart(form: Subscription, start: string, nextStart: string | undefined, today: string): Subscription {
+  const s = syncPhase(form, today);
+  if (nextStart === undefined) return clearPhaseBillingStart(s, start);
+  const shiftBilling = canShiftPhaseBilling(s, start);
+  const next = movePhaseStart(s, start, nextStart, { shiftBilling });
+  if (!shiftBilling || !next.phases?.length || currentPhase(next, today).start === nextStart) return next;
+  // 非当前段已换了开始日，服务端无法再按旧标识匹配。趁目标明确时按该段自己的规则换算下次扣款日。
+  // 同步前的阶段里保留着原扣款日，和表单新填的日期不同时保留用户输入。
+  const before = phaseSubs(form).find((v) => v.start === start);
+  const after = phaseSubs(next).find((v) => v.start === nextStart);
+  if (!before?.nextDue || !after || isManual(after)) return next;
+  const { nextDue } = preserveRenewalHistory(before, after, today);
+  return { ...next, phases: next.phases.map((p) => (p.start === nextStart ? { ...p, nextDue } : p)) };
 }
 
 /** 开始日移动后新落到服务期之外的已有扣款；退款允许晚于服务结束日。 */

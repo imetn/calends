@@ -8,8 +8,6 @@ import {
   editPricePoint,
   removePricePoint,
   pricePoints,
-  movePhaseStart,
-  paymentsOutsideMovedPhase,
   syncPhase,
   removePhase,
   resume,
@@ -23,7 +21,6 @@ import { cnDateAuto, money } from '../../../shared/format.ts';
 import type { AppState, Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { History } from './History.tsx';
-import { ask } from './overlays.tsx';
 import { Group } from './ui.tsx';
 import { Icon } from './icons.tsx';
 import { Stepper, Toggle } from './inputs.tsx';
@@ -53,12 +50,14 @@ export function ChangePanel({
   setF,
   state,
   today,
+  onStart,
   onPriceValidity,
 }: {
   f: Subscription;
   setF: (s: Subscription) => void;
   state: AppState;
   today: string;
+  onStart: (start: string, nextStart?: string) => void;
   onPriceValidity: (valid: boolean) => void;
 }) {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -153,19 +152,6 @@ export function ChangePanel({
     setKeep(on);
     if (on) setKeepUntil(paidThrough(date));
   };
-  const [startError, setStartError] = useState('');
-  const setStart = async (start: string, nextStart: string) => {
-    if (pointError) return;
-    setStartError('');
-    try {
-      const next = movePhaseStart(syncPhase(f, today), start, nextStart);
-      const outside = paymentsOutsideMovedPhase(f, next);
-      if (outside.length && !(await ask(t('editor.history.outsidePayments', { count: outside.length })))) return;
-      setF(next);
-    } catch (e) {
-      setStartError(e instanceof Error ? e.message : String(e));
-    }
-  };
   const setEnd = (start: string, end: string | undefined) => {
     if (pointError) return;
     try {
@@ -234,7 +220,8 @@ export function ChangePanel({
         state={state}
         today={today}
         onEnd={setEnd}
-        onStart={setStart}
+        onStart={onStart}
+        onAlignBilling={phases > 1 ? onStart : undefined}
         onPrice={openPoint}
         priceEditor={
           point && pointPhase
@@ -295,11 +282,6 @@ export function ChangePanel({
             : undefined
         }
       />
-      {startError && (
-        <p className="h-error" role="alert">
-          {startError}
-        </p>
-      )}
       <div className="cell" style={{ flexWrap: 'wrap', gap: 8 }}>
         <button aria-pressed={mode === 'price'} className={`btn ${mode === 'price' ? 'primary' : ''}`} onClick={() => open('price')}>
           {t('editor.change.price')}
