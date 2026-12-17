@@ -85,8 +85,7 @@
     "method": "Moyen de paiement",
     "purchased": "Date d’achat",
     "start": "Date de début",
-    "billingAnchorHint": "La facturation suit toujours le cycle du {date}",
-    "alignBilling": "Utiliser la date de début",
+    "subscriptionStart": "Début de l’abonnement",
     "region": "Région",
     "trialEnd": "Fin de l’essai",
     "end": "Se termine le",
@@ -119,6 +118,8 @@
     "billing": "Paiement",
     "settlement": "Factures et paiements",
     "renewal": "Renouvellement",
+    "originalDue": "Date initiale",
+    "alignedDue": "Selon le début",
     "manualDue": "Échéance actuelle"
   },
   "share": {
@@ -230,6 +231,7 @@
     "now": "aujourd’hui",
     "initial": "Initial",
     "priceChange": "Changement de prix {date}",
+    "recalculateBilling": "Les prélèvements sont toujours estimés à partir du {date}. Les recalculer à partir du {start} ?",
     "savePriceFirst": "La phase en cours va changer. Enregistrez d’abord le nouveau prix.",
     "outsidePayments": "{count} paiement(s) existant(s) seront hors de la période de service. Continuer en conservant leurs dates, montants et phase ?",
     "editPrice": "Modifier le prix à compter du {date}",

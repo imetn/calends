@@ -80,8 +80,7 @@
     "method": "Metode pembayaran",
     "purchased": "Tanggal pembelian",
     "start": "Tanggal mulai",
-    "billingAnchorHint": "Siklus tagihan masih dihitung dari {date}",
-    "alignBilling": "Pakai tanggal mulai",
+    "subscriptionStart": "Tanggal mulai langganan",
     "region": "Wilayah",
     "trialEnd": "Uji coba berakhir",
     "end": "Berakhir pada",
@@ -114,6 +113,8 @@
     "billing": "Pembayaran",
     "settlement": "Tagihan & pembayaran",
     "renewal": "Perpanjangan",
+    "originalDue": "Tanggal awal",
+    "alignedDue": "Dari tanggal mulai",
     "manualDue": "Tanggal berakhir saat ini"
   },
   "share": {
@@ -221,6 +222,7 @@
     "now": "sekarang",
     "initial": "Awal",
     "priceChange": "Perubahan harga {date}",
+    "recalculateBilling": "Tagihan masih dihitung sejak {date}. Hitung ulang mulai {start}?",
     "savePriceFirst": "Fase saat ini akan berubah. Simpan perubahan harga terlebih dahulu.",
     "outsidePayments": "{count} pembayaran akan berada di luar masa layanan. Lanjutkan dengan tanggal, jumlah, dan tahap asli?",
     "editPrice": "Edit harga berlaku {date}",

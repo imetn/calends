@@ -85,8 +85,7 @@
     "method": "Ödeme yöntemi",
     "purchased": "Satın alma tarihi",
     "start": "Başlangıç tarihi",
-    "billingAnchorHint": "Faturalama döngüsü hâlâ {date} tarihine göre hesaplanıyor",
-    "alignBilling": "Başlangıç tarihini kullan",
+    "subscriptionStart": "Abonelik başlangıç tarihi",
     "region": "Bölge",
     "trialEnd": "Deneme bitişi",
     "end": "Bitiş tarihi",
@@ -119,6 +118,8 @@
     "billing": "Ödeme",
     "settlement": "Faturalar ve ödemeler",
     "renewal": "Yenileme",
+    "originalDue": "Önceki tarih",
+    "alignedDue": "Başlangıca göre",
     "manualDue": "Mevcut bitiş tarihi"
   },
   "share": {
@@ -230,6 +231,7 @@
     "now": "şimdi",
     "initial": "Başlangıç",
     "priceChange": "Fiyat değişikliği {date}",
+    "recalculateBilling": "Ödemeler hâlâ {date} tarihinden itibaren tahmin ediliyor. {start} tarihinden itibaren yeniden hesaplansın mı?",
     "savePriceFirst": "Geçerli dönem değişecek. Önce fiyat değişikliğini kaydedin.",
     "outsidePayments": "Mevcut {count} ödeme hizmet dönemi dışında kalacak. Özgün tarihleri, tutarları ve aşamayı koruyarak devam edilsin mi?",
     "editPrice": "{date} tarihinden itibaren fiyatı düzenle",

@@ -80,8 +80,7 @@
     "method": "Phương thức thanh toán",
     "purchased": "Ngày mua",
     "start": "Ngày bắt đầu",
-    "billingAnchorHint": "Chu kỳ thanh toán vẫn tính từ {date}",
-    "alignBilling": "Dùng ngày bắt đầu",
+    "subscriptionStart": "Ngày bắt đầu đăng ký",
     "region": "Khu vực",
     "trialEnd": "Hết dùng thử",
     "end": "Kết thúc ngày",
@@ -114,6 +113,8 @@
     "billing": "Thanh toán",
     "settlement": "Hóa đơn & thanh toán",
     "renewal": "Gia hạn",
+    "originalDue": "Ngày cũ",
+    "alignedDue": "Theo ngày bắt đầu",
     "manualDue": "Ngày hết hạn hiện tại"
   },
   "share": {
@@ -221,6 +222,7 @@
     "now": "nay",
     "initial": "Ban đầu",
     "priceChange": "Đổi giá {date}",
+    "recalculateBilling": "Các khoản phí vẫn được ước tính từ {date}. Tính lại từ {start}?",
     "savePriceFirst": "Giai đoạn hiện tại sẽ thay đổi. Hãy lưu thay đổi giá trước.",
     "outsidePayments": "{count} khoản thanh toán sẽ nằm ngoài thời gian dịch vụ. Tiếp tục giữ ngày, số tiền và giai đoạn ban đầu?",
     "editPrice": "Sửa giá có hiệu lực từ {date}",

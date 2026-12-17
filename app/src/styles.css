@@ -4293,16 +4293,6 @@ button.h-price-row:focus-visible {
   font-size: var(--fs-2);
   margin: 6px 16px;
 }
-.h-anchor {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 4px;
-  font-size: var(--fs-1);
-  color: var(--label-3);
-}
 .h-par {
   font-weight: 500;
 }
@@ -4449,6 +4439,9 @@ button.h-price-row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+}
+.dp .dp-val.dp-review {
+  color: var(--red);
 }
 .dp .dp-btn {
   max-width: 100%;
@@ -4653,6 +4646,49 @@ button.h-price-row:focus-visible {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+.dp-presets {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: var(--hairline) solid var(--line);
+}
+.dp-presets button {
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  padding: 5px;
+  min-height: 48px;
+  color: var(--label);
+  background: none;
+  border: 0;
+  font: inherit;
+}
+.dp-presets button + button {
+  border-inline-start: var(--hairline) solid var(--line);
+}
+.dp-presets button span {
+  color: var(--label-2);
+  font-size: var(--fs-1);
+}
+.dp-presets strong {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-3);
+  font-weight: 600;
+}
+.dp-presets .i {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  .dp-presets button:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 .dp-head {
   display: flex;

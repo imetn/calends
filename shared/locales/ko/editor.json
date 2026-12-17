@@ -80,8 +80,7 @@
     "method": "결제 수단",
     "purchased": "구매일",
     "start": "시작일",
-    "billingAnchorHint": "{date} 기준 결제 주기 사용 중",
-    "alignBilling": "시작일에 맞추기",
+    "subscriptionStart": "구독 시작일",
     "region": "지역",
     "trialEnd": "체험 종료",
     "end": "종료일",
@@ -114,6 +113,8 @@
     "billing": "결제 방식",
     "settlement": "청구와 납부",
     "renewal": "갱신 방식",
+    "originalDue": "기존 날짜",
+    "alignedDue": "시작일 기준",
     "manualDue": "현재 만료일"
   },
   "share": {
@@ -221,6 +222,7 @@
     "now": "현재",
     "initial": "최초",
     "priceChange": "가격 변경 {date}",
+    "recalculateBilling": "현재 {date}부터 결제일을 추정하고 있습니다. {start}부터 다시 계산할까요?",
     "savePriceFirst": "현재 단계가 바뀝니다. 가격 변경을 먼저 저장하세요.",
     "outsidePayments": "기존 결제 {count}건이 서비스 기간을 벗어납니다. 원래 날짜, 금액, 단계를 유지하고 계속할까요?",
     "editPrice": "{date}부터 적용되는 가격 편집",

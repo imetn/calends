@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { dateFormat } from '../../../shared/intl.ts';
 import { addDays, addMonths, parseDay } from '../../../shared/billing.ts';
-import { cnDateFull, dateOrder, datePattern, monthLabel, numericDate, weekdayShort } from '../../../shared/format.ts';
+import { cnDateAuto, cnDateFull, dateOrder, datePattern, monthLabel, numericDate, weekdayShort } from '../../../shared/format.ts';
 import { intlLocale, t } from '../../../shared/i18n.ts';
 import { parseDateInput } from '../../../shared/date-input.ts';
 import { getState, today as todayOf } from '../store.ts';
@@ -55,6 +55,8 @@ export function DatePicker({
   min,
   max,
   ariaLabel,
+  reviewHint,
+  presets,
   compact,
 }: {
   value?: string;
@@ -64,6 +66,10 @@ export function DatePicker({
   min?: string;
   max?: string;
   ariaLabel?: string;
+  /** 待核对的日期只改变文字颜色，读屏时补充说明，不影响校验和提交。 */
+  reviewHint?: string;
+  /** 仅在展开的日历内显示可选的快捷日期，使用与日历格相同的校验和选中逻辑。 */
+  presets?: readonly { label: string; date: string }[];
   /** 窄位置（如两个日期并排）用数字短格式：中文 2026/10/25，英文 10/25/2026 */
   compact?: boolean;
 }) {
@@ -110,7 +116,7 @@ export function DatePicker({
       }
       if (e.key === 'Enter') {
         // 焦点落在头部年/月/翻月按钮、日期格或底部按钮上时，让按钮自身处理回车
-        if (target instanceof HTMLElement && target.closest('.dp-head, .dp-foot, .dp-day')) return;
+        if (target instanceof HTMLElement && target.closest('.dp-head, .dp-foot, .dp-day, .dp-presets')) return;
         e.preventDefault();
         pick(cursor);
       }
@@ -150,7 +156,7 @@ export function DatePicker({
     setError(undefined);
     setOpen(false);
   };
-  const submit = () => {
+  const submit = (fromBlur = false) => {
     if (!editing) return;
     if (!draft.trim()) {
       if (!clearable) {
@@ -172,7 +178,8 @@ export function DatePicker({
       return;
     }
     setError(undefined);
-    onChange(parsed);
+    // 失焦只提交改动，明确确认或点选日历时才算重选同一天。
+    if (!fromBlur || parsed !== value) onChange(parsed);
     setEditing(false);
   };
   const cancel = () => {
@@ -202,7 +209,7 @@ export function DatePicker({
               // 点确认按钮时不要提前失焦提交
               const next = e.relatedTarget;
               if (next instanceof Node && e.currentTarget.parentElement?.contains(next)) return;
-              submit();
+              submit(true);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -215,7 +222,13 @@ export function DatePicker({
               }
             }}
           />
-          <IconButton className="dp-commit" aria-label={t('picker.date.confirm')} tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={submit}>
+          <IconButton
+            className="dp-commit"
+            aria-label={t('picker.date.confirm')}
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => submit()}
+          >
             <Icon name="check" />
           </IconButton>
         </span>
@@ -232,10 +245,10 @@ export function DatePicker({
             toggle();
           }}
         >
-          <button type="button" className="dp-open" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+          <button type="button" className="dp-open" aria-description={reviewHint} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
             <Icon name="cal" />
             {/* 显示按当前语言写日期（中文「2026年10月25日」）；手动输入时仍可填 2026-10-25 等格式 */}
-            <span className="dp-val">
+            <span className={reviewHint ? 'dp-val dp-review' : 'dp-val'}>
               {/* 日期可能因校验失败或取消确认而未被接受，只显示外层实际采用的值。 */}
               {value ? (ISO.test(value) ? (compact ? numericDate(value, { year: true }) : cnDateFull(value)) : value) : placeholder}
             </span>
@@ -252,6 +265,19 @@ export function DatePicker({
       )}
       {open && (
         <Pop triggerRef={trigger} onClose={() => setOpen(false)} label={t('picker.date.placeholder')}>
+          {!!presets?.length && (
+            <div className="dp-presets">
+              {presets.map(({ label, date }) => (
+                <button type="button" key={date} disabled={disabled(date)} aria-pressed={value === date} onClick={() => pick(date)}>
+                  <span>{label}</span>
+                  <strong>
+                    {value === date && <Icon name="check" />}
+                    {cnDateAuto(date, month)}
+                  </strong>
+                </button>
+              ))}
+            </div>
+          )}
           {/* 两端箭头只切月份（跨年自动进位）；年、月下拉居中，顺序跟随语言习惯（中文年在前，英文月在前） */}
           <div className="dp-head">
             <IconButton className="dp-nav" aria-label={t('picker.date.prev')} onClick={() => jumpMonth(addMonths(month + '-01', -1).slice(0, 7))}>

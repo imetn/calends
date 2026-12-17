@@ -20,6 +20,7 @@ import {
   nthCharge,
   pauseDay,
   perLabel,
+  phaseSubs,
   preserveRenewalHistory,
   setSettlement,
 } from '../../../../shared/billing.ts';
@@ -35,7 +36,7 @@ import { ClearablePreview, LinkInput, NoteInput, NumInput, Seg, Stepper, Toggle 
 import { isDomainCat } from '../../derive.ts';
 
 import { stopForm } from '../../../../shared/stop-form.ts';
-import { canShiftPhaseBilling, reactivate, syncPhase } from '../../../../shared/phases.ts';
+import { reactivate, syncPhase } from '../../../../shared/phases.ts';
 import { CYCLES as RENEW_CYCLES, cycleName } from '../../components/ChangePanel.tsx';
 import { MethodPicker } from '../../components/MethodPicker.tsx';
 import { ContactField, contactText } from '../../components/Contact.tsx';
@@ -50,11 +51,22 @@ import { perksOf } from '../../../../shared/perks.ts';
 import type { useEditorFields } from './useEditorFields.ts';
 import { CYCLES, STATUS } from './useEditorFields.ts';
 
-export function BillingFields({ context, onStart }: { context: ReturnType<typeof useEditorFields>; onStart: (start: string, nextStart?: string) => void }) {
+export function BillingFields({ context, onStart }: { context: ReturnType<typeof useEditorFields>; onStart: (start: string, nextStart: string) => void }) {
   const { isNew, f, up, state, today, phoneCat, setCustom, cycleKey, catOptions, setNewCat, plans, setPlans, hasChildren } = context;
-  const singlePhase = (f.phases?.length ?? 0) <= 1;
-  const { start, billingStart } = f.phases?.[0] ?? f;
-  const startLabel = t(f.cycle.unit === 'lifetime' ? 'editor.field.purchased' : 'editor.field.start');
+  // 订阅开始日始终对应历程中最早的一段，换套餐不会改变订阅的起点。
+  const start = isNew ? f.start : phaseSubs(f)[0].start;
+  const startLabel = t(
+    (f.phases?.length ?? 0) > 1 ? 'editor.field.subscriptionStart' : f.cycle.unit === 'lifetime' ? 'editor.field.purchased' : 'editor.field.start',
+  );
+  const { dueChoice } = context;
+  // 显式选回原日期也算核对过。确认只对本次编辑的这组日期有效，不写进订阅。
+  const [reviewedDue, setReviewedDue] = useState<string>();
+  const dueKey = dueChoice && [currentPhase(f, today).start, dueChoice.original, dueChoice.aligned].join('/');
+  const reviewHint =
+    dueChoice && dueChoice.current === dueChoice.original && reviewedDue !== dueKey
+      ? `${t('editor.field.alignedDue')} ${cnDateFull(dueChoice.aligned)}`
+      : undefined;
+  const dueLabel = t(isManual(f) ? 'editor.field.manualDue' : 'core.renewal.nextDue');
   const parents = hasChildren ? [] : linkableParents(state.subscriptions, isNew ? undefined : f);
   const currentParentId = f.bundle?.parentId ?? '';
   const currentParent = currentParentId ? state.subscriptions.find((x) => x.id === currentParentId) : undefined;
@@ -220,20 +232,6 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
               />
             </Cell>
           )}
-          {isManual(f) && (
-            <Cell label={t('editor.field.manualDue')}>
-              <DatePicker
-                value={
-                  f.nextDue ??
-                  (() => {
-                    const saved = !isNew ? state.subscriptions.find((s) => s.id === f.id) : undefined;
-                    return (saved && preserveRenewalHistory(saved, f, today).nextDue) ?? defaultManualDue(f, today);
-                  })()
-                }
-                onChange={(v) => v && up({ nextDue: v })}
-              />
-            </Cell>
-          )}
         </>
       )}
       <Cell label={t('editor.field.category')}>
@@ -266,16 +264,36 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
           }
         />
       </Cell>
-      {(isNew || singlePhase) && (
-        <Cell label={startLabel}>
-          <DatePicker ariaLabel={startLabel} value={isNew ? f.start : start} onChange={(v) => (isNew ? up({ start: v ?? today }) : v && onStart(start, v))} />
-        </Cell>
-      )}
-      {!isNew && singlePhase && billingStart && billingStart !== start && canShiftPhaseBilling(f, start) && (
-        <Cell label={t('editor.field.billingAnchorHint', { date: cnDateFull(billingStart) })}>
-          <button type="button" className="btn plain" onClick={() => onStart(start)}>
-            {t('editor.field.alignBilling')}
-          </button>
+      <Cell label={startLabel}>
+        <DatePicker ariaLabel={startLabel} value={start} onChange={(v) => (isNew ? up({ start: v ?? today }) : v && onStart(start, v))} />
+      </Cell>
+      {(isManual(f) || dueChoice) && (
+        <Cell label={dueLabel}>
+          <DatePicker
+            ariaLabel={dueLabel}
+            value={
+              dueChoice?.current ??
+              f.nextDue ??
+              (() => {
+                const saved = !isNew ? state.subscriptions.find((s) => s.id === f.id) : undefined;
+                return (saved && preserveRenewalHistory(saved, f, today).nextDue) ?? defaultManualDue(f, today);
+              })()
+            }
+            reviewHint={reviewHint}
+            onChange={(v) => {
+              if (!v) return;
+              setReviewedDue(dueKey);
+              up({ nextDue: v });
+            }}
+            presets={
+              dueChoice
+                ? [
+                    { label: t('editor.field.originalDue'), date: dueChoice.original },
+                    { label: t('editor.field.alignedDue'), date: dueChoice.aligned },
+                  ]
+                : undefined
+            }
+          />
         </Cell>
       )}
       <Cell label={t('editor.field.region')}>
@@ -680,7 +698,7 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                   onChange={(v) => up({ ...setSettlement(f, v === 'separate', today), ...(v === 'separate' ? { renewal: undefined } : {}) })}
                 />
               </Cell>
-              {manualDue && !isManual(f) && (
+              {manualDue && !isManual(f) && !context.dueChoice && (
                 <Cell label={t('core.renewal.nextDue')}>
                   <DatePicker value={manualDue} onChange={(v) => v && up({ nextDue: v })} />
                 </Cell>

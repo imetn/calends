@@ -72,8 +72,7 @@
     "method": "付款方式",
     "purchased": "購買日期",
     "start": "開始日期",
-    "billingAnchorHint": "仍按 {date} 的週期扣款",
-    "alignBilling": "改按開始日",
+    "subscriptionStart": "訂閱開始日期",
     "region": "地區",
     "trialEnd": "試用截止",
     "end": "到期不續",
@@ -106,6 +105,8 @@
     "billing": "付費方式",
     "settlement": "帳單與繳費",
     "renewal": "續訂方式",
+    "originalDue": "原日期",
+    "alignedDue": "依開始日",
     "manualDue": "目前到期日"
   },
   "share": {
@@ -205,6 +206,7 @@
     "now": "至今",
     "initial": "起始",
     "priceChange": "{date} 調價",
+    "recalculateBilling": "目前仍從{date}起推算扣款。要改為從{start}起算嗎？",
     "savePriceFirst": "這會切換目前的階段，請先儲存價格變更。",
     "outsidePayments": "將有 {count} 筆已有扣款落在服務期之外。保留原日期、金額和所屬階段，繼續修改？",
     "editPrice": "編輯 {date} 生效的價格",

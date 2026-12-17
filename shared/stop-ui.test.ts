@@ -536,12 +536,17 @@ test('详情与报告的停止损失采用同一份额和停止日汇率；缺�
 });
 
 // Execute the editor and its real form together; replace only unrelated widgets and persistence.
-function editorRuntime(original: Subscription, day = today, ask: (message: string) => Promise<boolean> = async () => assert.fail('Unexpected confirmation')) {
+function editorRuntime(
+  original: Subscription,
+  day = today,
+  ask: (message: string) => Promise<boolean> = async () => assert.fail('Unexpected confirmation'),
+  isNew = false,
+) {
   const saved: Subscription[] = [];
   const errors: string[] = [];
   const storage = new Map<string, string>();
   let closed = 0;
-  const state = { subscriptions: [original], methods: [], settings: DEFAULT_SETTINGS, fx: billing.FALLBACK_FX };
+  const state = { subscriptions: isNew ? [] : [original], methods: [], settings: DEFAULT_SETTINGS, fx: billing.FALLBACK_FX };
   const stops = runtime('../app/src/components/StopPanel.tsx', {}, 'StopFields').exports;
   const r = runtime(
     '../app/src/views/Editor.tsx',
@@ -613,21 +618,34 @@ const button = (nodes: Element[], key: string) => nodes.find((e) => e.type === '
 const dateField = (nodes: Element[], key: string) => all(nodes.find((n) => n.type === 'Cell' && n.props.label === t(key))).find((n) => n.type === 'DatePicker');
 const changePanel = (nodes: Element[]) => nodes.find((n) => n.type === 'ChangePanel')!;
 
-test('#58 计费与历程更正同一开始日，保存、服务端写入、重开后扣款和本期均从 15 日起算', async () => {
+test('新建订阅仍在计费里填写开始日期或购买日期', () => {
+  for (const unit of ['month', 'lifetime'] as const) {
+    const r = editorRuntime({ ...sub, cycle: { unit, every: 1 } }, today, undefined, true);
+    const label = unit === 'lifetime' ? 'editor.field.purchased' : 'editor.field.start';
+    assert.equal(changePanel(r.render()), undefined);
+    dateField(r.render(), label)!.props.onChange('2026-09-15');
+    assert.equal(dateField(r.render(), label)?.props.value, '2026-09-15');
+  }
+});
+
+test('#58 计费与历程同步更正开始日，保存并重开后扣款和本期均从 15 日起算', async () => {
   const day = '2026-12-17';
   const start = '2026-11-15';
   for (const path of ['billing', 'history', 'legacy', 'manual']) {
     const original = path === 'legacy' ? { ...sub, start, billingStart: day, nextDue: '2027-01-17' } : { ...sub, start: day };
-    const r = editorRuntime(original, day);
-    if (path === 'legacy') await button(r.render(), 'editor.field.alignBilling').props.onClick();
-    else if (path === 'history') await changePanel(r.render()).props.onStart(day, start);
-    else {
-      const field = dateField(r.render(), 'editor.field.start');
-      assert.ok(field);
-      await field.props.onChange(start);
-    }
+    const questions: string[] = [];
+    const r = editorRuntime(original, day, async (message) => {
+      questions.push(message);
+      return true;
+    });
+    const field = dateField(r.render(), 'editor.field.start');
+    assert.equal(field?.props.value, original.start);
+    if (path === 'history') await changePanel(r.render()).props.onStart(original.start, start);
+    else await field!.props.onChange(start);
     assert.equal(dateField(r.render(), 'editor.field.start')?.props.value, start);
+    assert.equal(questions.length, path === 'legacy' ? 1 : 0);
     assert.equal(changePanel(r.render()).props.f.start, start);
+    assert.equal(changePanel(r.render()).props.f.billingStart, undefined);
     if (path === 'manual') {
       r.render()
         .find((n) => n.type === 'Seg' && n.props.value === 'auto')!
@@ -640,13 +658,19 @@ test('#58 计费与历程更正同一开始日，保存、服务端写入、重�
     assert.equal(written.error, undefined);
     const saved = written.sub!;
     assert.equal(saved.billingStart, undefined);
-    assert.equal(dateField(editorRuntime(saved, day).render(), 'editor.field.start')?.props.value, start);
+    const reopened = editorRuntime(saved, day).render();
+    assert.equal(changePanel(reopened).props.f.start, start);
+    assert.equal(dateField(reopened, 'editor.field.start')?.props.value, start);
     assert.deepEqual(
       billing.chargesBetween(saved, start, day, day).map((c) => c.date),
       [start, '2026-12-15'],
     );
-    assert.equal(billing.billingPeriod(saved, day).from, '2026-12-15');
+    const period = billing.billingPeriod(saved, day);
+    assert.equal(period.from, '2026-12-15');
+    assert.equal(period.paidThrough, '2027-01-14');
     assert.equal(billing.nextCharge(saved, day), '2027-01-15');
+    const state = { subscriptions: [saved], methods: [], settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD' }, fx: billing.FALLBACK_FX };
+    assert.equal(metrics.yearCost(state, saved, day), 2 * original.price);
     if (path === 'manual')
       assert.deepEqual(
         saved.payments?.map((p) => p.date),
@@ -656,10 +680,51 @@ test('#58 计费与历程更正同一开始日，保存、服务端写入、重�
   }
 });
 
+test('计费和历程连续改日共用草稿，下一次扣款和取消截止日随之重算，取消表单不落账', async () => {
+  const original = { ...sub, nextDue: '2026-11-05', cancelLeadDays: 2, notes: 'Example' };
+  const r = editorRuntime(original);
+  await dateField(r.render(), 'editor.field.start')!.props.onChange('2026-09-12');
+  assert.equal(changePanel(r.render()).props.f.start, '2026-09-12');
+  assert.equal(dateField(r.render(), 'core.renewal.nextDue')?.props.value, '2026-11-12');
+  await changePanel(r.render()).props.onStart('2026-09-12', '2026-09-15');
+  assert.equal(dateField(r.render(), 'editor.field.start')?.props.value, '2026-09-15');
+  assert.equal(dateField(r.render(), 'core.renewal.nextDue')?.props.value, '2026-11-15');
+  const draft = changePanel(r.render()).props.f;
+  const projected = billing.preserveRenewalHistory(original, draft, today);
+  assert.equal(billing.renewalDates(projected, today).cancelBy, '2026-11-13');
+  await button(r.render(), 'common.cancel').props.onClick();
+  assert.deepEqual(r.saved, []);
+  assert.equal(original.start, sub.start);
+  assert.equal(original.nextDue, '2026-11-05');
+});
+
+test('重选历程开始日只在推算日期不一致时确认，取消和普通保存均保留旧规则', async () => {
+  const original = { ...sub, billingStart: '2026-10-17', nextDue: '2026-11-17' };
+  const questions: string[] = [];
+  const r = editorRuntime(original, today, async (message) => {
+    questions.push(message);
+    return false;
+  });
+  await changePanel(r.render()).props.onStart(sub.start, sub.start);
+  assert.equal(questions.length, 1);
+  assert.ok(questions[0].includes(format.cnDateFull(original.billingStart)));
+  assert.ok(questions[0].includes(format.cnDateFull(sub.start)));
+  await button(r.render(), 'common.done').props.onClick();
+  assert.equal(r.saved[0].billingStart, original.billingStart);
+  assert.equal(r.saved[0].nextDue, original.nextDue);
+  for (const record of [sub, { ...sub, billingStart: sub.start }, { ...original, payments: [{ date: sub.start, amount: 12 }] }]) {
+    const editor = editorRuntime(record);
+    await changePanel(editor.render()).props.onStart(sub.start, sub.start);
+    assert.equal(changePanel(editor.render()).props.f.billingStart, record.billingStart);
+    assert.deepEqual(editor.errors, []);
+  }
+});
+
 test('更正购买日期、已有实付的确认与取消，以及同次调价保留原价', async () => {
   const start = '2026-09-15';
   const lifetime = editorRuntime({ ...sub, cycle: { unit: 'lifetime', every: 1 } });
   await dateField(lifetime.render(), 'editor.field.purchased')!.props.onChange(start);
+  assert.equal(changePanel(lifetime.render()).props.f.start, start);
   await button(lifetime.render(), 'common.done').props.onClick();
   assert.deepEqual(
     billing.chargesBetween(lifetime.saved[0], start, today, today).map((c) => c.date),
@@ -670,9 +735,10 @@ test('更正购买日期、已有实付的确认与取消，以及同次调价�
   const r = editorRuntime(paid, today, async () => ++asked === 2);
   await dateField(r.render(), 'editor.field.start')!.props.onChange('2026-10-15');
   assert.equal(dateField(r.render(), 'editor.field.start')?.props.value, sub.start);
+  assert.equal(changePanel(r.render()).props.f.start, sub.start);
   await changePanel(r.render()).props.onStart(sub.start, '2026-10-15');
+  assert.equal(dateField(r.render(), 'editor.field.start')?.props.value, '2026-10-15');
   assert.equal(asked, 2);
-  assert.equal(button(r.render(), 'editor.field.alignBilling'), undefined);
   await button(r.render(), 'common.done').props.onClick();
   assert.equal(r.saved[0].billingStart, sub.start);
   assert.deepEqual(r.saved[0].payments, paid.payments);
@@ -681,19 +747,40 @@ test('更正购买日期、已有实付的确认与取消，以及同次调价�
     .render()
     .find((n) => n.type === 'NumInput' && n.props.value === sub.price)!
     .props.onValue(42);
-  await dateField(price.render(), 'editor.field.start')!.props.onChange(start);
+  await changePanel(price.render()).props.onStart(sub.start, start);
   await button(price.render(), 'common.done').props.onClick();
   assert.equal(billing.priceAt(price.saved[0], start), sub.price);
   assert.equal(billing.priceAt(price.saved[0], today), 42);
 });
 
-test('多阶段只在历程校正目标段，保留前一段实付、后续计划和手动到期日', async () => {
+test('多阶段的订阅开始日期与首段双向同步，不移动后续套餐或越过阶段边界', async () => {
+  const early = { ...sub, start: '2026-01-05' };
+  const original = phases.switchPlan(early, sub.start, { price: 19, cycle: sub.cycle, currency: 'EUR' });
+  const r = editorRuntime(original);
+  const field = () => dateField(r.render(), 'editor.field.subscriptionStart')!.props;
+  assert.equal(field().value, early.start);
+  await field().onChange('2026-01-10');
+  assert.equal(changePanel(r.render()).props.f.phases[0].start, '2026-01-10');
+  await changePanel(r.render()).props.onStart('2026-01-10', '2026-01-15');
+  assert.equal(field().value, '2026-01-15');
+  await field().onChange(sub.start);
+  assert.deepEqual(r.errors, [t('core.phase.startOrder')]);
+  assert.equal(field().value, '2026-01-15');
+  await button(r.render(), 'common.done').props.onClick();
+  assert.equal(r.saved[0].start, '2026-01-15');
+  assert.deepEqual(
+    r.saved[0].phases!.map((p) => p.start),
+    ['2026-01-15', sub.start],
+  );
+});
+
+test('多阶段在历程校正中间段，保留前一段实付、后续计划和手动到期日', async () => {
   const early = { ...sub, start: '2026-01-05', payments: [{ date: '2026-01-05', amount: 31 }] };
   const middle = phases.switchPlan(early, sub.start, { price: 19, cycle: sub.cycle, currency: 'EUR' });
   const original = phases.switchPlan(middle, '2027-01-01', { price: 20, cycle: sub.cycle, currency: 'USD', planned: true });
   const r = editorRuntime(original);
-  assert.equal(dateField(r.render(), 'editor.field.start'), undefined);
   await changePanel(r.render()).props.onStart(sub.start, '2026-09-15');
+  assert.equal(dateField(r.render(), 'editor.field.subscriptionStart')?.props.value, early.start);
   r.render()
     .find((n) => n.type === 'Seg' && n.props.value === 'auto')!
     .props.onChange('manual');
@@ -957,4 +1044,83 @@ test('纯免费附赠详情不放扣款记录和记一笔；跟随主订阅的�
   const detail = readFileSync(new URL('../app/src/views/Detail.tsx', import.meta.url), 'utf8');
   assert.ok(detail.includes('const charges = pureFreePerk ? null : ('));
   assert.ok(detail.includes('(paused || !(freeBundle && followsParent(cur)))'));
+});
+
+test('#58 已有付款或手动到期日才展示可选日期，可切换、恢复或自己指定，保存后不重复出现', async () => {
+  const day = '2026-12-17';
+  const start = '2026-11-15';
+  const originalDue = '2027-01-17';
+  const aligned = '2027-01-15';
+  const presets = (nodes: Element[]) => nodes.find((n) => n.type === 'DatePicker' && n.props.presets)?.props.presets;
+  for (const renewal of [undefined, 'manual'] as const) {
+    for (const pick of [originalDue, aligned, '2027-01-26']) {
+      const original = { ...sub, start: day, nextDue: originalDue, renewal, payments: renewal ? undefined : [{ date: day, amount: 31 }] };
+      const r = editorRuntime(original, day);
+      const field = () => dateField(r.render(), renewal ? 'editor.field.manualDue' : 'core.renewal.nextDue')!;
+      assert.equal(presets(r.render()), undefined);
+      await dateField(r.render(), 'editor.field.start')!.props.onChange(start);
+      assert.equal(field().props.value, originalDue);
+      assert.deepEqual(presets(r.render()), [
+        { label: t('editor.field.originalDue'), date: originalDue },
+        { label: t('editor.field.alignedDue'), date: aligned },
+      ]);
+      field().props.onChange(presets(r.render())[1].date);
+      assert.equal(field().props.value, aligned);
+      if (pick === originalDue) field().props.onChange(presets(r.render())[0].date);
+      if (pick === '2027-01-26') field().props.onChange(pick);
+      assert.equal(field().props.value, pick);
+      await button(r.render(), 'common.done').props.onClick();
+      assert.deepEqual(r.errors, []);
+      const saved = prepareSubWrite(original, JSON.parse(JSON.stringify(r.saved[0])), day, {
+        subscriptions: [original],
+        methods: [],
+        fx: billing.FALLBACK_FX,
+      }).sub!;
+      assert.equal(billing.nextCharge(saved, day), pick);
+      assert.deepEqual(saved.payments, original.payments);
+      assert.equal(presets(editorRuntime(saved, day).render()), undefined);
+    }
+  }
+  for (const original of [
+    { ...sub, start: day },
+    { ...sub, start: day, renewal: 'manual' as const, nextDue: aligned },
+  ]) {
+    const r = editorRuntime(original, day);
+    await changePanel(r.render()).props.onStart(day, start);
+    assert.equal(presets(r.render()), undefined);
+  }
+});
+
+test('#58 只提醒尚未确认的日期分歧，直接保存保留原日期，重新指定开始日后按新结果提醒', async () => {
+  const day = '2026-12-17';
+  const originalDue = '2027-01-17';
+  for (const renewal of [undefined, 'manual'] as const) {
+    const original = { ...sub, start: day, nextDue: originalDue, renewal, payments: renewal ? undefined : [{ date: day, amount: 31 }] };
+    const key = renewal ? 'editor.field.manualDue' : 'core.renewal.nextDue';
+    const r = editorRuntime(original, day);
+    const due = () => dateField(r.render(), key);
+    const start = (date: string) => dateField(r.render(), 'editor.field.start')!.props.onChange(date);
+    assert.equal(due()?.props.reviewHint, undefined);
+    await start('2026-11-15');
+    assert.equal(due()!.props.value, originalDue);
+    assert.ok(due()!.props.reviewHint?.includes(format.cnDateFull('2027-01-15')));
+    due()!.props.onChange(originalDue);
+    assert.equal(due()!.props.reviewHint, undefined);
+    await changePanel(r.render()).props.onStart('2026-11-15', '2026-11-14');
+    assert.ok(due()!.props.reviewHint?.includes(format.cnDateFull('2027-01-14')));
+    due()!.props.onChange('2027-01-14');
+    assert.equal(due()!.props.reviewHint, undefined);
+    due()!.props.onChange('2027-01-24');
+    assert.equal(due()!.props.reviewHint, undefined);
+    due()!.props.onChange(originalDue);
+    assert.equal(due()!.props.reviewHint, undefined);
+    await start('2026-11-17');
+    assert.equal(due()?.props.reviewHint, undefined);
+    await start('2026-11-12');
+    assert.ok(due()!.props.reviewHint);
+    await button(r.render(), 'common.done').props.onClick();
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.saved[0].nextDue, originalDue);
+    assert.equal(dateField(editorRuntime(r.saved[0], day).render(), key)?.props.reviewHint, undefined);
+  }
 });

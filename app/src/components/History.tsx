@@ -4,7 +4,7 @@ import { displayCycle, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { cnDateFull, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
-import { canShiftPhaseBilling, pricePoints } from '../../../shared/phases.ts';
+import { pricePoints } from '../../../shared/phases.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { PayBadge } from './marks.tsx';
 
@@ -19,7 +19,6 @@ export function History({
   today,
   onEnd,
   onStart,
-  onAlignBilling,
   onPrice,
   priceEditor,
 }: {
@@ -28,7 +27,6 @@ export function History({
   today: string;
   onStart?: (start: string, next: string) => void;
   onEnd?: (start: string, end: string | undefined) => void;
-  onAlignBilling?: (start: string) => void;
   onPrice?: (start: string, from: string) => void;
   priceEditor?: { start: string; from: string; content: React.ReactNode };
 }) {
@@ -109,14 +107,6 @@ export function History({
           {method(v.methodId) && <PayBadge m={method(v.methodId)} />}
           {parallel > 0 && <span className="badge blue h-par">{t('editor.overlap.parallel', { count: parallel })}</span>}
         </div>
-        {onAlignBilling && v.billingStart && v.billingStart !== v.start && canShiftPhaseBilling(sub, v.start) && (
-          <div className="h-anchor">
-            <span>{t('editor.field.billingAnchorHint', { date: cnDateFull(v.billingStart) })}</span>
-            <button type="button" className="btn plain" onClick={() => onAlignBilling(v.start)}>
-              {t('editor.field.alignBilling')}
-            </button>
-          </div>
-        )}
         {showPrices && (
           <ul className="h-prices">
             {hist
