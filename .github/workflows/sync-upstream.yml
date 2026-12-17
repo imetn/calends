@@ -4,10 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Upstream branch or tag, e.g. main or v1.92.0
+        description: Upstream branch or tag, e.g. main, latest, or v1.96.0
         required: false
         default: main
         type: string
+  schedule:
+    # 仅在用户 Fork 仓库设置变量 CALENDS_AUTO_SYNC=true 时生效，每 6 小时自动同步最新稳定版
+    - cron: '15 */6 * * *'
 
 permissions: {}
 
@@ -17,8 +20,10 @@ concurrency:
 
 jobs:
   sync:
-    # 仅给 Fork 或 Cloudflare 一键部署的副本使用，上游仓库自身跳过
-    if: github.repository != 'imetn/calends'
+    # 仅给 Fork 或 Cloudflare 一键部署的副本使用，上游仓库自身跳过；定时同步默认关闭，需显式设 vars.CALENDS_AUTO_SYNC=true 开启
+    if: >-
+      github.repository != 'imetn/calends' &&
+      (github.event_name == 'workflow_dispatch' || vars.CALENDS_AUTO_SYNC == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -33,7 +38,7 @@ jobs:
         shell: bash
         env:
           UPSTREAM_URL: https://github.com/imetn/calends.git
-          TARGET_REF: ${{ inputs.ref || 'main' }}
+          TARGET_REF: ${{ inputs.ref || (github.event_name == 'schedule' && (vars.CALENDS_AUTO_SYNC_REF || 'latest') || 'main') }}
           TARGET_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
           HAS_CUSTOM_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN != '' }}
         run: |
@@ -41,6 +46,18 @@ jobs:
           TARGET_REF="${TARGET_REF#"${TARGET_REF%%[![:space:]]*}"}"
           TARGET_REF="${TARGET_REF%"${TARGET_REF##*[![:space:]]}"}"
           TARGET_REF="${TARGET_REF:-main}"
+          if [[ "$TARGET_REF" == "latest" ]]; then
+            # 通过公开 releases/latest 跳转解析最新稳定版标签，不消耗 GitHub API 限额
+            latest_url="${UPSTREAM_LATEST_URL:-https://github.com/imetn/calends/releases/latest}"
+            resolved="$(curl -fsSL --max-time 30 --retry 2 -o /dev/null -w '%{url_effective}' "$latest_url")"
+            tag="${resolved##*/}"
+            if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::Could not resolve latest stable release tag from $latest_url"
+              exit 1
+            fi
+            TARGET_REF="$tag"
+            echo "Resolved latest stable release tag: $TARGET_REF"
+          fi
           if [[ ! "$TARGET_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || ! git check-ref-format --allow-onelevel "$TARGET_REF"; then
             safe_ref="${TARGET_REF//$'\r'/ }"
             safe_ref="${safe_ref//$'\n'/ }"

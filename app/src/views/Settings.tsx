@@ -12,6 +12,7 @@ import { AutoBackupCell, UnlockSheet } from './AutoBackup.tsx';
 import { isEncryptedBackup, type EncryptedBackup } from '../../../shared/backup-crypto.ts';
 import { avatarOf, REMIND_DAYS, type AppState } from '../../../shared/types.ts';
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
+import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Icon } from '../components/icons.tsx';
 import { ask, LoadFailed, Sheet } from '../components/overlays.tsx';
 import { ClearablePreview, LinkInput, Toggle } from '../components/inputs.tsx';
@@ -854,64 +855,70 @@ function CfUpdaterConfigSheet({
     }
   };
 
+  const fieldProps = { autoComplete: 'off', autoCapitalize: 'off', spellCheck: false } as const;
+
   const foot = (
-    <div className="sheet-actions">
+    <>
       {cf?.configured && (
-        <button type="button" className="btn ghost" disabled={saving} onClick={() => void clear()}>
+        <ConfirmButton disabled={saving} onConfirm={() => void clear()}>
           {t('settings.update.cfClear')}
-        </button>
+        </ConfirmButton>
       )}
+      <span className="grow" />
       <button
         type="button"
-        className="btn accent"
+        className="btn primary"
         disabled={saving || !accountId.trim() || !scriptName.trim() || (!token.trim() && !cf?.hasToken)}
         onClick={() => void save()}
       >
         {t('settings.update.cfSave')}
       </button>
-    </div>
+    </>
   );
 
   return (
     <Sheet narrow title={t('settings.update.cfTitle')} onClose={onClose} foot={foot}>
-      <div className="stack">
-        <p className="muted" style={{ margin: 0, fontSize: 'var(--fs-2)', lineHeight: 1.6 }}>
-          {t('settings.update.cfHint')}
-        </p>
-        <div className="field">
-          <label htmlFor="cf-upd-account">{t('settings.update.cfAccountId')}</label>
-          <input
-            id="cf-upd-account"
-            className="input"
-            value={accountId}
-            placeholder="32-hex Account ID"
-            autoComplete="off"
-            onChange={(e) => setAccountId(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="cf-upd-script">{t('settings.update.cfScriptName')}</label>
-          <input
-            id="cf-upd-script"
-            className="input"
-            value={scriptName}
-            placeholder="calends"
-            autoComplete="off"
-            onChange={(e) => setScriptName(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="cf-upd-token">{t('settings.update.cfToken')}</label>
-          <input
-            id="cf-upd-token"
-            type="password"
-            className="input"
-            value={token}
-            placeholder={cf?.hasToken ? t('settings.update.cfTokenKept') : 'Cloudflare API Token'}
-            autoComplete="new-password"
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </div>
+      <div className="stack upgrade">
+        <Group
+          foot={
+            <>
+              {t('settings.update.cfHint')}{' '}
+              <a href={upgradeDocs('#cloudflare')} target="_blank" rel="noopener noreferrer">
+                {t('settings.update.guide')}
+                <Icon name="external" size={12} />
+              </a>
+            </>
+          }
+        >
+          <Cell label={t('settings.update.cfAccountId')}>
+            <input
+              {...fieldProps}
+              aria-label={t('settings.update.cfAccountId')}
+              value={accountId}
+              placeholder="32-hex Account ID"
+              onChange={(e) => setAccountId(e.target.value)}
+            />
+          </Cell>
+          <Cell label={t('settings.update.cfScriptName')}>
+            <input
+              {...fieldProps}
+              aria-label={t('settings.update.cfScriptName')}
+              value={scriptName}
+              placeholder="calends"
+              onChange={(e) => setScriptName(e.target.value)}
+            />
+          </Cell>
+          <Cell label={t('settings.update.cfToken')}>
+            <input
+              type="password"
+              autoComplete="new-password"
+              aria-label={t('settings.update.cfToken')}
+              value={token}
+              placeholder={cf?.hasToken ? t('settings.update.cfTokenKept') : 'Cloudflare API Token'}
+              onChange={(e) => setToken(e.target.value)}
+            />
+          </Cell>
+        </Group>
       </div>
     </Sheet>
   );
@@ -922,10 +929,12 @@ const UPGRADE_COMMANDS: Record<string, string> = {
   installer: 'curl -fsSL https://calends.date/install.sh | sudo bash',
 };
 
-const upgradeDocs = () =>
-  locale().startsWith('zh')
-    ? 'https://github.com/imetn/calends/blob/main/docs/self-hosting.zh-CN.md#%E5%8D%87%E7%BA%A7'
-    : 'https://github.com/imetn/calends/blob/main/docs/self-hosting.md#upgrading';
+/** 指向 14 语言官方文档站的升级与自动更新说明 */
+const upgradeDocs = (hash = '') => {
+  const loc = locale().toLowerCase();
+  const prefix = loc === 'zh-cn' ? '' : `/${loc === 'en-au' ? 'en' : loc}`;
+  return `https://docs.calends.date${prefix}/self-host/upgrade/${hash}`;
+};
 
 /** 各运行方式怎么升级的一句话；Docker 和自己解压的压缩包都报 node，说法要两者都适用 */
 const UPGRADE_HOW: Record<string, string> = {
@@ -1197,31 +1206,38 @@ function UpgradeSheet({
   const canResumeCf = Boolean(isCloudflare && supported && info?.stepPending && cfStepError && !reloading);
 
   const foot = canResumeCf ? (
-    <button type="button" className="btn accent" disabled={starting} onClick={() => void resumeCfUpgrade()}>
-      {t('settings.update.installNow', { version: targetVersion ?? APP_VERSION })}
-    </button>
+    <>
+      <span className="grow" />
+      <button type="button" className="btn primary" disabled={starting} onClick={() => void resumeCfUpgrade()}>
+        {t('settings.update.installNow', { version: targetVersion ?? APP_VERSION })}
+      </button>
+    </>
   ) : supported && !inProgress && !reloading && (release || canRollbackCf) ? (
-    <div className="sheet-actions">
+    <>
       {canRollbackCf && (
-        <button type="button" className="btn ghost" disabled={starting} onClick={() => void rollbackCf()}>
+        <button type="button" className="btn" disabled={starting} onClick={() => void rollbackCf()}>
           {t('settings.update.rollbackNow', { version: info?.cf?.previousVersion || 'previous' })}
         </button>
       )}
+      <span className="grow" />
       {release &&
         (waitingManifest ? (
           <button type="button" className="btn" disabled={u.checking} onClick={() => void checkUpdateNow()}>
             {t('settings.update.recheck')}
           </button>
         ) : (
-          <button type="button" className="btn accent" disabled={starting} onClick={() => void startUpgrade()}>
+          <button type="button" className="btn primary" disabled={starting} onClick={() => void startUpgrade()}>
             {t('settings.update.installNow', { version: release.version })}
           </button>
         ))}
-    </div>
+    </>
   ) : !supported && info?.reason === 'cf_not_configured' && onOpenCfConfig ? (
-    <button type="button" className="btn accent" onClick={onOpenCfConfig}>
-      {t('settings.update.cfOpenConfig')}
-    </button>
+    <>
+      <span className="grow" />
+      <button type="button" className="btn primary" onClick={onOpenCfConfig}>
+        {t('settings.update.cfOpenConfig')}
+      </button>
+    </>
   ) : undefined;
 
   return (
