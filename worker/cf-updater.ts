@@ -2,14 +2,16 @@
  * Cloudflare Workers 应用内一键更新与定时自动更新引擎。
  *
  * 设计要点：
- * - 单 Worker 最小权限：只需要针对当前 Worker 的 `Workers Scripts: Edit` Token，配置与状态存在私有 kv 键中
- *   （不进完整备份、不暴露给 /api/public、MCP 或内置 AI 助手，接口从不回传明文 Token）。
+ * - 令牌权限与隔离：Cloudflare `Workers Scripts: Edit` 为账户级权限（可限定到单个 Cloudflare 账户）。
+ *   优先读取 Worker Secret `CF_UPDATE_API_TOKEN`（通过 `wrangler secret put CF_UPDATE_API_TOKEN` 注入，绝不落盘 D1）；
+ *   若在设置页填写，则存于私有 kv 键（不进完整备份、不暴露给 /api/public、MCP 或内置 AI 助手，接口从不回传明文 Token）。
  * - 零解压与分步推进：基于 Ed25519 签名的 `cf-release-manifest.json`，先由 Cloudflare `assets-upload-session`
  *   服务端 diff 出真正发生变化的极少数静态资源，再用 HTTP Range 从 `calends-cf-assets-<ver>.bin` 切片拉取并逐块
- *   Web Crypto SHA-256 校验；手动更新由前端循环 `/api/update/step` 驱动，自动更新由每 15 分钟 Cron 分步推进，
- *   兼容 Cloudflare Free Plan 的 10 ms CPU / 50 子请求限制。
- * - 完整继承绑定与一键回滚：创建新 Version 时自动读取现行 Version 的全部非密钥绑定（D1 / R2 / Email / Vars / Assets）
- *   并通过 `keep_bindings: ["secret_text", "secret_key"]` 保留所有加密 Secret，同时记录 `previousVersionId` 支持一键切回。
+ *   Web Crypto SHA-256 校验；单步上限 6 文件 / 512 KiB，并通过 D1 条件更新租约保证并发互斥，兼容 Free Plan
+ *   的 10 ms CPU / 50 子请求限制。
+ * - 完整继承绑定与安全回滚：创建新 Version 时自动读取现行 Version 的全部非密钥绑定（D1 / R2 / Email / Vars / Assets）
+ *   并通过 `keep_bindings: ["secret_text", "secret_key"]` 保留所有加密 Secret，同时记录 `deployedVersionId` 与
+ *   `previousVersionId`：回滚前核对线上运行版本，回滚后写入 `skippedVersion` 避免自动更新重新装回已回滚版本。
  */
 import {
   CF_MANIFEST_FILENAME,
@@ -34,7 +36,7 @@ import {
 } from '../shared/update.ts';
 import { isNewer, RELEASE_REPO } from '../shared/version.ts';
 import type { Env } from './env.ts';
-import { getKv, putKv } from './store.ts';
+import { putKv } from './store.ts';
 
 const CONFIG_KEY = 'cf_updater_config';
 const STATE_KEY = 'cf_updater_state';
@@ -42,10 +44,12 @@ const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SESSION_MAX_AGE_MS = 50 * 60 * 1000; // Cloudflare assets upload JWT 有效期约 1 小时
 const SESSION_RENEW_BUFFER_MS = 5 * 60 * 1000;
-const MAX_FILES_PER_STEP = 10;
-const MAX_BYTES_PER_STEP = 2 * 1024 * 1024;
+const STEP_LEASE_MS = 60 * 1000; // 单步互斥租约，防止并发标签页或 Cron 重叠推进同一会话
+const MANIFEST_GRACE_MS = 60 * 60 * 1000; // 新发版后等待发布工作流上传清单的宽限期
+const MAX_FILES_PER_STEP = 6;
+const MAX_BYTES_PER_STEP = 512 * 1024;
 const MAX_CRON_STEPS_PER_TICK = 3;
-const MAX_AUTO_SESSION_RENEWALS = 3;
+const MAX_AUTO_SESSION_RENEWALS = 5;
 
 interface CfUpdaterConfig {
   accountId: string;
@@ -53,8 +57,11 @@ interface CfUpdaterConfig {
   token: string;
   autoUpdate: boolean;
   revision?: number;
+  deployedVersionId?: string;
   previousVersionId?: string;
   previousVersion?: string;
+  /** 一键回滚后记录被放弃的版本号，避免自动更新再次装回该版本 */
+  skippedVersion?: string;
   lastAutoCheckAt?: string;
   updatedAt: string;
 }
@@ -83,6 +90,8 @@ interface CfUpdateSession {
 interface StoredCfUpdateState {
   state: UpdateStateRecord;
   session?: CfUpdateSession;
+  leaseId?: string;
+  lockedUntil?: number;
 }
 
 export interface CfUpdateOptions {
@@ -145,12 +154,36 @@ async function updateConfigIfPresent(
   return false;
 }
 
+async function getStoredStateRaw(env: Env): Promise<{ raw: string; data: StoredCfUpdateState } | undefined> {
+  const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind(STATE_KEY).first<{ value: string }>();
+  if (!row) return undefined;
+  try {
+    return { raw: row.value, data: JSON.parse(row.value) as StoredCfUpdateState };
+  } catch {
+    return undefined;
+  }
+}
+
 async function getStoredState(env: Env): Promise<StoredCfUpdateState | undefined> {
-  return getKv<StoredCfUpdateState>(env, STATE_KEY);
+  return (await getStoredStateRaw(env))?.data;
 }
 
 async function saveStoredState(env: Env, next: StoredCfUpdateState): Promise<void> {
   await putKv(env, STATE_KEY, next);
+}
+
+/** 原子条件更新状态键：仅当原值仍与读取到的快照一致时写入，阻止并发步进覆盖更新结果 */
+async function saveStoredStateCas(env: Env, expectedRaw: string, next: StoredCfUpdateState): Promise<{ ok: boolean; raw: string }> {
+  const serialized = JSON.stringify(next);
+  const res = await env.DB.prepare('UPDATE kv SET value = ?1 WHERE key = ?2 AND value = ?3').bind(serialized, STATE_KEY, expectedRaw).run();
+  const changes = Number((res as { meta?: { changes?: unknown } })?.meta?.changes ?? 0);
+  return { ok: changes > 0, raw: serialized };
+}
+
+/** 优先使用通过 Worker Secret 注入的 CF_UPDATE_API_TOKEN，避免令牌写入 D1 */
+function resolveCfToken(env: Env, cfg: CfUpdaterConfig | undefined): string {
+  const envToken = String(env.CF_UPDATE_API_TOKEN ?? '').trim();
+  return envToken || String(cfg?.token ?? '').trim();
 }
 
 function toHex(buf: ArrayBuffer): string {
@@ -286,12 +319,13 @@ async function fetchActiveVersionId(fetchFn: typeof fetch, apiBase: string, cfg:
 }
 
 /** 构造版本视图，绝不向前端暴露明文 Token */
-function buildConfigView(cfg: CfUpdaterConfig | undefined): CfUpdaterConfigView {
+function buildConfigView(env: Env, cfg: CfUpdaterConfig | undefined): CfUpdaterConfigView {
+  const hasToken = Boolean(resolveCfToken(env, cfg));
   return {
-    configured: Boolean(cfg?.accountId && cfg?.scriptName && cfg?.token),
+    configured: Boolean(cfg?.accountId && cfg?.scriptName && hasToken),
     accountId: cfg?.accountId ?? '',
     scriptName: cfg?.scriptName ?? 'calends',
-    hasToken: Boolean(cfg?.token),
+    hasToken,
     autoUpdate: Boolean(cfg?.autoUpdate),
     previousVersionId: cfg?.previousVersionId,
     previousVersion: cfg?.previousVersion,
@@ -300,12 +334,13 @@ function buildConfigView(cfg: CfUpdaterConfig | undefined): CfUpdaterConfigView 
 }
 
 export async function viewCfUpdateStatus(env: Env, currentVersion: string, nowMs = Date.now()): Promise<UpdateStatusResponse> {
-  const [cfg, stored] = await Promise.all([getConfig(env), getStoredState(env)]);
-  const cf = buildConfigView(cfg);
+  const [cfg, storedFound] = await Promise.all([getConfig(env), getStoredStateRaw(env)]);
+  const stored = storedFound?.data;
+  const cf = buildConfigView(env, cfg);
   const activeSession = stored?.session;
   const expired = activeSession && nowMs - Date.parse(activeSession.startedAt) > SESSION_MAX_AGE_MS;
   let state = stored?.state ?? null;
-  if (expired && state && isUpdateActive(state.phase)) {
+  if (expired && state && isUpdateActive(state.phase) && storedFound) {
     const at = isoAt(nowMs);
     state = {
       ...state,
@@ -315,7 +350,7 @@ export async function viewCfUpdateStatus(env: Env, currentVersion: string, nowMs
       errorCode: 'session_expired',
       errorMessage: 'Update session expired; please retry.',
     };
-    await saveStoredState(env, { state });
+    await saveStoredStateCas(env, storedFound.raw, { state });
   }
   return {
     supported: cf.configured,
@@ -340,8 +375,9 @@ export async function saveCfUpdaterConfig(
     .toLowerCase();
   const scriptName = String(input.scriptName ?? existing?.scriptName ?? '').trim();
   const sameTarget = Boolean(existing && existing.accountId === accountId && existing.scriptName === scriptName);
+  const envToken = String(env.CF_UPDATE_API_TOKEN ?? '').trim();
   const rawToken = String(input.token ?? '').trim();
-  const token = rawToken || (sameTarget ? (existing?.token ?? '') : '');
+  const token = envToken || rawToken || (sameTarget ? (existing?.token ?? '') : '');
 
   if (!isValidCfAccountId(accountId)) return { ok: false, error: 'Invalid Cloudflare Account ID (expected 32 hex characters).', status: 400 };
   if (!isValidCfScriptName(scriptName)) return { ok: false, error: 'Invalid Worker script name.', status: 400 };
@@ -358,16 +394,19 @@ export async function saveCfUpdaterConfig(
   const next: CfUpdaterConfig = {
     accountId,
     scriptName,
-    token,
+    // 若已配置 Worker Secret CF_UPDATE_API_TOKEN，则绝不在 D1 中存放明文令牌
+    token: envToken ? '' : token,
     autoUpdate: typeof input.autoUpdate === 'boolean' ? input.autoUpdate : (existing?.autoUpdate ?? false),
     revision: (existing?.revision ?? 0) + 1,
+    deployedVersionId: sameTarget ? existing?.deployedVersionId : undefined,
     previousVersionId: sameTarget ? existing?.previousVersionId : undefined,
     previousVersion: sameTarget ? existing?.previousVersion : undefined,
+    skippedVersion: sameTarget ? existing?.skippedVersion : undefined,
     lastAutoCheckAt: existing?.lastAutoCheckAt,
     updatedAt: isoAt(opts.nowMs),
   };
   await saveConfigRaw(env, next);
-  return { ok: true, cf: buildConfigView(next) };
+  return { ok: true, cf: buildConfigView(env, next) };
 }
 
 export async function deleteCfUpdaterConfig(env: Env): Promise<void> {
@@ -376,7 +415,7 @@ export async function deleteCfUpdaterConfig(env: Env): Promise<void> {
 
 export async function setCfAutoUpdate(env: Env, enabled: boolean): Promise<boolean> {
   const existing = await getConfig(env);
-  if (!existing?.token) throw new Error('Cloudflare updater is not configured.');
+  if (!existing || !resolveCfToken(env, existing)) throw new Error('Cloudflare updater is not configured.');
   const ok = await updateConfigIfPresent(env, { accountId: existing.accountId, scriptName: existing.scriptName }, (cur) => ({
     ...cur,
     autoUpdate: enabled,
@@ -421,11 +460,12 @@ export async function startCfUpdate(
   opts: CfUpdateOptions = {},
 ): Promise<
   | { ok: true; requestId: string; state: UpdateStateRecord; done: boolean; stepPending: boolean }
-  | { ok: false; error: string; status: number; state?: UpdateStateRecord }
+  | { ok: false; error: string; status: number; state?: UpdateStateRecord; manifestNotReady?: boolean }
 > {
   const nowMs = opts.nowMs ?? Date.now();
   const cfg = await getConfig(env);
-  if (!cfg?.accountId || !cfg.scriptName || !cfg.token) {
+  const token = resolveCfToken(env, cfg);
+  if (!cfg?.accountId || !cfg.scriptName || !token) {
     return { ok: false, error: 'Cloudflare updater is not configured.', status: 400 };
   }
   if (!isStrictReleaseVersion(targetVersion)) {
@@ -436,6 +476,9 @@ export async function startCfUpdate(
   }
 
   const stored = await getStoredState(env);
+  if (stored?.lockedUntil && stored.lockedUntil > nowMs) {
+    return { ok: false, error: 'update step already in progress', status: 409, state: stored.state };
+  }
   if (!forceRenew && stored?.session && isUpdateActive(stored.state.phase) && nowMs - Date.parse(stored.session.startedAt) <= SESSION_MAX_AGE_MS) {
     return { ok: false, error: 'update already in progress', status: 409, state: stored.state };
   }
@@ -460,12 +503,18 @@ export async function startCfUpdate(
   let sigText: string;
   try {
     const mRes = await fetchFn(releaseAssetUrl(targetVersion, CF_MANIFEST_FILENAME, releaseBase), { redirect: 'follow', signal: AbortSignal.timeout(15_000) });
+    if (mRes.status === 404 && trigger === 'auto') {
+      return { ok: false, error: 'Cloudflare release manifest not ready yet (404).', status: 503, manifestNotReady: true };
+    }
     if (!mRes.ok) throw new Error(`manifest HTTP ${mRes.status}`);
     manifestBytes = new Uint8Array(await mRes.arrayBuffer());
     const sRes = await fetchFn(releaseAssetUrl(targetVersion, CF_MANIFEST_SIG_FILENAME, releaseBase), {
       redirect: 'follow',
       signal: AbortSignal.timeout(15_000),
     });
+    if (sRes.status === 404 && trigger === 'auto') {
+      return { ok: false, error: 'Cloudflare release manifest signature not ready yet (404).', status: 503, manifestNotReady: true };
+    }
     if (!sRes.ok) throw new Error(`manifest signature HTTP ${sRes.status}`);
     sigText = await sRes.text();
   } catch (e) {
@@ -496,7 +545,7 @@ export async function startCfUpdate(
   let previousVersionId: string;
   let sessionRes: { jwt: string; buckets?: string[][] };
   try {
-    previousVersionId = await fetchActiveVersionId(fetchFn, apiBase, cfg);
+    previousVersionId = await fetchActiveVersionId(fetchFn, apiBase, { accountId: cfg.accountId, scriptName: cfg.scriptName, token });
     const cfManifestPayload: Record<string, { hash: string; size: number }> = {};
     const allByHash: Record<string, CfAssetEntry> = {};
     for (const [path, entry] of Object.entries(manifest.assets.files)) {
@@ -507,7 +556,7 @@ export async function startCfUpdate(
       fetchFn,
       apiBase,
       `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/assets-upload-session`,
-      cfg.token,
+      token,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -563,9 +612,11 @@ export async function stepCfUpdate(
 > {
   const nowMs = opts.nowMs ?? Date.now();
   const cfg = await getConfig(env);
-  const stored = await getStoredState(env);
-  if (!cfg?.token) return { ok: false, error: 'Cloudflare updater is not configured.', status: 400 };
-  if (!stored?.session) {
+  const token = resolveCfToken(env, cfg);
+  const found = await getStoredStateRaw(env);
+  const stored = found?.data;
+  if (!cfg?.accountId || !cfg.scriptName || !token) return { ok: false, error: 'Cloudflare updater is not configured.', status: 400 };
+  if (!found || !stored?.session) {
     return {
       ok: true,
       state: stored?.state ?? { schema: 1, phase: 'idle', updatedAt: isoAt(nowMs) },
@@ -573,6 +624,22 @@ export async function stepCfUpdate(
       stepPending: false,
     };
   }
+  if (stored.lockedUntil && stored.lockedUntil > nowMs) {
+    return { ok: false, error: 'An update step is already in progress.', status: 409, state: stored.state };
+  }
+
+  // 原子抢占单步租约：防止两个标签页或定时任务并发重复上传/重复建版本，并保证后续 CAS 写回绝不被旧快照覆盖
+  const leaseId = crypto.randomUUID();
+  const claimed = await saveStoredStateCas(env, found.raw, {
+    ...stored,
+    leaseId,
+    lockedUntil: nowMs + STEP_LEASE_MS,
+  });
+  if (!claimed.ok) {
+    const latest = await getStoredState(env);
+    return { ok: false, error: 'An update step is already in progress.', status: 409, state: latest?.state ?? stored.state };
+  }
+  const claimedRaw = claimed.raw;
 
   const session = stored.session;
   const baseState = {
@@ -589,7 +656,7 @@ export async function stepCfUpdate(
     const failedState: UpdateStateRecord = { ...baseState, phase: 'failed', updatedAt: at, finishedAt: at, errorCode, errorMessage };
     const latestCfg = await getConfig(env);
     if (latestCfg?.accountId === cfg.accountId && latestCfg.scriptName === cfg.scriptName) {
-      await saveStoredState(env, { state: failedState });
+      await saveStoredStateCas(env, claimedRaw, { state: failedState });
     }
     return { ok: false as const, error: errorMessage, status, state: failedState };
   };
@@ -662,7 +729,7 @@ export async function stepCfUpdate(
       const nextState: UpdateStateRecord = { ...baseState, phase: nextPhase, updatedAt: isoAt(opts.nowMs) };
       const latestCfg = await getConfig(env);
       if (latestCfg?.accountId === cfg.accountId && latestCfg.scriptName === cfg.scriptName) {
-        await saveStoredState(env, { state: nextState, session: nextSession });
+        await saveStoredStateCas(env, claimedRaw, { state: nextState, session: nextSession });
       }
       return { ok: true, state: nextState, done: false, stepPending: true };
     } catch (e) {
@@ -677,7 +744,7 @@ export async function stepCfUpdate(
       fetchFn,
       apiBase,
       `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/versions/${session.previousVersionId}`,
-      cfg.token,
+      token,
     );
 
     const workerUrl = releaseAssetUrl(session.targetVersion, session.workerFile, releaseBase);
@@ -712,13 +779,13 @@ export async function stepCfUpdate(
     form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
     form.append('index.js', new File([workerBytes], 'index.js', { type: 'application/javascript+module' }));
 
-    const created = await cfRequest<{ id: string }>(fetchFn, apiBase, `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/versions`, cfg.token, {
+    const created = await cfRequest<{ id: string }>(fetchFn, apiBase, `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/versions`, token, {
       method: 'POST',
       body: form,
     });
     if (!created?.id) throw new Error('Cloudflare did not return a new version ID.');
 
-    await cfRequest<unknown>(fetchFn, apiBase, `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/deployments`, cfg.token, {
+    await cfRequest<unknown>(fetchFn, apiBase, `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/deployments`, token, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -732,13 +799,15 @@ export async function stepCfUpdate(
     const doneState: UpdateStateRecord = { ...baseState, phase: 'succeeded', updatedAt: doneAt, finishedAt: doneAt, writableSince: doneAt };
     const updated = await updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
       ...cur,
+      deployedVersionId: created.id,
       previousVersionId: session.previousVersionId,
       previousVersion: session.fromVersion,
+      skippedVersion: undefined,
       updatedAt: doneAt,
     }));
-    // 只有配置仍指向同一 Worker 时才写回完成状态；若部署期间已清除配置，不复活凭据或残留状态
+    // 只有配置仍指向同一 Worker 且状态租约归属当前步骤时才写回完成状态；若部署期间已清除配置，不复活凭据或残留状态
     if (updated) {
-      await saveStoredState(env, { state: doneState });
+      await saveStoredStateCas(env, claimedRaw, { state: doneState });
     }
     return { ok: true, state: doneState, done: true, stepPending: false, newVersionId: created.id };
   } catch (e) {
@@ -747,20 +816,33 @@ export async function stepCfUpdate(
   }
 }
 
-/** 一键回滚：将 Cloudflare Worker 100% 流量切回升级前记录的 previousVersionId */
+/** 一键回滚：核对当前线上版本确实为上次应用内更新所发布后，再切回 previousVersionId 并标记跳过该版本 */
 export async function rollbackCfUpdate(
   env: Env,
   currentVersion: string,
   opts: CfUpdateOptions = {},
 ): Promise<{ ok: true; state: UpdateStateRecord; rolledBackToVersionId: string } | { ok: false; error: string; status: number }> {
   const cfg = await getConfig(env);
-  if (!cfg?.token || !cfg.previousVersionId) {
+  const token = resolveCfToken(env, cfg);
+  if (!cfg?.accountId || !cfg.scriptName || !token || !cfg.previousVersionId) {
     return { ok: false, error: 'No previous Cloudflare Worker version available for rollback.', status: 400 };
   }
   const fetchFn = opts.fetchFn ?? fetch;
   const apiBase = opts.cfApiBase ?? CF_API_BASE;
   try {
-    await cfRequest<unknown>(fetchFn, apiBase, `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/deployments`, cfg.token, {
+    const liveVersionId = await fetchActiveVersionId(fetchFn, apiBase, { accountId: cfg.accountId, scriptName: cfg.scriptName, token });
+    if (liveVersionId === cfg.previousVersionId) {
+      return { ok: false, error: 'Worker is already running the previous version.', status: 400 };
+    }
+    if (cfg.deployedVersionId && liveVersionId !== cfg.deployedVersionId) {
+      return {
+        ok: false,
+        error: 'Live Worker deployment changed outside Calends; rollback refused to avoid reverting newer manual changes.',
+        status: 409,
+      };
+    }
+
+    await cfRequest<unknown>(fetchFn, apiBase, `/accounts/${cfg.accountId}/workers/scripts/${cfg.scriptName}/deployments`, token, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -769,7 +851,8 @@ export async function rollbackCfUpdate(
         annotations: { 'workers/message': `Calends rollback to v${cfg.previousVersion || 'previous'}` },
       }),
     });
-    const doneAt = nowIso();
+    const doneAt = isoAt(opts.nowMs);
+    // 沿用 UpdateStateRecord 约定（与 Settings.tsx settings.update.rolledBack 一致）：targetVersion 为被放弃的版本，fromVersion 为恢复到的版本
     const state: UpdateStateRecord = {
       schema: 1,
       phase: 'rolled_back',
@@ -779,22 +862,42 @@ export async function rollbackCfUpdate(
       updatedAt: doneAt,
       finishedAt: doneAt,
     };
-    await saveStoredState(env, { state });
+    const updated = await updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
+      ...cur,
+      deployedVersionId: undefined,
+      previousVersionId: undefined,
+      previousVersion: undefined,
+      skippedVersion: isStrictReleaseVersion(currentVersion) ? currentVersion : cur.skippedVersion,
+      updatedAt: doneAt,
+    }));
+    if (updated) await saveStoredState(env, { state });
     return { ok: true, state, rolledBackToVersionId: cfg.previousVersionId };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e), status: 502 };
   }
 }
 
-async function fetchLatestReleaseVersion(fetchFn: typeof fetch, releaseBase: string): Promise<string | null> {
-  const res = await fetchFn(`${releaseBase.replace(/\/+$/, '')}/latest`, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+async function fetchLatestReleaseInfo(fetchFn: typeof fetch, releaseBase: string): Promise<{ version: string; publishedAtMs?: number } | null> {
+  const defaultBase = `https://github.com/${RELEASE_REPO}/releases`;
+  const url =
+    releaseBase.replace(/\/+$/, '') === defaultBase
+      ? `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`
+      : `${releaseBase.replace(/\/+$/, '')}/latest`;
+  const res = await fetchFn(url, {
+    headers: { accept: 'application/vnd.github+json', 'user-agent': 'calends-updater' },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(10_000),
+  });
   if (!res.ok) return null;
   const m = /\/tag\/v?(\d+\.\d+\.\d+)$/.exec(res.url);
-  if (m) return m[1];
+  if (m) return { version: m[1] };
   try {
-    const j = (await res.json()) as { tag_name?: unknown; version?: unknown };
+    const j = (await res.json()) as { tag_name?: unknown; version?: unknown; published_at?: unknown; draft?: unknown; prerelease?: unknown };
+    if (j.draft === true || j.prerelease === true) return null;
     const v = String(j.tag_name || j.version || '').replace(/^v/, '');
-    return isStrictReleaseVersion(v) ? v : null;
+    if (!isStrictReleaseVersion(v)) return null;
+    const publishedAtMs = typeof j.published_at === 'string' ? Date.parse(j.published_at) : NaN;
+    return { version: v, publishedAtMs: Number.isFinite(publishedAtMs) ? publishedAtMs : undefined };
   } catch {
     return null;
   }
@@ -805,14 +908,14 @@ export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs:
   if ((env.RUNTIME ?? 'cloudflare') !== 'cloudflare') return;
   if (env.BASE_PATH && env.BASE_PATH.trim() && env.BASE_PATH.trim() !== '/') return;
   const cfg = await getConfig(env);
-  if (!cfg?.token || !cfg.autoUpdate) return;
+  if (!cfg?.accountId || !cfg.scriptName || !resolveCfToken(env, cfg) || !cfg.autoUpdate) return;
 
   const stepOpts: CfUpdateOptions = { ...opts, nowMs };
   const advanceBounded = async (budget: number) => {
     for (let i = 0; i < budget; i++) {
       const res = await stepCfUpdate(env, stepOpts);
       if (!res.ok) {
-        console.error('[cf-update] scheduled step failed:', res.error);
+        if (res.status !== 409) console.error('[cf-update] scheduled step failed:', res.error);
         return;
       }
       if (res.done || !res.stepPending) return;
@@ -844,22 +947,35 @@ export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs:
   const lastCheck = cfg.lastAutoCheckAt ? Date.parse(cfg.lastAutoCheckAt) : 0;
   if (Number.isFinite(lastCheck) && nowMs - lastCheck < AUTO_CHECK_INTERVAL_MS) return;
 
-  await updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
-    ...cur,
-    lastAutoCheckAt: isoAt(nowMs),
-  }));
-  if (!isStrictReleaseVersion(currentVersion)) return;
+  const markChecked = () =>
+    updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
+      ...cur,
+      lastAutoCheckAt: isoAt(nowMs),
+    }));
+
+  if (!isStrictReleaseVersion(currentVersion)) {
+    await markChecked();
+    return;
+  }
 
   const fetchFn = opts.fetchFn ?? fetch;
   const releaseBase = opts.releaseUrl ?? `https://github.com/${RELEASE_REPO}/releases`;
-  const latest = await fetchLatestReleaseVersion(fetchFn, releaseBase).catch(() => null);
-  if (!latest || !isNewer(latest, currentVersion)) return;
-
-  const started = await startCfUpdate(env, { targetVersion: latest, currentVersion, trigger: 'auto' }, stepOpts);
-  if (!started.ok) {
-    console.error('[cf-update] scheduled auto-update start failed:', started.error);
+  const latestInfo = await fetchLatestReleaseInfo(fetchFn, releaseBase).catch(() => null);
+  if (!latestInfo || !isNewer(latestInfo.version, currentVersion) || cfg.skippedVersion === latestInfo.version) {
+    await markChecked();
     return;
   }
+
+  const started = await startCfUpdate(env, { targetVersion: latestInfo.version, currentVersion, trigger: 'auto' }, stepOpts);
+  if (!started.ok) {
+    // 刚发版且清单尚在构建上传中（404 且发布不到 1 小时）：不写失败状态、不消耗 6 小时冷却，下一刻钟自动重试
+    const withinGrace = latestInfo.publishedAtMs === undefined || nowMs - latestInfo.publishedAtMs < MANIFEST_GRACE_MS;
+    if (started.manifestNotReady && withinGrace) return;
+    await markChecked();
+    if (started.status !== 409) console.error('[cf-update] scheduled auto-update start failed:', started.error);
+    return;
+  }
+  await markChecked();
   if (!started.done) {
     await advanceBounded(MAX_CRON_STEPS_PER_TICK - 1);
   }

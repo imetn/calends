@@ -49,43 +49,55 @@ jobs:
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "ERROR: RELEASE_SIGNING_KEY secret is required to publish signed release manifests." >&2
+            exit 1
+          fi
           VERSION="${TAG#v}"
           node scripts/release-manifest.mjs generate \
             --tarball "build/release/calends-$VERSION.tar.gz" \
             --version "$VERSION" \
             --out build/release/release-manifest.json
-          if [ -n "$RELEASE_SIGNING_KEY" ]; then
-            node scripts/release-manifest.mjs sign \
-              --manifest build/release/release-manifest.json \
-              --out build/release/release-manifest.json.sig
-            node scripts/release-manifest.mjs verify \
-              --manifest build/release/release-manifest.json \
-              --sig build/release/release-manifest.json.sig
-            node scripts/release-manifest.mjs sign \
-              --manifest build/release/cf-release-manifest.json \
-              --out build/release/cf-release-manifest.json.sig
-            node scripts/release-manifest.mjs verify \
-              --manifest build/release/cf-release-manifest.json \
-              --sig build/release/cf-release-manifest.json.sig
-          fi
-      # 写权限只给上传这一步，安装依赖和构建时拿不到；不用 --clobber 避免覆盖已发布资产，manifest 最后上传作为就绪信号
+          node scripts/release-manifest.mjs sign \
+            --manifest build/release/release-manifest.json \
+            --out build/release/release-manifest.json.sig
+          node scripts/release-manifest.mjs verify \
+            --manifest build/release/release-manifest.json \
+            --sig build/release/release-manifest.json.sig
+          node scripts/release-manifest.mjs sign \
+            --manifest build/release/cf-release-manifest.json \
+            --out build/release/cf-release-manifest.json.sig
+          node scripts/release-manifest.mjs verify \
+            --manifest build/release/cf-release-manifest.json \
+            --sig build/release/cf-release-manifest.json.sig
+      # 写权限只给上传这一步，安装依赖和构建时拿不到；不覆盖已发布资产，跳过已存在项确保重跑幂等，manifest 最后上传作为就绪信号
       - run: |
-          gh release upload "$TAG" \
+          existing="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          upload_missing() {
+            local files=()
+            for f in "$@"; do
+              local name
+              name="$(basename "$f")"
+              if printf '%s\n' "$existing" | grep -Fxq "$name"; then
+                echo "Skipping already-uploaded asset: $name"
+              else
+                files+=("$f")
+              fi
+            done
+            if [ "${#files[@]}" -gt 0 ]; then
+              gh release upload "$TAG" "${files[@]}"
+            fi
+          }
+          upload_missing \
             build/release/*.tar.gz \
             build/release/*.sha256 \
             build/release/calends-cf-worker-*.mjs \
             build/release/calends-cf-assets-*.bin \
             install.sh
-          if [ -f build/release/release-manifest.json.sig ]; then
-            gh release upload "$TAG" \
-              build/release/release-manifest.json \
-              build/release/release-manifest.json.sig \
-              build/release/cf-release-manifest.json \
-              build/release/cf-release-manifest.json.sig
-          else
-            gh release upload "$TAG" \
-              build/release/release-manifest.json \
-              build/release/cf-release-manifest.json
-          fi
+          upload_missing \
+            build/release/release-manifest.json \
+            build/release/release-manifest.json.sig \
+            build/release/cf-release-manifest.json \
+            build/release/cf-release-manifest.json.sig
         env:
           GH_TOKEN: ${{ github.token }}

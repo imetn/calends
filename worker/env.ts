@@ -51,6 +51,8 @@ export interface Env {
   APP_VERSION?: string;
   /** 仅当宿主机独立更新器已配置时由 entrypoint 注入；绝不暴露给 MCP 或公开页 */
   UPDATER?: UpdaterBinding;
+  /** 可选：通过 wrangler secret put CF_UPDATE_API_TOKEN 注入的 Cloudflare 更新令牌，优先使用且绝不写入 D1 */
+  CF_UPDATE_API_TOKEN?: string;
   MAIL_FROM?: string;
   MAIL_FROM_NAME?: string;
   /** 旧版：口令直接放在密钥里；第一次登录成功后会转存为哈希，之后可以删除 */

@@ -1034,7 +1034,7 @@ function UpgradeSheet({
   };
 
   // Cloudflare 分步推进：每次 POST /api/update/step 只上传一小批变更静态资源或切流，兼容 Free Plan 10ms CPU 限制
-  const driveCfSteps = async (ver: string) => {
+  const driveCfSteps = async () => {
     if (cfDrivingRef.current) return;
     cfDrivingRef.current = true;
     setCfStepError(false);
@@ -1047,10 +1047,10 @@ function UpgradeSheet({
         if (!mountedRef.current) return;
         setLocalState(stepped.state);
         if (stepped.done || !stepped.stepPending) {
-          const fresh = await reconcileUpdateStatus();
+          await reconcileUpdateStatus();
           if (!mountedRef.current) return;
           if (stepped.state.phase === 'succeeded') {
-            if (!ver || fresh?.version === ver || stepped.state.phase === 'succeeded') triggerReload();
+            triggerReload();
           } else {
             setPendingId(null);
           }
@@ -1079,10 +1079,9 @@ function UpgradeSheet({
   // 重开面板或浏览器刷新后，若 Cloudflare 服务端仍有未完成的更新会话则自动续传分步上传与切流
   useEffect(() => {
     if (!info?.supported || !isCloudflare || !info.stepPending || reloading || cfStepError || cfDrivingRef.current) return;
-    const ver = info.state?.targetVersion || release?.version || '';
     if (info.state?.requestId) setPendingId(info.state.requestId);
-    void driveCfSteps(ver);
-  }, [info?.supported, isCloudflare, info?.stepPending, info?.state?.requestId, info?.state?.targetVersion, reloading, cfStepError, release?.version]);
+    void driveCfSteps();
+  }, [info?.supported, isCloudflare, info?.stepPending, info?.state?.requestId, reloading, cfStepError]);
 
   // 非 Cloudflare（systemd / Docker）更新进行中时轮询 /api/update：服务重启期间容忍断连与 502/503，确认新版本上线后刷新 SW 并重载
   useEffect(() => {
@@ -1139,7 +1138,7 @@ function UpgradeSheet({
       setLocalState(res.state);
       setReconnecting(false);
       if (isCloudflare && res.stepPending) {
-        await driveCfSteps(release.version);
+        await driveCfSteps();
       }
     } catch (e) {
       if (isCloudflare) await reconcileUpdateStatus();
@@ -1152,9 +1151,8 @@ function UpgradeSheet({
 
   const resumeCfUpgrade = async () => {
     if (!isCloudflare || !info?.stepPending || cfDrivingRef.current) return;
-    const ver = targetVersion || '';
     if (info.state?.requestId) setPendingId(info.state.requestId);
-    await driveCfSteps(ver);
+    await driveCfSteps();
   };
 
   const rollbackCf = async () => {
