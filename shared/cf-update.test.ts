@@ -347,3 +347,171 @@ test('Cloudflare 全链路分步更新、Range 切片校验、绑定继承、一
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('Cloudflare 自动更新：超过 30 个变更资产在会话过期前完成，且部署期间删除/修改配置不被旧快照覆盖', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'calends-cf-reg-'));
+  const { env, close } = makeEnv(work);
+  try {
+    await ensureMigrated(env);
+
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519', {
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const distDir = join(work, 'dist');
+    mkdirSync(join(distDir, 'assets'), { recursive: true });
+    writeFileSync(join(distDir, 'index.html'), '<div id="app">1.96.0</div>');
+    // 构造 35 个差异资源（超过单次 10 文件、3 个 15 分钟 tick 的旧极限）
+    for (let i = 0; i < 35; i++) {
+      writeFileSync(join(distDir, 'assets', `chunk-${String(i).padStart(2, '0')}.js`), `export const n = ${i};`);
+    }
+    const packPath = join(work, 'calends-cf-assets-1.96.0.bin');
+    const packed = await packCfAssets({ distDir, outPackPath: packPath });
+    const packBytes = readFileSync(packPath);
+    const workerBytes = Buffer.from('export default { fetch(){ return new Response("1.96.0"); } };');
+    const allHashes = Object.values(packed.files).map((f) => f.hash);
+    const manifestObj = {
+      schema: 1,
+      version: '1.96.0',
+      publishedAt: '2026-12-17T08:00:00Z',
+      compatibilityDate: '2026-10-01',
+      compatibilityFlags: ['nodejs_compat'],
+      worker: {
+        file: 'calends-cf-worker-1.96.0.mjs',
+        sha256: createHash('sha256').update(workerBytes).digest('hex'),
+        size: workerBytes.length,
+      },
+      assets: {
+        packFile: 'calends-cf-assets-1.96.0.bin',
+        packSha256: packed.packSha256,
+        packSize: packed.packSize,
+        config: { not_found_handling: 'single-page-application', run_worker_first: true },
+        files: packed.files,
+      },
+    };
+    const manifestBytes = Buffer.from(`${JSON.stringify(manifestObj, null, 2)}\n`);
+    const manifestSig = signManifestBytes(manifestBytes, privateKey);
+
+    let activeVersionId = 'ver-1950';
+    let validToken = 'tok-v1';
+    const uploadedSet = new Set<string>();
+    let onDeployInFlight: (() => Promise<void>) | null = null;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method || 'GET').toUpperCase();
+      const headers = new Headers(init?.headers);
+
+      if (url.endsWith('/releases/latest')) {
+        return new Response(JSON.stringify({ tag_name: 'v1.96.0' }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.endsWith('/v1.96.0/cf-release-manifest.json')) return new Response(manifestBytes, { status: 200 });
+      if (url.endsWith('/v1.96.0/cf-release-manifest.json.sig')) return new Response(manifestSig, { status: 200 });
+      if (url.endsWith('/v1.96.0/calends-cf-worker-1.96.0.mjs')) return new Response(workerBytes, { status: 200 });
+      if (url.endsWith('/v1.96.0/calends-cf-assets-1.96.0.bin')) {
+        const range = headers.get('range');
+        assert.ok(range?.startsWith('bytes='));
+        const [start, end] = range.slice(6).split('-').map(Number);
+        return new Response(packBytes.subarray(start, end + 1), { status: 206 });
+      }
+      if (url.includes('/workers/assets/upload')) {
+        const form = init?.body as FormData;
+        for (const [k] of form.entries()) uploadedSet.add(k);
+        const allDone = allHashes.every((h) => uploadedSet.has(h));
+        return Response.json({ success: true, result: allDone ? { jwt: 'completion-jwt-35' } : {} });
+      }
+      if (headers.get('authorization') !== `Bearer ${validToken}`) {
+        return Response.json({ success: false, errors: [{ message: 'Authentication error' }] }, { status: 403 });
+      }
+      if (url.endsWith(`/scripts/${SCRIPT_NAME}/deployments`) && method === 'GET') {
+        return Response.json({ success: true, result: { deployments: [{ id: 'dep-1', versions: [{ version_id: activeVersionId, percentage: 100 }] }] } });
+      }
+      if (url.endsWith(`/scripts/${SCRIPT_NAME}/assets-upload-session`) && method === 'POST') {
+        const missing = allHashes.filter((h) => !uploadedSet.has(h));
+        return Response.json({ success: true, result: { jwt: 'upload-jwt-35', buckets: missing.length ? [missing] : [] } });
+      }
+      if (url.endsWith(`/scripts/${SCRIPT_NAME}/versions/${activeVersionId}`) && method === 'GET') {
+        return Response.json({
+          success: true,
+          result: {
+            id: activeVersionId,
+            resources: {
+              bindings: [
+                { name: 'DB', type: 'd1', id: 'db-1' },
+                { name: 'ASSETS', type: 'assets' },
+              ],
+            },
+          },
+        });
+      }
+      if (url.endsWith(`/scripts/${SCRIPT_NAME}/versions`) && method === 'POST') {
+        return Response.json({ success: true, result: { id: 'ver-1960' } });
+      }
+      if (url.endsWith(`/scripts/${SCRIPT_NAME}/deployments`) && method === 'POST') {
+        if (onDeployInFlight) {
+          const hook = onDeployInFlight;
+          onDeployInFlight = null;
+          await hook();
+        }
+        const body = JSON.parse(String(init?.body)) as { versions: Array<{ version_id: string }> };
+        activeVersionId = body.versions[0].version_id;
+        return Response.json({ success: true, result: { id: 'dep-2' } });
+      }
+      return new Response(`unexpected ${method} ${url}`, { status: 404 });
+    };
+
+    const opts = { releaseUrl: 'https://mock.invalid/releases', cfApiBase: 'https://api.mock.invalid/client/v4', publicKeyPem: publicKey, fetchFn: mockFetch };
+    await saveCfUpdaterConfig(env, { accountId: ACCOUNT_ID, scriptName: SCRIPT_NAME, token: validToken, autoUpdate: true }, opts);
+
+    // 回归 1：36 个变更资产在 2 次 15 分钟 Cron tick 内完成，远低于 50 分钟会话有效期
+    const t0 = Date.UTC(2026, 11, 17, 10, 0, 0);
+    await scheduledCfUpdate(env, '1.95.0', t0, opts);
+    assert.equal(uploadedSet.size, 20, '首轮 Cron 启动后应推进 2 批共 20 个资源');
+    await scheduledCfUpdate(env, '1.95.0', t0 + 15 * 60_000, opts);
+    assert.equal(uploadedSet.size, allHashes.length);
+    assert.equal(activeVersionId, 'ver-1960');
+    assert.equal((await viewCfUpdateStatus(env, '1.96.0', t0 + 15 * 60_000)).state?.phase, 'succeeded');
+
+    // 回归 2：最终切流请求在途时，用户并发关闭自动更新并轮换令牌，部署完成后新设置与新令牌必须保留
+    activeVersionId = 'ver-1950';
+    const started1 = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: t0 + 20 * 60_000 });
+    assert.equal(started1.ok, true);
+    onDeployInFlight = async () => {
+      validToken = 'tok-v2';
+      await saveCfUpdaterConfig(env, { accountId: ACCOUNT_ID, scriptName: SCRIPT_NAME, token: 'tok-v2', autoUpdate: false }, opts);
+    };
+    const deployed1 = await stepCfUpdate(env, { ...opts, nowMs: t0 + 20 * 60_000 });
+    assert.equal(deployed1.ok, true);
+    const afterModify = await viewCfUpdateStatus(env, '1.96.0', t0 + 20 * 60_000);
+    assert.equal(afterModify.autoUpdate, false, '部署期间关闭的自动更新不能被旧快照恢复为 true');
+    assert.equal(afterModify.cf?.previousVersionId, 'ver-1950', '同一 Worker 的回滚元数据仍应写入');
+    // 验证存储的新令牌未退回旧令牌（回滚请求使用 tok-v2 才能通过鉴权）
+    const rbCheck = await rollbackCfUpdate(env, '1.96.0', opts);
+    assert.equal(rbCheck.ok, true);
+
+    // 回归 3：最终切流请求在途时，用户清除了配置，部署完成后绝不能复活已删除凭据与自动更新开关
+    activeVersionId = 'ver-1950';
+    await setCfAutoUpdate(env, true);
+    const started2 = await startCfUpdate(env, { targetVersion: '1.96.0', currentVersion: '1.95.0' }, { ...opts, nowMs: t0 + 25 * 60_000 });
+    assert.equal(started2.ok, true);
+    onDeployInFlight = async () => {
+      await deleteCfUpdaterConfig(env);
+    };
+    const deployed2 = await stepCfUpdate(env, { ...opts, nowMs: t0 + 25 * 60_000 });
+    assert.equal(deployed2.ok, true);
+    const afterDelete = await viewCfUpdateStatus(env, '1.96.0', t0 + 25 * 60_000);
+    assert.equal(afterDelete.supported, false);
+    assert.equal(afterDelete.reason, 'cf_not_configured');
+    assert.equal(afterDelete.autoUpdate, false);
+    assert.equal(afterDelete.cf?.hasToken, false);
+    assert.equal(afterDelete.state, null);
+
+    // 回归 4：前端 Settings.tsx 重开弹窗时自动续传 Cloudflare 未完成会话并在出错时对账服务端状态
+    const settingsSrc = readFileSync(new URL('../app/src/views/Settings.tsx', import.meta.url), 'utf8');
+    assert.match(settingsSrc, /if \(!info\?\.supported \|\| !isCloudflare \|\| !info\.stepPending/);
+    assert.match(settingsSrc, /const reconcileUpdateStatus = async/);
+  } finally {
+    close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});

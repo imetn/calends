@@ -41,14 +41,18 @@ const STATE_KEY = 'cf_updater_state';
 const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const SESSION_MAX_AGE_MS = 50 * 60 * 1000; // Cloudflare assets upload JWT 有效期约 1 小时
+const SESSION_RENEW_BUFFER_MS = 5 * 60 * 1000;
 const MAX_FILES_PER_STEP = 10;
 const MAX_BYTES_PER_STEP = 2 * 1024 * 1024;
+const MAX_CRON_STEPS_PER_TICK = 3;
+const MAX_AUTO_SESSION_RENEWALS = 3;
 
 interface CfUpdaterConfig {
   accountId: string;
   scriptName: string;
   token: string;
   autoUpdate: boolean;
+  revision?: number;
   previousVersionId?: string;
   previousVersion?: string;
   lastAutoCheckAt?: string;
@@ -73,6 +77,7 @@ interface CfUpdateSession {
   pendingHashes: string[];
   filesByHash: Record<string, CfAssetEntry>;
   completionJwt?: string;
+  renewals?: number;
 }
 
 interface StoredCfUpdateState {
@@ -89,20 +94,55 @@ export interface CfUpdateOptions {
   publicKeyPem?: string;
   /** 仅测试注入：自定义 fetch 实现 */
   fetchFn?: typeof fetch;
+  /** 仅测试注入：覆盖当前毫秒时间戳 */
+  nowMs?: number;
 }
 
-const nowIso = () => new Date().toISOString();
+const isoAt = (ms = Date.now()) => new Date(ms).toISOString();
+const nowIso = () => isoAt();
 
 async function deleteKvKey(env: Env, key: string): Promise<void> {
   await env.DB.prepare('DELETE FROM kv WHERE key = ?1').bind(key).run();
 }
 
+async function getConfigRaw(env: Env): Promise<{ raw: string; cfg: CfUpdaterConfig } | undefined> {
+  const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind(CONFIG_KEY).first<{ value: string }>();
+  if (!row) return undefined;
+  try {
+    return { raw: row.value, cfg: JSON.parse(row.value) as CfUpdaterConfig };
+  } catch {
+    return undefined;
+  }
+}
+
 async function getConfig(env: Env): Promise<CfUpdaterConfig | undefined> {
-  return getKv<CfUpdaterConfig>(env, CONFIG_KEY);
+  return (await getConfigRaw(env))?.cfg;
 }
 
 async function saveConfigRaw(env: Env, cfg: CfUpdaterConfig): Promise<void> {
   await putKv(env, CONFIG_KEY, cfg);
+}
+
+/**
+ * 原子条件更新现有配置：绝不复活已被删除的凭据，也不会用旧快照覆盖部署期间并发修改的令牌或开关。
+ */
+async function updateConfigIfPresent(
+  env: Env,
+  expected: { accountId: string; scriptName: string },
+  patch: (cur: CfUpdaterConfig) => CfUpdaterConfig | null,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const found = await getConfigRaw(env);
+    if (!found) return false;
+    if (found.cfg.accountId !== expected.accountId || found.cfg.scriptName !== expected.scriptName) return false;
+    const next = patch(found.cfg);
+    if (!next) return false;
+    const serialized = JSON.stringify(next);
+    const res = await env.DB.prepare('UPDATE kv SET value = ?1 WHERE key = ?2 AND value = ?3').bind(serialized, CONFIG_KEY, found.raw).run();
+    const changes = Number((res as { meta?: { changes?: unknown } })?.meta?.changes ?? 0);
+    if (changes > 0) return true;
+  }
+  return false;
 }
 
 async function getStoredState(env: Env): Promise<StoredCfUpdateState | undefined> {
@@ -259,18 +299,19 @@ function buildConfigView(cfg: CfUpdaterConfig | undefined): CfUpdaterConfigView 
   };
 }
 
-export async function viewCfUpdateStatus(env: Env, currentVersion: string): Promise<UpdateStatusResponse> {
+export async function viewCfUpdateStatus(env: Env, currentVersion: string, nowMs = Date.now()): Promise<UpdateStatusResponse> {
   const [cfg, stored] = await Promise.all([getConfig(env), getStoredState(env)]);
   const cf = buildConfigView(cfg);
   const activeSession = stored?.session;
-  const expired = activeSession && Date.now() - Date.parse(activeSession.startedAt) > SESSION_MAX_AGE_MS;
+  const expired = activeSession && nowMs - Date.parse(activeSession.startedAt) > SESSION_MAX_AGE_MS;
   let state = stored?.state ?? null;
   if (expired && state && isUpdateActive(state.phase)) {
+    const at = isoAt(nowMs);
     state = {
       ...state,
       phase: 'failed',
-      finishedAt: nowIso(),
-      updatedAt: nowIso(),
+      finishedAt: at,
+      updatedAt: at,
       errorCode: 'session_expired',
       errorMessage: 'Update session expired; please retry.',
     };
@@ -284,7 +325,7 @@ export async function viewCfUpdateStatus(env: Env, currentVersion: string): Prom
     state,
     reason: cf.configured ? undefined : 'cf_not_configured',
     cf,
-    stepPending: Boolean(activeSession && !expired && state && isUpdateActive(state.phase)),
+    stepPending: Boolean(cf.configured && activeSession && !expired && state && isUpdateActive(state.phase)),
   };
 }
 
@@ -319,10 +360,11 @@ export async function saveCfUpdaterConfig(
     scriptName,
     token,
     autoUpdate: typeof input.autoUpdate === 'boolean' ? input.autoUpdate : (existing?.autoUpdate ?? false),
+    revision: (existing?.revision ?? 0) + 1,
     previousVersionId: sameTarget ? existing?.previousVersionId : undefined,
     previousVersion: sameTarget ? existing?.previousVersion : undefined,
     lastAutoCheckAt: existing?.lastAutoCheckAt,
-    updatedAt: nowIso(),
+    updatedAt: isoAt(opts.nowMs),
   };
   await saveConfigRaw(env, next);
   return { ok: true, cf: buildConfigView(next) };
@@ -335,7 +377,13 @@ export async function deleteCfUpdaterConfig(env: Env): Promise<void> {
 export async function setCfAutoUpdate(env: Env, enabled: boolean): Promise<boolean> {
   const existing = await getConfig(env);
   if (!existing?.token) throw new Error('Cloudflare updater is not configured.');
-  await saveConfigRaw(env, { ...existing, autoUpdate: enabled, updatedAt: nowIso() });
+  const ok = await updateConfigIfPresent(env, { accountId: existing.accountId, scriptName: existing.scriptName }, (cur) => ({
+    ...cur,
+    autoUpdate: enabled,
+    revision: (cur.revision ?? 0) + 1,
+    updatedAt: nowIso(),
+  }));
+  if (!ok) throw new Error('Cloudflare updater is not configured.');
   return enabled;
 }
 
@@ -363,12 +411,19 @@ export function buildInheritedBindings(existingBindings: Array<Record<string, un
 /** 阶段 1：验签清单、获取现行 Version ID、向 Cloudflare 申请资产差量上传会话 */
 export async function startCfUpdate(
   env: Env,
-  { targetVersion, currentVersion, trigger = 'manual' }: { targetVersion: string; currentVersion: string; trigger?: UpdateTrigger },
+  {
+    targetVersion,
+    currentVersion,
+    trigger = 'manual',
+    forceRenew = false,
+    renewals = 0,
+  }: { targetVersion: string; currentVersion: string; trigger?: UpdateTrigger; forceRenew?: boolean; renewals?: number },
   opts: CfUpdateOptions = {},
 ): Promise<
   | { ok: true; requestId: string; state: UpdateStateRecord; done: boolean; stepPending: boolean }
   | { ok: false; error: string; status: number; state?: UpdateStateRecord }
 > {
+  const nowMs = opts.nowMs ?? Date.now();
   const cfg = await getConfig(env);
   if (!cfg?.accountId || !cfg.scriptName || !cfg.token) {
     return { ok: false, error: 'Cloudflare updater is not configured.', status: 400 };
@@ -381,7 +436,7 @@ export async function startCfUpdate(
   }
 
   const stored = await getStoredState(env);
-  if (stored?.session && isUpdateActive(stored.state.phase) && Date.now() - Date.parse(stored.session.startedAt) <= SESSION_MAX_AGE_MS) {
+  if (!forceRenew && stored?.session && isUpdateActive(stored.state.phase) && nowMs - Date.parse(stored.session.startedAt) <= SESSION_MAX_AGE_MS) {
     return { ok: false, error: 'update already in progress', status: 409, state: stored.state };
   }
 
@@ -390,11 +445,12 @@ export async function startCfUpdate(
   const releaseBase = opts.releaseUrl ?? `https://github.com/${RELEASE_REPO}/releases`;
   const publicKeyPem = opts.publicKeyPem ?? RELEASE_PUBLIC_KEY_PEM;
   const requestId = `cf-${crypto.randomUUID().slice(0, 12)}`;
-  const startedAt = nowIso();
+  const startedAt = isoAt(nowMs);
   const baseState = { schema: 1 as const, requestId, trigger, fromVersion: currentVersion, targetVersion, startedAt };
 
   const fail = async (errorCode: string, errorMessage: string, status = 502) => {
-    const failedState: UpdateStateRecord = { ...baseState, phase: 'failed', updatedAt: nowIso(), finishedAt: nowIso(), errorCode, errorMessage };
+    const at = isoAt(opts.nowMs);
+    const failedState: UpdateStateRecord = { ...baseState, phase: 'failed', updatedAt: at, finishedAt: at, errorCode, errorMessage };
     await saveStoredState(env, { state: failedState });
     return { ok: false as const, error: errorMessage, status, state: failedState };
   };
@@ -485,9 +541,10 @@ export async function startCfUpdate(
       pendingHashes,
       filesByHash,
       completionJwt: pendingHashes.length === 0 ? sessionRes.jwt : undefined,
+      renewals,
     };
     const nextPhase: UpdatePhase = pendingHashes.length > 0 ? 'downloading' : 'installing';
-    const nextState: UpdateStateRecord = { ...baseState, phase: nextPhase, updatedAt: nowIso() };
+    const nextState: UpdateStateRecord = { ...baseState, phase: nextPhase, updatedAt: isoAt(opts.nowMs) };
     await saveStoredState(env, { state: nextState, session });
     return { ok: true, requestId, state: nextState, done: false, stepPending: true };
   } catch (e) {
@@ -504,13 +561,14 @@ export async function stepCfUpdate(
   | { ok: true; state: UpdateStateRecord; done: boolean; stepPending: boolean; newVersionId?: string }
   | { ok: false; error: string; status: number; state?: UpdateStateRecord }
 > {
+  const nowMs = opts.nowMs ?? Date.now();
   const cfg = await getConfig(env);
   const stored = await getStoredState(env);
   if (!cfg?.token) return { ok: false, error: 'Cloudflare updater is not configured.', status: 400 };
   if (!stored?.session) {
     return {
       ok: true,
-      state: stored?.state ?? { schema: 1, phase: 'idle', updatedAt: nowIso() },
+      state: stored?.state ?? { schema: 1, phase: 'idle', updatedAt: isoAt(nowMs) },
       done: true,
       stepPending: false,
     };
@@ -527,12 +585,16 @@ export async function stepCfUpdate(
   };
 
   const fail = async (errorCode: string, errorMessage: string, status = 502) => {
-    const failedState: UpdateStateRecord = { ...baseState, phase: 'failed', updatedAt: nowIso(), finishedAt: nowIso(), errorCode, errorMessage };
-    await saveStoredState(env, { state: failedState });
+    const at = isoAt(opts.nowMs);
+    const failedState: UpdateStateRecord = { ...baseState, phase: 'failed', updatedAt: at, finishedAt: at, errorCode, errorMessage };
+    const latestCfg = await getConfig(env);
+    if (latestCfg?.accountId === cfg.accountId && latestCfg.scriptName === cfg.scriptName) {
+      await saveStoredState(env, { state: failedState });
+    }
     return { ok: false as const, error: errorMessage, status, state: failedState };
   };
 
-  if (Date.now() - Date.parse(session.startedAt) > SESSION_MAX_AGE_MS) {
+  if (nowMs - Date.parse(session.startedAt) > SESSION_MAX_AGE_MS) {
     return fail('session_expired', 'Update session expired; please restart the update.', 410);
   }
 
@@ -597,8 +659,11 @@ export async function stepCfUpdate(
         completionJwt: uploadRes?.jwt,
       };
       const nextPhase: UpdatePhase = nextSession.completionJwt ? 'installing' : 'downloading';
-      const nextState: UpdateStateRecord = { ...baseState, phase: nextPhase, updatedAt: nowIso() };
-      await saveStoredState(env, { state: nextState, session: nextSession });
+      const nextState: UpdateStateRecord = { ...baseState, phase: nextPhase, updatedAt: isoAt(opts.nowMs) };
+      const latestCfg = await getConfig(env);
+      if (latestCfg?.accountId === cfg.accountId && latestCfg.scriptName === cfg.scriptName) {
+        await saveStoredState(env, { state: nextState, session: nextSession });
+      }
       return { ok: true, state: nextState, done: false, stepPending: true };
     } catch (e) {
       const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'asset_upload_failed';
@@ -663,17 +728,18 @@ export async function stepCfUpdate(
       }),
     });
 
-    const doneAt = nowIso();
+    const doneAt = isoAt(opts.nowMs);
     const doneState: UpdateStateRecord = { ...baseState, phase: 'succeeded', updatedAt: doneAt, finishedAt: doneAt, writableSince: doneAt };
-    await Promise.all([
-      saveStoredState(env, { state: doneState }),
-      saveConfigRaw(env, {
-        ...cfg,
-        previousVersionId: session.previousVersionId,
-        previousVersion: session.fromVersion,
-        updatedAt: doneAt,
-      }),
-    ]);
+    const updated = await updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
+      ...cur,
+      previousVersionId: session.previousVersionId,
+      previousVersion: session.fromVersion,
+      updatedAt: doneAt,
+    }));
+    // 只有配置仍指向同一 Worker 时才写回完成状态；若部署期间已清除配置，不复活凭据或残留状态
+    if (updated) {
+      await saveStoredState(env, { state: doneState });
+    }
     return { ok: true, state: doneState, done: true, stepPending: false, newVersionId: created.id };
   } catch (e) {
     const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'cf_deploy_failed';
@@ -734,24 +800,54 @@ async function fetchLatestReleaseVersion(fetchFn: typeof fetch, releaseBase: str
   }
 }
 
-/** 每 15 分钟 Cron 钩子：如果存在未完成的更新会话则推进 1 步；否则满 24 小时检查新版并启动自动更新 */
+/** 每 15 分钟 Cron 钩子：单次最多推进 3 个有界步骤以在上传会话过期前完成更新，空闲时满 6 小时检查新版 */
 export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs: number, opts: CfUpdateOptions = {}): Promise<void> {
   if ((env.RUNTIME ?? 'cloudflare') !== 'cloudflare') return;
   if (env.BASE_PATH && env.BASE_PATH.trim() && env.BASE_PATH.trim() !== '/') return;
   const cfg = await getConfig(env);
   if (!cfg?.token || !cfg.autoUpdate) return;
 
+  const stepOpts: CfUpdateOptions = { ...opts, nowMs };
+  const advanceBounded = async (budget: number) => {
+    for (let i = 0; i < budget; i++) {
+      const res = await stepCfUpdate(env, stepOpts);
+      if (!res.ok) {
+        console.error('[cf-update] scheduled step failed:', res.error);
+        return;
+      }
+      if (res.done || !res.stepPending) return;
+    }
+  };
+
   const stored = await getStoredState(env);
   if (stored?.session && isUpdateActive(stored.state.phase)) {
-    const res = await stepCfUpdate(env, opts);
-    if (!res.ok) console.error('[cf-update] scheduled step failed:', res.error);
+    const ageMs = nowMs - Date.parse(stored.session.startedAt);
+    const renewals = stored.session.renewals ?? 0;
+    if (stored.session.trigger === 'auto' && ageMs >= SESSION_MAX_AGE_MS - SESSION_RENEW_BUFFER_MS && renewals < MAX_AUTO_SESSION_RENEWALS) {
+      // 上传会话临近过期时重新申请会话：Cloudflare 会对已上传的差异资产自动去重，仅继续剩余文件
+      const renewed = await startCfUpdate(
+        env,
+        { targetVersion: stored.session.targetVersion, currentVersion, trigger: 'auto', forceRenew: true, renewals: renewals + 1 },
+        stepOpts,
+      );
+      if (!renewed.ok) {
+        console.error('[cf-update] scheduled session renewal failed:', renewed.error);
+        return;
+      }
+      if (!renewed.done) await advanceBounded(MAX_CRON_STEPS_PER_TICK - 1);
+      return;
+    }
+    await advanceBounded(MAX_CRON_STEPS_PER_TICK);
     return;
   }
 
   const lastCheck = cfg.lastAutoCheckAt ? Date.parse(cfg.lastAutoCheckAt) : 0;
   if (Number.isFinite(lastCheck) && nowMs - lastCheck < AUTO_CHECK_INTERVAL_MS) return;
 
-  await saveConfigRaw(env, { ...cfg, lastAutoCheckAt: new Date(nowMs).toISOString() });
+  await updateConfigIfPresent(env, { accountId: cfg.accountId, scriptName: cfg.scriptName }, (cur) => ({
+    ...cur,
+    lastAutoCheckAt: isoAt(nowMs),
+  }));
   if (!isStrictReleaseVersion(currentVersion)) return;
 
   const fetchFn = opts.fetchFn ?? fetch;
@@ -759,14 +855,12 @@ export async function scheduledCfUpdate(env: Env, currentVersion: string, nowMs:
   const latest = await fetchLatestReleaseVersion(fetchFn, releaseBase).catch(() => null);
   if (!latest || !isNewer(latest, currentVersion)) return;
 
-  const started = await startCfUpdate(env, { targetVersion: latest, currentVersion, trigger: 'auto' }, opts);
+  const started = await startCfUpdate(env, { targetVersion: latest, currentVersion, trigger: 'auto' }, stepOpts);
   if (!started.ok) {
     console.error('[cf-update] scheduled auto-update start failed:', started.error);
     return;
   }
-  // 如果没有需要上传的静态资源差异（仅 Worker 变动），当次直接推进发布
   if (!started.done) {
-    const next = await stepCfUpdate(env, opts);
-    if (!next.ok) console.error('[cf-update] scheduled step failed:', next.error);
+    await advanceBounded(MAX_CRON_STEPS_PER_TICK - 1);
   }
 }
