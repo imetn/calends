@@ -55,7 +55,7 @@ export function Form({
   today: string;
   history?: ReactNode;
   onIconBusy?: (busy: boolean) => void;
-  onStart: (start: string, nextStart?: string) => void;
+  onStart: (start: string, nextStart: string) => void;
 }) {
   const context = useEditorFields({ isNew, stop, setStop, f, setF, up, linked, setLinked, state, today, history });
   const pick = useIconUpload(up);

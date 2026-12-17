@@ -57,7 +57,7 @@ export function ChangePanel({
   setF: (s: Subscription) => void;
   state: AppState;
   today: string;
-  onStart: (start: string, nextStart?: string) => void;
+  onStart: (start: string, nextStart: string) => void;
   onPriceValidity: (valid: boolean) => void;
 }) {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -221,7 +221,6 @@ export function ChangePanel({
         today={today}
         onEnd={setEnd}
         onStart={onStart}
-        onAlignBilling={phases > 1 ? onStart : undefined}
         onPrice={openPoint}
         priceEditor={
           point && pointPhase

@@ -1,7 +1,12 @@
+import { prepareEditorSave } from '../app/src/views/editor/save.ts';
+import { prepareSubWrite } from './sub-write.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   billingPeriod,
+  addDays,
+  startDueChoice,
+  nextCharge,
   chargeServicePeriod,
   chargesBetween,
   FALLBACK_FX,
@@ -14,6 +19,7 @@ import {
 } from './billing.ts';
 import {
   canShiftPhaseBilling,
+  correctPhaseStart,
   clearPhaseBillingStart,
   upgradePlan,
   deletePayment,
@@ -414,4 +420,192 @@ test('已停用、有实付及保留原扣款日的零补差升级不随开始�
     chargesBetween(corrected, '2026-03-31', '2026-05-31', start).map((c) => c.date),
     ['2026-03-31', '2026-04-30', '2026-05-31'],
   );
+});
+
+const today58 = '2026-12-17';
+const correctedStart = '2026-11-15';
+const jan17 = '2027-01-17';
+const recordedMonthly = (overrides: Partial<Subscription> = {}) =>
+  base({
+    start: today58,
+    cycle: { unit: 'month', every: 1 },
+    price: 10,
+    nextDue: jan17,
+    payments: [{ date: today58, amount: 10, note: 'Receipt' }],
+    ...overrides,
+  });
+const correct = (s: Subscription, start = correctedStart) => {
+  const changed = correctPhaseStart(s, s.start, start, today58);
+  const editor = prepareEditorSave(s, changed, today58, false, s.price);
+  const saved = prepareSubWrite(s, JSON.parse(JSON.stringify(editor)), today58, { subscriptions: [s], methods: [], fx: FALLBACK_FX });
+  assert.equal(saved.error, undefined);
+  return saved.sub!;
+};
+const past = (s: Subscription, from = s.start, to = today58) => chargesBetween(s, from, to, today58).map((c) => [c.date, c.amount]);
+
+test('#58 先切手动再改日期或已有实付，按更正的日期补齐之前的月份并保留到期日', () => {
+  const fresh = recordedMonthly({ payments: undefined, nextDue: undefined });
+  const manual = prepareEditorSave(fresh, { ...fresh, renewal: 'manual' }, today58, false, fresh.price);
+  for (const s of [manual, recordedMonthly(), recordedMonthly({ nextDue: undefined })]) {
+    const fixed = correct(s);
+    assert.deepEqual(past(fixed), [
+      [correctedStart, 10],
+      [today58, 10],
+    ]);
+    assert.deepEqual(fixed.payments, s.payments);
+    assert.equal(nextCharge(fixed, today58), jan17);
+    assert.deepEqual(past(correct(s, '2026-09-15')), [
+      ['2026-09-15', 10],
+      ['2026-10-15', 10],
+      [correctedStart, 10],
+      [today58, 10],
+    ]);
+    assert.deepEqual(past(correct(fixed, '2026-10-13')), [
+      ['2026-10-13', 10],
+      ['2026-11-13', 10],
+      [today58, 10],
+    ]);
+  }
+});
+
+test('#58 同一期补记、改日期只替代推算，切片查询也不重复计费，不合并真实流水', () => {
+  for (const renewal of [undefined, 'manual'] as const) {
+    const fixed = correct(recordedMonthly({ renewal }));
+    for (const day of [correctedStart, '2026-11-16', '2026-12-10', '2026-12-14']) {
+      for (const existing of [undefined, { date: correctedStart, index: 0 }]) {
+        const paid = savePayment(fixed, today58, { date: day, amount: 9 }, existing);
+        assert.deepEqual(past(paid), [
+          [day, 9],
+          [today58, 10],
+        ]);
+        assert.deepEqual(past(paid, correctedStart, correctedStart), day === correctedStart ? [[day, 9]] : []);
+        assert.equal(nextCharge(paid, today58), jan17);
+      }
+    }
+    const multiple = { ...fixed, payments: [{ date: '2026-11-16', amount: 3 }, { date: '2026-11-19', amount: 6 }, ...fixed.payments!] };
+    assert.deepEqual(past(multiple), [
+      ['2026-11-16', 3],
+      ['2026-11-19', 6],
+      [today58, 10],
+    ]);
+    const early = { ...fixed, payments: [{ date: '2026-12-10', serviceDate: '2026-12-15', amount: 8 }] };
+    assert.deepEqual(past(early), [
+      [correctedStart, 10],
+      ['2026-12-10', 8],
+    ]);
+  }
+});
+
+test('#58 更正只补加长的那段，保留记录之间的空档和手动指定的下次扣款日', () => {
+  const original = recordedMonthly({
+    start: '2026-10-17',
+    payments: [
+      { date: '2026-10-17', amount: 7 },
+      { date: today58, amount: 10 },
+    ],
+    nextDue: '2027-01-26',
+  });
+  const s = correct(original, '2026-09-15');
+  assert.deepEqual(past(s), [
+    ['2026-09-15', 10],
+    ['2026-10-17', 7],
+    [today58, 10],
+  ]);
+  assert.equal(nextCharge(s, today58), '2027-01-26');
+  assert.deepEqual(s.payments, original.payments);
+});
+
+test('#58 补算跨过短月、提前扣款和原日期早于新周期的情况不漏记上个月', () => {
+  const s = recordedMonthly();
+  assert.deepEqual(past(correct(s, '2026-11-20')), [
+    ['2026-11-20', 10],
+    [today58, 10],
+  ]);
+  assert.deepEqual(past(correct(s, '2026-10-31')), [
+    ['2026-10-31', 10],
+    ['2026-11-30', 10],
+    [today58, 10],
+  ]);
+  const lead = correct(recordedMonthly({ chargeLeadDays: 3 }), '2026-09-15');
+  assert.deepEqual(past(lead), [
+    ['2026-09-15', 10],
+    ['2026-10-12', 10],
+    ['2026-11-12', 10],
+    [today58, 10],
+  ]);
+  assert.equal(startDueChoice({ ...s, chargeLeadDays: 3 }, lead, today58)?.aligned, '2027-01-12');
+});
+
+test('#58 更正后最后一笔的服务期与选定的下次扣款日、手动到期日及本期一致', () => {
+  for (const renewal of [undefined, 'manual'] as const) {
+    const original = recordedMonthly({ renewal });
+    const fixed = correct(original);
+    for (const due of ['2027-01-15', '2027-01-26']) {
+      const saved = { ...fixed, nextDue: due };
+      const last = chargesBetween(saved, saved.start, today58, today58).at(-1)!;
+      const period = chargeServicePeriod(last.sub, last.date, last.serviceDate);
+      assert.equal(period.until, due);
+      assert.equal(period.from, today58);
+      assert.equal(addDays(billingPeriod(saved, today58).paidThrough, 1), due);
+    }
+  }
+});
+
+test('#58 主动删除补算的月份后不再生成该笔，保留其他月份与未来扣款', () => {
+  for (const renewal of [undefined, 'manual'] as const) {
+    const fixed = correct(recordedMonthly({ renewal }), '2026-09-15');
+    const removed = deletePayment(fixed, today58, correctedStart, 0);
+    const saved = prepareSubWrite(fixed, JSON.parse(JSON.stringify(removed)), today58, { subscriptions: [fixed], methods: [], fx: FALLBACK_FX }).sub!;
+    assert.deepEqual(past(saved), [
+      ['2026-09-15', 10],
+      ['2026-10-15', 10],
+      [today58, 10],
+    ]);
+    assert.equal(nextCharge(saved, today58), jan17);
+  }
+});
+
+test('#58 没有实付但另有到期日时，保留到期日并按该日显示最后一期的截止日期', () => {
+  for (const renewal of [undefined, 'manual'] as const) {
+    const original = recordedMonthly({ renewal, nextDue: '2027-01-26', payments: undefined });
+    const fixed = correct(original);
+    assert.equal(nextCharge(fixed, today58), original.nextDue);
+    const last = chargesBetween(fixed, fixed.start, today58, today58).at(-1)!;
+    assert.equal(chargeServicePeriod(last.sub, last.date, last.serviceDate).until, original.nextDue);
+    assert.equal(startDueChoice(original, fixed, today58)?.aligned, '2027-01-15');
+  }
+});
+
+test('#58 开始日改晚但仍早于首笔实付，也可选按新开始日计算的下次扣款日', () => {
+  const original = recordedMonthly({ start: '2026-11-01' });
+  const fixed = correct(original);
+  assert.deepEqual(past(fixed), [[today58, 10]]);
+  assert.equal(nextCharge(fixed, today58), jan17);
+  assert.equal(startDueChoice(original, fixed, today58)?.aligned, '2027-01-15');
+  assert.deepEqual(fixed.payments, original.payments);
+});
+
+test('#58 只改周期时，手动续订保留原到期日并提供新周期的日期，自动续订按原规则重算', () => {
+  const saved = recordedMonthly({ renewal: 'manual' });
+  const annual = { unit: 'year' as const, every: 1 };
+  const changed = { ...saved, cycle: annual };
+  assert.deepEqual(startDueChoice(saved, changed, today58), { current: jan17, original: jan17, aligned: '2027-12-17' });
+  for (const nextDue of [jan17, '2027-12-17']) {
+    const form = prepareEditorSave(saved, { ...changed, nextDue }, today58, false, saved.price);
+    const result = prepareSubWrite(saved, JSON.parse(JSON.stringify(form)), today58, { subscriptions: [saved], methods: [], fx: FALLBACK_FX });
+    assert.equal(result.error, undefined);
+    assert.equal(result.sub?.nextDue, nextDue);
+    assert.deepEqual(result.sub?.payments, saved.payments);
+  }
+  const corrected = { ...correctPhaseStart(saved, today58, correctedStart, today58), cycle: annual };
+  assert.equal(startDueChoice(saved, corrected, today58)?.aligned, '2027-11-15');
+  const matching = { ...saved, nextDue: '2027-12-17' };
+  const yearly = { ...matching, cycle: annual };
+  assert.equal(startDueChoice(yearly, matching, today58)?.aligned, jan17);
+  const expired = { ...saved, nextDue: '2026-12-16' };
+  assert.equal(startDueChoice(expired, { ...expired, cycle: annual }, today58), undefined);
+  assert.equal(startDueChoice(matching, { ...matching, cycle: annual }, today58), undefined);
+  const auto = recordedMonthly();
+  assert.equal(startDueChoice(auto, { ...auto, cycle: annual }, today58), undefined);
+  assert.equal(prepareEditorSave(auto, { ...auto, cycle: annual }, today58, false, auto.price).nextDue, '2027-12-17');
 });

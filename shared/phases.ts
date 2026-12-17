@@ -2,6 +2,7 @@
 import {
   undatedStop,
   addDays,
+  alignedHistoryBoundary,
   billingPeriod,
   chargesBetween,
   collectionAnchor,
@@ -617,12 +618,33 @@ export function clearPhaseBillingStart(s: Subscription, start: string): Subscrip
   return next;
 }
 
-/** 网页日期更正（省略新日期表示明确按已存的开始日计费）。当前阶段由保存表单时统一处理。 */
-export function correctPhaseStart(form: Subscription, start: string, nextStart: string | undefined, today: string): Subscription {
+/** 网页日期更正，确认重选同一天时按已存的开始日重新推算。当前阶段由保存表单时统一处理。 */
+export function correctPhaseStart(form: Subscription, start: string, nextStart: string, today: string): Subscription {
   const s = syncPhase(form, today);
-  if (nextStart === undefined) return clearPhaseBillingStart(s, start);
+  if (nextStart === start) return clearPhaseBillingStart(s, start);
   const shiftBilling = canShiftPhaseBilling(s, start);
-  const next = movePhaseStart(s, start, nextStart, { shiftBilling });
+  let next = movePhaseStart(s, start, nextStart, { shiftBilling });
+  if (!shiftBilling) {
+    const phase = phaseSubs(next).find((v) => v.start === nextStart);
+    // 沿用上一方案的扣款日、或把旧付款移到服务期外时，原锚点仍决定历史覆盖范围。
+    const inherited = start !== s.start && phase?.billingStart && phase.billingStart < start;
+    if (
+      phase?.billingStart &&
+      !inherited &&
+      phase.payments?.some((p) => !p.kind) &&
+      !phase.payments.some((p) => !p.kind && (p.serviceDate ?? p.date) < nextStart) &&
+      phase.status === 'active' &&
+      !phase.stop &&
+      phase.cycle.unit !== 'lifetime' &&
+      !isPostpaid(phase) &&
+      !isSeparate(phase)
+    ) {
+      const billingStart = alignedHistoryBoundary(nextStart, phase.cycle, phase.billingStart);
+      next = next.phases?.length
+        ? { ...next, phases: next.phases.map((p) => (p.start === nextStart ? { ...p, billingStart } : p)) }
+        : { ...next, billingStart };
+    }
+  }
   if (!shiftBilling || !next.phases?.length || currentPhase(next, today).start === nextStart) return next;
   // 非当前段已换了开始日，服务端无法再按旧标识匹配。趁目标明确时按该段自己的规则换算下次扣款日。
   // 同步前的阶段里保留着原扣款日，和表单新填的日期不同时保留用户输入。
@@ -702,7 +724,16 @@ function materialize(phases: Phase[], k: number, sub: Subscription, today: strin
   const inferred = past.filter((c) => !c.kind && !recorded.some((r) => r.date === c.date));
   const payments = [...recorded, ...inferred.map((c) => ({ date: c.date, amount: c.amount }))].sort((a, b) => a.date.localeCompare(b.date));
   // 到期前不会再扣（比如并行中快到期的旧段）：下次扣款记到结束日之后，既不多出一笔，删掉最后一笔也不会被重新推算出来
-  return { ...p, payments, nextDue: p.nextDue ?? next ?? (p.end ? addDays(p.end, 1) : v.end && v.end < today ? addDays(v.end, 1) : undefined) };
+  const nextDue = p.nextDue ?? next ?? (p.end ? addDays(p.end, 1) : v.end && v.end < today ? addDays(v.end, 1) : undefined);
+  // 补算区间已经完整写成记录。再修改或删除其中一笔时，不能从原来的截止边界重新推算出来。
+  const filled =
+    target &&
+    recorded.length &&
+    p.billingStart &&
+    target < p.billingStart &&
+    !isPostpaid(v) &&
+    alignedHistoryBoundary(p.start, p.cycle, p.billingStart) === p.billingStart;
+  return { ...p, payments, nextDue, ...(filled ? { billingStart: p.start } : {}) };
 }
 
 /** 这一段的计费视图：没写结束日时到下一段开始前为止；传入完整账本 subs 时解析父可用期但不写回原始记录 */
@@ -1074,7 +1105,7 @@ export function deletePayment(s: Subscription, today: string, date: string, inde
 function fromPhases(s: Subscription, phases: Phase[]): Subscription {
   if (!s.phases?.length && phases.length === 1) {
     const p = phases[0];
-    return { ...s, payments: p.payments, nextDue: p.nextDue };
+    return { ...s, payments: p.payments, nextDue: p.nextDue, ...(p.billingStart !== s.billingStart ? { billingStart: p.billingStart } : {}) };
   }
   return mirror(s, phases);
 }

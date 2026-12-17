@@ -85,8 +85,7 @@
     "method": "Zahlungsmethode",
     "purchased": "Kaufdatum",
     "start": "Startdatum",
-    "billingAnchorHint": "Abrechnung weiterhin ab {date}",
-    "alignBilling": "Startdatum nutzen",
+    "subscriptionStart": "Abobeginn",
     "region": "Region",
     "trialEnd": "Testphase endet",
     "end": "Endet am",
@@ -119,6 +118,8 @@
     "billing": "Zahlung",
     "settlement": "Rechnungen & Zahlungen",
     "renewal": "Verlängerung",
+    "originalDue": "Bisheriges Datum",
+    "alignedDue": "Ab Startdatum",
     "manualDue": "Aktuelles Ablaufdatum"
   },
   "share": {
@@ -230,6 +231,7 @@
     "now": "heute",
     "initial": "Anfang",
     "priceChange": "Preisänderung {date}",
+    "recalculateBilling": "Zahlungen werden noch ab dem {date} geschätzt. Ab dem {start} neu berechnen?",
     "savePriceFirst": "Dadurch wechselt die aktuelle Phase. Speichere zuerst die Preisänderung.",
     "outsidePayments": "{count} vorhandene Zahlungen liegen dann außerhalb des Leistungszeitraums. Mit ursprünglichem Datum, Betrag und Phase fortfahren?",
     "editPrice": "Preis ab {date} bearbeiten",

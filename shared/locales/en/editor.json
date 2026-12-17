@@ -85,8 +85,7 @@
     "method": "Payment method",
     "purchased": "Purchase date",
     "start": "Start date",
-    "billingAnchorHint": "Billing still follows the cycle from {date}",
-    "alignBilling": "Use start date",
+    "subscriptionStart": "Subscription start date",
     "region": "Region",
     "trialEnd": "Trial ends",
     "end": "Ends on",
@@ -119,6 +118,8 @@
     "billing": "Payment",
     "settlement": "Bills & payments",
     "renewal": "Renewal",
+    "originalDue": "Original date",
+    "alignedDue": "From start date",
     "manualDue": "Current expiry"
   },
   "share": {
@@ -230,6 +231,7 @@
     "now": "now",
     "initial": "Initial",
     "priceChange": "Price change {date}",
+    "recalculateBilling": "Charges are still estimated from {date}. Recalculate them from {start}?",
     "savePriceFirst": "This would change the current phase. Save the price change first.",
     "outsidePayments": "{count} existing payment(s) will fall outside the service period. Keep their original dates, amounts and phase, and continue?",
     "editPrice": "Edit price effective {date}",

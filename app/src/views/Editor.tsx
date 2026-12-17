@@ -13,8 +13,9 @@ import type { AppState, Subscription } from '../../../shared/types.ts';
 import { ask, Sheet } from '../components/overlays.tsx';
 import { useSubmit } from '../components/inputs.tsx';
 
-import { currentPhase, pauseDay } from '../../../shared/billing.ts';
-import { affectedPriceCharges, correctPhaseStart, paymentsOutsideMovedPhase } from '../../../shared/phases.ts';
+import { currentPhase, pauseDay, phaseSubs } from '../../../shared/billing.ts';
+import { cnDateFull } from '../../../shared/format.ts';
+import { affectedPriceCharges, canShiftPhaseBilling, correctPhaseStart, paymentsOutsideMovedPhase } from '../../../shared/phases.ts';
 import { ChangePanel } from '../components/ChangePanel.tsx';
 
 import { currentRoute } from '../router.ts';
@@ -55,13 +56,18 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
 
   const [busy, submit] = useSubmit();
   const [iconBusy, setIconBusy] = useState(false);
-  // 计费和历程共用一次校验和确认。仅点击「改按开始日」时省略新日期，解除旧锚点。
-  const editStart = async (start: string, nextStart?: string) => {
-    if (!priceValid || nextStart === start) return;
+  const editStart = async (start: string, nextStart: string) => {
+    if (!priceValid) return;
     try {
+      if (nextStart === start) {
+        // 旧记录可能只改过开始日。重选同一天时，先确认是否要改动原有推算。
+        const anchor = phaseSubs(f).find((v) => v.start === start)?.billingStart;
+        if (!anchor || anchor === start || !canShiftPhaseBilling(f, start)) return;
+        if (!(await ask(t('editor.history.recalculateBilling', { date: cnDateFull(anchor), start: cnDateFull(start) })))) return;
+      }
       const next = correctPhaseStart(f, start, nextStart, today);
       const cur = currentPhase(f, today).start;
-      const samePhase = currentPhase(next, today).start === (cur === start ? (nextStart ?? start) : cur);
+      const samePhase = currentPhase(next, today).start === (cur === start ? nextStart : cur);
       if (!samePhase && f.price !== basePrice) {
         toast(t('editor.history.savePriceFirst'), 'error');
         return;

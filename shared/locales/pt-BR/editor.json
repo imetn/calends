@@ -85,8 +85,7 @@
     "method": "Forma de pagamento",
     "purchased": "Data da compra",
     "start": "Data de início",
-    "billingAnchorHint": "O ciclo de cobrança ainda conta a partir de {date}",
-    "alignBilling": "Usar data de início",
+    "subscriptionStart": "Início da assinatura",
     "region": "Região",
     "trialEnd": "Fim do teste",
     "end": "Termina em",
@@ -119,6 +118,8 @@
     "billing": "Pagamento",
     "settlement": "Contas e pagamentos",
     "renewal": "Renovação",
+    "originalDue": "Data original",
+    "alignedDue": "A partir do início",
     "manualDue": "Vencimento atual"
   },
   "share": {
@@ -230,6 +231,7 @@
     "now": "agora",
     "initial": "Inicial",
     "priceChange": "Mudança de preço {date}",
+    "recalculateBilling": "As cobranças ainda são estimadas a partir de {date}. Recalcular a partir de {start}?",
     "savePriceFirst": "Isso mudará a fase atual. Salve primeiro a alteração de preço.",
     "outsidePayments": "{count} pagamento(s) ficarão fora do período de serviço. Continuar mantendo as datas, valores e fase originais?",
     "editPrice": "Editar preço vigente desde {date}",

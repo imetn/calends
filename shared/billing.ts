@@ -723,6 +723,18 @@ function firstCycle(s: Subscription, anchor: string): number {
   return anchor === s.billingStart && s.start < anchor ? Math.floor(diffDays(anchor, s.start) / cycleDays(s.cycle)) - 2 : 0;
 }
 
+/** 取最接近指定日期的一期。每次都从同一个起点计算，避免 31 日经过短月后变成 28 日。 */
+function nearestCycle(anchor: string, cycle: Cycle, day: string, dateAt: (k: number) => string): number {
+  const guess = Math.round(diffDays(anchor, day) / cycleDays(cycle));
+  return [guess - 1, guess + 1].reduce((best, k) => (Math.abs(diffDays(dateAt(k), day)) < Math.abs(diffDays(dateAt(best), day)) ? k : best), guess);
+}
+
+/** 已有流水时只补到原先记录覆盖的那一期。对齐的是补算的截止边界，之后的实付和到期日均独立。 */
+export function alignedHistoryBoundary(start: string, cycle: Cycle, original: string): string {
+  const at = (k: number) => nthCharge(start, cycle, k);
+  return at(Math.max(0, nearestCycle(start, cycle, original, at)));
+}
+
 /** 将实付/nextDue 的现金日期恢复为原服务锚点，保留月底日号。 */
 export function renewalAnchor(s: Subscription, anchor: string): string {
   const original = billingAnchor(s);
@@ -889,7 +901,7 @@ function schedule(s: Subscription, anchor: string, from: string, to: string, tod
 /**
  * [from, to] 区间内的扣款（含两端）。暂停中的订阅不产生未来扣款；试用期内的不计费。
  * 有实际扣款记录（payments）时以记录为准，之后从 nextDue（缺省为最后一笔 + 一个周期）开始推算；
- * 开始日提前到原 billingStart 之前的新增服务期按原规则补算，同日实付优先。
+ * 只补算开始日至 billingStart 之前的新增服务期，已记账的服务期不再推算。
  * 只有 nextDue 时，此前按开始日推算，此后从 nextDue 推算（用于扣款日漂移、提前续费等）。
  */
 export function chargesBetween(s: Subscription, from: string, to: string, today: string): Charge[] {
@@ -1558,6 +1570,40 @@ function chargesAsRecorded(s: Subscription, from: string, to: string, today: str
     .sort((x, y) => x.date.localeCompare(y.date));
 }
 
+/** 只对新增的历史推算去重。跨日补记仍然结清同一服务期，提前续费优先用记录里的服务日期。
+ * 用整段记录判断，即使报告的查询区间只有推算当天，也不能再算一次。 */
+function earlierCharges(s: Subscription, boundary: string, from: string, to: string, today: string, future: Charge[]): Charge[] {
+  const covered = new Set([...(s.payments ?? []), ...future].map((p) => p.date));
+  if (isPostpaid(s)) return schedule(s, boundary, from, to, today).filter((c) => !covered.has(c.date));
+  // 对齐后的截止日可能落在短月月底，首期和提前扣款规则也要从真正的开始日算。
+  const aligned = alignedHistoryBoundary(s.start, s.cycle, boundary) === boundary;
+  const view = aligned ? { ...s, billingStart: undefined } : s;
+  const anchor = aligned ? s.start : boundary;
+  const at = (k: number) => nthCharge(anchor, s.cycle, k);
+  // 边界那期的原付款可能略早于校正后的起点。优先认边界上或之后的记录，
+  // 否则才允许最后一笔提前付款占用该期。此前的跨月补记仍然覆盖已经开始的那一期。
+  const payments = (s.payments ?? []).filter((p) => !p.kind);
+  const serviceOf = (p: Payment) => p.serviceDate ?? p.date;
+  const following = at(nearestCycle(anchor, s.cycle, boundary, at) + 1);
+  const boundaryPayment = payments.reduce<string | undefined>((latest, p) => {
+    const service = serviceOf(p);
+    return diffDays(boundary, service) <= diffDays(service, following) ? latestDay(latest, service) : latest;
+  }, undefined);
+  const paid = new Set<string>();
+  for (const p of payments) {
+    const service = serviceOf(p);
+    if (service < s.start || service >= boundary) continue;
+    const day = (k: number) => (p.serviceDate ? at(k) : renewalDate(view, at(k), k === 0));
+    const k = nearestCycle(anchor, s.cycle, service, day);
+    if (service === boundaryPayment && at(k) === boundary) continue;
+    const index = day(k) > service && at(k - 1) >= s.start ? k - 1 : k;
+    paid.add(renewalDate(view, at(index), index === 0));
+  }
+  return schedule(view, anchor, from, to, today)
+    .filter((c) => (c.serviceDate ?? c.date) < boundary && !covered.has(c.date) && !paid.has(c.date))
+    .map((c) => ({ ...c, sub: s }));
+}
+
 function rawCharges(s: Subscription, from: string, to: string, today: string): Charge[] {
   const pays = (s.payments ?? []).slice().sort((a, b) => a.date.localeCompare(b.date));
   const renewals = pays.filter((p) => !p.kind);
@@ -1587,14 +1633,10 @@ function rawCharges(s: Subscription, from: string, to: string, today: string): C
     const last = !latest ? (s.billingStart ?? s.start) : paysFirstPeriod(s, latest) ? s.start : latest;
     // 手动续订：到期边界之后绝不自动生成或预测扣款
     const future = manualStop ? [] : schedule(s, s.nextDue ?? last, from, to, today, last, true);
-    const covered = new Set([...pays, ...future].map((p) => p.date));
     const earlierCap = [to, s.billingStart ? addDays(s.billingStart, -1) : undefined, manualStop ? addDays(manualStop, -1) : undefined]
       .filter((d): d is string => !!d)
       .sort()[0];
-    const earlier =
-      s.billingStart && s.start < s.billingStart && earlierCap >= from
-        ? schedule(s, s.billingStart, from, earlierCap, today).filter((c) => !covered.has(c.date))
-        : [];
+    const earlier = s.billingStart && s.start < s.billingStart && earlierCap >= from ? earlierCharges(s, s.billingStart, from, earlierCap, today, future) : [];
     return earlier.concat(out, future).sort((a, b) => a.date.localeCompare(b.date));
   }
   if (s.cycle.unit === 'lifetime') {
@@ -1723,7 +1765,16 @@ export function preserveRenewalHistory(previous: Subscription, next: Subscriptio
   const basis: Subscription = next.phases?.length
     ? { ...out, phases: undefined, start: cur.start, billingStart: cur.billingStart, payments: cur.payments }
     : out;
-  const moved = old.cycle.unit !== next.cycle.unit || old.cycle.every !== next.cycle.every || anchorMoved;
+  const cycleChanged = old.cycle.unit !== next.cycle.unit || old.cycle.every !== next.cycle.every;
+  // 补算边界的移动不应改写已经记录的下次扣款。偏离旧排期的手填日期也保留。
+  if (
+    !cycleChanged &&
+    anchorMoved &&
+    sameRules &&
+    ((cur.billingStart && cur.payments?.some((p) => !p.kind)) || (old.start !== cur.start && renewalAnchor(old, old.nextDue) !== billingAnchor(old)))
+  )
+    return out;
+  const moved = cycleChanged || anchorMoved;
   if (moved) return { ...out, nextDue: rebaseNextDue(basis, old.nextDue) };
   if (sameRules || old.nextDue <= today || old.nextDue === billingAnchor(old)) return out;
   // 只改了提前扣款天数：同一期服务，按新天数换算扣款日（不早于今天）
@@ -1754,10 +1805,63 @@ function rebaseNextDue(s: Subscription, old: string): string | undefined {
   const cash = (k: number) => renewalDate(s, nthCharge(anchor, s.cycle, k), k === 0);
   const ref = last ? paidService(s, last) : old;
   const at = last ? service : cash;
-  const guess = Math.round(diffDays(anchor, ref) / cycleDays(s.cycle));
-  const k = [guess - 1, guess + 1].reduce((b, j) => (Math.abs(diffDays(at(j), ref)) < Math.abs(diffDays(at(b), ref)) ? j : b), guess);
+  const k = nearestCycle(anchor, s.cycle, ref, at);
   const n = last ? k + 1 : k;
   return n < 0 ? undefined : cash(n);
+}
+
+/** 更正当前段开始日或周期时，在保留的到期/扣款日旁给出按新排期算出的日期。
+ * 只建议能实际生效的日期，不用付款日猜测用户的选择，也不把过去的手动到期日推到未来。 */
+export function startDueChoice(previous: Subscription, updated: Subscription, today: string) {
+  const old = currentPhase(previous, today);
+  const phase = currentPhase(updated, today);
+  const manual = isManual(phase);
+  const cycleChanged = phase.cycle.unit !== old.cycle.unit || phase.cycle.every !== old.cycle.every;
+  // 自动续订改周期时保存逻辑已会重算。手动续订只在有固定到期日时才有两种结果。
+  if (cycleChanged ? !manual || !old.nextDue : old.start === phase.start) return;
+  if (
+    phase.status !== 'active' ||
+    phase.stop ||
+    phase.cycle.unit === 'lifetime' ||
+    isPostpaid(phase) ||
+    isSeparate(phase) ||
+    isManual(old) !== manual ||
+    phase.start > today ||
+    (phase.billingStart && phase.billingStart < phase.start)
+  )
+    return;
+  // 改了别的阶段或新建/删除阶段时，不能用别的方案的到期日作比较。
+  const previousPhases = phaseSubs(previous);
+  const updatedPhases = phaseSubs(updated);
+  if (
+    previousPhases.length !== updatedPhases.length ||
+    previousPhases.findIndex((p) => p.start === old.start) !== updatedPhases.findIndex((p) => p.start === phase.start)
+  )
+    return;
+  const recorded = old.payments?.some((p) => !p.kind);
+  if (!recorded && !manual && (!old.nextDue || renewalAnchor(old, old.nextDue) === billingAnchor(old))) return;
+  const due = (s: Subscription) => (manual ? manualDueOf(s) : nextCharge(s, today));
+  const original = due({ ...phase, nextDue: old.nextDue });
+  if (!original || original < today) return;
+  const scheduleOnly = { ...phase, billingStart: undefined, nextDue: undefined, payments: undefined };
+  // 改周期后原到期日可能更接近新周期的起点（例如月付改年付），按今天所在周期给出到期日。
+  const aligned = cycleChanged
+    ? defaultManualDue(scheduleOnly, today)
+    : manual
+      ? alignedHistoryBoundary(phase.start, phase.cycle, original)
+      : rebaseNextDue(scheduleOnly, original);
+  if (
+    !aligned ||
+    aligned === original ||
+    aligned < today ||
+    aligned <= phase.start ||
+    (phase.end && aligned > phase.end) ||
+    phase.payments?.some((p) => !p.kind && paidService(phase, p) >= aligned) ||
+    due({ ...phase, nextDue: aligned }) !== aligned
+  )
+    return;
+  const current = due(phase);
+  return current ? { current, original, aligned } : undefined;
 }
 
 /** 某天已经记下的普通付款不算「下一次扣款」：今天该扣而没记（推算、待缴）的仍算今天 */
@@ -1887,7 +1991,23 @@ export function chargeServicePeriod(s: Subscription, cashDate: string, serviceDa
     const until = addDays(cashDate, renewalRuleAt(s, cashDate).chargeLeadDays);
     return { from: serviceDate ?? addDays(nthCharge(addDays(until, -offset), s.cycle, -1), offset), until };
   }
-  const extend = (until: string) => (s.bonus && until >= s.bonus.from && until < s.bonus.until ? s.bonus.until : until);
+  const extend = (until: string) => {
+    // 校正开始日后，最后一笔已记付款的服务截止日以选定日期为准，付款日不变。
+    // 暂停、关联可用期和跳期预付有各自的覆盖规则，不把未使用的中间期算进来。
+    if (s.nextDue && s.nextDue > (serviceDate ?? cashDate) && !isSeparate(s) && !s.pauses?.length && !s.bundleAvail && !s.stop && s.cycle.unit !== 'lifetime') {
+      const end = isManual(s) ? s.nextDue : addDays(s.nextDue, renewalRuleAt(s, s.nextDue).chargeLeadDays);
+      if (
+        Math.abs(diffDays(until, end)) < cycleDays(s.cycle) / 2 &&
+        (!s.payments?.length ||
+          (s.billingStart &&
+            s.billingStart >= s.start &&
+            s.payments.some((p) => !p.kind && p.date === cashDate) &&
+            !s.payments.some((p) => !p.kind && p.date > cashDate)))
+      )
+        until = end;
+    }
+    return extendBonus(s, until);
+  };
   // 提前续费：现金日不在边界上，按它结清的那一期找边界；优先原锚点以保留月底日号
   if (serviceDate && s.payments?.some((p) => p.date === cashDate && p.serviceDate === serviceDate)) {
     const base = firstCycle(s, original);
