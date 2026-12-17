@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -115,6 +116,30 @@ function setupFixture({ defaultBranch = 'main' } = {}) {
           }),
         });
       },
+      runSyncAsync(env = {}) {
+        return new Promise((resolvePromise, reject) => {
+          const child = spawn('bash', ['-c', SYNC_SCRIPT], {
+            cwd: checkout,
+            env: gitEnv(emptyConfig, {
+              UPSTREAM_URL: upstream,
+              TARGET_REF: 'main',
+              TARGET_BRANCH: defaultBranch,
+              HAS_CUSTOM_TOKEN: 'false',
+              ...env,
+            }),
+          });
+          let stdout = '';
+          let stderr = '';
+          child.stdout.on('data', (chunk) => {
+            stdout += chunk;
+          });
+          child.stderr.on('data', (chunk) => {
+            stderr += chunk;
+          });
+          child.on('error', reject);
+          child.on('close', (status) => resolvePromise({ status, stdout, stderr }));
+        });
+      },
       cleanup() {
         rmSync(dir, { recursive: true, force: true });
       },
@@ -125,11 +150,12 @@ function setupFixture({ defaultBranch = 'main' } = {}) {
   }
 }
 
-test('workflow 配置只允许手动触发、跳过上游自身、最小权限且无表达式注入', () => {
+test('workflow 配置跳过上游自身、定时同步默认关闭（需显式开启 CALENDS_AUTO_SYNC）、最小权限且无表达式注入', () => {
   assert.match(WORKFLOW, /^on:\n  workflow_dispatch:/m);
-  assert.doesNotMatch(WORKFLOW, /^\s*schedule:/m, '不应启用 schedule，避免上游每日产生 skipped 记录及绕过升级前备份');
+  assert.match(WORKFLOW, /^\s*schedule:\n[\s\S]*cron:\s*'15 \*\/6 \* \* \*'/m);
   assert.doesNotMatch(WORKFLOW, /^\s*(push|pull_request):/m);
-  assert.match(WORKFLOW, /if:\s*github\.repository != 'imetn\/calends'/);
+  assert.match(WORKFLOW, /github\.repository != 'imetn\/calends'/);
+  assert.match(WORKFLOW, /vars\.CALENDS_AUTO_SYNC == 'true'/);
   assert.match(WORKFLOW, /^permissions:\s*\{\}/m);
   assert.match(WORKFLOW, /contents:\s*write/);
   assert.match(WORKFLOW, /cancel-in-progress:\s*false/);
@@ -268,6 +294,55 @@ test('推送失败时仅在默认 token 且推送范围涉及 workflows 时提�
     assert.notEqual(withCustomToken.status, 0);
     assert.doesNotMatch(withCustomToken.stdout + withCustomToken.stderr, /UPSTREAM_SYNC_TOKEN/);
   } finally {
+    fx.cleanup();
+  }
+});
+
+test('TARGET_REF=latest 通过公开跳转解析最新稳定版标签并拒绝非法标签', async () => {
+  const fx = setupFixture();
+  let mode = 'valid';
+  const server = createServer((req, res) => {
+    if (req.url === '/releases/latest') {
+      if (mode === 'valid') {
+        res.writeHead(302, { Location: '/releases/tag/v1.2.0' });
+        res.end();
+        return;
+      }
+      if (mode === 'bad-tag') {
+        res.writeHead(302, { Location: '/releases/tag/v1.2.0-rc1' });
+        res.end();
+        return;
+      }
+      res.writeHead(503);
+      res.end('unavailable');
+      return;
+    }
+    res.writeHead(200);
+    res.end('ok');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const latestUrl = `http://127.0.0.1:${port}/releases/latest`;
+  try {
+    const v12 = fx.commitUpstream('app.txt', 'v1.2.0\n', 'release 1.2.0', 'v1.2.0');
+    fx.commitUpstream('app.txt', 'v1.3.0-dev\n', 'unreleased commit');
+
+    // 先测试非法标签（预发布 tag）被拒绝且不修改远端
+    mode = 'bad-tag';
+    const before = fx.git(fx.origin, ['rev-parse', 'refs/heads/main']);
+    const resBad = await fx.runSyncAsync({ TARGET_REF: 'latest', UPSTREAM_LATEST_URL: latestUrl });
+    assert.notEqual(resBad.status, 0);
+    assert.match(resBad.stdout + resBad.stderr, /Could not resolve latest stable release tag/);
+    assert.equal(fx.git(fx.origin, ['rev-parse', 'refs/heads/main']), before);
+
+    // 正常跳转到稳定版 v1.2.0 时只同步到 v1.2.0（不提前拉未发布的 main）
+    mode = 'valid';
+    const resOk = await fx.runSyncAsync({ TARGET_REF: 'latest', UPSTREAM_LATEST_URL: latestUrl });
+    assert.equal(resOk.status, 0, resOk.stderr);
+    assert.match(resOk.stdout, /Resolved latest stable release tag: v1\.2\.0/);
+    assert.equal(fx.git(fx.origin, ['rev-parse', 'refs/heads/main']), v12);
+  } finally {
+    await new Promise((r) => server.close(r));
     fx.cleanup();
   }
 });
