@@ -6,7 +6,7 @@ import { CARD_KINDS, CardFace, faceClass } from '../components/PayCardFace.tsx';
 import { base } from '../base.ts';
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   activePhases,
   addDays,
@@ -37,6 +37,8 @@ import { MethodMark, NetworkMark, SubIcon } from '../components/marks.tsx';
 import { bankOf, brandOf, domainOf, KIND_BG, KIND_LABEL, liveSubs, methodName, NETWORKS } from '../derive.ts';
 import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, today } from '../store.ts';
 import { run } from '../toast.ts';
+import { compressLogo } from '../handoff.ts';
+import { useRemoteImagePaste } from '../remote-icon.ts';
 import { methodReferences } from '../../../shared/ledger-edit.ts';
 import { go } from '../router.ts';
 import { BANKS } from '../../../shared/banks.ts';
@@ -756,7 +758,8 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
   const [pickedAsOf, setPickedAsOf] = useState<string>();
   // 打开时决定：编辑期间这张卡在别处被删，保存时报错而不是当新卡建回来
   const [isNew] = useState(() => !state.methods.some((x) => x.id === m.id));
-  const up = (p: Partial<PaymentMethod>) => setF({ ...f, ...p });
+  const [logoBusy, setLogoBusy] = useState(false);
+  const up = (p: Partial<PaymentMethod>) => setF((prev) => ({ ...prev, ...p }));
   const balanceKind = BALANCE_KINDS.includes(f.kind);
   const day = today();
   const recalibrated = f.balanceAsOf === day && (f.balance !== m.balance || m.balanceAsOf !== day);
@@ -797,7 +800,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           </button>
           <button
             className="btn primary"
-            disabled={!f.name.trim()}
+            disabled={!f.name.trim() || logoBusy}
             onClick={() =>
               run(async () => {
                 const edited = { ...f, name: f.name.trim() };
@@ -866,7 +869,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
               <MethodMark m={f} size={28} />
             </Cell>
           ) : (
-            <LogoField f={f} up={up} />
+            <LogoField f={f} up={up} onBusy={setLogoBusy} />
           )}
           <Cell label={t('wallet.editor.currency')}>
             <CurrencySelect value={f.currency} onChange={(c) => up({ currency: c })} />
@@ -977,25 +980,22 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
  * 自定义 logo：上传图片（缩到 160px 存进数据里）、粘贴图片链接，或直接用官网图标。
  * 横向字标（如 BYBIT）勾上「横向字标」，卡面上会按宽版显示。
  */
-function LogoField({ f, up }: { f: PaymentMethod; up: (p: Partial<PaymentMethod>) => void }) {
+function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<PaymentMethod>) => void; onBusy?: (busy: boolean) => void }) {
   const file = useRef<HTMLInputElement>(null);
+  const remote = useRemoteImagePaste({
+    compress: compressLogo,
+    onSave: (logo) => up({ logo }),
+    onFallback: (logo) => up({ logo }),
+  });
+  useEffect(() => {
+    onBusy?.(remote.busy);
+    return () => onBusy?.(false);
+  }, [remote.busy, onBusy]);
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target as HTMLInputElement;
     const fl = input.files?.[0];
     input.value = '';
-    if (!fl) return;
-    const img = new Image();
-    img.onload = () => {
-      const max = 160;
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * k);
-      c.height = Math.round(img.height * k);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-      up({ logo: c.toDataURL('image/png') });
-      URL.revokeObjectURL(img.src);
-    };
-    img.src = URL.createObjectURL(fl);
+    if (fl) void remote.runFile(fl);
   };
   const favicon = domainOf(f.url);
   let source = t('wallet.logo.none');
@@ -1013,13 +1013,30 @@ function LogoField({ f, up }: { f: PaymentMethod; up: (p: Partial<PaymentMethod>
         <span className="cell-r">
           <LinkInput
             value={f.logo?.startsWith('data:') ? '' : (f.logo ?? '')}
+            placeholder={remote.busy ? t('editor.field.iconSaving') : undefined}
             aria-label={t('wallet.logo.link')}
-            onChange={(e) => up({ logo: (e.target as HTMLInputElement).value.trim() || undefined })}
+            disabled={remote.busy}
+            onChange={(e) => {
+              remote.cancel();
+              up({ logo: (e.target as HTMLInputElement).value.trim() || undefined });
+            }}
+            onPaste={remote.onPaste}
           />
-          <button type="button" className="chip-btn" onClick={() => file.current?.click()}>
+          <button type="button" className="chip-btn" disabled={remote.busy} onClick={() => file.current?.click()}>
             {t('wallet.logo.upload')}
           </button>
-          <ClearablePreview label={t('wallet.logo.clear')} onClear={f.logo?.startsWith('data:') ? () => up({ logo: undefined }) : undefined}>
+          <ClearablePreview
+            label={t('wallet.logo.clear')}
+            disabled={remote.busy}
+            onClear={
+              f.logo?.startsWith('data:')
+                ? () => {
+                    remote.cancel();
+                    up({ logo: undefined });
+                  }
+                : undefined
+            }
+          >
             <MethodMark m={f} size={32} />
           </ClearablePreview>
           <input ref={file} type="file" accept="image/*" hidden onChange={onFile} />

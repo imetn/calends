@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { iconFit, iconInput, isDataIcon, isImageIcon, registrarIcon, shortLink } from './icon.ts';
+import { dropIconUrl, iconFit, iconInput, isDataIcon, isImageIcon, pasteIconUrl, registrarIcon, shortLink } from './icon.ts';
 
 test('域名订阅的注册商图标：上传的内嵌图片、网址、站内路径都生效，emoji 和空值回落 Cloudflare', () => {
   const png = 'data:image/png;base64,iVBORw0KGgo=';
@@ -56,6 +56,29 @@ test('iconFit：等比缩进 128 见方并居中，小图不放大，非法尺�
     [10000, 10000],
   ])
     assert.equal(iconFit(w, h), undefined);
+  // 矢量或小图标启用 upscale 时等比放满 128 见方并居中
+  assert.deepEqual(iconFit(24, 24, 128, true), { x: 0, y: 0, w: 128, h: 128 });
+  assert.deepEqual(iconFit(48, 24, 128, true), { x: 0, y: 32, w: 128, h: 64 });
+});
+
+test('pasteIconUrl 与 dropIconUrl：只提取单个 https 链接，跳过 uri-list 注释与非 https 文本', () => {
+  assert.equal(pasteIconUrl(' https://cdn.example.com/icon.png '), 'https://cdn.example.com/icon.png');
+  assert.equal(pasteIconUrl('https://cdn.example.com/a.svg?v=1'), 'https://cdn.example.com/a.svg?v=1');
+  for (const bad of [
+    '',
+    '   ',
+    'http://example.com/a.png',
+    '/ai/claude.svg',
+    '🎬',
+    'data:image/png;base64,AAAA',
+    'https://a.test/1 https://b.test/2',
+    'javascript:alert(1)',
+  ]) {
+    assert.equal(pasteIconUrl(bad), undefined, bad);
+  }
+  assert.equal(dropIconUrl('# comment\nhttps://cdn.example.com/a.webp\nhttps://cdn.example.com/b.webp', ''), 'https://cdn.example.com/a.webp');
+  assert.equal(dropIconUrl('', 'https://cdn.example.com/plain.png'), 'https://cdn.example.com/plain.png');
+  assert.equal(dropIconUrl('# only comment\n', 'not-a-url'), undefined);
 });
 
 test('长图片链接失焦时只留域名和文件名，短链接、emoji、站内路径原样', () => {

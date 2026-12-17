@@ -10,13 +10,36 @@ export const ICON_DATA_LIMIT = 64 * 1024;
 /** 本地上传的图标边长：按比例缩进这个正方形、四周留透明，长条 logo 也不被裁掉 */
 export const ICON_UPLOAD_SIZE = 128;
 
-/** 把 width × height 的图等比缩进 size 见方的画布并居中（只缩小不放大）；尺寸非法时返回 undefined */
-export function iconFit(width: number, height: number, size = ICON_UPLOAD_SIZE): { x: number; y: number; w: number; h: number } | undefined {
+/** 把 width × height 的图等比缩进 size 见方的画布并居中（默认只缩小不放大；upscale 为真时矢量或小图标也放满画布）；尺寸非法时返回 undefined */
+export function iconFit(width: number, height: number, size = ICON_UPLOAD_SIZE, upscale = false): { x: number; y: number; w: number; h: number } | undefined {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1 || width * height > 40_000_000) return undefined;
-  const k = Math.min(1, size / Math.max(width, height));
+  const k = upscale ? size / Math.max(width, height) : Math.min(1, size / Math.max(width, height));
   const w = Math.max(1, Math.round(width * k));
   const h = Math.max(1, Math.round(height * k));
   return { x: Math.floor((size - w) / 2), y: Math.floor((size - h) / 2), w, h };
+}
+
+/** 从粘贴文本中提取单个可由后端代抓的 https 图片链接；多段文本、空白或非 https 链接返回 undefined */
+export function pasteIconUrl(text: string): string | undefined {
+  const raw = text.trim();
+  if (!raw || /\s/.test(raw)) return undefined;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' || !url.hostname) return undefined;
+  return url.href;
+}
+
+/** 从拖入的 text/uri-list（按 RFC 2483 跳过 # 注释行）或纯文本里提取单个 https 图片链接 */
+export function dropIconUrl(uriList: string, plain = ''): string | undefined {
+  const candidate = uriList
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line && !line.startsWith('#'));
+  return pasteIconUrl(candidate ?? plain);
 }
 
 /** 内嵌图片：只认 png、jpeg、webp 的 base64 */

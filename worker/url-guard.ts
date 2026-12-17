@@ -73,8 +73,9 @@ export function isPublicHttpsUrl(raw: string): boolean {
   } catch {
     return false;
   }
-  if (u.protocol !== 'https:' || !u.hostname) return false;
-  return !PRIVATE_HOST.test(u.hostname) && !privateIp(u.hostname);
+  const host = u.hostname.replace(/\.+$/, '');
+  if (u.protocol !== 'https:' || !host) return false;
+  return !PRIVATE_HOST.test(host) && !privateIp(host);
 }
 
 /**
@@ -88,6 +89,7 @@ export async function fetchPublic(url: string, init: RequestInit = {}, hops = 3)
     const res = await fetch(current, { ...init, redirect: 'manual' });
     const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
     if (!location) return res;
+    void res.body?.cancel().catch(() => {});
     current = new URL(location, current).href;
   }
   return undefined;
