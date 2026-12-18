@@ -8,10 +8,10 @@
   "copyFailed": "복사하지 못했습니다",
   "neverUsed": "사용 기록 없음",
   "tokenPlaceholder": "<your-token>",
-  "tokens": {
-    "other": "토큰\n{count}"
+  "connected": {
+    "other": "연결됨\n{count}"
   },
-  "noTokens": "아직 토큰이 없습니다. 토큰을 만들어 연결할 AI 어시스턴트에 전달하세요.",
+  "noConnections": "아직 연결된 AI 어시스턴트가 없습니다.",
   "lastUsed": "마지막 사용 {time}",
   "confirmRevoke": "‘{name}’을(를) 폐기할까요? 이 토큰을 사용하는 AI 어시스턴트는 즉시 접근할 수 없게 됩니다.",
   "revoke": "폐기",
@@ -52,7 +52,10 @@
     "codex": "터미널에서 실행하세요. 재시작 후에도 토큰이 유지되도록 export 줄을 셸 프로필에 추가하세요.",
     "file": "{path}에 추가하세요.",
     "grokbot": "Grok Bot의 설정 → Plugins에서 MCP 서버를 추가하고 아래 이름, URL, 헤더를 입력하세요. Grok Bot은 클라우드에서 실행되므로 공개 주소여야 합니다.",
-    "http": "Streamable HTTP를 지원하는 모든 MCP 클라이언트에서 사용할 수 있습니다. 아래는 간단한 테스트 요청입니다."
+    "http": "Streamable HTTP를 지원하는 모든 MCP 클라이언트에서 사용할 수 있습니다. 아래는 간단한 테스트 요청입니다.",
+    "claude": "Claude 설정 → 커넥터에서 Calends라는 이름으로 사용자 지정 커넥터를 추가하고 아래 URL을 붙여 넣으세요.",
+    "chatgpt": "ChatGPT 설정 → 앱 → 고급 설정에서 개발자 모드를 켜고 Calends라는 앱을 만든 뒤 아래 URL을 붙여 넣으세요.",
+    "antigravity": "Antigravity의 MCP 서버 관리에서 \"View raw config\"를 누르고 아래 설정을 추가하세요."
   },
   "via": {
     "command": "터미널 명령",
@@ -65,12 +68,17 @@
     "token": "토큰",
     "tokenNeeded": "토큰은 한 번만 표시됩니다.",
     "createFor": "{name}용 토큰 만들기",
-    "send": "{name}에 보내기"
+    "send": "{name}에 보내기",
+    "add": "{name}에 추가",
+    "authorize": "승인",
+    "done": "완료",
+    "waiting": "승인 대기 중",
+    "linked": "{name} 연결됨"
   },
   "status": {
     "on": "AI 연동이 켜져 있습니다",
     "off": "AI 연동이 꺼져 있습니다",
-    "onHint": "유효한 토큰이 있는 AI 도우미는 부여된 권한 범위에서 장부에 접근할 수 있습니다.",
+    "onHint": "승인된 AI 어시스턴트는 허용한 권한 안에서 장부에 접근할 수 있습니다.",
     "offHint": "다시 켤 때까지 모든 MCP 요청이 거부됩니다."
   },
   "promptLabel": "프롬프트",
@@ -79,9 +87,9 @@
   "agentPrompt": "내 Calends 구독 장부를 \"calends\"라는 이름의 MCP 서버로 연결해 줘. {where}\n\n{code}\n\n설정이 끝나면 {verify} 도구를 호출해 동작을 확인하고, 사용 중인 구독이 몇 개인지 알려 줘.",
   "col": {
     "name": "이름",
-    "key": "키",
     "created": "생성",
-    "lastUsed": "최근 사용"
+    "lastUsed": "최근 사용",
+    "credential": "자격 증명"
   },
   "domain": {
     "overview": "개요 및 통계",
@@ -102,11 +110,6 @@
     "copied": "SKILL.md 복사됨"
   },
   "oauth": {
-    "apps": {
-      "other": "승인된 앱 (OAuth)\n{count}"
-    },
-    "sectionHint": "Claude.ai, ChatGPT 및 모바일 앱과 같은 OAuth 2.1 클라이언트는 수동 토큰 없이 위의 MCP URL로 바로 연결할 수 있습니다.",
-    "empty": "아직 OAuth로 승인된 앱이 없습니다. MCP OAuth 2.1을 지원하는 클라이언트는 위의 MCP URL로 바로 연결할 수 있습니다.",
     "confirmRevoke": "“{name}”의 승인을 취소할까요? 액세스 토큰과 리프레시 토큰이 즉시 무효화됩니다.",
     "title": "연결 승인",
     "subtitle": "“{name}”이(가) MCP를 통해 Calends 원장에 접근하려고 합니다.",
@@ -129,5 +132,17 @@
       "invalidRedirect": "콜백 URL이 이 앱에 등록된 리디렉션 주소와 일치하지 않습니다.",
       "invalidTarget": "요청된 MCP 서버 주소가 현재 Calends 인스턴스와 일치하지 않습니다."
     }
+  },
+  "useToken": "토큰 사용",
+  "useOAuth": "OAuth 사용",
+  "agentPromptOAuth": "내 Calends 구독 장부를 calends라는 이름의 MCP 서버로 연결해 줘. {where}\n\n{code}\n\n추가한 뒤 승인을 마치라고 알려 줘: {auth}\n\n승인 후 {verify} 도구로 동작을 확인하고, 사용 중인 구독이 몇 개인지 알려 줘.",
+  "auth": {
+    "claudeCode": "Claude Code에서 /mcp를 입력하고 calends를 선택해 로그인하세요. 브라우저에서 Calends 승인 페이지가 열리면 \"허용\"을 누르세요.",
+    "codex": "두 번째 명령이 브라우저를 엽니다. 브라우저에서 Calends 승인 페이지가 열리면 \"허용\"을 누르세요.",
+    "cursor": "Cursor 설정의 MCP 목록에서 calends 옆의 로그인 버튼을 누르세요. 브라우저에서 Calends 승인 페이지가 열리면 \"허용\"을 누르세요.",
+    "claude": "\"연결\"을 누르세요. 이 커넥터는 웹, 데스크톱, 모바일에서 함께 쓰입니다. 브라우저에서 Calends 승인 페이지가 열리면 \"허용\"을 누르세요.",
+    "chatgpt": "인증 방식으로 OAuth를 고르고 \"만들기\"를 누르세요. 브라우저에서 Calends 승인 페이지가 열리면 \"허용\"을 누르세요.",
+    "gemini": "Gemini CLI에서 /mcp auth calends를 입력하세요. 브라우저에서 Calends 승인 페이지가 열리면 \"허용\"을 누르세요.",
+    "antigravity": "저장한 뒤 Antigravity의 MCP 목록에서 calends에 로그인하세요. 브라우저에서 Calends 승인 페이지가 열리면 \"허용\"을 누르세요."
   }
 }

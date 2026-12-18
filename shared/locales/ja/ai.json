@@ -8,10 +8,10 @@
   "copyFailed": "コピーできませんでした",
   "neverUsed": "未使用",
   "tokenPlaceholder": "<your-token>",
-  "tokens": {
-    "other": "トークン\n{count}"
+  "connected": {
+    "other": "接続済み\n{count}"
   },
-  "noTokens": "トークンはまだありません。作成して、接続したい AI アシスタントに渡してください。",
+  "noConnections": "接続された AI アシスタントはまだありません。",
   "lastUsed": "最終使用 {time}",
   "confirmRevoke": "「{name}」を無効にしますか？このトークンを使っている AI アシスタントはすぐにアクセスできなくなります。",
   "revoke": "無効にする",
@@ -52,7 +52,10 @@
     "codex": "ターミナルで実行してください。再起動後もトークンが有効になるよう、export の行をシェルの設定ファイルに追加してください。",
     "file": "{path} に追加してください。",
     "grokbot": "Grok Bot の 設定 → Plugins で MCP サーバーを追加し、下の名前・URL・ヘッダーを入力します。Grok Bot はクラウドで動くため、公開アドレスが必要です。",
-    "http": "Streamable HTTP に対応した MCP クライアントならどれでも使えます。以下はテスト用リクエストです。"
+    "http": "Streamable HTTP に対応した MCP クライアントならどれでも使えます。以下はテスト用リクエストです。",
+    "claude": "Claude の設定 → コネクタを開き、Calends という名前でカスタムコネクタを追加して、下の URL を貼り付けます。",
+    "chatgpt": "ChatGPT の設定 → アプリ → 詳細設定で開発者モードをオンにし、Calends という名前でアプリを作成して、下の URL を貼り付けます。",
+    "antigravity": "Antigravity の MCP サーバー管理で「View raw config」をクリックし、下の設定を追加します。"
   },
   "via": {
     "command": "ターミナルコマンド",
@@ -65,12 +68,17 @@
     "token": "トークン",
     "tokenNeeded": "トークンは一度しか表示されません。",
     "createFor": "{name} 用のトークンを作成",
-    "send": "{name} に送る"
+    "send": "{name} に送る",
+    "add": "{name} に追加",
+    "authorize": "認可",
+    "done": "完了",
+    "waiting": "認可を待っています",
+    "linked": "{name} に接続しました"
   },
   "status": {
     "on": "AI 連携はオンです",
     "off": "AI 連携はオフです",
-    "onHint": "有効なトークンを持つ AI アシスタントは、付与された権限の範囲で台帳にアクセスできます。",
+    "onHint": "認可された AI アシスタントは、許可した権限の範囲で台帳にアクセスできます。",
     "offHint": "再びオンにするまで、すべての MCP リクエストは拒否されます。"
   },
   "promptLabel": "プロンプト",
@@ -79,9 +87,9 @@
   "agentPrompt": "私の Calends サブスク台帳を「calends」という名前の MCP サーバーとして接続してください。{where}\n\n{code}\n\n設定できたら {verify} ツールを呼び出して動作を確認し、利用中のサブスクがいくつあるか教えてください。",
   "col": {
     "name": "名前",
-    "key": "キー",
     "created": "作成",
-    "lastUsed": "最終使用"
+    "lastUsed": "最終使用",
+    "credential": "認証情報"
   },
   "domain": {
     "overview": "概要と統計",
@@ -102,11 +110,6 @@
     "copied": "SKILL.md をコピーしました"
   },
   "oauth": {
-    "apps": {
-      "other": "認可済みアプリ（OAuth）\n{count}"
-    },
-    "sectionHint": "Claude.ai、ChatGPT、iOS アプリなどの OAuth 2.1 クライアントは、手動トークンを作成せず上の MCP URL から直接接続できます。",
-    "empty": "OAuth で認可されたアプリはまだありません。MCP OAuth 2.1 対応クライアントは上の MCP URL から接続できます。",
     "confirmRevoke": "「{name}」の認可を取り消しますか？アクセストークンとリフレッシュトークンは直ちに無効になります。",
     "title": "接続を認可",
     "subtitle": "「{name}」が MCP 経由で Calends の台帳へのアクセスを求めています。",
@@ -129,5 +132,17 @@
       "invalidRedirect": "コールバック URL が登録済みのリダイレクト先と一致しません。",
       "invalidTarget": "要求された MCP サーバーのアドレスがこの Calends インスタンスと一致しません。"
     }
+  },
+  "useToken": "トークンを使う",
+  "useOAuth": "OAuth を使う",
+  "agentPromptOAuth": "私の Calends サブスクリプション台帳を、calends という名前の MCP サーバーとして接続してください。{where}\n\n{code}\n\n追加したら、認可を完了するよう私に伝えてください：{auth}\n\n認可後に {verify} ツールで動作を確認し、利用中のサブスクリプションがいくつあるか教えてください。",
+  "auth": {
+    "claudeCode": "Claude Code で /mcp と入力し、calends を選んでサインインします。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
+    "codex": "2 行目のコマンドでブラウザが開きます。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
+    "cursor": "Cursor の設定の MCP 一覧で、calends の横のサインインボタンをクリックします。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
+    "claude": "「接続」をクリックします。このコネクタは Web、デスクトップ、モバイルで共通です。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
+    "chatgpt": "認証方式で OAuth を選び、「作成」をクリックします。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
+    "gemini": "Gemini CLI で /mcp auth calends と入力します。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
+    "antigravity": "保存後、Antigravity の MCP 一覧で calends にサインインします。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。"
   }
 }

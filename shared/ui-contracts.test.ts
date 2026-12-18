@@ -109,16 +109,23 @@ function aiHarness() {
     return component(props);
   };
   const renderElement = (element: AiElement) => render(element.type, element.props);
-  return { render, renderElement, requests, fresh, states };
+  // 连接面板的步骤是子组件，展开后才能看到步骤与代码块
+  const expand = (element: AiElement): AiElement[] =>
+    aiNodes(element).flatMap((e) => (aiNamed(e, 'OAuthSteps') || aiNamed(e, 'TokenSteps') ? [e, ...expand(renderElement(e))] : [e]));
+  return { render, renderElement, expand, requests, fresh, states };
 }
 
-test('连接卡片默认收起、可切换和收起，重新挂载不记住选择', () => {
+test('连接卡片默认收起、可切换和收起，重新挂载不记住选择；OAuth 是默认方式，令牌是备用', () => {
   const h = aiHarness();
+  const url = 'https://example.test/mcp';
   const connection = () => aiNodes(h.render()).find((e) => aiNamed(e, 'Connect'))!;
-  const cards = () => aiNodes(h.renderElement(connection())).filter((e) => e.props.className?.startsWith('ai-client '));
-  const steps = () => aiNodes(h.renderElement(connection())).find((e) => e.type === 'ol');
+  const panel = () => h.expand(h.renderElement(connection()));
+  const cards = () => panel().filter((e) => e.props.className?.startsWith('ai-client '));
+  const steps = () => panel().find((e) => e.type === 'ol');
+  const block = () => panel().find((e) => aiNamed(e, 'CodeBlock'))!;
+  const modeSwitch = () => panel().find((e) => e.props.className === 'btn plain ai-mode-switch');
   assert.equal(steps(), undefined);
-  assert.equal(cards().length, 8);
+  assert.equal(cards().length, 10);
   for (const card of cards()) {
     assert.equal(card.type, 'button');
     assert.equal(card.props.type, 'button');
@@ -126,19 +133,34 @@ test('连接卡片默认收起、可切换和收起，重新挂载不记住选�
     assert.equal(card.props['aria-expanded'], false);
     assert.equal(card.props['aria-controls'], undefined);
   }
+  // Claude Code：默认 OAuth，命令只带地址，第二步写明怎么发起授权
   cards()[0].props.onClick();
   assert.equal(cards()[0].props['aria-expanded'], true);
   assert.equal(cards()[0].props['aria-controls'], steps()!.props.id);
-  let block = aiNodes(h.renderElement(connection())).find((e) => aiNamed(e, 'CodeBlock'))!;
-  assert.ok(block.props.code.includes('claude mcp add'));
-  assert.ok(block.props.code.includes('<your-token>'));
-  cards()[7].props.onClick();
+  assert.ok(block().props.code.includes(`claude mcp add --transport http calends ${url}`));
+  assert.ok(!block().props.code.includes('Bearer'));
+  assert.ok(!block().props.code.includes('<your-token>'));
+  assert.ok(panel().some((e) => e.type === 'span' && e.children.some((c) => typeof c === 'string' && c.includes('/mcp'))));
+  // 改用令牌后才出现令牌占位符，可以再切回 OAuth
+  modeSwitch()!.props.onClick();
+  assert.ok(block().props.code.includes('--header "Authorization: Bearer <your-token>"'));
+  modeSwitch()!.props.onClick();
+  assert.ok(!block().props.code.includes('<your-token>'));
+  // Claude 与 ChatGPT 在应用设置里添加：代码块只有地址；ChatGPT 没有令牌方式
+  cards()[3].props.onClick();
+  assert.equal(block().props.code, url);
+  assert.ok(modeSwitch());
+  cards()[4].props.onClick();
+  assert.equal(block().props.code, url);
+  assert.equal(modeSwitch(), undefined);
+  // 只支持令牌的客户端直接显示令牌步骤
+  cards()[9].props.onClick();
   assert.equal(cards()[0].props['aria-expanded'], false);
-  assert.equal(cards()[7].props['aria-expanded'], true);
-  block = aiNodes(h.renderElement(connection())).find((e) => aiNamed(e, 'CodeBlock'))!;
-  assert.ok(block.props.code.includes('POST https://example.test/mcp'));
-  assert.equal(aiNodes(h.renderElement(connection())).filter((e) => e.type === 'ol').length, 1);
-  cards()[7].props.onClick();
+  assert.equal(cards()[9].props['aria-expanded'], true);
+  assert.ok(block().props.code.includes(`POST ${url}`));
+  assert.equal(modeSwitch(), undefined);
+  assert.equal(panel().filter((e) => e.type === 'ol').length, 1);
+  cards()[9].props.onClick();
   assert.equal(steps(), undefined);
   cards()[0].props.onClick();
   h.states.clear(); // 等价于首次进入或刷新后的组件重新挂载
@@ -158,7 +180,7 @@ test('14. 真实生成流程将令牌带入弹层提示词，关闭和已保存�
       .find((e) => e.props.className === 'ai-client ')!
       .props.onClick();
     nodes = aiNodes(h.render());
-    nodes.find((e) => e.type === 'button' && e.props.className === 'btn primary')!.props.onClick();
+    nodes.find((e) => e.type === 'header' && e.props.className === 'ai-card-head')!.children.find((e) => e?.type === 'button')!.props.onClick();
     const create = aiNodes(h.render()).find((e) => aiNamed(e, 'NewToken'))!;
     const form = h.renderElement(create);
     const generate = aiNodes(aiNodes(form).find((e) => e.type === 'Sheet')!.props.foot).find((e) => e.props.className === 'btn primary')!;
@@ -175,10 +197,10 @@ test('14. 真实生成流程将令牌带入弹层提示词，关闭和已保存�
     assert.equal(connections.length, 2);
     main = connections[0];
     assert.equal(main.props.token, undefined);
-    const mainBlock = aiNodes(h.renderElement(main)).find((e) => aiNamed(e, 'CodeBlock'))!;
-    assert.ok(mainBlock.props.code.includes('<your-token>'));
+    const mainBlock = h.expand(h.renderElement(main)).find((e) => aiNamed(e, 'CodeBlock'))!;
+    assert.ok(mainBlock.props.code.includes('claude mcp add'));
     assert.ok(!mainBlock.props.code.includes(h.fresh.token));
-    const freshBlock = aiNodes(h.renderElement(connections[1])).find((e) => aiNamed(e, 'CodeBlock'))!;
+    const freshBlock = h.expand(h.renderElement(connections[1])).find((e) => aiNamed(e, 'CodeBlock'))!;
     assert.ok(freshBlock.props.code.includes(h.fresh.token));
     assert.equal(connections[1].props.token, h.fresh);
     const sheet = nodes.find((e) => e.type === 'Sheet')!;

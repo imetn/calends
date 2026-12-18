@@ -8,11 +8,11 @@
   "copyFailed": "Couldn't copy",
   "neverUsed": "Never used",
   "tokenPlaceholder": "<your-token>",
-  "tokens": {
-    "one": "Tokens\n{count}",
-    "other": "Tokens\n{count}"
+  "connected": {
+    "one": "Connected\n{count}",
+    "other": "Connected\n{count}"
   },
-  "noTokens": "No tokens yet. Create one and give it to the AI assistant you want to connect.",
+  "noConnections": "No AI assistants connected yet.",
   "lastUsed": "Last used {time}",
   "confirmRevoke": "Revoke “{name}”? Any AI assistant using it will lose access immediately.",
   "revoke": "Revoke",
@@ -54,10 +54,13 @@
     "codex": "Run this in your terminal. Add the export line to your shell profile so the token survives restarts.",
     "file": "Add this to {path}.",
     "grokbot": "In Grok Bot, open Settings → Plugins, add an MCP server and fill in the name, URL and header below. Grok Bot runs in the cloud, so the address must be publicly reachable.",
-    "http": "Any MCP client that speaks Streamable HTTP. This is a quick test request."
+    "http": "Any MCP client that speaks Streamable HTTP. This is a quick test request.",
+    "claude": "Open Claude Settings → Connectors, add a custom connector named Calends and paste the URL below.",
+    "chatgpt": "Open ChatGPT Settings → Apps → Advanced settings, turn on developer mode, create an app named Calends and paste the URL below.",
+    "antigravity": "In Antigravity's MCP server manager, click View raw config and add the config below."
   },
   "via": {
-    "command": "Terminal command",
+    "command": "Terminal",
     "install": "One-click install",
     "file": "Config file",
     "settings": "In-app settings",
@@ -67,12 +70,17 @@
     "token": "Token",
     "tokenNeeded": "Tokens are shown only once.",
     "createFor": "Create a token for {name}",
-    "send": "Send this to {name}"
+    "send": "Send this to {name}",
+    "add": "Add it in {name}",
+    "authorize": "Authorize",
+    "done": "Done",
+    "waiting": "Waiting for authorization",
+    "linked": "{name} connected"
   },
   "status": {
     "on": "AI access is on",
     "off": "AI access is off",
-    "onHint": "A valid token lets an AI assistant access the ledger within its assigned permissions.",
+    "onHint": "Authorized AI assistants can access the ledger within the permissions you granted.",
     "offHint": "All MCP requests are rejected until you turn it back on."
   },
   "promptLabel": "Prompt",
@@ -81,9 +89,9 @@
   "agentPrompt": "Connect my Calends subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's set up, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
   "col": {
     "name": "Name",
-    "key": "Key",
     "created": "Created",
-    "lastUsed": "Last used"
+    "lastUsed": "Last used",
+    "credential": "Credential"
   },
   "domain": {
     "overview": "Overview & stats",
@@ -104,12 +112,6 @@
     "copied": "SKILL.md copied"
   },
   "oauth": {
-    "apps": {
-      "one": "Authorized apps (OAuth)\n{count}",
-      "other": "Authorized apps (OAuth)\n{count}"
-    },
-    "sectionHint": "OAuth 2.1 clients such as Claude.ai, ChatGPT, and mobile apps can connect directly with the MCP URL above without creating a manual token.",
-    "empty": "No OAuth apps authorized yet. Clients supporting MCP OAuth 2.1 can sign in directly via the MCP URL above.",
     "confirmRevoke": "Revoke “{name}”? Its access and refresh tokens will stop working immediately.",
     "title": "Authorize connection",
     "subtitle": "“{name}” wants to access your Calends ledger via MCP.",
@@ -132,5 +134,17 @@
       "invalidRedirect": "The callback URL does not match this application’s registered redirect addresses.",
       "invalidTarget": "The requested MCP server address does not match this Calends instance."
     }
+  },
+  "useToken": "Use a token instead",
+  "useOAuth": "Use OAuth instead",
+  "agentPromptOAuth": "Connect my Calends subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's added, remind me to finish authorizing: {auth}\n\nAfter that, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
+  "auth": {
+    "claudeCode": "In Claude Code, type /mcp, pick calends and sign in. When the Calends authorization page opens in your browser, click Authorize.",
+    "codex": "The second command opens your browser. When the Calends authorization page opens in your browser, click Authorize.",
+    "cursor": "In Cursor Settings, find calends in the MCP list and click its sign-in button. When the Calends authorization page opens in your browser, click Authorize.",
+    "claude": "Click Connect. The connector works on web, desktop and mobile. When the Calends authorization page opens in your browser, click Authorize.",
+    "chatgpt": "Choose OAuth for authentication and click Create. When the Calends authorization page opens in your browser, click Authorize.",
+    "gemini": "In Gemini CLI, type /mcp auth calends. When the Calends authorization page opens in your browser, click Authorize.",
+    "antigravity": "After saving, sign in to calends from the MCP list in Antigravity. When the Calends authorization page opens in your browser, click Authorize."
   }
 }

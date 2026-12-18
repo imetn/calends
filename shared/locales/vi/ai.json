@@ -8,10 +8,10 @@
   "copyFailed": "Không sao chép được",
   "neverUsed": "Chưa từng dùng",
   "tokenPlaceholder": "<token-của-bạn>",
-  "tokens": {
-    "other": "Token\n{count}"
+  "connected": {
+    "other": "Đã kết nối\n{count}"
   },
-  "noTokens": "Chưa có token. Hãy tạo một token và đưa cho trợ lý AI bạn muốn kết nối.",
+  "noConnections": "Chưa có trợ lý AI nào được kết nối.",
   "lastUsed": "Dùng lần cuối {time}",
   "confirmRevoke": "Thu hồi “{name}”? Trợ lý AI đang dùng token này sẽ mất quyền truy cập ngay lập tức.",
   "revoke": "Thu hồi",
@@ -52,7 +52,10 @@
     "codex": "Chạy lệnh này trong terminal. Thêm dòng export vào tệp cấu hình shell để token vẫn còn sau khi khởi động lại.",
     "file": "Thêm đoạn này vào {path}.",
     "grokbot": "Trong Grok Bot, mở Cài đặt → Plugins, thêm máy chủ MCP rồi điền tên, URL và header bên dưới. Grok Bot chạy trên đám mây nên địa chỉ phải truy cập công khai được.",
-    "http": "Mọi MCP client hỗ trợ Streamable HTTP. Đây là một yêu cầu thử nhanh."
+    "http": "Mọi MCP client hỗ trợ Streamable HTTP. Đây là một yêu cầu thử nhanh.",
+    "claude": "Mở Cài đặt → Trình kết nối trong Claude, thêm trình kết nối tùy chỉnh tên Calends và dán URL bên dưới.",
+    "chatgpt": "Mở Cài đặt → Ứng dụng → Cài đặt nâng cao trong ChatGPT, bật chế độ nhà phát triển, tạo ứng dụng tên Calends và dán URL bên dưới.",
+    "antigravity": "Trong trình quản lý máy chủ MCP của Antigravity, nhấn \"View raw config\" rồi thêm cấu hình bên dưới."
   },
   "via": {
     "command": "Lệnh terminal",
@@ -65,12 +68,17 @@
     "token": "Token",
     "tokenNeeded": "Token chỉ hiển thị một lần.",
     "createFor": "Tạo token cho {name}",
-    "send": "Gửi cho {name}"
+    "send": "Gửi cho {name}",
+    "add": "Thêm trong {name}",
+    "authorize": "Cấp quyền",
+    "done": "Xong",
+    "waiting": "Đang chờ cấp quyền",
+    "linked": "Đã kết nối {name}"
   },
   "status": {
     "on": "Đã bật truy cập AI",
     "off": "Đã tắt truy cập AI",
-    "onHint": "Token hợp lệ cho phép trợ lý AI truy cập sổ theo quyền đã được cấp.",
+    "onHint": "Trợ lý AI đã được cấp quyền có thể truy cập sổ trong phạm vi quyền đã cấp.",
     "offHint": "Mọi yêu cầu MCP đều bị từ chối cho đến khi bạn bật lại."
   },
   "promptLabel": "Prompt",
@@ -79,9 +87,9 @@
   "agentPrompt": "Hãy kết nối sổ gói đăng ký Calends của tôi làm máy chủ MCP tên là \"calends\". {where}\n\n{code}\n\nKhi xong, hãy gọi công cụ {verify} để kiểm tra, rồi cho tôi biết tôi đang có bao nhiêu gói đăng ký đang dùng.",
   "col": {
     "name": "Tên",
-    "key": "Khóa",
     "created": "Tạo lúc",
-    "lastUsed": "Dùng gần nhất"
+    "lastUsed": "Dùng gần nhất",
+    "credential": "Thông tin xác thực"
   },
   "domain": {
     "overview": "Tổng quan và thống kê",
@@ -102,11 +110,6 @@
     "copied": "Đã sao chép SKILL.md"
   },
   "oauth": {
-    "apps": {
-      "other": "Ứng dụng đã cấp quyền (OAuth)\n{count}"
-    },
-    "sectionHint": "Các ứng dụng OAuth 2.1 như Claude.ai, ChatGPT và ứng dụng di động có thể kết nối trực tiếp bằng URL MCP ở trên mà không cần tạo token thủ công.",
-    "empty": "Chưa có ứng dụng OAuth nào được cấp quyền. Ứng dụng hỗ trợ MCP OAuth 2.1 có thể đăng nhập trực tiếp qua URL MCP ở trên.",
     "confirmRevoke": "Thu hồi quyền của “{name}”? Access token và refresh token sẽ ngừng hoạt động ngay lập tức.",
     "title": "Cấp quyền kết nối",
     "subtitle": "“{name}” muốn truy cập sổ Calends của bạn qua MCP.",
@@ -129,5 +132,17 @@
       "invalidRedirect": "URL callback không khớp với các địa chỉ chuyển hướng đã đăng ký của ứng dụng này.",
       "invalidTarget": "Địa chỉ máy chủ MCP được yêu cầu không khớp với phiên bản Calends này."
     }
+  },
+  "useToken": "Dùng token thay thế",
+  "useOAuth": "Dùng OAuth thay thế",
+  "agentPromptOAuth": "Hãy kết nối sổ đăng ký Calends của tôi thành máy chủ MCP tên \"calends\". {where}\n\n{code}\n\nThêm xong thì nhắc tôi hoàn tất cấp quyền: {auth}\n\nSau đó gọi công cụ {verify} để kiểm tra, rồi cho tôi biết tôi có bao nhiêu gói đăng ký đang hoạt động.",
+  "auth": {
+    "claudeCode": "Trong Claude Code, gõ /mcp, chọn calends rồi đăng nhập. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "codex": "Lệnh thứ hai sẽ mở trình duyệt. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "cursor": "Trong cài đặt Cursor, nhấn nút đăng nhập cạnh calends trong danh sách MCP. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "claude": "Nhấn \"Kết nối\". Trình kết nối dùng chung cho web, máy tính và điện thoại. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "chatgpt": "Chọn OAuth làm phương thức xác thực rồi nhấn \"Tạo\". Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "gemini": "Trong Gemini CLI, gõ /mcp auth calends. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "antigravity": "Sau khi lưu, đăng nhập calends từ danh sách MCP trong Antigravity. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\"."
   }
 }

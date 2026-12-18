@@ -9310,6 +9310,13 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   display: block;
   margin-bottom: 16px;
 }
+/* 卡片标题右侧带一个次要操作（如「新建令牌」） */
+.ai-card > header.ai-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .ai-card h2 {
   margin: 0;
   font-size: var(--fs-3);
@@ -9324,8 +9331,14 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
 }
 .ai-clients {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  /* 十个客户端：宽屏两行各五个，中等宽度三列以下改两列，避免最后一行只剩一两个 */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+}
+@media (max-width: 1100px) {
+  .ai-clients {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .ai-client {
   display: flex;
@@ -9459,6 +9472,11 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   gap: 6px;
 }
 /* 「为 X 生成令牌」：长语言、长客户端名在窄屏里折行，不撑出卡片 */
+/* 「改用令牌 / 改用 OAuth」：步骤下方的次要切换 */
+.btn.ai-mode-switch {
+  margin: 14px 0 0 30px;
+  color: var(--label-2);
+}
 .btn.ai-create {
   height: auto;
   min-height: var(--ctl-h-md);
@@ -9610,13 +9628,15 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   .ai-token-head {
     display: none;
   }
+  /* 窄屏每个时间单独一行：标签在左、时间在右，不再左右分栏 */
   .ai-token {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'name name act'
-      'key key key'
-      'created used used';
-    gap: 8px 14px;
+      'name act'
+      'key key'
+      'created created'
+      'used used';
+    gap: 6px 14px;
     padding: 14px 0;
   }
   .ai-token:nth-child(2) {
@@ -9638,27 +9658,15 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
     grid-area: act;
   }
   .ai-token-when {
-    white-space: normal;
-    align-self: start;
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    justify-content: space-between;
+    gap: 12px;
     font-size: var(--fs-1);
   }
   .ai-token-when small {
     display: block;
     color: var(--label-3);
     font-size: var(--fs-1);
-  }
-  .ai-token.ai-oauth-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'name act'
-      'key key'
-      'created used';
-  }
-  .ai-token.ai-oauth-row .ai-token-when.created {
-    padding-left: 40px;
   }
 }
 .ai-scope {
@@ -9879,17 +9887,10 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
 .ai-scope-card.on .ai-radio {
   box-shadow: inset 0 0 0 5px var(--label);
 }
-.ai-oauth-empty {
-  margin: 0;
-  color: var(--label-2);
-  font-size: var(--fs-2);
-  line-height: 1.5;
-}
-.ai-oauth-uri {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* OAuth 行的凭据列：没有密钥，只标出接入方式 */
+.ai-cred-oauth {
+  font-family: var(--font);
+  font-weight: 550;
 }
 .oauth-card {
   width: min(440px, 100%);

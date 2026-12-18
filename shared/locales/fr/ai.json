@@ -8,11 +8,11 @@
   "copyFailed": "Copie impossible",
   "neverUsed": "Jamais utilisé",
   "tokenPlaceholder": "<votre-jeton>",
-  "tokens": {
-    "one": "Jetons\n{count}",
-    "other": "Jetons\n{count}"
+  "connected": {
+    "one": "Connectés\n{count}",
+    "other": "Connectés\n{count}"
   },
-  "noTokens": "Aucun jeton pour l’instant. Créez-en un et donnez-le à l’assistant IA que vous voulez connecter.",
+  "noConnections": "Aucun assistant IA connecté pour l’instant.",
   "lastUsed": "Dernière utilisation {time}",
   "confirmRevoke": "Révoquer « {name} » ? Tout assistant IA qui l’utilise perdra l’accès immédiatement.",
   "revoke": "Révoquer",
@@ -54,7 +54,10 @@
     "codex": "Exécutez ceci dans votre terminal. Ajoutez la ligne export à votre profil shell pour que le jeton persiste après un redémarrage.",
     "file": "Ajoutez ceci à {path}.",
     "grokbot": "Dans Grok Bot, ouvrez Réglages → Plugins, ajoutez un serveur MCP et renseignez le nom, l’URL et l’en-tête ci-dessous. Grok Bot tourne dans le cloud : l’adresse doit être publique.",
-    "http": "Tout client MCP compatible Streamable HTTP. Voici une requête de test rapide."
+    "http": "Tout client MCP compatible Streamable HTTP. Voici une requête de test rapide.",
+    "claude": "Ouvre Réglages → Connecteurs dans Claude, ajoute un connecteur personnalisé nommé Calends et colle l’URL ci-dessous.",
+    "chatgpt": "Ouvre Réglages → Apps → Paramètres avancés dans ChatGPT, active le mode développeur, crée une app nommée Calends et colle l’URL ci-dessous.",
+    "antigravity": "Dans le gestionnaire de serveurs MCP d’Antigravity, clique sur « View raw config » et ajoute la configuration ci-dessous."
   },
   "via": {
     "command": "Commande terminal",
@@ -67,12 +70,17 @@
     "token": "Jeton",
     "tokenNeeded": "Les jetons ne sont affichés qu’une seule fois.",
     "createFor": "Créer un jeton pour {name}",
-    "send": "Envoyer à {name}"
+    "send": "Envoyer à {name}",
+    "add": "Ajouter dans {name}",
+    "authorize": "Autoriser",
+    "done": "Terminé",
+    "waiting": "En attente d’autorisation",
+    "linked": "{name} connecté"
   },
   "status": {
     "on": "L’accès IA est activé",
     "off": "L’accès IA est désactivé",
-    "onHint": "Un jeton valide permet à un assistant IA d’accéder au registre selon les autorisations attribuées.",
+    "onHint": "Les assistants IA autorisés peuvent accéder au registre dans les limites accordées.",
     "offHint": "Toutes les requêtes MCP sont refusées jusqu’à sa réactivation."
   },
   "promptLabel": "Prompt",
@@ -81,9 +89,9 @@
   "agentPrompt": "Connecte mon registre d’abonnements Calends comme serveur MCP nommé « calends ». {where}\n\n{code}\n\nUne fois configuré, appelle l’outil {verify} pour vérifier que tout marche, puis dis-moi combien d’abonnements actifs j’ai.",
   "col": {
     "name": "Nom",
-    "key": "Clé",
     "created": "Créé",
-    "lastUsed": "Dernière utilisation"
+    "lastUsed": "Dernière utilisation",
+    "credential": "Identifiant"
   },
   "domain": {
     "overview": "Aperçu et statistiques",
@@ -104,12 +112,6 @@
     "copied": "SKILL.md copié"
   },
   "oauth": {
-    "apps": {
-      "one": "Applications autorisées (OAuth)\n{count}",
-      "other": "Applications autorisées (OAuth)\n{count}"
-    },
-    "sectionHint": "Les clients OAuth 2.1 tels que Claude.ai, ChatGPT et les apps mobiles peuvent se connecter directement via l’URL MCP ci-dessus sans créer de jeton manuel.",
-    "empty": "Aucune application OAuth autorisée pour le moment. Les clients compatibles MCP OAuth 2.1 peuvent se connecter via l’URL MCP ci-dessus.",
     "confirmRevoke": "Révoquer « {name} » ? Ses jetons d’accès et d’actualisation cesseront immédiatement de fonctionner.",
     "title": "Autoriser la connexion",
     "subtitle": "« {name} » souhaite accéder à votre registre Calends via MCP.",
@@ -132,5 +134,17 @@
       "invalidRedirect": "L’URL de redirection ne correspond pas aux adresses enregistrées pour cette application.",
       "invalidTarget": "L’adresse du serveur MCP demandée ne correspond pas à cette instance Calends."
     }
+  },
+  "useToken": "Utiliser un jeton",
+  "useOAuth": "Utiliser OAuth",
+  "agentPromptOAuth": "Connecte mon registre d’abonnements Calends comme serveur MCP nommé « calends ». {where}\n\n{code}\n\nUne fois ajouté, rappelle-moi de terminer l’autorisation : {auth}\n\nEnsuite, appelle l’outil {verify} pour vérifier que tout fonctionne et dis-moi combien d’abonnements actifs j’ai.",
+  "auth": {
+    "claudeCode": "Dans Claude Code, tape /mcp, choisis calends et connecte-toi. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
+    "codex": "La deuxième commande ouvre ton navigateur. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
+    "cursor": "Dans les réglages de Cursor, clique sur le bouton de connexion à côté de calends dans la liste MCP. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
+    "claude": "Clique sur « Connecter ». Le connecteur fonctionne sur le web, le bureau et le mobile. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
+    "chatgpt": "Choisis OAuth comme authentification, puis clique sur « Créer ». Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
+    "gemini": "Dans Gemini CLI, tape /mcp auth calends. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
+    "antigravity": "Après l’enregistrement, connecte-toi à calends depuis la liste MCP d’Antigravity. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser »."
   }
 }

@@ -8,10 +8,10 @@
   "copyFailed": "Gagal menyalin",
   "neverUsed": "Belum pernah dipakai",
   "tokenPlaceholder": "<token-anda>",
-  "tokens": {
-    "other": "Token\n{count}"
+  "connected": {
+    "other": "Terhubung\n{count}"
   },
-  "noTokens": "Belum ada token. Buat satu, lalu berikan ke asisten AI yang ingin Anda hubungkan.",
+  "noConnections": "Belum ada asisten AI yang terhubung.",
   "lastUsed": "Terakhir dipakai {time}",
   "confirmRevoke": "Cabut “{name}”? Asisten AI yang memakainya akan langsung kehilangan akses.",
   "revoke": "Cabut",
@@ -52,7 +52,10 @@
     "codex": "Jalankan ini di terminal Anda. Tambahkan baris export ke profil shell agar token tetap berlaku setelah restart.",
     "file": "Tambahkan ini ke {path}.",
     "grokbot": "Di Grok Bot, buka Pengaturan → Plugins, tambahkan server MCP, lalu isi nama, URL, dan header di bawah. Grok Bot berjalan di cloud, jadi alamatnya harus bisa diakses publik.",
-    "http": "Klien MCP apa pun yang mendukung Streamable HTTP. Ini permintaan uji singkat."
+    "http": "Klien MCP apa pun yang mendukung Streamable HTTP. Ini permintaan uji singkat.",
+    "claude": "Buka Pengaturan → Konektor di Claude, tambahkan konektor kustom bernama Calends, lalu tempel URL di bawah.",
+    "chatgpt": "Buka Pengaturan → Aplikasi → Pengaturan lanjutan di ChatGPT, aktifkan mode developer, buat aplikasi bernama Calends, lalu tempel URL di bawah.",
+    "antigravity": "Di pengelola server MCP Antigravity, klik \"View raw config\" lalu tambahkan konfigurasi di bawah."
   },
   "via": {
     "command": "Perintah terminal",
@@ -65,12 +68,17 @@
     "token": "Token",
     "tokenNeeded": "Token hanya ditampilkan sekali.",
     "createFor": "Buat token untuk {name}",
-    "send": "Kirim ke {name}"
+    "send": "Kirim ke {name}",
+    "add": "Tambahkan di {name}",
+    "authorize": "Otorisasi",
+    "done": "Selesai",
+    "waiting": "Menunggu otorisasi",
+    "linked": "{name} terhubung"
   },
   "status": {
     "on": "Akses AI aktif",
     "off": "Akses AI nonaktif",
-    "onHint": "Token yang valid memungkinkan asisten AI mengakses buku catatan sesuai izin yang diberikan.",
+    "onHint": "Asisten AI yang diotorisasi dapat mengakses buku sesuai izin yang diberikan.",
     "offHint": "Semua permintaan MCP ditolak hingga Anda mengaktifkannya kembali."
   },
   "promptLabel": "Prompt",
@@ -79,9 +87,9 @@
   "agentPrompt": "Hubungkan buku langganan Calends saya sebagai server MCP bernama \"calends\". {where}\n\n{code}\n\nSetelah siap, panggil alat {verify} untuk memastikan berfungsi, lalu beri tahu berapa langganan aktif yang saya punya.",
   "col": {
     "name": "Nama",
-    "key": "Kunci",
     "created": "Dibuat",
-    "lastUsed": "Terakhir dipakai"
+    "lastUsed": "Terakhir dipakai",
+    "credential": "Kredensial"
   },
   "domain": {
     "overview": "Ringkasan & statistik",
@@ -102,11 +110,6 @@
     "copied": "SKILL.md disalin"
   },
   "oauth": {
-    "apps": {
-      "other": "Aplikasi terotorisasi (OAuth)\n{count}"
-    },
-    "sectionHint": "Klien OAuth 2.1 seperti Claude.ai, ChatGPT, dan aplikasi seluler dapat terhubung langsung memakai URL MCP di atas tanpa membuat token manual.",
-    "empty": "Belum ada aplikasi OAuth yang diotorisasi. Klien yang mendukung MCP OAuth 2.1 dapat masuk langsung melalui URL MCP di atas.",
     "confirmRevoke": "Cabut otorisasi “{name}”? Token akses dan token penyegarannya akan langsung berhenti berfungsi.",
     "title": "Otorisasi koneksi",
     "subtitle": "“{name}” ingin mengakses catatan Calends Anda melalui MCP.",
@@ -129,5 +132,17 @@
       "invalidRedirect": "URL callback tidak cocok dengan alamat pengalihan terdaftar milik aplikasi ini.",
       "invalidTarget": "Alamat server MCP yang diminta tidak cocok dengan instans Calends ini."
     }
+  },
+  "useToken": "Pakai token saja",
+  "useOAuth": "Pakai OAuth saja",
+  "agentPromptOAuth": "Hubungkan buku langganan Calends saya sebagai server MCP bernama \"calends\". {where}\n\n{code}\n\nSetelah ditambahkan, ingatkan saya untuk menyelesaikan otorisasi: {auth}\n\nLalu panggil tool {verify} untuk memastikan berfungsi, dan beri tahu berapa langganan aktif yang saya punya.",
+  "auth": {
+    "claudeCode": "Di Claude Code, ketik /mcp, pilih calends, lalu masuk. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
+    "codex": "Perintah kedua akan membuka browser. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
+    "cursor": "Di pengaturan Cursor, klik tombol masuk di samping calends pada daftar MCP. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
+    "claude": "Klik \"Hubungkan\". Konektor ini berlaku di web, desktop, dan ponsel. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
+    "chatgpt": "Pilih OAuth sebagai autentikasi, lalu klik \"Buat\". Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
+    "gemini": "Di Gemini CLI, ketik /mcp auth calends. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
+    "antigravity": "Setelah disimpan, masuk ke calends dari daftar MCP di Antigravity. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\"."
   }
 }

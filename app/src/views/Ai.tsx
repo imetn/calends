@@ -56,7 +56,10 @@ const TOOL_DOMAINS: Array<{ key: string; icon: ComponentType<UiIconProps>; test:
 const OTHER = { key: 'other', icon: Shapes, test: /$^/ };
 const toolDomain = (name: string) => TOOL_DOMAINS.find((d) => d.test.test(name)) ?? OTHER;
 
-/** 一个接入客户端：标志、配置写在哪、配置内容；有官方一键安装链接的也给出来 */
+/**
+ * 一个接入客户端：标志、怎么添加、怎么授权。
+ * 支持 OAuth 的客户端默认只填地址，由客户端打开浏览器到授权页；令牌是备用方式，没有 OAuth 的客户端只能用令牌。
+ */
 interface Client {
   id: string;
   name: string;
@@ -65,100 +68,198 @@ interface Client {
   mono?: boolean;
   /** 标志本身是带底色的应用图标，按圆角方块显示 */
   tile?: boolean;
-  /** 代码块的语言提示（只用来显示角标） */
-  lang: 'shell' | 'json' | 'yaml' | 'http';
-  /** 怎么接入，显示在客户端名字下面，选之前就知道要做什么；有一键安装且已有令牌时显示「一键安装」 */
-  via: 'command' | 'file' | 'settings' | 'http';
-  /** 配置放在哪里（文件路径或操作位置） */
-  where: () => string;
-  snippet: (url: string, token: string) => string;
-  /** 一键安装（深链），需要真实令牌 */
-  install?: (url: string, token: string) => string;
+  /** OAuth 接入：配置里只有地址，授权在浏览器里完成 */
+  oauth?: {
+    lang: 'shell' | 'json' | 'url';
+    via: 'command' | 'file' | 'settings';
+    where: () => string;
+    snippet: (url: string) => string;
+    /** 怎么让客户端发起授权（命令或按钮位置） */
+    authorize: () => string;
+    /** 一键安装（深链），只带地址 */
+    install?: (url: string) => string;
+    /** 聊天类应用在设置里手动添加，不提供发给 AI 的提示词 */
+    manual?: boolean;
+  };
+  /** 令牌接入；没有它的客户端只能走 OAuth */
+  token?: {
+    lang: 'shell' | 'json' | 'yaml' | 'http';
+    via: 'command' | 'file' | 'settings' | 'http';
+    where: () => string;
+    snippet: (url: string, token: string) => string;
+    /** 一键安装（深链），需要真实令牌 */
+    install?: (url: string, token: string) => string;
+  };
   experimental?: boolean;
 }
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
+const cursorLink = (config: unknown) => `cursor://anysphere.cursor-deeplink/mcp/install?name=calends&config=${encodeURIComponent(b64(JSON.stringify(config)))}`;
 
 const CLIENTS: Client[] = [
   {
     id: 'claude-code',
     name: 'Claude Code',
     logo: base('/ai/claude.svg'),
-    lang: 'shell',
-    via: 'command',
-    where: () => t('ai.where.terminal'),
-    snippet: (url, tk) => `claude mcp add --transport http calends ${url} \\\n  --header "Authorization: Bearer ${tk}"`,
+    oauth: {
+      lang: 'shell',
+      via: 'command',
+      where: () => t('ai.where.terminal'),
+      snippet: (url) => `claude mcp add --transport http calends ${url}`,
+      authorize: () => t('ai.auth.claudeCode'),
+    },
+    token: {
+      lang: 'shell',
+      via: 'command',
+      where: () => t('ai.where.terminal'),
+      snippet: (url, tk) => `claude mcp add --transport http calends ${url} \\\n  --header "Authorization: Bearer ${tk}"`,
+    },
   },
   {
     id: 'codex',
     name: 'Codex',
-    logo: base('/ai/openai.svg'),
+    logo: base('/ai/codex.svg'),
     mono: true,
-    lang: 'shell',
-    via: 'command',
-    where: () => t('ai.where.codex'),
-    snippet: (url, tk) => `export CALENDS_TOKEN=${tk}\ncodex mcp add calends --url ${url} --bearer-token-env-var CALENDS_TOKEN`,
+    oauth: {
+      lang: 'shell',
+      via: 'command',
+      where: () => t('ai.where.terminal'),
+      snippet: (url) => `codex mcp add calends --url ${url}\ncodex mcp login calends`,
+      authorize: () => t('ai.auth.codex'),
+    },
+    token: {
+      lang: 'shell',
+      via: 'command',
+      where: () => t('ai.where.codex'),
+      snippet: (url, tk) => `export CALENDS_TOKEN=${tk}\ncodex mcp add calends --url ${url} --bearer-token-env-var CALENDS_TOKEN`,
+    },
   },
   {
     id: 'cursor',
     name: 'Cursor',
     logo: base('/ai/cursor.svg'),
     mono: true,
-    lang: 'json',
-    via: 'file',
-    where: () => t('ai.where.file', { path: '~/.cursor/mcp.json' }),
-    snippet: (url, tk) => json({ mcpServers: { calends: { url, headers: { Authorization: `Bearer ${tk}` } } } }),
-    install: (url, tk) =>
-      `cursor://anysphere.cursor-deeplink/mcp/install?name=calends&config=${encodeURIComponent(b64(JSON.stringify({ url, headers: { Authorization: `Bearer ${tk}` } })))}`,
+    oauth: {
+      lang: 'json',
+      via: 'file',
+      where: () => t('ai.where.file', { path: '~/.cursor/mcp.json' }),
+      snippet: (url) => json({ mcpServers: { calends: { url } } }),
+      authorize: () => t('ai.auth.cursor'),
+      install: (url) => cursorLink({ url }),
+    },
+    token: {
+      lang: 'json',
+      via: 'file',
+      where: () => t('ai.where.file', { path: '~/.cursor/mcp.json' }),
+      snippet: (url, tk) => json({ mcpServers: { calends: { url, headers: { Authorization: `Bearer ${tk}` } } } }),
+      install: (url, tk) => cursorLink({ url, headers: { Authorization: `Bearer ${tk}` } }),
+    },
   },
   {
-    id: 'claude-desktop',
-    name: 'Claude Desktop',
+    id: 'claude',
+    name: 'Claude',
     logo: base('/ai/claude.svg'),
-    lang: 'json',
-    via: 'file',
-    where: () => t('ai.where.file', { path: 'claude_desktop_config.json' }),
-    snippet: (url, tk) => json({ mcpServers: { calends: { command: 'npx', args: ['-y', 'mcp-remote', url, '--header', `Authorization: Bearer ${tk}`] } } }),
+    oauth: {
+      lang: 'url',
+      via: 'settings',
+      manual: true,
+      where: () => t('ai.where.claude'),
+      snippet: (url) => url,
+      authorize: () => t('ai.auth.claude'),
+    },
+    token: {
+      lang: 'json',
+      via: 'file',
+      where: () => t('ai.where.file', { path: 'claude_desktop_config.json' }),
+      snippet: (url, tk) => json({ mcpServers: { calends: { command: 'npx', args: ['-y', 'mcp-remote', url, '--header', `Authorization: Bearer ${tk}`] } } }),
+    },
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    logo: base('/ai/openai.svg'),
+    mono: true,
+    oauth: {
+      lang: 'url',
+      via: 'settings',
+      manual: true,
+      where: () => t('ai.where.chatgpt'),
+      snippet: (url) => url,
+      authorize: () => t('ai.auth.chatgpt'),
+    },
   },
   {
     id: 'gemini',
     name: 'Gemini CLI',
     logo: base('/ai/gemini.svg'),
-    lang: 'shell',
-    via: 'command',
-    where: () => t('ai.where.terminal'),
-    snippet: (url, tk) => `gemini mcp add --transport http calends ${url} \\\n  --header "Authorization: Bearer ${tk}"`,
+    oauth: {
+      lang: 'shell',
+      via: 'command',
+      where: () => t('ai.where.terminal'),
+      snippet: (url) => `gemini mcp add --transport http calends ${url}`,
+      authorize: () => t('ai.auth.gemini'),
+    },
+    token: {
+      lang: 'shell',
+      via: 'command',
+      where: () => t('ai.where.terminal'),
+      snippet: (url, tk) => `gemini mcp add --transport http calends ${url} \\\n  --header "Authorization: Bearer ${tk}"`,
+    },
+  },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    logo: base('/ai/antigravity.svg'),
+    oauth: {
+      lang: 'json',
+      via: 'file',
+      where: () => t('ai.where.antigravity'),
+      snippet: (url) => json({ mcpServers: { calends: { serverUrl: url } } }),
+      authorize: () => t('ai.auth.antigravity'),
+    },
+    token: {
+      lang: 'json',
+      via: 'file',
+      where: () => t('ai.where.antigravity'),
+      snippet: (url, tk) => json({ mcpServers: { calends: { serverUrl: url, headers: { Authorization: `Bearer ${tk}` } } } }),
+    },
   },
   {
     id: 'grokbot',
     name: 'Grok Bot',
     logo: base('/ai/grokbot.png'),
     tile: true,
-    lang: 'yaml',
-    via: 'settings',
-    where: () => t('ai.where.grokbot'),
-    snippet: (url, tk) => `name: calends\nurl: ${url}\nheaders:\n  Authorization: Bearer ${tk}`,
+    token: {
+      lang: 'yaml',
+      via: 'settings',
+      where: () => t('ai.where.grokbot'),
+      snippet: (url, tk) => `name: calends\nurl: ${url}\nheaders:\n  Authorization: Bearer ${tk}`,
+    },
   },
   {
     id: 'deepseek',
     name: 'DeepSeek',
     logo: base('/ai/deepseek.svg'),
-    lang: 'yaml',
-    via: 'file',
     experimental: true,
-    where: () => t('ai.where.file', { path: '~/.dsh/profiles/web/cordis.patch.yml' }),
-    snippet: (url, tk) =>
-      `- insert:\n    - id: mcp-calends\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: calends\n        transport: streamable-http\n        url: ${url}\n        headers:\n          Authorization: 'Bearer ${tk}'`,
+    token: {
+      lang: 'yaml',
+      via: 'file',
+      where: () => t('ai.where.file', { path: '~/.dsh/profiles/web/cordis.patch.yml' }),
+      snippet: (url, tk) =>
+        `- insert:\n    - id: mcp-calends\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: calends\n        transport: streamable-http\n        url: ${url}\n        headers:\n          Authorization: 'Bearer ${tk}'`,
+    },
   },
   {
     id: 'http',
     name: '',
     logo: '',
-    lang: 'http',
-    via: 'http',
-    where: () => t('ai.where.http'),
-    snippet: (url, tk) => `POST ${url}\nAuthorization: Bearer ${tk}\nContent-Type: application/json\n\n{"jsonrpc":"2.0","id":1,"method":"tools/list"}`,
+    token: {
+      lang: 'http',
+      via: 'http',
+      where: () => t('ai.where.http'),
+      snippet: (url, tk) => `POST ${url}\nAuthorization: Bearer ${tk}\nContent-Type: application/json\n\n{"jsonrpc":"2.0","id":1,"method":"tools/list"}`,
+    },
   },
 ];
 
@@ -194,8 +295,9 @@ function CodeBlock({ code, lang, onCopy }: { code: string; lang: string; onCopy:
 }
 
 /**
- * 接入面板：选客户端 → 看放在哪 → 一键复制（已有新令牌时代码里直接带上令牌）。
- * 令牌只在生成时出现一次，所以没有新令牌时代码里是占位符，并提供「为它生成令牌」。
+ * 接入面板：选客户端 → 按步骤添加 → 授权。
+ * 支持 OAuth 的客户端默认只填地址，在浏览器里授权；令牌是备用方式，只在生成时出现一次，
+ * 所以没有新令牌时代码里是占位符，并提供「为它生成令牌」。
  */
 function Connect({
   url,
@@ -203,73 +305,183 @@ function Connect({
   client,
   setClient,
   onCreate,
+  linked,
 }: {
   url: string;
   token?: { token: string; item: Token };
   client: string | null;
   setClient: (id: string | null) => void;
   onCreate?: (name: string) => void;
+  /** 选中客户端后新出现的 OAuth 授权（应用名） */
+  linked?: string;
 }) {
-  const c = CLIENTS.find((x) => x.id === client);
+  const [tokenMode, setTokenMode] = useState(false);
+  // 生成令牌后的弹层只列能用令牌的客户端
+  const list = token ? CLIENTS.filter((x) => x.token) : CLIENTS;
+  const c = list.find((x) => x.id === client);
   const stepsId = token ? 'ai-fresh-steps' : 'ai-steps';
   const name = c?.name || t('ai.clientOther');
-  const code = c?.snippet(url, token?.token ?? t('ai.tokenPlaceholder')) ?? '';
-  // 直接发给 AI 助手的一段话：说明要做什么、放在哪、具体配置，最后让它自己验证
-  const prompt = t('ai.agentPrompt', { name, where: c?.where() ?? '', code, verify: 'get_overview' });
+  const oauth = c?.oauth && !token && !tokenMode ? c.oauth : undefined;
+  const pick = (id: string) => {
+    setTokenMode(false);
+    setClient(client === id ? null : id);
+  };
+  const via = (x: Client) => (token ? (x.token?.install ? 'install' : x.token!.via) : (x.oauth?.via ?? x.token!.via));
   return (
     <div className="ai-connect">
       <div className="ai-clients" role="group" aria-label={t('ai.pickClient')}>
-        {CLIENTS.map((x) => (
+        {list.map((x) => (
           <button
             key={x.id}
             type="button"
             aria-expanded={x.id === c?.id}
             aria-controls={x.id === c?.id ? stepsId : undefined}
             className={`ai-client ${x.id === c?.id ? 'on' : ''}`}
-            onClick={() => setClient(client === x.id ? null : x.id)}
+            onClick={() => pick(x.id)}
           >
             <ClientLogo c={x} />
             <span className="ai-client-text">
               {x.name || t('ai.clientOther')}
-              <small>{t(`ai.via.${token && x.install ? 'install' : x.via}`)}</small>
+              <small>{t(`ai.via.${via(x)}`)}</small>
             </span>
           </button>
         ))}
       </div>
-      {c && (
-        // 刚生成令牌时令牌已在上方（只读时也不能生成），只剩「发给 X」一步：不编号、不缩进，和上方内容左对齐
-        <ol id={stepsId} className={`ai-steps ${token || !onCreate ? 'single' : ''}`}>
-          {!token && onCreate && (
-            <li>
-              <b>{t('ai.step.token')}</b>
-              <span>
-                {t('ai.step.tokenNeeded')}{' '}
-                <button type="button" className="btn ai-create" onClick={() => onCreate(name)}>
-                  <Icon name="plus" size={14} /> {t('ai.step.createFor', { name })}
+      {c && oauth && (
+        <OAuthSteps id={stepsId} url={url} c={c} name={name} linked={linked} onToken={c.token && onCreate ? () => setTokenMode(true) : undefined} />
+      )}
+      {c && !oauth && c.token && (
+        <TokenSteps
+          id={stepsId}
+          url={url}
+          c={c}
+          name={name}
+          token={token}
+          onCreate={onCreate}
+          onOAuth={c.oauth && !token ? () => setTokenMode(false) : undefined}
+        />
+      )}
+    </div>
+  );
+}
+
+/** OAuth：添加（只有地址）→ 在客户端里发起授权 → 授权页点「允许接入」后这里自动变成已连接 */
+function OAuthSteps({ id, url, c, name, linked, onToken }: { id: string; url: string; c: Client; name: string; linked?: string; onToken?: () => void }) {
+  const o = c.oauth!;
+  const code = o.snippet(url);
+  const prompt = t('ai.agentPromptOAuth', { name, where: o.where(), code, auth: o.authorize(), verify: 'get_overview' });
+  return (
+    <>
+      <ol id={id} className="ai-steps">
+        <li className="ai-step-code">
+          {o.manual ? (
+            <>
+              <b>{t('ai.step.add', { name })}</b>
+              <span>{o.where()}</span>
+              <CodeBlock code={code} lang={t('ai.mcpUrl')} onCopy={() => copy(code, t('ai.urlCopied'))} />
+            </>
+          ) : (
+            <>
+              <b>{t('ai.step.send', { name })}</b>
+              <CodeBlock code={prompt} lang={t('ai.promptLabel')} onCopy={() => copy(prompt)} />
+              <span className="ai-step-actions">
+                {o.install && (
+                  <a className="btn primary ai-install" href={o.install(url)}>
+                    <ClientLogo c={c} size={18} /> {t('ai.installIn', { name })}
+                  </a>
+                )}
+                <button type="button" className="btn plain" onClick={() => copy(code, t('ai.configCopied'))}>
+                  <Icon name="copy" size={14} /> {t('ai.copyConfigOnly')}
                 </button>
               </span>
-            </li>
+            </>
           )}
-          <li className="ai-step-code">
-            <b>
-              {t('ai.step.send', { name })}
-              {c.experimental && <span className="badge">{t('ai.experimental')}</span>}
-            </b>
-            <CodeBlock code={prompt} lang={t('ai.promptLabel')} onCopy={() => copy(prompt, token ? t('ai.copiedWithToken') : t('ai.copied'))} />
-            <span className="ai-step-actions">
-              {token && c.install && (
-                <a className="btn primary ai-install" href={c.install(url, token.token)}>
-                  <ClientLogo c={c} size={18} /> {t('ai.installIn', { name })}
-                </a>
-              )}
-              <button type="button" className="btn plain" onClick={() => copy(code, t('ai.configCopied'))}>
-                <Icon name="copy" size={14} /> {t('ai.copyConfigOnly')}
+        </li>
+        <li>
+          <b>{t('ai.step.authorize')}</b>
+          <span>{o.authorize()}</span>
+        </li>
+        <li>
+          <b>{t('ai.step.done')}</b>
+          {linked ? (
+            <span className="icon-text">
+              <Icon name="check" size={14} /> {t('ai.step.linked', { name: linked })}
+            </span>
+          ) : (
+            <span>{t('ai.step.waiting')}</span>
+          )}
+        </li>
+      </ol>
+      {onToken && (
+        <button type="button" className="btn plain ai-mode-switch" onClick={onToken}>
+          <KeyRound size={14} /> {t('ai.useToken')}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** 令牌：生成令牌 → 把带令牌的配置发给客户端 */
+function TokenSteps({
+  id,
+  url,
+  c,
+  name,
+  token,
+  onCreate,
+  onOAuth,
+}: {
+  id: string;
+  url: string;
+  c: Client;
+  name: string;
+  token?: { token: string; item: Token };
+  onCreate?: (name: string) => void;
+  onOAuth?: () => void;
+}) {
+  const tk = c.token!;
+  const code = tk.snippet(url, token?.token ?? t('ai.tokenPlaceholder'));
+  // 直接发给 AI 助手的一段话：说明要做什么、放在哪、具体配置，最后让它自己验证
+  const prompt = t('ai.agentPrompt', { name, where: tk.where(), code, verify: 'get_overview' });
+  return (
+    <>
+      {/* 刚生成令牌时令牌已在上方（只读时也不能生成），只剩「发给 X」一步：不编号、不缩进，和上方内容左对齐 */}
+      <ol id={id} className={`ai-steps ${token || !onCreate ? 'single' : ''}`}>
+        {!token && onCreate && (
+          <li>
+            <b>{t('ai.step.token')}</b>
+            <span>
+              {t('ai.step.tokenNeeded')}{' '}
+              <button type="button" className="btn ai-create" onClick={() => onCreate(name)}>
+                <Icon name="plus" size={14} /> {t('ai.step.createFor', { name })}
               </button>
             </span>
           </li>
-        </ol>
+        )}
+        <li className="ai-step-code">
+          <b>
+            {t('ai.step.send', { name })}
+            {c.experimental && <span className="badge">{t('ai.experimental')}</span>}
+          </b>
+          <CodeBlock code={prompt} lang={t('ai.promptLabel')} onCopy={() => copy(prompt, token ? t('ai.copiedWithToken') : t('ai.copied'))} />
+          <span className="ai-step-actions">
+            {token && tk.install && (
+              <a className="btn primary ai-install" href={tk.install(url, token.token)}>
+                <ClientLogo c={c} size={18} /> {t('ai.installIn', { name })}
+              </a>
+            )}
+            <button type="button" className="btn plain" onClick={() => copy(code, t('ai.configCopied'))}>
+              <Icon name="copy" size={14} /> {t('ai.copyConfigOnly')}
+            </button>
+          </span>
+        </li>
+      </ol>
+      {onOAuth && (
+        <button type="button" className="btn plain ai-mode-switch" onClick={onOAuth}>
+          <Icon name="link" size={14} /> {t('ai.useOAuth')}
+        </button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -337,6 +549,27 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
     a.click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
   };
+  // 选中支持 OAuth 的客户端后轮询授权列表：授权页点「允许接入」后，第 3 步当场显示已连接
+  const [baseline, setBaseline] = useState<string[] | null>(null);
+  const watching = enabled && !fresh && grants !== null && !!CLIENTS.find((x) => x.id === client)?.oauth;
+  useEffect(() => {
+    if (!watching) {
+      setBaseline(null);
+      return;
+    }
+    setBaseline(grants!.map((g) => g.id));
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadGrants();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [watching, client]);
+  const linked = baseline ? grants?.find((g) => !baseline.includes(g.id))?.clientName : undefined;
+  const connections =
+    tokens && grants
+      ? [...grants.map((g) => ({ ...g, kind: 'oauth' as const, name: g.clientName })), ...tokens.map((tk) => ({ ...tk, kind: 'token' as const }))].sort(
+          (a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt),
+        )
+      : null;
   const when = (iso?: string) => (iso ? localTime(iso, state.settings.timezone) : t('ai.neverUsed'));
   // 按领域分组，组内先读后写；读写用图标区分（参考 GitHub 细粒度令牌的权限列表）
   const groups = [...TOOL_DOMAINS, OTHER]
@@ -346,13 +579,7 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
 
   return (
     <>
-      <Toolbar title={t('ai.title')} switcher={switcher}>
-        {!ro && (
-          <button className="btn primary" onClick={() => setCreating(CLIENTS.find((x) => x.id === client)?.name || 'AI')}>
-            <Icon name="plus" /> {t('ai.newToken')}
-          </button>
-        )}
-      </Toolbar>
+      <Toolbar title={t('ai.title')} switcher={switcher} />
       <div className={`page fade-in ai-page ${enabled ? '' : 'off'}`}>
         {/* 状态与地址：地址是这项服务的附属信息，放在开关卡的底栏；停用时地址不可复制，下面的卡片一起变淡 */}
         <div className="ai-status-card">
@@ -384,7 +611,7 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
           <header>
             <CardTitle as="h2">{t('ai.setup')}</CardTitle>
           </header>
-          <Connect url={url} client={client} setClient={setClient} onCreate={ro ? undefined : (name) => setCreating(name)} />
+          <Connect url={url} client={client} setClient={setClient} linked={linked} onCreate={ro ? undefined : (name) => setCreating(name)} />
         </section>
 
         {skill && (
@@ -411,122 +638,85 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
           </section>
         )}
 
+        {/* OAuth 授权和令牌是同一类东西：都是一个可吊销、带权限的接入凭据，合在一张列表里，只用「凭据」列区分 */}
         <section className="ai-card">
-          <header>
-            <CardTitle as="h2" hint={t('ai.oauth.sectionHint')}>
-              {copyParts(t('ai.oauth.apps', { count: grants?.length ?? 0 }))}
-            </CardTitle>
+          <header className="ai-card-head">
+            <CardTitle as="h2">{copyParts(t('ai.connected', { count: connections?.length ?? 0 }))}</CardTitle>
+            {!ro && (
+              <button type="button" className="btn" onClick={() => setCreating(CLIENTS.find((x) => x.id === client && x.token)?.name || 'AI')}>
+                <KeyRound size={14} /> {t('ai.newToken')}
+              </button>
+            )}
           </header>
-          {failed.grants && !grants && <LoadFailed onRetry={() => void loadGrants()} />}
-          {grants?.length === 0 && <p className="ai-oauth-empty">{t('ai.oauth.empty')}</p>}
-          {!!grants?.length && (
-            <div className="ai-tokens" role="table">
-              <div className="ai-token ai-token-head m-hide" role="row">
-                <span role="columnheader">{t('ai.col.name')}</span>
-                <span role="columnheader">{t('ai.oauth.callbackLabel')}</span>
-                <span role="columnheader">{t('ai.col.created')}</span>
-                <span role="columnheader">{t('ai.col.lastUsed')}</span>
-                <span />
-              </div>
-              {grants.map((g) => (
-                <div key={g.id} className="ai-token ai-oauth-row" role="row">
-                  <span className="ai-token-name" role="cell">
-                    <span className="ai-token-ico" aria-hidden>
-                      <Icon name="link" size={15} />
-                    </span>
-                    <b>{g.clientName}</b>
-                    <span className={`ai-scope ${g.scope}`}>
-                      {g.scope === 'write' ? <PencilLine size={12} /> : <Eye size={12} />}
-                      {g.scope === 'write' ? t('ai.scope.write') : t('ai.scope.read')}
-                    </span>
-                  </span>
-                  <code className="ai-token-key ai-oauth-uri" role="cell" title={g.redirectUri}>
-                    {g.redirectUri}
-                  </code>
-                  <span className="ai-token-when created" role="cell">
-                    <small>{t('ai.col.created')}</small>
-                    {localTime(g.createdAt, state.settings.timezone, { part: 'date' })}
-                  </span>
-                  <span className={`ai-token-when used ${g.lastUsedAt ? '' : 'never'}`} role="cell">
-                    <small>{t('ai.col.lastUsed')}</small>
-                    {when(g.lastUsedAt)}
-                  </span>
-                  <span className="ai-token-act" role="cell">
-                    {!ro && (
-                      <ConfirmButton
-                        hint={t('ai.oauth.confirmRevoke', { name: g.clientName })}
-                        onConfirm={() =>
-                          run(async () => {
-                            await api(`/api/oauth/grants/${g.id}`, { method: 'DELETE' });
-                            await loadGrants();
-                          }, t('ai.revoked'))
-                        }
-                      >
-                        {t('ai.revoke')}
-                      </ConfirmButton>
-                    )}
-                  </span>
-                </div>
-              ))}
-            </div>
+          {(failed.tokens || failed.grants) && !connections && (
+            <LoadFailed
+              onRetry={() => {
+                void load();
+                void loadGrants();
+              }}
+            />
           )}
-        </section>
-
-        <section className="ai-card">
-          <header>
-            <CardTitle as="h2">{copyParts(t('ai.tokens', { count: tokens?.length ?? 0 }))}</CardTitle>
-          </header>
-          {failed.tokens && !tokens && <LoadFailed onRetry={() => void load()} />}
-          {tokens?.length === 0 && (
+          {connections?.length === 0 && (
             <div className="ai-empty">
-              <EmptyState kind="tokens" size="md" body={t('ai.noTokens')} />
+              <EmptyState kind="tokens" size="md" body={t('ai.noConnections')} />
             </div>
           )}
-          {!!tokens?.length && (
-            // 密钥列表参考 Stripe、OpenAI、Vercel 的 API Keys：名称与权限、遮蔽后的密钥、创建和最近使用分列对齐，操作收进行尾图标
+          {!!connections?.length && (
+            // 列表参考 Stripe、OpenAI、Vercel 的 API Keys：名称与权限、凭据、创建和最近使用分列对齐，操作收进行尾
             <div className="ai-tokens" role="table">
               <div className="ai-token ai-token-head m-hide" role="row">
                 <span role="columnheader">{t('ai.col.name')}</span>
-                <span role="columnheader">{t('ai.col.key')}</span>
+                <span role="columnheader">{t('ai.col.credential')}</span>
                 <span role="columnheader">{t('ai.col.created')}</span>
                 <span role="columnheader">{t('ai.col.lastUsed')}</span>
                 <span />
               </div>
-              {tokens.map((tk) => (
-                <div key={tk.id} className="ai-token" role="row">
+              {connections.map((x) => (
+                <div key={`${x.kind}:${x.id}`} className="ai-token" role="row">
                   <span className="ai-token-name" role="cell">
                     <span className="ai-token-ico" aria-hidden>
-                      <KeyRound size={15} />
+                      {x.kind === 'oauth' ? <Icon name="link" size={15} /> : <KeyRound size={15} />}
                     </span>
-                    <b>{tk.name}</b>
-                    <span className={`ai-scope ${tk.scope}`}>
-                      {tk.scope === 'write' ? <PencilLine size={12} /> : <Eye size={12} />}
-                      {tk.scope === 'write' ? t('ai.scope.write') : t('ai.scope.read')}
+                    <b>{x.name}</b>
+                    <span className={`ai-scope ${x.scope}`}>
+                      {x.scope === 'write' ? <PencilLine size={12} /> : <Eye size={12} />}
+                      {x.scope === 'write' ? t('ai.scope.write') : t('ai.scope.read')}
                     </span>
                   </span>
-                  {/* 与 Stripe、OpenAI 一致：开头加末 4 位，中间遮住；旧令牌没存末 4 位，只显示开头 */}
-                  <code className="ai-token-key" role="cell">
-                    {tk.last4 ? tk.prefix.slice(0, 8) : tk.prefix}
-                    <span aria-hidden>••••</span>
-                    {tk.last4}
-                  </code>
+                  {x.kind === 'oauth' ? (
+                    <span className="ai-token-key ai-cred-oauth" role="cell" title={x.redirectUri}>
+                      OAuth
+                    </span>
+                  ) : (
+                    // 与 Stripe、OpenAI 一致：开头加末 4 位，中间遮住；旧令牌没存末 4 位，只显示开头
+                    <code className="ai-token-key" role="cell">
+                      {x.last4 ? x.prefix.slice(0, 8) : x.prefix}
+                      <span aria-hidden>••••</span>
+                      {x.last4}
+                    </code>
+                  )}
                   <span className="ai-token-when created" role="cell">
                     <small>{t('ai.col.created')}</small>
-                    {localTime(tk.createdAt, state.settings.timezone, { part: 'date' })}
+                    {localTime(x.createdAt, state.settings.timezone, { part: 'date' })}
                   </span>
-                  <span className={`ai-token-when used ${tk.lastUsedAt ? '' : 'never'}`} role="cell">
+                  <span className={`ai-token-when used ${x.lastUsedAt ? '' : 'never'}`} role="cell">
                     <small>{t('ai.col.lastUsed')}</small>
-                    {when(tk.lastUsedAt)}
+                    {when(x.lastUsedAt)}
                   </span>
                   <span className="ai-token-act" role="cell">
                     {!ro && (
                       <ConfirmButton
-                        hint={t('ai.confirmRevoke', { name: tk.name })}
+                        hint={x.kind === 'oauth' ? t('ai.oauth.confirmRevoke', { name: x.name }) : t('ai.confirmRevoke', { name: x.name })}
                         onConfirm={() =>
                           run(async () => {
-                            await api(`/api/mcp/tokens/${tk.id}`, { method: 'DELETE' });
-                            if (fresh?.item.id === tk.id) setFresh(null);
-                            await load();
+                            if (x.kind === 'oauth') {
+                              await api(`/api/oauth/grants/${x.id}`, { method: 'DELETE' });
+                              await loadGrants();
+                            } else {
+                              await api(`/api/mcp/tokens/${x.id}`, { method: 'DELETE' });
+                              if (fresh?.item.id === x.id) setFresh(null);
+                              await load();
+                            }
                           }, t('ai.revoked'))
                         }
                       >

@@ -8,10 +8,10 @@
   "copyFailed": "复制失败",
   "neverUsed": "从未使用",
   "tokenPlaceholder": "<你的令牌>",
-  "tokens": {
-    "other": "令牌\n{count} 个"
+  "connected": {
+    "other": "已连接\n{count} 个"
   },
-  "noTokens": "还没有令牌。新建一个，交给要接入的 AI 助手。",
+  "noConnections": "还没有连接的 AI 助手。",
   "lastUsed": "最近使用 {time}",
   "confirmRevoke": "吊销「{name}」？用它接入的 AI 助手会立刻失去访问权限。",
   "revoke": "吊销",
@@ -52,7 +52,10 @@
     "codex": "在终端里运行。把 export 那一行加到 shell 配置文件里，重启后令牌仍然有效。",
     "file": "添加到 {path}。",
     "grokbot": "在 Grok Bot 打开 设置 → Plugins，添加 MCP 服务器，按下面填写名称、地址和请求头。Grok Bot 运行在云端，地址需要公网可访问。",
-    "http": "任何支持 Streamable HTTP 的 MCP 客户端都可以。下面是一条测试请求。"
+    "http": "任何支持 Streamable HTTP 的 MCP 客户端都可以。下面是一条测试请求。",
+    "claude": "打开 Claude 设置 → 连接器，添加自定义连接器，名称填 Calends，地址填下面这行。",
+    "chatgpt": "打开 ChatGPT 设置 → 应用 → 高级设置，开启开发者模式后新建应用，名称填 Calends，地址填下面这行。",
+    "antigravity": "在 Antigravity 的 MCP 服务器管理里点「View raw config」，加入下面的配置。"
   },
   "via": {
     "command": "终端命令",
@@ -65,12 +68,17 @@
     "token": "令牌",
     "tokenNeeded": "令牌只在生成时显示一次。",
     "createFor": "为 {name} 生成令牌",
-    "send": "发给 {name}"
+    "send": "发给 {name}",
+    "add": "在 {name} 里添加",
+    "authorize": "授权",
+    "done": "完成",
+    "waiting": "等待授权",
+    "linked": "已连接 {name}"
   },
   "status": {
     "on": "AI 连接已开启",
     "off": "AI 连接已关闭",
-    "onHint": "持有有效令牌的 AI 助手可按令牌权限访问账本。",
+    "onHint": "已授权的 AI 助手可按授权权限访问账本。",
     "offHint": "重新开启前，所有 MCP 请求都会被拒绝。"
   },
   "promptLabel": "提示词",
@@ -79,9 +87,9 @@
   "agentPrompt": "请把我的 Calends 订阅账本接入为你的 MCP 服务器，名称叫 calends。{where}\n\n{code}\n\n配置好后调用 {verify} 工具验证一下，再告诉我现在有几个在用的订阅。",
   "col": {
     "name": "名称",
-    "key": "密钥",
     "created": "创建",
-    "lastUsed": "最近使用"
+    "lastUsed": "最近使用",
+    "credential": "凭据"
   },
   "domain": {
     "overview": "概览与统计",
@@ -102,11 +110,6 @@
     "copied": "SKILL.md 已复制"
   },
   "oauth": {
-    "apps": {
-      "other": "已授权应用（OAuth）\n{count} 个"
-    },
-    "sectionHint": "支持 OAuth 2.1 的客户端（如 Claude.ai、ChatGPT 或 iOS 应用）可直接使用上面的 MCP 地址登录授权，无需手动创建令牌。",
-    "empty": "还没有通过 OAuth 授权的应用。支持 MCP OAuth 2.1 的客户端可直接用上面的 MCP 地址发起连接。",
     "confirmRevoke": "吊销「{name}」的授权？它的访问令牌与刷新令牌会立刻失效。",
     "title": "授权应用接入",
     "subtitle": "「{name}」请求通过 MCP 访问你的 Calends 账本。",
@@ -129,5 +132,17 @@
       "invalidRedirect": "回调地址与该应用已注册的 redirect_uri 不匹配。",
       "invalidTarget": "请求的 MCP 服务地址与当前 Calends 实例不匹配。"
     }
+  },
+  "useToken": "改用令牌",
+  "useOAuth": "改用 OAuth 授权",
+  "agentPromptOAuth": "请把我的 Calends 订阅账本接入为你的 MCP 服务器，名称叫 calends。{where}\n\n{code}\n\n添加好后提醒我完成授权：{auth}\n\n授权后调用 {verify} 工具验证一下，再告诉我现在有几个在用的订阅。",
+  "auth": {
+    "claudeCode": "在 Claude Code 里输入 /mcp，选择 calends 并登录。浏览器打开 Calends 授权页后，点「允许接入」。",
+    "codex": "第二行命令会打开浏览器。浏览器打开 Calends 授权页后，点「允许接入」。",
+    "cursor": "在 Cursor 设置的 MCP 列表里，点 calends 旁的登录按钮。浏览器打开 Calends 授权页后，点「允许接入」。",
+    "claude": "点「连接」。网页、桌面和手机端共用这个连接器。浏览器打开 Calends 授权页后，点「允许接入」。",
+    "chatgpt": "认证方式选 OAuth，点「创建」。浏览器打开 Calends 授权页后，点「允许接入」。",
+    "gemini": "在 Gemini CLI 里输入 /mcp auth calends。浏览器打开 Calends 授权页后，点「允许接入」。",
+    "antigravity": "保存后在 Antigravity 的 MCP 列表里登录 calends。浏览器打开 Calends 授权页后，点「允许接入」。"
   }
 }

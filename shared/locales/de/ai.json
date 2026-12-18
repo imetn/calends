@@ -8,11 +8,11 @@
   "copyFailed": "Kopieren fehlgeschlagen",
   "neverUsed": "Nie verwendet",
   "tokenPlaceholder": "<dein-token>",
-  "tokens": {
-    "one": "Token\n{count}",
-    "other": "Tokens\n{count}"
+  "connected": {
+    "one": "Verbunden\n{count}",
+    "other": "Verbunden\n{count}"
   },
-  "noTokens": "Noch keine Tokens. Erstelle eins und gib es dem KI-Assistenten, den du verbinden willst.",
+  "noConnections": "Noch keine KI-Assistenten verbunden.",
   "lastUsed": "Zuletzt verwendet {time}",
   "confirmRevoke": "„{name}“ widerrufen? Jeder KI-Assistent, der es nutzt, verliert sofort den Zugriff.",
   "revoke": "Widerrufen",
@@ -54,7 +54,10 @@
     "codex": "Führe das in deinem Terminal aus. Füge die export-Zeile deinem Shell-Profil hinzu, damit das Token Neustarts übersteht.",
     "file": "Füge das zu {path} hinzu.",
     "grokbot": "In Grok Bot unter Einstellungen → Plugins einen MCP-Server hinzufügen und Name, URL und Header wie unten eintragen. Grok Bot läuft in der Cloud, die Adresse muss öffentlich erreichbar sein.",
-    "http": "Jeder MCP-Client mit Streamable HTTP. Das ist eine kurze Testanfrage."
+    "http": "Jeder MCP-Client mit Streamable HTTP. Das ist eine kurze Testanfrage.",
+    "claude": "Öffne in Claude Einstellungen → Connectors, füge einen benutzerdefinierten Connector namens Calends hinzu und füge die URL unten ein.",
+    "chatgpt": "Öffne in ChatGPT Einstellungen → Apps → Erweiterte Einstellungen, aktiviere den Entwicklermodus, erstelle eine App namens Calends und füge die URL unten ein.",
+    "antigravity": "Klicke in der MCP-Serververwaltung von Antigravity auf „View raw config“ und füge die Konfiguration unten hinzu."
   },
   "via": {
     "command": "Terminalbefehl",
@@ -67,12 +70,17 @@
     "token": "Token",
     "tokenNeeded": "Tokens werden nur einmal angezeigt.",
     "createFor": "Token für {name} erstellen",
-    "send": "An {name} senden"
+    "send": "An {name} senden",
+    "add": "In {name} hinzufügen",
+    "authorize": "Autorisieren",
+    "done": "Fertig",
+    "waiting": "Warte auf Autorisierung",
+    "linked": "{name} verbunden"
   },
   "status": {
     "on": "KI-Zugriff ist aktiviert",
     "off": "KI-Zugriff ist deaktiviert",
-    "onHint": "Mit einem gültigen Token kann ein KI-Assistent im Rahmen der zugewiesenen Berechtigungen auf das Buch zugreifen.",
+    "onHint": "Autorisierte KI-Assistenten können im Rahmen der erteilten Berechtigungen auf das Kassenbuch zugreifen.",
     "offHint": "Alle MCP-Anfragen werden abgelehnt, bis du ihn wieder aktivierst."
   },
   "promptLabel": "Prompt",
@@ -81,9 +89,9 @@
   "agentPrompt": "Verbinde mein Calends-Abo-Konto als MCP-Server namens „calends“. {where}\n\n{code}\n\nWenn alles eingerichtet ist, ruf das Tool {verify} auf, um es zu prüfen, und sag mir, wie viele aktive Abos ich habe.",
   "col": {
     "name": "Name",
-    "key": "Schlüssel",
     "created": "Erstellt",
-    "lastUsed": "Zuletzt verwendet"
+    "lastUsed": "Zuletzt verwendet",
+    "credential": "Zugang"
   },
   "domain": {
     "overview": "Übersicht & Statistik",
@@ -104,12 +112,6 @@
     "copied": "SKILL.md kopiert"
   },
   "oauth": {
-    "apps": {
-      "one": "Autorisierte Apps (OAuth)\n{count}",
-      "other": "Autorisierte Apps (OAuth)\n{count}"
-    },
-    "sectionHint": "OAuth-2.1-Clients wie Claude.ai, ChatGPT und mobile Apps können sich direkt über die obige MCP-URL verbinden, ohne manuell ein Token anzulegen.",
-    "empty": "Noch keine OAuth-Apps autorisiert. Clients mit MCP OAuth 2.1 können sich direkt über die obige MCP-URL anmelden.",
     "confirmRevoke": "„{name}“ widerrufen? Zugriffs- und Aktualisierungs-Token verlieren sofort ihre Gültigkeit.",
     "title": "Verbindung autorisieren",
     "subtitle": "„{name}“ möchte über MCP auf dein Calends-Konto zugreifen.",
@@ -132,5 +134,17 @@
       "invalidRedirect": "Die Callback-URL stimmt nicht mit den registrierten Weiterleitungsadressen dieser Anwendung überein.",
       "invalidTarget": "Die angeforderte MCP-Serveradresse stimmt nicht mit dieser Calends-Instanz überein."
     }
+  },
+  "useToken": "Stattdessen Token verwenden",
+  "useOAuth": "Stattdessen OAuth verwenden",
+  "agentPromptOAuth": "Verbinde mein Calends-Abo-Kassenbuch als MCP-Server namens „calends“. {where}\n\n{code}\n\nErinnere mich danach daran, die Autorisierung abzuschließen: {auth}\n\nRufe anschließend das Tool {verify} auf, um die Verbindung zu prüfen, und sag mir, wie viele aktive Abos ich habe.",
+  "auth": {
+    "claudeCode": "Gib in Claude Code /mcp ein, wähle calends und melde dich an. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "codex": "Der zweite Befehl öffnet deinen Browser. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "cursor": "Klicke in den Cursor-Einstellungen in der MCP-Liste neben calends auf die Anmeldeschaltfläche. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "claude": "Klicke auf „Verbinden“. Der Connector gilt für Web, Desktop und Mobil. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "chatgpt": "Wähle OAuth als Authentifizierung und klicke auf „Erstellen“. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "gemini": "Gib in Gemini CLI /mcp auth calends ein. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "antigravity": "Melde dich nach dem Speichern in der MCP-Liste von Antigravity bei calends an. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“."
   }
 }

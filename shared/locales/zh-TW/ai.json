@@ -8,10 +8,10 @@
   "copyFailed": "複製失敗",
   "neverUsed": "從未使用",
   "tokenPlaceholder": "<你的權杖>",
-  "tokens": {
-    "other": "權杖\n{count} 個"
+  "connected": {
+    "other": "已連接\n{count} 個"
   },
-  "noTokens": "還沒有權杖。新增一個，交給要連接的 AI 助理。",
+  "noConnections": "還沒有連接的 AI 助理。",
   "lastUsed": "最近使用 {time}",
   "confirmRevoke": "撤銷「{name}」？使用它的 AI 助理會立即失去存取權限。",
   "revoke": "撤銷",
@@ -52,7 +52,10 @@
     "codex": "在終端機中執行。把 export 那一行加到 shell 設定檔裡，重新啟動後權杖仍然有效。",
     "file": "新增到 {path}。",
     "grokbot": "在 Grok Bot 開啟 設定 → Plugins，新增 MCP 伺服器，依下方填寫名稱、位址和請求標頭。Grok Bot 在雲端執行，位址需要公開網路可存取。",
-    "http": "任何支援 Streamable HTTP 的 MCP 用戶端都可以。下方是一則測試請求。"
+    "http": "任何支援 Streamable HTTP 的 MCP 用戶端都可以。下方是一則測試請求。",
+    "claude": "開啟 Claude 設定 → 連接器，新增自訂連接器，名稱填 Calends，網址填下面這行。",
+    "chatgpt": "開啟 ChatGPT 設定 → 應用程式 → 進階設定，開啟開發者模式後建立應用程式，名稱填 Calends，網址填下面這行。",
+    "antigravity": "在 Antigravity 的 MCP 伺服器管理中點「View raw config」，加入下面的設定。"
   },
   "via": {
     "command": "終端機指令",
@@ -65,12 +68,17 @@
     "token": "權杖",
     "tokenNeeded": "權杖只在建立時顯示一次。",
     "createFor": "為 {name} 建立權杖",
-    "send": "傳給 {name}"
+    "send": "傳給 {name}",
+    "add": "在 {name} 中新增",
+    "authorize": "授權",
+    "done": "完成",
+    "waiting": "等待授權",
+    "linked": "已連接 {name}"
   },
   "status": {
     "on": "AI 存取已開啟",
     "off": "AI 存取已關閉",
-    "onHint": "持有有效權杖的 AI 助理可依權杖權限存取帳本。",
+    "onHint": "已授權的 AI 助理可依授權權限存取帳本。",
     "offHint": "重新開啟前，所有 MCP 請求都會被拒絕。"
   },
   "promptLabel": "提示詞",
@@ -79,9 +87,9 @@
   "agentPrompt": "請把我的 Calends 訂閱帳本接入為你的 MCP 伺服器，名稱叫 calends。{where}\n\n{code}\n\n設定好後呼叫 {verify} 工具驗證一下，再告訴我現在有幾個使用中的訂閱。",
   "col": {
     "name": "名稱",
-    "key": "金鑰",
     "created": "建立",
-    "lastUsed": "最近使用"
+    "lastUsed": "最近使用",
+    "credential": "憑證"
   },
   "domain": {
     "overview": "概覽與統計",
@@ -102,11 +110,6 @@
     "copied": "SKILL.md 已複製"
   },
   "oauth": {
-    "apps": {
-      "other": "已授權應用程式（OAuth）\n{count} 個"
-    },
-    "sectionHint": "支援 OAuth 2.1 的用戶端（如 Claude.ai、ChatGPT 或 iOS 應用程式）可直接使用上方的 MCP 網址登入授權，無需手動建立權杖。",
-    "empty": "尚未有透過 OAuth 授權的應用程式。支援 MCP OAuth 2.1 的用戶端可直接透過上方的 MCP 網址連線。",
     "confirmRevoke": "撤銷「{name}」的授權？其存取權杖與重新整理權杖會立即失效。",
     "title": "授權應用程式連線",
     "subtitle": "「{name}」要求透過 MCP 存取你的 Calends 帳本。",
@@ -129,5 +132,17 @@
       "invalidRedirect": "回呼網址與此應用程式已註冊的 redirect_uri 不符。",
       "invalidTarget": "要求的 MCP 服務網址與目前的 Calends 執行個體不符。"
     }
+  },
+  "useToken": "改用權杖",
+  "useOAuth": "改用 OAuth 授權",
+  "agentPromptOAuth": "請把我的 Calends 訂閱帳本接入為你的 MCP 伺服器，名稱叫 calends。{where}\n\n{code}\n\n新增好後提醒我完成授權：{auth}\n\n授權後呼叫 {verify} 工具驗證一下，再告訴我現在有幾個使用中的訂閱。",
+  "auth": {
+    "claudeCode": "在 Claude Code 中輸入 /mcp，選擇 calends 並登入。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "codex": "第二行指令會開啟瀏覽器。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "cursor": "在 Cursor 設定的 MCP 清單中，點 calends 旁的登入按鈕。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "claude": "點「連接」。網頁、桌面和手機端共用這個連接器。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "chatgpt": "驗證方式選 OAuth，點「建立」。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "gemini": "在 Gemini CLI 中輸入 /mcp auth calends。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "antigravity": "儲存後在 Antigravity 的 MCP 清單中登入 calends。瀏覽器開啟 Calends 授權頁後，點「允許接入」。"
   }
 }
