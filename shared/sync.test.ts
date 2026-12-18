@@ -616,6 +616,20 @@ test('审查 P1-4：付款改写与删除、充值改删都按内容与冻结笔
   assert.equal(((await rawSub(f.env)).readings as Array<{ values: Record<string, number> }>)[0].values.kwh, 120);
 });
 
+test('import_ledger：设备副本没有订阅而服务器有时拒绝，账本不动；名册必须是数组', async () => {
+  const f = await fixture();
+  const a = await device(f.env);
+  await a.push([SUB()]);
+  const before = (await loadState(f.env)).subscriptions.map((s) => s.id);
+  assert.equal(before.length, 1);
+  for (const objects of [[], [['kv/people', []]], [['kv/people', { not: 'array' }]], [['kv/auth', { x: 1 }]]]) {
+    const r = await a.push([{ name: 'import_ledger@1', recoveryId: `rec-${JSON.stringify(objects)}`, objects }]);
+    assert.equal(r.body.rejections.length, 1, JSON.stringify(objects));
+    assert.equal(r.body.rejections[0].code, 'invalid');
+  }
+  assert.deepEqual((await loadState(f.env)).subscriptions.map((s) => s.id), before);
+});
+
 test('审查 P2：import_ledger 同日期汇率以副本为准（含来源）；fx_fill 仍服务器优先', async () => {
   const f = await fixture();
   await f.env.DB.prepare("INSERT INTO fx_daily (date, rates, source) VALUES ('2026-03-01', '{\"EUR\":0.8}', 'ecb')").run();

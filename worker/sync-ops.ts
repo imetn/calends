@@ -684,12 +684,17 @@ export class SyncExec {
       if (k.kind === 'sub') subs.push({ ...(doc as Subscription), id: k.id });
       else if (k.kind === 'method') methods.push({ ...(doc as PaymentMethod), id: k.id });
       else if (k.kind === 'kv' && k.id === 'settings') settings = projectSettings(doc as Record<string, unknown>) ?? {};
-      else if (k.kind === 'kv') people = doc as Person[];
+      else if (k.kind === 'kv' && k.id === 'people') {
+        if (!Array.isArray(doc)) return reject('invalid', 'import_ledger kv/people');
+        people = doc as Person[];
+      } else if (k.kind === 'kv') return reject('invalid', `import_ledger kv/${k.id}`);
       else {
         const d = doc as { rates?: Record<string, number>; source?: unknown };
         fx.push([k.id, (d.rates ?? doc) as Record<string, number>, typeof d.source === 'string' ? d.source : 'import']);
       }
     }
+    // 设备副本一条订阅都没有、服务器却有：多半是设备读取失败或误操作，拒绝整本替换，不让服务器账本被清空
+    if (!subs.length && this.store.ids('subscriptions').length) return reject('invalid', 'import_ledger: device copy has no subscriptions');
     const priv = Object.fromEntries(Object.entries(this.settings()).filter(([f]) => !isSyncedSetting(f)));
     // 原样写入设备账本的文档（不重盖 updatedAt）：导入后服务器同步视图应逐字节等于副本
     const w: LedgerWrites = {
