@@ -3,6 +3,7 @@
 // 令牌与授权码全部采用不透明随机串，数据库只存 SHA-256 哈希；支持刷新令牌轮换与单连接吊销。
 import { constantEqual, randomToken, sha256 } from './auth.ts';
 import type { Env } from './env.ts';
+import { raceDeadline, readBounded } from './img.ts';
 import { getSettings } from './store.ts';
 import { fetchPublic } from './url-guard.ts';
 
@@ -47,10 +48,13 @@ const DCR_WINDOW_MS = 15 * 60_000;
 const DCR_MAX_HITS = 20;
 const MAX_REDIRECT_URIS = 10;
 const MAX_CIMD_BYTES = 64 * 1024;
+const CIMD_TIMEOUT_MS = 10_000;
 
 const BLOCKED_SCHEMES = new Set(['javascript:', 'data:', 'blob:', 'file:', 'vbscript:', 'about:', 'ftp:', 'ws:', 'wss:', 'mailto:', 'tel:', 'http:', 'https:']);
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+/** code_challenge 是 base64url(SHA-256)；code_verifier 按 RFC 7636 可含全部 unreserved 字符 */
 const PKCE_RE = /^[A-Za-z0-9_-]{43,128}$/;
+const VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
 
 export const OAUTH_CORS: Record<string, string> = {
   'access-control-allow-origin': '*',
@@ -362,13 +366,36 @@ export async function resolveClient(env: Env, clientId: string): Promise<{ clien
     }
     return { error: 'Unknown client_id' };
   }
-  const res = await fetchPublic(id, { headers: { accept: 'application/json' } });
-  if (!res || !res.ok) return { error: 'Failed to fetch client metadata document' };
-  const buf = await res.arrayBuffer();
-  if (buf.byteLength > MAX_CIMD_BYTES) return { error: 'Client metadata document is too large' };
+  // 与 /api/img 相同：限时并边读边限大小，慢速或超大的响应不会拖住进程
+  const deadline = Date.now() + CIMD_TIMEOUT_MS;
+  const ac = new AbortController();
+  let read: Awaited<ReturnType<typeof readBounded>>;
+  try {
+    const fetched = await raceDeadline(fetchPublic(id, { headers: { accept: 'application/json' }, signal: ac.signal }), deadline);
+    if (fetched.timedOut) {
+      ac.abort();
+      return { error: 'Failed to fetch client metadata document' };
+    }
+    const res = fetched.value;
+    if (!res || !res.ok) {
+      void res?.body?.cancel().catch(() => {});
+      return { error: 'Failed to fetch client metadata document' };
+    }
+    read = await readBounded(res, MAX_CIMD_BYTES, deadline);
+  } catch {
+    return { error: 'Failed to fetch client metadata document' };
+  }
+  if (read.status === 'tooLarge') {
+    ac.abort();
+    return { error: 'Client metadata document is too large' };
+  }
+  if (read.status !== 'ok') {
+    ac.abort();
+    return { error: 'Failed to fetch client metadata document' };
+  }
   let doc: Record<string, unknown>;
   try {
-    doc = JSON.parse(new TextDecoder().decode(buf)) as Record<string, unknown>;
+    doc = JSON.parse(new TextDecoder().decode(read.bytes)) as Record<string, unknown>;
   } catch {
     return { error: 'Client metadata document is not valid JSON' };
   }
@@ -605,7 +632,7 @@ export async function tokenEndpoint(req: Request, env: Env): Promise<Response> {
     if (!code || !redirectUri || !verifier || !clientId) {
       return oauthErr('invalid_request', 'code, redirect_uri, code_verifier and client_id are required');
     }
-    if (!PKCE_RE.test(verifier)) return oauthErr('invalid_grant', 'Invalid code_verifier');
+    if (!VERIFIER_RE.test(verifier)) return oauthErr('invalid_grant', 'Invalid code_verifier');
     const codeHash = await sha256(code);
     // 一次性原子取出并销毁授权码，防止并发重放
     const row = await env.DB.prepare(

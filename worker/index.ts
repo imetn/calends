@@ -83,6 +83,7 @@ import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
 import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
 import { syncHandler } from './sync.ts';
+import { privateSettingsArg } from './sync-ops.ts';
 import { dockerLiveHub, type LiveNotifyOptions } from './live.ts';
 import type { LiveCapability, LiveHead } from '../shared/live-protocol.ts';
 import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken, syncTokenView } from './sync-auth.ts';
@@ -152,6 +153,14 @@ const json = (data: unknown, status = 200, rev?: number | Revision) =>
     },
   });
 const bad = (msg: string, status = 400) => json({ error: msg }, status);
+/** 页面不许被别的来源嵌进 iframe（防点击劫持授权确认页）；同源仍可嵌，公开页编辑器的预览靠它 */
+function noFrame(res: Response): Response {
+  if (!res.headers.get('content-type')?.includes('text/html')) return res;
+  const headers = new Headers(res.headers);
+  headers.set('content-security-policy', "frame-ancestors 'self'");
+  headers.set('x-frame-options', 'SAMEORIGIN');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 
 function mailStatus(env: Env) {
   return env.EMAIL && env.MAIL_FROM
@@ -314,6 +323,11 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       return chat(env, body, req.signal);
     }
     const body = (await readJson(req)) as Parameters<typeof apply>[1];
+    // 与同步意图同一边界：同步令牌不能借助手改服务器私有设置（公开页、通知渠道、偏好）
+    if (body?.tool === 'update_settings') {
+      const denied = privateSettingsArg(body.args ?? {});
+      if (denied) return bad(denied);
+    }
     try {
       return await withWriteGuard(env, async () => {
         const result = await apply(env, body);
@@ -1114,7 +1128,7 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
         return new Response(asset.body, { status: asset.status, headers });
       }
     }
-    return asset;
+    return noFrame(asset);
   } catch (e) {
     if (e instanceof HttpError) return bad(e.message, e.status);
     if (e instanceof RevConflictError) return bad(e.message, 409);

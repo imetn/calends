@@ -65,6 +65,17 @@ export const SYNC_INTENTS = [
   'set_proxy',
 ] as const;
 
+/**
+ * 同步令牌只能改两端共享的设置：通知渠道、偏好、公开页等私有项留在服务器（docs/sync-api.md）。
+ * 同步意图与 App 经服务器助手确认的写入共用这条检查；返回违规说明，合规返回 undefined。
+ */
+export function privateSettingsArg(a: unknown): string | undefined {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return 'update_settings: args must be an object';
+  if ('channel_enabled' in a || 'prefs' in a) return 'update_settings: only synced settings';
+  const bad = Object.keys(((a as { set?: object }).set as object) ?? {}).find((k) => !isSyncedSetting(k));
+  return bad ? `update_settings: ${bad}` : undefined;
+}
+
 /** update_subscription 的 set 键 → 订阅文档字段 */
 const SUB_SET_KEYS: Record<string, string> = {
   show_on_public: 'showOnPublic',
@@ -279,9 +290,8 @@ export class SyncExec {
   private async intent(name: string, op: SyncOp, today: string): Promise<OpResult> {
     const a = { ...op.args };
     if (name === 'update_settings') {
-      if ('channel_enabled' in a || 'prefs' in a) return reject('invalid', 'update_settings: only synced settings');
-      const bad = Object.keys((a.set as object) ?? {}).find((k) => !isSyncedSetting(k));
-      if (bad) return reject('invalid', `update_settings: ${bad}`);
+      const bad = privateSettingsArg(a);
+      if (bad) return reject('invalid', bad);
     }
     if (name === 'record_payment') a.allow_duplicate = true;
 

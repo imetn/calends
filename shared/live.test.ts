@@ -260,6 +260,19 @@ test('LiveHub：上限 429；同令牌同安装重连顶替旧连接（bye repla
   assert.equal(hub.size, 0);
 });
 
+test('LiveHub：鉴权通过后、登记前令牌被吊销，登记后立即 bye revoked，不留长连接', { timeout: 5000 }, async () => {
+  const env = await fresh();
+  await createSyncToken(env, 'Fictional App');
+  const hub = new LiveHub({ heartbeatMs: 60_000, pollMs: 60_000 });
+  hubs.push(hub);
+  hub.closeByToken('t-race', 'revoked');
+  const r = reader(await hub.subscribe(subReq(), env, { tokenId: 't-race', installId: 'A' }));
+  assert.equal((await r.event())!.event, 'hi');
+  assert.deepEqual((await r.event())!.msg, { t: 'bye', reason: 'revoked' });
+  assert.equal(await r.event(), null);
+  assert.equal(hub.size, 0);
+});
+
 const call = (env: Env, path: string, init: RequestInit & { token?: string } = {}) =>
   worker.fetch(
     new Request(`https://example.test/api/sync/v1/${path}`, {

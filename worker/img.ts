@@ -103,7 +103,7 @@ export function sniffImageType(headerType: string | null, bytes: Uint8Array): st
   return undefined;
 }
 
-async function raceDeadline<T>(promise: Promise<T>, deadline: number): Promise<{ timedOut: true } | { timedOut: false; value: T }> {
+export async function raceDeadline<T>(promise: Promise<T>, deadline: number): Promise<{ timedOut: true } | { timedOut: false; value: T }> {
   const left = deadline - Date.now();
   if (left <= 0) return { timedOut: true };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -117,7 +117,7 @@ async function raceDeadline<T>(promise: Promise<T>, deadline: number): Promise<{
   }
 }
 
-async function readBounded(
+export async function readBounded(
   res: Response,
   maxBytes: number,
   deadline: number,

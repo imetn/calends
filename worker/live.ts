@@ -70,6 +70,7 @@ export class LiveHub {
   private readonly heartbeatMs: number;
   private readonly pollMs: number;
   private readonly subs = new Map<number, LiveSubscriber>();
+  private readonly revoked = new Set<string>();
   private nextId = 1;
   /** 最近一次广播（或第一个订阅建立时）的头；与它不同才发 changed */
   private last: LiveHead | null = null;
@@ -159,6 +160,8 @@ export class LiveHub {
       }, this.pollMs);
     sub.send('hi', { t: 'hi', v: 1, gen: head.gen, seq: head.seq, hb: SSE_HEARTBEAT_SEC });
     beat = timer(() => write(': ping\n\n'), this.heartbeatMs);
+    // 鉴权到登记之间令牌可能刚被吊销（closeByToken 当时还找不到这条连接）：登记后按已吊销记录再核对一次
+    if (opts.tokenId !== undefined && this.revoked.has(opts.tokenId)) sub.close('revoked');
     return new Response(stream, { headers: SSE_HEADERS });
   }
 
@@ -188,6 +191,11 @@ export class LiveHub {
 
   /** 吊销令牌：该令牌的所有连接 bye revoked 后关闭 */
   closeByToken(tokenId: string, reason: LiveByeReason): void {
+    if (reason === 'revoked') {
+      // 吊销的令牌不会再通过鉴权，只需记住最近的一批覆盖「已鉴权、未登记」的窗口
+      this.revoked.add(tokenId);
+      if (this.revoked.size > 256) this.revoked.delete(this.revoked.values().next().value as string);
+    }
     for (const s of this.subs.values()) if (s.tokenId === tokenId) s.close(reason);
   }
 
