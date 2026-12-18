@@ -2,7 +2,7 @@ import './mobile-app-showcase.css';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { encode } from 'uqr';
 import { localTime } from '../../../shared/format.ts';
-import { t } from '../../../shared/i18n.ts';
+import { locale, t } from '../../../shared/i18n.ts';
 import { base } from '../base.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Icon } from '../components/icons.tsx';
@@ -159,12 +159,17 @@ export function CalendsAppIcon({ size = 48 }: { size?: number }) {
   );
 }
 
-function TestFlightLink() {
+/** 官网下载页，按界面语言跳到对应语言版本；简体中文在根路径 */
+export const appsPageUrl = () => {
+  const loc = locale().toLowerCase();
+  return `https://calends.date${loc === 'zh-cn' ? '' : `/${loc === 'en-au' ? 'en' : loc}`}/apps/`;
+};
+
+function AppsLink() {
   return (
-    <a className="btn app-testflight" href="https://testflight.apple.com/join/bSATXquJ" target="_blank" rel="noopener noreferrer">
-      <img src={base('/icons/testflight.png')} width="22" height="22" alt="" />
-      <span>{t('settings.security.apps.joinTestFlight')}</span>
-      <ArrowUpRight size={15} />
+    <a className="btn app-download" href={appsPageUrl()} target="_blank" rel="noopener noreferrer">
+      <Icon name="download" size={16} />
+      <span>{t('settings.security.apps.download')}</span>
     </a>
   );
 }
@@ -223,7 +228,7 @@ export function MobileAppTopSection({ apps, onDismiss }: { apps: SyncTokensState
       </div>
       {!choosing && (
         <div className="app-entry-actions">
-          <TestFlightLink />
+          <AppsLink />
           <ConnectDeviceButton apps={apps} />
         </div>
       )}
@@ -325,7 +330,7 @@ export function MobileAppBottomSection({ apps, onPinToTop }: { apps: SyncTokensS
       {open && (
         <div className="cell app-docked">
           <div className="app-entry-actions">
-            <TestFlightLink />
+            <AppsLink />
             <ConnectDeviceButton apps={apps} />
           </div>
           <div className="app-dock-tools">

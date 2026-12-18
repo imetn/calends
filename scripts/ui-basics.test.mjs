@@ -2598,7 +2598,7 @@ test('The device connection group precedes General and respects deployment, dock
     'useEffect',
     't',
     'CalendsAppIcon',
-    'TestFlightLink',
+    'AppsLink',
     'ConnectDeviceButton',
     'IconButton',
     'Icon',
@@ -2635,7 +2635,7 @@ test('The device connection group precedes General and respects deployment, dock
     React.useEffect,
     (key) => key,
     emptyIcon,
-    () => 'testflight',
+    () => 'apps-link',
     () => 'pair-device',
     'button',
     ({ name }) => React.createElement('i', { 'data-icon': name }),
@@ -2648,7 +2648,7 @@ test('The device connection group precedes General and respects deployment, dock
     return renderToStaticMarkup(React.createElement(entry, { apps: {}, onDismiss: (choice) => (dock = choice) }));
   };
   const normal = renderTop();
-  assert.match(normal, /testflight.*pair-device.*apps.dismiss.*data-icon="x"/);
+  assert.match(normal, /apps-link.*pair-device.*apps.dismiss.*data-icon="x"/);
   assert.doesNotMatch(normal, /apps.hideEntry|apps.moveToBottom/);
   for (const [action, expected] of [
     ['cancel', 'top'],
@@ -2661,7 +2661,7 @@ test('The device connection group precedes General and respects deployment, dock
     tap('dismiss');
     assert.equal(dock, 'top');
     const options = renderTop();
-    assert.doesNotMatch(options, /testflight|pair-device|data-icon="x"/);
+    assert.doesNotMatch(options, /apps-link|pair-device|data-icon="x"/);
     assert.match(options, /apps.cancel.*apps.hideEntry.*apps.moveToBottom/, 'Tab from the toggle should reach both options');
     for (const key of ['hideEntry', 'moveToBottom', 'cancel']) {
       click(key);
@@ -2686,18 +2686,18 @@ test('The device connection group precedes General and respects deployment, dock
   assert.equal(dock, 'bottom', 'keyboard and assistive clicks do not require a pointer');
   assert.match(settingsSrc, /appPosition === 'hidden' && \(\s*<IconButton[^>]*onClick=\{restoreAppEntry\}/);
   assert.match(settingsSrc, /const restoreAppEntry = \(\) => \{\s*setAppsDock\('top'\)/);
-  const Link = new Function('React', 'base', 't', 'ArrowUpRight', `${compile('TestFlightLink')}; return TestFlightLink;`)(
+  const Link = new Function('React', 't', 'Icon', 'appsPageUrl', `${compile('AppsLink')}; return AppsLink;`)(
     React,
-    (path) => '/subpath' + path,
     (key) => key,
     () => null,
+    () => 'https://calends.date/en/apps/',
   );
   const html = renderToStaticMarkup(React.createElement(Link));
-  assert.ok(html.includes('href="https://testflight.apple.com/join/bSATXquJ"'));
-  assert.ok(html.includes('src="/subpath/icons/testflight.png"'));
+  assert.ok(html.includes('href="https://calends.date/en/apps/"'));
+  assert.doesNotMatch(mobileSrc, /testflight/i, 'the entry links to the website download page, not TestFlight');
   assert.ok(html.includes('rel="noopener noreferrer"'));
   assert.doesNotMatch(mobileSrc, /AppShowcaseVisual|app-hero/);
-  assert.doesNotMatch(compile('MobileAppDevices'), /TestFlightLink|\bapp-entry\b/);
+  assert.doesNotMatch(compile('MobileAppDevices'), /AppsLink|\bapp-entry\b/);
   assert.match(compile('DeviceRow'), /ConfirmButton/);
   assert.match(compile('PairSheet'), /onAdvanced/);
 
@@ -2727,7 +2727,7 @@ test('The device connection group precedes General and respects deployment, dock
     'Icon',
     'CatGlyph',
     'CalendsAppIcon',
-    'TestFlightLink',
+    'AppsLink',
     `${compile('ConnectDeviceButton')}; ${compile('MobileAppBottomSection')}; return MobileAppBottomSection;`,
   )(
     captureButtons,
@@ -2747,10 +2747,10 @@ test('The device connection group precedes General and respects deployment, dock
   const closed = renderBottom();
   assert.match(closed, /aria-expanded="false".*calends-app-ico.*width="24".*apps\.entry/);
   assert.equal(controls.size, 1);
-  assert.doesNotMatch(closed, /apps\.joinTestFlight|apps\.connectDevice|apps\.advanced|apps\.pinToTop/);
+  assert.doesNotMatch(closed, /apps\.download|apps\.connectDevice|apps\.advanced|apps\.pinToTop/);
   click('entry');
   const expanded = renderBottom();
-  assert.match(expanded, /aria-expanded="true".*app-entry-actions.*apps\.joinTestFlight.*apps\.connectDevice.*app-dock-tools.*apps\.advanced.*apps\.pinToTop/);
+  assert.match(expanded, /aria-expanded="true".*app-entry-actions.*apps\.download.*apps\.connectDevice.*app-dock-tools.*apps\.advanced.*apps\.pinToTop/);
   assert.equal(expanded.match(/class="cell /g).length, 2, 'one disclosure and one compact action area');
   click('connectDevice');
   click('advanced');
