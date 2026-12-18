@@ -31,7 +31,8 @@ export function createAssets(dir) {
   for (const name of readdirSync(dir, { recursive: true })) {
     const file = join(dir, name);
     const stat = statSync(file);
-    if (!stat.isFile()) continue;
+    // _headers 是给 Cloudflare 静态资源的配置，不作为文件对外提供（容器里由 Worker 统一设置响应头）
+    if (!stat.isFile() || name === '_headers') continue;
     files.set(`/${relative(dir, file).split(sep).join('/')}`, { file, size: stat.size, etag: `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"` });
   }
   const index = files.get('/index.html');

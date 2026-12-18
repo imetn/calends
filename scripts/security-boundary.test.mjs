@@ -56,6 +56,11 @@ test('页面带同源嵌入限制，接口响应不受影响', async (t) => {
   assert.equal(page.headers.get('x-frame-options'), 'SAMEORIGIN');
   const api = await call('/api/sync/v1/hello');
   assert.equal(api.headers.get('x-frame-options'), null);
+  // 只让部分路径先跑 Worker 的 Cloudflare 部署，页面直接由静态资源返回，靠 _headers 带上同样的头
+  const rules = readFileSync(new URL('../app/public/_headers', import.meta.url), 'utf8');
+  assert.match(rules, /^\/\*$/m);
+  assert.match(rules, /Content-Security-Policy: frame-ancestors 'self'/);
+  assert.match(rules, /X-Frame-Options: SAMEORIGIN/);
 });
 
 test('CIMD 文档超过上限：没有 content-length 的流式响应也在读到上限时拒绝', { timeout: 5000 }, async (t) => {

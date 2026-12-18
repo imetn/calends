@@ -1,0 +1,4 @@
+# Cloudflare 静态资源响应头：页面不许被其他来源嵌入（Worker 先跑时由 worker/index.ts 的 noFrame 设同样的值）
+/*
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
