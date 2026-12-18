@@ -65,7 +65,6 @@
   },
   "step": {
     "token": "Jeton",
-    "tokenReady": "Utilise « {name} », inclus dans l’extrait ci-dessous",
     "tokenNeeded": "Les jetons ne sont affichés qu’une seule fois.",
     "createFor": "Créer un jeton pour {name}",
     "send": "Envoyer à {name}"

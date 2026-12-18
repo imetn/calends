@@ -63,7 +63,6 @@
   },
   "step": {
     "token": "토큰",
-    "tokenReady": "“{name}” 사용 중, 아래 스니펫에 포함됨",
     "tokenNeeded": "토큰은 한 번만 표시됩니다.",
     "createFor": "{name}용 토큰 만들기",
     "send": "{name}에 보내기"

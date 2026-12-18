@@ -63,7 +63,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenReady": "Đang dùng “{name}”, đã có trong đoạn bên dưới",
     "tokenNeeded": "Token chỉ hiển thị một lần.",
     "createFor": "Tạo token cho {name}",
     "send": "Gửi cho {name}"

@@ -63,7 +63,6 @@
   },
   "step": {
     "token": "トークン",
-    "tokenReady": "「{name}」を使用中。下のスニペットに含まれています",
     "tokenNeeded": "トークンは一度しか表示されません。",
     "createFor": "{name} 用のトークンを作成",
     "send": "{name} に送る"

@@ -3186,3 +3186,12 @@ test('non-renewing and upcoming-phase previews surface service_expires and upcom
   assert.equal(lifetimeSaved.structuredContent.computed.after.status, 'lifetime');
   assert.equal(lifetimeSaved.structuredContent.computed.after.service_expires, null);
 });
+
+test('令牌列表只存开头和末 4 位，用于遮蔽显示', async () => {
+  const f = fixture();
+  const { token, item } = await createToken(f.env, 'Fictional key', 'read');
+  assert.equal(item.prefix, token.slice(0, 12));
+  assert.equal(item.last4, token.slice(-4));
+  const stored = JSON.stringify(f.db.prepare("SELECT value FROM kv WHERE key = 'mcpTokens'").get());
+  assert.ok(!stored.includes(token), 'plaintext token must not be stored');
+});

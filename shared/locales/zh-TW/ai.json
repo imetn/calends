@@ -63,7 +63,6 @@
   },
   "step": {
     "token": "權杖",
-    "tokenReady": "使用「{name}」，已寫進下方的設定",
     "tokenNeeded": "權杖只在建立時顯示一次。",
     "createFor": "為 {name} 建立權杖",
     "send": "傳給 {name}"
