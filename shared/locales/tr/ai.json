@@ -1,6 +1,6 @@
 {
   "title": "Yapay zekâ erişimi",
-  "newToken": "Yeni token",
+  "newConnection": "Yeni bağlantı",
   "mcpUrl": "MCP URL'si",
   "urlCopied": "URL kopyalandı",
   "copy": "Kopyala",
@@ -17,7 +17,7 @@
   "confirmRevoke": "“{name}” iptal edilsin mi? Bunu kullanan yapay zekâ asistanı erişimini hemen kaybeder.",
   "revoke": "İptal et",
   "revoked": "İptal edildi",
-  "setup": "Kurulum",
+  "agents": "Desteklenen yapay zekâ araçları",
   "tools": {
     "one": "Kullanılabilir araçlar\n{count}",
     "other": "Kullanılabilir araçlar\n{count}"
@@ -68,8 +68,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenNeeded": "Token'lar yalnızca bir kez gösterilir.",
-    "createFor": "{name} için token oluştur",
     "send": "{name} uygulamasına gönder",
     "add": "{name} içine ekleyin",
     "authorize": "Yetkilendir",
@@ -135,8 +133,6 @@
       "invalidTarget": "İstenen MCP sunucu adresi bu Calends örneğiyle eşleşmiyor."
     }
   },
-  "useToken": "Bunun yerine token kullan",
-  "useOAuth": "Bunun yerine OAuth kullan",
   "agentPromptOAuth": "Calends abonelik defterimi \"calends\" adlı bir MCP sunucusu olarak bağla. {where}\n\n{code}\n\nEkledikten sonra yetkilendirmeyi tamamlamamı hatırlat: {auth}\n\nArdından çalıştığını doğrulamak için {verify} aracını çağır ve kaç aktif aboneliğim olduğunu söyle.",
   "auth": {
     "claudeCode": "Claude Code içinde /mcp yazın, calends seçin ve oturum açın. Tarayıcıda Calends yetkilendirme sayfası açılınca \"Yetkilendir\"e tıklayın.",
@@ -146,5 +142,12 @@
     "chatgpt": "Kimlik doğrulama olarak OAuth seçin ve \"Oluştur\"a tıklayın. Tarayıcıda Calends yetkilendirme sayfası açılınca \"Yetkilendir\"e tıklayın.",
     "gemini": "Gemini CLI içinde /mcp auth calends yazın. Tarayıcıda Calends yetkilendirme sayfası açılınca \"Yetkilendir\"e tıklayın.",
     "antigravity": "Kaydettikten sonra Antigravity MCP listesinden calends için oturum açın. Tarayıcıda Calends yetkilendirme sayfası açılınca \"Yetkilendir\"e tıklayın."
+  },
+  "method": {
+    "label": "Bağlantı yöntemi",
+    "oauth": "Oturum açma (OAuth)",
+    "oauthDesc": "Yapay zekâ uygulamanızdan Calends yetkilendirme sayfasını açıp \"Yetkilendir\"e tıklayın. Kopyalanacak anahtar yok. Uygulamanın desteklemesi gerekir; örneğin Claude, ChatGPT veya Cursor.",
+    "token": "Token",
+    "tokenDesc": "Bir anahtar oluşturup yapay zekâ uygulamanızın yapılandırmasına yapıştırın. Her uygulamayla çalışır. Anahtar yalnızca bir kez gösterilir, güvenle saklayın."
   }
 }

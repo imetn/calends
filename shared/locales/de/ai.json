@@ -1,6 +1,6 @@
 {
   "title": "KI-Zugriff",
-  "newToken": "Neues Token",
+  "newConnection": "Neue Verbindung",
   "mcpUrl": "MCP-URL",
   "urlCopied": "URL kopiert",
   "copy": "Kopieren",
@@ -17,7 +17,7 @@
   "confirmRevoke": "„{name}“ widerrufen? Jeder KI-Assistent, der es nutzt, verliert sofort den Zugriff.",
   "revoke": "Widerrufen",
   "revoked": "Widerrufen",
-  "setup": "Einrichtung",
+  "agents": "Unterstützte KI-Tools",
   "tools": {
     "one": "Verfügbares Tool\n{count}",
     "other": "Verfügbare Tools\n{count}"
@@ -68,8 +68,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenNeeded": "Tokens werden nur einmal angezeigt.",
-    "createFor": "Token für {name} erstellen",
     "send": "An {name} senden",
     "add": "In {name} hinzufügen",
     "authorize": "Autorisieren",
@@ -135,8 +133,6 @@
       "invalidTarget": "Die angeforderte MCP-Serveradresse stimmt nicht mit dieser Calends-Instanz überein."
     }
   },
-  "useToken": "Stattdessen Token verwenden",
-  "useOAuth": "Stattdessen OAuth verwenden",
   "agentPromptOAuth": "Verbinde mein Calends-Abo-Kassenbuch als MCP-Server namens „calends“. {where}\n\n{code}\n\nErinnere mich danach daran, die Autorisierung abzuschließen: {auth}\n\nRufe anschließend das Tool {verify} auf, um die Verbindung zu prüfen, und sag mir, wie viele aktive Abos ich habe.",
   "auth": {
     "claudeCode": "Gib in Claude Code /mcp ein, wähle calends und melde dich an. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
@@ -146,5 +142,12 @@
     "chatgpt": "Wähle OAuth als Authentifizierung und klicke auf „Erstellen“. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
     "gemini": "Gib in Gemini CLI /mcp auth calends ein. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
     "antigravity": "Melde dich nach dem Speichern in der MCP-Liste von Antigravity bei calends an. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“."
+  },
+  "method": {
+    "label": "Verbindungsart",
+    "oauth": "Anmelden (OAuth)",
+    "oauthDesc": "Öffne in deiner KI-App die Calends-Autorisierungsseite und klicke auf „Autorisieren“. Kein Schlüssel zum Kopieren. Die App muss es unterstützen, etwa Claude, ChatGPT oder Cursor.",
+    "token": "Token",
+    "tokenDesc": "Erzeuge einen Schlüssel und füge ihn in die Konfiguration deiner KI-App ein. Funktioniert mit jeder App. Der Schlüssel wird nur einmal angezeigt, bewahre ihn sicher auf."
   }
 }

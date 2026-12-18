@@ -1,6 +1,6 @@
 {
   "title": "Akses AI",
-  "newToken": "Token baru",
+  "newConnection": "Koneksi baru",
   "mcpUrl": "URL MCP",
   "urlCopied": "URL disalin",
   "copy": "Salin",
@@ -16,7 +16,7 @@
   "confirmRevoke": "Cabut “{name}”? Asisten AI yang memakainya akan langsung kehilangan akses.",
   "revoke": "Cabut",
   "revoked": "Dicabut",
-  "setup": "Penyiapan",
+  "agents": "Alat AI yang didukung",
   "tools": {
     "other": "Alat tersedia\n{count}"
   },
@@ -66,8 +66,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenNeeded": "Token hanya ditampilkan sekali.",
-    "createFor": "Buat token untuk {name}",
     "send": "Kirim ke {name}",
     "add": "Tambahkan di {name}",
     "authorize": "Otorisasi",
@@ -133,8 +131,6 @@
       "invalidTarget": "Alamat server MCP yang diminta tidak cocok dengan instans Calends ini."
     }
   },
-  "useToken": "Pakai token saja",
-  "useOAuth": "Pakai OAuth saja",
   "agentPromptOAuth": "Hubungkan buku langganan Calends saya sebagai server MCP bernama \"calends\". {where}\n\n{code}\n\nSetelah ditambahkan, ingatkan saya untuk menyelesaikan otorisasi: {auth}\n\nLalu panggil tool {verify} untuk memastikan berfungsi, dan beri tahu berapa langganan aktif yang saya punya.",
   "auth": {
     "claudeCode": "Di Claude Code, ketik /mcp, pilih calends, lalu masuk. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
@@ -144,5 +140,12 @@
     "chatgpt": "Pilih OAuth sebagai autentikasi, lalu klik \"Buat\". Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
     "gemini": "Di Gemini CLI, ketik /mcp auth calends. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\".",
     "antigravity": "Setelah disimpan, masuk ke calends dari daftar MCP di Antigravity. Saat halaman otorisasi Calends terbuka di browser, klik \"Izinkan\"."
+  },
+  "method": {
+    "label": "Cara terhubung",
+    "oauth": "Masuk (OAuth)",
+    "oauthDesc": "Buka halaman otorisasi Calends dari aplikasi AI, lalu klik \"Izinkan\". Tidak perlu menyalin kunci. Aplikasinya harus mendukung, seperti Claude, ChatGPT, atau Cursor.",
+    "token": "Token",
+    "tokenDesc": "Buat kunci lalu tempel ke konfigurasi aplikasi AI. Bisa dipakai di aplikasi apa pun. Kunci hanya ditampilkan sekali, simpan baik-baik."
   }
 }

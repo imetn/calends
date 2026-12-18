@@ -7093,7 +7093,7 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
     display: none;
   }
 }
-@container (max-width: 600px) {
+@container (max-width: 700px) {
   .ltable {
     --cols: minmax(0, 1fr) auto auto;
   }
@@ -9329,15 +9329,24 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   font-size: var(--fs-2);
   line-height: 1.45;
 }
+.ai-connect {
+  container-type: inline-size;
+}
 .ai-clients {
   display: grid;
-  /* 十个客户端：宽屏两行各五个，中等宽度三列以下改两列，避免最后一行只剩一两个 */
+  /* 宽时每行五个（十个客户端正好两行），按所在区域宽度而不是窗口宽度切两列，弹窗里也适用 */
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
 }
-@media (max-width: 1100px) {
+@container (max-width: 700px) {
   .ai-clients {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* 新建连接弹窗只列七个支持授权登录的应用：每行四个，排成 4 + 3 */
+@container (min-width: 560px) {
+  .ai-connect.only-oauth .ai-clients {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 .ai-client {
@@ -9471,19 +9480,34 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   align-items: center;
   gap: 6px;
 }
-/* 「为 X 生成令牌」：长语言、长客户端名在窄屏里折行，不撑出卡片 */
-/* 「改用令牌 / 改用 OAuth」：步骤下方的次要切换 */
-.btn.ai-mode-switch {
-  margin: 14px 0 0 30px;
-  color: var(--label-2);
+/* 支持的 AI 工具：标志加名称的胶囊，点击打开新建连接 */
+.ai-agents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.btn.ai-create {
-  height: auto;
-  min-height: var(--ctl-h-md);
-  max-width: 100%;
-  padding-block: 6px;
-  white-space: normal;
-  text-align: left;
+.ai-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  color: var(--label);
+  font: inherit;
+  font-size: var(--fs-2);
+  font-weight: 550;
+}
+button.ai-agent {
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+button.ai-agent:hover {
+  background: var(--fill);
+}
+.ai-agent .ai-logo i {
+  color: var(--label);
 }
 .ai-code {
   border: var(--hairline) solid var(--line);

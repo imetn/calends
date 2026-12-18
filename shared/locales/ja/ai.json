@@ -1,6 +1,6 @@
 {
   "title": "AI 連携",
-  "newToken": "新規トークン",
+  "newConnection": "新しい接続",
   "mcpUrl": "MCP URL",
   "urlCopied": "URL をコピーしました",
   "copy": "コピー",
@@ -16,7 +16,7 @@
   "confirmRevoke": "「{name}」を無効にしますか？このトークンを使っている AI アシスタントはすぐにアクセスできなくなります。",
   "revoke": "無効にする",
   "revoked": "無効にしました",
-  "setup": "設定方法",
+  "agents": "対応している AI ツール",
   "tools": {
     "other": "利用可能なツール\n{count}"
   },
@@ -66,8 +66,6 @@
   },
   "step": {
     "token": "トークン",
-    "tokenNeeded": "トークンは一度しか表示されません。",
-    "createFor": "{name} 用のトークンを作成",
     "send": "{name} に送る",
     "add": "{name} に追加",
     "authorize": "認可",
@@ -133,8 +131,6 @@
       "invalidTarget": "要求された MCP サーバーのアドレスがこの Calends インスタンスと一致しません。"
     }
   },
-  "useToken": "トークンを使う",
-  "useOAuth": "OAuth を使う",
   "agentPromptOAuth": "私の Calends サブスクリプション台帳を、calends という名前の MCP サーバーとして接続してください。{where}\n\n{code}\n\n追加したら、認可を完了するよう私に伝えてください：{auth}\n\n認可後に {verify} ツールで動作を確認し、利用中のサブスクリプションがいくつあるか教えてください。",
   "auth": {
     "claudeCode": "Claude Code で /mcp と入力し、calends を選んでサインインします。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
@@ -144,5 +140,12 @@
     "chatgpt": "認証方式で OAuth を選び、「作成」をクリックします。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
     "gemini": "Gemini CLI で /mcp auth calends と入力します。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。",
     "antigravity": "保存後、Antigravity の MCP 一覧で calends にサインインします。ブラウザで Calends の認可ページが開いたら「許可」をクリックします。"
+  },
+  "method": {
+    "label": "接続方法",
+    "oauth": "サインイン（OAuth）",
+    "oauthDesc": "AI アプリから Calends の認可ページを開き「許可」をクリックするだけで、キーのコピーは不要です。Claude、ChatGPT、Cursor など対応アプリが必要です。",
+    "token": "トークン",
+    "tokenDesc": "キーを生成して AI アプリの設定に貼り付けます。どのアプリでも使えます。キーは一度だけ表示されるので大切に保管してください。"
   }
 }

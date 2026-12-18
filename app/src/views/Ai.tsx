@@ -295,40 +295,31 @@ function CodeBlock({ code, lang, onCopy }: { code: string; lang: string; onCopy:
 }
 
 /**
- * 接入面板：选客户端 → 按步骤添加 → 授权。
- * 支持 OAuth 的客户端默认只填地址，在浏览器里授权；令牌是备用方式，只在生成时出现一次，
- * 所以没有新令牌时代码里是占位符，并提供「为它生成令牌」。
+ * 接入步骤：选客户端 → 按步骤接入。
+ * 没有令牌时是授权登录：只列支持 OAuth 的客户端，客户端打开浏览器授权；
+ * 刚生成令牌时只列能用令牌的客户端，配置里直接带上这枚令牌（关闭弹层即丢弃）。
  */
 function Connect({
   url,
   token,
   client,
   setClient,
-  onCreate,
   linked,
 }: {
   url: string;
   token?: { token: string; item: Token };
   client: string | null;
   setClient: (id: string | null) => void;
-  onCreate?: (name: string) => void;
   /** 选中客户端后新出现的 OAuth 授权（应用名） */
   linked?: string;
 }) {
-  const [tokenMode, setTokenMode] = useState(false);
-  // 生成令牌后的弹层只列能用令牌的客户端
-  const list = token ? CLIENTS.filter((x) => x.token) : CLIENTS;
+  const list = CLIENTS.filter((x) => (token ? x.token : x.oauth));
   const c = list.find((x) => x.id === client);
   const stepsId = token ? 'ai-fresh-steps' : 'ai-steps';
   const name = c?.name || t('ai.clientOther');
-  const oauth = c?.oauth && !token && !tokenMode ? c.oauth : undefined;
-  const pick = (id: string) => {
-    setTokenMode(false);
-    setClient(client === id ? null : id);
-  };
-  const via = (x: Client) => (token ? (x.token?.install ? 'install' : x.token!.via) : (x.oauth?.via ?? x.token!.via));
+  const via = (x: Client) => (token ? (x.token!.install ? 'install' : x.token!.via) : x.oauth!.via);
   return (
-    <div className="ai-connect">
+    <div className={`ai-connect ${token ? '' : 'only-oauth'}`}>
       <div className="ai-clients" role="group" aria-label={t('ai.pickClient')}>
         {list.map((x) => (
           <button
@@ -337,7 +328,7 @@ function Connect({
             aria-expanded={x.id === c?.id}
             aria-controls={x.id === c?.id ? stepsId : undefined}
             className={`ai-client ${x.id === c?.id ? 'on' : ''}`}
-            onClick={() => pick(x.id)}
+            onClick={() => setClient(client === x.id ? null : x.id)}
           >
             <ClientLogo c={x} />
             <span className="ai-client-text">
@@ -347,26 +338,18 @@ function Connect({
           </button>
         ))}
       </div>
-      {c && oauth && (
-        <OAuthSteps id={stepsId} url={url} c={c} name={name} linked={linked} onToken={c.token && onCreate ? () => setTokenMode(true) : undefined} />
-      )}
-      {c && !oauth && c.token && (
-        <TokenSteps
-          id={stepsId}
-          url={url}
-          c={c}
-          name={name}
-          token={token}
-          onCreate={onCreate}
-          onOAuth={c.oauth && !token ? () => setTokenMode(false) : undefined}
-        />
-      )}
+      {c &&
+        (token ? (
+          <TokenSteps id={stepsId} url={url} c={c} name={name} token={token} />
+        ) : (
+          <OAuthSteps id={stepsId} url={url} c={c} name={name} linked={linked} />
+        ))}
     </div>
   );
 }
 
 /** OAuth：添加（只有地址）→ 在客户端里发起授权 → 授权页点「允许接入」后这里自动变成已连接 */
-function OAuthSteps({ id, url, c, name, linked, onToken }: { id: string; url: string; c: Client; name: string; linked?: string; onToken?: () => void }) {
+function OAuthSteps({ id, url, c, name, linked }: { id: string; url: string; c: Client; name: string; linked?: string }) {
   const o = c.oauth!;
   const code = o.snippet(url);
   const prompt = t('ai.agentPromptOAuth', { name, where: o.where(), code, auth: o.authorize(), verify: 'get_overview' });
@@ -412,76 +395,36 @@ function OAuthSteps({ id, url, c, name, linked, onToken }: { id: string; url: st
           )}
         </li>
       </ol>
-      {onToken && (
-        <button type="button" className="btn plain ai-mode-switch" onClick={onToken}>
-          <KeyRound size={14} /> {t('ai.useToken')}
-        </button>
-      )}
     </>
   );
 }
 
-/** 令牌：生成令牌 → 把带令牌的配置发给客户端 */
-function TokenSteps({
-  id,
-  url,
-  c,
-  name,
-  token,
-  onCreate,
-  onOAuth,
-}: {
-  id: string;
-  url: string;
-  c: Client;
-  name: string;
-  token?: { token: string; item: Token };
-  onCreate?: (name: string) => void;
-  onOAuth?: () => void;
-}) {
+/** 令牌：刚生成的令牌已在弹层上方，只剩「发给 X」一步，不编号、不缩进 */
+function TokenSteps({ id, url, c, name, token }: { id: string; url: string; c: Client; name: string; token: { token: string; item: Token } }) {
   const tk = c.token!;
-  const code = tk.snippet(url, token?.token ?? t('ai.tokenPlaceholder'));
+  const code = tk.snippet(url, token.token);
   // 直接发给 AI 助手的一段话：说明要做什么、放在哪、具体配置，最后让它自己验证
   const prompt = t('ai.agentPrompt', { name, where: tk.where(), code, verify: 'get_overview' });
   return (
-    <>
-      {/* 刚生成令牌时令牌已在上方（只读时也不能生成），只剩「发给 X」一步：不编号、不缩进，和上方内容左对齐 */}
-      <ol id={id} className={`ai-steps ${token || !onCreate ? 'single' : ''}`}>
-        {!token && onCreate && (
-          <li>
-            <b>{t('ai.step.token')}</b>
-            <span>
-              {t('ai.step.tokenNeeded')}{' '}
-              <button type="button" className="btn ai-create" onClick={() => onCreate(name)}>
-                <Icon name="plus" size={14} /> {t('ai.step.createFor', { name })}
-              </button>
-            </span>
-          </li>
-        )}
-        <li className="ai-step-code">
-          <b>
-            {t('ai.step.send', { name })}
-            {c.experimental && <span className="badge">{t('ai.experimental')}</span>}
-          </b>
-          <CodeBlock code={prompt} lang={t('ai.promptLabel')} onCopy={() => copy(prompt, token ? t('ai.copiedWithToken') : t('ai.copied'))} />
-          <span className="ai-step-actions">
-            {token && tk.install && (
-              <a className="btn primary ai-install" href={tk.install(url, token.token)}>
-                <ClientLogo c={c} size={18} /> {t('ai.installIn', { name })}
-              </a>
-            )}
-            <button type="button" className="btn plain" onClick={() => copy(code, t('ai.configCopied'))}>
-              <Icon name="copy" size={14} /> {t('ai.copyConfigOnly')}
-            </button>
-          </span>
-        </li>
-      </ol>
-      {onOAuth && (
-        <button type="button" className="btn plain ai-mode-switch" onClick={onOAuth}>
-          <Icon name="link" size={14} /> {t('ai.useOAuth')}
-        </button>
-      )}
-    </>
+    <ol id={id} className="ai-steps single">
+      <li className="ai-step-code">
+        <b>
+          {t('ai.step.send', { name })}
+          {c.experimental && <span className="badge">{t('ai.experimental')}</span>}
+        </b>
+        <CodeBlock code={prompt} lang={t('ai.promptLabel')} onCopy={() => copy(prompt, t('ai.copiedWithToken'))} />
+        <span className="ai-step-actions">
+          {tk.install && (
+            <a className="btn primary ai-install" href={tk.install(url, token.token)}>
+              <ClientLogo c={c} size={18} /> {t('ai.installIn', { name })}
+            </a>
+          )}
+          <button type="button" className="btn plain" onClick={() => copy(code, t('ai.configCopied'))}>
+            <Icon name="copy" size={14} /> {t('ai.copyConfigOnly')}
+          </button>
+        </span>
+      </li>
+    </ol>
   );
 }
 
@@ -495,7 +438,7 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
   const [grants, setGrants] = useState<OAuthGrant[] | null>(null);
   const [tools, setTools] = useState<ToolMeta[]>([]);
   const [client, setClient] = useState<string | null>(null);
-  const [creating, setCreating] = useState<string | null>(null);
+  const [creating, setCreating] = useState<{ name: string; method: Method } | null>(null);
   // 原始令牌只存在于首次展示的弹层中，关闭即丢弃。
   const [fresh, setFresh] = useState<{ token: string; item: Token } | null>(null);
   const [showTools, setShowTools] = useState(false);
@@ -570,6 +513,15 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
           (a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt),
         )
       : null;
+  const closeFresh = () => {
+    setFresh(null);
+    setClient(null);
+  };
+  // 新建连接：从「支持的 AI 工具」点进来时预先选中它，支持授权登录的走 OAuth，否则走令牌
+  const openNew = (x?: Client) => {
+    setClient(x?.id ?? null);
+    setCreating({ name: x?.name || 'AI', method: !x || x.oauth ? 'oauth' : 'token' });
+  };
   const when = (iso?: string) => (iso ? localTime(iso, state.settings.timezone) : t('ai.neverUsed'));
   // 按领域分组，组内先读后写；读写用图标区分（参考 GitHub 细粒度令牌的权限列表）
   const groups = [...TOOL_DOMAINS, OTHER]
@@ -607,13 +559,6 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
           </button>
         </div>
 
-        <section className="ai-card">
-          <header>
-            <CardTitle as="h2">{t('ai.setup')}</CardTitle>
-          </header>
-          <Connect url={url} client={client} setClient={setClient} linked={linked} onCreate={ro ? undefined : (name) => setCreating(name)} />
-        </section>
-
         {skill && (
           <section className="ai-card ai-skill-card">
             <div className="ai-skill-row">
@@ -638,13 +583,35 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
           </section>
         )}
 
+        {/* 支持的 AI 工具：只做展示和入口，点一个直接打开新建连接并选中它；具体步骤都在弹窗里 */}
+        <section className="ai-card">
+          <header>
+            <CardTitle as="h2">{t('ai.agents')}</CardTitle>
+          </header>
+          <div className="ai-agents">
+            {CLIENTS.map((x) =>
+              ro ? (
+                <span key={x.id} className="ai-agent">
+                  <ClientLogo c={x} size={20} />
+                  {x.name || t('ai.clientOther')}
+                </span>
+              ) : (
+                <button key={x.id} type="button" className="ai-agent" onClick={() => openNew(x)}>
+                  <ClientLogo c={x} size={20} />
+                  {x.name || t('ai.clientOther')}
+                </button>
+              ),
+            )}
+          </div>
+        </section>
+
         {/* OAuth 授权和令牌是同一类东西：都是一个可吊销、带权限的接入凭据，合在一张列表里，只用「凭据」列区分 */}
         <section className="ai-card">
           <header className="ai-card-head">
             <CardTitle as="h2">{copyParts(t('ai.connected', { count: connections?.length ?? 0 }))}</CardTitle>
             {!ro && (
-              <button type="button" className="btn" onClick={() => setCreating(CLIENTS.find((x) => x.id === client && x.token)?.name || 'AI')}>
-                <KeyRound size={14} /> {t('ai.newToken')}
+              <button type="button" className="btn" onClick={() => openNew()}>
+                <Icon name="plus" size={14} /> {t('ai.newConnection')}
               </button>
             )}
           </header>
@@ -779,9 +746,14 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
       </div>
 
       {creating !== null && (
-        <NewToken
-          initialName={creating}
-          onClose={() => setCreating(null)}
+        <NewConnection
+          initialName={creating.name}
+          initialMethod={creating.method}
+          connect={<Connect url={url} client={client} setClient={setClient} linked={linked} />}
+          onClose={() => {
+            setCreating(null);
+            setClient(null);
+          }}
           onCreated={(r) => {
             setFresh(r);
             setCreating(null);
@@ -792,11 +764,11 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
       {fresh && (
         <Sheet
           title={t('ai.created.title')}
-          onClose={() => setFresh(null)}
+          onClose={closeFresh}
           foot={
             <>
               <span className="grow" />
-              <button className="btn primary" onClick={() => setFresh(null)}>
+              <button className="btn primary" onClick={closeFresh}>
                 {t('ai.created.saved')}
               </button>
             </>
@@ -821,7 +793,26 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
   );
 }
 
-function NewToken({ initialName, onClose, onCreated }: { initialName: string; onClose: () => void; onCreated: (r: { token: string; item: Token }) => void }) {
+type Method = 'oauth' | 'token';
+
+/**
+ * 新建连接：先选授权方式。授权登录由 AI 应用发起，这里只给出各应用的步骤；令牌在这里生成。
+ * 两种连接都出现在「已连接」里，都能随时吊销。
+ */
+function NewConnection({
+  initialName,
+  initialMethod,
+  connect,
+  onClose,
+  onCreated,
+}: {
+  initialName: string;
+  initialMethod: Method;
+  connect: ReactNode;
+  onClose: () => void;
+  onCreated: (r: { token: string; item: Token }) => void;
+}) {
+  const [method, setMethod] = useState<Method>(initialMethod);
   const [name, setName] = useState(initialName);
   const [scope, setScope] = useState<'write' | 'read'>('write');
   const create = () =>
@@ -830,26 +821,76 @@ function NewToken({ initialName, onClose, onCreated }: { initialName: string; on
     });
   return (
     <Sheet
-      narrow
-      title={t('ai.newToken')}
+      title={t('ai.newConnection')}
       onClose={onClose}
       foot={
-        <>
-          <span className="grow" />
-          <button className="btn" onClick={onClose}>
-            {t('ai.cancel')}
-          </button>
-          <button className="btn primary" disabled={!name.trim()} onClick={create}>
-            {t('ai.generate')}
-          </button>
-        </>
+        method === 'token' ? (
+          <>
+            <span className="grow" />
+            <button className="btn" onClick={onClose}>
+              {t('ai.cancel')}
+            </button>
+            <button className="btn primary" disabled={!name.trim()} onClick={create}>
+              {t('ai.generate')}
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="grow" />
+            <button className="btn primary" onClick={onClose}>
+              {t('ai.step.done')}
+            </button>
+          </>
+        )
       }
     >
       <div className="stack">
-        <label className="ai-field">
-          <span>{t('ai.name')}</span>
-          <input value={name} placeholder={t('ai.namePlaceholder')} onChange={(e) => setName((e.target as HTMLInputElement).value)} />
-        </label>
+        <div className="ai-field">
+          <span>{t('ai.method.label')}</span>
+          <div className="ai-scopes" role="radiogroup" aria-label={t('ai.method.label')}>
+            {(['oauth', 'token'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={method === m}
+                className={`ai-scope-card ${method === m ? 'on' : ''}`}
+                onClick={() => setMethod(m)}
+              >
+                <span className="ai-radio" />
+                <span>
+                  <b>{t(`ai.method.${m}`)}</b>
+                  <small>{t(`ai.method.${m}Desc`)}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+        {method === 'oauth' ? connect : <TokenForm name={name} setName={setName} scope={scope} setScope={setScope} />}
+      </div>
+    </Sheet>
+  );
+}
+
+function TokenForm({
+  name,
+  setName,
+  scope,
+  setScope,
+}: {
+  name: string;
+  setName: (v: string) => void;
+  scope: 'write' | 'read';
+  setScope: (v: 'write' | 'read') => void;
+}) {
+  return (
+    <>
+      <label className="ai-field">
+        <span>{t('ai.name')}</span>
+        <input value={name} placeholder={t('ai.namePlaceholder')} onChange={(e) => setName((e.target as HTMLInputElement).value)} />
+      </label>
+      <div className="ai-field">
+        <span>{t('ai.scope.label')}</span>
         <div className="ai-scopes" role="radiogroup" aria-label={t('ai.scope.label')}>
           {(['write', 'read'] as const).map((s) => (
             <button
@@ -869,6 +910,6 @@ function NewToken({ initialName, onClose, onCreated }: { initialName: string; on
           ))}
         </div>
       </div>
-    </Sheet>
+    </>
   );
 }

@@ -99,7 +99,7 @@ function aiHarness() {
     localTime() {},
     location: { origin: 'https://example.test' },
   };
-  const components = new Function(...Object.keys(deps), `${result.code.replace('export function Ai', 'function Ai')}; return { Ai, Connect, NewToken };`)(
+  const components = new Function(...Object.keys(deps), `${result.code.replace('export function Ai', 'function Ai')}; return { Ai, Connect, NewConnection };`)(
     ...Object.values(deps),
   );
   const render = (component = components.Ai, props = { state: { subscriptions: [], methods: [], fx: FALLBACK_FX, settings: DEFAULT_SETTINGS } }): AiElement => {
@@ -112,98 +112,111 @@ function aiHarness() {
   // 连接面板的步骤是子组件，展开后才能看到步骤与代码块
   const expand = (element: AiElement): AiElement[] =>
     aiNodes(element).flatMap((e) => (aiNamed(e, 'OAuthSteps') || aiNamed(e, 'TokenSteps') ? [e, ...expand(renderElement(e))] : [e]));
-  return { render, renderElement, expand, requests, fresh, states };
+  return { render, renderElement, expand, components, requests, fresh, states };
 }
 
-test('连接卡片默认收起、可切换和收起，重新挂载不记住选择；OAuth 是默认方式，令牌是备用', () => {
+test('支持的 AI 工具只做入口：点支持授权登录的打开 OAuth 步骤并选中它，点仅令牌的打开令牌表单；页面上不再有接入步骤', () => {
   const h = aiHarness();
   const url = 'https://example.test/mcp';
-  const connection = () => aiNodes(h.render()).find((e) => aiNamed(e, 'Connect'))!;
-  const panel = () => h.expand(h.renderElement(connection()));
-  const cards = () => panel().filter((e) => e.props.className?.startsWith('ai-client '));
-  const steps = () => panel().find((e) => e.type === 'ol');
-  const block = () => panel().find((e) => aiNamed(e, 'CodeBlock'))!;
-  const modeSwitch = () => panel().find((e) => e.props.className === 'btn plain ai-mode-switch');
-  assert.equal(steps(), undefined);
-  assert.equal(cards().length, 10);
-  for (const card of cards()) {
-    assert.equal(card.type, 'button');
-    assert.equal(card.props.type, 'button');
-    assert.equal(card.props.role, undefined); // 原生按钮保留 Enter / Space 行为
-    assert.equal(card.props['aria-expanded'], false);
-    assert.equal(card.props['aria-controls'], undefined);
-  }
-  // Claude Code：默认 OAuth，命令只带地址，第二步写明怎么发起授权
-  cards()[0].props.onClick();
-  assert.equal(cards()[0].props['aria-expanded'], true);
-  assert.equal(cards()[0].props['aria-controls'], steps()!.props.id);
-  assert.ok(block().props.code.includes(`claude mcp add --transport http calends ${url}`));
-  assert.ok(!block().props.code.includes('Bearer'));
-  assert.ok(!block().props.code.includes('<your-token>'));
-  assert.ok(panel().some((e) => e.type === 'span' && e.children.some((c) => typeof c === 'string' && c.includes('/mcp'))));
-  // 改用令牌后才出现令牌占位符，可以再切回 OAuth
-  modeSwitch()!.props.onClick();
-  assert.ok(block().props.code.includes('--header "Authorization: Bearer <your-token>"'));
-  modeSwitch()!.props.onClick();
-  assert.ok(!block().props.code.includes('<your-token>'));
-  // Claude 与 ChatGPT 在应用设置里添加：代码块只有地址；ChatGPT 没有令牌方式
-  cards()[3].props.onClick();
-  assert.equal(block().props.code, url);
-  assert.ok(modeSwitch());
-  cards()[4].props.onClick();
-  assert.equal(block().props.code, url);
-  assert.equal(modeSwitch(), undefined);
-  // 只支持令牌的客户端直接显示令牌步骤
-  cards()[9].props.onClick();
-  assert.equal(cards()[0].props['aria-expanded'], false);
-  assert.equal(cards()[9].props['aria-expanded'], true);
-  assert.ok(block().props.code.includes(`POST ${url}`));
-  assert.equal(modeSwitch(), undefined);
-  assert.equal(panel().filter((e) => e.type === 'ol').length, 1);
-  cards()[9].props.onClick();
-  assert.equal(steps(), undefined);
-  cards()[0].props.onClick();
-  h.states.clear(); // 等价于首次进入或刷新后的组件重新挂载
-  assert.equal(steps(), undefined);
+  const page = () => aiNodes(h.render());
+  assert.equal(
+    page().some((e) => aiNamed(e, 'Connect')),
+    false,
+  );
+  const chips = () => page().filter((e) => e.props.className === 'ai-agent');
+  assert.equal(chips().length, 10);
+  for (const chip of chips()) assert.equal(chip.type, 'button');
+  // Claude Code：授权登录，命令只带地址，第二步写明怎么发起授权
+  chips()[0].props.onClick();
+  let sheet = page().find((e) => aiNamed(e, 'NewConnection'))!;
+  assert.equal(sheet.props.initialMethod, 'oauth');
+  assert.equal(sheet.props.initialName, 'Claude Code');
+  assert.equal(sheet.props.connect.props.client, 'claude-code');
+  const panel = h.expand(h.renderElement(sheet.props.connect));
+  assert.deepEqual(
+    panel.filter((e) => e.props.className?.startsWith('ai-client ')).map((e) => e.props['aria-expanded']),
+    [true, false, false, false, false, false, false],
+  );
+  const block = panel.find((e) => aiNamed(e, 'CodeBlock'))!;
+  assert.ok(block.props.code.includes(`claude mcp add --transport http calends ${url}`));
+  assert.ok(!block.props.code.includes('Bearer'));
+  assert.ok(!block.props.code.includes('<your-token>'));
+  assert.ok(panel.some((e) => e.type === 'span' && e.children.some((c) => typeof c === 'string' && c.includes('/mcp'))));
+  // 关闭后清空选中，再从标题按钮打开时没有预选
+  sheet.props.onClose();
+  assert.equal(
+    page().find((e) => aiNamed(e, 'NewConnection')),
+    undefined,
+  );
+  page()
+    .find((e) => e.type === 'header' && e.props.className === 'ai-card-head')!
+    .children.find((e) => e?.type === 'button')!
+    .props.onClick();
+  sheet = page().find((e) => aiNamed(e, 'NewConnection'))!;
+  assert.equal(sheet.props.connect.props.client, null);
+  assert.equal(sheet.props.initialMethod, 'oauth');
+  sheet.props.onClose();
+  // 只支持令牌的客户端直接走令牌
+  chips()[7].props.onClick();
+  sheet = page().find((e) => aiNamed(e, 'NewConnection'))!;
+  assert.equal(sheet.props.initialMethod, 'token');
+  assert.equal(sheet.props.initialName, 'Grok Bot');
   assert.equal(
     h.requests.some((r) => r.init?.method),
     false,
   );
 });
 
-test('14. 真实生成流程将令牌带入弹层提示词，关闭和已保存都清空，主页面始终使用占位符', async () => {
+test('新建连接弹窗的授权登录只列支持 OAuth 的客户端', () => {
+  const h = aiHarness();
+  const element: AiElement = { type: h.components.Connect, props: { url: 'https://example.test/mcp', client: null, setClient() {} }, children: [] };
+  const cards = aiNodes(h.renderElement(element)).filter((e) => e.props.className?.startsWith('ai-client '));
+  assert.deepEqual(
+    cards.map((e) => e.children.find((c) => c?.props?.className === 'ai-client-text')?.children[0]),
+    ['Claude Code', 'Codex', 'Cursor', 'Claude', 'ChatGPT', 'Gemini CLI', 'Antigravity'],
+  );
+});
+
+test('14. 新建连接默认授权登录、可切到令牌生成；令牌只在生成弹层的配置里出现，关闭和已保存都清空', async () => {
   for (const close of ['onClose', 'saved']) {
     const h = aiHarness();
     let nodes = aiNodes(h.render());
-    let main = nodes.find((e) => aiNamed(e, 'Connect'))!;
-    aiNodes(h.renderElement(main))
-      .find((e) => e.props.className === 'ai-client ')!
+    nodes
+      .find((e) => e.type === 'header' && e.props.className === 'ai-card-head')!
+      .children.find((e) => e?.type === 'button')!
       .props.onClick();
-    nodes = aiNodes(h.render());
-    nodes.find((e) => e.type === 'header' && e.props.className === 'ai-card-head')!.children.find((e) => e?.type === 'button')!.props.onClick();
-    const create = aiNodes(h.render()).find((e) => aiNamed(e, 'NewToken'))!;
-    const form = h.renderElement(create);
+    const create = aiNodes(h.render()).find((e) => aiNamed(e, 'NewConnection'))!;
+    // 默认授权登录：嵌入只列 OAuth 客户端的步骤，底部只有「完成」，不会生成令牌
+    let form = h.renderElement(create);
+    assert.equal(create.props.initialMethod, 'oauth');
+    assert.ok(aiNodes(form).includes(create.props.connect));
+    assert.equal(aiNodes(aiNodes(form).find((e) => e.type === 'Sheet')!.props.foot).filter((e) => e.type === 'button').length, 1);
+    aiNodes(form)
+      .find((e) => e.props.role === 'radio' && e.props['aria-checked'] === false)!
+      .props.onClick();
+    form = h.renderElement(create);
+    assert.ok(aiNodes(form).some((e) => aiNamed(e, 'TokenForm')));
     const generate = aiNodes(aiNodes(form).find((e) => e.type === 'Sheet')!.props.foot).find((e) => e.props.className === 'btn primary')!;
     await generate.props.onClick();
     assert.deepEqual(
       h.requests.find((r) => r.init?.method === 'POST'),
       {
         path: '/api/mcp/tokens',
-        init: { method: 'POST', body: JSON.stringify({ name: 'Claude Code', scope: 'write' }) },
+        init: { method: 'POST', body: JSON.stringify({ name: 'AI', scope: 'write' }) },
       },
     );
     nodes = aiNodes(h.render());
-    const connections = nodes.filter((e) => aiNamed(e, 'Connect'));
-    assert.equal(connections.length, 2);
-    main = connections[0];
-    assert.equal(main.props.token, undefined);
-    const mainBlock = h.expand(h.renderElement(main)).find((e) => aiNamed(e, 'CodeBlock'))!;
-    assert.ok(mainBlock.props.code.includes('claude mcp add'));
-    assert.ok(!mainBlock.props.code.includes(h.fresh.token));
-    const freshBlock = h.expand(h.renderElement(connections[1])).find((e) => aiNamed(e, 'CodeBlock'))!;
+    let connections = nodes.filter((e) => aiNamed(e, 'Connect'));
+    assert.equal(connections.length, 1);
+    assert.equal(connections[0].props.token, h.fresh);
+    // 生成弹层只列能用令牌的客户端，选中后配置里带上这枚令牌
+    const tokenCards = aiNodes(h.renderElement(connections[0])).filter((e) => e.props.className?.startsWith('ai-client '));
+    assert.equal(tokenCards.length, 9);
+    tokenCards[0].props.onClick();
+    connections = aiNodes(h.render()).filter((e) => aiNamed(e, 'Connect'));
+    const freshBlock = h.expand(h.renderElement(connections[0])).find((e) => aiNamed(e, 'CodeBlock'))!;
     assert.ok(freshBlock.props.code.includes(h.fresh.token));
-    assert.equal(connections[1].props.token, h.fresh);
-    const sheet = nodes.find((e) => e.type === 'Sheet')!;
+    const sheet = aiNodes(h.render()).find((e) => e.type === 'Sheet')!;
     if (close === 'onClose') sheet.props.onClose();
     else
       aiNodes(sheet.props.foot)
@@ -215,8 +228,7 @@ test('14. 真实生成流程将令牌带入弹层提示词，关闭和已保存�
       false,
     );
     assert.equal([...h.states.values()].flat().includes(h.fresh), false);
-    assert.equal(nodes.filter((e) => aiNamed(e, 'Connect')).length, 1);
-    assert.equal(nodes.find((e) => aiNamed(e, 'Connect'))!.props.token, undefined);
+    assert.equal(nodes.filter((e) => aiNamed(e, 'Connect')).length, 0);
   }
 });
 

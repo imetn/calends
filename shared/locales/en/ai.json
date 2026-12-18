@@ -1,6 +1,6 @@
 {
   "title": "AI access",
-  "newToken": "New token",
+  "newConnection": "New connection",
   "mcpUrl": "MCP URL",
   "urlCopied": "URL copied",
   "copy": "Copy",
@@ -17,7 +17,7 @@
   "confirmRevoke": "Revoke “{name}”? Any AI assistant using it will lose access immediately.",
   "revoke": "Revoke",
   "revoked": "Revoked",
-  "setup": "Setup",
+  "agents": "Supported AI tools",
   "tools": {
     "one": "Available tools\n{count}",
     "other": "Available tools\n{count}"
@@ -68,8 +68,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenNeeded": "Tokens are shown only once.",
-    "createFor": "Create a token for {name}",
     "send": "Send this to {name}",
     "add": "Add it in {name}",
     "authorize": "Authorize",
@@ -135,8 +133,6 @@
       "invalidTarget": "The requested MCP server address does not match this Calends instance."
     }
   },
-  "useToken": "Use a token instead",
-  "useOAuth": "Use OAuth instead",
   "agentPromptOAuth": "Connect my Calends subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's added, remind me to finish authorizing: {auth}\n\nAfter that, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
   "auth": {
     "claudeCode": "In Claude Code, type /mcp, pick calends and sign in. When the Calends authorization page opens in your browser, click Authorize.",
@@ -146,5 +142,12 @@
     "chatgpt": "Choose OAuth for authentication and click Create. When the Calends authorization page opens in your browser, click Authorize.",
     "gemini": "In Gemini CLI, type /mcp auth calends. When the Calends authorization page opens in your browser, click Authorize.",
     "antigravity": "After saving, sign in to calends from the MCP list in Antigravity. When the Calends authorization page opens in your browser, click Authorize."
+  },
+  "method": {
+    "label": "Connection method",
+    "oauth": "Sign in (OAuth)",
+    "oauthDesc": "Open the Calends authorization page from your AI app and click Authorize. No key to copy. The app must support it, like Claude, ChatGPT or Cursor.",
+    "token": "Token",
+    "tokenDesc": "Generate a key and paste it into your AI app’s config. Works with any app. The key is shown only once, so keep it safe."
   }
 }

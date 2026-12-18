@@ -1,6 +1,6 @@
 {
   "title": "Accès IA",
-  "newToken": "Nouveau jeton",
+  "newConnection": "Nouvelle connexion",
   "mcpUrl": "URL MCP",
   "urlCopied": "URL copiée",
   "copy": "Copier",
@@ -17,7 +17,7 @@
   "confirmRevoke": "Révoquer « {name} » ? Tout assistant IA qui l’utilise perdra l’accès immédiatement.",
   "revoke": "Révoquer",
   "revoked": "Révoqué",
-  "setup": "Configuration",
+  "agents": "Outils IA pris en charge",
   "tools": {
     "one": "Outil disponible\n{count}",
     "other": "Outils disponibles\n{count}"
@@ -68,8 +68,6 @@
   },
   "step": {
     "token": "Jeton",
-    "tokenNeeded": "Les jetons ne sont affichés qu’une seule fois.",
-    "createFor": "Créer un jeton pour {name}",
     "send": "Envoyer à {name}",
     "add": "Ajouter dans {name}",
     "authorize": "Autoriser",
@@ -135,8 +133,6 @@
       "invalidTarget": "L’adresse du serveur MCP demandée ne correspond pas à cette instance Calends."
     }
   },
-  "useToken": "Utiliser un jeton",
-  "useOAuth": "Utiliser OAuth",
   "agentPromptOAuth": "Connecte mon registre d’abonnements Calends comme serveur MCP nommé « calends ». {where}\n\n{code}\n\nUne fois ajouté, rappelle-moi de terminer l’autorisation : {auth}\n\nEnsuite, appelle l’outil {verify} pour vérifier que tout fonctionne et dis-moi combien d’abonnements actifs j’ai.",
   "auth": {
     "claudeCode": "Dans Claude Code, tape /mcp, choisis calends et connecte-toi. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
@@ -146,5 +142,12 @@
     "chatgpt": "Choisis OAuth comme authentification, puis clique sur « Créer ». Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
     "gemini": "Dans Gemini CLI, tape /mcp auth calends. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser ».",
     "antigravity": "Après l’enregistrement, connecte-toi à calends depuis la liste MCP d’Antigravity. Quand la page d’autorisation Calends s’ouvre dans ton navigateur, clique sur « Autoriser »."
+  },
+  "method": {
+    "label": "Mode de connexion",
+    "oauth": "Connexion (OAuth)",
+    "oauthDesc": "Ouvre la page d’autorisation Calends depuis ton app IA et clique sur « Autoriser ». Aucune clé à copier. L’app doit le prendre en charge, comme Claude, ChatGPT ou Cursor.",
+    "token": "Jeton",
+    "tokenDesc": "Génère une clé et colle-la dans la configuration de ton app IA. Fonctionne avec toutes les apps. La clé n’est affichée qu’une fois, garde-la en lieu sûr."
   }
 }

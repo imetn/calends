@@ -1,6 +1,6 @@
 {
   "title": "连接 AI 助手",
-  "newToken": "新建令牌",
+  "newConnection": "新建连接",
   "mcpUrl": "MCP 地址",
   "urlCopied": "地址已复制",
   "copy": "复制",
@@ -16,7 +16,7 @@
   "confirmRevoke": "吊销「{name}」？用它接入的 AI 助手会立刻失去访问权限。",
   "revoke": "吊销",
   "revoked": "已吊销",
-  "setup": "接入方式",
+  "agents": "支持的 AI 工具",
   "tools": {
     "other": "可用工具\n{count} 个"
   },
@@ -66,8 +66,6 @@
   },
   "step": {
     "token": "令牌",
-    "tokenNeeded": "令牌只在生成时显示一次。",
-    "createFor": "为 {name} 生成令牌",
     "send": "发给 {name}",
     "add": "在 {name} 里添加",
     "authorize": "授权",
@@ -133,8 +131,6 @@
       "invalidTarget": "请求的 MCP 服务地址与当前 Calends 实例不匹配。"
     }
   },
-  "useToken": "改用令牌",
-  "useOAuth": "改用 OAuth 授权",
   "agentPromptOAuth": "请把我的 Calends 订阅账本接入为你的 MCP 服务器，名称叫 calends。{where}\n\n{code}\n\n添加好后提醒我完成授权：{auth}\n\n授权后调用 {verify} 工具验证一下，再告诉我现在有几个在用的订阅。",
   "auth": {
     "claudeCode": "在 Claude Code 里输入 /mcp，选择 calends 并登录。浏览器打开 Calends 授权页后，点「允许接入」。",
@@ -144,5 +140,12 @@
     "chatgpt": "认证方式选 OAuth，点「创建」。浏览器打开 Calends 授权页后，点「允许接入」。",
     "gemini": "在 Gemini CLI 里输入 /mcp auth calends。浏览器打开 Calends 授权页后，点「允许接入」。",
     "antigravity": "保存后在 Antigravity 的 MCP 列表里登录 calends。浏览器打开 Calends 授权页后，点「允许接入」。"
+  },
+  "method": {
+    "label": "授权方式",
+    "oauth": "授权登录（OAuth）",
+    "oauthDesc": "在 AI 应用里打开 Calends 授权页，点「允许接入」就能连上，不用复制密钥。需要应用支持，比如 Claude、ChatGPT、Cursor。",
+    "token": "令牌",
+    "tokenDesc": "生成一串密钥，粘贴到 AI 应用的配置里，任何应用都能用。密钥只显示一次，需要自己保管好。"
   }
 }

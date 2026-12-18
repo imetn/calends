@@ -1,6 +1,6 @@
 {
   "title": "Truy cập AI",
-  "newToken": "Token mới",
+  "newConnection": "Kết nối mới",
   "mcpUrl": "URL MCP",
   "urlCopied": "Đã sao chép URL",
   "copy": "Sao chép",
@@ -16,7 +16,7 @@
   "confirmRevoke": "Thu hồi “{name}”? Trợ lý AI đang dùng token này sẽ mất quyền truy cập ngay lập tức.",
   "revoke": "Thu hồi",
   "revoked": "Đã thu hồi",
-  "setup": "Thiết lập",
+  "agents": "Công cụ AI được hỗ trợ",
   "tools": {
     "other": "Công cụ khả dụng\n{count}"
   },
@@ -66,8 +66,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenNeeded": "Token chỉ hiển thị một lần.",
-    "createFor": "Tạo token cho {name}",
     "send": "Gửi cho {name}",
     "add": "Thêm trong {name}",
     "authorize": "Cấp quyền",
@@ -133,8 +131,6 @@
       "invalidTarget": "Địa chỉ máy chủ MCP được yêu cầu không khớp với phiên bản Calends này."
     }
   },
-  "useToken": "Dùng token thay thế",
-  "useOAuth": "Dùng OAuth thay thế",
   "agentPromptOAuth": "Hãy kết nối sổ đăng ký Calends của tôi thành máy chủ MCP tên \"calends\". {where}\n\n{code}\n\nThêm xong thì nhắc tôi hoàn tất cấp quyền: {auth}\n\nSau đó gọi công cụ {verify} để kiểm tra, rồi cho tôi biết tôi có bao nhiêu gói đăng ký đang hoạt động.",
   "auth": {
     "claudeCode": "Trong Claude Code, gõ /mcp, chọn calends rồi đăng nhập. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
@@ -144,5 +140,12 @@
     "chatgpt": "Chọn OAuth làm phương thức xác thực rồi nhấn \"Tạo\". Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
     "gemini": "Trong Gemini CLI, gõ /mcp auth calends. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
     "antigravity": "Sau khi lưu, đăng nhập calends từ danh sách MCP trong Antigravity. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\"."
+  },
+  "method": {
+    "label": "Cách kết nối",
+    "oauth": "Đăng nhập (OAuth)",
+    "oauthDesc": "Mở trang cấp quyền Calends từ ứng dụng AI rồi nhấn \"Cho phép\". Không cần sao chép khóa. Ứng dụng phải hỗ trợ, như Claude, ChatGPT hoặc Cursor.",
+    "token": "Token",
+    "tokenDesc": "Tạo một khóa rồi dán vào cấu hình của ứng dụng AI. Dùng được với mọi ứng dụng. Khóa chỉ hiện một lần, hãy cất giữ cẩn thận."
   }
 }
