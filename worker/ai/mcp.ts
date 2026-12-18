@@ -17,8 +17,10 @@ export interface McpToken {
   id: string;
   name: string;
   hash: string;
-  /** 明文前 8 位，方便在列表里认出是哪个 */
+  /** 明文开头（sub_ 加 8 位），方便在列表里认出是哪个 */
   prefix: string;
+  /** 明文末 4 位；旧令牌没有，列表只显示开头 */
+  last4?: string;
   scope: 'read' | 'write';
   createdAt: string;
   lastUsedAt?: string;
@@ -46,6 +48,7 @@ export async function createToken(env: Env, name: string, scope: 'read' | 'write
     name: name.trim().slice(0, 40) || t('mcp.defaultTokenName'),
     hash: await sha256(token),
     prefix: token.slice(0, 12),
+    last4: token.slice(-4),
     scope,
     createdAt: new Date().toISOString(),
   };

@@ -20,6 +20,7 @@ interface Token {
   id: string;
   name: string;
   prefix: string;
+  last4?: string;
   scope: 'read' | 'write';
   createdAt: string;
   lastUsedAt?: string;
@@ -236,22 +237,19 @@ function Connect({
         ))}
       </div>
       {c && (
-        <ol id={stepsId} className="ai-steps">
-          <li>
-            <b>{t('ai.step.token')}</b>
-            {token ? (
-              <span className="ai-step-ok icon-text">
-                <Icon name="check" size={14} /> {t('ai.step.tokenReady', { name: token.item.name })}
-              </span>
-            ) : onCreate ? (
+        // 刚生成令牌时令牌已在上方（只读时也不能生成），只剩「发给 X」一步：不编号、不缩进，和上方内容左对齐
+        <ol id={stepsId} className={`ai-steps ${token || !onCreate ? 'single' : ''}`}>
+          {!token && onCreate && (
+            <li>
+              <b>{t('ai.step.token')}</b>
               <span>
                 {t('ai.step.tokenNeeded')}{' '}
                 <button type="button" className="btn ai-create" onClick={() => onCreate(name)}>
                   <Icon name="plus" size={14} /> {t('ai.step.createFor', { name })}
                 </button>
               </span>
-            ) : null}
-          </li>
+            </li>
+          )}
           <li className="ai-step-code">
             <b>
               {t('ai.step.send', { name })}
@@ -506,9 +504,11 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
                       {tk.scope === 'write' ? t('ai.scope.write') : t('ai.scope.read')}
                     </span>
                   </span>
+                  {/* 与 Stripe、OpenAI 一致：开头加末 4 位，中间遮住；旧令牌没存末 4 位，只显示开头 */}
                   <code className="ai-token-key" role="cell">
-                    {tk.prefix}
-                    <span aria-hidden>••••••••</span>
+                    {tk.last4 ? tk.prefix.slice(0, 8) : tk.prefix}
+                    <span aria-hidden>••••</span>
+                    {tk.last4}
                   </code>
                   <span className="ai-token-when created" role="cell">
                     <small>{t('ai.col.created')}</small>
@@ -618,7 +618,7 @@ export function Ai({ state, switcher }: { state: AppState; switcher?: ReactNode 
                 <b>{fresh.item.name}</b>
                 <span className={`ai-scope ${fresh.item.scope}`}>{fresh.item.scope === 'write' ? t('ai.scope.write') : t('ai.scope.read')}</span>
               </div>
-              <CodeBlock code={fresh.token} lang="token" onCopy={() => copy(fresh.token, t('ai.created.tokenCopied'))} />
+              <CodeBlock code={fresh.token} lang={t('ai.step.token')} onCopy={() => copy(fresh.token, t('ai.created.tokenCopied'))} />
               <p className="ai-warn">
                 <Icon name="key" size={14} /> {t('ai.created.foot')}
               </p>

@@ -65,7 +65,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenReady": "Usando «{name}», incluido en el fragmento de abajo",
     "tokenNeeded": "Los tokens solo se muestran una vez.",
     "createFor": "Crear un token para {name}",
     "send": "Enviar a {name}"

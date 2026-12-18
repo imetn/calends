@@ -63,7 +63,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenReady": "Memakai “{name}”, sudah ada di cuplikan di bawah",
     "tokenNeeded": "Token hanya ditampilkan sekali.",
     "createFor": "Buat token untuk {name}",
     "send": "Kirim ke {name}"

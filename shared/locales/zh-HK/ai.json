@@ -63,7 +63,6 @@
   },
   "step": {
     "token": "令牌",
-    "tokenReady": "使用「{name}」，已寫入下面的設定",
     "tokenNeeded": "令牌只會在建立時顯示一次。",
     "createFor": "為 {name} 建立令牌",
     "send": "傳給 {name}"

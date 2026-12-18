@@ -65,7 +65,6 @@
   },
   "step": {
     "token": "Token",
-    "tokenReady": "“{name}” kullanılıyor, aşağıdaki parçaya eklendi",
     "tokenNeeded": "Token'lar yalnızca bir kez gösterilir.",
     "createFor": "{name} için token oluştur",
     "send": "{name} uygulamasına gönder"

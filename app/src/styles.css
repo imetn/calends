@@ -9430,6 +9430,12 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   gap: 6px;
   font-size: var(--fs-2);
 }
+.ai-steps.single li {
+  padding-left: 0;
+}
+.ai-steps.single li::before {
+  content: none;
+}
 .ai-steps li::before {
   content: counter(step);
   position: absolute;
@@ -9461,9 +9467,6 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   white-space: normal;
   text-align: left;
 }
-.ai-step-ok {
-  color: var(--green) !important;
-}
 .ai-code {
   border: var(--hairline) solid var(--line);
   border-radius: var(--radius-md);
@@ -9475,7 +9478,7 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px 6px 14px;
+  padding: 6px 8px 6px 16px;
   background: var(--white-a2);
   color: var(--white-a11);
   font: 500 var(--fs-1)/1 var(--font);
@@ -9522,15 +9525,17 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   text-align: center;
 }
 .ai-tokens {
-  display: flex;
-  flex-direction: column;
+  container-type: inline-size;
+  display: grid;
+  /* 名称 | 密钥 | 创建 | 最近使用 | 操作：名称占余量，其余按内容定宽；表头与每行用 subgrid 共用列宽 */
+  grid-template-columns: minmax(0, 1fr) repeat(4, max-content);
+  column-gap: 32px;
 }
-/* 名称 | 密钥 | 创建 | 最近使用 | 操作：表头与每行共用列宽 */
 .ai-token {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(128px, 0.8fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 16px;
   padding: 12px 0;
   border-top: var(--hairline) solid var(--sep);
   font-size: var(--fs-2);
@@ -9545,16 +9550,21 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
 }
 .ai-token-name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   min-width: 0;
 }
 .ai-token-name b {
   min-width: 0;
+  max-width: calc(100% - 40px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+}
+.ai-token-name .ai-scope {
+  max-width: 100%;
 }
 .ai-token-ico {
   display: grid;
@@ -9595,13 +9605,17 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   display: flex;
   justify-content: flex-end;
 }
-@media (max-width: 720px) {
-  /* 窄屏：名称一行，密钥、创建、最近使用在下一行带标签，删除按钮留在右上 */
+@container (max-width: 720px) {
+  /* 密钥独占一行，避免日期挤掉末 4 位。 */
+  .ai-token-head {
+    display: none;
+  }
   .ai-token {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     grid-template-areas:
       'name name act'
-      'key created used';
+      'key key key'
+      'created used used';
     gap: 8px 14px;
     padding: 14px 0;
   }
@@ -9613,7 +9627,6 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   }
   .ai-token-key {
     grid-area: key;
-    padding-left: 40px;
   }
   .ai-token-when.created {
     grid-area: created;
@@ -9625,6 +9638,8 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
     grid-area: act;
   }
   .ai-token-when {
+    white-space: normal;
+    align-self: start;
     display: flex;
     flex-direction: column;
     gap: 2px;
