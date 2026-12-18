@@ -27,7 +27,14 @@ async function fresh(dev = true) {
   return env;
 }
 const call = (env: Env, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-  worker.fetch(new Request(`https://example.test${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body ?? {}) }), env);
+  worker.fetch(
+    new Request(`https://example.test${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body ?? {}),
+    }),
+    env,
+  );
 const redeem = (env: Env, code: string, name = 'Fictional iPhone') => call(env, '/api/sync/v1/pair/redeem', { code, name });
 const pairRows = async (env: Env) => Number(((await env.DB.prepare('SELECT count(*) AS n FROM sync_pair').first()) as { n: number }).n);
 
@@ -57,7 +64,17 @@ test('网页会话生成配对码 → App 兑换：拿到令牌、同步启用�
     new Request('https://example.test/api/sync/v1/sync', {
       method: 'POST',
       headers: { authorization: `Bearer ${got.token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ protocol: 1, reqId: 'r', installId: 'fictional-install', ledgerId: null, drEpoch: null, register: true, cookie: null, ackedMid: 0, mutations: [] }),
+      body: JSON.stringify({
+        protocol: 1,
+        reqId: 'r',
+        installId: 'fictional-install',
+        ledgerId: null,
+        drEpoch: null,
+        register: true,
+        cookie: null,
+        ackedMid: 0,
+        mutations: [],
+      }),
     }),
     env,
   );

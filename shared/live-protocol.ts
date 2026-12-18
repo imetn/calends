@@ -25,7 +25,8 @@ export interface LiveHead {
 
 export type LiveByeReason = 'revoked' | 'gone' | 'sync_disabled' | 'replaced';
 
-export type LiveServerMessage = { t: 'hi'; v: 1; gen: string; seq: number; hb: number } | { t: 'changed'; gen: string; seq: number } | { t: 'bye'; reason: LiveByeReason };
+export type LiveServerMessage =
+  { t: 'hi'; v: 1; gen: string; seq: number; hb: number } | { t: 'changed'; gen: string; seq: number } | { t: 'bye'; reason: LiveByeReason };
 
 export const LIVE_WS_CLOSE = { NORMAL: 1000, RESTART: 1012, REVOKED: 4401, SYNC_DISABLED: 4409, GONE: 4410, TOO_MANY: 4429 } as const;
 

@@ -24,7 +24,16 @@ export async function toWire(op) {
     case 'create_sub':
       return w('create_subscription@1', {
         target: `sub/${op.id}`,
-        args: { id: op.id, name: op.name, price: op.price, currency: 'USD', cycle: { unit: 'month' }, start: op.at, method: op.method ?? undefined, force: true },
+        args: {
+          id: op.id,
+          name: op.name,
+          price: op.price,
+          currency: 'USD',
+          cycle: { unit: 'month' },
+          start: op.at,
+          method: op.method ?? undefined,
+          force: true,
+        },
       });
     case 'patch_sub':
       return w('patch@1', { target: `sub/${op.id}`, fields: op.fields });
@@ -60,7 +69,11 @@ export async function toWire(op) {
     case 'import_ledger':
       return w('import_ledger@1', { objects: op.objects.map(([k, d]) => [k, JSON.parse(d)]), recoveryId: op.recoveryId });
     case 'replace':
-      return w('replace@1', { target: op.key, doc: JSON.parse(op.data), expect: op.expect == null ? null : { hash: await contentHash(JSON.parse(op.expect)) } });
+      return w('replace@1', {
+        target: op.key,
+        doc: JSON.parse(op.data),
+        expect: op.expect == null ? null : { hash: await contentHash(JSON.parse(op.expect)) },
+      });
     default:
       throw new Error('unknown op ' + op.kind);
   }

@@ -86,10 +86,7 @@ export async function redeemPairCode(env: Env, rawCode: string, name: string, no
 }
 
 export type PairStatus =
-  | { status: 'pending'; expiresAt: string }
-  | { status: 'expired' }
-  | { status: 'connected'; device: { id: string; name: string } }
-  | { status: 'invalid' };
+  { status: 'pending'; expiresAt: string } | { status: 'expired' } | { status: 'connected'; device: { id: string; name: string } } | { status: 'invalid' };
 
 /** 网页凭自己生成的配对码查结果（需网页登录）：只有被这个码换出的令牌才算连上，别的标签页手动签发不算 */
 export async function pairStatus(env: Env, rawCode: string, now = Date.now()): Promise<PairStatus> {

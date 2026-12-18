@@ -96,8 +96,7 @@ export class LiveHub {
     const signals = [req.signal, opts.signal].filter((s): s is AbortSignal => !!s);
     if (signals.some((s) => s.aborted)) return new Response(null, { status: 499 });
     // 同一令牌下同一安装的新连接顶替旧连接（App 重连时旧连接可能还没断开）
-    if (opts.installId)
-      for (const s of this.subs.values()) if (s.installId === opts.installId && s.tokenId === opts.tokenId) s.close('replaced');
+    if (opts.installId) for (const s of this.subs.values()) if (s.installId === opts.installId && s.tokenId === opts.tokenId) s.close('replaced');
     if (this.subs.size >= this.max)
       return Response.json({ error: 'too_many', code: 'too_many' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '30' } });
 
@@ -155,7 +154,8 @@ export class LiveHub {
     if (!this.subs.size) this.last = head;
     this.subs.set(id, sub);
     this.env = env;
-    if (!this.poll) this.poll = timer(() => {
+    if (!this.poll)
+      this.poll = timer(() => {
         if (this.env) this.notifyIfChanged(this.env).catch((e) => console.error('[live]', e));
       }, this.pollMs);
     sub.send('hi', { t: 'hi', v: 1, gen: head.gen, seq: head.seq, hb: SSE_HEARTBEAT_SEC });

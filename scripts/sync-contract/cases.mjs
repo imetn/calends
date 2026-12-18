@@ -86,7 +86,9 @@ class T {
     return view(srv.db);
   }
   subs(srv) {
-    return this.srvView(srv).subs.map((s) => s.id).sort();
+    return this.srvView(srv)
+      .subs.map((s) => s.id)
+      .sort();
   }
   balance(id, srv) {
     return this.srvView(srv).methods.find((m) => m.id === id)?.balance;
@@ -253,7 +255,11 @@ export const cases = {
     await t.op(t.B, { kind: 'set_balance', method: 'm1', balance: 80, expect: ex });
     await t.round(t.B);
     await t.round(t.A);
-    eq(t.A.s.problems.map((p) => p.code), ['expect_failed'], 'A 被拒');
+    eq(
+      t.A.s.problems.map((p) => p.code),
+      ['expect_failed'],
+      'A 被拒',
+    );
     eq(t.execCount(oa.tid), 0, 'A 未执行');
     await t.done();
   },
@@ -265,7 +271,11 @@ export const cases = {
     await t.op(t.A, { kind: 'pay', sub: 's1', amount: 5 });
     await t.round(t.B);
     await t.round(t.A);
-    eq(t.A.s.problems.map((p) => p.code), ['target_deleted'], 'A 的问题');
+    eq(
+      t.A.s.problems.map((p) => p.code),
+      ['target_deleted'],
+      'A 的问题',
+    );
     await t.done();
   },
   async F15_拒绝结果的响应丢失() {
@@ -279,7 +289,11 @@ export const cases = {
       const o = await t.op(t.A, { kind: 'pay', sub: 's1', amount: 5 });
       await t.round(t.A, { dropRes: true });
       await t.round(t.A);
-      eq(t.A.s.problems.some((p) => p.tid === o.tid), !naive, naive ? 'naive 应丢失拒绝' : '拒绝应可见');
+      eq(
+        t.A.s.problems.some((p) => p.tid === o.tid),
+        !naive,
+        naive ? 'naive 应丢失拒绝' : '拒绝应可见',
+      );
       if (!naive) await t.done();
       else await expectViolation(t, 'silent-loss');
     }
@@ -296,7 +310,11 @@ export const cases = {
     await t.op(t.A, S('a4'));
     await t.done();
     eq(t.subs(), ['a4', 'k1', 's1', 's2', 's3'], '源设备补推全部，克隆只推自己的新操作');
-    eq(t.probs(k), [s1, s2, s3].map((o) => [o.tid, 'unconfirmed']), '克隆的问题列表');
+    eq(
+      t.probs(k),
+      [s1, s2, s3].map((o) => [o.tid, 'unconfirmed']),
+      '克隆的问题列表',
+    );
     for (const o of [s1, s2, s3]) eq(t.execCount(o.tid), 1, o.tid);
   },
   async F17_链式克隆加物理回滚() {
@@ -313,7 +331,11 @@ export const cases = {
     await t.w.server.physicalRestore(snap);
     // 二轮 #1：回滚丢了 A 的注册，A 的迟到批次不再被当新安装执行，而是作废、进问题列表并留恢复副本。
     eq(await t.round(t.A), 'reset', '未注册安装带操作 → 作废');
-    eq(t.probs(t.A).map((p) => p[1]), ['unconfirmed', 'unconfirmed'], 'A 的两条未确认');
+    eq(
+      t.probs(t.A).map((p) => p[1]),
+      ['unconfirmed', 'unconfirmed'],
+      'A 的两条未确认',
+    );
     eq(t.balance('m1'), undefined, '服务器不替用户决定');
     await t.A.restoreServerFromDevice({ at: dateOf(t.w.day), tid: 'A:import' });
     await t.done();
@@ -321,7 +343,11 @@ export const cases = {
     eq(t.probs(t.A), [], '导入确认后 A 的问题由恢复副本解决');
     eq(t.A.s.recoveries, [], '导入确认后才清恢复副本');
     // 三轮：A'' 的注册带着继承来的旧灾备纪元 → 作废，连回滚后才建的 y1 也进问题列表（代价：用户丢弃或重新编辑）。
-    eq(t.probs(k2).map((p) => p[1]), ['unconfirmed', 'unconfirmed', 'unconfirmed', 'unconfirmed'], "A'' 把继承的未确认操作与 y1 列为问题");
+    eq(
+      t.probs(k2).map((p) => p[1]),
+      ['unconfirmed', 'unconfirmed', 'unconfirmed', 'unconfirmed'],
+      "A'' 把继承的未确认操作与 y1 列为问题",
+    );
   },
   async F18_同机恢复旧整机备份() {
     const t = new T();
@@ -434,7 +460,11 @@ export const cases = {
     const o = await t.op(t.A, { kind: 'pay', sub: 's1', amount: 5 });
     t.w.day += 5;
     await t.done();
-    eq(t.pays('s1').some((p) => p.date === o.at && p.amount === 5), true, `支付日期 = ${o.at}`);
+    eq(
+      t.pays('s1').some((p) => p.date === o.at && p.amount === 5),
+      true,
+      `支付日期 = ${o.at}`,
+    );
   },
   async F25_克隆检测标记进了备份() {
     // 设备标记若随备份/克隆复制，两台安装共用一个 installId，编号互相顶掉。
@@ -639,7 +669,11 @@ export const cases = {
       eq(t.probs(t.A), [], 'A 无问题');
       const srv = t.w.server.settings();
       eq([srv.weekStart, srv.channels, srv.notifyEmail], [1 - ws, SERVER_PRIVATE.channels, SERVER_PRIVATE.notifyEmail], '服务器：白名单字段更新，私有字段保留');
-      eq(Object.keys(JSON.parse(t.B.s.base.get('kv/settings'))).every((k) => SYNC_SETTINGS.has(k)), true, 'B 只收到白名单字段');
+      eq(
+        Object.keys(JSON.parse(t.B.s.base.get('kv/settings'))).every((k) => SYNC_SETTINGS.has(k)),
+        true,
+        'B 只收到白名单字段',
+      );
       eq([privateSettings(t.A.db).language, privateSettings(t.B.db).language], [t.A.lang, t.B.lang], '手机私有字段保留');
       eq('channels' in privateSettings(t.B.db), false, 'B 本地无服务器私有字段');
     }
@@ -737,9 +771,20 @@ export const cases = {
     const k = t.clone(t.A, 'K');
     await t.round(t.A);
     await t.round(k);
-    eq(t.probs(k).map((p) => p[1]), ['unconfirmed'], 'K 的未确认充值');
+    eq(
+      t.probs(k).map((p) => p[1]),
+      ['unconfirmed'],
+      'K 的未确认充值',
+    );
     eq(JSON.parse(k.problemView(0)).balance, 120, '问题展示服务器当前 120，不是旧的 100');
-    eq(await k.resolve(0, 'resubmit').then(() => 'ran', () => 'no-entry'), 'no-entry', '没有重新提交');
+    eq(
+      await k.resolve(0, 'resubmit').then(
+        () => 'ran',
+        () => 'no-entry',
+      ),
+      'no-entry',
+      '没有重新提交',
+    );
     await k.resolve(0, 'discard');
     await t.done();
     eq(t.balance('m'), 120, '没有被再充一次');
@@ -753,7 +798,11 @@ export const cases = {
     await t.op(t.A, { kind: 'patch_sub', id: 's', fields: { notes: { from: null, to: 'offline note' } } });
     await t.A.reconnect();
     await t.round(t.A);
-    eq(t.probs(t.A).map((p) => p[1]), ['merge_conflict'], '冲突交给用户');
+    eq(
+      t.probs(t.A).map((p) => p[1]),
+      ['merge_conflict'],
+      '冲突交给用户',
+    );
     eq(t.A.s.problems[0].op.kind, 'replace', '冲突带受保护替换操作');
     const op = await t.A.resolve(0, 'keep_local');
     eq(op.expect, t.A.s.base.get('sub/s'), '期望 = 用户看到的服务器内容');
@@ -777,9 +826,17 @@ export const cases = {
         await expectViolation(t, 'merge-loss');
         continue;
       }
-      eq(t.A.s.queue.map((q) => q.op.kind), ['put_object', 'patch_sub'], '父对象在前，补丁在后');
+      eq(
+        t.A.s.queue.map((q) => q.op.kind),
+        ['put_object', 'patch_sub'],
+        '父对象在前，补丁在后',
+      );
       await t.done();
-      eq(t.srvView().subs.map((x) => [x.id, x.notes]), [['s', 'during connect']], '订阅与补丁都在服务器');
+      eq(
+        t.srvView().subs.map((x) => [x.id, x.notes]),
+        [['s', 'during connect']],
+        '订阅与补丁都在服务器',
+      );
       eq(t.execCount(patch.tid), 1, '补丁执行一次');
       eq(t.A.s.problems, [], '无问题');
     }
@@ -795,9 +852,24 @@ export const cases = {
     const req = await t.send(t.A, { raw: true });
     eq([req.register, req.ledgerId, req.mutations.length], [true, null, 0], '注册请求不带操作');
     const Y = new Server({ rng: t.w.rng, oracle: t.w.oracle });
-    const bad = await Y.sync({ reqId: 0, installId: 'x9', ledgerId: null, cookie: null, ackedMid: 0, mutations: [{ mid: 1, op: { kind: 'top_up', method: 'm', amount: 20, at: dateOf(0), tid: 'x9:1' } }] });
+    const bad = await Y.sync({
+      reqId: 0,
+      installId: 'x9',
+      ledgerId: null,
+      cookie: null,
+      ackedMid: 0,
+      mutations: [{ mid: 1, op: { kind: 'top_up', method: 'm', amount: 20, at: dateOf(0), tid: 'x9:1' } }],
+    });
     eq(bad.error, 'ledger_required', '服务器拒绝未绑定账本的写入');
-    const reg = await Y.sync({ reqId: 0, installId: 'x9', register: true, ledgerId: null, cookie: null, ackedMid: 0, mutations: [{ mid: 1, op: { kind: 'noop', at: dateOf(0), tid: 'x9:n' } }] });
+    const reg = await Y.sync({
+      reqId: 0,
+      installId: 'x9',
+      register: true,
+      ledgerId: null,
+      cookie: null,
+      ackedMid: 0,
+      mutations: [{ mid: 1, op: { kind: 'noop', at: dateOf(0), tid: 'x9:n' } }],
+    });
     eq(reg.error, 'register_with_mutations', '注册请求不得带操作');
     await t.cli(await t.srv(req));
     await t.done();
@@ -858,7 +930,11 @@ export const cases = {
     await t.op(t.B, { kind: 'patch_sub', id: 's', fields: { notes: { from: null, to: 'B' } } });
     await t.round(t.B);
     await t.round(t.A);
-    eq(t.probs(t.A).map((p) => p[1]), ['field_changed'], 'A 冲突');
+    eq(
+      t.probs(t.A).map((p) => p[1]),
+      ['field_changed'],
+      'A 冲突',
+    );
     eq(view(t.A.db).subs.find((x) => x.id === 's').notes, 'B', '界面显示服务器值');
     await t.A.resolve(0, 'discard');
     const again = await t.op(t.A, { kind: 'patch_sub', id: 's', fields: { notes: { from: 'B', to: 'A' } } });
@@ -869,7 +945,11 @@ export const cases = {
     await t.op(t.B, { kind: 'delete_sub', id: 's2' });
     await t.round(t.B);
     await t.round(t.A);
-    eq(t.probs(t.A).map((p) => p[1]), ['target_deleted'], '目标已删');
+    eq(
+      t.probs(t.A).map((p) => p[1]),
+      ['target_deleted'],
+      '目标已删',
+    );
     await t.A.resolve(0, 'discard');
     await t.done();
   },
@@ -1073,7 +1153,11 @@ export const cases = {
     eq(!!rw.gone, true, '旧充值包带旧纪元 → 作废');
     eq(t.balance('m'), 120, '没有再加 20');
     await B.onResponse(rw);
-    eq(t.probs(B).map((p) => p[1]), ['unconfirmed'], 'B 的充值进问题列表');
+    eq(
+      t.probs(B).map((p) => p[1]),
+      ['unconfirmed'],
+      'B 的充值进问题列表',
+    );
     eq(JSON.parse(B.recoveryDoc('method/m')).balance, 120, 'B 的恢复副本含 120');
     await t.done();
     eq(t.balance('m'), 120, '静止后 120');
@@ -1111,7 +1195,14 @@ export const cases = {
     await k.checkIdentity();
     eq(k.s.registered, false, '尚未注册');
     eq(JSON.parse(k.problemView(0)).balance, 100, '注册前展示的是旧 base');
-    eq(await k.resolve(0, 'resubmit').then(() => 'ran', () => 'no-entry'), 'no-entry', '没有重新提交入口');
+    eq(
+      await k.resolve(0, 'resubmit').then(
+        () => 'ran',
+        () => 'no-entry',
+      ),
+      'no-entry',
+      '没有重新提交入口',
+    );
     await drain(w, k);
     eq(JSON.parse(k.problemView(0)).balance, 120, '注册刷新后展示 120');
     await k.resolve(0, 'discard');
@@ -1172,7 +1263,11 @@ export const cases = {
     eq([A.s.problems.length, JSON.parse(A.recoveryDoc('method/m')).balance], [0, 120], '无问题，副本 120');
     await w.server.physicalRestore(w.server.physicalSnapshot());
     await rawRound(w, A);
-    eq(A.s.recoveries.map((r) => JSON.parse(new Map(r.objects).get('method/m')).balance), [120, 100], '两份副本，120 仍在');
+    eq(
+      A.s.recoveries.map((r) => JSON.parse(new Map(r.objects).get('method/m')).balance),
+      [120, 100],
+      '两份副本，120 仍在',
+    );
     await A.restoreServerFromDevice({ at: dateOf(w.day), tid: 'A:import', recoveryId: A.s.recoveries[0].id });
     await t.done();
     eq(t.balance('m'), 120, '用 120 的副本恢复');
@@ -1191,8 +1286,18 @@ export const cases = {
     await drain(w, B);
     await A.onResponse(res);
     await drain(w, A);
-    const subs = t.srvView().subs.map((x) => [x.id === 's' ? 's' : 'new', x.name, x.price]).sort();
-    eq(subs, [['new', 'LOCAL', 10], ['s', 'REMOTE', 99]], '两条并存，远端未被覆盖');
+    const subs = t
+      .srvView()
+      .subs.map((x) => [x.id === 's' ? 's' : 'new', x.name, x.price])
+      .sort();
+    eq(
+      subs,
+      [
+        ['new', 'LOCAL', 10],
+        ['s', 'REMOTE', 99],
+      ],
+      '两条并存，远端未被覆盖',
+    );
     eq(A.s.problems, [], '不进问题列表');
     await t.done();
     eq(A.ledgerText(), w.server.ledgerText(), 'A 与服务器一致');

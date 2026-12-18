@@ -115,7 +115,12 @@ export async function createSyncToken(env: Env, name: string, claim?: TokenClaim
 export async function revokeSyncToken(env: Env, id: string): Promise<void> {
   const del = env.DB.prepare('DELETE FROM sync_tokens WHERE id = ?1').bind(id);
   try {
-    await env.DB.batch([modeCas(env, 'tokens', 'EXISTS (SELECT 1 FROM sync_tokens WHERE id = ?2) AND NOT EXISTS (SELECT 1 FROM sync_tokens WHERE id <> ?2)', id), del, ...stmts(env, disableSql()), casTail(env)]);
+    await env.DB.batch([
+      modeCas(env, 'tokens', 'EXISTS (SELECT 1 FROM sync_tokens WHERE id = ?2) AND NOT EXISTS (SELECT 1 FROM sync_tokens WHERE id <> ?2)', id),
+      del,
+      ...stmts(env, disableSql()),
+      casTail(env),
+    ]);
     return;
   } catch (e) {
     if (!isCasError(e)) throw e;

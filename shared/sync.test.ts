@@ -627,7 +627,10 @@ test('import_ledger：设备副本没有订阅而服务器有时拒绝，账本�
     assert.equal(r.body.rejections.length, 1, JSON.stringify(objects));
     assert.equal(r.body.rejections[0].code, 'invalid');
   }
-  assert.deepEqual((await loadState(f.env)).subscriptions.map((s) => s.id), before);
+  assert.deepEqual(
+    (await loadState(f.env)).subscriptions.map((s) => s.id),
+    before,
+  );
 });
 
 test('审查 P2：import_ledger 同日期汇率以副本为准（含来源）；fx_fill 仍服务器优先', async () => {

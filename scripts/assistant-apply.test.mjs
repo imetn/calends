@@ -184,7 +184,11 @@ test('withWriteGuard 下的并发冲突：WriteConflict 不误判为 503，释�
       await bumpRev();
       return write();
     },
-    () => assert.rejects(withWriteGuard(env, () => apply(env, { ...pay(21), key: 'card-guard-409' })), (e) => e instanceof WriteConflict),
+    () =>
+      assert.rejects(
+        withWriteGuard(env, () => apply(env, { ...pay(21), key: 'card-guard-409' })),
+        (e) => e instanceof WriteConflict,
+      ),
   );
   assert.equal((await payments(21)).length, 0);
   assert.equal(await slotState('card-guard-409'), undefined);

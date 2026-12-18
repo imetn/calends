@@ -333,7 +333,8 @@ test('Docker 路由：/live 鉴权与校验；网页写入提醒所有设备；P
   assert.deepEqual((await b.event())!.msg, { t: 'changed', ...h1 });
 
   // 设备 A 经 POST sync 推送：A 不再被提醒，B 收到
-  const sync = (body: Record<string, unknown>, t = token) => call(env, 'sync', { method: 'POST', token: t, body: JSON.stringify({ protocol: 1, reqId: 'r', ...body }) });
+  const sync = (body: Record<string, unknown>, t = token) =>
+    call(env, 'sync', { method: 'POST', token: t, body: JSON.stringify({ protocol: 1, reqId: 'r', ...body }) });
   const reg = (await (await sync({ installId: 'install-a', register: true })).json()) as { ledgerId: string; drEpoch: string; cookie: unknown };
   const pushed = await sync({
     installId: 'install-a',

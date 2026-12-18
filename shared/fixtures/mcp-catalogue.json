@@ -339,12 +339,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "delete",
-              "reorder"
-            ]
+            "enum": ["create", "update", "delete", "reorder"]
           },
           "category": {
             "type": "string"
@@ -356,16 +351,10 @@
                 "type": "string"
               },
               "icon": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "color": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               }
             },
             "required": [],
@@ -385,9 +374,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "action"
-        ],
+        "required": ["action"],
         "additionalProperties": false
       },
       "annotations": {
@@ -406,11 +393,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "delete"
-            ]
+            "enum": ["create", "update", "delete"]
           },
           "id": {
             "type": "string"
@@ -426,10 +409,7 @@
           },
           "mime": {
             "type": "string",
-            "enum": [
-              "image/png",
-              "image/webp"
-            ]
+            "enum": ["image/png", "image/webp"]
           },
           "migrate_to": {
             "type": "string"
@@ -441,28 +421,16 @@
                 "type": "string"
               },
               "contactVia": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "contact": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "note": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "color": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "pattern": "^(blue|green|orange|pink|purple|teal|indigo|red|#[0-9a-fA-F]{6})$",
                 "description": "One of blue, green, orange, pink, purple, teal, indigo, red, or a custom #RRGGBB."
               }
@@ -475,9 +443,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "action"
-        ],
+        "required": ["action"],
         "additionalProperties": false
       },
       "annotations": {
@@ -518,26 +484,17 @@
                 "type": "string"
               },
               "collectCurrency": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "defaultMethodId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "signedAmounts": {
                 "type": "boolean"
               },
               "gainColor": {
                 "type": "string",
-                "enum": [
-                  "green",
-                  "red"
-                ]
+                "enum": ["green", "red"]
               },
               "remindDays": {
                 "type": "integer",
@@ -557,10 +514,7 @@
                 "type": "boolean"
               },
               "publicHidden": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "string"
                 }
@@ -572,16 +526,10 @@
                 "type": "string"
               },
               "avatar": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "publicTitle": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "sidebarUpcoming": {
                 "type": "boolean"
@@ -591,53 +539,28 @@
                 "minimum": 0
               },
               "hiddenNav": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "string"
                 }
               },
               "navOrder": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "string"
                 }
               },
               "startPage": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "overview",
-                  "list",
-                  "calendar",
-                  "report",
-                  "wallet",
-                  "family",
-                  "behalf",
-                  "assistant",
-                  "connect"
-                ],
+                "type": ["string", "null"],
+                "enum": ["overview", "list", "calendar", "report", "wallet", "family", "behalf", "assistant", "connect"],
                 "description": "Startup route: use list for Subscriptions, report for Reports, family for Shared plans, behalf for Paid for others. Empty/null resets to Overview."
               },
               "weekStart": {
                 "type": "integer",
-                "enum": [
-                  0,
-                  1
-                ]
+                "enum": [0, 1]
               },
               "language": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               }
             },
             "required": [],
@@ -655,10 +578,7 @@
                   "type": "boolean"
                 }
               },
-              "required": [
-                "id",
-                "enabled"
-              ],
+              "required": ["id", "enabled"],
               "additionalProperties": false
             }
           },
@@ -666,220 +586,112 @@
             "type": "object",
             "properties": {
               "list-view": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "list-sort": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "list-dir": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "list-ccy": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "gantt-zoom": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "gantt-color": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "gantt-label-w": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "gantt-label-w-m": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "theme": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "sidebar-collapsed": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "car-open": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "share-style": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "sub-share-style": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "list-status": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "list-report": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "car-filter": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "car-sort": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "car-dir": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "proxy-filter": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "cal-mode": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "cal-report-mode": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "car-view": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "proxy-view": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "proxy-sort": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "proxy-dir": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "report-daily": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "report-flow": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "overview-period": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "report-pick": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "list-cat": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "list-pay": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "files-view": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "files-group": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "files-sort": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "files-dir": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "apps-dock": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               }
             },
             "required": [],
@@ -912,46 +724,29 @@
           },
           "action": {
             "type": "string",
-            "enum": [
-              "save",
-              "remove"
-            ]
+            "enum": ["save", "remove"]
           },
           "person": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "for_name": {
             "type": "string"
           },
           "contact_via": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "contact": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "note": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "dry_run": {
             "type": "boolean",
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -1018,30 +813,13 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "trial",
-              "paused",
-              "ending",
-              "ended",
-              "terminated",
-              "upcoming",
-              "lifetime",
-              "live",
-              "all"
-            ],
+            "enum": ["active", "trial", "paused", "ending", "ended", "terminated", "upcoming", "lifetime", "live", "all"],
             "default": "live",
             "description": "live = active+trial+ending+paused."
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "mine",
-              "share_owner",
-              "share_member",
-              "proxy",
-              "all"
-            ],
+            "enum": ["mine", "share_owner", "share_member", "proxy", "all"],
             "default": "all"
           },
           "category": {
@@ -1057,12 +835,7 @@
           },
           "sort": {
             "type": "string",
-            "enum": [
-              "next_charge",
-              "monthly_cost",
-              "name",
-              "start"
-            ],
+            "enum": ["next_charge", "monthly_cost", "name", "start"],
             "default": "next_charge"
           },
           "limit": {
@@ -1113,9 +886,7 @@
             "description": "Convert amounts into this currency (ISO code). Defaults to the ledger base currency."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -1139,17 +910,7 @@
         "properties": {
           "period": {
             "type": "string",
-            "enum": [
-              "today",
-              "next_3_days",
-              "next_7_days",
-              "next_30_days",
-              "this_month",
-              "next_month",
-              "last_30_days",
-              "this_year",
-              "custom"
-            ],
+            "enum": ["today", "next_3_days", "next_7_days", "next_30_days", "this_month", "next_month", "last_30_days", "this_year", "custom"],
             "description": "Time window. custom requires from/to.",
             "default": "next_30_days"
           },
@@ -1167,11 +928,7 @@
           },
           "scope": {
             "type": "string",
-            "enum": [
-              "mine",
-              "gross",
-              "proxy"
-            ],
+            "enum": ["mine", "gross", "proxy"],
             "default": "mine"
           },
           "subscription": {
@@ -1210,17 +967,7 @@
         "properties": {
           "period": {
             "type": "string",
-            "enum": [
-              "today",
-              "next_3_days",
-              "next_7_days",
-              "next_30_days",
-              "this_month",
-              "next_month",
-              "last_30_days",
-              "this_year",
-              "custom"
-            ],
+            "enum": ["today", "next_3_days", "next_7_days", "next_30_days", "this_month", "next_month", "last_30_days", "this_year", "custom"],
             "description": "Time window. custom requires from/to.",
             "default": "this_year"
           },
@@ -1238,25 +985,12 @@
           },
           "group_by": {
             "type": "string",
-            "enum": [
-              "month",
-              "year",
-              "category",
-              "method",
-              "currency",
-              "region",
-              "subscription",
-              "none"
-            ],
+            "enum": ["month", "year", "category", "method", "currency", "region", "subscription", "none"],
             "default": "category"
           },
           "scope": {
             "type": "string",
-            "enum": [
-              "mine",
-              "gross",
-              "proxy"
-            ],
+            "enum": ["mine", "gross", "proxy"],
             "default": "mine"
           },
           "include_projected": {
@@ -1276,16 +1010,7 @@
             "properties": {
               "status": {
                 "type": "string",
-                "enum": [
-                  "all",
-                  "live",
-                  "upcoming",
-                  "trial",
-                  "paused",
-                  "lifetime",
-                  "ended",
-                  "terminated"
-                ],
+                "enum": ["all", "live", "upcoming", "trial", "paused", "lifetime", "ended", "terminated"],
                 "default": "all",
                 "description": "List status facet: live = active + ending (trial and paused are separate), as in the web list."
               },
@@ -1351,11 +1076,7 @@
         "properties": {
           "metric": {
             "type": "string",
-            "enum": [
-              "mrr",
-              "cash_vs_accrual",
-              "movement"
-            ],
+            "enum": ["mrr", "cash_vs_accrual", "movement"],
             "default": "mrr"
           },
           "months_back": {
@@ -1451,11 +1172,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "share",
-              "proxy",
-              "all"
-            ],
+            "enum": ["share", "proxy", "all"],
             "default": "all"
           },
           "currency_out": {
@@ -1482,16 +1199,7 @@
         "properties": {
           "section": {
             "type": "string",
-            "enum": [
-              "insights",
-              "year_review",
-              "year_outlook",
-              "prepaid",
-              "cancel_savings",
-              "stop_losses",
-              "month_report",
-              "scope_report"
-            ],
+            "enum": ["insights", "year_review", "year_outlook", "prepaid", "cancel_savings", "stop_losses", "month_report", "scope_report"],
             "default": "insights"
           },
           "year": {
@@ -1509,16 +1217,7 @@
             "properties": {
               "status": {
                 "type": "string",
-                "enum": [
-                  "all",
-                  "live",
-                  "upcoming",
-                  "trial",
-                  "paused",
-                  "lifetime",
-                  "ended",
-                  "terminated"
-                ],
+                "enum": ["all", "live", "upcoming", "trial", "paused", "lifetime", "ended", "terminated"],
                 "default": "all",
                 "description": "List status facet: live = active + ending (trial and paused are separate), as in the web list."
               },
@@ -1620,9 +1319,7 @@
             "description": "Two-letter store region, e.g. us, tr, cn. Defaults to us."
           }
         },
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "additionalProperties": false
       },
       "annotations": {
@@ -1649,9 +1346,7 @@
             "default": 8
           }
         },
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "additionalProperties": false
       },
       "annotations": {
@@ -1684,13 +1379,7 @@
             "properties": {
               "unit": {
                 "type": "string",
-                "enum": [
-                  "day",
-                  "week",
-                  "month",
-                  "year",
-                  "lifetime"
-                ]
+                "enum": ["day", "week", "month", "year", "lifetime"]
               },
               "every": {
                 "type": "integer",
@@ -1698,9 +1387,7 @@
                 "default": 1
               }
             },
-            "required": [
-              "unit"
-            ],
+            "required": ["unit"],
             "description": "Billing cycle, e.g. {\"unit\":\"month\",\"every\":1}; lifetime = one-time purchase. Optional when bundle is given (defaults to parent cycle)."
           },
           "bundle": {
@@ -1716,17 +1403,13 @@
                 "description": "true (default): follows the parent subscription lifecycle (pauses, stops, gaps). false: independent billing cycle and lifecycle."
               }
             },
-            "required": [
-              "parent"
-            ],
+            "required": ["parent"],
             "additionalProperties": false,
             "description": "Link this subscription as a bundled perk (price 0) or discounted add-on of a parent subscription. One level deep; parent and child cannot be proxies."
           },
           "billing": {
             "type": "string",
-            "enum": [
-              "postpaid"
-            ],
+            "enum": ["postpaid"],
             "description": "Omit (or null) for prepaid. postpaid = billed at the end of each cycle for the cycle just used: no charge on the start/anchor day, first bill one cycle later; after end/stop/pause one final bill still covers the last period started before it. No prepaid days, refund cap or \"paid through\". Ignored for lifetime."
           },
           "start": {
@@ -1745,17 +1428,11 @@
             "description": "If category is unknown, explicitly create it. Ambiguous references always fail."
           },
           "category_icon": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "New category only: Lucide icon name or emoji; same validation as save_category set.icon."
           },
           "category_color": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "New category only: palette code or #rrggbb; same validation as save_category set.color."
           },
           "tags": {
@@ -1765,10 +1442,7 @@
             }
           },
           "method": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Payment method id or name. Omitted uses the default payment method; null means no payment method."
           },
           "region": {
@@ -1791,12 +1465,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "trial",
-              "cancelled",
-              "terminated"
-            ],
+            "enum": ["active", "trial", "cancelled", "terminated"],
             "default": "active",
             "description": "cancelled / terminated: already stopped. cancelled + end: did not renew after end (last service day). terminated + end: the provider disabled it on end. Without end the stop date is unknown."
           },
@@ -1830,13 +1499,7 @@
                 "properties": {
                   "unit": {
                     "type": "string",
-                    "enum": [
-                      "day",
-                      "week",
-                      "month",
-                      "year",
-                      "lifetime"
-                    ]
+                    "enum": ["day", "week", "month", "year", "lifetime"]
                   },
                   "every": {
                     "type": "integer",
@@ -1844,16 +1507,12 @@
                     "default": 1
                   }
                 },
-                "required": [
-                  "unit"
-                ],
+                "required": ["unit"],
                 "description": "Contract length in months or years, e.g. {\"unit\":\"year\",\"every\":1} for annual insurance paid monthly. Not shorter than the billing cycle."
               },
               "renew": {
                 "type": "string",
-                "enum": [
-                  "none"
-                ],
+                "enum": ["none"],
                 "description": "none: expires after the first term. Omit to renew every term."
               },
               "noticeDays": {
@@ -1863,10 +1522,7 @@
                 "description": "Remind this many days before renewal/expiry; omit for no reminder."
               }
             },
-            "required": [
-              "start",
-              "term"
-            ],
+            "required": ["start", "term"],
             "additionalProperties": false,
             "description": "Contract term separate from billing (insurance, phone plans). Display and renewal reminders only; never changes charges."
           },
@@ -1889,10 +1545,7 @@
                 "description": "YYYY-MM-DD"
               }
             },
-            "required": [
-              "price",
-              "until"
-            ],
+            "required": ["price", "until"],
             "description": "Intro price until a date."
           },
           "payments": {
@@ -1914,19 +1567,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "charge",
-                    "refund",
-                    "adjust",
-                    "failed"
-                  ],
+                  "enum": ["charge", "refund", "adjust", "failed"],
                   "default": "charge"
                 },
                 "method": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": ["string", "null"],
                   "description": "Payment method id or name used for this one charge; omitted or null uses the subscription method."
                 },
                 "settled": {
@@ -1940,17 +1585,11 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "amount",
-                    "currency"
-                  ],
+                  "required": ["amount", "currency"],
                   "additionalProperties": false
                 },
                 "funding": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": ["array", "null"],
                   "description": "Split one order across several sources, e.g. [{\"method\":\"PayPal\",\"amount\":168.05},{\"method\":\"Balance\",\"amount\":10.75}] for 178.80. Amounts in the subscription currency, positive, at least two different methods, summing to amount. Replaces method for this charge.",
                   "items": {
                     "type": "object",
@@ -1964,10 +1603,7 @@
                         "minimum": 0
                       }
                     },
-                    "required": [
-                      "method",
-                      "amount"
-                    ],
+                    "required": ["method", "amount"],
                     "additionalProperties": false
                   }
                 },
@@ -1975,10 +1611,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "date",
-                "amount"
-              ],
+              "required": ["date", "amount"],
               "additionalProperties": false
             }
           },
@@ -1995,10 +1628,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "name",
-          "price"
-        ],
+        "required": ["name", "price"],
         "additionalProperties": false
       },
       "annotations": {
@@ -2019,35 +1649,23 @@
             "type": "object",
             "properties": {
               "chargeLeadDays": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "minimum": 0,
                 "maximum": 3660
               },
               "cancelLeadDays": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "minimum": 0,
                 "maximum": 3660
               },
               "renewalOffsetDays": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "minimum": 0,
                 "maximum": 3660,
                 "description": "Legacy advance-charge offset in days; omit or pass null/0 to clear."
               },
               "renewalHistory": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
@@ -2064,20 +1682,13 @@
                       "minimum": 0
                     }
                   },
-                  "required": [
-                    "from",
-                    "chargeLeadDays",
-                    "cancelLeadDays"
-                  ],
+                  "required": ["from", "chargeLeadDays", "cancelLeadDays"],
                   "additionalProperties": true
                 },
                 "description": "Dated renewal-rule history; pass null or [] to clear erroneous entries."
               },
               "contract": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "start": {
                     "type": "string",
@@ -2089,52 +1700,30 @@
                     "properties": {
                       "unit": {
                         "type": "string",
-                        "enum": [
-                          "day",
-                          "week",
-                          "month",
-                          "year",
-                          "lifetime"
-                        ]
+                        "enum": ["day", "week", "month", "year", "lifetime"]
                       },
                       "every": {
-                        "type": [
-                          "integer",
-                          "null"
-                        ],
+                        "type": ["integer", "null"],
                         "description": "Positive interval for recurring plans: month/3 = quarterly. Use lifetime/1 for a one-time purchase."
                       }
                     },
-                    "required": [
-                      "unit"
-                    ],
+                    "required": ["unit"],
                     "additionalProperties": true,
                     "description": "Contract length in months or years, e.g. year/1 for annual insurance paid monthly. Not shorter than the billing cycle."
                   },
                   "renew": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "enum": [
-                      "none"
-                    ],
+                    "type": ["string", "null"],
+                    "enum": ["none"],
                     "description": "none: the contract expires at the end of the first term. Omit to renew each term."
                   },
                   "noticeDays": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
+                    "type": ["integer", "null"],
                     "minimum": 0,
                     "maximum": 3660,
                     "description": "Remind this many days before renewal or expiry. Omit for no reminder."
                   }
                 },
-                "required": [
-                  "start",
-                  "term"
-                ],
+                "required": ["start", "term"],
                 "additionalProperties": true,
                 "description": "Contract term separate from billing (display and renewal reminders only; never changes charges)."
               },
@@ -2143,18 +1732,12 @@
                 "format": "date"
               },
               "end": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date",
                 "description": "Last service day, inclusive (the day before the renewal/expiry date). Never equal to the next phase start; omit when continuing into the next phase or still held."
               },
               "billingStart": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date",
                 "description": "Original recurring billing anchor when the service start was corrected."
               },
@@ -2170,61 +1753,33 @@
                 "properties": {
                   "unit": {
                     "type": "string",
-                    "enum": [
-                      "day",
-                      "week",
-                      "month",
-                      "year",
-                      "lifetime"
-                    ]
+                    "enum": ["day", "week", "month", "year", "lifetime"]
                   },
                   "every": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
+                    "type": ["integer", "null"],
                     "description": "Positive interval for recurring plans: month/3 = quarterly. Use lifetime/1 for a one-time purchase."
                   }
                 },
-                "required": [
-                  "unit"
-                ],
+                "required": ["unit"],
                 "additionalProperties": true
               },
               "billing": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "postpaid"
-                ],
+                "type": ["string", "null"],
+                "enum": ["postpaid"],
                 "description": "Omit (or null) for prepaid. postpaid = billed at the end of each cycle for the cycle just used: no charge on the start/anchor day, first bill one cycle later; after end/stop/pause one final bill still covers the last period started before it. No prepaid days, refund cap or \"paid through\". Ignored for lifetime."
               },
               "methodId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "region": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "stop": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "kind": {
                     "type": "string",
-                    "enum": [
-                      "cancel",
-                      "terminate"
-                    ]
+                    "enum": ["cancel", "terminate"]
                   },
                   "date": {
                     "type": "string",
@@ -2237,33 +1792,20 @@
                     "description": "Original last paid service day, inclusive, before early cancellation or provider termination."
                   },
                   "pausedAt": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "format": "date",
                     "description": "Pause date when stopped while paused; no charges from this day on. Set by the stop action."
                   },
                   "reason": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "description": "Only provider termination (kind=terminate) can have a reason."
                   }
                 },
-                "required": [
-                  "kind",
-                  "date",
-                  "paidThrough"
-                ],
+                "required": ["kind", "date", "paidThrough"],
                 "additionalProperties": true
               },
               "priceHistory": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
@@ -2276,18 +1818,12 @@
                       "minimum": 0
                     }
                   },
-                  "required": [
-                    "from",
-                    "amount"
-                  ],
+                  "required": ["from", "amount"],
                   "additionalProperties": true
                 }
               },
               "intro": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "price": {
                     "type": "number",
@@ -2298,17 +1834,11 @@
                     "format": "date"
                   }
                 },
-                "required": [
-                  "price",
-                  "until"
-                ],
+                "required": ["price", "until"],
                 "additionalProperties": true
               },
               "bonus": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "from": {
                     "type": "string",
@@ -2319,18 +1849,12 @@
                     "format": "date"
                   }
                 },
-                "required": [
-                  "from",
-                  "until"
-                ],
+                "required": ["from", "until"],
                 "additionalProperties": true,
                 "description": "Free interval [from, until); until is the first paid day, with no charge in between. The advertised gift list price is not a payment. One bonus per phase: when free time is given both at the start and after the end, split it into two phases, each with its own bonus, instead of a zero-price phase."
               },
               "payments": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
@@ -2344,41 +1868,22 @@
                       "description": "Original order amount: charge/adjust positive, refund negative, free gift zero. Split funding still represents ONE order."
                     },
                     "currency": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     },
                     "kind": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "enum": [
-                        "refund",
-                        "adjust",
-                        "failed"
-                      ],
+                      "type": ["string", "null"],
+                      "enum": ["refund", "adjust", "failed"],
                       "description": "Omit for an ordinary successful charge. failed is not spending."
                     },
                     "note": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     },
                     "methodId": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
+                      "type": ["string", "null"],
                       "description": "Existing method id. Omit when funding splits the order."
                     },
                     "settled": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
+                      "type": ["object", "null"],
                       "properties": {
                         "amount": {
                           "type": "number"
@@ -2387,17 +1892,11 @@
                           "type": "string"
                         }
                       },
-                      "required": [
-                        "amount",
-                        "currency"
-                      ],
+                      "required": ["amount", "currency"],
                       "additionalProperties": true
                     },
                     "funding": {
-                      "type": [
-                        "array",
-                        "null"
-                      ],
+                      "type": ["array", "null"],
                       "items": {
                         "type": "object",
                         "properties": {
@@ -2408,18 +1907,12 @@
                             "type": "number"
                           }
                         },
-                        "required": [
-                          "methodId",
-                          "amount"
-                        ],
+                        "required": ["methodId", "amount"],
                         "additionalProperties": true
                       }
                     },
                     "periods": {
-                      "type": [
-                        "array",
-                        "null"
-                      ],
+                      "type": ["array", "null"],
                       "items": {
                         "type": "string",
                         "format": "date"
@@ -2427,156 +1920,92 @@
                       "description": "Only when settlement=separate: bill dates this payment settles. Omit to apply it to the oldest unpaid bills."
                     }
                   },
-                  "required": [
-                    "date",
-                    "amount"
-                  ],
+                  "required": ["date", "amount"],
                   "additionalProperties": true
                 },
                 "description": "For SINGLE-phase records only. When phases exist, put actual payments in phases[i].payments; top-level payments are not billed."
               },
               "nextDue": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date",
                 "description": "Next renewal/billing anchor AFTER recorded payments; may be later than end when sold before the prepaid year expired."
               },
               "planned": {
-                "type": [
-                  "boolean",
-                  "null"
-                ]
+                "type": ["boolean", "null"]
               },
               "bundle": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "parentId": {
                     "type": "string",
                     "description": "Existing parent subscription id (one level deep; parent cannot be a proxy or itself linked)."
                   },
                   "follow": {
-                    "type": [
-                      "boolean",
-                      "null"
-                    ],
+                    "type": ["boolean", "null"],
                     "description": "true (default): follow parent availability (and display cycle when free). false: independent cycle and status."
                   }
                 },
-                "required": [
-                  "parentId"
-                ],
+                "required": ["parentId"],
                 "additionalProperties": true,
                 "description": "Link this phase as an included perk (price 0) or discounted add-on of a parent subscription."
               },
               "id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "name": {
                 "type": "string"
               },
               "icon": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "url": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "manageUrl": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "category": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "tags": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "string"
                 }
               },
               "status": {
                 "type": "string",
-                "enum": [
-                  "active",
-                  "trial",
-                  "paused",
-                  "cancelled",
-                  "terminated"
-                ]
+                "enum": ["active", "trial", "paused", "cancelled", "terminated"]
               },
               "estimateFrom": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date"
               },
               "settlement": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "separate"
-                ],
+                "type": ["string", "null"],
+                "enum": ["separate"],
                 "description": "Bills and payments recorded separately (e.g. property fees paid late, merged or in advance): bills follow the cycle; each payment settles bills in its periods, the rest goes to the oldest unpaid. Omit for ordinary charges."
               },
               "settledBefore": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date",
                 "description": "Only when settlement=separate: first bill tracked; earlier bills count as paid. Omit to start from the bill nearest the first payment."
               },
               "trialEnd": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date",
                 "description": "First paid day after the free trial."
               },
               "pausedAt": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date"
               },
               "share": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "role": {
                     "type": "string",
-                    "enum": [
-                      "owner",
-                      "member"
-                    ]
+                    "enum": ["owner", "member"]
                   },
                   "seats": {
                     "type": "number",
@@ -2591,10 +2020,7 @@
                           "type": "string"
                         },
                         "personId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "name": {
                           "type": "string"
@@ -2603,73 +2029,40 @@
                           "type": "number"
                         },
                         "contactVia": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "contact": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "tg": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "source": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "account": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "exempt": {
-                          "type": [
-                            "boolean",
-                            "null"
-                          ]
+                          "type": ["boolean", "null"]
                         },
                         "custom": {
-                          "type": [
-                            "boolean",
-                            "null"
-                          ]
+                          "type": ["boolean", "null"]
                         },
                         "fee": {
-                          "type": [
-                            "number",
-                            "null"
-                          ],
+                          "type": ["number", "null"],
                           "minimum": 0
                         },
                         "feeCurrency": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "billEvery": {
-                          "type": [
-                            "integer",
-                            "null"
-                          ],
+                          "type": ["integer", "null"],
                           "minimum": 1,
                           "maximum": 120
                         },
                         "feeHistory": {
-                          "type": [
-                            "array",
-                            "null"
-                          ],
+                          "type": ["array", "null"],
                           "items": {
                             "type": "object",
                             "properties": {
@@ -2689,44 +2082,23 @@
                                 "minimum": 0
                               },
                               "share": {
-                                "type": [
-                                  "number",
-                                  "null"
-                                ]
+                                "type": ["number", "null"]
                               }
                             },
-                            "required": [
-                              "from",
-                              "fee",
-                              "currency",
-                              "billEvery"
-                            ],
+                            "required": ["from", "fee", "currency", "billEvery"],
                             "additionalProperties": true
                           }
                         },
                         "firstPeriod": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "enum": [
-                            "prorate",
-                            "full",
-                            "free"
-                          ]
+                          "type": ["string", "null"],
+                          "enum": ["prorate", "full", "free"]
                         },
                         "firstAmount": {
-                          "type": [
-                            "number",
-                            "null"
-                          ],
+                          "type": ["number", "null"],
                           "minimum": 0
                         },
                         "periodDues": {
-                          "type": [
-                            "array",
-                            "null"
-                          ],
+                          "type": ["array", "null"],
                           "items": {
                             "type": "object",
                             "properties": {
@@ -2739,35 +2111,23 @@
                                 "minimum": 0
                               }
                             },
-                            "required": [
-                              "from",
-                              "amount"
-                            ],
+                            "required": ["from", "amount"],
                             "additionalProperties": true
                           }
                         },
                         "restarts": {
-                          "type": [
-                            "array",
-                            "null"
-                          ],
+                          "type": ["array", "null"],
                           "items": {
                             "type": "string",
                             "format": "date"
                           }
                         },
                         "anchor": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
+                          "type": ["string", "null"],
                           "format": "date"
                         },
                         "receipts": {
-                          "type": [
-                            "array",
-                            "null"
-                          ],
+                          "type": ["array", "null"],
                           "items": {
                             "type": "object",
                             "properties": {
@@ -2779,17 +2139,11 @@
                                 "format": "date"
                               },
                               "amount": {
-                                "type": [
-                                  "number",
-                                  "null"
-                                ],
+                                "type": ["number", "null"],
                                 "minimum": 0
                               },
                               "currency": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
+                                "type": ["string", "null"]
                               },
                               "periods": {
                                 "type": "array",
@@ -2799,31 +2153,18 @@
                                 }
                               },
                               "note": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
+                                "type": ["string", "null"]
                               },
                               "opening": {
-                                "type": [
-                                  "boolean",
-                                  "null"
-                                ]
+                                "type": ["boolean", "null"]
                               }
                             },
-                            "required": [
-                              "id",
-                              "date",
-                              "periods"
-                            ],
+                            "required": ["id", "date", "periods"],
                             "additionalProperties": true
                           }
                         },
                         "waivers": {
-                          "type": [
-                            "array",
-                            "null"
-                          ],
+                          "type": ["array", "null"],
                           "items": {
                             "type": "object",
                             "properties": {
@@ -2842,45 +2183,26 @@
                                 }
                               },
                               "note": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
+                                "type": ["string", "null"]
                               }
                             },
-                            "required": [
-                              "id",
-                              "date",
-                              "periods"
-                            ],
+                            "required": ["id", "date", "periods"],
                             "additionalProperties": true
                           }
                         },
                         "note": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "joined": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
+                          "type": ["string", "null"],
                           "format": "date"
                         },
                         "left": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
+                          "type": ["string", "null"],
                           "format": "date"
                         },
                         "leaveRefund": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
+                          "type": ["object", "null"],
                           "properties": {
                             "date": {
                               "type": "string",
@@ -2894,53 +2216,30 @@
                               "type": "string"
                             },
                             "note": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
+                              "type": ["string", "null"]
                             }
                           },
-                          "required": [
-                            "date",
-                            "amount",
-                            "currency"
-                          ],
+                          "required": ["date", "amount", "currency"],
                           "additionalProperties": true
                         }
                       },
-                      "required": [
-                        "id",
-                        "name",
-                        "share"
-                      ],
+                      "required": ["id", "name", "share"],
                       "additionalProperties": true
                     }
                   },
                   "ownerName": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "since": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "format": "date"
                   },
                   "collectFrom": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "format": "date"
                   },
                   "rule": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
+                    "type": ["object", "null"],
                     "properties": {
                       "billEvery": {
                         "type": "number",
@@ -2954,59 +2253,33 @@
                         "type": "string"
                       }
                     },
-                    "required": [
-                      "billEvery",
-                      "fee",
-                      "currency"
-                    ],
+                    "required": ["billEvery", "fee", "currency"],
                     "additionalProperties": true
                   }
                 },
-                "required": [
-                  "role",
-                  "seats",
-                  "members"
-                ],
+                "required": ["role", "seats", "members"],
                 "additionalProperties": true
               },
               "proxy": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "personId": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "forName": {
                     "type": "string"
                   },
                   "contactVia": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "contact": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "note": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "receipts": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
+                    "type": ["array", "null"],
                     "items": {
                       "type": "object",
                       "properties": {
@@ -3018,17 +2291,11 @@
                           "format": "date"
                         },
                         "amount": {
-                          "type": [
-                            "number",
-                            "null"
-                          ],
+                          "type": ["number", "null"],
                           "minimum": 0
                         },
                         "currency": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "periods": {
                           "type": "array",
@@ -3038,31 +2305,18 @@
                           }
                         },
                         "note": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "opening": {
-                          "type": [
-                            "boolean",
-                            "null"
-                          ]
+                          "type": ["boolean", "null"]
                         }
                       },
-                      "required": [
-                        "id",
-                        "date",
-                        "periods"
-                      ],
+                      "required": ["id", "date", "periods"],
                       "additionalProperties": true
                     }
                   },
                   "waivers": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
+                    "type": ["array", "null"],
                     "items": {
                       "type": "object",
                       "properties": {
@@ -3081,25 +2335,15 @@
                           }
                         },
                         "note": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         }
                       },
-                      "required": [
-                        "id",
-                        "date",
-                        "periods"
-                      ],
+                      "required": ["id", "date", "periods"],
                       "additionalProperties": true
                     }
                   },
                   "charged": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
+                    "type": ["array", "null"],
                     "items": {
                       "type": "object",
                       "properties": {
@@ -3108,90 +2352,56 @@
                           "format": "date"
                         },
                         "amount": {
-                          "type": [
-                            "number",
-                            "null"
-                          ],
+                          "type": ["number", "null"],
                           "minimum": 0
                         },
                         "currency": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "note": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         }
                       },
-                      "required": [
-                        "charge"
-                      ],
+                      "required": ["charge"],
                       "additionalProperties": true
                     }
                   }
                 },
-                "required": [
-                  "forName"
-                ],
+                "required": ["forName"],
                 "additionalProperties": true
               },
               "remindDays": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "minimum": -1
               },
               "expires": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date",
                 "description": "Deprecated legacy field; do not set for service expiry or end dates (use end, bonus, or chargeLeadDays instead). Omit or pass null."
               },
               "phases": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
                     "chargeLeadDays": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ],
+                      "type": ["integer", "null"],
                       "minimum": 0,
                       "maximum": 3660
                     },
                     "cancelLeadDays": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ],
+                      "type": ["integer", "null"],
                       "minimum": 0,
                       "maximum": 3660
                     },
                     "renewalOffsetDays": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ],
+                      "type": ["integer", "null"],
                       "minimum": 0,
                       "maximum": 3660,
                       "description": "Legacy advance-charge offset in days; omit or pass null/0 to clear."
                     },
                     "renewalHistory": {
-                      "type": [
-                        "array",
-                        "null"
-                      ],
+                      "type": ["array", "null"],
                       "items": {
                         "type": "object",
                         "properties": {
@@ -3208,20 +2418,13 @@
                             "minimum": 0
                           }
                         },
-                        "required": [
-                          "from",
-                          "chargeLeadDays",
-                          "cancelLeadDays"
-                        ],
+                        "required": ["from", "chargeLeadDays", "cancelLeadDays"],
                         "additionalProperties": true
                       },
                       "description": "Dated renewal-rule history; pass null or [] to clear erroneous entries."
                     },
                     "contract": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
+                      "type": ["object", "null"],
                       "properties": {
                         "start": {
                           "type": "string",
@@ -3233,52 +2436,30 @@
                           "properties": {
                             "unit": {
                               "type": "string",
-                              "enum": [
-                                "day",
-                                "week",
-                                "month",
-                                "year",
-                                "lifetime"
-                              ]
+                              "enum": ["day", "week", "month", "year", "lifetime"]
                             },
                             "every": {
-                              "type": [
-                                "integer",
-                                "null"
-                              ],
+                              "type": ["integer", "null"],
                               "description": "Positive interval for recurring plans: month/3 = quarterly. Use lifetime/1 for a one-time purchase."
                             }
                           },
-                          "required": [
-                            "unit"
-                          ],
+                          "required": ["unit"],
                           "additionalProperties": true,
                           "description": "Contract length in months or years, e.g. year/1 for annual insurance paid monthly. Not shorter than the billing cycle."
                         },
                         "renew": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "enum": [
-                            "none"
-                          ],
+                          "type": ["string", "null"],
+                          "enum": ["none"],
                           "description": "none: the contract expires at the end of the first term. Omit to renew each term."
                         },
                         "noticeDays": {
-                          "type": [
-                            "integer",
-                            "null"
-                          ],
+                          "type": ["integer", "null"],
                           "minimum": 0,
                           "maximum": 3660,
                           "description": "Remind this many days before renewal or expiry. Omit for no reminder."
                         }
                       },
-                      "required": [
-                        "start",
-                        "term"
-                      ],
+                      "required": ["start", "term"],
                       "additionalProperties": true,
                       "description": "Contract term separate from billing (display and renewal reminders only; never changes charges)."
                     },
@@ -3288,18 +2469,12 @@
                       "description": "First service day of this phase, NOT an early payment date."
                     },
                     "end": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
+                      "type": ["string", "null"],
                       "format": "date",
                       "description": "Last service day, inclusive (the day before the renewal/expiry date). Never equal to the next phase start; omit when continuing into the next phase or still held."
                     },
                     "billingStart": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
+                      "type": ["string", "null"],
                       "format": "date",
                       "description": "Original recurring billing anchor when the service start was corrected."
                     },
@@ -3315,61 +2490,33 @@
                       "properties": {
                         "unit": {
                           "type": "string",
-                          "enum": [
-                            "day",
-                            "week",
-                            "month",
-                            "year",
-                            "lifetime"
-                          ]
+                          "enum": ["day", "week", "month", "year", "lifetime"]
                         },
                         "every": {
-                          "type": [
-                            "integer",
-                            "null"
-                          ],
+                          "type": ["integer", "null"],
                           "description": "Positive interval for recurring plans: month/3 = quarterly. Use lifetime/1 for a one-time purchase."
                         }
                       },
-                      "required": [
-                        "unit"
-                      ],
+                      "required": ["unit"],
                       "additionalProperties": true
                     },
                     "billing": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "enum": [
-                        "postpaid"
-                      ],
+                      "type": ["string", "null"],
+                      "enum": ["postpaid"],
                       "description": "Omit (or null) for prepaid. postpaid = billed at the end of each cycle for the cycle just used: no charge on the start/anchor day, first bill one cycle later; after end/stop/pause one final bill still covers the last period started before it. No prepaid days, refund cap or \"paid through\". Ignored for lifetime."
                     },
                     "methodId": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     },
                     "region": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     },
                     "stop": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
+                      "type": ["object", "null"],
                       "properties": {
                         "kind": {
                           "type": "string",
-                          "enum": [
-                            "cancel",
-                            "terminate"
-                          ]
+                          "enum": ["cancel", "terminate"]
                         },
                         "date": {
                           "type": "string",
@@ -3382,33 +2529,20 @@
                           "description": "Original last paid service day, inclusive, before early cancellation or provider termination."
                         },
                         "pausedAt": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
+                          "type": ["string", "null"],
                           "format": "date",
                           "description": "Pause date when stopped while paused; no charges from this day on. Set by the stop action."
                         },
                         "reason": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
+                          "type": ["string", "null"],
                           "description": "Only provider termination (kind=terminate) can have a reason."
                         }
                       },
-                      "required": [
-                        "kind",
-                        "date",
-                        "paidThrough"
-                      ],
+                      "required": ["kind", "date", "paidThrough"],
                       "additionalProperties": true
                     },
                     "priceHistory": {
-                      "type": [
-                        "array",
-                        "null"
-                      ],
+                      "type": ["array", "null"],
                       "items": {
                         "type": "object",
                         "properties": {
@@ -3421,18 +2555,12 @@
                             "minimum": 0
                           }
                         },
-                        "required": [
-                          "from",
-                          "amount"
-                        ],
+                        "required": ["from", "amount"],
                         "additionalProperties": true
                       }
                     },
                     "intro": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
+                      "type": ["object", "null"],
                       "properties": {
                         "price": {
                           "type": "number",
@@ -3443,17 +2571,11 @@
                           "format": "date"
                         }
                       },
-                      "required": [
-                        "price",
-                        "until"
-                      ],
+                      "required": ["price", "until"],
                       "additionalProperties": true
                     },
                     "bonus": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
+                      "type": ["object", "null"],
                       "properties": {
                         "from": {
                           "type": "string",
@@ -3464,18 +2586,12 @@
                           "format": "date"
                         }
                       },
-                      "required": [
-                        "from",
-                        "until"
-                      ],
+                      "required": ["from", "until"],
                       "additionalProperties": true,
                       "description": "Free interval [from, until); until is the first paid day, with no charge in between. The advertised gift list price is not a payment. One bonus per phase: when free time is given both at the start and after the end, split it into two phases, each with its own bonus, instead of a zero-price phase."
                     },
                     "payments": {
-                      "type": [
-                        "array",
-                        "null"
-                      ],
+                      "type": ["array", "null"],
                       "items": {
                         "type": "object",
                         "properties": {
@@ -3489,41 +2605,22 @@
                             "description": "Original order amount: charge/adjust positive, refund negative, free gift zero. Split funding still represents ONE order."
                           },
                           "currency": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
+                            "type": ["string", "null"]
                           },
                           "kind": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "enum": [
-                              "refund",
-                              "adjust",
-                              "failed"
-                            ],
+                            "type": ["string", "null"],
+                            "enum": ["refund", "adjust", "failed"],
                             "description": "Omit for an ordinary successful charge. failed is not spending."
                           },
                           "note": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
+                            "type": ["string", "null"]
                           },
                           "methodId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
+                            "type": ["string", "null"],
                             "description": "Existing method id. Omit when funding splits the order."
                           },
                           "settled": {
-                            "type": [
-                              "object",
-                              "null"
-                            ],
+                            "type": ["object", "null"],
                             "properties": {
                               "amount": {
                                 "type": "number"
@@ -3532,17 +2629,11 @@
                                 "type": "string"
                               }
                             },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
+                            "required": ["amount", "currency"],
                             "additionalProperties": true
                           },
                           "funding": {
-                            "type": [
-                              "array",
-                              "null"
-                            ],
+                            "type": ["array", "null"],
                             "items": {
                               "type": "object",
                               "properties": {
@@ -3553,18 +2644,12 @@
                                   "type": "number"
                                 }
                               },
-                              "required": [
-                                "methodId",
-                                "amount"
-                              ],
+                              "required": ["methodId", "amount"],
                               "additionalProperties": true
                             }
                           },
                           "periods": {
-                            "type": [
-                              "array",
-                              "null"
-                            ],
+                            "type": ["array", "null"],
                             "items": {
                               "type": "string",
                               "format": "date"
@@ -3572,89 +2657,55 @@
                             "description": "Only when settlement=separate: bill dates this payment settles. Omit to apply it to the oldest unpaid bills."
                           }
                         },
-                        "required": [
-                          "date",
-                          "amount"
-                        ],
+                        "required": ["date", "amount"],
                         "additionalProperties": true
                       },
                       "description": "Actual payments owned by THIS phase, including early payments before start. Explicit charges override same-day estimates."
                     },
                     "nextDue": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
+                      "type": ["string", "null"],
                       "format": "date",
                       "description": "Next renewal/billing anchor AFTER recorded payments; may be later than end when sold before the prepaid year expired."
                     },
                     "note": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     },
                     "planned": {
-                      "type": [
-                        "boolean",
-                        "null"
-                      ]
+                      "type": ["boolean", "null"]
                     },
                     "bundle": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
+                      "type": ["object", "null"],
                       "properties": {
                         "parentId": {
                           "type": "string",
                           "description": "Existing parent subscription id (one level deep; parent cannot be a proxy or itself linked)."
                         },
                         "follow": {
-                          "type": [
-                            "boolean",
-                            "null"
-                          ],
+                          "type": ["boolean", "null"],
                           "description": "true (default): follow parent availability (and display cycle when free). false: independent cycle and status."
                         }
                       },
-                      "required": [
-                        "parentId"
-                      ],
+                      "required": ["parentId"],
                       "additionalProperties": true,
                       "description": "Link this phase as an included perk (price 0) or discounted add-on of a parent subscription."
                     }
                   },
-                  "required": [
-                    "start",
-                    "price",
-                    "currency",
-                    "cycle"
-                  ],
+                  "required": ["start", "price", "currency", "cycle"],
                   "additionalProperties": true
                 },
                 "description": "Plan/service history. Keep top-level price/currency/cycle/methodId mirrored from the last phase. Put payments inside their owning phases."
               },
               "showOnPublic": {
-                "type": [
-                  "boolean",
-                  "null"
-                ]
+                "type": ["boolean", "null"]
               },
               "transfers": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "enum": [
-                        "buy",
-                        "sell"
-                      ]
+                      "enum": ["buy", "sell"]
                     },
                     "date": {
                       "type": "string",
@@ -3668,26 +2719,15 @@
                       "type": "string"
                     },
                     "note": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     }
                   },
-                  "required": [
-                    "kind",
-                    "date",
-                    "amount",
-                    "currency"
-                  ],
+                  "required": ["kind", "date", "amount", "currency"],
                   "additionalProperties": true
                 }
               },
               "meters": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
@@ -3701,19 +2741,11 @@
                       "type": "string"
                     },
                     "kind": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "enum": [
-                        "reading"
-                      ]
+                      "type": ["string", "null"],
+                      "enum": ["reading"]
                     },
                     "link": {
-                      "type": [
-                        "object",
-                        "null"
-                      ],
+                      "type": ["object", "null"],
                       "properties": {
                         "subId": {
                           "type": "string"
@@ -3722,27 +2754,17 @@
                           "type": "string"
                         }
                       },
-                      "required": [
-                        "subId",
-                        "meterId"
-                      ],
+                      "required": ["subId", "meterId"],
                       "additionalProperties": true
                     }
                   },
-                  "required": [
-                    "id",
-                    "name",
-                    "unit"
-                  ],
+                  "required": ["id", "name", "unit"],
                   "additionalProperties": true
                 },
                 "description": "Custom business meters (electricity, mileage, traffic…). kind=reading is a cumulative counter; omitted = usage per period. link points at a meter owned by another subscription; its values stay there. Prefer set_meters."
               },
               "readings": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
@@ -3759,54 +2781,28 @@
                       "description": "Meter id → finite number."
                     },
                     "note": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": ["string", "null"]
                     }
                   },
-                  "required": [
-                    "id",
-                    "date",
-                    "values"
-                  ],
+                  "required": ["id", "date", "values"],
                   "additionalProperties": true
                 },
                 "description": "Recorded meter values by date; values maps meter id to a number. Prefer set_meters / add_readings for edits."
               },
               "account": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "notes": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "createdAt": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "updatedAt": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               }
             },
-            "required": [
-              "name",
-              "price",
-              "currency",
-              "cycle",
-              "start",
-              "status"
-            ],
+            "required": ["name", "price", "currency", "cycle", "start", "status"],
             "additionalProperties": true,
             "description": "Complete editable record, same as get_subscription.record. Optional nulls are removed. Known last service day goes in end; omit end and stop when unknown. Omit stop unless early-stop details are known. Example: a free gift followed by an early-paid year, sold before expiry.",
             "examples": [
@@ -3875,17 +2871,11 @@
             "description": "If category is unknown, explicitly create it. Ambiguous references always fail."
           },
           "category_icon": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "New category only: Lucide icon name or emoji; same validation as save_category set.icon."
           },
           "category_color": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "New category only: palette code or #rrggbb; same validation as save_category set.color."
           },
           "dry_run": {
@@ -3893,9 +2883,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -3920,10 +2908,7 @@
             "type": "object",
             "properties": {
               "icon": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "Icon: an http(s) image URL (e.g. artwork from search_app_store), a site path such as /ai/claude.svg (see search_services), or one emoji / short symbol (up to 4 characters). Prefer the icon path from search_services for common services. Invalid values are rejected. null clears it."
               },
               "show_on_public": {
@@ -3936,10 +2921,7 @@
                 "description": "Service start (single-phase only). Keeps the billing anchor unless shift_billing=true."
               },
               "intro": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "price": {
                     "type": "number",
@@ -3952,17 +2934,11 @@
                     "description": "YYYY-MM-DD"
                   }
                 },
-                "required": [
-                  "price",
-                  "until"
-                ],
+                "required": ["price", "until"],
                 "additionalProperties": false
               },
               "bonus": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "from": {
                     "format": "date",
@@ -3977,10 +2953,7 @@
                     "description": "YYYY-MM-DD"
                   }
                 },
-                "required": [
-                  "from",
-                  "until"
-                ],
+                "required": ["from", "until"],
                 "additionalProperties": false,
                 "description": "Free interval [from, until); until is the first paid day, with no charge in between. The advertised gift list price is not a payment. One bonus per phase: when free time is given both at the start and after the end, split it into two phases, each with its own bonus, instead of a zero-price phase. null clears it."
               },
@@ -4011,57 +2984,34 @@
                 "description": "Login account (email / phone / username)."
               },
               "method": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "Payment method id or name."
               },
               "region": {
                 "type": "string"
               },
               "billing": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "postpaid"
-                ],
+                "type": ["string", "null"],
+                "enum": ["postpaid"],
                 "description": "Omit (or null) for prepaid. postpaid = billed at the end of each cycle for the cycle just used: no charge on the start/anchor day, first bill one cycle later; after end/stop/pause one final bill still covers the last period started before it. No prepaid days, refund cap or \"paid through\". Ignored for lifetime. Applies to the current phase."
               },
               "remind_days": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "minimum": -1,
                 "description": "-1 disables; null restores the global setting."
               },
               "end": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "YYYY-MM-DD, or null to clear (will renew again)."
               },
               "next_due": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "trial_end": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "expires": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "Deprecated legacy field; do not set for service expiry or end dates (use end, bonus, or chargeLeadDays instead). Omit or pass null."
               },
               "chargeLeadDays": {
@@ -4077,10 +3027,7 @@
                 "description": "Days before renewal by which the user must cancel to avoid the next charge."
               },
               "contract": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "start": {
                     "type": "string",
@@ -4091,13 +3038,7 @@
                     "properties": {
                       "unit": {
                         "type": "string",
-                        "enum": [
-                          "day",
-                          "week",
-                          "month",
-                          "year",
-                          "lifetime"
-                        ]
+                        "enum": ["day", "week", "month", "year", "lifetime"]
                       },
                       "every": {
                         "type": "integer",
@@ -4105,16 +3046,12 @@
                         "default": 1
                       }
                     },
-                    "required": [
-                      "unit"
-                    ],
+                    "required": ["unit"],
                     "description": "Contract length in months or years, e.g. {\"unit\":\"year\",\"every\":1} for annual insurance paid monthly. Not shorter than the billing cycle."
                   },
                   "renew": {
                     "type": "string",
-                    "enum": [
-                      "none"
-                    ],
+                    "enum": ["none"],
                     "description": "none: expires after the first term. Omit to renew every term."
                   },
                   "noticeDays": {
@@ -4124,18 +3061,12 @@
                     "description": "Remind this many days before renewal/expiry; omit for no reminder."
                   }
                 },
-                "required": [
-                  "start",
-                  "term"
-                ],
+                "required": ["start", "term"],
                 "additionalProperties": false,
                 "description": "Contract term separate from billing (insurance, phone plans). Display and renewal reminders only; never changes charges. Applies to the current phase; null removes it."
               },
               "bundle": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "parent": {
                     "type": "string",
@@ -4147,20 +3078,13 @@
                     "description": "true (default): follows the parent subscription lifecycle (pauses, stops, gaps). false: independent billing cycle and lifecycle."
                   }
                 },
-                "required": [
-                  "parent"
-                ],
+                "required": ["parent"],
                 "additionalProperties": false,
                 "description": "Link this subscription as a bundled perk (price 0) or discounted add-on of a parent subscription. One level deep; parent and child cannot be proxies. Applies to the current phase; null unlinks it."
               },
               "settlement": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "separate"
-                ],
+                "type": ["string", "null"],
+                "enum": ["separate"],
                 "description": "Bills and payments recorded separately (e.g. property fees paid late, merged or in advance): bills follow the cycle; each payment settles bills in its periods, the rest goes to the oldest unpaid. Omit for ordinary charges. Switching on keeps existing payments and treats bills before settledBefore as paid; then record_payment with periods. null switches back and clears every payment's periods."
               },
               "settledBefore": {
@@ -4179,17 +3103,11 @@
             "description": "If category is unknown, explicitly create it. Ambiguous references always fail."
           },
           "category_icon": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "New category only: Lucide icon name or emoji; same validation as save_category set.icon."
           },
           "category_color": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "New category only: palette code or #rrggbb; same validation as save_category set.color."
           },
           "shift_billing": {
@@ -4202,10 +3120,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription",
-          "set"
-        ],
+        "required": ["subscription", "set"],
         "additionalProperties": false
       },
       "annotations": {
@@ -4228,11 +3143,7 @@
           },
           "action": {
             "type": "string",
-            "enum": [
-              "add",
-              "edit",
-              "remove"
-            ],
+            "enum": ["add", "edit", "remove"],
             "description": "Default add (upsert by date). edit/remove target an existing point using phase and original_from. The initial point cannot be removed."
           },
           "phase": {
@@ -4262,9 +3173,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -4287,15 +3196,7 @@
           },
           "action": {
             "type": "string",
-            "enum": [
-              "switch",
-              "resume",
-              "earlier",
-              "confirm",
-              "drop",
-              "edit",
-              "remove"
-            ]
+            "enum": ["switch", "resume", "earlier", "confirm", "drop", "edit", "remove"]
           },
           "at": {
             "format": "date",
@@ -4313,10 +3214,7 @@
                 "description": "New phase start; keeps the billing anchor unless shift_billing=true."
               },
               "end": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date"
               },
               "price": {
@@ -4331,13 +3229,7 @@
                 "properties": {
                   "unit": {
                     "type": "string",
-                    "enum": [
-                      "day",
-                      "week",
-                      "month",
-                      "year",
-                      "lifetime"
-                    ]
+                    "enum": ["day", "week", "month", "year", "lifetime"]
                   },
                   "every": {
                     "type": "integer",
@@ -4345,54 +3237,32 @@
                     "default": 1
                   }
                 },
-                "required": [
-                  "unit"
-                ],
+                "required": ["unit"],
                 "description": "Billing cycle, e.g. {\"unit\":\"month\",\"every\":1}; lifetime = one-time purchase."
               },
               "billing": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "postpaid"
-                ],
+                "type": ["string", "null"],
+                "enum": ["postpaid"],
                 "description": "Omit (or null) for prepaid. postpaid = billed at the end of each cycle for the cycle just used: no charge on the start/anchor day, first bill one cycle later; after end/stop/pause one final bill still covers the last period started before it. No prepaid days, refund cap or \"paid through\". Ignored for lifetime."
               },
               "method": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "region": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "note": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "nextDue": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date"
               },
               "planned": {
                 "type": "boolean"
               },
               "priceHistory": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "description": "Full replacement, retaining the initial effective date; use change_price action=edit to move that initial date. Latest amount becomes phase price.",
                 "items": {
                   "type": "object",
@@ -4408,18 +3278,12 @@
                       "minimum": 0
                     }
                   },
-                  "required": [
-                    "from",
-                    "amount"
-                  ],
+                  "required": ["from", "amount"],
                   "additionalProperties": false
                 }
               },
               "intro": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "price": {
                     "type": "number",
@@ -4432,17 +3296,11 @@
                     "description": "YYYY-MM-DD"
                   }
                 },
-                "required": [
-                  "price",
-                  "until"
-                ],
+                "required": ["price", "until"],
                 "additionalProperties": false
               },
               "bonus": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "from": {
                     "format": "date",
@@ -4457,18 +3315,12 @@
                     "description": "YYYY-MM-DD"
                   }
                 },
-                "required": [
-                  "from",
-                  "until"
-                ],
+                "required": ["from", "until"],
                 "additionalProperties": false,
                 "description": "Free interval [from, until); until is the first paid day, with no charge in between. The advertised gift list price is not a payment. One bonus per phase: when free time is given both at the start and after the end, split it into two phases, each with its own bonus, instead of a zero-price phase. null clears it."
               },
               "contract": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "start": {
                     "type": "string",
@@ -4479,13 +3331,7 @@
                     "properties": {
                       "unit": {
                         "type": "string",
-                        "enum": [
-                          "day",
-                          "week",
-                          "month",
-                          "year",
-                          "lifetime"
-                        ]
+                        "enum": ["day", "week", "month", "year", "lifetime"]
                       },
                       "every": {
                         "type": "integer",
@@ -4493,16 +3339,12 @@
                         "default": 1
                       }
                     },
-                    "required": [
-                      "unit"
-                    ],
+                    "required": ["unit"],
                     "description": "Contract length in months or years, e.g. {\"unit\":\"year\",\"every\":1} for annual insurance paid monthly. Not shorter than the billing cycle."
                   },
                   "renew": {
                     "type": "string",
-                    "enum": [
-                      "none"
-                    ],
+                    "enum": ["none"],
                     "description": "none: expires after the first term. Omit to renew every term."
                   },
                   "noticeDays": {
@@ -4512,18 +3354,12 @@
                     "description": "Remind this many days before renewal/expiry; omit for no reminder."
                   }
                 },
-                "required": [
-                  "start",
-                  "term"
-                ],
+                "required": ["start", "term"],
                 "additionalProperties": false,
                 "description": "Contract term separate from billing (insurance, phone plans). Display and renewal reminders only; never changes charges."
               },
               "bundle": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "parent": {
                     "type": "string",
@@ -4535,9 +3371,7 @@
                     "description": "true (default): follows the parent subscription lifecycle (pauses, stops, gaps). false: independent billing cycle and lifecycle."
                   }
                 },
-                "required": [
-                  "parent"
-                ],
+                "required": ["parent"],
                 "additionalProperties": false,
                 "description": "Link this subscription as a bundled perk (price 0) or discounted add-on of a parent subscription. One level deep; parent and child cannot be proxies."
               }
@@ -4561,13 +3395,7 @@
                 "properties": {
                   "unit": {
                     "type": "string",
-                    "enum": [
-                      "day",
-                      "week",
-                      "month",
-                      "year",
-                      "lifetime"
-                    ]
+                    "enum": ["day", "week", "month", "year", "lifetime"]
                   },
                   "every": {
                     "type": "integer",
@@ -4575,16 +3403,11 @@
                     "default": 1
                   }
                 },
-                "required": [
-                  "unit"
-                ],
+                "required": ["unit"],
                 "description": "Billing cycle, e.g. {\"unit\":\"month\",\"every\":1}; lifetime = one-time purchase. Optional when plan.bundle is given (defaults to parent cycle)."
               },
               "bundle": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "properties": {
                   "parent": {
                     "type": "string",
@@ -4596,24 +3419,17 @@
                     "description": "true (default): follows the parent subscription lifecycle (pauses, stops, gaps). false: independent billing cycle and lifecycle."
                   }
                 },
-                "required": [
-                  "parent"
-                ],
+                "required": ["parent"],
                 "additionalProperties": false,
                 "description": "Link this subscription as a bundled perk (price 0) or discounted add-on of a parent subscription. One level deep; parent and child cannot be proxies. On action=switch, omitted keeps the current phase’s link and null unlinks it; on resume/earlier, omitted creates a standalone phase."
               },
               "billing": {
                 "type": "string",
-                "enum": [
-                  "postpaid"
-                ],
+                "enum": ["postpaid"],
                 "description": "Omit (or null) for prepaid. postpaid = billed at the end of each cycle for the cycle just used: no charge on the start/anchor day, first bill one cycle later; after end/stop/pause one final bill still covers the last period started before it. No prepaid days, refund cap or \"paid through\". Ignored for lifetime."
               },
               "method": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "region": {
                 "type": "string"
@@ -4625,9 +3441,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "price"
-            ],
+            "required": ["price"],
             "additionalProperties": false
           },
           "keep_previous_until": {
@@ -4647,10 +3461,7 @@
             "properties": {
               "renewal": {
                 "type": "string",
-                "enum": [
-                  "reset",
-                  "keep"
-                ]
+                "enum": ["reset", "keep"]
               },
               "amount": {
                 "type": "number",
@@ -4658,9 +3469,7 @@
                 "description": "What was actually paid on `at`, in the plan currency; defaults to upgrade_quote."
               }
             },
-            "required": [
-              "renewal"
-            ],
+            "required": ["renewal"],
             "additionalProperties": false
           },
           "shift_billing": {
@@ -4673,11 +3482,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription",
-          "action",
-          "at"
-        ],
+        "required": ["subscription", "action", "at"],
         "additionalProperties": false
       },
       "annotations": {
@@ -4700,29 +3505,17 @@
           },
           "action": {
             "type": "string",
-            "enum": [
-              "pause",
-              "cancel",
-              "terminate",
-              "reactivate",
-              "trial"
-            ]
+            "enum": ["pause", "cancel", "terminate", "reactivate", "trial"]
           },
           "at": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "Non-immediate cancel: last service day. Immediate cancel / terminate: actual stop day. Required for cancel / terminate when the subscription started or has charges before today; null = stopped on an unknown date. pause / trial default to today."
           },
           "trial_end": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "trial only: first paid charge date; null clears, omitted preserves the existing value."
           },
@@ -4736,10 +3529,7 @@
             "description": "Optional provider termination reason; terminate only."
           },
           "refund": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "properties": {
               "amount": {
                 "type": "number",
@@ -4766,16 +3556,11 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "amount",
-                  "currency"
-                ],
+                "required": ["amount", "currency"],
                 "additionalProperties": false
               }
             },
-            "required": [
-              "amount"
-            ],
+            "required": ["amount"],
             "additionalProperties": false,
             "description": "Immediate cancel / terminate only. With edit=true it replaces the latest stop refund; null removes it; omitted keeps it."
           },
@@ -4785,10 +3570,7 @@
             "description": "Correct an already stopped subscription with action=cancel|terminate: change the stop date (at; omitted keeps it), non-renewal vs immediate cancel, reason or refund. Provider termination cannot become cancel."
           },
           "notes": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Optional subscription notes to update alongside the status change; null clears."
           },
           "dry_run": {
@@ -4796,10 +3578,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription",
-          "action"
-        ],
+        "required": ["subscription", "action"],
         "additionalProperties": false
       },
       "annotations": {
@@ -4830,10 +3609,7 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "date",
-              "index"
-            ],
+            "required": ["date", "index"],
             "additionalProperties": false
           },
           "subscription": {
@@ -4856,12 +3632,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "charge",
-              "refund",
-              "adjust",
-              "failed"
-            ],
+            "enum": ["charge", "refund", "adjust", "failed"],
             "default": "charge"
           },
           "settled": {
@@ -4874,24 +3645,15 @@
                 "type": "string"
               }
             },
-            "required": [
-              "amount",
-              "currency"
-            ],
+            "required": ["amount", "currency"],
             "additionalProperties": false
           },
           "method": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Payment method id or name for this single charge; null clears it."
           },
           "funding": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "description": "Split one order across several sources, e.g. [{\"method\":\"PayPal\",\"amount\":168.05},{\"method\":\"Balance\",\"amount\":10.75}] for 178.80. Amounts in the subscription currency, positive, at least two different methods, summing to amount. Replaces method for this charge.",
             "items": {
               "type": "object",
@@ -4905,18 +3667,12 @@
                   "minimum": 0
                 }
               },
-              "required": [
-                "method",
-                "amount"
-              ],
+              "required": ["method", "amount"],
               "additionalProperties": false
             }
           },
           "periods": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "format": "date",
               "type": "string",
@@ -4943,10 +3699,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription",
-          "amount"
-        ],
+        "required": ["subscription", "amount"],
         "additionalProperties": false
       },
       "annotations": {
@@ -4988,10 +3741,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription",
-          "date"
-        ],
+        "required": ["subscription", "date"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5014,10 +3764,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "buy",
-              "sell"
-            ]
+            "enum": ["buy", "sell"]
           },
           "date": {
             "format": "date",
@@ -5050,10 +3797,7 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "date",
-              "index"
-            ],
+            "required": ["date", "index"],
             "additionalProperties": false
           },
           "delete": {
@@ -5070,10 +3814,7 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "date",
-              "index"
-            ],
+            "required": ["date", "index"],
             "additionalProperties": false
           },
           "dry_run": {
@@ -5081,9 +3822,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5124,10 +3863,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "usage",
-                    "reading"
-                  ],
+                  "enum": ["usage", "reading"],
                   "description": "usage (default) = the amount used in that period; reading = a cumulative counter (odometer, meter reading), usage = this − previous."
                 },
                 "link": {
@@ -5142,10 +3878,7 @@
                       "description": "Meter id or exact name on that subscription."
                     }
                   },
-                  "required": [
-                    "subscription",
-                    "meter"
-                  ],
+                  "required": ["subscription", "meter"],
                   "additionalProperties": false,
                   "description": "Link a meter owned by another subscription instead of storing values here (same mileage for car insurance and a charger). Name, unit and kind follow the source; only for new meters."
                 }
@@ -5167,9 +3900,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5212,15 +3943,10 @@
                   "description": "Meter id or exact name → number (null removes it)."
                 },
                 "note": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 }
               },
-              "required": [
-                "date"
-              ],
+              "required": ["date"],
               "additionalProperties": false
             }
           },
@@ -5237,9 +3963,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5292,9 +4016,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5317,11 +4039,7 @@
           },
           "role": {
             "type": "string",
-            "enum": [
-              "owner",
-              "member",
-              "none"
-            ]
+            "enum": ["owner", "member", "none"]
           },
           "seats": {
             "type": "integer",
@@ -5329,26 +4047,17 @@
             "description": "Total seats including me."
           },
           "owner_name": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "since": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "YYYY-MM-DD"
           },
           "collect_from": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "Optional shared collection anchor. Members align to this date + k × bill_every months, preserving month-end alignment. Omit to preserve the existing anchor or infer from since, recorded coverage / paid-until, then subscription start."
           },
@@ -5385,10 +4094,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription",
-          "role"
-        ],
+        "required": ["subscription", "role"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5410,10 +4116,7 @@
             "description": "Subscription id, or its name (fuzzy match; ambiguous names return candidates)."
           },
           "person": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Link an existing roster person by id/name; copies their name/contact. Omitted: an unlinked member is matched by name (+ contact) like the web form, else a roster person is created (preview created_person). null keeps the member unlinked."
           },
           "member": {
@@ -5452,27 +4155,17 @@
           },
           "first_period": {
             "type": "string",
-            "enum": [
-              "prorate",
-              "full",
-              "free"
-            ],
+            "enum": ["prorate", "full", "free"],
             "description": "Partial first period only: prorate (default, actual inclusive days / full aligned period days, rounded to cents), full (regular fee), or free (zero; skipped for the next collection). Later periods charge the regular fee."
           },
           "first_amount": {
-            "type": [
-              "number",
-              "null"
-            ],
+            "type": ["number", "null"],
             "minimum": 0,
             "description": "Custom first-period fee; null resets to calculated amount."
           },
           "collect_day": {
             "type": "string",
-            "enum": [
-              "plan",
-              "joined"
-            ],
+            "enum": ["plan", "joined"],
             "description": "New members only: plan (default) aligns the first period to the shared anchor; joined collects from the join date on the member’s own day, so the first period is a full period and later ones start on that day. Ignored when the join date already falls on the shared collection day, for exempt members and for lifetime plans."
           },
           "exempt": {
@@ -5480,36 +4173,24 @@
           },
           "paid_until": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "YYYY-MM-DD"
           },
           "joined": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "Join date, inclusive; defaults to today for a new member. A mid-period join covers this day through the shared aligned period end."
           },
           "left": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "description": "Left the plan on this date (keeps history). null also clears leave_refund."
           },
           "leave_refund": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "Actual refund on leaving, positive amount. Requires left; null clears it. Omit to preserve. Date cannot precede joining.",
             "properties": {
               "amount": {
@@ -5529,9 +4210,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "amount"
-            ],
+            "required": ["amount"],
             "additionalProperties": false
           },
           "source": {
@@ -5556,9 +4235,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription"
-        ],
+        "required": ["subscription"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5588,10 +4265,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "subscription",
-          "member"
-        ],
+        "required": ["subscription", "member"],
         "additionalProperties": false
       },
       "annotations": {
@@ -5610,13 +4284,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": [
-              "record",
-              "waive",
-              "update",
-              "delete",
-              "charged"
-            ]
+            "enum": ["record", "waive", "update", "delete", "charged"]
           },
           "subscription": {
             "type": "string",
@@ -5628,10 +4296,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "share",
-              "proxy"
-            ],
+            "enum": ["share", "proxy"],
             "description": "Inferred when person or member is given; defaults to proxy for a proxy subscription."
           },
           "member": {
@@ -5675,10 +4340,7 @@
             "description": "When the money arrived (or the waiver was agreed); defaults to today."
           },
           "note": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "charge": {
             "format": "date",
@@ -5687,17 +4349,11 @@
             "description": "charged: which proxy charge date."
           },
           "charged_amount": {
-            "type": [
-              "number",
-              "null"
-            ],
+            "type": ["number", "null"],
             "minimum": 0
           },
           "charged_currency": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "dry_run": {
             "type": "boolean",
@@ -5723,11 +4379,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "delete"
-            ]
+            "enum": ["create", "update", "delete"]
           },
           "id": {
             "type": "string",
@@ -5747,113 +4399,52 @@
               },
               "kind": {
                 "type": "string",
-                "enum": [
-                  "debit",
-                  "credit",
-                  "alipay",
-                  "wechat",
-                  "paypal",
-                  "appstore",
-                  "googleplay",
-                  "giftcard",
-                  "prepaid",
-                  "phone",
-                  "crypto",
-                  "other"
-                ]
+                "enum": ["debit", "credit", "alipay", "wechat", "paypal", "appstore", "googleplay", "giftcard", "prepaid", "phone", "crypto", "other"]
               },
               "currency": {
                 "type": "string"
               },
               "balance": {
-                "type": [
-                  "number",
-                  "null"
-                ]
+                "type": ["number", "null"]
               },
               "balanceAsOf": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date"
               },
               "balanceExpires": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "format": "date"
               },
               "last4": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "color": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "region": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "notes": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "brand": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "logo": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "bank": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "phone": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "url": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "network": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "visa",
-                  "mastercard",
-                  "unionpay",
-                  "jcb",
-                  "american-express",
-                  "discover",
-                  "diners",
-                  "maestro"
-                ]
+                "type": ["string", "null"],
+                "enum": ["visa", "mastercard", "unionpay", "jcb", "american-express", "discover", "diners", "maestro"]
               },
               "logoWide": {
                 "type": "boolean"
@@ -5863,17 +4454,11 @@
                 "minimum": 0
               },
               "lowRunwayDays": {
-                "type": [
-                  "number",
-                  "null"
-                ],
+                "type": ["number", "null"],
                 "minimum": 0
               },
               "cashback": {
-                "type": [
-                  "number",
-                  "null"
-                ],
+                "type": ["number", "null"],
                 "minimum": 0
               }
             },
@@ -5901,29 +4486,17 @@
                 "minimum": 0
               },
               "cost": {
-                "type": [
-                  "number",
-                  "null"
-                ],
+                "type": ["number", "null"],
                 "minimum": 0
               },
               "costCurrency": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "note": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "cost_currency": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               }
             },
             "required": [],
@@ -5932,11 +4505,7 @@
           },
           "top_up_action": {
             "type": "string",
-            "enum": [
-              "add",
-              "update",
-              "delete"
-            ]
+            "enum": ["add", "update", "delete"]
           },
           "top_up_index": {
             "type": "integer",
@@ -5954,23 +4523,14 @@
                 "minimum": 0
               },
               "cost": {
-                "type": [
-                  "number",
-                  "null"
-                ],
+                "type": ["number", "null"],
                 "minimum": 0
               },
               "costCurrency": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "note": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               }
             },
             "required": [],
@@ -6004,29 +4564,17 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "all",
-              "linked",
-              "unlinked"
-            ],
+            "enum": ["all", "linked", "unlinked"],
             "description": "Default all."
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "contract",
-              "charge",
-              "receipt",
-              "sub"
-            ],
+            "enum": ["contract", "charge", "receipt", "sub"],
             "description": "Optional: filter by file kind (charge, contract, receipt, sub)."
           },
           "receipt_scope": {
             "type": "string",
-            "enum": [
-              "carpool",
-              "proxy"
-            ],
+            "enum": ["carpool", "proxy"],
             "description": "Optional: only shared-plan (carpool) or proxy collection receipts."
           },
           "receipt": {
@@ -6076,16 +4624,11 @@
           },
           "as": {
             "type": "string",
-            "enum": [
-              "content",
-              "link"
-            ],
+            "enum": ["content", "link"],
             "description": "Default content."
           }
         },
-        "required": [
-          "file"
-        ],
+        "required": ["file"],
         "additionalProperties": false
       },
       "annotations": {
@@ -6129,12 +4672,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "contract",
-              "charge",
-              "receipt",
-              "sub"
-            ],
+            "enum": ["contract", "charge", "receipt", "sub"],
             "description": "What the file documents: charge = a receipt or invoice for the charge on `date`; contract = a contract whose term starts on `date`; receipt = a collection screenshot/receipt for a shared-plan member receipt or proxy receipt (set `receipt` to its receipt_id from get_subscription; `date` defaults to that receipt date); sub = general documents of the subscription, not tied to one charge, contract or receipt (no date; the app labels it Documents / 资料), use it when the user asks for that even for an invoice. Default: receipt when receipt is given, charge when date is given, otherwise sub."
           },
           "date": {
@@ -6177,36 +4715,22 @@
             "type": "object",
             "properties": {
               "subscription": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "Subscription to link to; null = unlink."
               },
               "kind": {
                 "type": "string",
-                "enum": [
-                  "contract",
-                  "charge",
-                  "receipt",
-                  "sub"
-                ],
+                "enum": ["contract", "charge", "receipt", "sub"],
                 "description": "What the file documents: charge = a receipt or invoice for the charge on `date`; contract = a contract whose term starts on `date`; receipt = a collection screenshot/receipt for a shared-plan member receipt or proxy receipt (set `receipt` to its receipt_id from get_subscription; `date` defaults to that receipt date); sub = general documents of the subscription, not tied to one charge, contract or receipt (no date; the app labels it Documents / 资料), use it when the user asks for that even for an invoice. Default: receipt when receipt is given, charge when date is given, otherwise sub."
               },
               "date": {
                 "format": "date",
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                 "description": "Charge date (kind=charge), contract start date (kind=contract), or receipt date (kind=receipt, optional when receipt is given), YYYY-MM-DD."
               },
               "receipt": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "Receipt id from get_subscription (when kind=receipt, linking to a specific shared-plan member receipt or proxy receipt)."
               },
               "name": {
@@ -6222,10 +4746,7 @@
             "description": "Preview before/after and references without saving."
           }
         },
-        "required": [
-          "file",
-          "set"
-        ],
+        "required": ["file", "set"],
         "additionalProperties": false
       },
       "annotations": {

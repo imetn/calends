@@ -136,7 +136,9 @@ const template = (() => {
     db.prepare('INSERT INTO d1_migrations (name) VALUES (?)').run(m.name);
   }
   const schema = db
-    .prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END")
+    .prepare(
+      "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END",
+    )
     .all();
   const tables = schema.filter((s) => s.type === 'table').map((s) => s.name);
   const data = Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT * FROM "${t}"`).all()]));
@@ -156,7 +158,9 @@ export function newDb() {
   for (const s of template.schema) if (s.type === 'table') db.exec(s.sql);
   for (const t of template.tables) insertRows(db, t, template.data[t]);
   for (const s of template.schema) if (s.type !== 'table') db.exec(s.sql);
-  db.exec("UPDATE sync_meta SET value = lower(hex(randomblob(CASE key WHEN 'ledgerId' THEN 16 ELSE 8 END))) WHERE key IN ('ledgerId', 'generation', 'drEpoch')");
+  db.exec(
+    "UPDATE sync_meta SET value = lower(hex(randomblob(CASE key WHEN 'ledgerId' THEN 16 ELSE 8 END))) WHERE key IN ('ledgerId', 'generation', 'drEpoch')",
+  );
   return db;
 }
 
@@ -197,7 +201,15 @@ const splitKey = (k) => {
 /** 规范化：JSON 键排序后序列化，比较逐字节相等。 */
 export function canonical(objects) {
   const sortDeep = (v) =>
-    Array.isArray(v) ? v.map(sortDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortDeep(v[k])])) : v;
+    Array.isArray(v)
+      ? v.map(sortDeep)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(
+            Object.keys(v)
+              .sort()
+              .map((k) => [k, sortDeep(v[k])]),
+          )
+        : v;
   return [...objects.entries()]
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .map(([k, d]) => `${k}\t${JSON.stringify(sortDeep(JSON.parse(d)))}`)

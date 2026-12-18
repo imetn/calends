@@ -16,9 +16,22 @@ const de = (t) => {
 };
 /** 操作指向的对象键：问题列表据此展示服务器当前内容。 */
 export const keyOf = (op) =>
-  ({ create_sub: `sub/${op.id}`, patch_sub: `sub/${op.id}`, delete_sub: `sub/${op.id}`, pay: `sub/${op.sub}`, delete_pay: `sub/${op.sub}`,
-    create_method: `method/${op.id}`, delete_method: `method/${op.id}`, top_up: `method/${op.method}`, set_balance: `method/${op.method}`,
-    create_person: 'kv/people', delete_person: 'kv/people', set_setting: 'kv/settings', put_object: op.key, replace: op.key })[op.kind] ?? null;
+  ({
+    create_sub: `sub/${op.id}`,
+    patch_sub: `sub/${op.id}`,
+    delete_sub: `sub/${op.id}`,
+    pay: `sub/${op.sub}`,
+    delete_pay: `sub/${op.sub}`,
+    create_method: `method/${op.id}`,
+    delete_method: `method/${op.id}`,
+    top_up: `method/${op.method}`,
+    set_balance: `method/${op.method}`,
+    create_person: 'kv/people',
+    delete_person: 'kv/people',
+    set_setting: 'kv/settings',
+    put_object: op.key,
+    replace: op.key,
+  })[op.kind] ?? null;
 
 /** 首连合并上传的对象撞了 id：换新 id 重新上传（对象并存，不覆盖远端）。 */
 const renamed = (op) => {
@@ -237,7 +250,11 @@ export class Client {
    *  其他问题没有重新提交：用户要保留本地改动，就在界面上照常再编辑一次（新操作，期望取当时 base）。 */
   async resolve(i, action) {
     const p = this.s.problems[i];
-    const drop = (next) => next.problems.splice(next.problems.findIndex((x) => x.tid === p.tid), 1);
+    const drop = (next) =>
+      next.problems.splice(
+        next.problems.findIndex((x) => x.tid === p.tid),
+        1,
+      );
     if (action === 'discard') {
       const next = structuredClone(this.s);
       drop(next);
@@ -304,7 +321,15 @@ export class Client {
       for (const q of s.queue) q.sent = true; // 发送前落盘
       this.save();
     }
-    return { reqId, installId: s.installId, ledgerId, drEpoch: s.drEpoch, cookie, ackedMid: s.ackedMid, mutations: s.queue.map((q) => ({ mid: q.mid, op: q.op })) };
+    return {
+      reqId,
+      installId: s.installId,
+      ledgerId,
+      drEpoch: s.drEpoch,
+      cookie,
+      ackedMid: s.ackedMid,
+      mutations: s.queue.map((q) => ({ mid: q.mid, op: q.op })),
+    };
   }
 
   /** 独立重放 base + 队列，返回本地执行成功的编号：这些操作的效果包含在 live 里。 */
@@ -367,7 +392,8 @@ export class Client {
     const again = [];
     for (const q of next.queue) {
       if (q.mid > L || q.op.kind === 'noop') continue;
-      if (rej.has(q.mid) && q.op.merge && rej.get(q.mid).code === 'id_conflict') again.push(q.op); // 首连上传撞 id：换新 id，不进问题列表
+      if (rej.has(q.mid) && q.op.merge && rej.get(q.mid).code === 'id_conflict')
+        again.push(q.op); // 首连上传撞 id：换新 id，不进问题列表
       else if (rej.has(q.mid)) this.problem(next, q, rej.get(q.mid).code, rej.get(q.mid).detail);
       else this.confirmed(next, q);
     }

@@ -118,7 +118,16 @@ export class World {
     this.ids = 0;
     this.newId = () => `i${++this.ids}`;
     // 分页：多数轮次不分页，部分轮次每页只放几条或一条（单条超限也单独成页）
-    this.pageBytes = pageBytes ?? W([[2, Infinity], [1, 700], [1, 1]], this.rng);
+    this.pageBytes =
+      pageBytes ??
+      W(
+        [
+          [2, Infinity],
+          [1, 700],
+          [1, 1],
+        ],
+        this.rng,
+      );
     this.server = new Server({ rng: this.rng, oracle: this.oracle, flags, pageBytes: this.pageBytes });
     this.clients = ['A', 'B', 'C'].map((name) => this.mkClient(name));
     this.inflight = [];
@@ -160,39 +169,72 @@ export class World {
     const u = `${this.seed}-${this.tids}`;
     const cand = [];
     if (v.methods.length < 3) cand.push([3, () => ({ kind: 'create_method', id: `m${u}`, name: `Wallet ${u}`, balance: this.pick([0, 50, 100]) })]);
-    if (v.subs.length < 6) cand.push([4, () => ({ kind: 'create_sub', id: `s${u}`, name: `Svc ${u}`, price: this.pick([5, 9.99]), method: v.methods.length && r() < 0.7 ? this.pick(v.methods).id : null })]);
+    if (v.subs.length < 6)
+      cand.push([
+        4,
+        () => ({
+          kind: 'create_sub',
+          id: `s${u}`,
+          name: `Svc ${u}`,
+          price: this.pick([5, 9.99]),
+          method: v.methods.length && r() < 0.7 ? this.pick(v.methods).id : null,
+        }),
+      ]);
     if (v.subs.length) {
-      cand.push([4, () => {
-        const s = this.pick(v.subs);
-        const f = this.pick(['notes', 'name', 'url']);
-        const to = f === 'url' ? `https://x.test/${this.pick(['a', 'b'])}` : `${f}-${this.pick(['a', 'b', 'c'])}`;
-        return { kind: 'patch_sub', id: s.id, fields: { [f]: { from: s[f] ?? null, to } } };
-      }]);
+      cand.push([
+        4,
+        () => {
+          const s = this.pick(v.subs);
+          const f = this.pick(['notes', 'name', 'url']);
+          const to = f === 'url' ? `https://x.test/${this.pick(['a', 'b'])}` : `${f}-${this.pick(['a', 'b', 'c'])}`;
+          return { kind: 'patch_sub', id: s.id, fields: { [f]: { from: s[f] ?? null, to } } };
+        },
+      ]);
       cand.push([1, () => ({ kind: 'delete_sub', id: this.pick(v.subs).id })]);
       cand.push([5, () => ({ kind: 'pay', sub: this.pick(v.subs).id, amount: this.pick([5, 9.99]) })]);
       const paid = v.subs.filter((s) => s.payments?.length);
       if (paid.length)
-        cand.push([2, () => {
-          const s = this.pick(paid);
-          const p = this.pick(s.payments);
-          return { kind: 'delete_pay', sub: s.id, date: p.date, amount: p.amount, expect: { count: s.payments.filter((x) => x.date === p.date && x.amount === p.amount).length } };
-        }]);
+        cand.push([
+          2,
+          () => {
+            const s = this.pick(paid);
+            const p = this.pick(s.payments);
+            return {
+              kind: 'delete_pay',
+              sub: s.id,
+              date: p.date,
+              amount: p.amount,
+              expect: { count: s.payments.filter((x) => x.date === p.date && x.amount === p.amount).length },
+            };
+          },
+        ]);
     }
     if (v.methods.length) {
       cand.push([2, () => ({ kind: 'top_up', method: this.pick(v.methods).id, amount: this.pick([10, 20]) })]);
-      cand.push([2, () => {
-        const m = this.pick(v.methods);
-        return { kind: 'set_balance', method: m.id, balance: this.pick([0, 50, 80, 100]), expect: { balance: m.balance ?? null, balanceAsOf: m.balanceAsOf ?? null } };
-      }]);
+      cand.push([
+        2,
+        () => {
+          const m = this.pick(v.methods);
+          return {
+            kind: 'set_balance',
+            method: m.id,
+            balance: this.pick([0, 50, 80, 100]),
+            expect: { balance: m.balance ?? null, balanceAsOf: m.balanceAsOf ?? null },
+          };
+        },
+      ]);
       cand.push([0.5, () => ({ kind: 'delete_method', id: this.pick(v.methods).id })]);
     }
     if (v.people.length < 3) cand.push([1, () => ({ kind: 'create_person', id: `p${u}`, name: `Person ${u}` })]);
     if (v.people.length) cand.push([0.5, () => ({ kind: 'delete_person', id: this.pick(v.people).id })]);
-    cand.push([1.5, () => {
-      const f = this.pick(['weekStart', 'displayName']);
-      const to = f === 'weekStart' ? this.pick([0, 1]) : this.pick(['Ann', 'Bo']);
-      return { kind: 'set_setting', fields: { [f]: { from: v.settings[f] ?? null, to } } };
-    }]);
+    cand.push([
+      1.5,
+      () => {
+        const f = this.pick(['weekStart', 'displayName']);
+        const to = f === 'weekStart' ? this.pick([0, 1]) : this.pick(['Ann', 'Bo']);
+        return { kind: 'set_setting', fields: { [f]: { from: v.settings[f] ?? null, to } } };
+      },
+    ]);
     return { ...W(cand, r)(), at, tid };
   }
 
@@ -276,7 +318,13 @@ export class World {
     const crash = faults && this.rng() < this.faults.crash ? this.pick(['before', 'mid', 'after']) : false;
     const r = await c.onResponse(m.msg, { crash });
     this.count(`res_${r}`);
-    this.log(c.install, 'recv', `res${m.msg.reqId}`, r, m.msg.gone ? 'GONE' : m.msg.ledgerMismatch ? 'LEDGER' : `L=${m.msg.lastMutationId} rej=${m.msg.rejections?.length} more=${m.msg.more}`);
+    this.log(
+      c.install,
+      'recv',
+      `res${m.msg.reqId}`,
+      r,
+      m.msg.gone ? 'GONE' : m.msg.ledgerMismatch ? 'LEDGER' : `L=${m.msg.lastMutationId} rej=${m.msg.rejections?.length} more=${m.msg.more}`,
+    );
     if (r !== 'stale' && this.rng() < 0.3) await this.checkReplay(c);
     return r;
   }
@@ -290,7 +338,8 @@ export class World {
   /** 仍有待推操作时的独立核对：live 必须等于「base 写入新库 + 重放队列」。 */
   async checkReplay(c) {
     if (!c.s.connected || c.s.firstConnect) return; // 首连合并完成前 live 是本地真相
-    if ((await c.replayText()) !== c.fullText()) throw new Violation('replay-mismatch', `${c.install} live 与 base+队列重放不同（队列 ${c.s.queue.length} 条）`);
+    if ((await c.replayText()) !== c.fullText())
+      throw new Violation('replay-mismatch', `${c.install} live 与 base+队列重放不同（队列 ${c.s.queue.length} 条）`);
   }
 
   // —— 一步随机事件 ——
@@ -298,10 +347,28 @@ export class World {
     const r = this.rng;
     const act = W(
       [
-        [30, 'op'], [18, 'sync'], [26, 'deliver'], [3, 'dup'], [3, 'drop'], [4, 'offline'], [4, 'day'], [5, 'commit'],
-        [2, 'srvBackup'], [1.2, 'srvRestore'], [1, 'clone'], [1.2, 'devBackup'], [0.7, 'devRestore'],
-        [0.5, 'longOffline'], [1.2, 'pitrSnap'], [0.8, 'pitrRestore'], [2, 'cancel'], [4, 'undo'], [4, 'resolve'],
-        [0.5, 'disconnect'], [3, 'reconnect'], [3, 'importDevice'],
+        [30, 'op'],
+        [18, 'sync'],
+        [26, 'deliver'],
+        [3, 'dup'],
+        [3, 'drop'],
+        [4, 'offline'],
+        [4, 'day'],
+        [5, 'commit'],
+        [2, 'srvBackup'],
+        [1.2, 'srvRestore'],
+        [1, 'clone'],
+        [1.2, 'devBackup'],
+        [0.7, 'devRestore'],
+        [0.5, 'longOffline'],
+        [1.2, 'pitrSnap'],
+        [0.8, 'pitrRestore'],
+        [2, 'cancel'],
+        [4, 'undo'],
+        [4, 'resolve'],
+        [0.5, 'disconnect'],
+        [3, 'reconnect'],
+        [3, 'importDevice'],
       ],
       r,
     );
@@ -421,7 +488,14 @@ export class World {
         }
         return;
       case 'importDevice':
-        if (c.s.recoveries.length && (await c.restoreServerFromDevice({ at: dateOf(this.day), tid: this.nextTid(c, 'import'), recoveryId: c.s.recoveries[Math.floor(r() * c.s.recoveries.length)].id }))) {
+        if (
+          c.s.recoveries.length &&
+          (await c.restoreServerFromDevice({
+            at: dateOf(this.day),
+            tid: this.nextTid(c, 'import'),
+            recoveryId: c.s.recoveries[Math.floor(r() * c.s.recoveries.length)].id,
+          }))
+        ) {
           this.count('import_device');
           this.log('RESTORE SERVER FROM DEVICE', c.install);
         }
@@ -447,7 +521,13 @@ export class World {
       }
       if (quiet) return pass;
     }
-    throw new Violation('no-quiescence', '80 轮同步后仍未静止：' + this.alive().map((c) => `${c.install} q=${c.s.queue.map((q) => q.mid)}`).join('; '));
+    throw new Violation(
+      'no-quiescence',
+      '80 轮同步后仍未静止：' +
+        this.alive()
+          .map((c) => `${c.install} q=${c.s.queue.map((q) => q.mid)}`)
+          .join('; '),
+    );
   }
 
   check() {
@@ -486,12 +566,18 @@ export class World {
     for (const c of live) {
       for (const tid of c.s.created) {
         if (accounted(tid)) continue;
-        if (o.localizedSet.has(tid) && !o.coverOf.has(tid)) throw new Violation('merge-loss', `${tid}（${c.install}）断开期间的操作在首连合并里没有被任何操作覆盖`);
+        if (o.localizedSet.has(tid) && !o.coverOf.has(tid))
+          throw new Violation('merge-loss', `${tid}（${c.install}）断开期间的操作在首连合并里没有被任何操作覆盖`);
         if (o.rejected.has(tid)) throw new Violation('silent-loss', `${tid} 被服务器拒绝（${o.rejected.get(tid)}），但任何存活安装的问题列表里都没有`);
-        throw new Violation('silent-loss', `${tid}（${c.install}）既未在服务器执行、也不在任何问题列表里${o.drReverted.has(tid) ? '（灾备回滚抹掉且客户端未确认）' : ''}${o.resolvedTo.has(tid) || o.coverOf.has(tid) ? '（接手的操作也丢了）' : ''}`);
+        throw new Violation(
+          'silent-loss',
+          `${tid}（${c.install}）既未在服务器执行、也不在任何问题列表里${o.drReverted.has(tid) ? '（灾备回滚抹掉且客户端未确认）' : ''}${o.resolvedTo.has(tid) || o.coverOf.has(tid) ? '（接手的操作也丢了）' : ''}`,
+        );
       }
     }
-    for (const c of live) for (const p of c.s.problems) if (!UNKNOWN_CODES.has(p.code) && (o.ok.get(p.tid) ?? 0) > 0) throw new Violation('false-problem', `${p.tid} 已成功执行却显示为 ${p.code}`);
+    for (const c of live)
+      for (const p of c.s.problems)
+        if (!UNKNOWN_CODES.has(p.code) && (o.ok.get(p.tid) ?? 0) > 0) throw new Violation('false-problem', `${p.tid} 已成功执行却显示为 ${p.code}`);
   }
 
   async run(steps) {
