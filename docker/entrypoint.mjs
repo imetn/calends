@@ -83,6 +83,12 @@ for (const k of [
   'FILES_LIMIT_MB',
   'MAIL_FROM',
   'MAIL_FROM_NAME',
+  // 插件目录与 GitHub 分发：install.sh 与 Docker 都经这里透传，Cloudflare 走 wrangler 变量与 Secrets
+  'PLUGIN_REGISTRY_URL',
+  'PLUGIN_REGISTRY_PUBLIC_KEY',
+  'PLUGIN_OFFICIAL_REGISTRY_URL',
+  'PLUGIN_COMMUNITY_INDEX_URL',
+  'GITHUB_TOKEN',
 ]) {
   if (process.env[k]) env[k] = process.env[k];
 }

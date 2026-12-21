@@ -88,7 +88,9 @@
       "data-read-with-egress": "Bisa membaca data dan mengirim permintaan keluar",
       "webhook-fixed-destination": "Mengirim pengingat ke server tetap",
       "proposal-write": "Dapat mengusulkan perubahan buku besar, setiap usulan perlu konfirmasi Anda",
-      "remote-hooks": "Mengirim data ke server milik plugin"
+      "remote-hooks": "Mengirim data ke server milik plugin",
+      "member-pii-read": "Dapat membaca nama anggota dan status penagihan",
+      "mcp-records-read": "Mengizinkan asisten AI membaca catatan yang disimpannya"
     }
   },
   "upgrade": {

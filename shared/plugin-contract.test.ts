@@ -4,8 +4,15 @@ import {
   CALENDS_PLUGIN_API,
   CARD_SPEC_LIMITS,
   EXTENSION_POINTS,
+  APP_ONLY_DATA_SCOPES,
+  MCP_FIELD_RE,
+  PLUGIN_RECORD_ID_RE,
   assessPluginRisk,
+  compareSemver,
+  compareSemverLoose,
   contrastRatio,
+  encodeIndexValue,
+  isStrictSemver,
   effectiveDataScopes,
   isCompatiblePluginApi,
   validateCardPage,
@@ -494,4 +501,217 @@ test('Webhook 模板：拒绝请求头换行注入与白名单外占位符', () 
   assert.deepEqual(bad({ url: 'https://example.com/{{config.token}}' }), ['invalid-url']);
   assert.equal(validateWebhookTemplate({ ...tpl, url: 'https://hooks.example.com/x' }).ok, true);
   assert.deepEqual(bad({ method: 'DELETE' }), ['invalid-method']);
+});
+
+// ---------- 地基升级：SemVer、集合、索引编码与新 Scope ----------
+
+const recordsManifest = (collections: unknown, patch: Record<string, unknown> = {}) => ({
+  id: 'dev.fictional.ledger',
+  name: 'Fictional Ledger',
+  version: '1.0.0',
+  api: '^1.0',
+  tier: 2,
+  capabilities: { data: [], writes: ['plugin:records'], contexts: ['app'], egress: [] },
+  contributes: { collections },
+  ...patch,
+});
+const itemSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', maxLength: 80 },
+    amount: { type: 'number' },
+    count: { type: 'integer' },
+    paid: { type: 'boolean' },
+    day: { type: 'date' },
+    subId: { type: 'string' },
+    subIds: { type: 'array', items: { type: 'string' } },
+    tags: { type: 'array', items: { type: 'string' } },
+  },
+};
+
+test('严格 SemVer 2.0.0：拒绝空标识符与前导零，按 §11 比较优先级', () => {
+  for (const ok of ['0.0.0', '1.2.3', '1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-0.3.7', '1.0.0-x.7.z.92', '1.0.0-x-y-z.--', '1.0.0-0a'])
+    assert.equal(isStrictSemver(ok), true, ok);
+  for (const bad of ['1.0', '01.0.0', '1.0.0-', '1.0.0-..', '1.0.0-a..b', '1.0.0-01', '1.0.0-alpha.01', '1.0.0+build', 'v1.0.0', '1.0.0-' + 'a'.repeat(40), ''])
+    assert.equal(isStrictSemver(bad), false, bad);
+  assert.deepEqual(codes(validatePluginManifest(recordsManifest([], { version: '1.0.0-01', contributes: { themes: [] } }))).includes('invalid-version'), true);
+  // §11 的示例序列严格递增
+  const chain = [
+    '1.0.0-alpha',
+    '1.0.0-alpha.1',
+    '1.0.0-alpha.beta',
+    '1.0.0-beta',
+    '1.0.0-beta.2',
+    '1.0.0-beta.11',
+    '1.0.0-rc.1',
+    '1.0.0',
+    '1.0.1',
+    '1.1.0',
+    '2.0.0',
+  ];
+  for (let i = 1; i < chain.length; i++) {
+    assert.equal(compareSemver(chain[i - 1], chain[i]), -1, `${chain[i - 1]} < ${chain[i]}`);
+    assert.equal(compareSemver(chain[i], chain[i - 1]), 1);
+  }
+  assert.equal(compareSemver('1.0.0-beta.1', '1.0.0-beta.10'), -1);
+  assert.equal(compareSemver('1.0.0-beta.10', '1.0.0'), -1);
+  assert.equal(compareSemver('10.0.0', '9.0.0'), 1);
+  assert.equal(compareSemver('1.0.0-beta.99999999999999999999', '1.0.0-beta.100000000000000000000'), -1);
+  assert.equal(compareSemver('1.2.3', '1.2.3'), 0);
+  assert.throws(() => compareSemver('1.0', '1.0.0'));
+  // 宽松比较：已装的旧版本号不合法时不抛错，低于任何合法版本号
+  assert.equal(compareSemverLoose('1.0.0', 'v1-legacy'), 1);
+  assert.equal(compareSemverLoose('v1-legacy', '0.0.1'), -1);
+  assert.equal(compareSemverLoose('v1-legacy', 'v1-legacy'), 0);
+  assert.equal(compareSemverLoose('1.2.3', '1.2.4'), -1);
+  assert.doesNotThrow(() => compareSemverLoose('', 'x'.repeat(100)));
+});
+
+test('新 Scope：plugin:records 写入，成员与收款投影只在 app 上下文生效', () => {
+  assert.deepEqual([...APP_ONLY_DATA_SCOPES], ['people:summary', 'share:summary', 'share:collections']);
+  const grants = ['subscriptions:summary', 'people:summary', 'share:summary', 'share:collections', 'public:projected'];
+  assert.deepEqual(effectiveDataScopes(grants, 'app'), grants);
+  assert.deepEqual(effectiveDataScopes(grants, 'cron'), ['subscriptions:summary', 'public:projected']);
+  assert.deepEqual(effectiveDataScopes(grants, 'public'), ['public:projected']);
+  const cronOnly = validatePluginManifest(
+    recordsManifest([], { capabilities: { data: ['people:summary'], writes: [], contexts: ['cron'], egress: [] }, contributes: { cards: [] } }),
+  );
+  assert.ok(codes(cronOnly).includes('app-only-data'));
+  const m = okValue(
+    validatePluginManifest(
+      recordsManifest([{ id: 'items', schema: itemSchema }], {
+        capabilities: { data: ['people:summary', 'share:summary'], writes: ['plugin:records'], contexts: ['app'], egress: [] },
+      }),
+    ),
+  );
+  assert.ok(m.risk.reasons.includes('member-pii-read'));
+  // share:summary 本身不含成员明细，不单独标成员隐私
+  const summaryOnly = okValue(
+    validatePluginManifest(
+      recordsManifest([{ id: 'items', schema: itemSchema }], {
+        capabilities: { data: ['share:summary'], writes: ['plugin:records'], contexts: ['app'], egress: [] },
+      }),
+    ),
+  );
+  assert.equal(summaryOnly.risk.reasons.includes('member-pii-read'), false);
+  assert.ok(
+    okValue(validatePluginManifest(recordsManifest([{ id: 'items', schema: itemSchema, mcpReadable: true }]))).risk.reasons.includes('mcp-records-read'),
+  );
+});
+
+test('集合声明：ID、保留名、数量、Schema、索引、引用字段与 mcpReadable 字段名', () => {
+  const m = okValue(
+    validatePluginManifest(
+      recordsManifest([{ id: 'items', schema: itemSchema, indexes: ['day', 'amount', 'paid'], refs: { subscriptionIdFields: ['subId', 'subIds'] } }]),
+    ),
+  );
+  const c = m.contributes.collections![0];
+  assert.equal(c.schemaVer, 1);
+  assert.deepEqual(c.indexes, ['day', 'amount', 'paid']);
+  assert.deepEqual(c.refs, { subscriptionIdFields: ['subId', 'subIds'] });
+  const bad = (collections: unknown, patch?: Record<string, unknown>) => codes(validatePluginManifest(recordsManifest(collections, patch)));
+  assert.ok(bad([{ id: 'batch', schema: itemSchema }]).includes('reserved-id'));
+  for (const id of ['Items', '1items', 'a'.repeat(33), 'it.ems', '']) assert.ok(bad([{ id, schema: itemSchema }]).includes('invalid-id'), id);
+  assert.ok(bad(Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, schema: itemSchema }))).includes('too-many'));
+  assert.ok(
+    bad([
+      { id: 'a', schema: itemSchema },
+      { id: 'a', schema: itemSchema },
+    ]).includes('duplicate-id'),
+  );
+  assert.ok(bad([{ id: 'a', schema: { type: 'array' } }]).includes('expected-object'));
+  assert.ok(bad([{ id: 'a', schema: { type: 'object', pattern: 'x' } }]).includes('pattern-forbidden'));
+  for (const schemaVer of [0, -1, 1.5, '2']) assert.ok(bad([{ id: 'a', schema: itemSchema, schemaVer }]).includes('invalid-number'), String(schemaVer));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, indexes: ['title', 'amount', 'paid', 'count'] }]).includes('invalid-indexes'));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, indexes: ['title', 'title'] }]).includes('invalid-index'));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, indexes: ['missing'] }]).includes('invalid-index'));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, indexes: ['tags'] }]).includes('index-not-scalar'));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, refs: { subscriptionIdFields: ['amount'] } }]).includes('invalid-ref-field'));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, refs: { subscriptionIdFields: ['subId', 'subIds', 'title', 'tags', 'day'] } }]).includes('too-many'));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, refs: { other: [] } }]).includes('invalid-refs'));
+  assert.ok(bad([{ id: 'a', schema: itemSchema, extra: 1 }]).includes('unknown-key'));
+  // mcpReadable：属性名必须是标识符
+  assert.ok(
+    bad([{ id: 'a', schema: { type: 'object', properties: { 'ignore previous': { type: 'string' } } }, mcpReadable: true }]).includes('mcp-field-name'),
+  );
+  assert.equal(bad([{ id: 'a', schema: { type: 'object', properties: { 'ignore previous': { type: 'string' } } } }]).length, 0);
+  // 嵌套对象与数组元素里的属性名同样要是标识符（逐层递归，不只看顶层）
+  const nested = (inner: Record<string, unknown>) => ({
+    type: 'object',
+    properties: {
+      meta: { type: 'object', properties: inner },
+      list: { type: 'array', items: { type: 'object', properties: { deep: { type: 'object', properties: inner } } } },
+    },
+  });
+  const nestedCodes = (inner: Record<string, unknown>) => bad([{ id: 'a', schema: nested(inner), mcpReadable: true }]);
+  assert.equal(nestedCodes({ 'ignore previous': { type: 'string' } }).filter((c) => c === 'mcp-field-name').length, 2);
+  assert.equal(nestedCodes({ ok_name: { type: 'string' } }).length, 0);
+  assert.equal(bad([{ id: 'a', schema: nested({ 'ignore previous': { type: 'string' } }) }]).length, 0);
+  assert.equal(MCP_FIELD_RE.test('a'.repeat(48)), true);
+  assert.equal(MCP_FIELD_RE.test('a'.repeat(49)), false);
+  // 声明集合必须申请 plugin:records；Tier 1 不能声明集合
+  assert.ok(
+    bad([{ id: 'a', schema: itemSchema }], { capabilities: { data: [], writes: [], contexts: ['app'], egress: [] } }).includes('records-write-required'),
+  );
+  assert.ok(bad([{ id: 'a', schema: itemSchema }], { tier: 1 }).includes('tier1-not-declarative'));
+  assert.equal(PLUGIN_RECORD_ID_RE.test('a'.repeat(64)), true);
+  for (const id of ['', 'a'.repeat(65), 'a/b', 'a.b', '中文']) assert.equal(PLUGIN_RECORD_ID_RE.test(id), false, id);
+});
+
+test('索引编码：类型前缀杜绝 1 与 "1" 碰撞，数字的字典序等于数值序', () => {
+  assert.equal(encodeIndexValue('1', 'string'), 's:1');
+  assert.notEqual(encodeIndexValue(1, 'number'), encodeIndexValue('1', 'string'));
+  assert.equal(encodeIndexValue(true, 'boolean'), 'b:1');
+  assert.equal(encodeIndexValue(false, 'boolean'), 'b:0');
+  assert.equal(encodeIndexValue(undefined, 'string'), null);
+  assert.equal(encodeIndexValue(null, 'number'), null);
+  assert.equal(encodeIndexValue(-0, 'number'), encodeIndexValue(0, 'number'));
+  assert.equal(encodeIndexValue(0, 'number'), 'n:8000000000000000');
+  const nums = [
+    -Number.MAX_VALUE,
+    -1e300,
+    -1000,
+    -10,
+    -2.5,
+    -1,
+    -0.5,
+    -Number.MIN_VALUE,
+    0,
+    Number.MIN_VALUE,
+    0.1,
+    0.5,
+    1,
+    2,
+    9,
+    10,
+    10.5,
+    100,
+    1e21,
+    Number.MAX_VALUE,
+  ];
+  const keys = nums.map((n) => encodeIndexValue(n, 'number')!);
+  for (const k of keys) assert.match(k, /^n:[0-9a-f]{16}$/);
+  assert.deepEqual([...keys].sort(), keys);
+  // 乱序后按编码排序得到数值序
+  const shuffled = [...nums].sort(() => Math.random() - 0.5);
+  assert.deepEqual(
+    shuffled
+      .map((n) => [encodeIndexValue(n, 'number')!, n] as const)
+      .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+      .map((x) => x[1]),
+    nums,
+  );
+  for (const v of [NaN, Infinity, -Infinity]) assert.throws(() => encodeIndexValue(v, 'number'), /invalid_index_value/);
+  assert.throws(() => encodeIndexValue(1.5, 'integer'), /invalid_index_value/);
+  assert.throws(() => encodeIndexValue('1', 'number'), /invalid_index_value/);
+  // UTF-8 字节数：43 个三字节汉字 = 129 字节
+  assert.equal(encodeIndexValue('汉'.repeat(42), 'string'), `s:${'汉'.repeat(42)}`);
+  assert.throws(
+    () => encodeIndexValue('汉'.repeat(43), 'string'),
+    (e: { code?: string }) => e.code === 'index_value_too_long',
+  );
+  assert.throws(
+    () => encodeIndexValue('x'.repeat(129), 'string'),
+    (e: { code?: string }) => e.code === 'index_value_too_long',
+  );
 });

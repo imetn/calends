@@ -96,10 +96,22 @@ export type ExtensionPoint = keyof typeof EXTENSION_POINTS;
 // ---------- 能力矩阵 ----------
 
 /** 细粒度数据投影：插件只能读到 shared/plugin-mask.ts 按这些投影显式构造的字段 */
-export const DATA_SCOPES = ['overview:summary', 'subscriptions:summary', 'subscriptions:charges', 'methods:summary', 'fx:rates', 'public:projected'] as const;
+export const DATA_SCOPES = [
+  'overview:summary',
+  'subscriptions:summary',
+  'subscriptions:charges',
+  'methods:summary',
+  'fx:rates',
+  'public:projected',
+  'people:summary',
+  'share:summary',
+  'share:collections',
+] as const;
 export type DataScope = (typeof DATA_SCOPES)[number];
+/** 只在 app 上下文生效的投影：成员名册与合租收款，绝不进入 public / cron（含事件投递） */
+export const APP_ONLY_DATA_SCOPES: readonly DataScope[] = ['people:summary', 'share:summary', 'share:collections'];
 /** 写入：只写插件自己的存储，或提交需用户逐次确认的提案；插件绝不直接改账本 */
-export const WRITE_SCOPES = ['plugin:kv', 'plugin:entity', 'proposal:write'] as const;
+export const WRITE_SCOPES = ['plugin:kv', 'plugin:entity', 'plugin:records', 'proposal:write'] as const;
 export type WriteScope = (typeof WRITE_SCOPES)[number];
 export const PLUGIN_CONTEXTS = ['app', 'public', 'cron'] as const;
 export type PluginContext = (typeof PLUGIN_CONTEXTS)[number];
@@ -160,6 +172,8 @@ export function validateCapabilities(raw: unknown, path = 'capabilities'): Check
   if (!contexts.length) issues.push({ path: `${path}.contexts`, code: 'empty' });
   else if (contexts.every((x) => x === 'public') && data.some((d) => !PUBLIC_DATA_SCOPES.includes(d)))
     issues.push({ path: `${path}.data`, code: 'public-private-data' });
+  // 成员与收款投影只在 app 上下文生效：没声明 app 却申请它们，审查卡会误导用户
+  else if (!contexts.includes('app') && data.some((d) => APP_ONLY_DATA_SCOPES.includes(d))) issues.push({ path: `${path}.data`, code: 'app-only-data' });
   return issues.length ? fail(issues) : pass({ data, writes, contexts, egress });
 }
 
@@ -167,7 +181,8 @@ export function validateCapabilities(raw: unknown, path = 'capabilities'): Check
 export function effectiveDataScopes(grants: readonly string[], context: PluginContext): DataScope[] {
   if (!(PLUGIN_CONTEXTS as readonly string[]).includes(context)) return [];
   const known = grants.filter((g): g is DataScope => (DATA_SCOPES as readonly string[]).includes(g));
-  return context === 'public' ? known.filter((g) => PUBLIC_DATA_SCOPES.includes(g)) : known;
+  if (context === 'public') return known.filter((g) => PUBLIC_DATA_SCOPES.includes(g));
+  return context === 'app' ? known : known.filter((g) => !APP_ONLY_DATA_SCOPES.includes(g));
 }
 
 // ---------- 风险评估 ----------
@@ -184,7 +199,11 @@ export type RiskReason =
   /** 可提交改账提案：每一笔仍要用户在宿主确认卡上逐次确认 */
   | 'proposal-write'
   /** Tier 3 远程协议：汇率、提醒、备份密文、导入解析或事件投递会发往插件服务器 */
-  | 'remote-hooks';
+  | 'remote-hooks'
+  /** 读取成员名册或合租收款明细（people:summary / share:collections） */
+  | 'member-pii-read'
+  /** 声明了可供 MCP 读取的集合：插件写入的记录可能被 AI 助手读到 */
+  | 'mcp-records-read';
 
 export interface PluginRisk {
   highRisk: boolean;
@@ -200,6 +219,8 @@ export function assessPluginRisk(manifest: Pick<PluginManifest, 'tier' | 'capabi
   if (manifest.contributes.webhooks?.some((w) => !w.url.startsWith('{{'))) reasons.push('webhook-fixed-destination');
   if (manifest.capabilities.writes.includes('proposal:write')) reasons.push('proposal-write');
   if (manifest.contributes.remote && Object.keys(manifest.contributes.remote).length) reasons.push('remote-hooks');
+  if (data.includes('people:summary') || data.includes('share:collections')) reasons.push('member-pii-read');
+  if (manifest.contributes.collections?.some((c) => c.mcpReadable)) reasons.push('mcp-records-read');
   return { highRisk: reasons.length > 0, reasons };
 }
 
@@ -254,7 +275,7 @@ const SCHEMA_MAX_DEFAULT_BYTES = 4096;
 const nonNegInt = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
 
 /** 递归清理并校验任意 JSON 值（防止无 items 的数组或未声明对象属性藏匿原型污染键或超深嵌套） */
-function sanitizeValue(v: unknown, path: string, depth: number, issues: Issue[]): unknown {
+export function sanitizeValue(v: unknown, path: string, depth: number, issues: Issue[]): unknown {
   if (depth > SCHEMA_MAX_DEPTH) {
     issues.push({ path, code: 'too-deep' });
     return undefined;
@@ -1178,6 +1199,20 @@ export interface PluginRemote {
   importerParser?: RemoteEndpoint;
   outbox?: RemoteEndpoint & { events: OutboxEvent[] };
 }
+/** 结构化集合：插件自己的记录表（plugin_records），按 Schema 校验、最多 3 个类型保序索引 */
+export interface PluginCollectionDecl {
+  id: string;
+  /** 记录结构版本：正整数，默认 1；写入的记录带上它，回滚与恢复据此提示结构差异 */
+  schemaVer: number;
+  /** 顶层必须是 object */
+  schema: JsonSchema;
+  /** 最多 3 个顶层标量属性名，依次对应 idx1..idx3；同一集合 ID 装上后不可再改 */
+  indexes: string[];
+  /** 指向核心订阅 ID 的字段（字符串或字符串数组）；读取时据此算出失效引用 */
+  refs?: { subscriptionIdFields: string[] };
+  /** 允许 MCP 只读元工具读取（还需用户在插件设置里打开） */
+  mcpReadable?: boolean;
+}
 export interface PluginContributes {
   themes?: ThemePack[];
   locales?: LocalePack[];
@@ -1189,6 +1224,7 @@ export interface PluginContributes {
   rowActions?: PluginRowAction[];
   commands?: PluginCommand[];
   remote?: PluginRemote;
+  collections?: PluginCollectionDecl[];
 }
 export interface PluginManifest {
   id: string;
@@ -1237,7 +1273,175 @@ export function normalizeAssetPath(raw: unknown): { path: string; contentType: s
   return contentType ? { path: raw, contentType } : undefined;
 }
 
-const SEMVER_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(?:-[0-9A-Za-z.-]{1,32})?$/;
+// 严格 SemVer 2.0.0 子集：先行版本标识符非空、纯数字不带前导零；不接受构建元数据（+build），先行版本部分不超过 32 个字符
+const SEMVER_RE =
+  /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/;
+const SEMVER_PRE_MAX = 32;
+
+export function isStrictSemver(v: unknown): v is string {
+  // 先限长再跑正则：先行版本标识符的交替分支在超长输入上会回溯
+  if (typeof v !== 'string' || v.length > 64) return false;
+  const m = SEMVER_RE.exec(v);
+  return !!m && (m[4] === undefined || m[4].length <= SEMVER_PRE_MAX);
+}
+
+/** SemVer 2.0.0 §11 优先级：返回 -1 / 0 / 1；任一不是合法版本时抛错 */
+export function compareSemver(a: string, b: string): -1 | 0 | 1 {
+  if (!isStrictSemver(a) || !isStrictSemver(b)) throw new Error('invalid semver');
+  const pa = SEMVER_RE.exec(a)!;
+  const pb = SEMVER_RE.exec(b)!;
+  const sign = (n: number) => (n < 0 ? -1 : n > 0 ? 1 : 0) as -1 | 0 | 1;
+  for (let i = 1; i <= 3; i++) {
+    const d = Number(pa[i]) - Number(pb[i]);
+    if (d) return sign(d);
+  }
+  // 有先行版本的低于正式版本
+  if (pa[4] === undefined || pb[4] === undefined) return pa[4] === pb[4] ? 0 : pa[4] === undefined ? 1 : -1;
+  const xa = pa[4].split('.');
+  const xb = pb[4].split('.');
+  for (let i = 0; i < Math.min(xa.length, xb.length); i++) {
+    const na = /^\d+$/.test(xa[i]);
+    const nb = /^\d+$/.test(xb[i]);
+    if (na && nb) {
+      // 位数先比：数字标识符不限长度，不能转 Number 丢精度
+      const d = xa[i].length - xb[i].length || (xa[i] < xb[i] ? -1 : xa[i] > xb[i] ? 1 : 0);
+      if (d) return sign(d);
+    } else if (na !== nb) return na ? -1 : 1;
+    else if (xa[i] !== xb[i]) return xa[i] < xb[i] ? -1 : 1;
+  }
+  return sign(xa.length - xb.length);
+}
+
+/**
+ * 宽松比较：已装插件的旧版本号可能来自更早的宿主、不是严格 SemVer。不合法的版本号低于任何合法版本号，
+ * 两个都不合法时字符串相同为 0、否则按字符串序；任何输入都不抛错。
+ */
+export function compareSemverLoose(a: string, b: string): -1 | 0 | 1 {
+  const va = isStrictSemver(a);
+  const vb = isStrictSemver(b);
+  if (va && vb) return compareSemver(a, b);
+  if (va !== vb) return va ? 1 : -1;
+  const sa = String(a);
+  const sb = String(b);
+  return sa === sb ? 0 : sa < sb ? -1 : 1;
+}
+
+// ---------- 结构化集合 ----------
+
+export const MAX_COLLECTIONS = 8;
+export const MAX_COLLECTION_INDEXES = 3;
+export const MAX_COLLECTION_REF_FIELDS = 4;
+export const COLLECTION_ID_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+/** 与 /api/plugins/:id/records/batch 路由同名，留给宿主 */
+export const RESERVED_COLLECTION_IDS: ReadonlySet<string> = new Set(['batch']);
+export const PLUGIN_RECORD_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** mcpReadable 集合的属性名：只认标识符，元工具输出的字段名不夹带自然语言 */
+export const MCP_FIELD_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,47}$/;
+export const INDEX_VALUE_MAX_BYTES = 128;
+export type IndexKind = 'string' | 'number' | 'integer' | 'boolean';
+
+/** 索引属性的编码类型：string（含 date）/ number / integer / boolean；其他类型返回 undefined */
+export function indexKindOf(schema: JsonSchema | undefined): IndexKind | undefined {
+  if (!schema) return undefined;
+  if (schema.type === 'date' || (schema.type === 'string' && schema.format === 'date')) return 'string';
+  return schema.type === 'string' || schema.type === 'number' || schema.type === 'integer' || schema.type === 'boolean' ? schema.type : undefined;
+}
+
+/**
+ * 类型保序的索引键：s:<文字>、b:0 / b:1、n:<16 位十六进制>（IEEE-754 大端，负数全部按位取反、非负数翻转符号位，
+ * 字典序即数值序）。缺省值（undefined / null）返回 null；类型不符、非有限数或字符串超过 128 字节时抛出带 code 的错误。
+ */
+export function encodeIndexValue(value: unknown, kind: IndexKind): string | null {
+  const reject = (code: string): never => {
+    throw Object.assign(new Error(code), { code });
+  };
+  if (value === undefined || value === null) return null;
+  switch (kind) {
+    case 'string':
+      if (typeof value !== 'string') return reject('invalid_index_value');
+      if (new TextEncoder().encode(value).byteLength > INDEX_VALUE_MAX_BYTES) return reject('index_value_too_long');
+      return `s:${value}`;
+    case 'boolean':
+      if (typeof value !== 'boolean') return reject('invalid_index_value');
+      return value ? 'b:1' : 'b:0';
+    case 'number':
+    case 'integer': {
+      if (typeof value !== 'number' || !Number.isFinite(value) || (kind === 'integer' && !Number.isInteger(value))) return reject('invalid_index_value');
+      const view = new DataView(new ArrayBuffer(8));
+      view.setFloat64(0, value === 0 ? 0 : value);
+      let hi = view.getUint32(0);
+      let lo = view.getUint32(4);
+      if (hi & 0x80000000) {
+        hi = ~hi >>> 0;
+        lo = ~lo >>> 0;
+      } else hi = (hi | 0x80000000) >>> 0;
+      return `n:${hi.toString(16).padStart(8, '0')}${lo.toString(16).padStart(8, '0')}`;
+    }
+  }
+}
+
+/** mcpReadable 集合：嵌套对象与数组元素里的属性名同样只认标识符（逐层递归） */
+function mcpFieldNames(schema: JsonSchema, p: string, is: Issue[]): void {
+  for (const [k, sub] of Object.entries(schema.properties ?? {})) {
+    if (!MCP_FIELD_RE.test(k)) is.push({ path: `${p}.properties.${k}`, code: 'mcp-field-name' });
+    if (sub) mcpFieldNames(sub, `${p}.properties.${k}`, is);
+  }
+  if (schema.items) mcpFieldNames(schema.items, `${p}.items`, is);
+}
+
+function checkCollection(x: Record<string, unknown>, p: string, is: Issue[]): PluginCollectionDecl {
+  for (const k of Object.keys(x))
+    if (!['id', 'schemaVer', 'schema', 'indexes', 'refs', 'mcpReadable'].includes(k)) is.push({ path: `${p}.${k}`, code: 'unknown-key' });
+  let id = '';
+  if (typeof x.id !== 'string' || !COLLECTION_ID_RE.test(x.id)) is.push({ path: `${p}.id`, code: 'invalid-id' });
+  else if (RESERVED_COLLECTION_IDS.has(x.id)) is.push({ path: `${p}.id`, code: 'reserved-id' });
+  else id = x.id;
+  let schemaVer = 1;
+  if (x.schemaVer !== undefined) {
+    if (Number.isInteger(x.schemaVer) && (x.schemaVer as number) >= 1 && (x.schemaVer as number) <= 1_000_000) schemaVer = x.schemaVer as number;
+    else is.push({ path: `${p}.schemaVer`, code: 'invalid-number' });
+  }
+  const def = validateSchemaDefinition(x.schema, `${p}.schema`);
+  const schema: JsonSchema = def.ok ? def.value : {};
+  if (!def.ok) is.push(...def.issues);
+  else if (schema.type !== 'object') is.push({ path: `${p}.schema.type`, code: 'expected-object' });
+  const props = schema.properties ?? {};
+  const indexes: string[] = [];
+  if (x.indexes !== undefined) {
+    if (!Array.isArray(x.indexes) || x.indexes.length > MAX_COLLECTION_INDEXES) is.push({ path: `${p}.indexes`, code: 'invalid-indexes' });
+    else
+      x.indexes.forEach((f, i) => {
+        if (typeof f !== 'string' || !Object.hasOwn(props, f) || indexes.includes(f)) is.push({ path: `${p}.indexes[${i}]`, code: 'invalid-index' });
+        else if (!indexKindOf(props[f])) is.push({ path: `${p}.indexes[${i}]`, code: 'index-not-scalar' });
+        else indexes.push(f);
+      });
+  }
+  const out: PluginCollectionDecl = { id, schemaVer, schema, indexes };
+  if (x.refs !== undefined) {
+    const r = x.refs;
+    if (!isObject(r) || Object.keys(r).some((k) => k !== 'subscriptionIdFields') || !Array.isArray(r.subscriptionIdFields))
+      is.push({ path: `${p}.refs`, code: 'invalid-refs' });
+    else if (r.subscriptionIdFields.length > MAX_COLLECTION_REF_FIELDS) is.push({ path: `${p}.refs.subscriptionIdFields`, code: 'too-many' });
+    else {
+      const fields: string[] = [];
+      r.subscriptionIdFields.forEach((f, i) => {
+        const s = typeof f === 'string' && Object.hasOwn(props, f) ? props[f] : undefined;
+        const ok = !!s && (s.type === 'string' || (s.type === 'array' && s.items?.type === 'string'));
+        if (!ok || fields.includes(f as string)) is.push({ path: `${p}.refs.subscriptionIdFields[${i}]`, code: 'invalid-ref-field' });
+        else fields.push(f as string);
+      });
+      out.refs = { subscriptionIdFields: fields };
+    }
+  }
+  if (x.mcpReadable !== undefined) {
+    if (typeof x.mcpReadable !== 'boolean') is.push({ path: `${p}.mcpReadable`, code: 'not-boolean' });
+    else if (x.mcpReadable) {
+      mcpFieldNames(schema, `${p}.schema`, is);
+      out.mcpReadable = true;
+    }
+  }
+  return out;
+}
 const LOCAL_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 /** Tier 1 只能贡献的声明式扩展 */
 const DECLARATIVE: ReadonlySet<keyof PluginContributes> = new Set(['themes', 'locales', 'catalogs', 'webhooks']);
@@ -1336,8 +1540,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   else if (isReservedPluginId(raw.id) && !opts.allowReserved) issues.push({ path: 'id', code: 'reserved-id' });
   else id = raw.id;
   const name = checkName(raw.name, 'name', issues);
-  const version =
-    typeof raw.version === 'string' && SEMVER_RE.test(raw.version) ? raw.version : (issues.push({ path: 'version', code: 'invalid-version' }), '');
+  const version = isStrictSemver(raw.version) ? raw.version : (issues.push({ path: 'version', code: 'invalid-version' }), '');
   const api = typeof raw.api === 'string' ? raw.api : '';
   if (!isCompatiblePluginApi(api)) issues.push({ path: 'api', code: 'incompatible-api' });
   const tier = raw.tier === 1 || raw.tier === 2 || raw.tier === 3 ? raw.tier : (issues.push({ path: 'tier', code: 'invalid-tier' }), 1 as PluginTier);
@@ -1354,7 +1557,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   const contributes: PluginContributes = {};
   if (!isObject(c)) issues.push({ path: 'contributes', code: 'not-object' });
   else {
-    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'rowActions', 'commands', 'remote'];
+    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'rowActions', 'commands', 'remote', 'collections'];
     for (const k of Object.keys(c)) if (!known.includes(k)) issues.push({ path: `contributes.${k}`, code: 'unknown-key' });
     const set = <K extends keyof PluginContributes>(k: K, v: PluginContributes[K] | undefined) => {
       if (v !== undefined) contributes[k] = v;
@@ -1418,6 +1621,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
         return { id: localId(x.id, `${p}.id`, is), title: label(x, p, is), page: target(x, p, is) };
       }),
     );
+    set('collections', declList(c.collections, 'contributes.collections', issues, MAX_COLLECTIONS, checkCollection));
     if (c.remote !== undefined) {
       const r = validateRemote(c.remote, 'contributes.remote');
       if (r.ok) contributes.remote = r.value;
@@ -1454,6 +1658,8 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
       if (!allowed.has(origin)) issues.push({ path: `contributes.remote.${k}.endpoint`, code: 'endpoint-not-in-egress' });
     }
   }
+  if (contributes.collections?.length && !capabilities.writes.includes('plugin:records'))
+    issues.push({ path: 'capabilities.writes', code: 'records-write-required' });
   if (contributes.cards?.some((x) => x.slot === 'public.widget') && !capabilities.contexts.includes('public'))
     issues.push({ path: 'capabilities.contexts', code: 'public-context-required' });
   if (!declared.length) issues.push({ path: 'contributes', code: 'empty' });

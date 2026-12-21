@@ -88,7 +88,9 @@
       "data-read-with-egress": "Kann Daten lesen und Anfragen nach außen senden",
       "webhook-fixed-destination": "Sendet Erinnerungen an einen festen Server",
       "proposal-write": "Kann Änderungen am Kontobuch vorschlagen, jede braucht deine Bestätigung",
-      "remote-hooks": "Sendet Daten an den eigenen Server des Plugins"
+      "remote-hooks": "Sendet Daten an den eigenen Server des Plugins",
+      "member-pii-read": "Kann Mitgliedernamen und Zahlungsstatus lesen",
+      "mcp-records-read": "Lässt KI-Assistenten seine gespeicherten Einträge lesen"
     }
   },
   "upgrade": {

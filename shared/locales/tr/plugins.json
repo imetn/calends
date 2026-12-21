@@ -88,7 +88,9 @@
       "data-read-with-egress": "Veri okuyup dışarı istek gönderebilir",
       "webhook-fixed-destination": "Hatırlatmaları sabit bir sunucuya gönderir",
       "proposal-write": "Deftere değişiklik önerebilir, her biri onayınızı gerektirir",
-      "remote-hooks": "Verileri eklentinin kendi sunucusuna gönderir"
+      "remote-hooks": "Verileri eklentinin kendi sunucusuna gönderir",
+      "member-pii-read": "Üye adlarını ve tahsilat durumunu okuyabilir",
+      "mcp-records-read": "Yapay zekâ asistanlarının kayıtlarını okumasına izin verir"
     }
   },
   "upgrade": {

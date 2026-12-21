@@ -13,6 +13,7 @@ import { clearOutbox, retryOutbox, viewOutbox } from './outbox.ts';
 import { confirmProposal, createProposal, rejectProposal } from './proposals.ts';
 import { putPublicSnapshot, readPublicPlugins } from './public.ts';
 import { fetchCuratedRegistry, fetchRegistryBundle, registrySource } from './registry.ts';
+import { BATCH_MAX_BODY_BYTES, batchRecords, deleteRecord, getRecord, putRecord, queryRecords, recordQueryFrom } from './records.ts';
 import { fetchPluginFxRates, parsePluginImport, rollbackPluginFx } from './remote.ts';
 import {
   PluginAssetStore,
@@ -25,13 +26,16 @@ import {
   listPlugins,
   pluginView,
   previewBundle,
+  previewRollback,
   putKvValue,
   readEntities,
+  rollbackPlugin,
   saveEntities,
   setActiveTheme,
   setPluginConfig,
   setPluginEnabled,
   uninstallPlugin,
+  type InstallOptions,
   type PluginBundle,
 } from './store.ts';
 import { pluginChannels } from './webhook.ts';
@@ -233,9 +237,31 @@ const asObject = async (req: Request): Promise<Record<string, unknown>> => {
   return b as Record<string, unknown>;
 };
 
+/** 限长读取 JSON 对象：先看 Content-Length，再按实际字节数核对 */
+async function asSmallObject(req: Request, max: number): Promise<Record<string, unknown>> {
+  if (Number(req.headers.get('content-length') ?? 0) > max) throw new HttpError(413, 'request body too large', 'too_large');
+  const text = await req.text();
+  if (new TextEncoder().encode(text).byteLength > max) throw new HttpError(413, 'request body too large', 'too_large');
+  let b: unknown;
+  try {
+    b = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, 'invalid JSON', 'invalid_request');
+  }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'invalid request body', 'invalid_request');
+  return b as Record<string, unknown>;
+}
+
+/** 升级确认项只认布尔 true */
+const installOptions = (b: Record<string, unknown>): InstallOptions => ({
+  acceptSourceChange: b.acceptSourceChange === true,
+  allowReinstall: b.allowReinstall === true,
+  repair: b.repair === true,
+});
+
 /** 带结构化字段的错误（字段错误、清单问题、新增权限）原样回给界面 */
 function errorResponse(e: HttpError): Response {
-  const extra = e as HttpError & { issues?: unknown; fieldErrors?: unknown; added?: unknown };
+  const extra = e as HttpError & { issues?: unknown; fieldErrors?: unknown; added?: unknown; sourceConflict?: unknown };
   return json(
     {
       error: e.message,
@@ -243,6 +269,7 @@ function errorResponse(e: HttpError): Response {
       ...(extra.issues ? { issues: extra.issues } : {}),
       ...(extra.fieldErrors ? { fieldErrors: extra.fieldErrors } : {}),
       ...(extra.added ? { added: extra.added } : {}),
+      ...(extra.sourceConflict ? { sourceConflict: extra.sourceConflict } : {}),
     },
     e.status,
   );
@@ -293,10 +320,11 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     return json({ rev, plugins: await Promise.all(plugins.map((p) => pluginView(env, p))), activeTheme: (await getActiveTheme(env)) ?? null }, 200, rev);
   }
   if (sub === '/rev' && method === 'GET') return json({ rev: await getPluginRev(env) });
-  if (sub === '/preview' && method === 'POST') return json(await previewBundle(env, (await asObject(req)) as unknown as PluginBundle));
+  if (sub === '/preview' && method === 'POST') return json(await previewBundle(env, (await asObject(req)) as unknown as PluginBundle, { sourceType: 'local' }));
   if (sub === '/install' && method === 'POST') {
     // 直接安装一律算本地包：请求体里的 sourceType / sourceRef 不采信
-    const p = await installBundle(env, (await asObject(req)) as unknown as PluginBundle, { sourceType: 'local' });
+    const b = await asObject(req);
+    const p = await installBundle(env, b as unknown as PluginBundle, { sourceType: 'local' }, installOptions(b));
     return json({ plugin: await pluginView(env, p) }, 201);
   }
   if (sub === '/catalog' && method === 'GET') {
@@ -306,10 +334,15 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
   if (official && method === 'POST') {
     const bundle = officialBundle(official[1]);
     if (!bundle) throw new HttpError(404, 'plugin not found in catalog', 'not_found');
-    if (official[2] === 'preview') return json(await previewBundle(env, bundle));
+    if (official[2] === 'preview') return json(await previewBundle(env, bundle, { sourceType: 'official' }));
     const b = await asObject(req);
     // 官方包同样走清单、资源哈希与风险扩大检查；只有这里会把来源写成 official
-    const p = await installBundle(env, { ...bundle, acceptRiskExpansion: b.acceptRiskExpansion === true }, { sourceType: 'official' });
+    const p = await installBundle(
+      env,
+      { ...bundle, acceptRiskExpansion: b.acceptRiskExpansion === true },
+      { sourceType: 'official' },
+      { ...installOptions(b), allowReinstall: false },
+    );
     return json({ plugin: await pluginView(env, p) }, 201);
   }
   if (sub === '/active-theme' && method === 'PUT') {
@@ -328,13 +361,15 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     const b = await asObject(req);
     const src = registrySource(env, b);
     const { bundle, entry } = await fetchRegistryBundle(env, src.url, src.keys, b.id);
-    if (sub === '/registry/preview') return json({ ...(await previewBundle(env, bundle as PluginBundle)), bundleSha256: entry.bundleSha256 });
+    if (sub === '/registry/preview')
+      return json({ ...(await previewBundle(env, bundle as PluginBundle, { sourceType: 'registry', sourceRef: src.url })), bundleSha256: entry.bundleSha256 });
     if (typeof b.expectedBundleSha256 !== 'string' || b.expectedBundleSha256 !== entry.bundleSha256)
       throw new HttpError(409, 'registry bundle changed since preview', 'registry_changed');
     const p = await installBundle(
       env,
       { ...(bundle as PluginBundle), acceptRiskExpansion: b.acceptRiskExpansion === true },
       { sourceType: 'registry', sourceRef: src.url },
+      { ...installOptions(b), allowReinstall: false },
     );
     return json({ plugin: await pluginView(env, p) }, 201);
   }
@@ -351,6 +386,28 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
   if (rest === '' && method === 'DELETE') {
     await uninstallPlugin(env, id);
     return json({ ok: true });
+  }
+  if (rest === 'rollback/preview' && method === 'GET') return json(await previewRollback(env, id));
+  if (rest === 'rollback' && method === 'POST') return json({ plugin: await pluginView(env, await rollbackPlugin(env, id, await asObject(req))) });
+  // 集合记录：batch 必须先于 /:collection 匹配（batch 是保留的集合名）
+  if (rest === 'records/batch' && method === 'POST') return json(await batchRecords(env, id, await asSmallObject(req, BATCH_MAX_BODY_BYTES)));
+  const rec = /^records\/([a-z][a-z0-9_-]{0,31})(?:\/([A-Za-z0-9_-]{1,64}))?$/.exec(rest);
+  if (rec) {
+    const [, collection, recordId] = rec;
+    if (!recordId && method === 'GET') return json(await queryRecords(env, id, collection, recordQueryFrom(new URL(req.url).searchParams)));
+    if (recordId && method === 'GET') return json({ record: await getRecord(env, id, collection, recordId) });
+    if (recordId && method === 'PUT') return json(await putRecord(env, id, collection, recordId, await asSmallObject(req, 128 * 1024)));
+    if (recordId && method === 'DELETE') {
+      const q = new URL(req.url).searchParams;
+      const ev = q.get('expectedVersion');
+      return json(
+        await deleteRecord(env, id, collection, recordId, {
+          // 空串不能被 Number 当成 0（「此前不存在」）：按非法值拒绝
+          expectedVersion: ev === null ? undefined : ev.trim() === '' ? NaN : Number(ev),
+          hard: q.get('hard') === '1' || q.get('hard') === 'true',
+        }),
+      );
+    }
   }
   if (rest === 'enabled' && method === 'PUT') {
     const b = await asObject(req);

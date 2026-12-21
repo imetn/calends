@@ -88,7 +88,9 @@
       "data-read-with-egress": "Pode ler dados e enviar solicitações para fora",
       "webhook-fixed-destination": "Envia lembretes para um servidor fixo",
       "proposal-write": "Pode propor alterações no registro, e cada uma precisa da sua confirmação",
-      "remote-hooks": "Envia dados para o servidor próprio do plugin"
+      "remote-hooks": "Envia dados para o servidor próprio do plugin",
+      "member-pii-read": "Pode ler nomes de membros e status de cobranças",
+      "mcp-records-read": "Permite que assistentes de IA leiam os registros salvos"
     }
   },
   "upgrade": {

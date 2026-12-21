@@ -10,7 +10,8 @@ import { canonicalJson, sha256Hex } from './store.ts';
 
 export const REGISTRY_MAX_BYTES = 1024 * 1024;
 export const REGISTRY_MAX_ENTRIES = 200;
-const BUNDLE_MAX_BYTES = 2 * 1024 * 1024;
+/** 整包下载上限 3 MiB：资源合计最多 2 MiB（R2_PLUGIN_MAX_BYTES），留出清单与 JSON 转义的余量 */
+const BUNDLE_MAX_BYTES = 3 * 1024 * 1024;
 
 const bad = (msg: string, code: string, status = 400) => new HttpError(status, msg, code);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

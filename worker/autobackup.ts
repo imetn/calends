@@ -14,7 +14,7 @@ import { normalizeEndpoint, type S3Config } from './s3.ts';
 import { getKv, getRev, putKv } from './store.ts';
 import { exportPluginSecrets } from './plugins/backup.ts';
 import { remoteBackupStore } from './plugins/remote.ts';
-import { getPluginRev } from './plugins/store.ts';
+import { getPluginChangeRev } from './plugins/store.ts';
 import type { DavConfig } from './webdav.ts';
 
 const CONFIG_KEY = 'autobackup';
@@ -55,7 +55,7 @@ export interface AutoBackupStatus {
   lastFile?: string;
   lastHash?: string;
   lastRev?: number;
-  /** 上次备份时的 plugin_rev；没装过插件时不出现（按 0 算） */
+  /** 上次备份时的插件改动指纹（plugin_rev 与 plugin_data_rev 之和）；没装过插件时不出现（按 0 算） */
   lastPluginRev?: number;
   lastTryAt?: number;
   lastError?: string;
@@ -90,7 +90,7 @@ export interface AutoBackupInput {
 /** 备份目标是否由第三方插件提供：这种目标永远不随备份带插件密钥 */
 const thirdParty = (c: Pick<AutoBackupConfig, 'kind'>) => c.kind !== 's3' && c.kind !== 'webdav';
 /** 插件表不存在（旧库、测试替身）时按 0 算，与没装插件一样 */
-const pluginRevOf = (env: Env) => getPluginRev(env).catch(() => 0);
+const pluginRevOf = (env: Env) => getPluginChangeRev(env).catch(() => 0);
 
 const getConfig = (env: Env) => getKv<AutoBackupConfig>(env, CONFIG_KEY);
 const getStatus = async (env: Env) => (await getKv<AutoBackupStatus>(env, STATUS_KEY)) ?? {};
@@ -270,7 +270,7 @@ export function backupDue(c: Pick<AutoBackupConfig, 'enabled'> | undefined, s: A
   if (!c?.enabled) return false;
   if (s.failures && s.lastTryAt && now - s.lastTryAt < retryDelay(s.failures)) return false;
   const since = now - (s.lastAt ?? 0);
-  // 插件配置、扩展数据改动不推进账本 rev，另看 plugin_rev
+  // 插件配置、扩展数据与集合记录改动不推进账本 rev，另看插件改动指纹
   const dirty = rev !== s.lastRev || pluginRev !== (s.lastPluginRev ?? 0);
   return dirty ? since >= HOUR : since >= DAY;
 }

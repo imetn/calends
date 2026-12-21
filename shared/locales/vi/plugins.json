@@ -88,7 +88,9 @@
       "data-read-with-egress": "Có thể đọc dữ liệu và gửi yêu cầu ra ngoài",
       "webhook-fixed-destination": "Gửi nhắc nhở tới một máy chủ cố định",
       "proposal-write": "Có thể đề xuất thay đổi sổ, mỗi thay đổi cần bạn xác nhận",
-      "remote-hooks": "Gửi dữ liệu đến máy chủ riêng của tiện ích"
+      "remote-hooks": "Gửi dữ liệu đến máy chủ riêng của tiện ích",
+      "member-pii-read": "Có thể đọc tên thành viên và trạng thái thu tiền",
+      "mcp-records-read": "Cho phép trợ lý AI đọc các bản ghi đã lưu"
     }
   },
   "upgrade": {

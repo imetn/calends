@@ -113,7 +113,7 @@ export async function restoreAll(
   pluginsMissingAssets?: number;
 }> {
   const files = backupFileRows(b.files, b.subscriptions);
-  // 插件段：整体替换已装插件与插件数据；旧备份没有插件段时清掉扩展数据、kv 与公开快照，恢复后与备份一致
+  // 插件段：整体替换已装插件与插件数据；旧备份（v4）没有插件段时清空全部插件表与 active_theme / outbox_rev / plugin_data_rev，恢复后与备份一致
   const plugin = await pluginRestoreStmts(env, b.plugins, b.pluginSecrets);
   await restoreLedger(
     env,

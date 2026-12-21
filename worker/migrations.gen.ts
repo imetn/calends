@@ -171,5 +171,19 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
       "CREATE TABLE plugin_proposals (\n  id TEXT PRIMARY KEY,\n  plugin_id TEXT NOT NULL,\n  action TEXT NOT NULL,\n  target_id TEXT,\n  target_updated_at TEXT,\n  payload_hash TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  used_at TEXT,\n  created_at TEXT NOT NULL\n)",
       "-- 公开页插件卡片的静态快照：绑定脱敏数据、公开页配置、插件清单的哈希与所有者当天日期，任一变化即不再下发\nCREATE TABLE plugin_public_snapshots (\n  plugin_id TEXT NOT NULL,\n  card_id TEXT NOT NULL,\n  mask_hash TEXT NOT NULL,\n  page_hash TEXT NOT NULL,\n  manifest_hash TEXT NOT NULL,\n  owner_day TEXT NOT NULL,\n  spec TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, card_id)\n)"
     ]
+  },
+  {
+    "name": "0016_plugin_records.sql",
+    "statements": [
+      "-- 插件结构化集合、O(1) 配额账本、零触发器回滚守卫、内容寻址资源与单槽位回滚快照（ARCHITECTURE.md「插件」）。\n-- 同 0015：全部是独立新表，不改核心表结构，不加任何触发器；回滚到不认识这些表的旧版时，旧版照常运行。\n\n-- 1. 插件结构化集合记录（不设 refs 冗余列，不加触发器）\nCREATE TABLE plugin_records (\n  plugin_id TEXT NOT NULL,\n  collection TEXT NOT NULL CHECK (length(collection) BETWEEN 1 AND 32),\n  record_id TEXT NOT NULL CHECK (length(record_id) BETWEEN 1 AND 64),\n  version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),\n  schema_ver INTEGER NOT NULL DEFAULT 1 CHECK (schema_ver >= 1),\n  data TEXT NOT NULL,\n  size INTEGER NOT NULL CHECK (size >= 0 AND size <= 32768),\n  idx1 TEXT,\n  idx2 TEXT,\n  idx3 TEXT,\n  deleted_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, collection, record_id)\n)",
+      "CREATE INDEX idx_plugin_records_all ON plugin_records(plugin_id, collection, updated_at DESC, record_id DESC)",
+      "CREATE INDEX idx_plugin_records_idx1 ON plugin_records(plugin_id, collection, idx1, record_id) WHERE deleted_at IS NULL AND idx1 IS NOT NULL",
+      "CREATE INDEX idx_plugin_records_idx2 ON plugin_records(plugin_id, collection, idx2, updated_at DESC, record_id DESC) WHERE deleted_at IS NULL AND idx2 IS NOT NULL",
+      "CREATE INDEX idx_plugin_records_idx3 ON plugin_records(plugin_id, collection, idx3, updated_at DESC, record_id DESC) WHERE deleted_at IS NULL AND idx3 IS NOT NULL",
+      "-- 2. O(1) 配额与日写预算账本（避免每次写入全表 SUM 扫描）\nCREATE TABLE plugin_usage (\n  plugin_id TEXT PRIMARY KEY,\n  rows INTEGER NOT NULL DEFAULT 0 CHECK (rows >= 0),\n  bytes INTEGER NOT NULL DEFAULT 0 CHECK (bytes >= 0),\n  day TEXT NOT NULL DEFAULT '',\n  writes_today INTEGER NOT NULL DEFAULT 0 CHECK (writes_today >= 0)\n)",
+      "-- 3. 零触发器原子回滚守卫表（永不真正插入行；靠具名 CHECK 约束区分 409 / 413 / 429，live_ok 表示插件已卸载或停用）\nCREATE TABLE plugin_guard (\n  kind TEXT PRIMARY KEY,\n  cas_ok INTEGER NOT NULL CHECK (cas_ok = 1),\n  quota_ok INTEGER NOT NULL CHECK (quota_ok = 1),\n  rate_ok INTEGER NOT NULL CHECK (rate_ok = 1),\n  live_ok INTEGER NOT NULL CHECK (live_ok = 1)\n)",
+      "-- 4. 内容寻址 D1 资源表（没有对象存储时使用）\nCREATE TABLE plugin_blobs (\n  sha256 TEXT PRIMARY KEY,\n  content TEXT NOT NULL,\n  size INTEGER NOT NULL CHECK (size >= 0),\n  created_at TEXT NOT NULL\n)",
+      "-- 5. 单槽位上一版本元数据快照（零大字段，资源复用内容寻址存储）\nCREATE TABLE plugin_revisions (\n  plugin_id TEXT PRIMARY KEY,\n  version TEXT NOT NULL,\n  tier INTEGER NOT NULL,\n  manifest TEXT NOT NULL,\n  source_type TEXT NOT NULL,\n  source_ref TEXT,\n  source_config TEXT,\n  bundle_sha256 TEXT,\n  granted_caps TEXT NOT NULL,\n  saved_at TEXT NOT NULL\n)"
+    ]
   }
 ];

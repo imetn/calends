@@ -254,3 +254,54 @@ test('ensureMigrated never shares an in-flight Promise across requests (canceled
   await assert.rejects(() => ensureMigrated(env3), /transient D1 error/);
   await ensureMigrated(env3);
 });
+
+test('plugin migrations add no triggers and never alter core tables', () => {
+  const core = new DatabaseSync(':memory:');
+  const all = new DatabaseSync(':memory:');
+  try {
+    const plugin = (name: string) => /^\d{4}_plugin/.test(name);
+    assert.deepEqual(
+      MIGRATIONS.filter((m) => plugin(m.name)).map((m) => m.name),
+      ['0015_plugins.sql', '0016_plugin_records.sql'],
+    );
+    for (const m of MIGRATIONS) {
+      const sql = readFileSync(new URL(`../worker/migrations/${m.name}`, import.meta.url), 'utf8');
+      if (plugin(m.name)) {
+        assert.doesNotMatch(sql, /CREATE\s+TRIGGER/i, m.name);
+        assert.doesNotMatch(sql, /ALTER\s+TABLE|DROP\s+TABLE/i, m.name);
+      } else core.exec(sql);
+      all.exec(sql);
+    }
+    const triggers = (db: DatabaseSync) =>
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
+        .all()
+        .map((r) => r.name);
+    // 插件迁移前后触发器完全相同（v1.101.0 基线 15 个）
+    assert.equal(triggers(all).length, 15);
+    assert.deepEqual(triggers(all), triggers(core));
+    const pluginTables = all
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'plugin%' ORDER BY name")
+      .all()
+      .map((r) => r.name);
+    assert.deepEqual(pluginTables, [
+      'plugin_assets',
+      'plugin_blobs',
+      'plugin_entity',
+      'plugin_guard',
+      'plugin_kv',
+      'plugin_meta',
+      'plugin_outbox',
+      'plugin_proposals',
+      'plugin_public_snapshots',
+      'plugin_records',
+      'plugin_revisions',
+      'plugin_secrets',
+      'plugin_usage',
+      'plugins',
+    ]);
+  } finally {
+    core.close();
+    all.close();
+  }
+});

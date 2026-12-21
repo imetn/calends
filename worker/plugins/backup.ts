@@ -1,16 +1,42 @@
 // 插件数据的备份与恢复：没有任何插件数据时完整备份保持 v4、不出现 plugins 段（与 v1.101.0 逐字节相同）；
-// 有插件数据时升到 v6，带上已装插件（清单与配置）、扩展数据、kv 与当前主题。资源内容不进备份，
+// 有插件数据时升到 v6，带上已装插件（清单与配置）、扩展数据、kv、未删除的集合记录与当前主题。资源内容、回滚槽位与用量账本不进备份，
 // 恢复到资源不全的部署时插件标成 missing_assets 并停用，不会半残地跑起来。密钥只在用户勾选时随加密自动备份走。
-import { validateJsonSchema, validatePluginManifest, type PluginCapabilities, type PluginManifest } from '../../shared/plugin-contract.ts';
+import {
+  COLLECTION_ID_RE,
+  PLUGIN_RECORD_ID_RE,
+  sanitizeValue,
+  validateJsonSchema,
+  validatePluginManifest,
+  type Issue,
+  type PluginCapabilities,
+  type PluginManifest,
+} from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
 import { isOfficialBundle } from './catalog.ts';
 import {
+  PLUGIN_RECORD_MAX_BYTES,
+  PLUGIN_RECORD_MAX_ROWS,
+  RECORD_MAX_BYTES,
+  TOTAL_RECORD_MAX_BYTES,
+  TOTAL_RECORD_MAX_ROWS,
+  indexValuesLenient,
+  isRecordVersion,
+} from './records.ts';
+import {
   ENTITY_MAX_BYTES,
+  HOST_CONFIG_KEYS,
   KV_PLUGIN_MAX_BYTES,
   KV_VALUE_MAX_BYTES,
   PluginAssetStore,
+  SECRET_KEY_RE,
+  SECRET_MAX,
+  bumpPluginDataRevStmt,
   bumpPluginRevStmt,
+  effectiveConfig,
   forgetRegistry,
+  isValidSecretValue,
+  webhookFieldKeys,
+  withoutHostGrants,
   pluginFromRow,
   pluginRowsStmt,
   asSourceType,
@@ -32,8 +58,30 @@ export interface BackupPlugins {
     updatedAt: string;
   }>;
   kv: Array<{ pluginId: string; key: string; value: unknown; updatedAt: string }>;
+  /** 未删除的集合记录；没有记录时不出现（较早的 v6 备份也没有这个字段） */
+  records?: Array<{
+    pluginId: string;
+    collection: string;
+    recordId: string;
+    version: number;
+    schemaVer: number;
+    data: Record<string, unknown>;
+    createdAt: string;
+    updatedAt: string;
+  }>;
   activeTheme: ActiveTheme | null;
 }
+
+type RecordBackupRow = {
+  plugin_id: string;
+  collection: string;
+  record_id: string;
+  version: number;
+  schema_ver: number;
+  data: string;
+  created_at: string;
+  updated_at: string;
+};
 export interface BackupPluginSecret {
   pluginId: string;
   key: string;
@@ -45,20 +93,25 @@ export function exportPluginSection(env: Env): { stmts: D1PreparedStatement[]; r
   return {
     stmts: [
       pluginRowsStmt(env),
+      // 只导出已装插件的数据：万一有孤儿行，零插件实例照样逐字节保持 v4
       env.DB.prepare(
-        'SELECT plugin_id, entity_type, entity_id, version, schema_ver, data, updated_at FROM plugin_entity ORDER BY plugin_id, entity_type, entity_id',
+        'SELECT plugin_id, entity_type, entity_id, version, schema_ver, data, updated_at FROM plugin_entity WHERE plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, entity_type, entity_id',
       ),
-      env.DB.prepare('SELECT plugin_id, key, value, updated_at FROM plugin_kv ORDER BY plugin_id, key'),
+      env.DB.prepare('SELECT plugin_id, key, value, updated_at FROM plugin_kv WHERE plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, key'),
       env.DB.prepare("SELECT value FROM plugin_meta WHERE key = 'active_theme'"),
+      env.DB.prepare(
+        'SELECT plugin_id, collection, record_id, version, schema_ver, data, created_at, updated_at FROM plugin_records WHERE deleted_at IS NULL AND plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, collection, record_id',
+      ),
     ],
     read(rows) {
-      const [p, e, k, theme] = rows as [
+      const [p, e, k, theme, rec] = rows as [
         D1Result<PluginRow>,
         D1Result<{ plugin_id: string; entity_type: string; entity_id: string; version: number; schema_ver: number; data: string; updated_at: string }>,
         D1Result<{ plugin_id: string; key: string; value: string; updated_at: string }>,
         D1Result<{ value: string }>,
+        D1Result<RecordBackupRow>,
       ];
-      if (!p?.results.length && !e?.results.length && !k?.results.length) return undefined;
+      if (!p?.results.length) return undefined;
       let activeTheme: ActiveTheme | null = null;
       try {
         activeTheme = theme?.results[0] ? (JSON.parse(theme.results[0].value) as ActiveTheme) : null;
@@ -77,6 +130,20 @@ export function exportPluginSection(env: Env): { stmts: D1PreparedStatement[]; r
           updatedAt: r.updated_at,
         })),
         kv: k.results.map((r) => ({ pluginId: r.plugin_id, key: r.key, value: JSON.parse(r.value), updatedAt: r.updated_at })),
+        ...(rec?.results.length
+          ? {
+              records: rec.results.map((r) => ({
+                pluginId: r.plugin_id,
+                collection: r.collection,
+                recordId: r.record_id,
+                version: r.version,
+                schemaVer: r.schema_ver,
+                data: JSON.parse(r.data) as Record<string, unknown>,
+                createdAt: r.created_at,
+                updatedAt: r.updated_at,
+              })),
+            }
+          : {}),
         activeTheme,
       };
     },
@@ -86,11 +153,25 @@ export function exportPluginSection(env: Env): { stmts: D1PreparedStatement[]; r
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
 const KV_KEY_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+export const GITHUB_REF_RE = /^github:[a-z0-9_.-]+\/[a-z0-9_.-]+@[A-Za-z0-9._+-]{1,64}$/;
 const ENTITY_ID_RE = /^[\w-]{1,100}$/;
 const enc = new TextEncoder();
 const fail = (): never => {
   throw new Error('invalid plugins section in backup');
 };
+const CONFIG_MAX_BYTES = 16 * 1024;
+
+/** 备份里的配置对象：与安装时同样的值规则（键名、深度、数值）与 16 KiB 上限，再去掉不得随备份带回的键；不合格整份拒收 */
+function backupConfig(raw: unknown, strip: Iterable<string>): Record<string, unknown> {
+  if (raw === undefined || raw === null) return {};
+  if (!isObj(raw)) return fail();
+  const issues: Issue[] = [];
+  const clean = sanitizeValue(raw, '$', 1, issues);
+  if (issues.length || !isObj(clean) || enc.encode(JSON.stringify(clean)).byteLength > CONFIG_MAX_BYTES) return fail();
+  const out = { ...clean };
+  for (const k of strip) delete out[k];
+  return out;
+}
 
 /** 校验备份里的插件段：清单、扩展数据（大小与 Schema）及 KV（键名、单值与每插件 1 MiB 配额）全量复核，任何一处不合格整份备份拒收 */
 export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: BackupPlugins; pluginSecrets?: BackupPluginSecret[] } {
@@ -105,17 +186,24 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
     const status: PluginStatus = (['enabled', 'disabled', 'missing_assets', 'error'] as const).includes(x.status as PluginStatus)
       ? (x.status as PluginStatus)
       : 'disabled';
-    const sourceConfig = isObj(x.sourceConfig) ? x.sourceConfig : {};
-    // 来源按白名单收：official 只在清单与内置官方包完全一致且 sourceConfig 为空（与内置包一致）时保留，伪造的一律降为 local；registry 要带回合法的目录地址
+    // 来源配置与安装包一样不得预设宿主开关与 Webhook 渠道字段（目标地址只能由用户亲手填写）
+    const sourceConfig = backupConfig(x.sourceConfig, [...HOST_CONFIG_KEYS, ...webhookFieldKeys(manifest as PluginManifest)]);
+    // 来源按白名单收：official 只在清单与内置官方包完全一致且 sourceConfig 为空（与内置包一致）时保留，伪造的一律降为 local；
+    // registry 要带回合法的目录地址，github 要带回固定 tag 的 github:owner/repo@tag
     const claimed = asSourceType(x.sourceType);
-    const sourceRef = claimed === 'registry' && str(x.sourceRef, 500) && x.sourceRef.startsWith('https://') ? x.sourceRef : undefined;
+    const sourceRef =
+      claimed === 'registry' && str(x.sourceRef, 500) && x.sourceRef.startsWith('https://')
+        ? x.sourceRef
+        : claimed === 'github' && str(x.sourceRef, 500) && GITHUB_REF_RE.test(x.sourceRef)
+          ? x.sourceRef
+          : undefined;
     const sourceType =
       claimed === 'official'
         ? isOfficialBundle(manifest.id, manifest as PluginManifest) && Object.keys(sourceConfig).length === 0
           ? 'official'
           : 'local'
         : sourceRef
-          ? 'registry'
+          ? claimed
           : 'local';
     return {
       id: manifest.id,
@@ -124,9 +212,10 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
       status,
       manifest: manifest as PluginManifest,
       sourceType,
-      ...(sourceType === 'registry' && sourceRef ? { sourceRef } : {}),
+      ...((sourceType === 'registry' || sourceType === 'github') && sourceRef ? { sourceRef } : {}),
       sourceConfig,
-      userConfig: isObj(x.userConfig) ? x.userConfig : {},
+      // 事件投递与 MCP 授权不随备份恢复：恢复后要用户重新打开
+      userConfig: withoutHostGrants(backupConfig(x.userConfig, HOST_CONFIG_KEYS)),
       // 授权按清单重算：备份里手改的授权不被采信
       grantedCaps: manifest.capabilities as PluginCapabilities,
       installedAt: str(x.installedAt) ? x.installedAt : new Date().toISOString(),
@@ -143,7 +232,8 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
       !str(x.entityId, 100) ||
       !ENTITY_ID_RE.test(x.entityId) ||
       !isObj(x.data) ||
-      !Number.isInteger(x.version)
+      !(x.version === 0 || isRecordVersion(x.version)) ||
+      (x.schemaVer !== undefined && !isRecordVersion(x.schemaVer))
     )
       return fail();
     const serialized = JSON.stringify(x.data);
@@ -167,7 +257,7 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
       entityType: x.entityType,
       entityId: x.entityId,
       version: Math.max(1, x.version as number),
-      schemaVer: Number.isInteger(x.schemaVer) ? (x.schemaVer as number) : 1,
+      schemaVer: x.schemaVer === undefined ? 1 : (x.schemaVer as number),
       data,
       updatedAt: str(x.updatedAt) ? x.updatedAt : new Date().toISOString(),
     };
@@ -183,12 +273,84 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
     kvTotals.set(x.pluginId, total);
     return { pluginId: x.pluginId, key: x.key, value: x.value ?? null, updatedAt: str(x.updatedAt) ? x.updatedAt : new Date().toISOString() };
   });
+  const records = parseRecords((raw as Record<string, unknown>).records, byId);
   const t = r.activeTheme;
   const activeTheme = isObj(t) && str(t.pluginId, 64) && str(t.themeId, 64) ? { pluginId: t.pluginId, themeId: t.themeId } : null;
-  const pluginSecrets = Array.isArray(secrets)
-    ? secrets.filter((x): x is BackupPluginSecret => isObj(x) && str(x.pluginId, 64) && str(x.key, 32) && typeof x.value === 'string' && x.value.length <= 4096)
-    : undefined;
-  return { plugins: { installed, entities, kv, activeTheme }, ...(pluginSecrets?.length ? { pluginSecrets } : {}) };
+  const pluginSecrets = parseSecrets(secrets);
+  return {
+    plugins: { installed, entities, kv, ...(records.length ? { records } : {}), activeTheme },
+    ...(pluginSecrets?.length ? { pluginSecrets } : {}),
+  };
+}
+
+/** 备份携带的密钥：与写入时同一套键名与取值规则，每个插件最多 16 个；不合格的条目丢弃，同键只留第一条 */
+function parseSecrets(raw: unknown): BackupPluginSecret[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const perPlugin = new Map<string, Set<string>>();
+  const out: BackupPluginSecret[] = [];
+  for (const x of raw) {
+    if (!isObj(x) || !str(x.pluginId, 64) || typeof x.key !== 'string' || !SECRET_KEY_RE.test(x.key) || !isValidSecretValue(x.value) || !x.value) continue;
+    const keys = perPlugin.get(x.pluginId) ?? new Set<string>();
+    if (keys.has(x.key) || keys.size >= SECRET_MAX) continue;
+    keys.add(x.key);
+    perPlugin.set(x.pluginId, keys);
+    out.push({ pluginId: x.pluginId, key: x.key, value: x.value });
+  }
+  return out;
+}
+
+/**
+ * 备份里的集合记录：键名、深度、数值、单条 32 KiB 与每插件 / 全实例配额全量复核，任何一处不合格整份备份拒收；
+ * 但记录结构版本与当前清单不同、集合已被移除时照样收下（索引按当前清单的集合声明逐字段重算，集合不在时索引为空）；
+ * 属于备份里没装的插件的记录直接跳过（与扩展数据、kv 一致），不连累账本恢复。
+ */
+function parseRecords(raw: unknown, byId: Map<string, BackupPlugins['installed'][number]>): NonNullable<BackupPlugins['records']> {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > TOTAL_RECORD_MAX_ROWS) return fail();
+  const perPlugin = new Map<string, { rows: number; bytes: number }>();
+  let totalBytes = 0;
+  const seen = new Set<string>();
+  const out: NonNullable<BackupPlugins['records']> = [];
+  for (const x of raw) {
+    if (!isObj(x) || !str(x.pluginId, 64)) return fail();
+    if (!byId.has(x.pluginId)) continue;
+    if (typeof x.collection !== 'string' || !COLLECTION_ID_RE.test(x.collection)) return fail();
+    if (typeof x.recordId !== 'string' || !PLUGIN_RECORD_ID_RE.test(x.recordId)) return fail();
+    if (!isObj(x.data)) return fail();
+    if ((x.version !== undefined && !isRecordVersion(x.version)) || (x.schemaVer !== undefined && !isRecordVersion(x.schemaVer))) return fail();
+    const key = `${x.pluginId}\u0000${x.collection}\u0000${x.recordId}`;
+    if (seen.has(key)) return fail();
+    seen.add(key);
+    const issues: Issue[] = [];
+    const data = sanitizeValue(x.data, '$', 1, issues) as Record<string, unknown>;
+    if (issues.length) return fail();
+    const size = enc.encode(JSON.stringify(data)).byteLength;
+    if (size > RECORD_MAX_BYTES) return fail();
+    const u = perPlugin.get(x.pluginId) ?? { rows: 0, bytes: 0 };
+    u.rows++;
+    u.bytes += size;
+    totalBytes += size;
+    if (u.rows > PLUGIN_RECORD_MAX_ROWS || u.bytes > PLUGIN_RECORD_MAX_BYTES || totalBytes > TOTAL_RECORD_MAX_BYTES) return fail();
+    perPlugin.set(x.pluginId, u);
+    const now = new Date().toISOString();
+    out.push({
+      pluginId: x.pluginId,
+      collection: x.collection,
+      recordId: x.recordId,
+      version: (x.version as number | undefined) ?? 1,
+      schemaVer: (x.schemaVer as number | undefined) ?? 1,
+      data,
+      createdAt: str(x.createdAt) ? x.createdAt : now,
+      updatedAt: str(x.updatedAt) ? x.updatedAt : now,
+    });
+  }
+  return out;
+}
+
+/** 恢复时按当前清单逐字段重算索引：集合已移除时全空，某个值不再能编码（结构演进）时只有它留空，不拒收备份 */
+function restoredIndexes(owner: BackupPlugins['installed'][number] | undefined, collection: string, data: Record<string, unknown>) {
+  const decl = owner?.manifest.contributes.collections?.find((c) => c.id === collection);
+  return decl ? indexValuesLenient(decl, data) : ([null, null, null] as const);
 }
 
 /**
@@ -201,10 +363,16 @@ export async function pluginRestoreStmts(
 ): Promise<{ stmts: D1PreparedStatement[]; restored: number; missingAssets: number; done(): void }> {
   const done = () => forgetRegistry(env);
   if (!plugins) {
+    // 不带插件段的备份（如 v4）：恢复后与备份一致，即没有任何插件与插件数据，也不新建 plugin_data_rev 行。
+    // 删掉的数据版本号先并进 plugin_rev，两者之和（自动备份的改动指纹）仍严格增大
     return {
-      stmts: ['plugin_entity', 'plugin_kv', 'plugin_secrets', 'plugin_public_snapshots']
-        .map((t) => env.DB.prepare(`DELETE FROM ${t}`))
-        .concat(bumpPluginRevStmt(env)),
+      stmts: [
+        ...ALL_PLUGIN_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+        env.DB.prepare(
+          "UPDATE plugin_meta SET value = CAST(CAST(value AS INTEGER) + 1 + COALESCE((SELECT CAST(value AS INTEGER) FROM plugin_meta WHERE key = 'plugin_data_rev'), 0) AS TEXT), updated_at = datetime('now') WHERE key = 'plugin_rev'",
+        ),
+        env.DB.prepare("DELETE FROM plugin_meta WHERE key IN ('active_theme', 'outbox_rev', 'plugin_data_rev')"),
+      ],
       restored: 0,
       missingAssets: 0,
       done,
@@ -215,15 +383,28 @@ export async function pluginRestoreStmts(
   let missingAssets = 0;
   // 整库替换语义：先清空全部 plugin_secrets 再写入备份携带的密钥（明文备份不含密钥时绝不残留旧实例密钥）
   const stmts: D1PreparedStatement[] = [
-    ...['plugins', 'plugin_entity', 'plugin_kv', 'plugin_secrets', 'plugin_public_snapshots', 'plugin_outbox', 'plugin_proposals'].map((t) =>
-      env.DB.prepare(`DELETE FROM ${t}`),
-    ),
+    ...[
+      'plugins',
+      'plugin_entity',
+      'plugin_kv',
+      'plugin_secrets',
+      'plugin_public_snapshots',
+      'plugin_outbox',
+      'plugin_proposals',
+      'plugin_records',
+      'plugin_usage',
+      'plugin_revisions',
+    ].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
     env.DB.prepare('DELETE FROM plugin_assets WHERE plugin_id NOT IN (SELECT value FROM json_each(?1))').bind(keep),
     env.DB.prepare("DELETE FROM plugin_meta WHERE key = 'active_theme'"),
   ];
   for (const p of plugins.installed) {
     const complete = await PluginAssetStore.complete(env, p.id, p.manifest);
     if (!complete) missingAssets++;
+    // 资源齐全但配置在当前清单下不合格：停用并记下原因，与安装、改配置的 fail-closed 一致
+    const configOk = effectiveConfig(p).ok;
+    const status: PluginStatus = !complete ? 'missing_assets' : configOk ? p.status : 'disabled';
+    const lastError = !complete ? 'missing_assets' : configOk ? null : 'invalid_config';
     // 只有本地资源哈希完整匹配时才保留 official 来源，资源缺失时降为 local，避免缺资产或伪造备份顶着官方徽标
     const restoredSource = asSourceType(p.sourceType) === 'official' && !complete ? 'local' : asSourceType(p.sourceType);
     stmts.push(
@@ -234,16 +415,16 @@ export async function pluginRestoreStmts(
         p.id,
         p.version,
         p.tier,
-        complete ? p.status : 'missing_assets',
+        status,
         JSON.stringify(p.manifest),
         JSON.stringify(p.sourceConfig),
         JSON.stringify(p.userConfig),
         JSON.stringify(p.grantedCaps),
         p.installedAt,
         p.updatedAt,
-        complete ? null : 'missing_assets',
+        lastError,
         restoredSource,
-        restoredSource === 'registry' ? (p.sourceRef ?? null) : null,
+        restoredSource === 'registry' || restoredSource === 'github' ? (p.sourceRef ?? null) : null,
       ),
     );
   }
@@ -268,6 +449,7 @@ export async function pluginRestoreStmts(
       ),
     );
   }
+  stmts.push(...recordRestoreStmts(env, plugins, ids));
   const theme = plugins.activeTheme;
   if (theme && ids.includes(theme.pluginId))
     stmts.push(env.DB.prepare("INSERT INTO plugin_meta (key, value, updated_at) VALUES ('active_theme', ?1, datetime('now'))").bind(JSON.stringify(theme)));
@@ -279,8 +461,67 @@ export async function pluginRestoreStmts(
       ).bind(s.pluginId, s.key, s.value),
     );
   }
-  stmts.push(bumpPluginRevStmt(env));
+  stmts.push(bumpPluginRevStmt(env), bumpPluginDataRevStmt(env));
   return { stmts, restored: plugins.installed.length, missingAssets, done };
+}
+
+/** 全部插件表：恢复不带插件段的备份时整体清空（资源内容按哈希存在 plugin_blobs，同样清掉） */
+const ALL_PLUGIN_TABLES = [
+  'plugins',
+  'plugin_assets',
+  'plugin_blobs',
+  'plugin_entity',
+  'plugin_kv',
+  'plugin_records',
+  'plugin_usage',
+  'plugin_revisions',
+  'plugin_secrets',
+  'plugin_outbox',
+  'plugin_proposals',
+  'plugin_public_snapshots',
+];
+
+/** 每条 INSERT 最多 5 行（每行 12 个参数，共 60 个，低于 D1 单条 100 个参数的上限） */
+const RECORD_ROWS_PER_INSERT = 5;
+
+/** 集合记录的多行 INSERT 与按插件重建的用量账本（同一 batch） */
+function recordRestoreStmts(env: Env, plugins: BackupPlugins, ids: string[]): D1PreparedStatement[] {
+  const byId = new Map(plugins.installed.map((p) => [p.id, p]));
+  const rows = (plugins.records ?? []).filter((r) => ids.includes(r.pluginId));
+  const out: D1PreparedStatement[] = [];
+  const usage = new Map<string, { rows: number; bytes: number }>();
+  for (let i = 0; i < rows.length; i += RECORD_ROWS_PER_INSERT) {
+    const chunk = rows.slice(i, i + RECORD_ROWS_PER_INSERT);
+    const binds: unknown[] = [];
+    const values = chunk.map((r) => {
+      const text = JSON.stringify(r.data);
+      const size = enc.encode(text).byteLength;
+      const u = usage.get(r.pluginId) ?? { rows: 0, bytes: 0 };
+      u.rows++;
+      u.bytes += size;
+      usage.set(r.pluginId, u);
+      const [i1, i2, i3] = restoredIndexes(byId.get(r.pluginId), r.collection, r.data);
+      const base = binds.length;
+      binds.push(r.pluginId, r.collection, r.recordId, r.version, r.schemaVer, text, size, i1, i2, i3, r.createdAt, r.updatedAt);
+      const n = (k: number) => `?${base + k}`;
+      return `(${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n).join(', ')}, NULL, ${n(11)}, ${n(12)})`;
+    });
+    out.push(
+      env.DB.prepare(
+        `INSERT INTO plugin_records (plugin_id, collection, record_id, version, schema_ver, data, size, idx1, idx2, idx3, deleted_at, created_at, updated_at) VALUES ${values.join(', ')}`,
+      ).bind(...binds),
+    );
+  }
+  for (const [pluginId, u] of usage)
+    out.push(
+      env.DB.prepare('INSERT INTO plugin_usage (plugin_id, rows, bytes, day, writes_today) VALUES (?1, ?2, ?3, ?4, 0)').bind(
+        pluginId,
+        u.rows,
+        u.bytes,
+        new Date().toISOString().slice(0, 10),
+      ),
+    );
+  return out;
 }
 
 /** 加密自动备份可选携带的插件密钥 */

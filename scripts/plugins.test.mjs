@@ -48,6 +48,20 @@ import { deriveBackupKey, openBackup } from '../shared/backup-crypto.ts';
 import { createServer } from 'node:http';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
+const PLUGIN_TABLES = [
+  'plugins',
+  'plugin_assets',
+  'plugin_blobs',
+  'plugin_entity',
+  'plugin_kv',
+  'plugin_records',
+  'plugin_usage',
+  'plugin_revisions',
+  'plugin_secrets',
+  'plugin_outbox',
+  'plugin_proposals',
+  'plugin_public_snapshots',
+];
 const text = (b) => (typeof b === 'string' ? b : new TextDecoder().decode(b));
 const dirs = [];
 const tmp = (name) => {
@@ -241,7 +255,7 @@ test('随包资源：哈希、未声明、缺失与路径穿越都被拒；读�
   assert.equal(text((await PluginAssetStore.read(env, p, 'main.js')).content), cardJs);
   assert.equal(await PluginAssetStore.read(env, p, 'other.js'), undefined);
   // 数据库里的内容被改过：读取时发现哈希不符
-  await env.DB.prepare('UPDATE plugin_assets SET content = ?1').bind('self.calends = 1').run();
+  await env.DB.prepare('UPDATE plugin_blobs SET content = ?1').bind('self.calends = 1').run();
   await rejects(PluginAssetStore.read(env, p, 'main.js'), 502, 'asset_integrity');
 });
 
@@ -375,13 +389,18 @@ test('备份 v6：插件、扩展数据、KV 与主题往返；没有资源的�
   assert.deepEqual(await readSecrets(dst, 'dev.fictional.hook'), { token: 'stale-secret' });
   await restoreAll(dst, parseBackup(JSON.parse(JSON.stringify(b))));
   assert.deepEqual(await readSecrets(dst, 'dev.fictional.hook'), {});
-  // 恢复不带插件段的旧备份：插件本身保留，账本相关的扩展数据与密钥清掉
+  // 恢复不带插件段的旧备份（v4）：恢复后与备份一致，全部插件表清空、激活主题清掉
   const legacy = JSON.parse(JSON.stringify(b));
   delete legacy.plugins;
   legacy.version = 4;
   await restoreAll(dst, parseBackup(legacy));
-  assert.equal((await listPlugins(dst)).plugins.length, 4);
+  assert.equal((await listPlugins(dst)).plugins.length, 0);
   assert.deepEqual(await readEntities(dst, 'subscription', 's1'), {});
+  for (const table of PLUGIN_TABLES) assert.equal((await dst.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n, 0, table);
+  assert.equal(await dst.DB.prepare("SELECT value FROM plugin_meta WHERE key = 'active_theme'").first(), null);
+  const after = await exportAll(dst);
+  assert.equal(after.version, 4);
+  assert.equal('plugins' in after, false);
 });
 
 test('自动备份：插件变化单独算作有改动；密钥只在打开开关时进入加密备份', async () => {
@@ -683,7 +702,20 @@ test('直接安装：请求体里写 sourceType official 不被采信；本地�
   assert.equal(spoof.body.plugin.sourceRef, undefined);
   await api(env, 'POST', '/api/plugins/catalog/nord-theme/install', {});
   const { default: nord } = await import('../examples/plugins/nord-theme/bundle.json', { with: { type: 'json' } });
-  const over = await api(env, 'POST', '/api/plugins/install', { ...nord, sourceType: 'official' });
+  // 本地包覆盖官方插件：来源换了必须显式确认，且版本号要更高
+  const conflict = await api(env, 'POST', '/api/plugins/install', { ...nord, manifest: { ...nord.manifest, version: '9.0.0' }, sourceType: 'official' });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.code, 'source_conflict');
+  assert.deepEqual(conflict.body.sourceConflict, { from: 'official', to: 'local' });
+  const same = await api(env, 'POST', '/api/plugins/install', { ...nord, acceptSourceChange: true });
+  assert.equal(same.status, 409);
+  assert.equal(same.body.code, 'version_not_newer');
+  const over = await api(env, 'POST', '/api/plugins/install', {
+    ...nord,
+    manifest: { ...nord.manifest, version: '9.0.0' },
+    sourceType: 'official',
+    acceptSourceChange: true,
+  });
   assert.equal(over.status, 201);
   assert.equal(over.body.plugin.sourceType, 'local');
 });

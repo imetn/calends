@@ -202,7 +202,7 @@ function Frame({
       clearTimeout(timer);
       removeEventListener('message', onMsg);
     };
-    // 插件、页面、订阅上下文或重试次数变了由外层的 key 整个重挂；插件列表重读（如 kv 写入推进 plugin_rev）不打断已握手的页面
+    // 插件、页面、订阅上下文或重试次数变了由外层的 key 整个重挂；插件列表重读（plugin_rev 变化；kv 与记录写入只推进 plugin_data_rev）不打断已握手的页面
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

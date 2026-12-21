@@ -88,7 +88,9 @@
       "data-read-with-egress": "能读取数据并向外发送请求",
       "webhook-fixed-destination": "把提醒发往固定的服务器",
       "proposal-write": "可提出改账建议，每一笔都要你确认",
-      "remote-hooks": "会把数据发往插件自己的服务器"
+      "remote-hooks": "会把数据发往插件自己的服务器",
+      "member-pii-read": "可读取成员名字与收款状态",
+      "mcp-records-read": "允许 AI 助手读取它保存的记录"
     }
   },
   "upgrade": {

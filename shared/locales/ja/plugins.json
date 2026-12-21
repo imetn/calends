@@ -88,7 +88,9 @@
       "data-read-with-egress": "データを読み取り外部へ送信できます",
       "webhook-fixed-destination": "固定のサーバーへリマインダーを送ります",
       "proposal-write": "台帳の変更を提案できます。毎回あなたの確認が必要です",
-      "remote-hooks": "データをプラグイン独自のサーバーに送信します"
+      "remote-hooks": "データをプラグイン独自のサーバーに送信します",
+      "member-pii-read": "メンバー名と集金状況を読み取れます",
+      "mcp-records-read": "AI アシスタントが保存済みレコードを読み取れます"
     }
   },
   "upgrade": {

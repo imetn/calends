@@ -88,7 +88,9 @@
       "data-read-with-egress": "Can read data and send requests out",
       "webhook-fixed-destination": "Sends reminders to a fixed server",
       "proposal-write": "Can propose ledger changes, each one needs your confirmation",
-      "remote-hooks": "Sends data to the plugin's own server"
+      "remote-hooks": "Sends data to the plugin's own server",
+      "member-pii-read": "Can read member names and collection status",
+      "mcp-records-read": "Lets AI assistants read its stored records"
     }
   },
   "upgrade": {

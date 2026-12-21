@@ -88,7 +88,9 @@
       "data-read-with-egress": "Peut lire des données et envoyer des requêtes vers l’extérieur",
       "webhook-fixed-destination": "Envoie les rappels à un serveur fixe",
       "proposal-write": "Peut proposer des modifications du registre, chacune doit être confirmée par vous",
-      "remote-hooks": "Envoie des données au serveur propre de l'extension"
+      "remote-hooks": "Envoie des données au serveur propre de l'extension",
+      "member-pii-read": "Peut lire les noms des membres et l'état des encaissements",
+      "mcp-records-read": "Permet aux assistants IA de lire ses enregistrements"
     }
   },
   "upgrade": {

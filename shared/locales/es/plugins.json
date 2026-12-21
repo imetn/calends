@@ -88,7 +88,9 @@
       "data-read-with-egress": "Puede leer datos y enviar solicitudes al exterior",
       "webhook-fixed-destination": "Envía recordatorios a un servidor fijo",
       "proposal-write": "Puede proponer cambios en el registro y cada uno requiere tu confirmación",
-      "remote-hooks": "Envía datos al servidor propio del complemento"
+      "remote-hooks": "Envía datos al servidor propio del complemento",
+      "member-pii-read": "Puede leer nombres de miembros y estado de cobros",
+      "mcp-records-read": "Permite que los asistentes de IA lean sus registros"
     }
   },
   "upgrade": {
