@@ -1,17 +1,48 @@
 {
   "name": "@calends/plugin-sdk",
   "version": "1.0.0",
-  "description": "Types and helpers for building Calends plugins and Tier 3 remote handlers",
+  "description": "Types and helpers for building Calends plugins: manifests, sandbox cards, page bridge, plugin records and Tier 3 signature checks",
+  "keywords": [
+    "calends",
+    "calends-plugin",
+    "plugin",
+    "sdk",
+    "subscriptions"
+  ],
   "license": "MIT",
+  "author": "Calends",
+  "homepage": "https://github.com/imetn/calends/blob/main/docs/plugins.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imetn/calends.git",
+    "directory": "packages/plugin-sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/imetn/calends/issues"
+  },
   "type": "module",
-  "private": true,
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
+    "dist",
     "index.ts",
     "README.md"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=20"
   }

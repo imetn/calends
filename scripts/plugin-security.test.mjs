@@ -30,6 +30,7 @@ import {
 } from '../worker/plugins/outbox.ts';
 import { verifyRegistryPayload, writeMetaJson } from '../worker/plugins/registry.ts';
 import { pluginPreAuth, pluginRoutes } from '../worker/plugins/routes.ts';
+import { list_plugin_collections, pluginMcpTools, query_plugin_records } from '../worker/plugins/mcp.ts';
 import { saveAutoBackup, viewAutoBackup } from '../worker/autobackup.ts';
 import { deriveBackupKey } from '../shared/backup-crypto.ts';
 
@@ -113,10 +114,10 @@ async function installRemote(env, remote, patch) {
 }
 
 // ---------- 示例插件 ----------
-test('五个示例插件都能通过清单校验、预览与安装，且资源与源文件一致', async () => {
+test('示例插件都能通过清单校验、预览与安装，且资源与源文件一致', async () => {
   const root = new URL('../examples/plugins/', import.meta.url);
   const names = readdirSync(root).filter((n) => !n.startsWith('.'));
-  assert.deepEqual(names.sort(), ['bank-csv-importer', 'bark-webhook', 'fx-provider-adapter', 'monthly-budget-card', 'nord-theme']);
+  assert.deepEqual(names.sort(), ['bank-csv-importer', 'bark-webhook', 'fx-provider-adapter', 'monthly-budget-card', 'nord-theme', 'resource-ledger']);
   const env = await freshEnv('examples');
   for (const n of names) {
     const bundle = JSON.parse(readFileSync(new URL(`${n}/bundle.json`, root), 'utf8'));
@@ -131,7 +132,7 @@ test('五个示例插件都能通过清单校验、预览与安装，且资源�
     const p = await installBundle(env, bundle);
     assert.equal(p.id, bundle.manifest.id);
     for (const f of readdirSync(new URL(`${n}/`, root))) {
-      if (!/\.(md|json|js|mjs)$/.test(f)) continue;
+      if (!/\.(md|json|js|mjs|html)$/.test(f)) continue;
       assert.doesNotMatch(readFileSync(new URL(`${n}/${f}`, root), 'utf8'), /\u00b7|\u2728/u, `${n}/${f} has no middle dot or sparkles`);
     }
   }
@@ -471,4 +472,255 @@ test('回归：已吊销的插件不再收到事件投递，也不能重新打�
     );
   assert.equal((await put(false)).status, 200);
   assert.equal((await put(true)).status, 403);
+});
+
+// ---------- resource-ledger 参考插件（不进官方目录，只在这里端到端验证） ----------
+test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索引查询、失效引用与 MCP 只读元工具', async () => {
+  const dir = new URL('../examples/plugins/resource-ledger/', import.meta.url);
+  const bundle = JSON.parse(readFileSync(new URL('bundle.json', dir), 'utf8'));
+  const html = readFileSync(new URL('page.html', dir), 'utf8');
+  const PID = 'resource-ledger';
+
+  // 清单与资源：合法、哈希逐字节一致、页面自包含且不超过 28 KiB
+  const v = validatePluginManifest(bundle.manifest);
+  assert.equal(v.ok, true, JSON.stringify(v.issues));
+  assert.equal(v.value.id, PID);
+  assert.equal(v.value.version, '1.0.0');
+  assert.equal(v.value.tier, 2);
+  assert.deepEqual(v.value.capabilities.data, ['subscriptions:summary', 'people:summary', 'fx:rates']);
+  assert.deepEqual(v.value.capabilities.writes, ['plugin:records', 'proposal:write']);
+  assert.deepEqual(
+    v.value.contributes.collections.map((c) => [c.id, c.indexes, c.mcpReadable]),
+    [
+      ['packages', ['status', 'monthlyBudget'], true],
+      ['entries', ['packageId', 'kind', 'date'], true],
+    ],
+  );
+  assert.deepEqual(v.value.contributes.collections[0].refs, { subscriptionIdFields: ['subscriptionIds'] });
+  assert.deepEqual(v.value.risk.reasons.sort(), ['executable-data-read', 'mcp-records-read', 'member-pii-read', 'nav-page-self-navigation', 'proposal-write']);
+  assert.deepEqual(Object.keys(bundle.assets), ['page.html']);
+  assert.equal(bundle.assets['page.html'], html);
+  assert.equal(bundle.manifest.assets['page.html'], sha(html));
+  assert.ok(Buffer.byteLength(html) <= 28 * 1024, `page.html is ${Buffer.byteLength(html)} bytes`);
+  assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link\b|<iframe\b|https?:\/\/|localStorage|fetch\(|RTCPeerConnection|100vh|innerHTML/);
+  for (const call of [
+    'getContext',
+    'getData',
+    'records.query',
+    'records.put',
+    'records.batch',
+    'records.delete',
+    'ui.resize',
+    'ui.toast',
+    'ui.navigate',
+    'propose(',
+  ]) {
+    assert.ok(html.includes(call), `page uses ${call}`);
+  }
+  assert.match(html, /calends:theme/);
+  assert.match(html, /ResizeObserver/);
+
+  // 没有 FILES（默认无 R2 的 Cloudflare）：资源走 D1 内容寻址 plugin_blobs
+  const env = await freshEnv('resource-ledger');
+  assert.equal(env.FILES, undefined);
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  await upsert(env, 'subscriptions', 'sp', sub('sp', { proxy: { forName: 'Fictional Friend' } }));
+  await previewBundle(env, bundle);
+  const p = await installBundle(env, bundle);
+  assert.equal(p.status, 'enabled');
+  const blobs = (await env.DB.prepare('SELECT sha256, size FROM plugin_blobs').all()).results;
+  assert.deepEqual(blobs, [{ sha256: sha(html), size: Buffer.byteLength(html) }]);
+  assert.equal((await env.DB.prepare('SELECT content FROM plugin_assets WHERE plugin_id = ?1').bind(PID).first()).content, '');
+  const api = (path, init = {}) =>
+    pluginRoutes(
+      new Request(`https://ledger.example/api/plugins/${path}`, { headers: { 'content-type': 'application/json' }, ...init }),
+      env,
+      `/api/plugins/${path.split('?')[0]}`,
+    );
+  const asset = await api(`${PID}/assets/page.html`);
+  assert.equal(asset.status, 200);
+  assert.equal(await asset.text(), html);
+
+  // 页面里「Seed fictional demo data」的同一批：2 个套餐 + 4 条流水，一个原子 batch
+  const put = (collection, recordId, data) => ({ op: 'put', collection, recordId, data, expectedVersion: 0 });
+  const seed = [
+    put('packages', 'demo-pkg-1', {
+      name: 'Fictional family plan',
+      status: 'active',
+      monthlyBudget: 30,
+      currency: 'USD',
+      subscriptionIds: ['s1', 'demo-missing-sub', 'sp'],
+    }),
+    put('packages', 'demo-pkg-2', { name: 'Fictional VPS', status: 'paused', currency: 'USD', subscriptionIds: [] }),
+    put('entries', 'demo-e-1', { packageId: 'demo-pkg-1', kind: 'cost', date: '2026-03-01', amount: 30, currency: 'USD' }),
+    put('entries', 'demo-e-2', { packageId: 'demo-pkg-1', kind: 'income', date: '2026-03-02', amount: 10, currency: 'USD', personId: 'fictional-person' }),
+    put('entries', 'demo-e-3', { packageId: 'demo-pkg-1', kind: 'income', date: '2026-03-03', currency: 'USD', note: 'Amount not known yet' }),
+    put('entries', 'demo-e-4', { packageId: 'demo-pkg-2', kind: 'cost', date: '2026-04-01', amount: 6, currency: 'USD' }),
+  ];
+  const coreRev = (await loadState(env, false)).rev;
+  const batch = await api(`${PID}/records/batch`, { method: 'POST', body: JSON.stringify({ ops: seed }) });
+  assert.equal(batch.status, 200);
+  assert.deepEqual((await batch.json()).versions, [1, 1, 1, 1, 1, 1]);
+  assert.equal((await loadState(env, false)).rev, coreRev, 'plugin records never bump the core ledger rev');
+  // 同一批再来一次：expectedVersion 0 不成立，整批 409 回滚
+  const again = await api(`${PID}/records/batch`, { method: 'POST', body: JSON.stringify({ ops: seed }) });
+  assert.equal(again.status, 409);
+  assert.equal((await again.json()).code, 'write_conflict');
+  assert.equal((await env.DB.prepare('SELECT rows FROM plugin_usage WHERE plugin_id = ?1').bind(PID).first()).rows, 6);
+  // 缺失金额不被写成 0
+  const unknown = await api(`${PID}/records/entries/demo-e-3`);
+  assert.equal(Object.hasOwn((await unknown.json()).record.data, 'amount'), false);
+
+  // 类型保序索引：字符串精确匹配、数值精确匹配、日期区间
+  const q = async (collection, query) => (await (await api(`${PID}/records/${collection}?${new URLSearchParams(query)}`)).json()).records;
+  const active = await q('packages', { idx1: 'active' });
+  assert.deepEqual(
+    active.map((r) => r.id),
+    ['demo-pkg-1'],
+  );
+  // 失效引用：只读实时计算，不存在与代付订阅都算失效
+  assert.deepEqual(active[0].danglingRefs.sort(), ['demo-missing-sub', 'sp']);
+  assert.deepEqual(
+    (await q('packages', { idx2: '30' })).map((r) => r.id),
+    ['demo-pkg-1'],
+  );
+  assert.deepEqual(
+    (await q('entries', { idx1: 'demo-pkg-1', sort: 'updated_asc' })).map((r) => r.id),
+    ['demo-e-1', 'demo-e-2', 'demo-e-3'],
+  );
+  assert.deepEqual(
+    (await q('entries', { idx3: '2026-03-02' })).map((r) => r.id),
+    ['demo-e-2'],
+  );
+  assert.deepEqual(
+    (await q('entries', { idx1Gte: 'demo-pkg-2', idx1Lte: 'demo-pkg-2' })).map((r) => r.id),
+    ['demo-e-4'],
+  );
+
+  // 行级 CAS：拿旧版本号编辑被拒，拿当前版本号成功
+  const stale = await api(`${PID}/records/packages/demo-pkg-2`, {
+    method: 'PUT',
+    body: JSON.stringify({ data: { name: 'Fictional VPS', status: 'ended', currency: 'USD', subscriptionIds: [] }, expectedVersion: 7 }),
+  });
+  assert.equal(stale.status, 409);
+  const fresh = await api(`${PID}/records/packages/demo-pkg-2`, {
+    method: 'PUT',
+    body: JSON.stringify({ data: { name: 'Fictional VPS', status: 'ended', currency: 'USD', subscriptionIds: [] }, expectedVersion: 1 }),
+  });
+  assert.deepEqual(await fresh.json(), { version: 2 });
+  // 硬删除释放配额
+  const hard = await api(`${PID}/records/entries/demo-e-4?expectedVersion=1&hard=1`, { method: 'DELETE' });
+  assert.deepEqual(await hard.json(), { version: 1, deleted: true });
+  assert.equal((await env.DB.prepare('SELECT rows FROM plugin_usage WHERE plugin_id = ?1').bind(PID).first()).rows, 5);
+
+  // MCP：默认关闭；打开只读授权后两个元工具出现，写令牌仍看不到
+  const reader = { env, access: { client: 'mcp', scope: 'read' } };
+  assert.deepEqual(await pluginMcpTools(env, reader.access), []);
+  const on = await api(`${PID}/mcp`, { method: 'PUT', body: JSON.stringify({ readEnabled: true }) });
+  assert.equal(on.status, 200);
+  assert.deepEqual(
+    (await pluginMcpTools(env, reader.access)).map((t) => t.name),
+    ['list_plugin_collections', 'query_plugin_records'],
+  );
+  assert.deepEqual(await pluginMcpTools(env, { client: 'mcp', scope: 'write' }), []);
+  const listed = await list_plugin_collections.run({}, reader);
+  assert.equal(listed.untrustedPluginData, true);
+  assert.deepEqual(
+    listed.collections.map((c) => [c.pluginId, c.collection, c.indexes]),
+    [
+      [PID, 'packages', ['status', 'monthlyBudget']],
+      [PID, 'entries', ['packageId', 'kind', 'date']],
+    ],
+  );
+  assert.deepEqual(
+    listed.collections[1].fields.find((f) => f.name === 'date'),
+    { name: 'date', type: 'date', indexed: true },
+  );
+  const read = await query_plugin_records.run({ plugin_id: PID, collection: 'entries', idx1: 'demo-pkg-1', sort: 'updated_asc' }, reader);
+  assert.equal(read.untrustedPluginData, true);
+  assert.equal(read.source, `plugin:${PID}`);
+  assert.equal(read.truncated, false);
+  assert.deepEqual(
+    read.records.map((r) => r.id),
+    ['demo-e-1', 'demo-e-2', 'demo-e-3'],
+  );
+  await assert.rejects(query_plugin_records.run({ plugin_id: PID, collection: 'entries' }, { env, access: { client: 'mcp', scope: 'write' } }));
+});
+
+// ---------- @calends/plugin-sdk 与宿主契约同步 ----------
+test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer 规则和 shared/plugin-contract.ts 一致', async () => {
+  const sdk = await import('../packages/plugin-sdk/index.ts');
+  const contract = await import('../shared/plugin-contract.ts');
+  const { PROPOSAL_ACTIONS } = await import('../worker/plugins/proposals.ts');
+  const pkg = JSON.parse(readFileSync(new URL('../packages/plugin-sdk/package.json', import.meta.url), 'utf8'));
+
+  // 可发布：不是 private，零运行时依赖，入口与类型声明都指向构建产物
+  assert.equal(pkg.name, '@calends/plugin-sdk');
+  assert.equal(pkg.private, undefined);
+  assert.equal(pkg.type, 'module');
+  assert.equal(pkg.license, 'MIT');
+  assert.equal(pkg.dependencies, undefined);
+  assert.equal(pkg.exports['.'].import, './dist/index.js');
+  assert.equal(pkg.exports['.'].types, './dist/index.d.ts');
+  assert.ok(pkg.files.includes('dist'));
+  assert.equal(pkg.repository.directory, 'packages/plugin-sdk');
+  assert.doesNotMatch(readFileSync(new URL('../packages/plugin-sdk/index.ts', import.meta.url), 'utf8'), /^\s*import\s/m, 'SDK has no imports');
+
+  // 词表与宿主逐项一致
+  assert.deepEqual([...sdk.DATA_SCOPES], [...contract.DATA_SCOPES]);
+  assert.deepEqual([...sdk.APP_ONLY_DATA_SCOPES], [...contract.APP_ONLY_DATA_SCOPES]);
+  assert.deepEqual([...sdk.WRITE_SCOPES], [...contract.WRITE_SCOPES]);
+  assert.deepEqual([...sdk.PLUGIN_CONTEXTS], [...contract.PLUGIN_CONTEXTS]);
+  assert.deepEqual([...sdk.PAGE_ICONS], [...contract.PLUGIN_PAGE_ICONS]);
+  assert.deepEqual([...sdk.PAGE_THEME_TOKENS], [...contract.PAGE_THEME_TOKENS]);
+  assert.deepEqual([...sdk.HOST_CONFIG_KEYS], [...contract.HOST_CONFIG_KEYS]);
+  assert.deepEqual(sdk.EXTENSION_POINTS, contract.EXTENSION_POINTS);
+  assert.deepEqual([...sdk.PROPOSAL_ACTIONS], [...PROPOSAL_ACTIONS]);
+  assert.equal(contract.isCompatiblePluginApi(sdk.CALENDS_PLUGIN_API), true);
+
+  // SemVer：同一组输入，判定与排序完全一致
+  const samples = ['0.0.0', '1.0.0', '1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-alpha.beta', '1.0.0-beta.2', '1.0.0-beta.10', '1.0.0-rc.1', '1.2.3', '10.0.0'];
+  const invalid = ['1.0', 'v1.0.0', '1.0.0+build', '1.0.0-01', '1.0.0-..', '01.0.0', '', `1.0.0-${'a'.repeat(40)}`];
+  for (const s of [...samples, ...invalid]) assert.equal(sdk.isStrictSemver(s), contract.isStrictSemver(s), s);
+  for (const a of samples) for (const b of samples) assert.equal(sdk.compareSemver(a, b), contract.compareSemver(a, b), `${a} vs ${b}`);
+  assert.throws(() => sdk.compareSemver('1.0', '1.0.0'));
+
+  // defineManifest 是恒等函数，产出的清单宿主照收
+  const m = sdk.defineManifest({
+    id: 'dev.fictional.sdk',
+    name: 'Fictional SDK',
+    version: '1.0.0',
+    api: sdk.CALENDS_PLUGIN_API,
+    tier: 2,
+    capabilities: { data: ['overview:summary'], writes: ['plugin:records'] },
+    contributes: {
+      cards: [{ id: 'c', slot: 'overview', title: 'Card' }],
+      collections: [{ id: 'items', schema: { type: 'object', properties: { n: { type: 'number' } } }, indexes: ['n'] }],
+    },
+    main: 'main.js',
+    assets: { 'main.js': sha('x') },
+  });
+  assert.equal(contract.validatePluginManifest(m).ok, true);
+
+  // defineCard：沙箱外报错，沙箱里交给宿主的 calends.card
+  assert.throws(() => sdk.defineCard('c', () => ({ template: 'number', title: 'x', value: 1 })), /sandbox/);
+  const registered = [];
+  globalThis.calends = { card: (id, fn) => registered.push([id, fn({ data: {} })]) };
+  try {
+    sdk.defineCard('c', () => ({ template: 'number', title: 'x', value: 1 }));
+  } finally {
+    delete globalThis.calends;
+  }
+  assert.deepEqual(registered, [['c', { template: 'number', title: 'x', value: 1 }]]);
+  assert.throws(() => sdk.bridge(), /plugin page/);
+
+  // verifyCalendsSignature 认宿主 signRemoteRequest 签出的请求，篡改与过期都拒绝
+  const body = '{"data":{},"type":"fxProvider"}';
+  const now = Date.now();
+  const headers = await signRemoteRequest('dev.fictional.sdk', 'fictional-secret', body, now);
+  assert.equal(await sdk.verifyCalendsSignature('fictional-secret', headers, body, now), true);
+  assert.equal(await sdk.verifyCalendsSignature('fictional-secret', new Headers(headers), body, now), true);
+  assert.equal(await sdk.verifyCalendsSignature('fictional-secret', headers, `${body} `, now), false);
+  assert.equal(await sdk.verifyCalendsSignature('other-secret', headers, body, now), false);
+  assert.equal(await sdk.verifyCalendsSignature('fictional-secret', headers, body, now + 301_000), false);
 });

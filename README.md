@@ -99,6 +99,10 @@ Keep `CALENDS_TOKEN` available in the environment that launches Codex. Tools cov
 
 The built-in assistant supports provider presets including DeepSeek, OpenAI, Anthropic, Gemini and Ollama, plus custom OpenAI- and Anthropic-compatible endpoints.
 
+## Plugins
+
+Themes, translations, cards, standalone pages and remote hooks can be added as sandboxed plugins. See the [plugin developer guide](docs/plugins.md) and [`@calends/plugin-sdk`](packages/plugin-sdk/README.md).
+
 ## Privacy
 
 Calends sends anonymous usage statistics once a day to [telemetry.calends.date](https://telemetry.calends.date): a random install ID, the app version, how it runs (Cloudflare, Docker/Node or the installer), the interface language and daily counts of app opens, page views, assistant messages and MCP tool calls. It never sends subscription names, prices, payments, notes, account details or anything you type. The counts are sent by your own server; the browser only reports page views to it.

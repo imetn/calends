@@ -99,6 +99,10 @@ codex mcp add calends --url https://你的域名/mcp --bearer-token-env-var CALE
 
 内置助手支持 DeepSeek、OpenAI、Anthropic、Gemini、Ollama 等供应商预设，也可填写自定义 OpenAI 或 Anthropic 兼容地址。
 
+## 插件
+
+主题、翻译、卡片、独立页面与远程钩子都可以作为沙箱插件添加。见[插件开发手册](docs/plugins.zh-CN.md)与 [`@calends/plugin-sdk`](packages/plugin-sdk/README.md)。
+
 ## 隐私
 
 Calends 每天向 [telemetry.calends.date](https://telemetry.calends.date) 发送一次匿名使用统计：随机生成的安装 ID、版本号、运行方式（Cloudflare、Docker/Node 或一键安装）、界面语言，以及每天打开应用、打开各页面、助手消息和 MCP 工具调用的次数。不发送订阅名称、价格、付款、备注、账号信息或任何输入内容。统计由你自己的服务器发送，浏览器只把页面打开次数交给它。

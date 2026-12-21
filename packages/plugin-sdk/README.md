@@ -1,36 +1,61 @@
 # @calends/plugin-sdk
 
-Types and helpers for Calends plugins (plugin API `^1.0`). The host re-validates everything you ship, so these helpers only save typing.
+Types and helpers for Calends plugins (plugin API `^1.0`), with zero runtime dependencies. The host re-validates everything you ship, so these helpers only save typing and catch mistakes early.
+
+Full guide: [English](../../docs/plugins.md) | [简体中文](../../docs/plugins.zh-CN.md)
+
+```sh
+npm install --save-dev @calends/plugin-sdk
+```
 
 ```ts
-import { defineCard, defineManifest, verifyCalendsSignature } from '@calends/plugin-sdk';
+import { bridge, compareSemver, defineCard, defineManifest, isStrictSemver, verifyCalendsSignature } from '@calends/plugin-sdk';
 ```
+
+## What is in it
+
+| Export                                                                                                                                          | Use                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `defineManifest(manifest)`                                                                                                                      | Typed identity helper for `bundle.json` manifests, including `collections` |
+| `defineCard(id, fn)`                                                                                                                            | Registers a Tier 2 card inside the sandbox Worker                          |
+| `bridge()`                                                                                                                                      | Typed `window.calends` inside a `nav.page`, plus `onThemeChange(cb)`       |
+| `verifyCalendsSignature(secret, headers, body)`                                                                                                 | Checks Tier 3 request signatures on your server                            |
+| `compareSemver(a, b)`, `isStrictSemver(v)`                                                                                                      | The exact strict SemVer 2.0.0 rules the host uses for `manifest.version`   |
+| `DATA_SCOPES`, `WRITE_SCOPES`, `PLUGIN_CONTEXTS`, `PAGE_THEME_TOKENS`, `PAGE_ICONS`, `EXTENSION_POINTS`, `PROPOSAL_ACTIONS`, `HOST_CONFIG_KEYS` | Vocabulary constants, kept identical to the host by a repository test      |
+| `PluginCollectionDecl`, `PluginRecord`, `RecordQueryFilter`, `RecordQueryResult`, `RecordBatchOp`, `RecordBatchResult`                          | Plugin records                                                             |
+| `PageContext`, `PageThemeTokens`, `PageThemeEvent`, `ToastTone`, `NavigateTarget`, `PluginProjection`                                           | Page bridge and data projections                                           |
+| `Tier3Protocol`                                                                                                                                 | Request and response bodies of the remote hooks                            |
 
 ## Tiers
 
-| Tier | What it can ship                                                                                | Runs where                                           |
-| ---- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 1    | Themes, locale packs, service catalogs, declarative webhooks                                    | Host only, no plugin code                            |
-| 2    | `CardSpec` cards, editor sections, `nav.page` pages, `row.action`, `palette.command`, proposals | Sandboxed iframe or Worker with `connect-src 'none'` |
-| 3    | `remote.fxProvider`, `notifyChannel`, `backupStore`, `importerParser`, `outbox`                 | Your HTTPS server, called by the host                |
+| Tier | What it can ship                                                                                                      | Runs where                                           |
+| ---- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 1    | Themes, locale packs, service catalogs, declarative webhooks                                                          | Host only, no plugin code                            |
+| 2    | `CardSpec` cards, editor sections, `nav.page` pages with `plugin_records`, `row.action`, `palette.command`, proposals | Sandboxed iframe or Worker with `connect-src 'none'` |
+| 3    | `remote.fxProvider`, `notifyChannel`, `backupStore`, `importerParser`, `outbox`                                       | Your HTTPS server, called by the host                |
 
-## Bundles
+## Pages
 
-A bundle is `{ "manifest": {...}, "assets": { "main.js": "<source>" } }`. Every asset path must be listed in `manifest.assets` with the SHA-256 of its exact content. Bundles may not carry `secrets`, preset webhook fields or host settings such as `outboxEnabled`.
+```ts
+import { bridge, type PluginRecord } from '@calends/plugin-sdk';
 
-## Cards (Tier 2)
-
-```js
-calends.card('budget', (input) => ({ template: 'number', title: 'Monthly budget', value: input.data.overview.monthly ?? 0 }));
+const calends = bridge();
+const { today } = await calends.getContext();
+const { records } = await calends.records.query<{ name: string }>('packages', { idx1: 'active', limit: 50 });
+await calends.records.batch([{ op: 'put', collection: 'packages', recordId: 'p1', data: { name: 'Plan', status: 'active' }, expectedVersion: 0 }]);
+calends.onThemeChange(({ theme }) => (document.documentElement.dataset.theme = theme));
+await calends.ui.resize(document.getElementById('app')!.getBoundingClientRect().height);
 ```
 
-The Worker has 500 ms, no DOM and no network. Output over 32 KiB, deeper than 8 levels or with more than 20 rows is rejected.
+Pages have no network access (`connect-src 'none'`) and no persistent browser storage. Store data with `kv` (`plugin:kv`) or `records` (`plugin:records`). Changes to the core ledger go through `propose(action, args)`, which the user confirms in a host sheet.
 
-## Pages (Tier 2)
+## Cards
 
-Declare `contributes.pages: [{ id, title, entry }]` with an `.html` or `.js` entry listed in `assets`. Inside the page, `window.calends` (`PluginBridge`) offers `getContext()`, `getData()`, `kvGet()`, `kvSet()` and `propose(action, args)`. Proposals open a host confirmation sheet that shows only the host's own dry run diff. Allowed actions: `create_subscription`, `update_subscription`, `record_payment`, `record_receivable` (no deletes). At most 20 proposals per hour, each valid for 10 minutes.
+```js
+calends.card('budget', (input) => ({ template: 'number', title: 'Monthly budget', value: input.data.overview?.monthly ?? 0 }));
+```
 
-A page that reads ledger data is shown to the user as high risk: a visible page can navigate itself and carry data away.
+The Worker has 500 ms, no DOM and no network. Output over 32 KiB, deeper than 8 levels or with more than 20 rows is rejected. `overview.monthly` is `null` when an exchange rate is missing; show it as unknown in real plugins.
 
 ## Tier 3 remote protocol
 
@@ -41,4 +66,16 @@ The host sends `POST` with a canonical JSON body `{"type":"<hook>","data":{...}}
 - `X-Calends-Nonce` (random hex)
 - `X-Calends-Signature`: `sha256=` + hex HMAC-SHA256 of `timestamp + "." + nonce + "." + body`, keyed with the signing secret the user typed into the plugin settings
 
-Verify with `verifyCalendsSignature(secret, request.headers, rawBody)` and remember nonces for 5 minutes. Request and response shapes are in `Tier3Protocol`. FX rates more than 15% away from the host reference are dropped and an existing day is never overwritten. Backup stores only ever receive encrypted backups. Importers return rows that the user reviews in the native import sheet.
+Verify with `verifyCalendsSignature(secret, request.headers, rawBody)` and remember nonces for 5 minutes. Request and response shapes are in `Tier3Protocol`.
+
+## Compatibility
+
+The SDK follows the host plugin API: `1.x` of this package matches hosts that accept `api: "^1.0"`. Stable extension points (`theme`, `locale`, `catalog`, `notify.webhook`) stay compatible across `1.x`; experimental ones may change in a minor release. See [the compatibility policy](../../docs/plugins.md#stable-and-experimental-extension-points).
+
+## Building this package
+
+```sh
+npm run build   # tsc -> dist/index.js and dist/index.d.ts
+```
+
+`prepublishOnly` runs the build. The source is `index.ts`; it has no imports.

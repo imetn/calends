@@ -18,6 +18,6 @@
     },
     "resolveJsonModule": true
   },
-  "include": ["app/src", "shared", "worker"],
+  "include": ["app/src", "shared", "worker", "packages/plugin-sdk"],
   "exclude": ["shared/*.test.ts"]
 }
