@@ -30,7 +30,6 @@ import {
   CircleAlert,
   Coins,
   Layers,
-  Pause,
   RotateCcw,
   Settings2,
   Shapes,
@@ -751,14 +750,13 @@ function InstalledCard({
       },
       t(enabled ? 'plugins.enabled' : 'plugins.disabled'),
     );
-  // 状态条只在有动态状态时出现：停用、出错、文件缺失、已吊销或有新版本
+  // 状态条只在异常告警（已吊销、出错、文件缺失）或有新版本时出现；正常停用由右上角开关与柔和降暗表达
   const alert = revoked ? t('plugins.market.revoked') : p.status === 'error' || p.status === 'missing_assets' ? t(`plugins.status.${p.status}`) : undefined;
   const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
-  const paused = !alert && p.status === 'disabled' ? t('plugins.status.disabled') : undefined;
   const desc = official && OFFICIAL_DESC[p.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[p.id]}`) : p.manifest.description;
   const firstPage = on ? p.manifest.contributes.pages?.[0] : undefined;
   return (
-    <article ref={ref} className={`plg-mcard plg-icard ${focused ? 'plg-focus' : ''}`}>
+    <article ref={ref} className={`plg-mcard plg-icard ${!on ? 'off' : ''} ${focused ? 'plg-focus' : ''}`}>
       <div className="plg-mcard-head">
         <IconTile icon={icon} iconSrc={iconSrc} kind={kind} sum={sum} />
         <div className="plg-mcard-meta">
@@ -773,10 +771,10 @@ function InstalledCard({
         <Toggle label={t('plugins.field.enabled')} checked={on} onChange={(v) => void toggle(v)} />
       </div>
       <p className="plg-mcard-desc">{desc}</p>
-      {(alert || update || paused) && (
-        <div className={`plg-strip ${alert ? 'plg-strip-alert' : update ? 'plg-strip-update' : ''}`}>
-          {alert ? <CircleAlert size={14} /> : update ? <ArrowUp size={14} /> : <Pause size={14} />}
-          <span>{alert ?? update ?? paused}</span>
+      {(alert || update) && (
+        <div className={`plg-strip ${alert ? 'plg-strip-alert' : 'plg-strip-update'}`}>
+          {alert ? <CircleAlert size={14} /> : <ArrowUp size={14} />}
+          <span>{alert ?? update}</span>
         </div>
       )}
       <div className="plg-mcard-foot">

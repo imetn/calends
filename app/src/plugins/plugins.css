@@ -643,6 +643,12 @@
 .plg-icard {
   scroll-margin-top: 72px;
 }
+.plg-icard.off .plg-mcard-icon,
+.plg-icard.off .plg-mcard-meta,
+.plg-icard.off .plg-mcard-desc {
+  opacity: 0.55;
+  transition: opacity var(--duration) var(--ease);
+}
 .plg-icard.plg-focus {
   box-shadow:
     0 0 0 var(--hairline) var(--accent),
