@@ -159,7 +159,7 @@ test('零插件零 DOM：插件导航、手机更多、详情行操作与 ⌘K �
   assert.match(app, /const mobileMore = mobile && pluginMore\.length \? \[\.\.\.mobile\.more, \.\.\.pluginMore\] : mobile\?\.more;/);
   assert.match(app, /bar=\{mobile\.bar\}/);
   assert.doesNotMatch(app, /bar=\{[^}]*plugin/i);
-  assert.match(app, /<PluginNav route=\{route\} \/>/);
+  assert.match(app, /<PluginNav route=\{route\}\s/);
   assert.match(app, /\.\.\.commands\.map\(\(c\) => c\.label\)/);
   const detail = read('app/src/views/Detail.tsx');
   assert.match(detail, /\{rowActions\.map\(\(a\) => \(/);

@@ -23,7 +23,7 @@ import { compressSiteAvatar } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { ChannelsGroup } from './Channels.tsx';
-import { usePlugins } from '../plugins/runtime.ts';
+import { pagesFor, pluginPagePath, usePlugins } from '../plugins/runtime.ts';
 import { SecurityGroup } from './Security.tsx';
 import { EyeOff } from '../components/ui-icons.tsx';
 import {
@@ -189,7 +189,8 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
   const [importing, setImporting] = useState<ImportSource | null>(null);
   const [reading, setReading] = useState(false);
   const [sendLog, setSendLog] = useState(false);
-  const installedPlugins = usePlugins().plugins;
+  const pluginSnap = usePlugins();
+  const installedPlugins = pluginSnap.plugins;
   const apps = useSyncTokens(!state.readonly);
   const [appsDock, setAppsDock] = usePref<AppDock>('apps-dock', 'top', isAppDock);
   const appPosition = appEntryPosition(apps, appsDock, state.readonly);
@@ -461,6 +462,23 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
               ))}
             </SortableContext>
           </DndContext>
+          {/* 启用中的插件独立页：与核心模块共用 hiddenNav，可随时在侧栏隐藏（仍可从插件卡片或 ⌘K 打开） */}
+          {pagesFor(pluginSnap).map(({ plugin, page }) => {
+            const path = pluginPagePath(plugin.id, page.id);
+            const shown = !(s.hiddenNav ?? []).includes(path);
+            return (
+              <Cell key={path} label={page.title}>
+                <Toggle
+                  label={page.title}
+                  checked={shown}
+                  onChange={(v) => {
+                    const rest = (s.hiddenNav ?? []).filter((x) => x !== path);
+                    void run(() => saveSettings({ hiddenNav: v ? rest : [...rest, path] }));
+                  }}
+                />
+              </Cell>
+            );
+          })}
           {/* 即将扣款在侧边栏最下面，这里也放在最后 */}
           <Cell label={t('settings.sidebar.upcoming')}>
             <Toggle

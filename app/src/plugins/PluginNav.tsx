@@ -14,15 +14,18 @@ const iconOf = (pages: ReturnType<typeof pagesFor>, pluginId: string, pageId: st
 const onPage = (route: string, pluginId: string, pageId: string, first: boolean) =>
   route === pluginPagePath(pluginId, pageId) || (first && route === `plugins/${encodeURIComponent(pluginId)}`);
 
-/** 桌面侧栏：核心导航下方的「插件」分组；没有插件页时返回 null（零 DOM） */
-export function PluginNav({ route }: { route: string }) {
+/** 桌面侧栏：核心导航下方的「插件」分组；遵循设置里的 hiddenNav 显隐开关，没有可见插件页时返回 null（零 DOM） */
+export function PluginNav({ route, hiddenNav }: { route: string; hiddenNav?: string[] }) {
   const pages = pagesFor(usePlugins());
   if (!pages.length) return null;
+  const hidden = new Set(hiddenNav ?? []);
+  const shown = pages.filter(({ plugin, page }) => !hidden.has(pluginPagePath(plugin.id, page.id)));
+  if (!shown.length) return null;
   return (
     <>
       <div className="side-label">{t('plugins.nav.section')}</div>
-      {pages.map(({ plugin, page }, i) => {
-        const first = pages.findIndex((x) => x.plugin.id === plugin.id) === i;
+      {shown.map(({ plugin, page }) => {
+        const first = pages.find((x) => x.plugin.id === plugin.id)?.page.id === page.id;
         const active = onPage(route, plugin.id, page.id, first);
         return (
           <a key={`${plugin.id}/${page.id}`} className={`side-item ${active ? 'active' : ''}`} href={href(pluginPagePath(plugin.id, page.id))}>
@@ -35,12 +38,15 @@ export function PluginNav({ route }: { route: string }) {
   );
 }
 
-/** 手机「更多」圆弧里的插件页；只进「更多」，绝不占底栏胶囊的位置 */
-export function usePluginMobileItems(): MobileItem[] {
-  return pagesFor(usePlugins()).map(({ plugin, page }) => {
-    const path = pluginPagePath(plugin.id, page.id);
-    return { key: path, path, label: page.title, icon: page.icon ?? DEFAULT_ICON };
-  });
+/** 手机「更多」圆弧里的插件页；只进「更多」，同样遵循 hiddenNav，绝不占底栏胶囊的位置 */
+export function usePluginMobileItems(hiddenNav?: string[]): MobileItem[] {
+  const hidden = new Set(hiddenNav ?? []);
+  return pagesFor(usePlugins())
+    .filter(({ plugin, page }) => !hidden.has(pluginPagePath(plugin.id, page.id)))
+    .map(({ plugin, page }) => {
+      const path = pluginPagePath(plugin.id, page.id);
+      return { key: path, path, label: page.title, icon: page.icon ?? DEFAULT_ICON };
+    });
 }
 
 /** 详情页的插件行操作：打开插件页并带上订阅 ID */

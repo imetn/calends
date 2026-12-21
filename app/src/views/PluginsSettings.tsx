@@ -24,9 +24,11 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   ArrowUp,
+  ArrowUpRight,
   ChartPie,
   Check,
   CircleAlert,
+  CircleCheck,
   Coins,
   Layers,
   Pause,
@@ -38,7 +40,7 @@ import {
 } from '../components/ui-icons.tsx';
 import { Cell, Group, IconButton, Toolbar } from '../components/ui.tsx';
 import { SchemaField } from '../plugins/EditorSchemaSection.tsx';
-import { exitSafeMode, loadPlugins, notePluginRev, safeMode, usePlugins, type ClientPlugin } from '../plugins/runtime.ts';
+import { exitSafeMode, loadPlugins, notePluginRev, pluginPagePath, safeMode, usePlugins, type ClientPlugin } from '../plugins/runtime.ts';
 import { resetSandbox } from '../plugins/sandbox.ts';
 import { href } from '../router.ts';
 import { run, toast } from '../toast.ts';
@@ -595,15 +597,11 @@ function ConfigSheet({
   );
 }
 
-/** Calends 官方同心圆核心标识胶囊 */
+/** Calends 官方验证胶囊：绿底小胶囊 + 简洁对勾图标 */
 function OfficialBadge() {
   return (
     <span className="plg-official">
-      <svg className="plg-core-mark" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6.4" stroke="currentColor" strokeWidth="1.35" opacity="0.4" />
-        <circle cx="8" cy="8" r="3.9" stroke="currentColor" strokeWidth="1.4" opacity="0.78" />
-        <circle cx="8" cy="8" r="1.7" fill="currentColor" />
-      </svg>
+      <CircleCheck size={12} />
       <span>{t('plugins.market.officialBy')}</span>
     </span>
   );
@@ -659,6 +657,7 @@ function InstalledCard({
   const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
   const paused = !alert && p.status === 'disabled' ? t('plugins.status.disabled') : undefined;
   const desc = official && OFFICIAL_DESC[p.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[p.id]}`) : p.manifest.description;
+  const firstPage = on ? p.manifest.contributes.pages?.[0] : undefined;
   return (
     <article ref={ref} className={`plg-mcard plg-icard ${focused ? 'plg-focus' : ''}`}>
       <div className="plg-mcard-head">
@@ -691,6 +690,12 @@ function InstalledCard({
             <button type="button" className="plg-mcard-btn plg-mcard-btn-update" onClick={onUpdate}>
               {t('plugins.install.upgrade')}
             </button>
+          )}
+          {firstPage && (
+            <a className="plg-icard-btn" href={href(pluginPagePath(p.id, firstPage.id))}>
+              <ArrowUpRight size={13} />
+              {t('files.open')}
+            </a>
           )}
           <button
             type="button"

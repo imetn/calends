@@ -343,7 +343,7 @@ function Sidebar({
           </a>
         );
       })}
-      <PluginNav route={route} />
+      <PluginNav route={route} hiddenNav={state.settings.hiddenNav} />
       <div className="side-scroll side-recent">
         {showUpcoming && upcoming.length > 0 && <div className="side-label">{t('app.sidebar.upcoming')}</div>}
         {showUpcoming &&
@@ -565,7 +565,7 @@ function App() {
   const collapsed = collapsedPref === '1';
   const setCollapsed = (v: boolean) => setCollapsedPref(v ? '1' : '0');
   const [more, setMore] = useState(false);
-  const pluginMore = usePluginMobileItems();
+  const pluginMore = usePluginMobileItems(state?.settings.hiddenNav);
   const loaded = !!state;
   useEffect(() => {
     if (loaded) prefetchViews();

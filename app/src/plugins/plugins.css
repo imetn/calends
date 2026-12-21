@@ -443,9 +443,9 @@
 .plg-official {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 20px;
-  padding: 0 7px 0 5px;
+  padding: 0 7px 0 6px;
   border-radius: var(--radius-pill);
   background: var(--gain-3);
   color: var(--gain);
@@ -453,10 +453,6 @@
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-}
-.plg-core-mark {
-  display: block;
-  flex: none;
 }
 .plg-author {
   min-width: 0;
@@ -625,6 +621,7 @@
   font: inherit;
   font-size: var(--fs-1);
   font-weight: 500;
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition:
