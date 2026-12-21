@@ -22,15 +22,14 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   ArrowUp,
-  ArrowUpFromLine,
   ChartPie,
   Check,
   CircleAlert,
   CircleCheck,
   Coins,
-  Copy,
   Layers,
   Pause,
+  Plus,
   RotateCcw,
   Settings2,
   Shapes,
@@ -845,13 +844,26 @@ function MarketRow({
 const GITHUB_REF_RE = /^(?:github:)?[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}@v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/i;
 const stripV = (tag: string) => (/^v\d/.test(tag) ? tag.slice(1) : tag);
 
-function GithubSheet({ initial, onPreview, onClose }: { initial: string; onPreview: (ref: string) => Promise<void>; onClose: () => void }) {
+function GithubSheet({
+  initial,
+  onPreview,
+  onFile,
+  onPaste,
+  onClose,
+}: {
+  initial: string;
+  onPreview: (ref: string) => Promise<void>;
+  onFile?: () => void;
+  onPaste?: () => void;
+  onClose: () => void;
+}) {
   const [ref, setRef] = useState(initial);
   const ok = GITHUB_REF_RE.test(ref.trim());
+  const manual = !initial && !!onFile && !!onPaste;
   return (
     <Sheet
       narrow
-      title={t('plugins.github.install')}
+      title={manual ? t('plugins.install.section') : t('plugins.github.install')}
       onClose={onClose}
       foot={
         <button type="button" className="btn primary" disabled={!ok} onClick={() => void onPreview(ref.trim())}>
@@ -859,18 +871,41 @@ function GithubSheet({ initial, onPreview, onClose }: { initial: string; onPrevi
         </button>
       }
     >
-      <Group>
-        <Cell label={t('plugins.github.ref')}>
-          <input
-            aria-label={t('plugins.github.ref')}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="owner/repo@v1.2.3"
-            value={ref}
-            onChange={(e) => setRef(e.currentTarget.value)}
-          />
-        </Cell>
-      </Group>
+      <div className="stack">
+        <Group title={manual ? t('plugins.github.install') : undefined}>
+          <Cell label={t('plugins.github.ref')}>
+            <input
+              aria-label={t('plugins.github.ref')}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="github:owner/repo@v1.2.3"
+              value={ref}
+              onChange={(e) => setRef(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && ok) void onPreview(ref.trim());
+              }}
+            />
+          </Cell>
+        </Group>
+        {manual && (
+          <Group>
+            <Cell
+              label={t('plugins.install.file')}
+              onClick={() => {
+                onClose();
+                onFile();
+              }}
+            />
+            <Cell
+              label={t('plugins.install.paste')}
+              onClick={() => {
+                onClose();
+                onPaste();
+              }}
+            />
+          </Group>
+        )}
+      </div>
     </Sheet>
   );
 }
@@ -980,7 +1015,6 @@ export function PluginsSettings() {
   const [registry, setRegistry] = useState<{ src: RegistrySrc; name: string; url: string; entries: RegistryEntry[] } | null>(null);
   const [github, setGithub] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [quickRef, setQuickRef] = useState('');
   const [community, setCommunity] = useState<{ items: CommunityItem[]; stale: boolean } | null>(null);
   const safe = safeMode();
   useEffect(() => {
@@ -1128,7 +1162,6 @@ export function PluginsSettings() {
     source !== 'official' && (registry ? registryShown.length > 0 || (!q && category === 'all') : !!catalog?.registryConfigured && category === 'all');
   const showCommunity = source !== 'official' && category === 'all' && (communityShown.length > 0 || !!q);
   const nothing = !officialShown.length && !showRegistry && !communityShown.length;
-  const quickOk = GITHUB_REF_RE.test(quickRef.trim());
 
   return (
     <>
@@ -1164,9 +1197,14 @@ export function PluginsSettings() {
           </label>
         )}
         {tab === 'browse' && (
-          <IconButton type="button" onClick={() => setCustomSrc(true)} aria-label={t('plugins.registry.custom')} title={t('plugins.registry.custom')}>
-            <Settings2 size={16} />
-          </IconButton>
+          <>
+            <IconButton type="button" onClick={() => setGithub('')} aria-label={t('plugins.install.section')} title={t('plugins.install.section')}>
+              <Plus size={16} />
+            </IconButton>
+            <IconButton type="button" onClick={() => setCustomSrc(true)} aria-label={t('plugins.registry.custom')} title={t('plugins.registry.custom')}>
+              <Settings2 size={16} />
+            </IconButton>
+          </>
         )}
         <Seg<Tab>
           value={tab}
@@ -1290,32 +1328,6 @@ export function PluginsSettings() {
               </section>
             )}
             {nothing && catalog && <p className="plg-section-empty">{t('plugins.market.empty')}</p>}
-            <div className="plg-quickbar">
-              <span className="plg-quick-prompt">{t('plugins.market.quickPrompt')}</span>
-              <input
-                className="plg-quick-input"
-                aria-label={t('plugins.github.ref')}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="github:owner/repo@v1.2.3"
-                value={quickRef}
-                onChange={(e) => setQuickRef(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && quickOk) void previewGithub(quickRef.trim());
-                }}
-              />
-              <span className="plg-quick-actions">
-                <IconButton type="button" onClick={() => file.current?.click()} aria-label={t('plugins.install.file')} title={t('plugins.install.file')}>
-                  <ArrowUpFromLine size={16} />
-                </IconButton>
-                <IconButton type="button" onClick={() => setPaste(true)} aria-label={t('plugins.install.paste')} title={t('plugins.install.paste')}>
-                  <Copy size={16} />
-                </IconButton>
-                <button type="button" className="btn primary" disabled={!quickOk} onClick={() => void previewGithub(quickRef.trim())}>
-                  {t('plugins.install.confirm')}
-                </button>
-              </span>
-            </div>
           </>
         ) : snap.plugins.length ? (
           <div className="plg-installed-grid">
@@ -1354,7 +1366,15 @@ export function PluginsSettings() {
       </div>
       {paste && <PasteSheet onPreview={previewLocal} onClose={() => setPaste(false)} />}
       {customSrc && <RegistrySheet onLoad={loadRegistry} onClose={() => setCustomSrc(false)} />}
-      {github !== null && <GithubSheet initial={github} onPreview={previewGithub} onClose={() => setGithub(null)} />}
+      {github !== null && (
+        <GithubSheet
+          initial={github}
+          onPreview={previewGithub}
+          onFile={() => file.current?.click()}
+          onPaste={() => setPaste(true)}
+          onClose={() => setGithub(null)}
+        />
+      )}
       {pending && <InstallSheet pending={pending} onClose={() => setPending(null)} />}
     </>
   );

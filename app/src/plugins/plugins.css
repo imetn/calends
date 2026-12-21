@@ -591,45 +591,6 @@
 .plg-load:hover {
   background: var(--fill);
 }
-.plg-quickbar {
-  position: sticky;
-  bottom: 16px;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: auto;
-  padding: 10px 14px;
-  border: var(--hairline) solid var(--line);
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: 0 6px 24px var(--black-a3);
-}
-.plg-quick-prompt {
-  flex: none;
-  font-size: var(--fs-2);
-  font-weight: 500;
-  color: var(--label-2);
-}
-.plg-quick-input {
-  flex: 1 1 200px;
-  min-width: 0;
-  height: var(--ctl-h-md);
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--fill);
-  color: var(--label);
-  font: var(--fs-2) / 1 var(--mono);
-}
-.plg-quick-actions {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
 .plg-installed-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
@@ -693,10 +654,7 @@
 }
 @media (max-width: 860px) {
   .plg-market-shell {
-    padding-bottom: calc(110px + var(--safe-b));
-  }
-  .plg-quickbar {
-    bottom: calc(var(--dock-h) + var(--dock-b) + 12px);
+    padding-bottom: calc(96px + var(--safe-b));
   }
   .plg-search {
     flex: 1 1 160px;
