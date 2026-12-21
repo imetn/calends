@@ -1,6 +1,40 @@
 {
   "title": "Plugin",
   "back": "Kembali ke pengaturan",
+  "browse": "Jelajahi plugin",
+  "origin": {
+    "official": "Resmi",
+    "thirdParty": "Pihak ketiga"
+  },
+  "tab": {
+    "browse": "Jelajahi",
+    "installed": "Terpasang",
+    "installedCount": "Terpasang ({count})"
+  },
+  "market": {
+    "all": "Semua",
+    "official": "Plugin resmi",
+    "thirdParty": "Plugin pihak ketiga",
+    "installed": "Terpasang",
+    "desc": {
+      "nordTheme": "Tema arktik bernuansa biru, terang dan gelap",
+      "monthlyBudgetCard": "Menampilkan porsi anggaran bulanan yang dipakai langganan",
+      "barkWebhook": "Kirim pengingat ke iPhone lewat Bark",
+      "bankCsvImporter": "Ubah CSV mutasi bank menjadi langganan",
+      "fxProviderAdapter": "Sinkronkan kurs dari penyedia eksternal"
+    }
+  },
+  "registry": {
+    "custom": "Registri khusus",
+    "load": "Muat",
+    "url": "URL registri",
+    "key": "Kunci publik Ed25519",
+    "community": "Muat registri komunitas",
+    "empty": "Tidak ada plugin di registri ini"
+  },
+  "installed": {
+    "empty": "Belum ada plugin terpasang"
+  },
   "tier": "Tingkat {tier}",
   "enabled": "Plugin diaktifkan",
   "disabled": "Plugin dinonaktifkan",

@@ -74,10 +74,20 @@ export interface Registry {
   entries: RegistryEntry[];
 }
 
+function hasUnsafeNameChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0xfeff)
+      return true;
+  }
+  return false;
+}
+
 /** 校验目录内容：条目清单按宿主规则重建，地址与哈希格式不对、ID 重复的整份拒收 */
 export function parseRegistryPayload(payload: unknown, url: string): Registry {
   if (!isObj(payload) || !Array.isArray(payload.plugins) || payload.plugins.length > REGISTRY_MAX_ENTRIES) throw bad('malformed registry', 'registry_invalid');
-  const name = typeof payload.name === 'string' && payload.name.length <= 60 ? payload.name : '';
+  const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
+  const name = rawName && rawName.length <= 60 && !hasUnsafeNameChar(rawName) ? rawName : '';
   const seen = new Set<string>();
   const entries = payload.plugins.map((x): RegistryEntry => {
     if (!isObj(x) || typeof x.bundleUrl !== 'string' || !isPublicHttpsUrl(x.bundleUrl) || typeof x.bundleSha256 !== 'string' || !SHA256_RE.test(x.bundleSha256))

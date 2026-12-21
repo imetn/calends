@@ -16,7 +16,10 @@ import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 
 export type PluginStatus = 'enabled' | 'disabled' | 'missing_assets' | 'error';
-export type PluginSourceType = 'local';
+/** 来源：official 只由服务端在官方目录安装时写入；registry 是验签目录；其余都是 local */
+export type PluginSourceType = 'official' | 'registry' | 'local';
+export const PLUGIN_SOURCE_TYPES: readonly PluginSourceType[] = ['official', 'registry', 'local'];
+export const asSourceType = (v: unknown): PluginSourceType => (PLUGIN_SOURCE_TYPES.includes(v as PluginSourceType) ? (v as PluginSourceType) : 'local');
 
 export interface InstalledPlugin {
   id: string;
@@ -123,7 +126,7 @@ function fromRow(r: PluginRow): InstalledPlugin {
     tier: (r.tier === 2 || r.tier === 3 ? r.tier : 1) as 1 | 2 | 3,
     status: (['enabled', 'disabled', 'missing_assets', 'error'].includes(r.status) ? r.status : 'error') as PluginStatus,
     manifest: JSON.parse(r.manifest) as PluginManifest,
-    sourceType: 'local',
+    sourceType: asSourceType(r.source_type),
     ...(r.source_ref ? { sourceRef: r.source_ref } : {}),
     sourceConfig: parseObj(r.source_config),
     userConfig: parseObj(r.user_config),
@@ -389,8 +392,19 @@ export async function previewBundle(env: Env, b: PluginBundle): Promise<PluginPr
   return { manifest, risk, ...(prev ? { upgrade: { from: prev.version, ...riskExpansion(prev, manifest) } } : {}) };
 }
 
-/** 安装或升级本地插件包；安装包不得自带密钥，Webhook 渠道字段不接受包内预设；升级保留用户配置、密钥、kv 与扩展数据 */
-export async function installBundle(env: Env, b: PluginBundle): Promise<InstalledPlugin> {
+/** 安装来源：由服务端路由决定，绝不取自请求体 */
+export interface InstallSource {
+  sourceType: PluginSourceType;
+  sourceRef?: string;
+}
+
+/**
+ * 安装或升级插件包；安装包不得自带密钥，Webhook 渠道字段不接受包内预设；升级保留用户配置、密钥、kv 与扩展数据。
+ * 来源随每次安装覆盖：官方插件被本地包覆盖升级后就不再算官方
+ */
+export async function installBundle(env: Env, b: PluginBundle, source: InstallSource = { sourceType: 'local' }): Promise<InstalledPlugin> {
+  const sourceType = asSourceType(source.sourceType);
+  const sourceRef = sourceType === 'local' ? null : (source.sourceRef?.slice(0, 500) ?? null);
   if (!b || typeof b !== 'object') throw bad('invalid bundle', 'invalid_bundle');
   if (b.secrets !== undefined) throw bad('bundle may not supply secrets', 'secrets_not_allowed');
   const { risk: _risk, ...manifest } = validated(b.manifest);
@@ -419,8 +433,9 @@ export async function installBundle(env: Env, b: PluginBundle): Promise<Installe
     ...(await PluginAssetStore.writeStmts(env, manifest.id, items)),
     env.DB.prepare(
       `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error)
-       VALUES (?1, ?2, ?3, ?4, ?5, 'local', NULL, ?6, ?7, ?8, ?9, ?9, ?10)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?12, ?6, ?7, ?8, ?9, ?9, ?10)
        ON CONFLICT(id) DO UPDATE SET version = excluded.version, tier = excluded.tier, status = excluded.status, manifest = excluded.manifest,
+         source_type = excluded.source_type, source_ref = excluded.source_ref,
          source_config = excluded.source_config, granted_caps = excluded.granted_caps, updated_at = excluded.updated_at, last_error = excluded.last_error`,
     ).bind(
       manifest.id,
@@ -433,6 +448,8 @@ export async function installBundle(env: Env, b: PluginBundle): Promise<Installe
       JSON.stringify(manifest.capabilities),
       now,
       lastError,
+      sourceType,
+      sourceRef,
     ),
     // 清单变了：旧的公开快照绑定的是旧清单哈希，一并作废
     env.DB.prepare('DELETE FROM plugin_public_snapshots WHERE plugin_id = ?1').bind(manifest.id),
@@ -749,6 +766,8 @@ export async function pluginView(env: Env, p: InstalledPlugin) {
     tier: p.tier,
     status: p.status,
     manifest: p.manifest,
+    sourceType: p.sourceType,
+    ...(p.sourceRef ? { sourceRef: p.sourceRef } : {}),
     risk: assessPluginRisk(p.manifest),
     config: { ...p.sourceConfig, ...p.userConfig },
     configValid: cfg.ok,

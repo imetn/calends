@@ -1,6 +1,40 @@
 {
   "title": "Complementos",
   "back": "Volver a ajustes",
+  "browse": "Explorar plugins",
+  "origin": {
+    "official": "Oficial",
+    "thirdParty": "De terceros"
+  },
+  "tab": {
+    "browse": "Explorar",
+    "installed": "Instalados",
+    "installedCount": "Instalados ({count})"
+  },
+  "market": {
+    "all": "Todos",
+    "official": "Plugins oficiales",
+    "thirdParty": "Plugins de terceros",
+    "installed": "Instalado",
+    "desc": {
+      "nordTheme": "Tema ártico en tonos azules, claro y oscuro",
+      "monthlyBudgetCard": "Muestra cuánto del presupuesto mensual usan tus suscripciones",
+      "barkWebhook": "Envía recordatorios al iPhone con Bark",
+      "bankCsvImporter": "Convierte el CSV del banco en suscripciones",
+      "fxProviderAdapter": "Sincroniza tipos de cambio de un proveedor externo"
+    }
+  },
+  "registry": {
+    "custom": "Registro personalizado",
+    "load": "Cargar",
+    "url": "URL del registro",
+    "key": "Clave pública Ed25519",
+    "community": "Cargar registro de la comunidad",
+    "empty": "No hay plugins en este registro"
+  },
+  "installed": {
+    "empty": "No hay plugins instalados"
+  },
   "tier": "Nivel {tier}",
   "enabled": "Complemento activado",
   "disabled": "Complemento desactivado",

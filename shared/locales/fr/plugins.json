@@ -1,6 +1,40 @@
 {
   "title": "Extensions",
   "back": "Retour aux réglages",
+  "browse": "Parcourir les plugins",
+  "origin": {
+    "official": "Officiel",
+    "thirdParty": "Tiers"
+  },
+  "tab": {
+    "browse": "Parcourir",
+    "installed": "Installés",
+    "installedCount": "Installés ({count})"
+  },
+  "market": {
+    "all": "Tous",
+    "official": "Plugins officiels",
+    "thirdParty": "Plugins tiers",
+    "installed": "Installé",
+    "desc": {
+      "nordTheme": "Thème arctique aux tons bleutés, clair et sombre",
+      "monthlyBudgetCard": "Montre la part du budget mensuel utilisée par vos abonnements",
+      "barkWebhook": "Envoie les rappels sur iPhone avec Bark",
+      "bankCsvImporter": "Convertit le CSV bancaire en abonnements",
+      "fxProviderAdapter": "Synchronise les taux de change depuis un service externe"
+    }
+  },
+  "registry": {
+    "custom": "Registre personnalisé",
+    "load": "Charger",
+    "url": "URL du registre",
+    "key": "Clé publique Ed25519",
+    "community": "Charger le registre communautaire",
+    "empty": "Aucun plugin dans ce registre"
+  },
+  "installed": {
+    "empty": "Aucun plugin installé"
+  },
   "tier": "Niveau {tier}",
   "enabled": "Extension activée",
   "disabled": "Extension désactivée",

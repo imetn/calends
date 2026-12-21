@@ -1,11 +1,12 @@
-// 插件管理（设置 / 插件）：本地安装插件包、看权限与风险、启停、配置、写入密钥、测试 Webhook、选主题、卸载。
-// 页面本身按需加载；没装插件时只有安装入口。
+// 插件市场与管理（设置 / 插件）：「插件市场」列出随宿主打包的官方插件、验签的第三方目录与本地安装包，
+// 安装前都先看权限与风险；「已安装」里启停、配置、写入密钥、测试 Webhook、选主题、卸载。
+// 从设置页点某个插件进来时（?plugin=<id>）直接打开「已安装」并定位到它。页面本身按需加载。
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import type { JsonSchema, PluginManifest, PluginRisk, RiskReason } from '../../../shared/plugin-contract.ts';
 import { base } from '../base.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
-import { Toggle } from '../components/inputs.tsx';
+import { Seg, Toggle } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Picker } from '../components/Picker.tsx';
 import { ArrowLeft } from '../components/ui-icons.tsx';
@@ -97,20 +98,20 @@ function RiskCard({ risk, added }: { risk: PluginRisk; added?: Preview['upgrade'
   );
 }
 
-function InstallSheet({ bundle, preview, onClose }: { bundle: Bundle; preview: Preview; onClose: () => void }) {
+/** 待确认的安装：预览结果加上确认后真正执行的安装（官方目录、签名目录与本地包各走自己的接口） */
+interface Pending {
+  preview: Preview;
+  install: (acceptRiskExpansion: boolean) => Promise<unknown>;
+}
+
+function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => void }) {
+  const { preview } = pending;
   const m = preview.manifest;
   const expanded = !!preview.upgrade?.expanded;
   const install = () =>
     run(
       async () => {
-        await call('/install', {
-          method: 'POST',
-          body: JSON.stringify({
-            manifest: bundle.manifest,
-            ...(bundle.assets ? { assets: bundle.assets } : {}),
-            ...(expanded ? { acceptRiskExpansion: true } : {}),
-          }),
-        });
+        await pending.install(expanded);
         resetSandbox(m.id);
         await loadPlugins();
         onClose();
@@ -302,7 +303,16 @@ function RemoteGroup({ p }: { p: ClientPlugin }) {
   );
 }
 
-function PluginItem({ p, themeValue, onTheme }: { p: ClientPlugin; themeValue: string; onTheme: (v: string) => void }) {
+const OriginBadge = ({ official }: { official: boolean }) => (
+  <span className="badge">{official ? t('plugins.origin.official') : t('plugins.origin.thirdParty')}</span>
+);
+const TierBadge = ({ tier }: { tier: number }) => <span className="badge">{t('plugins.tier', { tier })}</span>;
+
+function PluginItem({ p, themeValue, onTheme, focused }: { p: ClientPlugin; themeValue: string; onTheme: (v: string) => void; focused: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focused) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [focused]);
   const id = encodeURIComponent(p.id);
   const webhooks = p.manifest.contributes.webhooks ?? [];
   const themes = p.manifest.contributes.themes ?? [];
@@ -328,8 +338,16 @@ function PluginItem({ p, themeValue, onTheme }: { p: ClientPlugin; themeValue: s
       await loadPlugins();
     }, t('plugins.uninstalled'));
   return (
-    <div className="stack plg-item">
-      <Group title={p.manifest.name} action={<span className={`badge ${p.risk.highRisk ? 'red' : ''}`}>{t('plugins.tier', { tier: p.tier })}</span>}>
+    <div ref={ref} className={`stack plg-item ${focused ? 'plg-focus' : ''}`}>
+      <Group
+        title={p.manifest.name}
+        action={
+          <span className="plg-badges">
+            <OriginBadge official={p.sourceType === 'official'} />
+            <span className={`badge ${p.risk.highRisk ? 'red' : ''}`}>{t('plugins.tier', { tier: p.tier })}</span>
+          </span>
+        }
+      >
         <Cell label={t('plugins.field.enabled')} sub={status}>
           <Toggle label={t('plugins.field.enabled')} checked={p.status === 'enabled'} onChange={(v) => void toggle(v)} />
         </Cell>
@@ -364,21 +382,205 @@ function PluginItem({ p, themeValue, onTheme }: { p: ClientPlugin; themeValue: s
   );
 }
 
+// ---------- 插件市场 ----------
+
+interface CatalogItem {
+  id: string;
+  name: string;
+  version: string;
+  tier: 1 | 2 | 3;
+  description?: string;
+  risk: PluginRisk;
+}
+interface RegistryEntry extends CatalogItem {
+  origin: 'third-party';
+}
+interface RegistrySrc {
+  registryUrl?: string;
+  publicKey?: string;
+}
+type Tab = 'browse' | 'installed';
+type Source = 'all' | 'official' | 'thirdParty';
+
+/** 官方插件的本地化简介；目录里没有对应文案的插件回落到清单自带的说明 */
+const OFFICIAL_DESC: Record<string, string> = {
+  'nord-theme': 'nordTheme',
+  'monthly-budget-card': 'monthlyBudgetCard',
+  'bark-webhook': 'barkWebhook',
+  'bank-csv-importer': 'bankCsvImporter',
+  'fx-provider-adapter': 'fxProviderAdapter',
+};
+
+/** 只比较 x.y.z 数字部分：目录版本更高才提示更新 */
+function newerVersion(next: string, cur: string): boolean {
+  const parts = (v: string) =>
+    v
+      .split(/[-+]/)[0]
+      .split('.')
+      .map((x) => Number(x) || 0);
+  const a = parts(next);
+  const b = parts(cur);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return false;
+}
+
+function MarketRow({
+  item,
+  official,
+  installed,
+  onInstall,
+  onOpen,
+}: {
+  item: CatalogItem;
+  official: boolean;
+  installed: ClientPlugin | undefined;
+  onInstall: () => void;
+  onOpen: () => void;
+}) {
+  const sameOrigin = !!installed && (official ? installed.sourceType === 'official' : true);
+  const update = sameOrigin && newerVersion(item.version, installed.version);
+  const desc = official && OFFICIAL_DESC[item.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[item.id]}`) : item.description;
+  return (
+    <Cell
+      label={
+        <span className="plg-market-name">
+          <span className="plg-market-label">{item.name}</span>
+          <OriginBadge official={official} />
+          <TierBadge tier={item.tier} />
+          {item.risk.highRisk && <span className="badge red">{t('plugins.risk.high')}</span>}
+        </span>
+      }
+      sub={desc}
+    >
+      {!sameOrigin || update ? (
+        <button type="button" className="btn primary" onClick={onInstall}>
+          {update ? t('plugins.install.upgrade') : t('plugins.install.confirm')}
+        </button>
+      ) : (
+        <button type="button" className="btn" onClick={onOpen}>
+          {t('plugins.market.installed')}
+        </button>
+      )}
+    </Cell>
+  );
+}
+
+function RegistrySheet({ onLoad, onClose }: { onLoad: (src: RegistrySrc) => Promise<void>; onClose: () => void }) {
+  const [url, setUrl] = useState('');
+  const [key, setKey] = useState('');
+  return (
+    <Sheet
+      narrow
+      title={t('plugins.registry.custom')}
+      onClose={onClose}
+      foot={
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!url.trim() || !key.trim()}
+          onClick={() => void onLoad({ registryUrl: url.trim(), publicKey: key.trim() })}
+        >
+          {t('plugins.registry.load')}
+        </button>
+      }
+    >
+      <Group>
+        <Cell label={t('plugins.registry.url')}>
+          <input
+            type="url"
+            aria-label={t('plugins.registry.url')}
+            autoComplete="off"
+            spellCheck={false}
+            value={url}
+            onChange={(e) => setUrl(e.currentTarget.value)}
+          />
+        </Cell>
+        <Cell label={t('plugins.registry.key')}>
+          <input aria-label={t('plugins.registry.key')} autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.currentTarget.value)} />
+        </Cell>
+      </Group>
+    </Sheet>
+  );
+}
+
+const focusParam = () => {
+  try {
+    return new URLSearchParams(location.search).get('plugin') ?? '';
+  } catch {
+    return '';
+  }
+};
+
 export function PluginsSettings() {
   const snap = usePlugins();
   const file = useRef<HTMLInputElement>(null);
+  const [focus, setFocus] = useState(focusParam);
+  const [tab, setTab] = useState<Tab>(() => (focusParam() ? 'installed' : 'browse'));
+  const [source, setSource] = useState<Source>('all');
   const [paste, setPaste] = useState(false);
-  const [pending, setPending] = useState<{ bundle: Bundle; preview: Preview } | null>(null);
+  const [customSrc, setCustomSrc] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [catalog, setCatalog] = useState<{ official: CatalogItem[]; registryConfigured: boolean } | null>(null);
+  const [registry, setRegistry] = useState<{ src: RegistrySrc; name: string; entries: RegistryEntry[] } | null>(null);
   const safe = safeMode();
-  const preview = async (text: string) => {
+  useEffect(() => {
+    void call<{ official: CatalogItem[]; registryConfigured: boolean }>('/catalog').then(setCatalog, () =>
+      setCatalog({ official: [], registryConfigured: false }),
+    );
+  }, []);
+  const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error');
+  const post = (path: string, body: unknown) => call<Preview>(path, { method: 'POST', body: JSON.stringify(body) });
+  const previewLocal = async (text: string) => {
     try {
       const bundle = parseBundle(text);
-      const p = await call<Preview>('/preview', { method: 'POST', body: JSON.stringify(bundle) });
+      const preview = await post('/preview', bundle);
       setPaste(false);
-      setPending({ bundle, preview: p });
+      setPending({
+        preview,
+        install: (accept) =>
+          post('/install', {
+            manifest: bundle.manifest,
+            ...(bundle.assets ? { assets: bundle.assets } : {}),
+            ...(accept ? { acceptRiskExpansion: true } : {}),
+          }),
+      });
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
+      fail(e);
     }
+  };
+  const previewOfficial = async (id: string) => {
+    try {
+      const path = `/catalog/${encodeURIComponent(id)}`;
+      const preview = await post(`${path}/preview`, {});
+      setPending({ preview, install: (accept) => post(`${path}/install`, accept ? { acceptRiskExpansion: true } : {}) });
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const previewRegistry = async (src: RegistrySrc, id: string) => {
+    try {
+      const preview = await call<Preview & { bundleSha256: string }>('/registry/preview', { method: 'POST', body: JSON.stringify({ ...src, id }) });
+      const expectedBundleSha256 = preview.bundleSha256;
+      setPending({
+        preview,
+        install: (accept) => post('/registry/install', { ...src, id, expectedBundleSha256, ...(accept ? { acceptRiskExpansion: true } : {}) }),
+      });
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const loadRegistry = async (src: RegistrySrc) => {
+    try {
+      const r = await call<{ registry: { name: string; entries: RegistryEntry[] } }>('/registry/fetch', { method: 'POST', body: JSON.stringify(src) });
+      setRegistry({ src, name: r.registry.name, entries: r.registry.entries });
+      setCustomSrc(false);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const openInstalled = (id: string) => {
+    setFocus(id);
+    setTab('installed');
   };
   const theme = snap.activeTheme ? `${snap.activeTheme.pluginId}\n${snap.activeTheme.themeId}` : '';
   const setTheme = (v: string) =>
@@ -387,6 +589,8 @@ export function PluginsSettings() {
       await call('/active-theme', { method: 'PUT', body: JSON.stringify(v ? { pluginId, themeId } : { pluginId: null }) });
       await loadPlugins();
     }, t('plugins.theme.saved'));
+  const byId = (id: string) => snap.plugins.find((p) => p.id === id);
+  const official = catalog?.official ?? [];
   return (
     <>
       <Toolbar
@@ -398,7 +602,16 @@ export function PluginsSettings() {
             {t('plugins.title')}
           </span>
         }
-      />
+      >
+        <Seg<Tab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            ['browse', t('plugins.tab.browse')],
+            ['installed', snap.plugins.length ? t('plugins.tab.installedCount', { count: snap.plugins.length }) : t('plugins.tab.installed')],
+          ]}
+        />
+      </Toolbar>
       <div className="page fade-in stack" style={{ maxWidth: 720, gap: 26, margin: '0 auto' }}>
         {safe && (
           <Group>
@@ -409,10 +622,70 @@ export function PluginsSettings() {
             </Cell>
           </Group>
         )}
-        <Group title={t('plugins.install.section')}>
-          <Cell label={t('plugins.install.file')} onClick={() => file.current?.click()} />
-          <Cell label={t('plugins.install.paste')} onClick={() => setPaste(true)} />
-        </Group>
+        {tab === 'browse' ? (
+          <>
+            <div>
+              <Seg<Source>
+                small
+                value={source}
+                onChange={setSource}
+                options={[
+                  ['all', t('plugins.market.all')],
+                  ['official', t('plugins.origin.official')],
+                  ['thirdParty', t('plugins.origin.thirdParty')],
+                ]}
+              />
+            </div>
+            {source !== 'thirdParty' && official.length > 0 && (
+              <Group title={t('plugins.market.official')}>
+                {official.map((item) => (
+                  <MarketRow
+                    key={item.id}
+                    item={item}
+                    official
+                    installed={byId(item.id)}
+                    onInstall={() => void previewOfficial(item.id)}
+                    onOpen={() => openInstalled(item.id)}
+                  />
+                ))}
+              </Group>
+            )}
+            {source !== 'official' && (
+              <>
+                <Group title={t('plugins.market.thirdParty')}>
+                  {registry?.entries.map((item) => (
+                    <MarketRow
+                      key={item.id}
+                      item={item}
+                      official={false}
+                      installed={byId(item.id)}
+                      onInstall={() => void previewRegistry(registry.src, item.id)}
+                      onOpen={() => openInstalled(item.id)}
+                    />
+                  ))}
+                  {registry && !registry.entries.length && <Cell label={t('plugins.registry.empty')} />}
+                  {!registry && catalog?.registryConfigured && (
+                    <Cell label={<span style={{ color: 'var(--accent)' }}>{t('plugins.registry.community')}</span>} onClick={() => void loadRegistry({})} />
+                  )}
+                  <Cell label={t('plugins.registry.custom')} onClick={() => setCustomSrc(true)} />
+                </Group>
+                <Group title={t('plugins.install.section')}>
+                  <Cell label={t('plugins.install.file')} onClick={() => file.current?.click()} />
+                  <Cell label={t('plugins.install.paste')} onClick={() => setPaste(true)} />
+                </Group>
+              </>
+            )}
+          </>
+        ) : snap.plugins.length ? (
+          snap.plugins.map((p) => <PluginItem key={p.id} p={p} focused={p.id === focus} themeValue={theme} onTheme={(v) => void setTheme(v)} />)
+        ) : (
+          <div className="plg-empty">
+            <p>{t('plugins.installed.empty')}</p>
+            <button type="button" className="btn primary" onClick={() => setTab('browse')}>
+              {t('plugins.tab.browse')}
+            </button>
+          </div>
+        )}
         <input
           ref={file}
           type="file"
@@ -421,15 +694,13 @@ export function PluginsSettings() {
           onChange={(e) => {
             const f = e.currentTarget.files?.[0];
             e.currentTarget.value = '';
-            if (f) void f.text().then(preview);
+            if (f) void f.text().then(previewLocal);
           }}
         />
-        {snap.plugins.map((p) => (
-          <PluginItem key={p.id} p={p} themeValue={theme} onTheme={(v) => void setTheme(v)} />
-        ))}
       </div>
-      {paste && <PasteSheet onPreview={preview} onClose={() => setPaste(false)} />}
-      {pending && <InstallSheet bundle={pending.bundle} preview={pending.preview} onClose={() => setPending(null)} />}
+      {paste && <PasteSheet onPreview={previewLocal} onClose={() => setPaste(false)} />}
+      {customSrc && <RegistrySheet onLoad={loadRegistry} onClose={() => setCustomSrc(false)} />}
+      {pending && <InstallSheet pending={pending} onClose={() => setPending(null)} />}
     </>
   );
 }

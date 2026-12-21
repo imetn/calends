@@ -1,6 +1,40 @@
 {
   "title": "Plugins",
   "back": "Back to settings",
+  "browse": "Browse plugins",
+  "origin": {
+    "official": "Official",
+    "thirdParty": "Third-party"
+  },
+  "tab": {
+    "browse": "Browse",
+    "installed": "Installed",
+    "installedCount": "Installed ({count})"
+  },
+  "market": {
+    "all": "All",
+    "official": "Official plugins",
+    "thirdParty": "Third-party plugins",
+    "installed": "Installed",
+    "desc": {
+      "nordTheme": "Arctic, north-bluish theme in light and dark",
+      "monthlyBudgetCard": "Shows how much of a monthly budget your subscriptions use",
+      "barkWebhook": "Push reminders to iPhone with Bark",
+      "bankCsvImporter": "Parse bank statement CSV into subscriptions",
+      "fxProviderAdapter": "Sync exchange rates from an external provider"
+    }
+  },
+  "registry": {
+    "custom": "Custom registry",
+    "load": "Load",
+    "url": "Registry URL",
+    "key": "Ed25519 public key",
+    "community": "Load community registry",
+    "empty": "No plugins in this registry"
+  },
+  "installed": {
+    "empty": "No plugins installed"
+  },
   "tier": "Tier {tier}",
   "enabled": "Plugin turned on",
   "disabled": "Plugin turned off",

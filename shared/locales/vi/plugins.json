@@ -1,6 +1,40 @@
 {
   "title": "Tiện ích",
   "back": "Quay lại cài đặt",
+  "browse": "Duyệt plugin",
+  "origin": {
+    "official": "Chính thức",
+    "thirdParty": "Bên thứ ba"
+  },
+  "tab": {
+    "browse": "Duyệt",
+    "installed": "Đã cài",
+    "installedCount": "Đã cài ({count})"
+  },
+  "market": {
+    "all": "Tất cả",
+    "official": "Plugin chính thức",
+    "thirdParty": "Plugin bên thứ ba",
+    "installed": "Đã cài",
+    "desc": {
+      "nordTheme": "Chủ đề xanh Bắc Cực, sáng và tối",
+      "monthlyBudgetCard": "Cho biết các gói đăng ký dùng bao nhiêu ngân sách tháng",
+      "barkWebhook": "Gửi nhắc nhở tới iPhone qua Bark",
+      "bankCsvImporter": "Chuyển CSV sao kê ngân hàng thành gói đăng ký",
+      "fxProviderAdapter": "Đồng bộ tỷ giá từ nhà cung cấp bên ngoài"
+    }
+  },
+  "registry": {
+    "custom": "Danh mục tùy chỉnh",
+    "load": "Tải",
+    "url": "Địa chỉ danh mục",
+    "key": "Khóa công khai Ed25519",
+    "community": "Tải danh mục cộng đồng",
+    "empty": "Danh mục này không có plugin"
+  },
+  "installed": {
+    "empty": "Chưa cài plugin nào"
+  },
   "tier": "Cấp {tier}",
   "enabled": "Đã bật tiện ích",
   "disabled": "Đã tắt tiện ích",

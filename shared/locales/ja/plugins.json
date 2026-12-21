@@ -1,6 +1,40 @@
 {
   "title": "プラグイン",
   "back": "設定に戻る",
+  "browse": "プラグインを探す",
+  "origin": {
+    "official": "公式",
+    "thirdParty": "サードパーティ"
+  },
+  "tab": {
+    "browse": "探す",
+    "installed": "インストール済み",
+    "installedCount": "インストール済み ({count})"
+  },
+  "market": {
+    "all": "すべて",
+    "official": "公式プラグイン",
+    "thirdParty": "サードパーティ製プラグイン",
+    "installed": "インストール済み",
+    "desc": {
+      "nordTheme": "北極の青を基調にしたテーマ（ライトとダーク）",
+      "monthlyBudgetCard": "サブスクが月の予算をどれだけ使っているかを表示",
+      "barkWebhook": "Bark で iPhone にリマインダーを送信",
+      "bankCsvImporter": "銀行明細の CSV をサブスクに変換",
+      "fxProviderAdapter": "外部サービスから為替レートを同期"
+    }
+  },
+  "registry": {
+    "custom": "カスタムレジストリ",
+    "load": "読み込む",
+    "url": "レジストリの URL",
+    "key": "Ed25519 公開鍵",
+    "community": "コミュニティレジストリを読み込む",
+    "empty": "このレジストリにプラグインはありません"
+  },
+  "installed": {
+    "empty": "インストールされたプラグインはありません"
+  },
   "tier": "ティア {tier}",
   "enabled": "プラグインをオンにしました",
   "disabled": "プラグインをオフにしました",

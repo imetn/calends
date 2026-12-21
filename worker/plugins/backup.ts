@@ -3,6 +3,7 @@
 // 恢复到资源不全的部署时插件标成 missing_assets 并停用，不会半残地跑起来。密钥只在用户勾选时随加密自动备份走。
 import { validateJsonSchema, validatePluginManifest, type PluginCapabilities, type PluginManifest } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
+import { isOfficialBundle } from './catalog.ts';
 import {
   ENTITY_MAX_BYTES,
   KV_PLUGIN_MAX_BYTES,
@@ -12,6 +13,7 @@ import {
   forgetRegistry,
   pluginFromRow,
   pluginRowsStmt,
+  asSourceType,
   type ActiveTheme,
   type InstalledPlugin,
   type PluginRow,
@@ -103,14 +105,27 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
     const status: PluginStatus = (['enabled', 'disabled', 'missing_assets', 'error'] as const).includes(x.status as PluginStatus)
       ? (x.status as PluginStatus)
       : 'disabled';
+    const sourceConfig = isObj(x.sourceConfig) ? x.sourceConfig : {};
+    // 来源按白名单收：official 只在清单与内置官方包完全一致且 sourceConfig 为空（与内置包一致）时保留，伪造的一律降为 local；registry 要带回合法的目录地址
+    const claimed = asSourceType(x.sourceType);
+    const sourceRef = claimed === 'registry' && str(x.sourceRef, 500) && x.sourceRef.startsWith('https://') ? x.sourceRef : undefined;
+    const sourceType =
+      claimed === 'official'
+        ? isOfficialBundle(manifest.id, manifest as PluginManifest) && Object.keys(sourceConfig).length === 0
+          ? 'official'
+          : 'local'
+        : sourceRef
+          ? 'registry'
+          : 'local';
     return {
       id: manifest.id,
       version: manifest.version,
       tier: manifest.tier,
       status,
       manifest: manifest as PluginManifest,
-      sourceType: 'local',
-      sourceConfig: isObj(x.sourceConfig) ? x.sourceConfig : {},
+      sourceType,
+      ...(sourceType === 'registry' && sourceRef ? { sourceRef } : {}),
+      sourceConfig,
       userConfig: isObj(x.userConfig) ? x.userConfig : {},
       // 授权按清单重算：备份里手改的授权不被采信
       grantedCaps: manifest.capabilities as PluginCapabilities,
@@ -209,10 +224,12 @@ export async function pluginRestoreStmts(
   for (const p of plugins.installed) {
     const complete = await PluginAssetStore.complete(env, p.id, p.manifest);
     if (!complete) missingAssets++;
+    // 只有本地资源哈希完整匹配时才保留 official 来源，资源缺失时降为 local，避免缺资产或伪造备份顶着官方徽标
+    const restoredSource = asSourceType(p.sourceType) === 'official' && !complete ? 'local' : asSourceType(p.sourceType);
     stmts.push(
       env.DB.prepare(
         `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error)
-         VALUES (?1, ?2, ?3, ?4, ?5, 'local', NULL, ?6, ?7, ?8, ?9, ?10, ?11)`,
+         VALUES (?1, ?2, ?3, ?4, ?5, ?12, ?13, ?6, ?7, ?8, ?9, ?10, ?11)`,
       ).bind(
         p.id,
         p.version,
@@ -225,6 +242,8 @@ export async function pluginRestoreStmts(
         p.installedAt,
         p.updatedAt,
         complete ? null : 'missing_assets',
+        restoredSource,
+        restoredSource === 'registry' ? (p.sourceRef ?? null) : null,
       ),
     );
   }

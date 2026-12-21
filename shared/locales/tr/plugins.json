@@ -1,6 +1,40 @@
 {
   "title": "Eklentiler",
   "back": "Ayarlara dön",
+  "browse": "Eklentilere göz at",
+  "origin": {
+    "official": "Resmi",
+    "thirdParty": "Üçüncü taraf"
+  },
+  "tab": {
+    "browse": "Göz at",
+    "installed": "Yüklü",
+    "installedCount": "Yüklü ({count})"
+  },
+  "market": {
+    "all": "Tümü",
+    "official": "Resmi eklentiler",
+    "thirdParty": "Üçüncü taraf eklentiler",
+    "installed": "Yüklü",
+    "desc": {
+      "nordTheme": "Kutup mavisi tonlarında açık ve koyu tema",
+      "monthlyBudgetCard": "Aboneliklerin aylık bütçenin ne kadarını kullandığını gösterir",
+      "barkWebhook": "Bark ile hatırlatmaları iPhone'a gönderir",
+      "bankCsvImporter": "Banka ekstresi CSV'sini aboneliklere dönüştürür",
+      "fxProviderAdapter": "Döviz kurlarını harici bir sağlayıcıdan eşitler"
+    }
+  },
+  "registry": {
+    "custom": "Özel dizin",
+    "load": "Yükle",
+    "url": "Dizin adresi",
+    "key": "Ed25519 açık anahtarı",
+    "community": "Topluluk dizinini yükle",
+    "empty": "Bu dizinde eklenti yok"
+  },
+  "installed": {
+    "empty": "Yüklü eklenti yok"
+  },
   "tier": "Seviye {tier}",
   "enabled": "Eklenti açıldı",
   "disabled": "Eklenti kapatıldı",

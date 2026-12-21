@@ -19,6 +19,7 @@ import { getRev, loadState, putKv, remove, saveSettingsWithSubs, upsert } from '
 import { exportAll, parseBackup, restoreAll } from '../worker/backup.ts';
 import {
   D1_ASSET_MAX_BYTES,
+  canonicalJson,
   PluginAssetStore,
   getPlugin,
   getPluginRev,
@@ -590,4 +591,176 @@ test('安全边界回归：沙箱引导页响应头、同源 JS 不可执行、�
   assert.equal(re.test('settings/plugins'), true);
   assert.equal(re.test('settings/public'), true);
   assert.equal(re.test('plugins/demo'), true);
+});
+
+// ---------- 官方目录与第三方签名目录 ----------
+const api = async (env, method, path, body) => {
+  const res = await pluginRoutes(
+    new Request(`https://ledger.example${path}`, {
+      method,
+      ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+    }),
+    env,
+    path,
+  );
+  return { status: res.status, body: await res.json() };
+};
+
+test('官方目录：5 个官方插件清单合规、风险由宿主评估；安装走同一套检查并由服务端标成 official', async () => {
+  const env = await freshEnv('catalog');
+  const cat = await api(env, 'GET', '/api/plugins/catalog');
+  assert.equal(cat.status, 200);
+  assert.equal(cat.body.registryConfigured, false);
+  assert.deepEqual(cat.body.official.map((x) => x.id).sort(), [
+    'bank-csv-importer',
+    'bark-webhook',
+    'fx-provider-adapter',
+    'monthly-budget-card',
+    'nord-theme',
+  ]);
+  const tiers = Object.fromEntries(cat.body.official.map((x) => [x.id, x.tier]));
+  assert.deepEqual(tiers, { 'nord-theme': 1, 'monthly-budget-card': 2, 'bark-webhook': 1, 'bank-csv-importer': 3, 'fx-provider-adapter': 3 });
+  for (const x of cat.body.official) {
+    assert.equal(x.origin, 'official');
+    assert.equal(typeof x.risk.highRisk, 'boolean');
+    assert.ok(Array.isArray(x.risk.reasons));
+    assert.ok(Object.keys(x.contributes).length > 0, x.id);
+    assert.ok(x.capabilities && Array.isArray(x.capabilities.data));
+  }
+  // 部署配置了目录地址与公钥才算可一键加载
+  const configured = await api(
+    { ...env, PLUGIN_REGISTRY_URL: 'https://registry.example.com/r.json', PLUGIN_REGISTRY_PUBLIC_KEY: 'k' },
+    'GET',
+    '/api/plugins/catalog',
+  );
+  assert.equal(configured.body.registryConfigured, true);
+
+  const pv = await api(env, 'POST', '/api/plugins/catalog/nord-theme/preview', {});
+  assert.equal(pv.status, 200);
+  assert.equal(pv.body.manifest.id, 'nord-theme');
+  assert.equal(pv.body.risk.highRisk, false);
+  assert.equal(pv.body.upgrade, undefined);
+  const ins = await api(env, 'POST', '/api/plugins/catalog/nord-theme/install', { sourceType: 'local' });
+  assert.equal(ins.status, 201);
+  assert.equal(ins.body.plugin.sourceType, 'official');
+  assert.equal((await getPlugin(env, 'nord-theme')).sourceType, 'official');
+  // 带随包脚本的官方 Tier 2 插件同样核对资源哈希后装上
+  const card = await api(env, 'POST', '/api/plugins/catalog/monthly-budget-card/install', {});
+  assert.equal(card.status, 201);
+  assert.equal(card.body.plugin.sourceType, 'official');
+  // 已装后再预览：给出升级对比
+  const again = await api(env, 'POST', '/api/plugins/catalog/nord-theme/preview', {});
+  assert.equal(again.body.upgrade.from, '1.0.0');
+  assert.equal(again.body.upgrade.expanded, false);
+  assert.equal((await api(env, 'POST', '/api/plugins/catalog/dev.not-official/install', {})).status, 404);
+
+  // 列表接口带回来源，界面据此标「官方」
+  const list = await api(env, 'GET', '/api/plugins');
+  assert.deepEqual(list.body.plugins.map((p) => [p.id, p.sourceType]).sort(), [
+    ['monthly-budget-card', 'official'],
+    ['nord-theme', 'official'],
+  ]);
+
+  // 备份往返保留 official；伪造的 official（清单不是官方原包）恢复后降为 local
+  const b = JSON.parse(JSON.stringify(await exportAll(env)));
+  const dst = await freshEnv('catalog-restore');
+  await restoreAll(dst, parseBackup(JSON.parse(JSON.stringify(b))));
+  assert.equal((await getPlugin(dst, 'nord-theme')).sourceType, 'official');
+  const forged = JSON.parse(JSON.stringify(b));
+  const nord = forged.plugins.installed.find((p) => p.id === 'nord-theme');
+  nord.manifest.name = 'Not Nord';
+  forged.plugins.installed.push({ ...forged.plugins.installed[0], id: 'dev.fictional.hook', manifest: webhookManifest(), sourceType: 'official' });
+  await restoreAll(dst, parseBackup(forged));
+  assert.equal((await getPlugin(dst, 'nord-theme')).sourceType, 'local');
+  assert.equal((await getPlugin(dst, 'dev.fictional.hook')).sourceType, 'local');
+});
+
+test('直接安装：请求体里写 sourceType official 不被采信；本地包覆盖官方插件后不再算官方', async () => {
+  const env = await freshEnv('spoof');
+  const spoof = await api(env, 'POST', '/api/plugins/install', { manifest: webhookManifest(), sourceType: 'official', sourceRef: 'https://evil.example' });
+  assert.equal(spoof.status, 201);
+  assert.equal(spoof.body.plugin.sourceType, 'local');
+  assert.equal(spoof.body.plugin.sourceRef, undefined);
+  await api(env, 'POST', '/api/plugins/catalog/nord-theme/install', {});
+  const { default: nord } = await import('../examples/plugins/nord-theme/bundle.json', { with: { type: 'json' } });
+  const over = await api(env, 'POST', '/api/plugins/install', { ...nord, sourceType: 'official' });
+  assert.equal(over.status, 201);
+  assert.equal(over.body.plugin.sourceType, 'local');
+});
+
+test('第三方目录：服务端下载并核对 Ed25519 签名与 SHA-256 后预览、安装，来源标成 registry', async () => {
+  const env = await freshEnv('registry');
+  const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  const publicKey = Buffer.from(await crypto.subtle.exportKey('raw', kp.publicKey)).toString('hex');
+  const manifest = webhookManifest({ id: 'dev.fictional.community' });
+  const bundleText = JSON.stringify({ manifest });
+  let bundleBody = bundleText;
+  const payload = {
+    name: 'Fictional community',
+    plugins: [{ manifest, bundleUrl: 'https://cdn.example.com/community.json', bundleSha256: sha(bundleText) }],
+  };
+  const signature = Buffer.from(await crypto.subtle.sign({ name: 'Ed25519' }, kp.privateKey, new TextEncoder().encode(canonicalJson(payload)))).toString(
+    'base64',
+  );
+  const realFetch = globalThis.fetch;
+  const hits = [];
+  globalThis.fetch = async (url) => {
+    hits.push(String(url));
+    if (String(url) === 'https://registry.example.com/r.json') return new Response(JSON.stringify({ payload, signature }));
+    if (String(url) === 'https://cdn.example.com/community.json') return new Response(bundleBody);
+    return new Response('not found', { status: 404 });
+  };
+  try {
+    const src = { registryUrl: 'https://registry.example.com/r.json', publicKey };
+    const reg = await api(env, 'POST', '/api/plugins/registry/fetch', src);
+    assert.equal(reg.status, 200);
+    assert.equal(reg.body.registry.name, 'Fictional community');
+    assert.deepEqual(
+      reg.body.registry.entries.map((e) => [e.id, e.origin]),
+      [['dev.fictional.community', 'third-party']],
+    );
+    const pv = await api(env, 'POST', '/api/plugins/registry/preview', { ...src, id: 'dev.fictional.community' });
+    assert.equal(pv.status, 200);
+    assert.equal(pv.body.manifest.id, 'dev.fictional.community');
+    assert.equal(pv.body.bundleSha256, sha(bundleText));
+    // 缺少或哈希不匹配（预览后目录方偷换包）必须返回 409 registry_changed
+    const mismatch = await api(env, 'POST', '/api/plugins/registry/install', {
+      ...src,
+      id: 'dev.fictional.community',
+      expectedBundleSha256: '0'.repeat(64),
+    });
+    assert.equal(mismatch.status, 409);
+    assert.equal(mismatch.body.code, 'registry_changed');
+    const ins = await api(env, 'POST', '/api/plugins/registry/install', {
+      ...src,
+      id: 'dev.fictional.community',
+      expectedBundleSha256: pv.body.bundleSha256,
+      sourceType: 'official',
+    });
+    assert.equal(ins.status, 201);
+    assert.equal(ins.body.plugin.sourceType, 'registry');
+    assert.equal(ins.body.plugin.sourceRef, 'https://registry.example.com/r.json');
+    assert.ok(hits.includes('https://cdn.example.com/community.json'));
+
+    // 换一把公钥：验签失败，什么都不装
+    const other = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+    const otherKey = Buffer.from(await crypto.subtle.exportKey('raw', other.publicKey)).toString('hex');
+    const badSig = await api(env, 'POST', '/api/plugins/registry/install', {
+      ...src,
+      publicKey: otherKey,
+      id: 'dev.fictional.community',
+      expectedBundleSha256: pv.body.bundleSha256,
+    });
+    assert.equal(badSig.status, 422);
+    assert.equal(badSig.body.code, 'registry_signature');
+    // 下载源偷换安装包：哈希对不上
+    bundleBody = JSON.stringify({ manifest: { ...manifest, name: 'Swapped' } });
+    const swapped = await api(env, 'POST', '/api/plugins/registry/preview', { ...src, id: 'dev.fictional.community' });
+    assert.equal(swapped.status, 422);
+    assert.equal(swapped.body.code, 'registry_checksum');
+    // 旧的「把安装包交给浏览器」接口已移除
+    assert.equal((await api(env, 'POST', '/api/plugins/registry/bundle', { ...src, id: 'dev.fictional.community' })).status, 404);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

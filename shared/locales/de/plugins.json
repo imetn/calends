@@ -1,6 +1,40 @@
 {
   "title": "Plugins",
   "back": "Zurück zu den Einstellungen",
+  "browse": "Plugins durchsuchen",
+  "origin": {
+    "official": "Offiziell",
+    "thirdParty": "Drittanbieter"
+  },
+  "tab": {
+    "browse": "Entdecken",
+    "installed": "Installiert",
+    "installedCount": "Installiert ({count})"
+  },
+  "market": {
+    "all": "Alle",
+    "official": "Offizielle Plugins",
+    "thirdParty": "Plugins von Drittanbietern",
+    "installed": "Installiert",
+    "desc": {
+      "nordTheme": "Arktisches, nordisch-blaues Theme in Hell und Dunkel",
+      "monthlyBudgetCard": "Zeigt, wie viel vom Monatsbudget deine Abos verbrauchen",
+      "barkWebhook": "Erinnerungen per Bark aufs iPhone senden",
+      "bankCsvImporter": "Bank-CSV-Auszüge in Abos umwandeln",
+      "fxProviderAdapter": "Wechselkurse von einem externen Anbieter abrufen"
+    }
+  },
+  "registry": {
+    "custom": "Eigenes Verzeichnis",
+    "load": "Laden",
+    "url": "Verzeichnis-URL",
+    "key": "Ed25519-Public-Key",
+    "community": "Community-Verzeichnis laden",
+    "empty": "Keine Plugins in diesem Verzeichnis"
+  },
+  "installed": {
+    "empty": "Keine Plugins installiert"
+  },
   "tier": "Stufe {tier}",
   "enabled": "Plugin aktiviert",
   "disabled": "Plugin deaktiviert",

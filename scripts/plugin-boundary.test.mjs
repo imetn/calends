@@ -105,11 +105,31 @@ test('页面安全头：app/index.html 内联脚本的 SHA-256 与 worker/securi
   for (const h of hashes) assert.ok(appCsp().includes(`'${h}'`));
 });
 
-test('零插件界面：设置页只多一行插件入口（只读时隐藏、无副标题），侧边栏不加插件分组，插槽没有插件时不渲染', () => {
+test('零插件界面：设置页「插件」分组紧跟「通用」、只读时隐藏，没装插件时只有一行「浏览插件」，侧边栏不加插件分组，插槽没有插件时不渲染', () => {
   const settings = read('app/src/views/Settings.tsx');
-  assert.equal(settings.split("t('plugins.title')").length, 2, '设置页只有一处插件入口');
-  // 整行只有标题与跳转：没有 sub 副标题、没有右侧说明
-  assert.match(settings, /\{!state\.readonly && <Cell label=\{t\('plugins\.title'\)\} onClick=\{\(\) => go\('settings\/plugins'\)\} \/>\}/);
+  assert.equal(settings.split("t('plugins.title')").length, 2, '设置页只有一处插件分组');
+  // 分组位置：在「通用」之后、「侧边栏」之前，整组只读时不渲染
+  const general = settings.indexOf("<Group title={t('settings.general.title')}>");
+  const group = settings.indexOf("{!state.readonly && (\n          <Group title={t('plugins.title')}>");
+  const sidebar = settings.indexOf("<Group title={t('settings.sidebar.title')}>");
+  assert.ok(general >= 0 && group > general && sidebar > group, '插件分组应在通用与侧边栏之间，并受只读守卫');
+  const body = settings.slice(group, sidebar);
+  // 分组没有 foot 脚注；固定行只有「浏览插件」一行，其余行全部来自已装插件（没装时为空数组，不加任何 DOM）
+  assert.doesNotMatch(body.split('\n')[1], /foot=/);
+  assert.match(body, /\{installedPlugins\.map\(\(p\) => \{/);
+  assert.match(
+    body,
+    /<Cell label=\{<span style=\{\{ color: 'var\(--accent\)' \}\}>\{t\('plugins\.browse'\)\}<\/span>\} onClick=\{\(\) => go\('settings\/plugins'\)\} \/>/,
+  );
+  assert.equal(body.split('<Cell').length - 1, 2, '只有已装插件行与浏览插件两种行');
+  // 副标题只在异常（文件缺失、出错）时出现，正常时没有任何说明小字
+  assert.match(body, /sub=\{abnormal \? t\(`plugins\.status\.\$\{p\.status\}`\) : undefined\}/);
+  assert.match(body, /const abnormal = p\.status === 'missing_assets' \|\| p\.status === 'error';/);
+  assert.match(body, /go\(`settings\/plugins\?plugin=\$\{encodeURIComponent\(p\.id\)\}`\)/);
+  // 「开放」分组里不再有旧的插件入口
+  const open = settings.slice(settings.indexOf("title={t('settings.open.title')}"));
+  assert.doesNotMatch(open.slice(0, open.indexOf('</Group>')), /plugins\./);
+  for (const f of ['app/src/views/Settings.tsx', 'app/src/views/PluginsSettings.tsx']) assert.doesNotMatch(read(f), /\u00b7|\u2728|sparkle/iu, f);
   const app = read('app/src/app.tsx');
   assert.doesNotMatch(app.split('function Sidebar')[1]?.split('\nfunction ')[0] ?? '', /plugins\.title|settings\/plugins'\)/);
   // 插槽：没有插件卡片时直接返回 null；编辑页分区没有分区时返回 null

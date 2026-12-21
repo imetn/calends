@@ -1,6 +1,40 @@
 {
   "title": "插件",
   "back": "返回设置",
+  "browse": "浏览插件",
+  "origin": {
+    "official": "官方",
+    "thirdParty": "第三方"
+  },
+  "tab": {
+    "browse": "插件市场",
+    "installed": "已安装",
+    "installedCount": "已安装 {count}"
+  },
+  "market": {
+    "all": "全部",
+    "official": "官方插件",
+    "thirdParty": "第三方插件",
+    "installed": "已安装",
+    "desc": {
+      "nordTheme": "北极蓝调配色，含浅色与深色",
+      "monthlyBudgetCard": "显示订阅占月度预算的比例",
+      "barkWebhook": "通过 Bark 把提醒推送到 iPhone",
+      "bankCsvImporter": "把银行对账单 CSV 解析成订阅",
+      "fxProviderAdapter": "从外部汇率服务同步汇率"
+    }
+  },
+  "registry": {
+    "custom": "自定义目录源",
+    "load": "加载",
+    "url": "目录地址",
+    "key": "Ed25519 公钥",
+    "community": "加载社区目录",
+    "empty": "目录里没有插件"
+  },
+  "installed": {
+    "empty": "还没有安装插件"
+  },
   "tier": "等级 {tier}",
   "enabled": "已启用插件",
   "disabled": "已停用插件",

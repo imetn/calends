@@ -8,6 +8,7 @@ import { HttpError, readJson } from '../http.ts';
 import type { Digest } from '../notify.ts';
 import { sandboxBootCsp, sandboxPageCsp } from '../security-headers.ts';
 import { getSettings } from '../store.ts';
+import { officialBundle, officialCatalog } from './catalog.ts';
 import { clearOutbox, retryOutbox, viewOutbox } from './outbox.ts';
 import { confirmProposal, createProposal, rejectProposal } from './proposals.ts';
 import { putPublicSnapshot, readPublicPlugins } from './public.ts';
@@ -294,7 +295,21 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
   if (sub === '/rev' && method === 'GET') return json({ rev: await getPluginRev(env) });
   if (sub === '/preview' && method === 'POST') return json(await previewBundle(env, (await asObject(req)) as unknown as PluginBundle));
   if (sub === '/install' && method === 'POST') {
-    const p = await installBundle(env, (await asObject(req)) as unknown as PluginBundle);
+    // 直接安装一律算本地包：请求体里的 sourceType / sourceRef 不采信
+    const p = await installBundle(env, (await asObject(req)) as unknown as PluginBundle, { sourceType: 'local' });
+    return json({ plugin: await pluginView(env, p) }, 201);
+  }
+  if (sub === '/catalog' && method === 'GET') {
+    return json({ official: officialCatalog(), registryConfigured: !!(env.PLUGIN_REGISTRY_URL && env.PLUGIN_REGISTRY_PUBLIC_KEY) });
+  }
+  const official = /^\/catalog\/([a-z0-9][a-z0-9.-]{1,62}[a-z0-9])\/(preview|install)$/.exec(sub);
+  if (official && method === 'POST') {
+    const bundle = officialBundle(official[1]);
+    if (!bundle) throw new HttpError(404, 'plugin not found in catalog', 'not_found');
+    if (official[2] === 'preview') return json(await previewBundle(env, bundle));
+    const b = await asObject(req);
+    // 官方包同样走清单、资源哈希与风险扩大检查；只有这里会把来源写成 official
+    const p = await installBundle(env, { ...bundle, acceptRiskExpansion: b.acceptRiskExpansion === true }, { sourceType: 'official' });
     return json({ plugin: await pluginView(env, p) }, 201);
   }
   if (sub === '/active-theme' && method === 'PUT') {
@@ -304,12 +319,24 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
   }
   if (sub === '/registry/fetch' && method === 'POST') {
     const src = registrySource(env, await asObject(req));
-    return json({ registry: await fetchCuratedRegistry(env, src.url, src.keys) });
+    const reg = await fetchCuratedRegistry(env, src.url, src.keys);
+    return json({ registry: { ...reg, entries: reg.entries.map((e) => ({ ...e, origin: 'third-party' as const })) } });
   }
-  if (sub === '/registry/bundle' && method === 'POST') {
+  // 目录里的插件由服务端下载并核对签名与 SHA-256，再走与本地包相同的预览与安装；
+  // 预览返回 bundleSha256，安装时必须原样回传并严格比对，防目录方在预览和安装之间偷换高风险包绕过风险确认卡
+  if ((sub === '/registry/preview' || sub === '/registry/install') && method === 'POST') {
     const b = await asObject(req);
     const src = registrySource(env, b);
-    return json(await fetchRegistryBundle(env, src.url, src.keys, b.id));
+    const { bundle, entry } = await fetchRegistryBundle(env, src.url, src.keys, b.id);
+    if (sub === '/registry/preview') return json({ ...(await previewBundle(env, bundle as PluginBundle)), bundleSha256: entry.bundleSha256 });
+    if (typeof b.expectedBundleSha256 !== 'string' || b.expectedBundleSha256 !== entry.bundleSha256)
+      throw new HttpError(409, 'registry bundle changed since preview', 'registry_changed');
+    const p = await installBundle(
+      env,
+      { ...(bundle as PluginBundle), acceptRiskExpansion: b.acceptRiskExpansion === true },
+      { sourceType: 'registry', sourceRef: src.url },
+    );
+    return json({ plugin: await pluginView(env, p) }, 201);
   }
   const proposal = /^\/proposals\/([0-9a-f-]{36})\/(confirm|reject)$/.exec(sub);
   if (proposal && method === 'POST') return json(proposal[2] === 'confirm' ? await confirmProposal(env, proposal[1]) : await rejectProposal(env, proposal[1]));

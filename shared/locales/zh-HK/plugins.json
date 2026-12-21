@@ -1,6 +1,40 @@
 {
   "title": "插件",
   "back": "返回設定",
+  "browse": "瀏覽插件",
+  "origin": {
+    "official": "官方",
+    "thirdParty": "第三方"
+  },
+  "tab": {
+    "browse": "插件市場",
+    "installed": "已安裝",
+    "installedCount": "已安裝 {count}"
+  },
+  "market": {
+    "all": "全部",
+    "official": "官方插件",
+    "thirdParty": "第三方插件",
+    "installed": "已安裝",
+    "desc": {
+      "nordTheme": "北極藍調配色，含淺色與深色",
+      "monthlyBudgetCard": "顯示訂閱佔每月預算的比例",
+      "barkWebhook": "透過 Bark 把提醒推送到 iPhone",
+      "bankCsvImporter": "把銀行月結單 CSV 解析成訂閱",
+      "fxProviderAdapter": "從外部匯率服務同步匯率"
+    }
+  },
+  "registry": {
+    "custom": "自訂目錄來源",
+    "load": "載入",
+    "url": "目錄網址",
+    "key": "Ed25519 公鑰",
+    "community": "載入社區目錄",
+    "empty": "目錄裡沒有插件"
+  },
+  "installed": {
+    "empty": "尚未安裝插件"
+  },
   "tier": "等級 {tier}",
   "enabled": "已啟用插件",
   "disabled": "已停用插件",

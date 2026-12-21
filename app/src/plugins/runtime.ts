@@ -26,6 +26,9 @@ export interface ClientPlugin {
   tier: 1 | 2 | 3;
   status: PluginStatus;
   manifest: PluginManifest;
+  /** 来源：official 由服务端在官方目录安装时写入，界面据此标「官方」，其余都标「第三方」 */
+  sourceType?: 'official' | 'registry' | 'local';
+  sourceRef?: string;
   risk: PluginRisk;
   config: Record<string, unknown>;
   configValid: boolean;

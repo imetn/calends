@@ -23,6 +23,7 @@ import { compressSiteAvatar } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { ChannelsGroup } from './Channels.tsx';
+import { usePlugins } from '../plugins/runtime.ts';
 import { SecurityGroup } from './Security.tsx';
 import { EyeOff } from '../components/ui-icons.tsx';
 import {
@@ -188,6 +189,7 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
   const [importing, setImporting] = useState<ImportSource | null>(null);
   const [reading, setReading] = useState(false);
   const [sendLog, setSendLog] = useState(false);
+  const installedPlugins = usePlugins().plugins;
   const apps = useSyncTokens(!state.readonly);
   const [appsDock, setAppsDock] = usePref<AppDock>('apps-dock', 'top', isAppDock);
   const appPosition = appEntryPosition(apps, appsDock, state.readonly);
@@ -412,6 +414,26 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
           <VersionCells />
         </Group>
 
+        {!state.readonly && (
+          <Group title={t('plugins.title')}>
+            {installedPlugins.map((p) => {
+              // 异常（文件缺失、出错）只在副标题说一次，右侧不再重复
+              const abnormal = p.status === 'missing_assets' || p.status === 'error';
+              return (
+                <Cell
+                  key={p.id}
+                  label={p.manifest.name}
+                  sub={abnormal ? t(`plugins.status.${p.status}`) : undefined}
+                  onClick={() => go(`settings/plugins?plugin=${encodeURIComponent(p.id)}`)}
+                >
+                  {!abnormal && <span className={p.status === 'enabled' ? undefined : 'soft'}>{t(`plugins.status.${p.status}`)}</span>}
+                </Cell>
+              );
+            })}
+            <Cell label={<span style={{ color: 'var(--accent)' }}>{t('plugins.browse')}</span>} onClick={() => go('settings/plugins')} />
+          </Group>
+        )}
+
         <Group title={t('settings.sidebar.title')}>
           {/* 模块顺序：拖动把手调整，侧边栏跟着变；能隐藏的右边有开关 */}
           <DndContext
@@ -627,7 +649,6 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
           {s.aiEnabled !== false && (
             <Cell label={<span style={{ color: 'var(--accent)' }}>{t('settings.open.manageAi')}</span>} onClick={() => go('connect')} />
           )}
-          {!state.readonly && <Cell label={t('plugins.title')} onClick={() => go('settings/plugins')} />}
         </Group>
 
         {!state.readonly && <SecurityGroup state={state} />}

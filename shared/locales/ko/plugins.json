@@ -1,6 +1,40 @@
 {
   "title": "플러그인",
   "back": "설정으로 돌아가기",
+  "browse": "플러그인 둘러보기",
+  "origin": {
+    "official": "공식",
+    "thirdParty": "서드파티"
+  },
+  "tab": {
+    "browse": "둘러보기",
+    "installed": "설치됨",
+    "installedCount": "설치됨 ({count})"
+  },
+  "market": {
+    "all": "전체",
+    "official": "공식 플러그인",
+    "thirdParty": "서드파티 플러그인",
+    "installed": "설치됨",
+    "desc": {
+      "nordTheme": "북극의 푸른빛 테마, 라이트와 다크",
+      "monthlyBudgetCard": "구독이 월 예산을 얼마나 쓰는지 표시",
+      "barkWebhook": "Bark로 iPhone에 알림 보내기",
+      "bankCsvImporter": "은행 거래내역 CSV를 구독으로 변환",
+      "fxProviderAdapter": "외부 제공자에서 환율 동기화"
+    }
+  },
+  "registry": {
+    "custom": "사용자 지정 레지스트리",
+    "load": "불러오기",
+    "url": "레지스트리 URL",
+    "key": "Ed25519 공개 키",
+    "community": "커뮤니티 레지스트리 불러오기",
+    "empty": "이 레지스트리에 플러그인이 없습니다"
+  },
+  "installed": {
+    "empty": "설치된 플러그인이 없습니다"
+  },
   "tier": "등급 {tier}",
   "enabled": "플러그인을 켰습니다",
   "disabled": "플러그인을 껐습니다",

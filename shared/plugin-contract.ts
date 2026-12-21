@@ -1096,6 +1096,7 @@ export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'api',
   'public',
   // 与 /api/plugins/* 下的宿主路由同名，留给宿主
+  'catalog',
   'proposals',
   'registry',
   'page-boot',
