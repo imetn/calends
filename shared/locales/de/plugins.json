@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Zeigt, wie viel vom Monatsbudget deine Abos verbrauchen",
       "barkWebhook": "Erinnerungen per Bark aufs iPhone senden",
       "bankCsvImporter": "Bank-CSV-Auszüge in Abos umwandeln",
-      "fxProviderAdapter": "Wechselkurse von einem externen Anbieter abrufen"
+      "fxProviderAdapter": "Wechselkurse von einem externen Anbieter abrufen",
+      "carpoolBundle": "Mehrere geteilte Abos bündeln, aufteilen und gemeinsam kassieren",
+      "carpoolCalendar": "Kalender der erhaltenen und offenen Zahlungen geteilter Abos"
     },
     "github": "GitHub-Community",
     "unreviewed": "Ungeprüft",
@@ -300,6 +302,18 @@
         "what2": "Kann optional auch die Anzahl verfolgter Abos auf deiner öffentlichen Seite anzeigen.",
         "when1": "Wenn du ein klares monatliches Abo-Limit direkt auf der Startseite im Blick behalten willst.",
         "when2": "Dein Budget (Standard 100) lässt sich nach der Installation jederzeit anpassen."
+      },
+      "carpoolBundle": {
+        "what1": "Bündelt mehrere geteilte Abos zu einem Paketpreis und teilt ihn nach Kosten oder manuell auf die Abos auf.",
+        "what2": "Mitglieder und Zahlungen werden nach deiner Bestätigung auf jedes Abo gebucht, mit einem Beleg für alle Zahlungen.",
+        "when1": "Wenn eine Person dir mehrere geteilte Dienste zusammen bezahlt, etwa ein Familien-Medienpaket.",
+        "when2": "Du findest es auf der Seite Geteilt zwischen Abos und Personen; eine Übersichtskarte zeigt Offenes."
+      },
+      "carpoolCalendar": {
+        "what1": "Fügt auf der Seite Geteilt neben Karten und Liste eine Kalenderansicht hinzu, mit erhaltenen und offenen Zahlungen pro Monat.",
+        "what2": "Bucht offene Zahlungen nach Bestätigung mit einem Tipp und lässt fehlende Belegbilder nachreichen.",
+        "when1": "Wenn du sehen willst, wer diesen Monat wann gezahlt hat und wer überfällig ist.",
+        "when2": "Vor dem Erinnern an Zahlungen oder zum Monatsende, um Belege zu prüfen."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Anhängen",
     "cancel": "Abbrechen",
     "done": "Beleg angehängt"
+  },
+  "officialView": {
+    "bundles": "Bündel",
+    "calendar": "Kalender"
   }
 }

@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Cho biết các gói đăng ký dùng bao nhiêu ngân sách tháng",
       "barkWebhook": "Gửi nhắc nhở tới iPhone qua Bark",
       "bankCsvImporter": "Chuyển CSV sao kê ngân hàng thành gói đăng ký",
-      "fxProviderAdapter": "Đồng bộ tỷ giá từ nhà cung cấp bên ngoài"
+      "fxProviderAdapter": "Đồng bộ tỷ giá từ nhà cung cấp bên ngoài",
+      "carpoolBundle": "Gộp các gói chia sẻ, chia giá và thu một lần",
+      "carpoolCalendar": "Lịch các khoản đã thu và cần thu của gói chia sẻ"
     },
     "github": "Cộng đồng GitHub",
     "unreviewed": "Chưa duyệt",
@@ -300,6 +302,18 @@
         "what2": "Có thể hiển thị thêm thẻ số gói đăng ký trên trang công khai nếu bạn bật.",
         "when1": "Khi bạn muốn đặt trần chi tiêu gói đăng ký hằng tháng và theo dõi trực quan.",
         "when2": "Tùy chỉnh mức ngân sách (mặc định 100) bất cứ lúc nào trong phần cấu hình."
+      },
+      "carpoolBundle": {
+        "what1": "Gộp nhiều gói đăng ký chia sẻ thành một gói có giá chung và chia giá cho từng đăng ký theo chi phí hoặc thủ công.",
+        "what2": "Thêm thành viên và ghi khoản thu vào từng đăng ký sau khi bạn xác nhận, dùng một ảnh chứng từ cho tất cả.",
+        "when1": "Khi một người trả bạn nhiều dịch vụ chia sẻ cùng lúc, như gói giải trí gia đình.",
+        "when2": "Nằm ở trang Chia sẻ giữa Gói và Người; thẻ tổng quan cho biết số tiền còn phải thu."
+      },
+      "carpoolCalendar": {
+        "what1": "Thêm chế độ xem Lịch bên cạnh Thẻ và Danh sách ở trang Chia sẻ, hiển thị khoản đã thu và cần thu theo tháng.",
+        "what2": "Ghi khoản cần thu bằng một chạm sau khi xác nhận và cho phép bổ sung ảnh chứng từ còn thiếu.",
+        "when1": "Khi muốn xem tháng này ai đã trả ngày nào và ai đang trễ hạn.",
+        "when2": "Trước khi nhắc thanh toán hoặc cuối tháng để kiểm tra chứng từ."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Đính kèm",
     "cancel": "Hủy",
     "done": "Đã đính kèm biên nhận"
+  },
+  "officialView": {
+    "bundles": "Gói gộp",
+    "calendar": "Lịch"
   }
 }

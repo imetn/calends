@@ -311,7 +311,7 @@ test('官方目录缓存：写 plugin_meta 不推进版本号，serial 回退与
   };
   assert.deepEqual(await getOfficialRegistry(env2, { now: t0 }), { configured: true, stale: true });
   const cat = await api(env2, 'GET', '/api/plugins/catalog');
-  assert.equal(cat.body.official.length, 2);
+  assert.equal(cat.body.official.length, 4);
   assert.equal(cat.body.officialRegistry.stale, true);
   // 没配置：不发请求
   const env3 = await freshEnv('official3');

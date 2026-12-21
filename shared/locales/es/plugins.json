@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Muestra cuánto del presupuesto mensual usan tus suscripciones",
       "barkWebhook": "Envía recordatorios al iPhone con Bark",
       "bankCsvImporter": "Convierte el CSV del banco en suscripciones",
-      "fxProviderAdapter": "Sincroniza tipos de cambio de un proveedor externo"
+      "fxProviderAdapter": "Sincroniza tipos de cambio de un proveedor externo",
+      "carpoolBundle": "Agrupa planes compartidos, reparte el precio y cobra de una vez",
+      "carpoolCalendar": "Calendario de cobros recibidos y pendientes de planes compartidos"
     },
     "github": "Comunidad de GitHub",
     "unreviewed": "Sin revisar",
@@ -300,6 +302,18 @@
         "what2": "Opcionalmente muestra el número de suscripciones en tu página pública.",
         "when1": "Cuando quieres fijar un límite mensual de suscripciones y verlo de un vistazo.",
         "when2": "Puedes ajustar el importe del presupuesto (por defecto 100) tras instalarlo."
+      },
+      "carpoolBundle": {
+        "what1": "Agrupa varios planes compartidos en un paquete con precio único y lo reparte entre las suscripciones por coste o a mano.",
+        "what2": "Añade miembros y registra el cobro en cada suscripción tras tu confirmación, con un mismo comprobante para todos.",
+        "when1": "Cuando una persona te paga varios servicios compartidos juntos, como un paquete familiar de streaming.",
+        "when2": "Está en la página Compartidos entre Planes y Personas; una tarjeta del resumen muestra lo pendiente."
+      },
+      "carpoolCalendar": {
+        "what1": "Añade una vista Calendario junto a Tarjetas y Lista en Compartidos, con cobros recibidos y pendientes por mes.",
+        "what2": "Registra un cobro pendiente con un toque tras confirmar y permite añadir el comprobante que falte.",
+        "when1": "Cuando quieres ver quién pagó qué día y quién va con retraso este mes.",
+        "when2": "Antes de reclamar pagos o al cerrar el mes para revisar comprobantes."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Adjuntar",
     "cancel": "Cancelar",
     "done": "Comprobante adjuntado"
+  },
+  "officialView": {
+    "bundles": "Paquetes",
+    "calendar": "Calendario"
   }
 }

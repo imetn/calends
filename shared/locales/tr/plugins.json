@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Aboneliklerin aylık bütçenin ne kadarını kullandığını gösterir",
       "barkWebhook": "Bark ile hatırlatmaları iPhone'a gönderir",
       "bankCsvImporter": "Banka ekstresi CSV'sini aboneliklere dönüştürür",
-      "fxProviderAdapter": "Döviz kurlarını harici bir sağlayıcıdan eşitler"
+      "fxProviderAdapter": "Döviz kurlarını harici bir sağlayıcıdan eşitler",
+      "carpoolBundle": "Paylaşımlı planları paketleyin, fiyatı bölün ve tek seferde tahsil edin",
+      "carpoolCalendar": "Paylaşımlı planlarda alınan ve bekleyen ödemelerin takvimi"
     },
     "github": "GitHub topluluğu",
     "unreviewed": "İncelenmedi",
@@ -300,6 +302,18 @@
         "what2": "Herkese açık sayfa açıksa takip edilen abonelik sayısını da gösterebilir.",
         "when1": "Aylık abonelik harcamanıza üst sınır koyup tek bakışta takip etmek istediğinizde.",
         "when2": "Yükledikten sonra ayarlardan bütçe tutarını (varsayılan 100) dilediğiniz gibi değiştirebilirsiniz."
+      },
+      "carpoolBundle": {
+        "what1": "Birden çok paylaşımlı aboneliği tek fiyatlı bir pakette toplar ve fiyatı maliyete göre ya da elle aboneliklere böler.",
+        "what2": "Onayınızdan sonra üye ekler ve ödemeyi her aboneliğe kaydeder; tek bir dekont hepsine bağlanabilir.",
+        "when1": "Bir kişi size birkaç paylaşımlı hizmeti birlikte ödediğinde, örneğin aile medya paketi.",
+        "when2": "Paylaşılan sayfasında Planlar ile Kişiler arasındadır; özet kartı kalan alacağı gösterir."
+      },
+      "carpoolCalendar": {
+        "what1": "Paylaşılan sayfasında Kartlar ve Liste yanına Takvim görünümü ekler; alınan ve bekleyen ödemeleri ay ay gösterir.",
+        "what2": "Bekleyen ödemeyi onaydan sonra tek dokunuşla kaydeder, eksik dekontu sonradan eklemenizi sağlar.",
+        "when1": "Bu ay kimin hangi gün ödediğini ve kimin geciktiğini görmek istediğinizde.",
+        "when2": "Ödeme hatırlatmadan önce ya da ay sonunda dekontları kontrol ederken."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Ekle",
     "cancel": "İptal",
     "done": "Makbuz eklendi"
+  },
+  "officialView": {
+    "bundles": "Paketler",
+    "calendar": "Takvim"
   }
 }

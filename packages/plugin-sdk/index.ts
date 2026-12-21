@@ -393,6 +393,17 @@ export const PAGE_THEME_TOKENS = [
   '--gain',
   '--loss',
   '--orange',
+  '--green',
+  '--red',
+  '--fill',
+  '--fill-2',
+  '--gray-7',
+  '--gray-8',
+  '--gray-9',
+  '--unpaid-hatch',
+  '--unpaid-line',
+  '--unpaid-border',
+  '--backdrop',
   '--radius-sm',
   '--radius-md',
   '--radius-lg',
@@ -456,6 +467,15 @@ export interface ReceiptFileTarget {
   receiptId: string;
 }
 
+/** Visible part of the plugin frame while ui.setModal(true) is in effect, in frame CSS pixels */
+export interface ModalViewport {
+  ok: boolean;
+  /** Offset from the top of the frame to the first visible row */
+  visibleTop: number;
+  visibleHeight: number;
+  viewportHeight: number;
+}
+
 /** window.calends inside a nav.page: every call is answered by the host under the plugin's grants */
 export interface PluginBridge {
   getContext(): Promise<PageContext>;
@@ -487,6 +507,13 @@ export interface PluginBridge {
      * the host uploads one file to all of them. The plugin never sees the file; resolves { attached: 0 } when the user cancels
      */
     attachReceiptFiles(targets: ReceiptFileTarget[]): Promise<{ attached: number }>;
+    /**
+     * Joins your in-frame dialog backdrop with a host backdrop around the frame (use var(--backdrop) for yours).
+     * Returns the part of the frame the user can see so the dialog can be centered there; call again after a resize
+     */
+    setModal(open: boolean): Promise<ModalViewport>;
+    /** Called when the user clicks the host backdrop or presses Escape while the modal is open; returns an unsubscribe function */
+    onModalDismiss(fn: () => void): () => void;
   };
   /** Opens the host confirmation sheet (needs writes: ['proposal:write']); resolves after the user decides */
   propose(action: ProposalAction, args: Record<string, unknown>): Promise<BatchProposalResult>;

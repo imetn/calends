@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Mostra quanto do orçamento mensal suas assinaturas usam",
       "barkWebhook": "Envia lembretes ao iPhone pelo Bark",
       "bankCsvImporter": "Converte o CSV do banco em assinaturas",
-      "fxProviderAdapter": "Sincroniza câmbio de um provedor externo"
+      "fxProviderAdapter": "Sincroniza câmbio de um provedor externo",
+      "carpoolBundle": "Agrupe planos compartilhados, divida o preço e receba de uma vez",
+      "carpoolCalendar": "Calendário de pagamentos recebidos e pendentes dos compartilhamentos"
     },
     "github": "Comunidade do GitHub",
     "unreviewed": "Não revisado",
@@ -300,6 +302,18 @@
         "what2": "Opcionalmente exibe a contagem de assinaturas na sua página pública.",
         "when1": "Quando você quer definir um teto mensal de assinaturas e acompanhar de relance.",
         "when2": "Ajuste o valor do orçamento (padrão 100) nas configurações após instalar."
+      },
+      "carpoolBundle": {
+        "what1": "Agrupa vários planos compartilhados em um pacote de preço único e divide o valor entre as assinaturas por custo ou manualmente.",
+        "what2": "Adiciona membros e registra o pagamento em cada assinatura após sua confirmação, com um único comprovante para todos.",
+        "when1": "Quando uma pessoa paga vários serviços compartilhados juntos, como um pacote de mídia da família.",
+        "when2": "Fica na página Compartilhados entre Planos e Pessoas; um card no resumo mostra o que falta receber."
+      },
+      "carpoolCalendar": {
+        "what1": "Adiciona uma visão Calendário ao lado de Cards e Lista em Compartilhados, com pagamentos recebidos e pendentes por mês.",
+        "what2": "Registra um pagamento pendente com um toque após confirmar e permite anexar o comprovante que faltar.",
+        "when1": "Quando você quer ver quem pagou em que dia e quem está atrasado neste mês.",
+        "when2": "Antes de cobrar ou no fim do mês, para conferir os comprovantes."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Anexar",
     "cancel": "Cancelar",
     "done": "Comprovante anexado"
+  },
+  "officialView": {
+    "bundles": "Pacotes",
+    "calendar": "Calendário"
   }
 }

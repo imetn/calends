@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Shows how much of a monthly budget your subscriptions use",
       "barkWebhook": "Push reminders to iPhone with Bark",
       "bankCsvImporter": "Parse bank statement CSV into subscriptions",
-      "fxProviderAdapter": "Sync exchange rates from an external provider"
+      "fxProviderAdapter": "Sync exchange rates from an external provider",
+      "carpoolBundle": "Bundle shared plans, split the price and collect in one go",
+      "carpoolCalendar": "Calendar view of carpool payments received and due"
     },
     "github": "GitHub community",
     "unreviewed": "Unreviewed",
@@ -300,6 +302,18 @@
         "what2": "Optionally publishes a Tracked Subscriptions count card on your public page.",
         "when1": "You want a clear monthly spending cap right on the Overview screen.",
         "when2": "You want to monitor whether recurring subscriptions are approaching your budget."
+      },
+      "carpoolBundle": {
+        "what1": "Bundles several shared plans into one priced package and splits the price across the subscriptions by cost or by hand.",
+        "what2": "Adds members and records one payment back on every covered subscription after you confirm, with one receipt image for all of them.",
+        "when1": "When one person pays you for several shared services together, such as a family media package.",
+        "when2": "Find it on the Shared page between Plans and People; an overview card shows what is still owed."
+      },
+      "carpoolCalendar": {
+        "what1": "Adds a Calendar view next to Cards and List on the Shared page, showing payments received and due month by month.",
+        "what2": "Records a due payment with one tap after you confirm, and lets you add a missing receipt image.",
+        "when1": "When you want to see who paid on which day and who is overdue this month.",
+        "when2": "Before chasing payments or checking that every payment has a receipt."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Attach",
     "cancel": "Cancel",
     "done": "Receipt attached"
+  },
+  "officialView": {
+    "bundles": "Bundles",
+    "calendar": "Calendar"
   }
 }

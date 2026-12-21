@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Menampilkan porsi anggaran bulanan yang dipakai langganan",
       "barkWebhook": "Kirim pengingat ke iPhone lewat Bark",
       "bankCsvImporter": "Ubah CSV mutasi bank menjadi langganan",
-      "fxProviderAdapter": "Sinkronkan kurs dari penyedia eksternal"
+      "fxProviderAdapter": "Sinkronkan kurs dari penyedia eksternal",
+      "carpoolBundle": "Gabungkan paket bersama, bagi harga, dan tagih sekaligus",
+      "carpoolCalendar": "Kalender pembayaran paket bersama yang diterima dan jatuh tempo"
     },
     "github": "Komunitas GitHub",
     "unreviewed": "Belum ditinjau",
@@ -300,6 +302,18 @@
         "what2": "Dapat menampilkan jumlah langganan di halaman publik bila diaktifkan.",
         "when1": "Saat ingin memasang batas pengeluaran langganan bulanan yang mudah dipantau.",
         "when2": "Ubah nominal anggaran (bawaan 100) kapan saja melalui menu konfigurasi."
+      },
+      "carpoolBundle": {
+        "what1": "Menggabungkan beberapa langganan bersama menjadi satu bundel berharga tetap dan membaginya per langganan menurut biaya atau manual.",
+        "what2": "Menambah anggota dan mencatat pembayaran ke setiap langganan setelah Anda konfirmasi, dengan satu bukti untuk semuanya.",
+        "when1": "Saat satu orang membayar beberapa layanan bersama sekaligus, misalnya paket media keluarga.",
+        "when2": "Ada di halaman Berbagi di antara Paket dan Orang; kartu ringkasan menampilkan sisa tagihan."
+      },
+      "carpoolCalendar": {
+        "what1": "Menambahkan tampilan Kalender di samping Kartu dan Daftar pada halaman Berbagi, berisi pembayaran diterima dan jatuh tempo per bulan.",
+        "what2": "Mencatat tagihan dengan satu ketukan setelah konfirmasi dan bisa menambahkan bukti yang belum ada.",
+        "when1": "Saat ingin melihat siapa membayar kapan dan siapa yang terlambat bulan ini.",
+        "when2": "Sebelum menagih atau di akhir bulan untuk memeriksa bukti pembayaran."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Lampirkan",
     "cancel": "Batal",
     "done": "Bukti dilampirkan"
+  },
+  "officialView": {
+    "bundles": "Bundel",
+    "calendar": "Kalender"
   }
 }

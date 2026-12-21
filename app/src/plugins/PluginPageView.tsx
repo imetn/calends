@@ -9,7 +9,10 @@
 // 同一套沙箱帧（PluginSandboxFrame）也嵌在原生页面的视图槽里（如合租页的 family.view），安全机制与独立页完全相同，
 // 只是 init.context 多带 slot 与 viewId，让插件知道自己是独立页还是嵌入视图。
 // propose 支持单步 { action, args } 与原子组合 { steps }；ui.attachReceiptFiles 弹宿主原生的选图确认卡，插件拿不到文件字节。
+// ui.setModal(true) 让插件弹窗与宿主遮罩拼成一整块：帧外四条同色遮罩、帧去圆角并提到工具栏之上、锁住背后页面滚动；
+// 点外围遮罩或按 Esc 发 modal-dismiss 给插件。宿主自己的确认卡或选图卡打开时外围遮罩让开，卸载、出错或 setModal(false) 都复原。
 import { Component, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { locale, t } from '../../../shared/i18n.ts';
 import { COLLECTION_ID_RE, PLUGIN_KV_KEY_RE, PLUGIN_RECORD_ID_RE, isDay } from '../../../shared/plugin-contract.ts';
 import { findReceiptOwner } from '../../../shared/files.ts';
@@ -31,6 +34,9 @@ import {
   PROPOSAL_CREATE_TIMEOUT_MS,
   clampPageHeight,
   cleanToast,
+  modalVeils,
+  modalViewport,
+  type FrameRect,
   payloadBytes,
   readThemeTokens,
   takeRate,
@@ -221,6 +227,12 @@ function Frame({
   const live = useRef({ state, today, onFailed });
   live.current = { state, today, onFailed };
   const busy = useRef(false);
+  // 插件弹窗（ui.setModal）：打开期间记录帧的位置，四条外围遮罩跟着帧走
+  const [modalOpen, setModalOpen] = useState(false);
+  const [veil, setVeil] = useState<FrameRect | null>(null);
+  const dismiss = useRef<() => void>(() => {});
+  const hostSheet = useRef(false);
+  hostSheet.current = !!proposal || !!attach;
   // 读账本优先取 store 里最新的一份：提案确认后 await refreshNow() 已更新 store，props 可能还没重渲染
   const latest = () => currentState() ?? live.current.state;
 
@@ -251,6 +263,9 @@ function Frame({
       clearTimeout(entry.timer);
       inflight.delete(callId);
       if (!disposed) win?.postMessage({ type: 'reply', nonce, callId, ok, ...(ok ? { value: value ?? null } : { error: error ?? 'failed' }) }, '*');
+    };
+    dismiss.current = () => {
+      if (!disposed) win?.postMessage({ type: 'modal-dismiss', nonce }, '*');
     };
     const caps = plugin.manifest.capabilities;
     const needRecords = () => {
@@ -342,6 +357,13 @@ function Frame({
           // 只打开存在的非代付订阅；不论找没找到都回同样的结果，不让插件据此探测订阅是否存在
           if (sub && !sub.proxy) openSubscriptionShielded(sub.id);
           return { ok: true };
+        }
+        case 'ui.setModal': {
+          const open = Boolean(a.open);
+          setModalOpen(open);
+          const f = frame.current;
+          const r = f ? f.getBoundingClientRect() : { top: 0, left: 0, right: innerWidth, bottom: innerHeight };
+          return modalViewport(r, innerHeight);
         }
         case 'kvGet': {
           if (!caps.writes.includes('plugin:kv')) throw new Error('plugin may not access kv');
@@ -440,6 +462,7 @@ function Frame({
         setMounted(true);
       } else if (m.type === 'error') {
         done = true;
+        setModalOpen(false);
         onFailed();
       } else if (m.type === 'call') {
         const c = m as CallMsg;
@@ -515,6 +538,40 @@ function Frame({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const el = frame.current;
+    if (!modalOpen || !el) return;
+    // 背后的页面不跟着滚：帧的位置固定，外围遮罩与插件算好的可见区域才一直对得上
+    const root = document.documentElement;
+    const prevOverflow = root.style.overflow;
+    root.style.overflow = 'hidden';
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setVeil({ top: r.top, left: r.left, right: r.right, bottom: r.bottom });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    addEventListener('resize', measure);
+    addEventListener('scroll', measure, true);
+    // Esc（含帧内转发来的）只关插件弹窗；宿主确认卡打开时交给确认卡
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || hostSheet.current) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      dismiss.current();
+    };
+    addEventListener('keydown', onKey, true);
+    return () => {
+      root.style.overflow = prevOverflow;
+      ro.disconnect();
+      removeEventListener('resize', measure);
+      removeEventListener('scroll', measure, true);
+      removeEventListener('keydown', onKey, true);
+      setVeil(null);
+    };
+  }, [modalOpen]);
+
   const settle = (outcome: ProposalOutcome) => {
     proposal?.resolve(outcome);
     setProposal(null);
@@ -523,7 +580,7 @@ function Frame({
     <>
       <iframe
         ref={frame}
-        className={`plg-page-frame ${mounted ? 'on' : ''}`}
+        className={`plg-page-frame ${mounted ? 'on' : ''} ${modalOpen ? 'plg-modal-open' : ''}`}
         // 插件申请的高度（已夹紧）；触顶时页面在 iframe 里照常滚动
         style={height === null ? undefined : ({ height, minHeight: height, flex: 'none' } satisfies CSSProperties)}
         src={base('/api/plugins/page-boot')}
@@ -531,6 +588,16 @@ function Frame({
         referrerPolicy="no-referrer"
         title={title}
       />
+      {modalOpen &&
+        veil &&
+        !proposal &&
+        !attach &&
+        createPortal(
+          modalVeils(veil).map((v, i) => (
+            <div key={i} className="plg-modal-veil" aria-hidden="true" style={v as CSSProperties} onClick={() => dismiss.current()} />
+          )),
+          document.body,
+        )}
       {proposal && (
         <ProposalSheet
           key={proposal.view.proposalId}

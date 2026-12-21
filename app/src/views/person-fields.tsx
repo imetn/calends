@@ -6,7 +6,7 @@ import { Picker } from '../components/Picker.tsx';
 import { Icon } from '../components/icons.tsx';
 import { Seg } from '../components/inputs.tsx';
 import { go } from '../router.ts';
-import { familyViewPath, pluginViewKey, usePlugins, viewsFor } from '../plugins/runtime.ts';
+import { familyViewPath, pluginViewKey, usePlugins, viewTitle, viewsFor } from '../plugins/runtime.ts';
 import { savePerson } from '../store.ts';
 import { contactText } from '../components/Contact.tsx';
 import './people-list.css';
@@ -66,7 +66,7 @@ export function FamilyTabs({ tab }: { tab: string }) {
       onChange={(v) => go(v === 'people' ? 'family/people' : v === 'plans' ? 'family' : (paths.get(v) ?? 'family'))}
       options={[
         ['plans', t('people.tab.plans')],
-        ...modes.map(({ plugin, view }) => [pluginViewKey(plugin.id, view.id), view.title] as [string, string]),
+        ...modes.map(({ plugin, view }) => [pluginViewKey(plugin.id, view.id), viewTitle(plugin, view)] as [string, string]),
         ['people', t('people.tab.people')],
       ]}
     />

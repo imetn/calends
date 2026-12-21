@@ -2,6 +2,8 @@
 // 其余开发者协议示例（如 Webhook、导入、汇率适配器）留在 examples/plugins/ 供参考，不进入面向普通用户的默认市场。
 // 安装仍走 previewBundle / installBundle 的全部清单、哈希与风险扩大检查，来源由服务端标成 official；客户端请求体里写的来源一律不采信。
 import { assessPluginRisk, isPluginSvgIcon, validatePluginManifest, type PluginManifest, type PluginRisk } from '../../shared/plugin-contract.ts';
+import carpoolBundle from '../../examples/plugins/carpool-bundle/bundle.json' with { type: 'json' };
+import carpoolCalendar from '../../examples/plugins/carpool-calendar/bundle.json' with { type: 'json' };
 import monthlyBudgetCard from '../../examples/plugins/monthly-budget-card/bundle.json' with { type: 'json' };
 import nordTheme from '../../examples/plugins/nord-theme/bundle.json' with { type: 'json' };
 import { canonicalJson, type PluginBundle } from './store.ts';
@@ -28,7 +30,7 @@ interface OfficialEntry {
   manifest: PluginManifest;
 }
 
-const RAW: readonly unknown[] = [nordTheme, monthlyBudgetCard];
+const RAW: readonly unknown[] = [nordTheme, monthlyBudgetCard, carpoolBundle, carpoolCalendar];
 
 function summarize(m: PluginManifest): Record<string, number> {
   const out: Record<string, number> = {};

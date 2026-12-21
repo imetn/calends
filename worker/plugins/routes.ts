@@ -273,6 +273,13 @@ const PAGE_BOOT_SCRIPT = `(() => {
       call('ui.attachReceiptFiles', {
         targets: Array.isArray(targets) ? targets.map((x) => (x && typeof x === 'object' ? { subId: str(x.subId), date: str(x.date), receiptId: str(x.receiptId) } : {})) : [],
       }),
+    setModal: (open) => call('ui.setModal', { open: open === true }),
+    onModalDismiss: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      const h = () => { try { fn(); } catch {} };
+      addEventListener('calends:modal-dismiss', h);
+      return () => removeEventListener('calends:modal-dismiss', h);
+    },
   });
   const stepsOf = (steps) => (Array.isArray(steps) ? steps.map((x) => (x && typeof x === 'object' ? { action: str(x.action), args: x.args } : {})) : []);
   const bridge = Object.freeze({
@@ -339,6 +346,10 @@ const PAGE_BOOT_SCRIPT = `(() => {
     if (m.nonce !== nonce) return;
     if (m.type === 'theme') {
       setTheme(m.theme, m.tokens, true);
+      return;
+    }
+    if (m.type === 'modal-dismiss') {
+      dispatchEvent(new CustomEvent('calends:modal-dismiss'));
       return;
     }
     if (m.type !== 'reply' || typeof m.callId !== 'string') return;

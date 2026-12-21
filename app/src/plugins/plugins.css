@@ -301,6 +301,17 @@
 .plg-page-frame.on {
   opacity: 1;
 }
+/* 插件弹窗打开时：帧去圆角并提到工具栏之上，帧外由四条同色遮罩铺满，与帧内遮罩拼成一整块 */
+.plg-page-frame.plg-modal-open {
+  position: relative;
+  z-index: 46;
+  border-radius: 0 !important;
+}
+.plg-modal-veil {
+  position: fixed;
+  z-index: 45;
+  background: var(--backdrop);
+}
 .plg-page-failed {
   display: flex;
   flex-direction: column;

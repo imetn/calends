@@ -37,7 +37,7 @@ import { CarSheet } from './carpool/CarSheet.tsx';
 import { newSub } from './editor/new-sub.ts';
 import { defaultSeats, ConvertSheet } from './carpool/ConvertSheet.tsx';
 import { CarFacts } from './carpool/CarSheet.tsx';
-import { pluginViewKey, usePlugins, viewsFor } from '../plugins/runtime.ts';
+import { pluginViewKey, usePlugins, viewTitle, viewsFor } from '../plugins/runtime.ts';
 
 // 插件贡献的 family.view 视图：只在选中时才加载沙箱帧；没装插件时整段都不会执行
 const PluginSandboxFrame = lazy(() => import('../plugins/PluginPageView.tsx').then((m) => ({ default: m.PluginSandboxFrame })));
@@ -188,7 +188,7 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
             options={[
               ['grid', t('list.view.grid')] as [string, string],
               ...(phone ? [] : [['list', t('list.view.list')] as [string, string]]),
-              ...pluginViews.map((v) => [pluginViewKey(v.plugin.id, v.view.id), v.view.title] as [string, string]),
+              ...pluginViews.map((v) => [pluginViewKey(v.plugin.id, v.view.id), viewTitle(v.plugin, v.view)] as [string, string]),
             ]}
           />
         )}
@@ -199,7 +199,7 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
             <PluginSandboxFrame
               plugin={picked.plugin}
               entry={picked.view.entry}
-              title={picked.view.title}
+              title={viewTitle(picked.plugin, picked.view)}
               frameKey={`view:${picked.view.slot}:${picked.view.id}`}
               contextExtra={{ slot: picked.view.slot, viewId: picked.view.id }}
               showSource

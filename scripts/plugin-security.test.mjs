@@ -117,7 +117,16 @@ async function installRemote(env, remote, patch) {
 test('示例插件都能通过清单校验、预览与安装，且资源与源文件一致', async () => {
   const root = new URL('../examples/plugins/', import.meta.url);
   const names = readdirSync(root).filter((n) => !n.startsWith('.'));
-  assert.deepEqual(names.sort(), ['bank-csv-importer', 'bark-webhook', 'fx-provider-adapter', 'monthly-budget-card', 'nord-theme', 'resource-ledger']);
+  assert.deepEqual(names.sort(), [
+    'bank-csv-importer',
+    'bark-webhook',
+    'carpool-bundle',
+    'carpool-calendar',
+    'fx-provider-adapter',
+    'monthly-budget-card',
+    'nord-theme',
+    'resource-ledger',
+  ]);
   const env = await freshEnv('examples');
   for (const n of names) {
     const bundle = JSON.parse(readFileSync(new URL(`${n}/bundle.json`, root), 'utf8'));

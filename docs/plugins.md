@@ -291,6 +291,8 @@ A `nav.page` runs inside `/api/plugins/page-boot`, a host-written page loaded in
 | `propose(action, args)` or `propose({ steps })`       | `proposal:write`                         | `{ confirmed, results? }` after the user decides; `results` lists each step with any created ids                                                      |
 | `proposeBatch(steps)`                                 | `proposal:write`                         | Same as `propose({ steps })`                                                                                                                          |
 | `ui.attachReceiptFiles(targets)`                      | `proposal:write` and `share:collections` | Opens a host file picker; one file is attached to up to 8 receipts `{ subId, date, receiptId }` (the receipt date must match). Returns `{ attached }` |
+| `ui.setModal(open)`                                   | nothing                                  | `{ ok, visibleTop, visibleHeight, viewportHeight }`: the part of your frame the user can see, for centering a dialog                                  |
+| `ui.onModalDismiss(fn)`                               | nothing                                  | Calls `fn` when the user clicks the host backdrop or presses Escape while your modal is open; returns an unsubscribe function                         |
 
 `kvGet` and `kvSet` remain as aliases of `kv.get` and `kv.set`.
 
@@ -301,6 +303,7 @@ Host-enforced rules (the frame's own checks are only early errors; the parent re
 - `ui.toast`: control, zero-width and bidi characters are stripped, up to 120 characters, tones `info`, `success`, `warning` only (no `error`, no action buttons), only while the page is visible, at most 1 per second. The toast is prefixed with your plugin name and replaces your previous toast.
 - `ui.navigate`: once per page mount, refused while a proposal sheet is open. It only opens an existing non-proxy subscription and always answers `{ ok: true }`, so it cannot be used to probe IDs. The detail view ignores clicks, taps and Enter for 500 ms after opening to prevent click-jacking.
 - `propose`: one sheet at a time; `create_subscription`, `update_subscription`, `record_payment`, `record_receivable`, `set_share` and `save_share_member` only (no deletes). A batch has 1 to 8 steps, previewed in order on the same draft and written together or not at all; the request body is at most 32 KiB. Except for `create_subscription`, pass the subscription's exact `id`; members are matched by id or a unique exact name, roster people by id only. Proxy subscriptions are invisible. `set_share` may only set role `owner` on a plan you do not merely join, with `rule_from` not in the past, `seats` not below the members aboard plus the owner, and `since` / `collect_from` only while unset; `save_share_member` may not pass an `id`, `null` or blank text, and updating an existing member accepts only `fee`, `fee_currency`, `bill_every`, `follow_rule` and a `fee_from` not in the past. `record_receivable` records shared-plan receipts only (no `kind: 'proxy'`, no `person`), and `update_subscription` may not set `shift_billing`. A failed proposal rejects with a fixed code (`invalid_proposal`, `not_found`, `action_forbidden`, `proposal_scope`, `rate_limited`, ...) and no ledger text. At most 20 proposals and 30 failed requests per plugin per hour; each expires after 10 minutes, and confirming fails if any touched subscription changed since the preview. The sheet shows the host's own dry-run diff for every step, never your text, including each sharing change and any roster people the batch will create. The create request times out after 15 s; waiting for the user does not.
+- `ui.setModal(true)`: the host dims everything outside your frame with `--backdrop`, raises the frame above its toolbar, removes the frame's corner radius and stops the page behind from scrolling, so your own backdrop (use `var(--backdrop)`) and the host's join into one. Call it again after a resize to refresh the visible area; `ui.setModal(false)`, an unmount or a crash restores everything. While a host proposal or file sheet is open the host backdrop steps aside so the two never stack.
 - `ui.attachReceiptFiles`: the user picks the file in a host sheet; the plugin never sees its bytes. Receipts attached together count as one receipt for duplicate checks, so one screenshot covering several members is not flagged as a reused receipt.
 
 ### Theme tokens
@@ -312,7 +315,9 @@ The host reads computed values from its own root and pushes these tokens to your
 | Surfaces | `--bg`, `--bg-elevated`, `--surface`, `--sidebar`, `--card`, `--card-2` |
 | Text     | `--label`, `--label-2`, `--label-3`, `--ink`, `--on-ink`                |
 | Lines    | `--line`, `--sep`                                                       |
-| Accent   | `--accent`, `--accent-solid`, `--orange`                                |
+| Accent   | `--accent`, `--accent-solid`, `--orange`, `--green`, `--red`            |
+| Fills    | `--fill`, `--fill-2`, `--gray-7`, `--gray-8`, `--gray-9`, `--backdrop`  |
+| Unpaid   | `--unpaid-hatch`, `--unpaid-line`, `--unpaid-border`                    |
 | Money    | `--gain`, `--loss` (follow the user's red/green preference)             |
 | Radii    | `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill`, `--r`     |
 | Fonts    | `--font-sans`, `--font-mono`                                            |
@@ -525,5 +530,5 @@ The curated registry lives in the separate `calends-plugins` repository and is s
 ## See also
 
 - [`@calends/plugin-sdk`](../packages/plugin-sdk/README.md): TypeScript types and helpers for everything above.
-- [`examples/plugins/`](../examples/plugins/): one example per tier, plus the `resource-ledger` reference.
+- [`examples/plugins/`](../examples/plugins/): one example per tier, the official `carpool-bundle` and `carpool-calendar` view plugins, plus the `resource-ledger` reference.
 - [Architecture](../ARCHITECTURE.md) and [self-hosting guide](self-hosting.md).

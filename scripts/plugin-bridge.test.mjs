@@ -11,8 +11,11 @@ import {
   PAGE_MAX_PAYLOAD_BYTES,
   PAGE_MIN_HEIGHT,
   TOAST_MAX_CHARS,
+  MODAL_MIN_VISIBLE,
   clampPageHeight,
   cleanToast,
+  modalVeils,
+  modalViewport,
   payloadBytes,
   takeRate,
 } from '../app/src/plugins/bridge-limits.ts';
@@ -357,4 +360,64 @@ test('宿主侧桥接限制：参数按序列化字节计、循环引用视为�
   for (let i = 0; i < 20; i++) assert.equal(takeRate(recent, 1000, 20), true);
   assert.equal(takeRate(recent, 1500, 20), false);
   assert.equal(takeRate(recent, 2000, 20), true, '一秒后窗口滑过');
+});
+
+test('ui.setModal：引导页暴露 setModal 与 onModalDismiss，宿主回可见区域并用四条外围遮罩铺满帧外，遮罩与帧内同一令牌', async () => {
+  const html = await (await boot('page-boot')).text();
+  assert.match(html, /setModal: \(open\) => call\('ui\.setModal', \{ open: open === true \}\)/);
+  assert.match(html, /m\.type === 'modal-dismiss'/);
+  assert.match(html, /calends:modal-dismiss/);
+  assert.ok(PAGE_THEME_TOKENS.includes('--backdrop'));
+  for (const k of ['--gray-9', '--fill-2', '--unpaid-hatch', '--unpaid-line', '--unpaid-border', '--green', '--red'])
+    assert.ok(PAGE_THEME_TOKENS.includes(k), k);
+
+  // 帧在视口中间：可见区域从帧顶开始，高度到视口底边为止
+  assert.deepEqual(modalViewport({ top: 120, left: 260, right: 1240, bottom: 2400 }, 800), {
+    ok: true,
+    visibleTop: 0,
+    visibleHeight: 680,
+    viewportHeight: 800,
+  });
+  // 短页面（只有一张卡片，帧底高于视口底）：仍给足到视口底边的可用高度，插件才能撑开帧不裁切弹窗
+  assert.deepEqual(modalViewport({ top: 102, left: 292, right: 1248, bottom: 537 }, 800), {
+    ok: true,
+    visibleTop: 0,
+    visibleHeight: 698,
+    viewportHeight: 800,
+  });
+  // 帧已向上滚出 900 px：可见区域从帧内 900 px 处开始，占满整个视口
+  assert.deepEqual(modalViewport({ top: -900, left: 260, right: 1240, bottom: 1500 }, 800), {
+    ok: true,
+    visibleTop: 900,
+    visibleHeight: 800,
+    viewportHeight: 800,
+  });
+  // 帧几乎滚出：仍按最小可见高度居中，不把弹窗压扁
+  assert.equal(modalViewport({ top: 700, left: 0, right: 100, bottom: 1600 }, 800).visibleHeight, MODAL_MIN_VISIBLE);
+
+  // 四条遮罩正好铺满帧外：上条到帧顶，下条从帧底起，左右两条与帧等高
+  const rect = { top: 120, left: 260, right: 1240, bottom: 2400 };
+  const [top, bottom, left, right] = modalVeils(rect);
+  assert.deepEqual(top, { top: 0, left: 0, right: 0, height: 120 });
+  assert.deepEqual(bottom, { top: 2400, left: 0, right: 0, bottom: 0 });
+  assert.deepEqual(left, { top: 120, left: 0, width: 260, height: 2280 });
+  assert.deepEqual(right, { top: 120, left: 1240, right: 0, height: 2280 });
+  // 帧顶已滚出视口：上条高度为 0，左右两条从视口顶部开始
+  const scrolled = modalVeils({ top: -300, left: 260, right: 1240, bottom: 500 });
+  assert.equal(scrolled[0].height, 0);
+  assert.equal(scrolled[2].top, 0);
+  assert.equal(scrolled[2].height, 500);
+
+  const { readFileSync } = await import('node:fs');
+  const view = readFileSync(new URL('../app/src/plugins/PluginPageView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /case 'ui\.setModal'/);
+  // 宿主确认卡或选图卡打开时外围遮罩让开；卸载与出错都复原滚动
+  assert.match(view, /modalOpen &&\s+veil &&\s+!proposal &&\s+!attach &&/);
+  assert.match(view, /root\.style\.overflow = prevOverflow/);
+  assert.match(view, /m\.type === 'error'\) \{\s+done = true;\s+setModalOpen\(false\)/);
+  const css = readFileSync(new URL('../app/src/plugins/plugins.css', import.meta.url), 'utf8');
+  assert.match(css, /\.plg-modal-veil \{[^}]*position: fixed;[^}]*background: var\(--backdrop\);/);
+  assert.match(css, /\.plg-page-frame\.plg-modal-open \{[^}]*border-radius: 0 !important;/);
+  const tokens = readFileSync(new URL('../app/src/design-tokens.css', import.meta.url), 'utf8');
+  assert.equal(tokens.match(/--backdrop: color-mix\(in srgb, var\(--black-a12\) \d+%, transparent\);/g)?.length, 2, 'light and dark backdrop');
 });

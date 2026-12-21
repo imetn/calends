@@ -62,3 +62,45 @@ export function clampPageHeight(raw: unknown): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) throw new Error('invalid height');
   return Math.round(Math.min(PAGE_MAX_HEIGHT, Math.max(PAGE_MIN_HEIGHT, raw)));
 }
+
+/** 帧在视口里的矩形（getBoundingClientRect 的子集） */
+export interface FrameRect {
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+}
+/** 插件弹窗最少按这么高的可见区域居中：帧几乎滚出视口时也不把弹窗压扁 */
+export const MODAL_MIN_VISIBLE = 240;
+
+/** ui.setModal 的回复：从帧顶部到视口底边的可用高度，插件据此撑开帧并把弹窗居中，短页面也不会把弹窗底边裁掉 */
+export function modalViewport(rect: FrameRect, viewportHeight: number) {
+  const top = Math.max(0, rect.top);
+  return {
+    ok: true,
+    visibleTop: Math.round(Math.max(0, -rect.top)),
+    visibleHeight: Math.round(Math.max(MODAL_MIN_VISIBLE, viewportHeight - top)),
+    viewportHeight: Math.round(viewportHeight),
+  };
+}
+
+/** 帧外围的四条遮罩（上、下、左、右）：正好铺满帧以外的视口，互不重叠、不压到帧上 */
+export function modalVeils(rect: FrameRect): CSSRect[] {
+  const top = Math.max(0, rect.top);
+  const bottom = Math.max(top, rect.bottom);
+  const side = bottom - top;
+  return [
+    { top: 0, left: 0, right: 0, height: top },
+    { top: bottom, left: 0, right: 0, bottom: 0 },
+    { top, left: 0, width: Math.max(0, rect.left), height: side },
+    { top, left: Math.max(0, rect.right), right: 0, height: side },
+  ];
+}
+export interface CSSRect {
+  top: number;
+  left: number;
+  right?: number;
+  bottom?: number;
+  width?: number;
+  height?: number;
+}

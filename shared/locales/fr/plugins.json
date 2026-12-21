@@ -21,7 +21,9 @@
       "monthlyBudgetCard": "Montre la part du budget mensuel utilisée par vos abonnements",
       "barkWebhook": "Envoie les rappels sur iPhone avec Bark",
       "bankCsvImporter": "Convertit le CSV bancaire en abonnements",
-      "fxProviderAdapter": "Synchronise les taux de change depuis un service externe"
+      "fxProviderAdapter": "Synchronise les taux de change depuis un service externe",
+      "carpoolBundle": "Regroupez des partages, répartissez le prix et encaissez en une fois",
+      "carpoolCalendar": "Calendrier des paiements reçus et dus des partages"
     },
     "github": "Communauté GitHub",
     "unreviewed": "Non vérifié",
@@ -300,6 +302,18 @@
         "what2": "Peut également afficher le nombre d’abonnements sur votre page publique.",
         "when1": "Lorsque vous souhaitez suivre un plafond mensuel d’abonnements en un coup d’œil.",
         "when2": "Personnalisez le montant du budget (100 par défaut) dans la configuration après installation."
+      },
+      "carpoolBundle": {
+        "what1": "Regroupe plusieurs abonnements partagés en un forfait à prix unique, réparti entre eux selon le coût ou à la main.",
+        "what2": "Ajoute des membres et enregistre le paiement sur chaque abonnement après votre confirmation, avec un seul justificatif pour tous.",
+        "when1": "Quand une personne vous paie plusieurs services partagés ensemble, comme un forfait multimédia familial.",
+        "when2": "Accessible sur la page Partagés entre Abonnements et Personnes ; une carte de l’aperçu montre ce qui reste dû."
+      },
+      "carpoolCalendar": {
+        "what1": "Ajoute une vue Calendrier à côté de Cartes et Liste sur la page Partagés, avec les paiements reçus et dus par mois.",
+        "what2": "Enregistre un paiement dû en un geste après confirmation et permet d’ajouter un justificatif manquant.",
+        "when1": "Quand vous voulez voir qui a payé quel jour et qui est en retard ce mois-ci.",
+        "when2": "Avant de relancer ou en fin de mois pour vérifier les justificatifs."
       }
     }
   },
@@ -309,5 +323,9 @@
     "confirm": "Joindre",
     "cancel": "Annuler",
     "done": "Justificatif joint"
+  },
+  "officialView": {
+    "bundles": "Forfaits",
+    "calendar": "Calendrier"
   }
 }

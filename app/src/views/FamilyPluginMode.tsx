@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { Toolbar } from '../components/ui.tsx';
-import { pluginViewKey, usePlugins, viewsFor } from '../plugins/runtime.ts';
+import { pluginViewKey, usePlugins, viewTitle, viewsFor } from '../plugins/runtime.ts';
 import { replaceRoute } from '../router.ts';
 import { FamilyTabs } from './person-fields.tsx';
 
@@ -31,7 +31,7 @@ export function FamilyPluginMode({ route, state, today }: { route: string; state
           <PluginSandboxFrame
             plugin={plugin}
             entry={view.entry}
-            title={view.title}
+            title={viewTitle(plugin, view)}
             frameKey={`view:${view.slot}:${view.id}`}
             contextExtra={{ slot: view.slot, viewId: view.id }}
             showSource

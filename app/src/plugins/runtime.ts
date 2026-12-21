@@ -1,7 +1,7 @@
 // 浏览器端插件运行时：登录后异步读 /api/plugins，跟踪 plugin_rev，按安全模式（?safe=1）决定是否启用任何插件。
 // 一个插件都没装时：不改页面样式、不写本机存储、各插槽不渲染任何东西。读取失败（离线、旧服务器）同样当作没有插件。
 import { useSyncExternalStore } from 'react';
-import { locale, setLocaleOverlay } from '../../../shared/i18n.ts';
+import { locale, setLocaleOverlay, t } from '../../../shared/i18n.ts';
 import {
   THEME_TOKENS,
   validateThemePack,
@@ -327,6 +327,18 @@ export function viewsFor(s: PluginSnapshot, slot: ViewSlot): Array<{ plugin: Cli
 
 /** 嵌入视图在切换器里的键：plugin:<插件 ID>:<视图 ID> */
 export const pluginViewKey = (pluginId: string, viewId: string) => `plugin:${pluginId}:${viewId}`;
+
+/** 官方插件视图的本地化标签：只认服务端写入的官方来源（安装时已核对清单与官方包逐字节一致），第三方插件照用清单里的 view.title */
+const OFFICIAL_VIEW_TITLES: Readonly<Record<string, string>> = {
+  'carpool-bundle:bundles': 'plugins.officialView.bundles',
+  'carpool-calendar:calendar': 'plugins.officialView.calendar',
+};
+
+/** 视图在切换器与沙箱帧上的标题 */
+export function viewTitle(plugin: Pick<ClientPlugin, 'id' | 'sourceType'>, view: Pick<PluginViewDecl, 'id' | 'title'>): string {
+  const key = plugin.sourceType === 'official' ? OFFICIAL_VIEW_TITLES[`${plugin.id}:${view.id}`] : undefined;
+  return key ? t(key) : view.title;
+}
 
 /** 合租页 family.mode 视图的路由：family/view/<插件 ID>/<视图 ID> */
 export const familyViewPath = (pluginId: string, viewId: string) => `family/view/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;

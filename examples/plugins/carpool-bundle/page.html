@@ -1,0 +1,5276 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Carpool Bundles</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: transparent;
+        color: var(--label, CanvasText);
+        font-family: var(--font-sans, system-ui, sans-serif);
+        font-size: 14px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+      #app {
+        display: grid;
+        gap: 14px;
+        align-content: start;
+        padding: 2px 0 16px;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+      .muted {
+        color: var(--label-2, GrayText);
+      }
+      .faint {
+        color: var(--label-3, GrayText);
+      }
+      .gain {
+        color: var(--gain, CanvasText);
+      }
+      .loss {
+        color: var(--loss, CanvasText);
+      }
+      .warn {
+        color: var(--orange, CanvasText);
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button {
+        font-size: 13px;
+        cursor: pointer;
+        color: var(--label, CanvasText);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input[type='checkbox']:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--accent-solid, Highlight) 55%, transparent);
+        outline-offset: 1px;
+      }
+      input[type='checkbox'] {
+        width: 17px;
+        height: 17px;
+        margin: 0;
+        flex: none;
+        accent-color: var(--accent-solid, Highlight);
+        cursor: pointer;
+      }
+
+      /* ---------- top metrics and toolbar ---------- */
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .metric,
+      .card {
+        background: var(--card, Canvas);
+        border: 0.5px solid var(--sep, transparent);
+        border-radius: var(--radius-lg, 14px);
+        min-width: 0;
+      }
+      .metric {
+        padding: 14px 16px;
+        display: grid;
+        gap: 4px;
+      }
+      .metric .k {
+        font-size: 12px;
+        color: var(--label-2, GrayText);
+      }
+      .metric .v {
+        font-size: 22px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        overflow-wrap: anywhere;
+      }
+      .metric .s {
+        font-size: 12px;
+        color: var(--label-3, GrayText);
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .seg {
+        display: inline-flex;
+        background: var(--card-2, ButtonFace);
+        border-radius: var(--radius-pill, 999px);
+        padding: 2px;
+        gap: 2px;
+        max-width: 100%;
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--label-2, GrayText);
+        padding: 5px 14px;
+        border-radius: var(--radius-pill, 999px);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .seg button.on {
+        background: var(--card, Canvas);
+        color: var(--label, CanvasText);
+        font-weight: 600;
+        box-shadow: 0 1px 2px color-mix(in srgb, var(--label, CanvasText) 14%, transparent);
+      }
+      .seg.sm button {
+        padding: 3px 10px;
+        font-size: 12.5px;
+      }
+      .seg.fill {
+        display: flex;
+        width: 100%;
+      }
+      .seg.fill button {
+        flex: 1;
+        min-width: 0;
+        padding-inline: 4px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 14px;
+        border: 0.5px solid var(--line, GrayText);
+        background: var(--card, Canvas);
+        border-radius: var(--radius-pill, 999px);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .btn.primary {
+        background: var(--ink, CanvasText);
+        border-color: var(--ink, CanvasText);
+        color: var(--on-ink, Canvas);
+      }
+      .btn.small {
+        height: 28px;
+        padding: 0 11px;
+        font-size: 12.5px;
+      }
+      .btn.ghost {
+        border-color: transparent;
+        background: transparent;
+        color: var(--accent, LinkText);
+        padding-inline: 6px;
+      }
+      .note {
+        font-size: 12.5px;
+        padding: 8px 12px;
+        border-radius: var(--radius-md, 10px);
+        background: color-mix(in srgb, var(--orange, CanvasText) 10%, transparent);
+        color: var(--orange, CanvasText);
+      }
+      .flash {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+        border-radius: var(--radius-md, 10px);
+        background: color-mix(in srgb, var(--gain, CanvasText) 11%, var(--card, Canvas));
+        color: var(--label, CanvasText);
+        font-size: 13px;
+      }
+      .flash.err {
+        background: color-mix(in srgb, var(--loss, CanvasText) 11%, var(--card, Canvas));
+      }
+      .flash.warn {
+        background: color-mix(in srgb, var(--orange, CanvasText) 11%, var(--card, Canvas));
+      }
+      .flash span {
+        flex: 1;
+        min-width: 180px;
+      }
+      .err-line {
+        font-size: 12.5px;
+        color: var(--loss, CanvasText);
+        padding: 0 14px;
+      }
+
+      /* ---------- subscription icons: stable token tone per name ---------- */
+      .ico {
+        --s: 22px;
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: var(--s);
+        height: var(--s);
+        border-radius: calc(var(--s) * 0.225);
+        font-size: calc(var(--s) * 0.5);
+        font-weight: 650;
+        line-height: 1;
+        background: color-mix(in srgb, var(--tone) 17%, var(--card, Canvas));
+        color: var(--tone);
+        user-select: none;
+      }
+      .tone-0 {
+        --tone: var(--accent-solid, Highlight);
+      }
+      .tone-1 {
+        --tone: var(--gain, CanvasText);
+      }
+      .tone-2 {
+        --tone: var(--orange, CanvasText);
+      }
+      .tone-3 {
+        --tone: var(--loss, CanvasText);
+      }
+      .tone-4 {
+        --tone: var(--ink, CanvasText);
+      }
+      .tone-5 {
+        --tone: color-mix(in srgb, var(--accent-solid, Highlight) 55%, var(--gain, CanvasText));
+      }
+      .tone-6 {
+        --tone: color-mix(in srgb, var(--orange, CanvasText) 55%, var(--loss, CanvasText));
+      }
+      .tone-7 {
+        --tone: color-mix(in srgb, var(--accent-solid, Highlight) 55%, var(--loss, CanvasText));
+      }
+      /* Concentric icon cluster: R_out = R_in + pad (9 = 5 + 4); 1 single / 2 side by side / 3 pyramid / 4 grid / 5+ three and +N */
+      .sg-icon-grid {
+        --sg-s: 40px;
+        --sg-pad: 4px;
+        --sg-gap: 2px;
+        --sg-r-out: 9px;
+        --sg-r-in: 5px;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--sg-gap);
+        width: var(--sg-s);
+        height: var(--sg-s);
+        padding: var(--sg-pad);
+        border-radius: var(--sg-r-out);
+        background: var(--fill-2, var(--card-2, ButtonFace));
+        box-shadow: inset 0 0 0 0.5px var(--line, GrayText);
+        flex-shrink: 0;
+      }
+      .sg-icon-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--sg-gap);
+      }
+      .sg-icon-grid .ico {
+        border-radius: var(--sg-r-in);
+      }
+      .sg-icon-more {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--sg-tile, 15px);
+        height: var(--sg-tile, 15px);
+        border-radius: var(--sg-r-in);
+        background: var(--fill, var(--card, Canvas));
+        box-shadow: inset 0 0 0 0.5px var(--line, GrayText);
+        color: var(--label-2, GrayText);
+        font-size: 9px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.04em;
+        line-height: 1;
+      }
+
+      /* ---------- bundle cards ---------- */
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+        gap: 14px;
+        align-items: start;
+      }
+      .card {
+        padding: 16px;
+        display: grid;
+        gap: 12px;
+        align-content: start;
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .card-title {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        gap: 1px;
+      }
+      .card-title h3 {
+        margin: 0;
+        font-size: 15.5px;
+        font-weight: 650;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card-title .sub {
+        font-size: 12.5px;
+        color: var(--label-2, GrayText);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pills {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        flex: none;
+        max-width: 50%;
+      }
+      .pill {
+        font-size: 12px;
+        padding: 2px 9px;
+        border-radius: var(--radius-pill, 999px);
+        background: var(--card-2, ButtonFace);
+        color: var(--label-2, GrayText);
+        white-space: nowrap;
+      }
+      .pill.good {
+        color: var(--gain, CanvasText);
+        background: color-mix(in srgb, var(--gain, CanvasText) 12%, transparent);
+      }
+      .pill.bad {
+        color: var(--loss, CanvasText);
+        background: color-mix(in srgb, var(--loss, CanvasText) 12%, transparent);
+      }
+      .pill.warn {
+        color: var(--orange, CanvasText);
+        background: color-mix(in srgb, var(--orange, CanvasText) 14%, transparent);
+      }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 0;
+        background: var(--card-2, ButtonFace);
+        border-radius: var(--radius-pill, 999px);
+        padding: 3px 10px 3px 4px;
+        font-size: 12px;
+        max-width: 100%;
+        min-width: 0;
+      }
+      .tag .ico {
+        border-radius: 50%;
+      }
+      .tag .nm {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tag:hover {
+        color: var(--accent, LinkText);
+      }
+      .tag.off {
+        padding-left: 10px;
+        text-decoration: line-through;
+        color: var(--label-3, GrayText);
+        cursor: default;
+      }
+      .fin {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        background: var(--card-2, ButtonFace);
+        border-radius: var(--radius-md, 10px);
+        padding: 10px 12px;
+      }
+      .fin div {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+      }
+      .fin .k {
+        font-size: 11.5px;
+        color: var(--label-2, GrayText);
+      }
+      .fin .v {
+        font-size: 15px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .acts {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        padding-top: 2px;
+      }
+      .sub-title {
+        margin: 4px 0 0;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--label-2, GrayText);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th {
+        text-align: right;
+        font-weight: 500;
+        font-size: 11.5px;
+        color: var(--label-2, GrayText);
+        padding: 4px 0 6px 8px;
+        white-space: nowrap;
+      }
+      td {
+        text-align: right;
+        padding: 7px 0 7px 8px;
+        border-top: 0.5px solid var(--sep, GrayText);
+        vertical-align: top;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        padding-left: 0;
+        overflow-wrap: anywhere;
+      }
+      .mrow {
+        display: grid;
+        gap: 6px;
+        padding: 10px 0;
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .mrow-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .mrow-head strong {
+        font-weight: 600;
+      }
+      .cov {
+        display: grid;
+        gap: 4px;
+        font-size: 12.5px;
+      }
+      .cov > div {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .cov > div > span:first-child {
+        flex: 1;
+        min-width: 120px;
+        overflow-wrap: anywhere;
+      }
+      .cov small {
+        display: block;
+        font-size: 11.5px;
+      }
+      .empty {
+        text-align: center;
+        padding: 36px 20px;
+        display: grid;
+        gap: 10px;
+        justify-items: center;
+      }
+      .empty h3 {
+        margin: 0;
+        font-size: 16px;
+      }
+      .empty p {
+        margin: 0;
+        max-width: 360px;
+      }
+      .rings {
+        width: 44px;
+        height: 44px;
+        color: var(--accent-solid, Highlight);
+      }
+
+      /* ---------- narrow sheet (host Sheet narrow) ---------- */
+      /* Same --backdrop as the four host strips around the frame: square corners, no fade, so the seams never show */
+      .scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        border-radius: 0;
+        overflow-y: auto;
+        scrollbar-width: none;
+        background: var(--backdrop, color-mix(in srgb, var(--label, CanvasText) 16%, transparent));
+      }
+      .scrim::-webkit-scrollbar,
+      .sheet-port::-webkit-scrollbar {
+        display: none;
+      }
+      .sheet-port {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 100%;
+        padding: 20px 16px;
+      }
+      /* Host modal: the port is exactly the part of the frame on screen; a taller sheet scrolls inside it instead of being cut */
+      .scrim.host {
+        overflow: hidden;
+      }
+      .scrim.host .sheet-port {
+        position: absolute;
+        left: 0;
+        right: 0;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+      }
+      .scrim.host .sheet {
+        margin: auto 0;
+        max-height: 100%;
+        overflow: hidden;
+      }
+      .scrim.host .sheet-head,
+      .scrim.host .dt-head,
+      .scrim.host .sheet-foot {
+        flex: none;
+      }
+      .scrim.host .sheet-body,
+      .scrim.host .dt-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      .scrim.pending {
+        visibility: hidden;
+      }
+      .under-host .scrim {
+        background: transparent;
+      }
+      .sheet {
+        width: min(460px, 100%);
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg, Canvas);
+        border-radius: 20px;
+        box-shadow:
+          0 0 0 0.5px var(--line, GrayText),
+          0 18px 48px color-mix(in srgb, var(--label, CanvasText) 20%, transparent);
+        outline: none;
+        animation: sheet-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      @keyframes sheet-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px) scale(0.985);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sheet {
+          animation: none;
+        }
+      }
+      .sheet-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 18px 10px;
+      }
+      .sheet-head h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .x-btn {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--card-2, ButtonFace);
+        color: var(--label-2, GrayText);
+        font-size: 17px;
+        line-height: 1;
+      }
+      .sheet-body {
+        display: grid;
+        gap: 18px;
+        padding: 6px 18px 16px;
+        min-width: 0;
+      }
+      .sheet-foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 18px 14px;
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .sheet-hint {
+        font-size: 12px;
+        color: var(--label-2, GrayText);
+        padding: 0 14px;
+        margin-top: -10px;
+      }
+
+      /* ---------- iOS grouped list: Group + Cell ---------- */
+      .group {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      .group-title {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--label-2, GrayText);
+        padding: 0 14px;
+      }
+      .group-body {
+        background: var(--card, Canvas);
+        border: 0.5px solid var(--sep, transparent);
+        border-radius: 14px;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .group-body > * {
+        position: relative;
+      }
+      .group-body > * + :not(.cell) {
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .group-body > * + .cell::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 14px;
+        right: 0;
+        height: 0.5px;
+        background: var(--sep, GrayText);
+      }
+      .cell {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 46px;
+        padding: 8px 14px;
+        min-width: 0;
+        font-size: 14px;
+      }
+      .cell-l {
+        flex: none;
+        max-width: 58%;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        overflow-wrap: anywhere;
+      }
+      .cell-l small {
+        font-size: 12px;
+        color: var(--label-2, GrayText);
+      }
+      .cell-r {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 8px;
+        color: var(--label-2, GrayText);
+        font-variant-numeric: tabular-nums;
+      }
+      .cell-r input[type='text'] {
+        flex: 1;
+        width: 100%;
+        min-width: 0;
+        padding: 4px 0;
+        border: 0;
+        outline: 0;
+        background: none;
+        color: var(--label, CanvasText);
+        font-size: 14px;
+        text-align: right;
+      }
+      .cell-r input[type='text'].amt {
+        max-width: 130px;
+        font-variant-numeric: tabular-nums;
+      }
+      .cell-r input[type='text'].date {
+        max-width: 110px;
+      }
+      .cell-r input.bad {
+        color: var(--loss, CanvasText);
+      }
+      input::placeholder {
+        color: var(--label-3, GrayText);
+      }
+      .seg-cell .seg {
+        flex: 1;
+      }
+      /* compact select: native control without chrome, chevron drawn with borders */
+      .sel {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        max-width: 100%;
+      }
+      .sel select {
+        appearance: none;
+        -webkit-appearance: none;
+        max-width: 100%;
+        height: 26px;
+        padding: 0 22px 0 10px;
+        border: 0;
+        border-radius: var(--radius-pill, 999px);
+        background: var(--card-2, ButtonFace);
+        color: var(--label, CanvasText);
+        font-size: 12.5px;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        cursor: pointer;
+      }
+      .sel::after {
+        content: '';
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        width: 5px;
+        height: 5px;
+        margin-top: -4px;
+        border: solid var(--label-2, GrayText);
+        border-width: 0 1.5px 1.5px 0;
+        transform: rotate(45deg);
+        pointer-events: none;
+      }
+      .sel.accent select {
+        background: color-mix(in srgb, var(--accent-solid, Highlight) 10%, transparent);
+        color: var(--accent, LinkText);
+      }
+      .sel.accent::after {
+        border-color: var(--accent, LinkText);
+      }
+      /* stepper: minus value plus in one capsule */
+      .stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: var(--radius-pill, 999px);
+        background: var(--card-2, ButtonFace);
+      }
+      .stepper button {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        font-size: 16px;
+        line-height: 1;
+      }
+      .stepper button:hover:not(:disabled) {
+        background: var(--card, Canvas);
+      }
+      .stepper output {
+        min-width: 46px;
+        text-align: center;
+        color: var(--label, CanvasText);
+        font-size: 13.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      /* switch */
+      .switch {
+        position: relative;
+        flex: none;
+        width: 42px;
+        height: 26px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-pill, 999px);
+        background: var(--line, GrayText);
+        transition: background 160ms ease;
+      }
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--card, Canvas);
+        box-shadow: 0 1px 3px color-mix(in srgb, var(--label, CanvasText) 24%, transparent);
+        transition: transform 160ms ease;
+      }
+      .switch[aria-checked='true'] {
+        background: var(--gain, CanvasText);
+      }
+      .switch[aria-checked='true']::after {
+        transform: translateX(16px);
+      }
+      /* people quick pick */
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 10px 14px;
+      }
+      .chip {
+        border: 0.5px solid var(--line, GrayText);
+        background: transparent;
+        border-radius: var(--radius-pill, 999px);
+        padding: 3px 11px;
+        font-size: 12.5px;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .chip.on {
+        background: var(--ink, CanvasText);
+        border-color: var(--ink, CanvasText);
+        color: var(--on-ink, Canvas);
+      }
+      .mini-chip {
+        border: 0;
+        background: var(--card-2, ButtonFace);
+        border-radius: var(--radius-pill, 999px);
+        padding: 2px 9px;
+        font-size: 12px;
+        color: var(--label-2, GrayText);
+        flex: none;
+      }
+      .mini-chip.on {
+        background: color-mix(in srgb, var(--accent-solid, Highlight) 12%, transparent);
+        color: var(--accent, LinkText);
+        font-weight: 600;
+      }
+      /* subscription picker */
+      .sg-sub-pick-list {
+        display: flex;
+        flex-direction: column;
+        max-height: 220px;
+        overflow-y: auto;
+        scrollbar-width: none;
+      }
+      .sg-sub-pick-list::-webkit-scrollbar {
+        display: none;
+      }
+      .sg-sub-pick {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        padding: 9px 14px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .sg-sub-pick + .sg-sub-pick {
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .sg-sub-pick.off {
+        cursor: default;
+        color: var(--label-3, GrayText);
+      }
+      .sg-pick-name {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+      }
+      .sg-pick-name .nm {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sg-pick-name small {
+        font-size: 11.5px;
+        color: var(--label-2, GrayText);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sg-pick-price {
+        flex: none;
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      /* progressive split disclosure */
+      .sg-split-toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 14px;
+      }
+      .sg-split-preview {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        font-size: 12.5px;
+      }
+      .sg-split-preview-line {
+        color: var(--label-2, GrayText);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sg-micro-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        flex: none;
+        padding: 3px 8px;
+        border: 0;
+        border-radius: var(--radius-sm, 8px);
+        background: transparent;
+        color: var(--label-2, GrayText);
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .sg-micro-btn.accent {
+        color: var(--accent, LinkText);
+      }
+      .sg-micro-btn.accent:hover {
+        background: color-mix(in srgb, var(--accent-solid, Highlight) 10%, transparent);
+      }
+      .chev {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border: solid currentColor;
+        border-width: 1.5px 1.5px 0 0;
+        transform: rotate(45deg);
+      }
+      .chev.down {
+        transform: rotate(135deg);
+        margin-top: -3px;
+      }
+      .sg-split-editor {
+        display: flex;
+        flex-direction: column;
+        background: color-mix(in srgb, var(--card-2, ButtonFace) 55%, var(--card, Canvas));
+      }
+      .sg-split-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-width: 0;
+        padding: 6px 14px;
+      }
+      .sg-split-row + .sg-split-row,
+      .sg-split-foot {
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .sg-split-row-name {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        font-size: 13px;
+      }
+      .sg-split-row-name .nm {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sg-split-row-name small {
+        font-size: 11.5px;
+        color: var(--label-2, GrayText);
+        white-space: nowrap;
+      }
+      .sg-split-row input[type='text'] {
+        flex: none;
+        width: 92px;
+        height: 28px;
+        padding: 0 10px;
+        border: 0.5px solid var(--line, GrayText);
+        border-radius: var(--radius-sm, 8px);
+        background: var(--card, Canvas);
+        color: var(--label, CanvasText);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        outline: none;
+      }
+      .sg-split-row input[type='text']:focus {
+        border-color: var(--accent, LinkText);
+      }
+      .sg-split-row input[type='text']:disabled {
+        opacity: 0.45;
+      }
+      .sg-split-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 34px;
+        padding: 6px 14px;
+        font-size: 12.5px;
+        color: var(--label-2, GrayText);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- carpool cards (host car-card + CostPoolCompactBars + CarFacts) ---------- */
+      .small {
+        font-size: 12px;
+      }
+      .late {
+        color: var(--red, var(--loss, CanvasText));
+      }
+      .accent {
+        color: var(--accent, LinkText);
+      }
+      .copy-gap {
+        display: inline-block;
+        width: 0.75em;
+      }
+      .car-cols {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
+        gap: 16px;
+        align-items: start;
+      }
+      .car-card {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+        padding: 18px 20px;
+        background: var(--card, Canvas);
+        border: 0.5px solid var(--sep, transparent);
+        border-radius: 16px;
+        cursor: pointer;
+        transition: border-color 250ms ease-out;
+      }
+      .car-card:hover {
+        border-color: var(--line, GrayText);
+      }
+      .car-card:focus-visible {
+        outline: 1px solid var(--accent-solid, Highlight);
+        outline-offset: 2px;
+      }
+      .car-card.stopped .car-head > :not(.car-seats),
+      .car-card.stopped .sg-compact-gantt,
+      .car-card.stopped .car-facts {
+        filter: grayscale(1);
+        opacity: 0.5;
+      }
+      .car-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .car-id {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        gap: 2px;
+      }
+      .car-name {
+        font-size: 15px;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .car-sub {
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .car-seats {
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+        align-self: flex-start;
+        height: 24px;
+        padding: 0 10px;
+        border-radius: var(--radius-pill, 999px);
+        background: var(--fill-2, var(--card-2, ButtonFace));
+        color: var(--label-2, GrayText);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .car-seats.full {
+        background: color-mix(in srgb, var(--green, var(--gain, CanvasText)) 14%, transparent);
+        color: var(--green, var(--gain, CanvasText));
+        font-weight: 600;
+      }
+      .sg-compact-gantt {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 2px 0;
+      }
+      .sg-compact-bar-row {
+        display: grid;
+        grid-template-columns: minmax(0, 0.95fr) minmax(120px, 1.35fr);
+        align-items: center;
+        gap: 12px;
+        font-size: 12px;
+      }
+      .sg-compact-bar-label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .sg-compact-bar-label span:not(.ico) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--ink, CanvasText);
+      }
+      .sg-compact-gantt .mt-track {
+        height: 10px;
+      }
+      .sg-compact-gantt .mt-today {
+        top: -4px;
+        bottom: -4px;
+      }
+      .sg-card-avatars {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 24px;
+      }
+      .sg-ava-list {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        flex-wrap: wrap;
+      }
+      .car-facts {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        padding-top: 12px;
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .car-facts > div {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+        padding: 0 14px;
+        border-left: 0.5px solid var(--sep, GrayText);
+      }
+      .car-facts > div:first-child {
+        padding-left: 0;
+        border-left: 0;
+      }
+      .car-facts small {
+        font-size: 12px;
+        color: var(--label-2, GrayText);
+      }
+      .car-facts b {
+        font-size: 15px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+
+      /* ---------- avatars and privacy mask ---------- */
+      .ava {
+        --s: 24px;
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: var(--s);
+        height: var(--s);
+        border-radius: 50%;
+        font-size: calc(var(--s) * 0.46);
+        font-weight: 600;
+        line-height: 1;
+        background: color-mix(in srgb, var(--tone) 17%, var(--card, Canvas));
+        color: var(--tone);
+        user-select: none;
+      }
+      .ava.masked,
+      .priv {
+        background: repeating-conic-gradient(var(--fill, ButtonFace) 0% 25%, var(--gray-8, GrayText) 0% 50%) 0 / 8px 8px;
+      }
+      .ava.vacant {
+        background: transparent;
+        border: 0.5px dashed var(--label-3, GrayText);
+      }
+      .priv {
+        color: transparent !important;
+        border-radius: var(--radius-sm, 6px);
+        user-select: none;
+      }
+
+      /* ---------- timelines (host .mt-track / .mt-seg / .mt-today) ---------- */
+      .mt-axis {
+        position: relative;
+        display: block;
+        height: 16px;
+        overflow: hidden;
+      }
+      .mt-mark {
+        position: absolute;
+        top: 0;
+        left: var(--mt-left);
+        padding-left: 4px;
+        border-left: 0.5px solid var(--sep, GrayText);
+        color: var(--label-3, GrayText);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 16px;
+        white-space: nowrap;
+      }
+      .mt-mark.year {
+        color: var(--label-2, GrayText);
+        font-weight: 600;
+      }
+      .mt-track {
+        position: relative;
+        display: block;
+        height: 12px;
+        border-radius: var(--radius-pill, 999px);
+        background: var(--fill-2, var(--card-2, ButtonFace));
+      }
+      .mt-track.vacant {
+        box-shadow: inset 0 0 0 0.5px var(--sep, GrayText);
+      }
+      .mt-track.exempt::after {
+        content: '';
+        position: absolute;
+        inset: 50% 0 auto;
+        border-top: 0.5px dashed var(--label-3, GrayText);
+      }
+      .mt-seg {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--mt-left);
+        width: var(--mt-width);
+        /* A thin gap between periods, so monthly, quarterly and yearly rhythms read at a glance */
+        box-shadow: inset -2px 0 0 var(--card, Canvas);
+        border-radius: 3px;
+      }
+      .mt-seg:hover {
+        filter: brightness(0.92);
+      }
+      .mt-seg.owner {
+        background: var(--gray-9, GrayText);
+      }
+      .mt-seg.paid {
+        background: color-mix(in srgb, var(--green, var(--gain, CanvasText)) 62%, transparent);
+      }
+      .mt-seg.due {
+        background: repeating-linear-gradient(
+          135deg,
+          var(--red, var(--loss, CanvasText)) 0 2px,
+          color-mix(in srgb, var(--red, var(--loss, CanvasText)) 25%, transparent) 2px 5px
+        );
+      }
+      .mt-seg.future {
+        background: var(--unpaid-hatch, repeating-linear-gradient(135deg, var(--line, GrayText) 0 1.5px, transparent 1.5px 5px));
+        box-shadow:
+          inset -2px 0 0 var(--card, Canvas),
+          inset -3px 0 0 var(--unpaid-line, var(--line, GrayText)),
+          var(--unpaid-border, inset 0 0 0 1px var(--line, GrayText));
+      }
+      .mt-today {
+        position: absolute;
+        top: -8px;
+        bottom: -8px;
+        left: var(--mt-left);
+        width: 1px;
+        background: var(--red, var(--loss, CanvasText));
+        pointer-events: none;
+      }
+
+      /* ---------- bundle detail (host DetailSheet + GroupSheet) ---------- */
+      .sheet.wide {
+        width: min(880px, 100%);
+      }
+      .dt-head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+        padding: 20px 20px 12px;
+      }
+      .dt-title {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        gap: 4px;
+      }
+      .dt-name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .dt-name h2 {
+        margin: 0;
+        min-width: 0;
+        font-size: 20px;
+        font-weight: 700;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dt-title > .muted {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sg-badge {
+        flex: none;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill, 999px);
+        background: color-mix(in srgb, var(--accent, LinkText) 12%, transparent);
+        color: var(--accent, LinkText);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .dt-tools {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: none;
+        align-self: flex-start;
+      }
+      .dt-tools .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .chev-r {
+        font-size: 16px;
+        line-height: 1;
+        color: var(--label-2, GrayText);
+      }
+      .icon-btn {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-sm, 6px);
+        background: transparent;
+        color: var(--label-2, GrayText);
+      }
+      .icon-btn:hover,
+      .icon-btn[aria-pressed='true'] {
+        background: var(--card-2, ButtonFace);
+        color: var(--ink, CanvasText);
+      }
+      .dt-body {
+        display: grid;
+        gap: 16px;
+        min-width: 0;
+        padding: 4px 20px 22px;
+      }
+      .dt-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .dt-metrics.four {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .dt-metrics > div {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+        padding: 14px 16px 16px;
+        border-radius: var(--radius-md, 10px);
+        background: var(--card, Canvas);
+        box-shadow: 0 0 0 0.5px var(--sep, GrayText);
+      }
+      .dt-metrics small {
+        font-size: 12px;
+        color: var(--label-2, GrayText);
+      }
+      .dt-metrics b {
+        font-size: 22px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        overflow-wrap: anywhere;
+      }
+      .panel {
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+      }
+      .mt-head-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 28px;
+      }
+      .sec-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--label-2, GrayText);
+        white-space: nowrap;
+      }
+      .mt-wrap {
+        container-type: inline-size;
+        min-width: 0;
+      }
+      .mt-table {
+        display: none;
+      }
+      .mt-cards {
+        display: grid;
+      }
+      .mt-table,
+      .rc-list {
+        padding: 2px 16px;
+        border-radius: var(--radius-lg, 14px);
+        background: var(--card, Canvas);
+        box-shadow: inset 0 0 0 0.5px var(--sep, GrayText);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      @container (min-width: 640px) {
+        .mt-cards {
+          display: none;
+        }
+        .mt-table {
+          display: grid;
+        }
+      }
+      .mt-table .mt-row {
+        display: grid;
+        grid-template-columns: minmax(130px, 1.1fr) minmax(120px, 0.9fr) minmax(200px, 2fr) minmax(110px, 0.8fr);
+        column-gap: 24px;
+        align-items: center;
+        min-height: 44px;
+        padding: 6px 0;
+      }
+      .mt-table .mt-row + .mt-row {
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .mt-row.head {
+        min-height: 36px;
+        color: var(--label-2, GrayText);
+        font-weight: 500;
+      }
+      .mt-row.head .end {
+        text-align: right;
+      }
+      .mt-row.click {
+        cursor: pointer;
+      }
+      .mt-row.click:hover {
+        background: color-mix(in srgb, var(--fill-2, ButtonFace) 60%, transparent);
+      }
+      .mt-row.click:focus-visible {
+        outline: 1px solid var(--accent-solid, Highlight);
+        outline-offset: 2px;
+        border-radius: var(--radius-sm, 6px);
+      }
+      .mt-sec {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-width: 0;
+        padding: 10px 0 6px;
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .mt-who {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .mt-who .nm,
+      .mt-who .name-link,
+      .mt-who .faint {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-fee {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        white-space: nowrap;
+      }
+      .mt-fee > * {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .mt-line {
+        min-width: 0;
+      }
+      .mt-status {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+        min-width: 0;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .mt-status .lines {
+        display: grid;
+        gap: 2px;
+        justify-items: end;
+      }
+      .mt-status b {
+        font-weight: 600;
+      }
+      .name-link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        text-decoration: underline;
+        text-decoration-color: transparent;
+        text-underline-offset: 3px;
+        cursor: pointer;
+      }
+      .name-link:hover,
+      .name-link:focus-visible {
+        text-decoration-color: currentColor;
+      }
+      .sg-sub-group-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .sg-sub-group-left .name-link {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .sg-sub-group-left .muted {
+        font-weight: 400;
+        white-space: nowrap;
+      }
+      .sg-sub-group-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+      .mt-cards-axis {
+        padding-bottom: 6px;
+      }
+      .mt-cards .mt-sec {
+        padding-top: 14px;
+      }
+      .mt-cards .mt-row.card-row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 0;
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .mt-cards .mt-sec + .mt-row.card-row {
+        border-top: 0;
+      }
+      .mt-cards .mt-today {
+        top: -4px;
+        bottom: -4px;
+      }
+      .mt-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+      }
+      .mt-card-top .mt-status {
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+      }
+      .mt-card-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px 8px;
+        font-size: 12px;
+        color: var(--label-2, GrayText);
+      }
+      .rc-row {
+        display: grid;
+        grid-template-columns: 64px minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 12px;
+        min-height: 42px;
+        font-size: 13px;
+      }
+      .rc-row + .rc-row {
+        border-top: 0.5px solid var(--sep, GrayText);
+      }
+      .rc-row > :last-child {
+        justify-self: end;
+      }
+      .rc-empty {
+        margin: 0;
+      }
+      @media (max-width: 560px) {
+        .metrics {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        .metric {
+          grid-template-columns: 1fr auto;
+          align-items: baseline;
+          padding: 12px 14px;
+        }
+        .metric .v {
+          font-size: 18px;
+          grid-row: span 2;
+          text-align: right;
+        }
+        .card {
+          padding: 14px;
+        }
+        .fin {
+          padding: 8px 10px;
+        }
+        .fin .v {
+          font-size: 14px;
+        }
+      }
+      @media (max-width: 520px) {
+        .sheet-port {
+          padding: 12px 10px;
+        }
+        .scrim.host .sheet-port {
+          padding: 12px 0 0;
+        }
+        .scrim.host .sheet {
+          width: 100%;
+          margin: auto 0 0;
+          border-radius: 20px 20px 0 0;
+        }
+        .dt-head {
+          padding: 16px 14px 10px;
+        }
+        .dt-body {
+          padding: 4px 12px 16px;
+        }
+        .dt-metrics,
+        .dt-metrics.four {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .dt-metrics b {
+          font-size: 18px;
+        }
+        .rc-row {
+          grid-template-columns: auto minmax(0, 1fr) auto;
+        }
+        .rc-row > :last-child {
+          grid-column: 2 / -1;
+          justify-self: start;
+        }
+        .sheet-head {
+          padding: 14px 14px 8px;
+        }
+        .sheet-body {
+          padding: 4px 12px 14px;
+        }
+        .sheet-foot {
+          padding: 10px 14px 12px;
+        }
+        .cell-l {
+          max-width: 50%;
+        }
+        .sg-pick-price {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script>
+      (() => {
+        'use strict';
+        const C = window.calends;
+
+        // ---------- copy (zh-CN / zh-TW / en / ja / ko) ----------
+        const EN = {
+          tabBundles: 'Bundles',
+          tabMembers: 'By member',
+          newBundle: 'New bundle',
+          mNet: 'Bundle net per year',
+          mNetSub: 'Cost {a} / income {b}',
+          mPending: 'Bundle receivables',
+          mPendingSub: '{n} people owe',
+          mCount: 'Carpool bundles',
+          mCountSub: '{s} plans / {m} members',
+          noFx: 'Missing rate',
+          unknown: 'Not computable',
+          emptyTitle: 'No carpool bundles yet',
+          emptyText: 'Bundle several shared plans into one price, split it across them and collect in one go.',
+          seats: 'Seats {n}/{t}',
+          free: '{n} open',
+          full: 'Full',
+          archived: 'Archived',
+          cost: 'Cost per year',
+          income: 'Income per year',
+          net: 'Net per year',
+          addMember: 'Add member',
+          collect: 'Collect',
+          edit: 'Edit',
+          details: 'Details',
+          hide: 'Hide',
+          dangling: 'Some linked subscriptions were removed',
+          splitTitle: 'Split by subscription',
+          colSub: 'Subscription',
+          colCost: 'Cost / mo',
+          colRec: 'Recovered / mo',
+          colNet: 'Net / mo',
+          membersTitle: 'Bundle members',
+          membersEmpty: 'No members yet',
+          notJoined: 'Not added',
+          rejoin: 'Add',
+          paidThrough: 'Paid through {d}',
+          owes: 'Owes {a}',
+          settled: 'Settled',
+          exempt: 'Free',
+          left: 'Left',
+          pendingUnknown: 'Amount not computable',
+          perPeriod: '{a} per {c}',
+          editorNew: 'New bundle',
+          editorEdit: 'Edit bundle',
+          fName: 'Bundle name',
+          fNamePh: 'e.g. Family media bundle',
+          fSubs: 'Subscriptions',
+          fSubsHint: 'Pick at least 2',
+          fSeats: 'Seats incl. me',
+          fCurrency: 'Collection currency',
+          fCycle: 'Billing cycle',
+          fFee: 'Bundle price per bill',
+          fSplit: 'Split',
+          splitAuto: 'By cost',
+          splitManual: 'Manual',
+          splitSum: 'Total {a} / price {b}',
+          splitMismatch: 'The split must add up to the bundle price',
+          splitFx: 'Missing rate, split evenly for now',
+          replace: 'Replace',
+          replacePick: 'Replace with',
+          replaced: 'Was {a}',
+          cancel: 'Cancel',
+          save: 'Save',
+          archive: 'Archive',
+          restore: 'Restore',
+          showArchived: 'Archived ({n})',
+          hideArchived: 'Hide archived',
+          errName: 'Enter a bundle name',
+          errSubs: 'Pick at least 2 subscriptions',
+          errSeats: 'Seats must be 2 to 50',
+          errCurrency: 'Use a 3-letter currency code',
+          errFee: 'Enter a valid price',
+          saved: 'Bundle saved',
+          noSubs: 'You need at least 2 subscriptions that you pay for to build a bundle.',
+          memberTitle: 'Add member to {b}',
+          who: 'Member',
+          search: 'Search people',
+          newName: 'Or a new member name',
+          cover: 'Covered subscriptions',
+          all: 'All',
+          memberFee: 'Total per bill',
+          submit: 'Review and confirm',
+          already: 'Already a member',
+          seatFull: '{s} has no open seat',
+          needWho: 'Pick or enter a member',
+          needCover: 'Pick at least 1 subscription',
+          tooMany: '{n} steps exceed the limit of 8 per confirmation. Add fewer subscriptions at a time.',
+          steps: '{n} steps, checked together on one confirmation card',
+          memberDone: 'Added {name} to {n} subscriptions',
+          memberDup: 'This member is already in the bundle',
+          collectTitle: 'Collect from {name}',
+          modeDue: 'Next bill of each',
+          modeTotal: 'Enter total received',
+          total: 'Total received',
+          date: 'Date received',
+          today: 'Today',
+          yesterday: 'Yesterday',
+          dateBad: 'Use the YYYY-MM-DD format',
+          noneToCollect: 'Nothing to collect here',
+          collectDone: 'Recorded across {n} subscriptions',
+          attach: 'Upload receipt (one image for all)',
+          attached: 'Receipt attached to {n} payments',
+          dueShort: 'Owes {a}',
+          hostAmount: 'Ledger amount',
+          cancelled: 'Cancelled. Nothing was changed.',
+          errConflict: 'The ledger just changed. Try again.',
+          errRate: 'Too many requests. Try again shortly.',
+          errNotFound: 'The subscription or member was not found.',
+          errGeneric: 'Could not submit ({c})',
+          errLoad: 'Could not load data',
+          errVersion: 'This bundle changed elsewhere and was reloaded.',
+          retry: 'Retry',
+          byMemberEmpty: 'No bundle members yet',
+          inBundles: '{n} bundles',
+          c1: 'month',
+          c3: 'quarter',
+          c6: 'half-year',
+          c12: 'year',
+          cy1: 'Monthly',
+          cy3: 'Quarterly',
+          cy6: 'Half-yearly',
+          cy12: 'Yearly',
+          notBilling: 'Not billing',
+          sub: '{n} subscriptions',
+          uDay: 'day',
+          uWeek: 'week',
+          removedSub: 'Removed subscription',
+          close: 'Close',
+          gBasic: 'Basics',
+          gSubs: 'Subscriptions ({n} picked)',
+          gRule: 'Default charge',
+          fFeePer: 'Per bill',
+          seatUnit: '{n} seats',
+          splitCustom: 'Customize',
+          splitCollapse: 'Collapse',
+          splitReset: 'Reset to auto',
+          replaceKeep: 'Replace subscription (keeps history)',
+          fNick: 'Name',
+          coverAll: 'All subscriptions in the bundle',
+          gFee: 'Charge and split',
+          gPay: 'Payment',
+          gPaySplit: 'Split by subscription',
+          sumCheck: 'Total {a} / received {b}',
+          subsN: '{n} subscriptions',
+          membersN: '{n} members',
+          stopped: 'Stopped',
+          noMembers: 'No members',
+          owingN: '{n} owe {a}',
+          pendingK: 'To collect',
+          hidePersonal: 'Hide personal info',
+          showPersonal: 'Show personal info',
+          viewByMember: 'By member',
+          viewBySub: 'By subscription',
+          colMember: 'Member',
+          colFee: 'Fee',
+          colStatus: 'Status',
+          costPool: 'Cost pool ({n})',
+          editSubs: 'Edit subscriptions',
+          membersSec: 'Members ({n})',
+          allSubs: 'All subscriptions',
+          scopeN: '{k}/{n} subscriptions',
+          late: '{n} days late',
+          owedK: 'Owed',
+          attachShort: 'Receipt',
+          fixUp: 'Fix',
+          vacancy: 'Open seat',
+          perMo: '{a} / mo',
+          splitShare: '{p}% share',
+          splitFrom: 'of {a}',
+          splitOnly: 'This plan only',
+          recentTitle: 'Recent payments',
+          uploadReceipt: 'Add receipt',
+          hasReceipt: 'Receipt attached',
+          noRecent: 'No payments yet',
+          tlPaid: 'Paid',
+          tlDue: 'Due',
+          tlFuture: 'Upcoming',
+          tlCharge: 'Charged',
+          subSplitTitle: 'Split by subscription',
+          recovery: 'Recovered per month',
+          monthNet: 'Net per month',
+          nextCharge: 'Next charge {d}',
+          axis: 'Period',
+          openDetail: 'Open bundle details',
+        };
+        const ZH = {
+          tabBundles: '套餐',
+          tabMembers: '按成员',
+          newBundle: '新建套餐',
+          mNet: '套餐年度净盈亏',
+          mNetSub: '年成本 {a} / 年回收 {b}',
+          mPending: '套餐待收',
+          mPendingSub: '{n} 人待收',
+          mCount: '合租套餐',
+          mCountSub: '{s} 条订阅 / {m} 位成员',
+          noFx: '缺汇率',
+          unknown: '无法计算',
+          emptyTitle: '还没有合租套餐',
+          emptyText: '把几条合租订阅打包成一个套餐，统一定价、按订阅拆账、一次收款。',
+          seats: '在座 {n}/{t}',
+          free: '空 {n} 位',
+          full: '已满',
+          archived: '已归档',
+          cost: '每年成本',
+          income: '每年收入',
+          net: '每年盈亏',
+          addMember: '添加成员',
+          collect: '打包收款',
+          edit: '编辑',
+          details: '详情',
+          hide: '收起',
+          dangling: '部分关联订阅已移除',
+          splitTitle: '按订阅拆账',
+          colSub: '订阅',
+          colCost: '月成本',
+          colRec: '月回收',
+          colNet: '月净额',
+          membersTitle: '打包成员',
+          membersEmpty: '还没有成员',
+          notJoined: '未加入',
+          rejoin: '补加',
+          paidThrough: '已付至 {d}',
+          owes: '待收 {a}',
+          settled: '已结清',
+          exempt: '免付',
+          left: '已退出',
+          pendingUnknown: '待收无法计算',
+          perPeriod: '每{c} {a}',
+          editorNew: '新建套餐',
+          editorEdit: '编辑套餐',
+          fName: '套餐名称',
+          fNamePh: '例如 家庭影音套餐',
+          fSubs: '底层订阅',
+          fSubsHint: '至少选 2 条',
+          fSeats: '总座位数（含我）',
+          fCurrency: '收款币种',
+          fCycle: '收费周期',
+          fFee: '套餐单价（每期）',
+          fSplit: '拆账方式',
+          splitAuto: '按成本比例',
+          splitManual: '手动指定',
+          splitSum: '合计 {a} / 套餐价 {b}',
+          splitMismatch: '拆账合计需等于套餐价',
+          splitFx: '缺汇率，暂按均分',
+          replace: '更换',
+          replacePick: '换成',
+          replaced: '原为 {a}',
+          cancel: '取消',
+          save: '保存',
+          archive: '归档',
+          restore: '恢复',
+          showArchived: '已归档（{n}）',
+          hideArchived: '隐藏已归档',
+          errName: '请填写套餐名称',
+          errSubs: '至少选择 2 条订阅',
+          errSeats: '座位数需为 2 到 50',
+          errCurrency: '币种需为 3 位代码',
+          errFee: '请填写有效的单价',
+          saved: '套餐已保存',
+          noSubs: '至少需要 2 条由你付费的订阅才能组成套餐。',
+          memberTitle: '添加成员到 {b}',
+          who: '成员',
+          search: '搜索名册',
+          newName: '或填写新成员称呼',
+          cover: '覆盖的订阅',
+          all: '全选',
+          memberFee: '每期合计',
+          submit: '核对并确认',
+          already: '已在该订阅',
+          seatFull: '{s} 已无空位',
+          needWho: '请选择或填写成员',
+          needCover: '至少勾选 1 条订阅',
+          tooMany: '共 {n} 步，超过单次确认 8 步的上限，请分批添加。',
+          steps: '共 {n} 步，在一张确认卡上一次核对',
+          memberDone: '已添加 {name}，覆盖 {n} 条订阅',
+          memberDup: '该成员已在套餐中',
+          collectTitle: '向 {name} 打包收款',
+          modeDue: '按各订阅本期应收',
+          modeTotal: '输入实收总额',
+          total: '实收总额',
+          date: '收款日期',
+          today: '今天',
+          yesterday: '昨天',
+          dateBad: '日期格式需为 YYYY-MM-DD',
+          noneToCollect: '没有可记的订阅',
+          collectDone: '已拆分记入 {n} 条订阅',
+          attach: '上传收款截图（一图多绑）',
+          attached: '已为 {n} 笔收款绑定凭证',
+          dueShort: '待收 {a}',
+          hostAmount: '按账本计算',
+          cancelled: '已取消，账本未改动',
+          errConflict: '账本刚有变化，请重试',
+          errRate: '操作太频繁，请稍后再试',
+          errNotFound: '找不到对应的订阅或成员',
+          errGeneric: '提交失败（{c}）',
+          errLoad: '读取失败',
+          errVersion: '套餐刚在别处修改，已重新读取',
+          retry: '重试',
+          byMemberEmpty: '还没有打包成员',
+          inBundles: '{n} 个套餐',
+          c1: '月',
+          c3: '季',
+          c6: '半年',
+          c12: '年',
+          cy1: '月付',
+          cy3: '季付',
+          cy6: '半年付',
+          cy12: '年付',
+          notBilling: '未在计费',
+          sub: '{n} 条订阅',
+          uDay: '天',
+          uWeek: '周',
+          removedSub: '已移除的订阅',
+          close: '关闭',
+          gBasic: '基本信息',
+          gSubs: '底层订阅（已选 {n}）',
+          gRule: '默认收费标准',
+          fFeePer: '每期收费',
+          seatUnit: '{n} 位',
+          splitCustom: '自定义',
+          splitCollapse: '收起',
+          splitReset: '恢复自动比例',
+          replaceKeep: '更换订阅（保留历史）',
+          fNick: '称呼',
+          coverAll: '包含套餐全部订阅',
+          gFee: '收费与拆账',
+          gPay: '收款信息',
+          gPaySplit: '各订阅拆分',
+          sumCheck: '合计 {a} / 实收 {b}',
+          subsN: '{n} 条订阅',
+          membersN: '{n} 位成员',
+          stopped: '已停止',
+          noMembers: '暂无成员',
+          owingN: '{n} 人待收 {a}',
+          pendingK: '待收',
+          hidePersonal: '隐藏个人信息',
+          showPersonal: '显示个人信息',
+          viewByMember: '按成员',
+          viewBySub: '按订阅',
+          colMember: '成员',
+          colFee: '收费',
+          colStatus: '状态',
+          costPool: '成本池 ({n})',
+          editSubs: '编辑订阅',
+          membersSec: '成员 ({n})',
+          allSubs: '全部订阅',
+          scopeN: '{k}/{n} 订阅',
+          late: '逾期 {n} 天',
+          owedK: '待收',
+          attachShort: '挂凭证',
+          fixUp: '补齐',
+          vacancy: '空位',
+          perMo: '{a}/月',
+          splitShare: '占 {p}%',
+          splitFrom: '来自 {a}',
+          splitOnly: '仅此订阅',
+          recentTitle: '最近收款',
+          uploadReceipt: '补传凭证',
+          hasReceipt: '已挂图',
+          noRecent: '还没有收款记录',
+          tlPaid: '已收',
+          tlDue: '待收',
+          tlFuture: '预计',
+          tlCharge: '已扣款',
+          subSplitTitle: '按订阅拆分',
+          recovery: '每月回收',
+          monthNet: '每月净额',
+          nextCharge: '下次扣款 {d}',
+          axis: '周期',
+          openDetail: '打开套餐详情',
+        };
+        const ZHT = {
+          ...ZH,
+          tabBundles: '套餐',
+          tabMembers: '按成員',
+          newBundle: '新增套餐',
+          mNet: '套餐年度淨盈虧',
+          mNetSub: '年成本 {a} / 年回收 {b}',
+          mPending: '套餐待收',
+          mCountSub: '{s} 條訂閱 / {m} 位成員',
+          noFx: '缺匯率',
+          unknown: '無法計算',
+          emptyTitle: '還沒有合租套餐',
+          emptyText: '把幾條合租訂閱打包成一個套餐，統一定價、按訂閱拆帳、一次收款。',
+          free: '空 {n} 位',
+          archived: '已封存',
+          cost: '每年成本',
+          net: '每年盈虧',
+          addMember: '新增成員',
+          collect: '打包收款',
+          edit: '編輯',
+          hide: '收合',
+          dangling: '部分關聯訂閱已移除',
+          splitTitle: '按訂閱拆帳',
+          colSub: '訂閱',
+          colRec: '月回收',
+          colNet: '月淨額',
+          membersTitle: '打包成員',
+          membersEmpty: '還沒有成員',
+          rejoin: '補加',
+          owes: '待收 {a}',
+          settled: '已結清',
+          left: '已退出',
+          pendingUnknown: '待收無法計算',
+          editorNew: '新增套餐',
+          editorEdit: '編輯套餐',
+          fName: '套餐名稱',
+          fNamePh: '例如 家庭影音套餐',
+          fSubs: '底層訂閱',
+          fSubsHint: '至少選 2 條',
+          fSeats: '總座位數（含我）',
+          fCurrency: '收款幣別',
+          fCycle: '收費週期',
+          fFee: '套餐單價（每期）',
+          fSplit: '拆帳方式',
+          splitAuto: '按成本比例',
+          splitManual: '手動指定',
+          splitSum: '合計 {a} / 套餐價 {b}',
+          splitMismatch: '拆帳合計需等於套餐價',
+          splitFx: '缺匯率，暫按均分',
+          replace: '更換',
+          replacePick: '換成',
+          replaced: '原為 {a}',
+          save: '儲存',
+          archive: '封存',
+          restore: '還原',
+          showArchived: '已封存（{n}）',
+          hideArchived: '隱藏已封存',
+          errName: '請填寫套餐名稱',
+          errSubs: '至少選擇 2 條訂閱',
+          errSeats: '座位數需為 2 到 50',
+          errCurrency: '幣別需為 3 位代碼',
+          errFee: '請填寫有效的單價',
+          saved: '套餐已儲存',
+          noSubs: '至少需要 2 條由你付費的訂閱才能組成套餐。',
+          memberTitle: '新增成員到 {b}',
+          who: '成員',
+          search: '搜尋名冊',
+          newName: '或填寫新成員稱呼',
+          cover: '涵蓋的訂閱',
+          all: '全選',
+          memberFee: '每期合計',
+          submit: '核對並確認',
+          already: '已在該訂閱',
+          seatFull: '{s} 已無空位',
+          needWho: '請選擇或填寫成員',
+          needCover: '至少勾選 1 條訂閱',
+          tooMany: '共 {n} 步，超過單次確認 8 步的上限，請分批新增。',
+          steps: '共 {n} 步，在一張確認卡上一次核對',
+          memberDone: '已新增 {name}，涵蓋 {n} 條訂閱',
+          memberDup: '該成員已在套餐中',
+          collectTitle: '向 {name} 打包收款',
+          modeDue: '按各訂閱本期應收',
+          modeTotal: '輸入實收總額',
+          total: '實收總額',
+          date: '收款日期',
+          dateBad: '日期格式需為 YYYY-MM-DD',
+          noneToCollect: '沒有可記的訂閱',
+          collectDone: '已拆分記入 {n} 條訂閱',
+          attach: '上傳收款截圖（一圖多綁）',
+          attached: '已為 {n} 筆收款綁定憑證',
+          hostAmount: '按帳本計算',
+          cancelled: '已取消，帳本未改動',
+          errConflict: '帳本剛有變化，請重試',
+          errRate: '操作太頻繁，請稍後再試',
+          errNotFound: '找不到對應的訂閱或成員',
+          errGeneric: '提交失敗（{c}）',
+          errLoad: '讀取失敗',
+          errVersion: '套餐剛在別處修改，已重新讀取',
+          retry: '重試',
+          byMemberEmpty: '還沒有打包成員',
+          cy3: '季付',
+          notBilling: '未在計費',
+          sub: '{n} 條訂閱',
+          details: '詳情',
+          full: '已滿',
+          inBundles: '{n} 個套餐',
+          uWeek: '週',
+          removedSub: '已移除的訂閱',
+          close: '關閉',
+          gBasic: '基本資訊',
+          gSubs: '底層訂閱（已選 {n}）',
+          gRule: '預設收費標準',
+          fFeePer: '每期收費',
+          splitCustom: '自訂',
+          splitReset: '恢復自動比例',
+          replaceKeep: '更換訂閱（保留歷史）',
+          fNick: '稱呼',
+          coverAll: '包含套餐全部訂閱',
+          gFee: '收費與拆帳',
+          gPay: '收款資訊',
+          gPaySplit: '各訂閱拆分',
+          sumCheck: '合計 {a} / 實收 {b}',
+          subsN: '{n} 條訂閱',
+          membersN: '{n} 位成員',
+          stopped: '已停止',
+          noMembers: '暫無成員',
+          owingN: '{n} 人待收 {a}',
+          pendingK: '待收',
+          hidePersonal: '隱藏個人資訊',
+          showPersonal: '顯示個人資訊',
+          viewByMember: '按成員',
+          viewBySub: '按訂閱',
+          colMember: '成員',
+          colFee: '收費',
+          colStatus: '狀態',
+          costPool: '成本池 ({n})',
+          editSubs: '編輯訂閱',
+          membersSec: '成員 ({n})',
+          allSubs: '全部訂閱',
+          scopeN: '{k}/{n} 訂閱',
+          late: '逾期 {n} 天',
+          owedK: '待收',
+          attachShort: '掛憑證',
+          fixUp: '補齊',
+          vacancy: '空位',
+          perMo: '{a}/月',
+          splitShare: '佔 {p}%',
+          splitFrom: '來自 {a}',
+          splitOnly: '僅此訂閱',
+          recentTitle: '最近收款',
+          uploadReceipt: '補傳憑證',
+          hasReceipt: '已掛圖',
+          noRecent: '還沒有收款紀錄',
+          tlPaid: '已收',
+          tlDue: '待收',
+          tlFuture: '預計',
+          tlCharge: '已扣款',
+          subSplitTitle: '按訂閱拆分',
+          recovery: '每月回收',
+          monthNet: '每月淨額',
+          nextCharge: '下次扣款 {d}',
+          axis: '週期',
+          openDetail: '打開套餐詳情',
+        };
+        const JA = {
+          tabBundles: 'セット',
+          tabMembers: 'メンバー別',
+          newBundle: '新しいセット',
+          mNet: 'セットの年間収支',
+          mNetSub: '費用 {a} / 回収 {b}',
+          mPending: 'セットの未回収',
+          mPendingSub: '{n} 人が未払い',
+          mCount: 'シェアセット',
+          mCountSub: 'サブスク {s} 件 / メンバー {m} 人',
+          noFx: '為替レートなし',
+          unknown: '計算できません',
+          emptyTitle: 'シェアセットはまだありません',
+          emptyText: '複数のシェア中サブスクを一つのセットにまとめ、料金を按分して一度に回収できます。',
+          seats: '利用中 {n}/{t}',
+          free: '空き {n}',
+          full: '満席',
+          archived: 'アーカイブ済み',
+          cost: '年間費用',
+          income: '年間収入',
+          net: '年間収支',
+          addMember: 'メンバー追加',
+          collect: 'まとめて回収',
+          edit: '編集',
+          details: '詳細',
+          hide: '閉じる',
+          dangling: '一部の関連サブスクが削除されています',
+          splitTitle: 'サブスクごとの按分',
+          colSub: 'サブスク',
+          colCost: '月額費用',
+          colRec: '月額回収',
+          colNet: '月額差額',
+          membersTitle: 'セットのメンバー',
+          membersEmpty: 'メンバーはまだいません',
+          notJoined: '未追加',
+          rejoin: '追加',
+          paidThrough: '{d} まで支払済み',
+          owes: '未回収 {a}',
+          settled: '精算済み',
+          exempt: '無料',
+          left: '退出済み',
+          pendingUnknown: '未回収額を計算できません',
+          perPeriod: '{c}ごとに {a}',
+          editorNew: '新しいセット',
+          editorEdit: 'セットを編集',
+          fName: 'セット名',
+          fNamePh: '例: 家族の動画セット',
+          fSubs: '対象サブスク',
+          fSubsHint: '2 件以上選択',
+          fSeats: '席数（自分を含む）',
+          fCurrency: '回収通貨',
+          fCycle: '請求サイクル',
+          fFee: '1 回あたりのセット料金',
+          fSplit: '按分方法',
+          splitAuto: '費用比で自動',
+          splitManual: '手動',
+          splitSum: '合計 {a} / セット料金 {b}',
+          splitMismatch: '按分の合計をセット料金と一致させてください',
+          splitFx: '為替レートがないため均等に按分しています',
+          replace: '差し替え',
+          replacePick: '差し替え先',
+          replaced: '元は {a}',
+          cancel: 'キャンセル',
+          save: '保存',
+          archive: 'アーカイブ',
+          restore: '戻す',
+          showArchived: 'アーカイブ（{n}）',
+          hideArchived: 'アーカイブを隠す',
+          errName: 'セット名を入力してください',
+          errSubs: 'サブスクを 2 件以上選んでください',
+          errSeats: '席数は 2 から 50 です',
+          errCurrency: '3 文字の通貨コードを入力してください',
+          errFee: '有効な料金を入力してください',
+          saved: 'セットを保存しました',
+          noSubs: 'セットを作るには、自分が支払うサブスクが 2 件以上必要です。',
+          memberTitle: '{b} にメンバーを追加',
+          who: 'メンバー',
+          search: '名簿を検索',
+          newName: 'または新しいメンバー名',
+          cover: '対象サブスク',
+          all: 'すべて',
+          memberFee: '1 回あたりの合計',
+          submit: '確認へ進む',
+          already: '参加済み',
+          seatFull: '{s} に空き席がありません',
+          needWho: 'メンバーを選ぶか入力してください',
+          needCover: 'サブスクを 1 件以上選んでください',
+          tooMany: '{n} ステップは 1 回の確認の上限 8 を超えています。分けて追加してください。',
+          steps: '{n} ステップを 1 枚の確認カードでまとめて確認します',
+          memberDone: '{name} を {n} 件のサブスクに追加しました',
+          memberDup: 'このメンバーはすでにセットにいます',
+          collectTitle: '{name} からまとめて回収',
+          modeDue: '各サブスクの今回分',
+          modeTotal: '受取総額を入力',
+          total: '受取総額',
+          date: '受取日',
+          today: '今日',
+          yesterday: '昨日',
+          dateBad: 'YYYY-MM-DD 形式で入力してください',
+          noneToCollect: '記録できるサブスクがありません',
+          collectDone: '{n} 件のサブスクに分けて記録しました',
+          attach: '受取の画像をアップロード（1 枚で一括）',
+          attached: '{n} 件の受取に証憑を添付しました',
+          dueShort: '未回収 {a}',
+          hostAmount: '台帳で計算',
+          cancelled: 'キャンセルしました。台帳は変更されていません。',
+          errConflict: '台帳が更新されました。もう一度お試しください。',
+          errRate: 'リクエストが多すぎます。しばらくしてからお試しください。',
+          errNotFound: 'サブスクまたはメンバーが見つかりません。',
+          errGeneric: '送信できませんでした（{c}）',
+          errLoad: '読み込めませんでした',
+          errVersion: 'このセットは別の場所で変更されたため再読み込みしました。',
+          retry: '再試行',
+          byMemberEmpty: 'セットのメンバーはまだいません',
+          inBundles: '{n} 件のセット',
+          c1: '月',
+          c3: '四半期',
+          c6: '半年',
+          c12: '年',
+          cy1: '毎月',
+          cy3: '四半期',
+          cy6: '半年',
+          cy12: '毎年',
+          notBilling: '課金停止中',
+          sub: 'サブスク {n} 件',
+          uDay: '日',
+          uWeek: '週',
+          removedSub: '削除されたサブスク',
+          close: '閉じる',
+          gBasic: '基本情報',
+          gSubs: 'サブスク（{n} 件選択）',
+          gRule: '標準の料金',
+          fFeePer: '1 回の料金',
+          seatUnit: '{n} 席',
+          splitCustom: 'カスタム',
+          splitCollapse: '閉じる',
+          splitReset: '自動比率に戻す',
+          replaceKeep: 'サブスクを変更（履歴を保持）',
+          fNick: '呼び名',
+          coverAll: 'セットのすべてのサブスク',
+          gFee: '料金と配分',
+          gPay: '受取情報',
+          gPaySplit: 'サブスク別の内訳',
+          sumCheck: '合計 {a} / 受取 {b}',
+          subsN: '{n} 件のサブスク',
+          membersN: 'メンバー {n} 人',
+          stopped: '停止中',
+          noMembers: 'メンバーなし',
+          owingN: '{n} 人が未払い {a}',
+          pendingK: '未回収',
+          hidePersonal: '個人情報を隠す',
+          showPersonal: '個人情報を表示',
+          viewByMember: 'メンバー別',
+          viewBySub: 'サブスク別',
+          colMember: 'メンバー',
+          colFee: '料金',
+          colStatus: '状態',
+          costPool: 'コストプール ({n})',
+          editSubs: 'サブスクを編集',
+          membersSec: 'メンバー ({n})',
+          allSubs: 'すべてのサブスク',
+          scopeN: '{k}/{n} サブスク',
+          late: '{n} 日遅れ',
+          owedK: '未回収',
+          attachShort: '領収書',
+          fixUp: '追加',
+          vacancy: '空き席',
+          perMo: '{a}/月',
+          splitShare: '{p}% を負担',
+          splitFrom: '{a} のうち',
+          splitOnly: 'このサブスクのみ',
+          recentTitle: '最近の受取',
+          uploadReceipt: '領収書を追加',
+          hasReceipt: '領収書あり',
+          noRecent: '受取記録はまだありません',
+          tlPaid: '受取済み',
+          tlDue: '未払い',
+          tlFuture: '予定',
+          tlCharge: '支払済み',
+          subSplitTitle: 'サブスク別の内訳',
+          recovery: '月間回収',
+          monthNet: '月間収支',
+          nextCharge: '次回 {d}',
+          axis: '期間',
+          openDetail: 'セットの詳細を開く',
+        };
+        const KO = {
+          tabBundles: '묶음',
+          tabMembers: '멤버별',
+          newBundle: '새 묶음',
+          mNet: '묶음 연간 손익',
+          mNetSub: '비용 {a} / 회수 {b}',
+          mPending: '묶음 미수금',
+          mPendingSub: '{n}명 미납',
+          mCount: '공유 묶음',
+          mCountSub: '구독 {s}개 / 멤버 {m}명',
+          noFx: '환율 없음',
+          unknown: '계산 불가',
+          emptyTitle: '공유 묶음이 아직 없습니다',
+          emptyText: '여러 공유 구독을 하나의 묶음으로 만들어 가격을 나누고 한 번에 받을 수 있습니다.',
+          seats: '사용 {n}/{t}',
+          free: '빈자리 {n}',
+          full: '만석',
+          archived: '보관됨',
+          cost: '연간 비용',
+          income: '연간 수입',
+          net: '연간 손익',
+          addMember: '멤버 추가',
+          collect: '묶음 수금',
+          edit: '편집',
+          details: '상세',
+          hide: '접기',
+          dangling: '일부 연결된 구독이 삭제되었습니다',
+          splitTitle: '구독별 분배',
+          colSub: '구독',
+          colCost: '월 비용',
+          colRec: '월 회수',
+          colNet: '월 차액',
+          membersTitle: '묶음 멤버',
+          membersEmpty: '아직 멤버가 없습니다',
+          notJoined: '미추가',
+          rejoin: '추가',
+          paidThrough: '{d}까지 납부',
+          owes: '미수 {a}',
+          settled: '정산 완료',
+          exempt: '면제',
+          left: '탈퇴',
+          pendingUnknown: '미수금을 계산할 수 없음',
+          perPeriod: '{c}마다 {a}',
+          editorNew: '새 묶음',
+          editorEdit: '묶음 편집',
+          fName: '묶음 이름',
+          fNamePh: '예: 가족 미디어 묶음',
+          fSubs: '구독',
+          fSubsHint: '2개 이상 선택',
+          fSeats: '좌석 수(나 포함)',
+          fCurrency: '수금 통화',
+          fCycle: '청구 주기',
+          fFee: '회당 묶음 가격',
+          fSplit: '분배 방식',
+          splitAuto: '비용 비율',
+          splitManual: '직접 지정',
+          splitSum: '합계 {a} / 묶음 가격 {b}',
+          splitMismatch: '분배 합계가 묶음 가격과 같아야 합니다',
+          splitFx: '환율이 없어 우선 균등 분배합니다',
+          replace: '교체',
+          replacePick: '교체할 구독',
+          replaced: '이전 {a}',
+          cancel: '취소',
+          save: '저장',
+          archive: '보관',
+          restore: '복원',
+          showArchived: '보관됨 ({n})',
+          hideArchived: '보관함 숨기기',
+          errName: '묶음 이름을 입력하세요',
+          errSubs: '구독을 2개 이상 선택하세요',
+          errSeats: '좌석 수는 2에서 50 사이입니다',
+          errCurrency: '3자리 통화 코드를 입력하세요',
+          errFee: '올바른 가격을 입력하세요',
+          saved: '묶음을 저장했습니다',
+          noSubs: '묶음을 만들려면 직접 결제하는 구독이 2개 이상 필요합니다.',
+          memberTitle: '{b}에 멤버 추가',
+          who: '멤버',
+          search: '명단 검색',
+          newName: '또는 새 멤버 이름',
+          cover: '포함할 구독',
+          all: '전체',
+          memberFee: '회당 합계',
+          submit: '확인하기',
+          already: '이미 참여 중',
+          seatFull: '{s}에 빈자리가 없습니다',
+          needWho: '멤버를 선택하거나 입력하세요',
+          needCover: '구독을 1개 이상 선택하세요',
+          tooMany: '{n}단계는 한 번 확인할 수 있는 8단계를 넘습니다. 나누어 추가하세요.',
+          steps: '{n}단계를 확인 카드 한 장에서 함께 확인합니다',
+          memberDone: '{name}님을 구독 {n}개에 추가했습니다',
+          memberDup: '이미 묶음에 있는 멤버입니다',
+          collectTitle: '{name}님 묶음 수금',
+          modeDue: '구독별 이번 회차',
+          modeTotal: '받은 총액 입력',
+          total: '받은 총액',
+          date: '받은 날짜',
+          today: '오늘',
+          yesterday: '어제',
+          dateBad: 'YYYY-MM-DD 형식으로 입력하세요',
+          noneToCollect: '기록할 구독이 없습니다',
+          collectDone: '구독 {n}개에 나누어 기록했습니다',
+          attach: '수금 캡처 업로드(한 장으로 모두)',
+          attached: '수금 {n}건에 증빙을 첨부했습니다',
+          dueShort: '미수 {a}',
+          hostAmount: '장부 기준 계산',
+          cancelled: '취소했습니다. 장부는 바뀌지 않았습니다.',
+          errConflict: '장부가 방금 바뀌었습니다. 다시 시도하세요.',
+          errRate: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.',
+          errNotFound: '구독 또는 멤버를 찾을 수 없습니다.',
+          errGeneric: '제출하지 못했습니다({c})',
+          errLoad: '불러오지 못했습니다',
+          errVersion: '다른 곳에서 묶음이 바뀌어 다시 불러왔습니다.',
+          retry: '다시 시도',
+          byMemberEmpty: '묶음 멤버가 아직 없습니다',
+          inBundles: '묶음 {n}개',
+          c1: '월',
+          c3: '분기',
+          c6: '반년',
+          c12: '년',
+          cy1: '매월',
+          cy3: '분기',
+          cy6: '반년',
+          cy12: '매년',
+          notBilling: '청구 중지',
+          sub: '구독 {n}개',
+          uDay: '일',
+          uWeek: '주',
+          removedSub: '삭제된 구독',
+          close: '닫기',
+          gBasic: '기본 정보',
+          gSubs: '구독 ({n}개 선택)',
+          gRule: '기본 요금',
+          fFeePer: '회당 요금',
+          seatUnit: '{n}석',
+          splitCustom: '직접 설정',
+          splitCollapse: '접기',
+          splitReset: '자동 비율로 되돌리기',
+          replaceKeep: '구독 변경 (기록 유지)',
+          fNick: '호칭',
+          coverAll: '세트의 모든 구독',
+          gFee: '요금과 배분',
+          gPay: '수령 정보',
+          gPaySplit: '구독별 배분',
+          sumCheck: '합계 {a} / 수령 {b}',
+          subsN: '구독 {n}개',
+          membersN: '멤버 {n}명',
+          stopped: '중지됨',
+          noMembers: '멤버 없음',
+          owingN: '{n}명 미납 {a}',
+          pendingK: '미수금',
+          hidePersonal: '개인 정보 숨기기',
+          showPersonal: '개인 정보 표시',
+          viewByMember: '멤버별',
+          viewBySub: '구독별',
+          colMember: '멤버',
+          colFee: '요금',
+          colStatus: '상태',
+          costPool: '비용 풀 ({n})',
+          editSubs: '구독 편집',
+          membersSec: '멤버 ({n})',
+          allSubs: '모든 구독',
+          scopeN: '{k}/{n} 구독',
+          late: '{n}일 연체',
+          owedK: '미수금',
+          attachShort: '영수증',
+          fixUp: '보완',
+          vacancy: '빈자리',
+          perMo: '{a}/월',
+          splitShare: '{p}% 부담',
+          splitFrom: '{a} 중',
+          splitOnly: '이 구독만',
+          recentTitle: '최근 수령',
+          uploadReceipt: '영수증 추가',
+          hasReceipt: '영수증 첨부됨',
+          noRecent: '수령 기록이 없습니다',
+          tlPaid: '수령',
+          tlDue: '미납',
+          tlFuture: '예정',
+          tlCharge: '결제됨',
+          subSplitTitle: '구독별 배분',
+          recovery: '월 회수',
+          monthNet: '월 손익',
+          nextCharge: '다음 결제 {d}',
+          axis: '기간',
+          openDetail: '세트 상세 열기',
+        };
+        const pickCopy = (loc) => {
+          const s = String(loc || 'en').toLowerCase();
+          if (s.startsWith('zh-tw') || s.startsWith('zh-hk') || s.startsWith('zh-hant')) return ZHT;
+          if (s.startsWith('zh')) return ZH;
+          if (s.startsWith('ja')) return JA;
+          if (s.startsWith('ko')) return KO;
+          return EN;
+        };
+        let L = EN;
+        const t = (k, vars) => String(L[k] ?? EN[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => (vars && vars[x] !== undefined ? String(vars[x]) : ''));
+
+        // ---------- state ----------
+        const S = {
+          ready: false,
+          loadError: false,
+          loc: 'en',
+          today: '',
+          base: 'USD',
+          fx: { rates: {} },
+          subs: [],
+          subMap: new Map(),
+          shares: new Map(),
+          cols: [],
+          people: [],
+          bundles: [],
+          members: [],
+          charges: [],
+          tab: 'bundles',
+          form: null,
+          detail: null,
+          detailView: 'member',
+          masked: false,
+          vp: null,
+          flash: null,
+          showArchived: false,
+          busy: false,
+          anchor: 0,
+          justOpened: false,
+        };
+        const app = document.getElementById('app');
+
+        // DOM helper: every piece of text goes through text nodes, so ledger data never becomes markup
+        const h = (tag, props, ...kids) => {
+          const el = document.createElement(tag);
+          for (const [k, v] of Object.entries(props || {})) {
+            if (v === undefined || v === null || v === false) continue;
+            if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+            else if (k === 'class') el.className = v;
+            else if (k === 'value') el.value = v;
+            else el.setAttribute(k, v === true ? '' : String(v));
+          }
+          for (const kid of kids.flat(3)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+          return el;
+        };
+        const rid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const round2 = (n) => Math.round(n * 100) / 100;
+        const parseAmount = (v) => {
+          const s = String(v ?? '')
+            .trim()
+            .replace(/,/g, '');
+          if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+          const n = Number(s);
+          return Number.isFinite(n) ? n : null;
+        };
+        const isDay = (v) => {
+          if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+          const d = new Date(`${v}T00:00:00Z`);
+          return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+        };
+        const addDays = (day, n) => {
+          const d = new Date(`${day}T00:00:00Z`);
+          d.setUTCDate(d.getUTCDate() + n);
+          return d.toISOString().slice(0, 10);
+        };
+        /** Same day n months later, clamped to the month's last day */
+        const addMonths = (day, n) => {
+          const [y, m, d] = day.split('-').map(Number);
+          const first = new Date(Date.UTC(y, m - 1 + n, 1));
+          const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+          first.setUTCDate(Math.min(d, last));
+          return first.toISOString().slice(0, 10);
+        };
+        const diffDays = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+        const fmt = (n, cur) => {
+          if (n === null || n === undefined || !Number.isFinite(n)) return '';
+          const opts = { style: 'currency', currency: cur, minimumFractionDigits: 2, maximumFractionDigits: 2 };
+          // Same symbols as the host: $290.09 rather than US$290.09; older engines without narrowSymbol fall back to the default
+          try {
+            return new Intl.NumberFormat(S.loc, { ...opts, currencyDisplay: 'narrowSymbol' }).format(n);
+          } catch {
+            try {
+              return new Intl.NumberFormat(S.loc, opts).format(n);
+            } catch {
+              return `${n.toFixed(2)} ${cur}`;
+            }
+          }
+        };
+        const fmtDate = (d) => {
+          try {
+            return new Intl.DateTimeFormat(S.loc, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
+          } catch {
+            return d;
+          }
+        };
+
+        // ---------- money ----------
+        const DPM = 30.4375;
+        const cycleMonths = (c) => {
+          const every = c && Number(c.every) > 0 ? Number(c.every) : 1;
+          if (!c) return null;
+          if (c.unit === 'month') return every;
+          if (c.unit === 'year') return every * 12;
+          if (c.unit === 'week') return (every * 7) / DPM;
+          if (c.unit === 'day') return every / DPM;
+          return null;
+        };
+        const BILLING = ['active', 'trial', 'ending'];
+        /** Monthly cost of a subscription in its own currency; lifetime or stopped plans cost nothing per month */
+        const subMonthly = (s) => {
+          if (!s || !BILLING.includes(s.status)) return 0;
+          const m = cycleMonths(s.cycle);
+          return m ? s.price / m : 0;
+        };
+        /** Host rate table: units per rate base. null when a rate is missing, never 0 */
+        const toBase = (amount, cur, to = S.base) => {
+          if (amount === null || amount === undefined || !Number.isFinite(amount)) return null;
+          if (!cur || cur === to) return amount;
+          const a = S.fx.rates[cur];
+          const b = S.fx.rates[to];
+          return a > 0 && b > 0 ? (amount / a) * b : null;
+        };
+        /** Splits a total into cents by weight; the rounding remainder goes to the largest weight so the parts always add up */
+        const splitCents = (total, weights) => {
+          const cents = Math.round(total * 100);
+          if (!weights.length) return [];
+          const ws = weights.map((w) => (Number.isFinite(w) && w > 0 ? w : 0));
+          let W = ws.reduce((a, b) => a + b, 0);
+          const use = W > 0 ? ws : ws.map(() => 1);
+          W = use.reduce((a, b) => a + b, 0);
+          const parts = use.map((w) => Math.floor((cents * w) / W));
+          let big = 0;
+          use.forEach((w, i) => {
+            if (w > use[big]) big = i;
+          });
+          parts[big] += cents - parts.reduce((a, b) => a + b, 0);
+          return parts.map((c) => c / 100);
+        };
+        /** Cost weights in the bundle currency; missing rates fall back to an even split and say so */
+        const costWeights = (ids, cur) => {
+          let missing = false;
+          const w = ids.map((id) => {
+            const s = S.subMap.get(id);
+            if (!s) return 0;
+            const v = toBase(subMonthly(s), s.currency, cur);
+            if (v === null) missing = true;
+            return v ?? 0;
+          });
+          return { weights: missing ? ids.map(() => 1) : w, missing };
+        };
+        /** Per-subscription split of one bundle bill */
+        const bundleSplits = (b) => {
+          const ids = b.subscriptionIds;
+          if (b.splitMode === 'manual') {
+            const m = new Map((b.manualSplits || []).map((x) => [x.subscriptionId, x.amount]));
+            return { parts: ids.map((id) => ({ subscriptionId: id, amount: m.get(id) ?? 0 })), missing: false };
+          }
+          const { weights, missing } = costWeights(ids, b.currency);
+          const amounts = splitCents(b.defaultFee, weights);
+          return { parts: ids.map((id, i) => ({ subscriptionId: id, amount: amounts[i] })), missing };
+        };
+        const subName = (id) => (S.subMap.get(id) ? S.subMap.get(id).name : id);
+        const personKey = (personId, name) => (personId ? `p:${personId}` : `n:${String(name).trim().toLowerCase()}`);
+        const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+        /** Finds the member row of a bundle membership in one subscription: pinned member ID, roster person, then exact name */
+        const colFor = (m, subId) => {
+          const rows = S.cols.filter((c) => c.subscriptionId === subId);
+          const link = (m.links || []).find((l) => l.subscriptionId === subId);
+          if (link) {
+            const r = rows.find((c) => c.memberId === link.memberId);
+            if (r) return r;
+          }
+          if (m.personId) {
+            const r = rows.find((c) => c.personId === m.personId && c.status !== 'left') || rows.find((c) => c.personId === m.personId);
+            if (r) return r;
+          }
+          return rows.find((c) => sameName(c.name, m.name) && c.status !== 'left');
+        };
+
+        const activeBundles = () => S.bundles.filter((r) => r.data.status === 'active');
+        const membersOf = (bundleId) => S.members.filter((r) => r.data.bundleId === bundleId && r.data.status === 'active');
+
+        function bundleStats(rec) {
+          const b = rec.data;
+          let missing = false;
+          let unknown = false;
+          let cost = 0;
+          for (const id of b.subscriptionIds) {
+            const s = S.subMap.get(id);
+            if (!s) continue;
+            const v = toBase(subMonthly(s) * 12, s.currency);
+            if (v === null) missing = true;
+            else cost += v;
+          }
+          let income = 0;
+          let pending = 0;
+          const owing = new Set();
+          for (const mr of membersOf(rec.id)) {
+            const m = mr.data;
+            const inc = toBase((m.fee * 12) / m.billEvery, m.currency);
+            if (inc === null) missing = true;
+            else income += inc;
+            for (const id of m.coveredSubIds) {
+              const c = colFor(m, id);
+              if (!c || c.status === 'left') continue;
+              if (c.pendingAmount === null) {
+                unknown = true;
+                owing.add(m.personKey);
+              } else if (c.pendingAmount > 0) {
+                const v = toBase(c.pendingAmount, c.currency);
+                if (v === null) missing = true;
+                else pending += v;
+                owing.add(m.personKey);
+              }
+            }
+          }
+          return { cost, income, net: income - cost, pending, owing, missing, unknown };
+        }
+
+        // ---------- loading ----------
+        async function queryAll(collection) {
+          const out = [];
+          let cursor = null;
+          for (let i = 0; i < 10; i++) {
+            const r = await C.records.query(collection, { limit: 100, ...(cursor ? { cursor } : {}) });
+            out.push(...((r && r.records) || []));
+            cursor = r && r.nextCursor;
+            if (!cursor) break;
+          }
+          return out;
+        }
+        async function load() {
+          try {
+            // Charges from well before the 12 month detail window (a yearly plan's current period started up to a year earlier) to past its end
+            const [data, bundles, members] = await Promise.all([
+              C.getData({ from: addMonths(S.today, -21), to: addMonths(S.today, 13) }),
+              queryAll('bundles'),
+              queryAll('memberships'),
+            ]);
+            S.base = (data.overview && data.overview.baseCurrency) || (data.fx && data.fx.base) || 'USD';
+            S.fx = data.fx && data.fx.rates ? data.fx : { rates: {} };
+            S.subs = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+            S.subMap = new Map(S.subs.map((s) => [s.id, s]));
+            S.shares = new Map((data.shares || []).map((s) => [s.subscriptionId, s]));
+            S.cols = Array.isArray(data.shareCollections) ? data.shareCollections : [];
+            S.charges = Array.isArray(data.charges) ? data.charges : [];
+            S.people = Array.isArray(data.people) ? data.people : [];
+            S.bundles = bundles.sort((a, b) => String(a.data.name).localeCompare(String(b.data.name), S.loc));
+            S.members = members;
+            S.loadError = false;
+          } catch {
+            S.loadError = true;
+          }
+          S.ready = true;
+          render();
+        }
+
+        const explain = (e) => {
+          const code = String((e && e.message) || e);
+          if (code === 'write_conflict') return t('errConflict');
+          if (code === 'rate_limited') return t('errRate');
+          if (code === 'not_found') return t('errNotFound');
+          if (/changed elsewhere|version/i.test(code)) return t('errVersion');
+          return t('errGeneric', { c: code.slice(0, 40) });
+        };
+        const setFlash = (tone, text, action) => {
+          S.flash = { tone, text, action };
+        };
+
+        // ---------- top ----------
+        function metrics() {
+          const act = activeBundles();
+          let net = 0;
+          let cost = 0;
+          let income = 0;
+          let pending = 0;
+          let missing = false;
+          let unknown = false;
+          const owing = new Set();
+          const subs = new Set();
+          const people = new Set();
+          for (const r of act) {
+            const st = bundleStats(r);
+            net += st.net;
+            cost += st.cost;
+            income += st.income;
+            pending += st.pending;
+            missing = missing || st.missing;
+            unknown = unknown || st.unknown;
+            st.owing.forEach((k) => owing.add(k));
+            r.data.subscriptionIds.forEach((id) => S.subMap.has(id) && subs.add(id));
+            membersOf(r.id).forEach((m) => people.add(m.data.personKey));
+          }
+          const money = (n, cls) => (missing ? h('div', { class: 'v warn' }, t('noFx')) : h('div', { class: `v num ${cls || ''}` }, fmt(n, S.base)));
+          return h(
+            'section',
+            { class: 'metrics' },
+            h(
+              'div',
+              { class: 'metric' },
+              h('div', { class: 'k' }, t('mNet')),
+              money(net, net > 0.004 ? 'gain' : net < -0.004 ? 'loss' : ''),
+              h('div', { class: 's num' }, missing ? t('noFx') : t('mNetSub', { a: fmt(cost, S.base), b: fmt(income, S.base) })),
+            ),
+            h(
+              'div',
+              { class: 'metric' },
+              h('div', { class: 'k' }, t('mPending')),
+              money(pending, pending > 0 ? 'warn' : ''),
+              h('div', { class: 's' }, unknown ? `${t('mPendingSub', { n: owing.size })} / ${t('unknown')}` : t('mPendingSub', { n: owing.size })),
+            ),
+            h(
+              'div',
+              { class: 'metric' },
+              h('div', { class: 'k' }, t('mCount')),
+              h('div', { class: 'v num' }, String(act.length)),
+              h('div', { class: 's' }, t('mCountSub', { s: subs.size, m: people.size })),
+            ),
+          );
+        }
+
+        function toolbar() {
+          const seg = h(
+            'div',
+            { class: 'seg', role: 'tablist' },
+            ['bundles', 'members'].map((k) =>
+              h(
+                'button',
+                {
+                  type: 'button',
+                  role: 'tab',
+                  'aria-selected': S.tab === k ? 'true' : 'false',
+                  class: S.tab === k ? 'on' : '',
+                  onclick: () => {
+                    S.tab = k;
+                    render();
+                  },
+                },
+                t(k === 'bundles' ? 'tabBundles' : 'tabMembers'),
+              ),
+            ),
+          );
+          return h(
+            'div',
+            { class: 'bar' },
+            seg,
+            h('span', { class: 'grow' }),
+            h('button', { type: 'button', class: 'btn primary', onclick: () => openEditor(null) }, `+ ${t('newBundle')}`),
+          );
+        }
+
+        function flashBar() {
+          const f = S.flash;
+          if (!f) return null;
+          return h(
+            'div',
+            { class: `flash ${f.tone === 'err' ? 'err' : f.tone === 'warn' ? 'warn' : ''}`, role: 'status' },
+            h('span', {}, f.text),
+            f.action ? h('button', { type: 'button', class: 'btn small primary', onclick: f.action.run, disabled: S.busy }, f.action.label) : null,
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn small ghost',
+                'aria-label': t('hide'),
+                onclick: () => {
+                  S.flash = null;
+                  render();
+                },
+              },
+              '\u00d7',
+            ),
+          );
+        }
+
+        // ---------- icons ----------
+        const TONES = 8;
+        const toneOf = (key) => {
+          let x = 0;
+          for (const ch of String(key)) x = (x * 31 + ch.codePointAt(0)) >>> 0;
+          return x % TONES;
+        };
+        const initial = (name) => ([...String(name || '').trim()][0] || '?').toUpperCase();
+        function subIcon(id, size) {
+          const s = S.subMap.get(id);
+          const el = h('span', { class: `ico tone-${toneOf(s ? s.name : id)}`, 'aria-hidden': 'true' }, s ? initial(s.name) : '?');
+          el.style.setProperty('--s', `${size}px`);
+          return el;
+        }
+        /** Concentric cluster (R_out = R_in + pad): 1 single, 2 side by side, 3 pyramid, 4 grid, 5+ three icons and +N */
+        function iconGrid(ids, size = 40) {
+          if (ids.length <= 1) return subIcon(ids[0] || '', size);
+          const pad = Math.max(3, Math.round(size * 0.1));
+          const tile = Math.floor((size - pad * 2 - 2) / 2);
+          const rOut = Number((size * 0.225).toFixed(1));
+          const grid = h('span', { class: 'sg-icon-grid', 'aria-hidden': 'true' });
+          grid.style.setProperty('--sg-s', `${size}px`);
+          grid.style.setProperty('--sg-pad', `${pad}px`);
+          grid.style.setProperty('--sg-tile', `${tile}px`);
+          grid.style.setProperty('--sg-r-out', `${rOut}px`);
+          grid.style.setProperty('--sg-r-in', `${Math.max(2, Number((rOut - pad).toFixed(1)))}px`);
+          const tiles =
+            ids.length > 4
+              ? [...ids.slice(0, 3).map((id) => subIcon(id, tile)), h('span', { class: 'sg-icon-more' }, `+${ids.length - 3}`)]
+              : ids.map((id) => subIcon(id, tile));
+          const rows = tiles.length === 2 ? [tiles] : tiles.length === 3 ? [tiles.slice(0, 1), tiles.slice(1)] : [tiles.slice(0, 2), tiles.slice(2)];
+          for (const r of rows) grid.append(h('span', { class: 'sg-icon-row' }, r));
+          return grid;
+        }
+
+        // ---------- timelines (same segments as the host OwnerTimeline / MemberTimeline) ----------
+        const SVG = 'http://www.w3.org/2000/svg';
+        const pct = (d, win) => (diffDays(win.start, d) / Math.max(1, diffDays(win.start, win.end))) * 100;
+        const windowOf = (months) => ({ start: addMonths(S.today, -months), end: addMonths(S.today, months) });
+        /** One billing cycle after a day; null for lifetime or unknown cycles */
+        const nextByCycle = (day, c) => {
+          const every = c && Number(c.every) > 0 ? Number(c.every) : 1;
+          if (!c) return null;
+          if (c.unit === 'day') return addDays(day, every);
+          if (c.unit === 'week') return addDays(day, every * 7);
+          if (c.unit === 'month') return addMonths(day, every);
+          if (c.unit === 'year') return addMonths(day, every * 12);
+          return null;
+        };
+        const segEl = (g, win, title) => {
+          const from = g.from < win.start ? win.start : g.from;
+          const until = g.until > win.end ? win.end : g.until;
+          const el = h('i', { class: `mt-seg ${g.kind}`, title });
+          el.style.setProperty('--mt-left', `${pct(from, win)}%`);
+          el.style.setProperty('--mt-width', `${Math.max(0.6, pct(addDays(until, 1), win) - pct(from, win))}%`);
+          return el;
+        };
+        const todayEl = (win) => {
+          const el = h('i', { class: 'mt-today', 'aria-hidden': 'true' });
+          el.style.setProperty('--mt-left', `${pct(S.today, win)}%`);
+          return el;
+        };
+        const track = (segs, win, extra) => h('span', { class: `mt-track ${extra || ''}` }, segs, todayEl(win));
+        const rangeText = (a, b) => `${a} \u2013 ${b}`;
+
+        /** The organizer's own payments to the service: one solid block per charge, only the next one hatched */
+        function ownerSegs(subId, win) {
+          const s = S.subMap.get(subId);
+          if (!s) return [];
+          const seen = new Set();
+          const list = S.charges
+            .filter((c) => c.subscriptionId === subId && !c.kind && !seen.has(c.date) && seen.add(c.date))
+            .sort((a, b) => a.date.localeCompare(b.date));
+          const segs = list.map((c, i) => {
+            const nx = list[i + 1] ? list[i + 1].date : nextByCycle(c.date, s.cycle);
+            return { c, from: c.date, until: nx ? addDays(nx, -1) : win.end, kind: c.date <= S.today ? 'owner' : 'future' };
+          });
+          const last = list[list.length - 1];
+          const nx = last ? nextByCycle(last.date, s.cycle) : null;
+          if (last && last.date <= S.today && nx && BILLING.includes(s.status) && (!s.end || nx <= s.end)) {
+            const after = nextByCycle(nx, s.cycle);
+            segs.push({ c: { date: nx, amount: s.price, currency: s.currency }, from: nx, until: after ? addDays(after, -1) : win.end, kind: 'future' });
+          }
+          let future = false;
+          return segs.filter((g) => g.until >= win.start && g.from <= win.end).filter((g) => g.kind === 'owner' || (!future && (future = true)));
+        }
+        function ownerTrack(subId, win) {
+          return track(
+            ownerSegs(subId, win).map((g) =>
+              segEl(
+                g,
+                win,
+                `${rangeText(g.from, g.until)} / ${g.kind === 'owner' ? fmt(g.c.amount, g.c.currency) : `${t('tlFuture')} ${fmt(g.c.amount, g.c.currency)}`}`,
+              ),
+            ),
+            win,
+          );
+        }
+
+        /**
+         * A member's own periods from the day they joined: paid through paidThrough solid green, started but unpaid red hatch,
+         * the next one light hatch. cols are the host member rows behind this membership (one per covered subscription)
+         */
+        function memberSegs(m, cols, win) {
+          const live = cols.filter((c) => c && c.status !== 'left');
+          if (!live.length) return [];
+          const joined =
+            live
+              .map((c) => c.joined)
+              .filter(isDay)
+              .sort()[0] || S.today;
+          const paid = live.map((c) => (isDay(c.paidThrough) ? c.paidThrough : addDays(joined, -1))).sort()[0];
+          const months = Number(m.billEvery) > 0 ? Number(m.billEvery) : 1;
+          const out = [];
+          let future = false;
+          for (let k = 0; k < 600 && !future; k++) {
+            const from = addMonths(joined, months * k);
+            if (from > win.end) break;
+            const until = addDays(addMonths(joined, months * (k + 1)), -1);
+            if (until < win.start) continue;
+            const rest = (start) => {
+              if (start > until) return;
+              if (start <= S.today) out.push({ from: start, until, kind: 'due' });
+              else {
+                out.push({ from: start, until, kind: 'future' });
+                future = true;
+              }
+            };
+            if (until <= paid) out.push({ from, until, kind: 'paid' });
+            else if (paid >= from) {
+              out.push({ from, until: paid, kind: 'paid' });
+              rest(addDays(paid, 1));
+            } else rest(from);
+          }
+          return out;
+        }
+        function memberTrack(m, cols, win, fee) {
+          if (m.fee === 0 || cols.some((c) => c && c.status === 'exempt')) return track([], win, 'exempt');
+          const label = { paid: t('tlPaid'), due: t('tlDue'), future: t('tlFuture') };
+          return track(
+            memberSegs(m, cols, win).map((g) => segEl(g, win, `${rangeText(g.from, g.until)} / ${label[g.kind]}${fee ? ` ${fee}` : ''}`)),
+            win,
+          );
+        }
+        /** Quarter marks (Jan, Apr, Jul, Oct); January shows the year */
+        function axis(win) {
+          const marks = [];
+          for (let d = `${win.start.slice(0, 7)}-01`; d <= win.end; d = addMonths(d, 1))
+            if (d >= win.start && ['01', '04', '07', '10'].includes(d.slice(5, 7))) {
+              const year = d.slice(5, 7) === '01';
+              let label = d.slice(0, 4);
+              if (!year)
+                try {
+                  label = new Intl.DateTimeFormat(S.loc, { month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
+                } catch {
+                  label = d.slice(5, 7);
+                }
+              const el = h('span', { class: `mt-mark ${year ? 'year' : ''}` }, label);
+              el.style.setProperty('--mt-left', `${pct(d, win)}%`);
+              marks.push(el);
+            }
+          return h('span', { class: 'mt-axis', 'aria-label': t('axis') }, marks);
+        }
+
+        // ---------- people ----------
+        function avatar(key, name, size) {
+          const el = S.masked
+            ? h('span', { class: 'ava masked', 'aria-hidden': 'true' })
+            : h('span', { class: `ava tone-${toneOf(key)}`, 'aria-hidden': 'true' }, initial(name));
+          el.style.setProperty('--s', `${size}px`);
+          return el;
+        }
+        const who = (name) => h('span', { class: `nm ${S.masked ? 'priv' : ''}`, 'aria-hidden': S.masked ? 'true' : undefined }, name);
+
+        /** Host member rows behind a membership, one per covered subscription that is still in the ledger */
+        const colsOf = (m) => m.coveredSubIds.map((id) => colFor(m, id)).filter(Boolean);
+        /** Owed amount across the covered subscriptions in the bundle currency; null when the host could not compute it */
+        function owedOf(m) {
+          let sum = 0;
+          let unknown = false;
+          let missing = false;
+          let dueFor = null;
+          for (const c of colsOf(m)) {
+            if (c.status === 'left' || c.status === 'exempt') continue;
+            if (c.pendingAmount === null) unknown = true;
+            else if (c.pendingAmount > 0) {
+              const v = toBase(c.pendingAmount, c.currency, m.currency);
+              if (v === null) missing = true;
+              else sum += v;
+              if (isDay(c.dueFor) && (!dueFor || c.dueFor < dueFor)) dueFor = c.dueFor;
+            }
+          }
+          return { sum: round2(sum), unknown, missing, dueFor, late: dueFor && dueFor < S.today ? diffDays(dueFor, S.today) : 0 };
+        }
+        /** Receipts of the newest collection that still has no file: one upload covers them all */
+        function missingFiles(m) {
+          const rows = colsOf(m).flatMap((c) =>
+            (c.receipts || []).filter((r) => r.hasFile === false).map((r) => ({ subId: c.subscriptionId, date: r.date, receiptId: r.id })),
+          );
+          if (!rows.length) return [];
+          const last = rows
+            .map((r) => r.date)
+            .sort()
+            .pop();
+          return rows.filter((r) => r.date === last).slice(0, 8);
+        }
+
+        // ---------- bundle cards ----------
+        function memberLine(m, opts) {
+          const rows = m.coveredSubIds.map((id) => {
+            const c = colFor(m, id);
+            let state;
+            if (!c) {
+              state = [
+                h('span', { class: 'pill warn' }, t('notJoined')),
+                S.subMap.has(id) && opts && opts.bundle
+                  ? h('button', { type: 'button', class: 'btn small', onclick: () => rejoin(opts.bundle, opts.rec, id) }, t('rejoin'))
+                  : null,
+              ];
+            } else if (c.status === 'left') state = [h('span', { class: 'pill' }, t('left'))];
+            else if (c.status === 'exempt') state = [h('span', { class: 'pill' }, t('exempt'))];
+            else if (c.pendingAmount === null) state = [h('span', { class: 'pill warn' }, t('pendingUnknown'))];
+            else if (c.pendingAmount > 0) state = [h('span', { class: 'pill bad num' }, t('owes', { a: fmt(c.pendingAmount, c.currency) }))];
+            else state = [h('span', { class: 'pill good' }, t('settled'))];
+            return h(
+              'div',
+              {},
+              h('span', {}, subName(id), c && c.paidThrough ? h('small', { class: 'faint num' }, t('paidThrough', { d: fmtDate(c.paidThrough) })) : null),
+              state,
+            );
+          });
+          return h('div', { class: 'cov' }, rows);
+        }
+
+        /** Card-level cost pool: every active subscription on one shared 6 month axis centered on today */
+        function compactBars(b) {
+          const win = windowOf(3);
+          const ids = b.subscriptionIds.filter((id) => S.subMap.has(id) && BILLING.includes(S.subMap.get(id).status));
+          return h(
+            'div',
+            { class: 'sg-compact-gantt' },
+            ids
+              .slice(0, 5)
+              .map((id) =>
+                h(
+                  'div',
+                  { class: 'sg-compact-bar-row' },
+                  h('div', { class: 'sg-compact-bar-label' }, subIcon(id, 18), h('span', {}, subName(id))),
+                  ownerTrack(id, win),
+                ),
+              ),
+          );
+        }
+        const gap = () => h('span', { class: 'copy-gap', 'aria-hidden': 'true' });
+        function facts(st) {
+          const val = (n, cls) => (st.missing ? h('b', { class: 'warn' }, t('noFx')) : h('b', { class: `num ${cls || ''}` }, fmt(n, S.base)));
+          return h(
+            'div',
+            { class: 'car-facts' },
+            h('div', {}, h('small', {}, t('cost')), val(st.cost)),
+            h('div', {}, h('small', {}, t('income')), val(st.income, st.income > 0 ? 'gain' : '')),
+            h('div', {}, h('small', {}, t('net')), val(st.net, st.net > 0.004 ? 'gain' : st.net < -0.004 ? 'loss' : '')),
+          );
+        }
+
+        function bundleCard(rec) {
+          const b = rec.data;
+          const st = bundleStats(rec);
+          const mem = membersOf(rec.id);
+          const open = Math.max(0, b.seats - 1 - mem.length);
+          const archived = b.status !== 'active';
+          const live = b.subscriptionIds.filter((id) => S.subMap.has(id)).length;
+          const owing = mem.map((mr) => ({ mr, o: owedOf(mr.data) })).filter((x) => x.o.sum > 0 || x.o.unknown);
+          let owed = 0;
+          let owedMissing = false;
+          for (const { mr, o } of owing) {
+            const v = toBase(o.sum, mr.data.currency);
+            if (v === null) owedMissing = true;
+            else owed += v;
+          }
+          const late = owing.some((x) => x.o.late > 0);
+          const people = mem.slice(0, 6);
+          return h(
+            'article',
+            {
+              class: `car-card ${archived ? 'stopped' : ''}`,
+              role: 'button',
+              tabindex: '0',
+              'aria-label': `${t('openDetail')}: ${b.name}`,
+              onclick: (e) => !(e.target instanceof Element && e.target.closest('button, a')) && openDetail(rec),
+              onkeydown: (e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  openDetail(rec);
+                }
+              },
+            },
+            h(
+              'div',
+              { class: 'car-head' },
+              iconGrid(b.subscriptionIds),
+              h(
+                'div',
+                { class: 'car-id' },
+                h('div', { class: 'car-name', title: b.name }, b.name),
+                h(
+                  'div',
+                  { class: 'car-sub muted num' },
+                  t('subsN', { n: live }),
+                  gap(),
+                  t('membersN', { n: mem.length }),
+                  gap(),
+                  t('perPeriod', { a: fmt(b.defaultFee, b.currency), c: t(`c${b.billEvery}`) }),
+                ),
+              ),
+              archived
+                ? h('span', { class: 'car-seats' }, t('stopped'))
+                : open > 0
+                  ? h('span', { class: 'car-seats num' }, t('free', { n: open }))
+                  : h('span', { class: 'car-seats full' }, t('full')),
+            ),
+            compactBars(b),
+            h(
+              'div',
+              { class: 'sg-card-avatars' },
+              h(
+                'span',
+                { class: 'sg-ava-list' },
+                people.length ? people.map((mr) => avatar(mr.data.personKey, mr.data.name, 24)) : h('span', { class: 'faint small' }, t('noMembers')),
+                mem.length > 6 ? h('span', { class: 'muted small' }, `+${mem.length - 6}`) : null,
+              ),
+              owing.length
+                ? h('span', { class: `small num ${late ? 'late' : 'warn'}` }, t('owingN', { n: owing.length, a: owedMissing ? t('noFx') : fmt(owed, S.base) }))
+                : mem.length
+                  ? h('span', { class: 'muted small' }, t('settled'))
+                  : null,
+            ),
+            (rec.danglingRefs || []).length > 0 || b.subscriptionIds.some((id) => !S.subMap.has(id)) ? h('div', { class: 'note' }, t('dangling')) : null,
+            facts(st),
+          );
+        }
+
+        // ---------- bundle detail (host GroupSheet) ----------
+        function openDetail(rec) {
+          S.detail = rec.id;
+          S.detailView = 'member';
+          S.flash = null;
+          S.anchor = lastClickY;
+          S.justOpened = true;
+          render();
+        }
+        function closeDetail() {
+          if (S.busy) return;
+          S.detail = null;
+          render();
+        }
+        function svgIcon(paths) {
+          const svg = document.createElementNS(SVG, 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('width', '17');
+          svg.setAttribute('height', '17');
+          svg.setAttribute('aria-hidden', 'true');
+          for (const d of paths) {
+            const p = document.createElementNS(SVG, 'path');
+            p.setAttribute('d', d);
+            p.setAttribute('fill', 'none');
+            p.setAttribute('stroke', 'currentColor');
+            p.setAttribute('stroke-width', '1.8');
+            p.setAttribute('stroke-linecap', 'round');
+            p.setAttribute('stroke-linejoin', 'round');
+            svg.append(p);
+          }
+          return svg;
+        }
+        const EYE = ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'];
+        const EYE_OFF = [
+          'M3 3l18 18',
+          'M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1',
+          'M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6',
+          'M9.9 9.9a3 3 0 0 0 4.2 4.2',
+        ];
+
+        const subCycle = (s) => {
+          const c = s.cycle || {};
+          const every = Number(c.every) > 0 ? Number(c.every) : 1;
+          const months = c.unit === 'month' ? every : c.unit === 'year' ? every * 12 : 0;
+          if ([1, 3, 6, 12].includes(months)) return t('perPeriod', { a: fmt(s.price, s.currency), c: t(`c${months}`) });
+          const unit = { day: 'uDay', week: 'uWeek', month: 'c1', year: 'c12' }[c.unit];
+          return unit ? t('perPeriod', { a: fmt(s.price, s.currency), c: `${every > 1 ? `${every} ` : ''}${t(unit)}` }) : fmt(s.price, s.currency);
+        };
+        const navTo = (id) => {
+          S.detail = null;
+          S.form = null;
+          render();
+          C.ui.navigate({ subscriptionId: id }).catch(() => {});
+        };
+        const subLink = (id) => h('button', { type: 'button', class: 'name-link', title: subName(id), onclick: () => navTo(id) }, subName(id));
+
+        function statusCell(m, mr, rec) {
+          const o = owedOf(m);
+          const files = missingFiles(m);
+          const missingSub = m.coveredSubIds.find((id) => S.subMap.has(id) && !colFor(m, id));
+          const parts = [];
+          if (m.fee === 0) parts.push(h('span', { class: 'muted' }, t('exempt')));
+          else if (o.unknown) parts.push(h('span', { class: 'warn' }, t('pendingUnknown')));
+          else if (o.sum > 0)
+            parts.push(
+              h(
+                'span',
+                { class: 'lines' },
+                h('b', { class: o.late > 0 ? 'late' : 'warn' }, o.late > 0 ? t('late', { n: o.late }) : t('owedK')),
+                h('small', { class: 'muted num' }, o.missing ? t('noFx') : fmt(o.sum, m.currency)),
+              ),
+            );
+          else parts.push(h('span', { class: 'muted' }, t('settled')));
+          if (files.length)
+            parts.push(h('button', { type: 'button', class: 'sg-micro-btn', disabled: S.busy, onclick: () => attach(files) }, t('attachShort')));
+          if (missingSub && rec)
+            parts.push(
+              h('button', { type: 'button', class: 'sg-micro-btn accent', disabled: S.busy, onclick: () => rejoin(rec.data, mr, missingSub) }, t('fixUp')),
+            );
+          return h('div', { class: 'mt-status' }, parts);
+        }
+        function scopeLine(m, b) {
+          const all = b.subscriptionIds.filter((id) => S.subMap.has(id));
+          if (all.length <= 1) return null;
+          const k = m.coveredSubIds.filter((id) => S.subMap.has(id)).length;
+          return h('span', { class: 'muted small' }, k >= all.length ? t('allSubs') : t('scopeN', { k, n: all.length }));
+        }
+        const rowAttrs = (onOpen, extra) => ({
+          class: `mt-row click ${extra || ''}`,
+          role: 'button',
+          tabindex: '0',
+          onclick: (e) => !(e.target instanceof Element && e.target.closest('button')) && onOpen(),
+          onkeydown: (e) => {
+            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              onOpen();
+            }
+          },
+        });
+        const sectionRow = (label, action) => h('div', { class: 'mt-sec' }, h('span', { class: 'sec-label' }, label), action);
+        const microAdd = (label, onclick) => h('button', { type: 'button', class: 'sg-micro-btn accent', disabled: S.busy, onclick }, `+ ${label}`);
+
+        /** Wide table (4 columns) and the narrow flat rows are built from the same row descriptions */
+        function ganttRows(rec, mem, win) {
+          const b = rec.data;
+          const ids = b.subscriptionIds.filter((id) => S.subMap.has(id));
+          const archived = b.status !== 'active';
+          const open = Math.max(0, b.seats - 1 - mem.length);
+          const rows = [];
+          if (S.detailView === 'sub' && ids.length > 1) {
+            for (const id of ids) {
+              const s = S.subMap.get(id);
+              const on = mem.filter((mr) => mr.data.coveredSubIds.includes(id));
+              let rec0 = 0;
+              let miss = false;
+              const shares = on.map((mr) => {
+                const m = mr.data;
+                const sp = (m.splits || []).find((x) => x.subscriptionId === id);
+                const amt = sp ? sp.amount : 0;
+                const v = toBase(amt / m.billEvery, m.currency);
+                if (v === null) miss = true;
+                else rec0 += v;
+                return { mr, amt };
+              });
+              const cost = toBase(subMonthly(s), s.currency);
+              const net = cost === null || miss ? null : rec0 - cost;
+              rows.push({
+                kind: 'group',
+                el: () =>
+                  h(
+                    'div',
+                    { class: 'mt-sec group' },
+                    h('span', { class: 'sg-sub-group-left' }, subIcon(id, 22), subLink(id), h('span', { class: 'muted num' }, subCycle(s))),
+                    h(
+                      'span',
+                      { class: 'sg-sub-group-right num' },
+                      h('span', { class: 'muted' }, t('membersN', { n: on.length })),
+                      h('span', { class: 'gain', title: t('recovery') }, miss ? t('noFx') : t('perMo', { a: fmt(rec0, S.base) })),
+                      h(
+                        'b',
+                        { class: net === null ? 'warn' : net > 0.004 ? 'gain' : net < -0.004 ? 'loss' : '', title: t('monthNet') },
+                        net === null ? t('noFx') : t('perMo', { a: fmt(net, S.base) }),
+                      ),
+                    ),
+                  ),
+              });
+              for (const { mr, amt } of shares) {
+                const m = mr.data;
+                const c = colFor(m, id);
+                const ratio = m.fee > 0 ? Math.round((amt / m.fee) * 100) : 0;
+                rows.push({
+                  kind: 'row',
+                  open: () => openCollect(mr, rec),
+                  who: () => [avatar(m.personKey, m.name, 24), who(m.name)],
+                  fee: () => [
+                    h('span', { class: 'num' }, m.fee === 0 ? t('exempt') : t('perPeriod', { a: fmt(amt, m.currency), c: t(`c${m.billEvery}`) })),
+                    m.fee === 0
+                      ? null
+                      : h(
+                          'span',
+                          { class: 'muted small num' },
+                          m.coveredSubIds.length <= 1 ? t('splitOnly') : [t('splitShare', { p: ratio }), gap(), t('splitFrom', { a: fmt(m.fee, m.currency) })],
+                        ),
+                  ],
+                  track: () => memberTrack(m, c ? [c] : [], win, fmt(amt, m.currency)),
+                  status: () => statusCell({ ...m, coveredSubIds: [id] }, mr, rec),
+                });
+              }
+            }
+            return rows;
+          }
+          rows.push({
+            kind: 'group',
+            el: () => sectionRow(t('costPool', { n: ids.length }), archived ? null : microAdd(t('editSubs'), () => openEditor(rec))),
+          });
+          const nextDueOf = (id, s) => {
+            if (isDay(s && s.nextDue)) return s.nextDue;
+            let soon = '';
+            for (const c of S.charges) {
+              if (!c || c.subscriptionId !== id || !isDay(c.date) || c.date < S.today) continue;
+              if (!soon || c.date < soon) soon = c.date;
+            }
+            return soon;
+          };
+          for (const id of ids) {
+            const s = S.subMap.get(id);
+            const due = nextDueOf(id, s);
+            rows.push({
+              kind: 'row',
+              owner: true,
+              who: () => [subIcon(id, 22), subLink(id)],
+              fee: () => [h('span', { class: 'num' }, subCycle(s))],
+              track: () => ownerTrack(id, win),
+              status: () => h('div', { class: 'mt-status' }, h('span', { class: 'muted num', title: due }, due ? fmtDate(due) : '\u2014')),
+              meta: due ? t('nextCharge', { d: fmtDate(due) }) : null,
+            });
+          }
+          rows.push({
+            kind: 'group',
+            el: () => sectionRow(t('membersSec', { n: mem.length }), archived || open <= 0 ? null : microAdd(t('addMember'), () => openMember(rec))),
+          });
+          for (const mr of mem) {
+            const m = mr.data;
+            rows.push({
+              kind: 'row',
+              open: () => openCollect(mr, rec),
+              who: () => [avatar(m.personKey, m.name, 24), who(m.name)],
+              fee: () => [
+                h('span', { class: 'num' }, m.fee === 0 ? t('exempt') : t('perPeriod', { a: fmt(m.fee, m.currency), c: t(`c${m.billEvery}`) })),
+                scopeLine(m, b),
+              ],
+              track: () => memberTrack(m, colsOf(m), win, fmt(m.fee, m.currency)),
+              status: () => statusCell(m, mr, rec),
+            });
+          }
+          if (!archived)
+            for (let i = 0; i < open; i++)
+              rows.push({
+                kind: 'row',
+                vacancy: true,
+                open: () => openMember(rec),
+                who: () => [h('span', { class: 'ava vacant', 'aria-hidden': 'true' }), h('span', { class: 'faint' }, t('vacancy'))],
+                fee: () => [],
+                track: () => h('span', { class: 'mt-track vacant' }),
+                status: () => h('div', { class: 'mt-status' }, h('span', { class: 'accent small' }, `+ ${t('addMember')}`)),
+              });
+          return rows;
+        }
+
+        function ganttPanel(rec, mem) {
+          const win = windowOf(6);
+          const ids = rec.data.subscriptionIds.filter((id) => S.subMap.has(id));
+          const rows = ganttRows(rec, mem, win);
+          const table = h(
+            'div',
+            { class: 'mt-table', role: 'table', 'aria-label': rec.data.name },
+            h(
+              'div',
+              { class: 'mt-row head', role: 'row' },
+              h('span', { role: 'columnheader' }, t('colMember')),
+              h('span', { role: 'columnheader' }, t('colFee')),
+              h('span', { role: 'columnheader' }, axis(win)),
+              h('span', { role: 'columnheader', class: 'end' }, t('colStatus')),
+            ),
+            rows.map((r) =>
+              r.kind === 'group'
+                ? r.el()
+                : h(
+                    'div',
+                    r.open ? rowAttrs(r.open, r.vacancy ? 'vacancy' : '') : { class: 'mt-row owner' },
+                    h('span', { class: 'mt-who' }, r.who()),
+                    h('span', { class: 'mt-fee' }, r.fee()),
+                    h('span', { class: 'mt-line' }, r.track()),
+                    r.status(),
+                  ),
+            ),
+          );
+          const cards = h(
+            'div',
+            { class: 'mt-cards' },
+            h('div', { class: 'mt-cards-axis' }, axis(win)),
+            rows.map((r) => {
+              if (r.kind === 'group') return r.el();
+              const fee = r.fee().filter(Boolean);
+              return h(
+                'div',
+                r.open ? rowAttrs(r.open, `card-row ${r.vacancy ? 'vacancy' : ''}`) : { class: 'mt-row card-row owner' },
+                h('div', { class: 'mt-card-top' }, h('span', { class: 'mt-who' }, r.who()), r.owner ? null : r.status()),
+                r.track(),
+                fee.length || r.meta ? h('div', { class: 'mt-card-meta' }, fee, r.meta ? h('span', {}, r.meta) : null) : null,
+              );
+            }),
+          );
+          return h(
+            'section',
+            { class: 'panel' },
+            ids.length > 1
+              ? h(
+                  'div',
+                  { class: 'mt-head-bar' },
+                  h('span', { class: 'sec-label' }, S.detailView === 'sub' ? t('subSplitTitle') : ''),
+                  h(
+                    'div',
+                    { class: 'seg sm', role: 'tablist' },
+                    [
+                      ['member', t('viewByMember')],
+                      ['sub', t('viewBySub')],
+                    ].map(([k, label]) =>
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          role: 'tab',
+                          'aria-selected': S.detailView === k ? 'true' : 'false',
+                          class: S.detailView === k ? 'on' : '',
+                          onclick: () => {
+                            S.detailView = k;
+                            render();
+                          },
+                        },
+                        label,
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+            h('div', { class: 'mt-wrap' }, table, cards),
+          );
+        }
+
+        /** Latest collections in this bundle: one line per member and day, with the receipt state */
+        function recentPanel(rec, mem) {
+          const groups = new Map();
+          for (const mr of mem) {
+            const m = mr.data;
+            for (const c of colsOf(m))
+              for (const r of c.receipts || []) {
+                const key = `${m.personKey}|${r.date}`;
+                const g = groups.get(key) || { mr, date: r.date, items: [] };
+                g.items.push({ subId: c.subscriptionId, r });
+                groups.set(key, g);
+              }
+          }
+          const list = [...groups.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+          const rows = list.map((g) => {
+            const curs = new Set(g.items.map((x) => x.r.currency));
+            let amount = 0;
+            let miss = false;
+            const cur = curs.size === 1 ? [...curs][0] : S.base;
+            for (const x of g.items) {
+              const v = toBase(x.r.amount, x.r.currency, cur);
+              if (v === null) miss = true;
+              else amount += v;
+            }
+            const noFile = g.items.filter((x) => x.r.hasFile === false).slice(0, 8);
+            const known = g.items.every((x) => x.r.hasFile === true);
+            return h(
+              'div',
+              { class: 'rc-row' },
+              h('span', { class: 'muted num' }, fmtDate(g.date)),
+              h('span', { class: 'mt-who' }, avatar(g.mr.data.personKey, g.mr.data.name, 22), who(g.mr.data.name)),
+              h('b', { class: 'num gain' }, miss ? t('noFx') : fmt(amount, cur)),
+              noFile.length
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'sg-micro-btn accent',
+                      disabled: S.busy,
+                      onclick: () => attach(noFile.map((x) => ({ subId: x.subId, date: x.r.date, receiptId: x.r.id }))),
+                    },
+                    t('uploadReceipt'),
+                  )
+                : h('span', { class: 'faint small' }, known ? t('hasReceipt') : ''),
+            );
+          });
+          return h(
+            'section',
+            { class: 'panel' },
+            h('div', { class: 'mt-head-bar' }, h('span', { class: 'sec-label' }, t('recentTitle'))),
+            rows.length ? h('div', { class: 'rc-list' }, rows) : h('p', { class: 'muted small rc-empty' }, t('noRecent')),
+          );
+        }
+
+        function detailSheet() {
+          const rec = S.bundles.find((r) => r.id === S.detail);
+          if (!rec) {
+            S.detail = null;
+            return null;
+          }
+          const b = rec.data;
+          const mem = membersOf(rec.id);
+          const st = bundleStats(rec);
+          const ids = b.subscriptionIds.filter((id) => S.subMap.has(id));
+          const archived = b.status !== 'active';
+          const money = (n, cls) => (st.missing ? h('b', { class: 'warn' }, t('noFx')) : h('b', { class: `num ${cls || ''}` }, fmt(n, S.base)));
+          const pending = st.pending > 0.004 || st.unknown;
+          const dlg = h(
+            'div',
+            { class: 'sheet wide', role: 'dialog', 'aria-modal': 'true', 'aria-label': b.name, tabindex: '-1' },
+            h(
+              'div',
+              { class: 'dt-head' },
+              iconGrid(b.subscriptionIds, 48),
+              h(
+                'div',
+                { class: 'dt-title' },
+                h(
+                  'div',
+                  { class: 'dt-name' },
+                  h('h2', { title: b.name }, b.name),
+                  archived ? h('span', { class: 'car-seats' }, t('stopped')) : h('span', { class: 'sg-badge' }, t('subsN', { n: ids.length })),
+                ),
+                h(
+                  'div',
+                  { class: 'muted small num' },
+                  t('membersN', { n: mem.length }),
+                  gap(),
+                  t('seats', { n: 1 + mem.length, t: b.seats }),
+                  gap(),
+                  t('perPeriod', { a: fmt(b.defaultFee, b.currency), c: t(`c${b.billEvery}`) }),
+                ),
+              ),
+              h(
+                'div',
+                { class: 'dt-tools' },
+                h(
+                  'button',
+                  { type: 'button', class: 'btn', disabled: S.busy, onclick: () => openEditor(rec) },
+                  t('edit'),
+                  h('span', { class: 'chev-r', 'aria-hidden': 'true' }, '\u203a'),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'icon-btn',
+                    'aria-pressed': S.masked ? 'true' : 'false',
+                    'aria-label': S.masked ? t('showPersonal') : t('hidePersonal'),
+                    title: S.masked ? t('showPersonal') : t('hidePersonal'),
+                    onclick: () => {
+                      S.masked = !S.masked;
+                      render();
+                    },
+                  },
+                  svgIcon(S.masked ? EYE_OFF : EYE),
+                ),
+                h('button', { type: 'button', class: 'x-btn', 'aria-label': t('close'), title: t('close'), onclick: closeDetail }, '\u00d7'),
+              ),
+            ),
+            h(
+              'div',
+              { class: 'dt-body' },
+              flashBar(),
+              h(
+                'div',
+                { class: `dt-metrics ${pending ? 'four' : ''}` },
+                h('div', {}, h('small', {}, t('cost')), money(st.cost)),
+                h('div', {}, h('small', {}, t('income')), money(st.income, st.income > 0 ? 'gain' : '')),
+                h('div', {}, h('small', {}, t('net')), money(st.net, st.net > 0.004 ? 'gain' : st.net < -0.004 ? 'loss' : '')),
+                pending
+                  ? h(
+                      'div',
+                      {},
+                      h('small', {}, t('pendingK')),
+                      st.unknown && st.pending <= 0.004 ? h('b', { class: 'warn' }, t('unknown')) : money(st.pending, 'warn'),
+                      h('span', { class: 'muted small' }, t('mPendingSub', { n: st.owing.size })),
+                    )
+                  : null,
+              ),
+              ganttPanel(rec, mem),
+              recentPanel(rec, mem),
+            ),
+          );
+          return overlay(dlg);
+        }
+
+        // ---------- overlay: host-joined backdrop when ui.setModal is available ----------
+        function overlay(dlg) {
+          let downOnBackdrop = false;
+          const port = h('div', { class: 'sheet-port' }, dlg);
+          const scrim = h('div', { class: 'scrim' }, port);
+          scrim.addEventListener('pointerdown', (e) => {
+            downOnBackdrop = e.target === scrim || e.target === port;
+          });
+          scrim.addEventListener('click', (e) => {
+            if ((e.target === scrim || e.target === port) && downOnBackdrop) dismissTop();
+          });
+          return scrim;
+        }
+        /**
+         * While a host confirmation or file sheet is open the host drops its own backdrop around the frame and shows the sheet's;
+         * the in-frame backdrop steps aside too, so the whole window is dimmed once and evenly
+         */
+        async function underHost(fn) {
+          app.classList.add('under-host');
+          try {
+            return await fn();
+          } finally {
+            app.classList.remove('under-host');
+          }
+        }
+        function dismissTop() {
+          if (S.busy) return;
+          if (S.form) closeForm();
+          else if (S.detail) closeDetail();
+        }
+
+        function emptyState() {
+          const ns = 'http://www.w3.org/2000/svg';
+          const svg = document.createElementNS(ns, 'svg');
+          svg.setAttribute('viewBox', '0 0 44 44');
+          svg.setAttribute('class', 'rings');
+          svg.setAttribute('aria-hidden', 'true');
+          for (const cx of [17, 27]) {
+            const c = document.createElementNS(ns, 'circle');
+            c.setAttribute('cx', String(cx));
+            c.setAttribute('cy', '22');
+            c.setAttribute('r', '9');
+            c.setAttribute('fill', 'none');
+            c.setAttribute('stroke', 'currentColor');
+            c.setAttribute('stroke-width', '3.5');
+            svg.append(c);
+          }
+          return h(
+            'div',
+            { class: 'card empty' },
+            svg,
+            h('h3', {}, t('emptyTitle')),
+            h('p', { class: 'muted' }, t('emptyText')),
+            h('button', { type: 'button', class: 'btn primary', onclick: () => openEditor(null) }, `+ ${t('newBundle')}`),
+          );
+        }
+
+        function bundlesView() {
+          if (!S.bundles.length) return [emptyState()];
+          const list = S.bundles.filter((r) => r.data.status === 'active');
+          const arch = S.bundles.filter((r) => r.data.status !== 'active');
+          const out = list.length ? [h('div', { class: 'car-cols' }, list.map(bundleCard))] : [];
+          if (arch.length) {
+            out.push(
+              h(
+                'div',
+                {},
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn small ghost',
+                    onclick: () => {
+                      S.showArchived = !S.showArchived;
+                      render();
+                    },
+                  },
+                  S.showArchived ? t('hideArchived') : t('showArchived', { n: arch.length }),
+                ),
+              ),
+            );
+            if (S.showArchived) out.push(h('div', { class: 'car-cols' }, arch.map(bundleCard)));
+          }
+          return out;
+        }
+
+        function membersView() {
+          const groups = new Map();
+          for (const mr of S.members) {
+            if (mr.data.status !== 'active') continue;
+            const b = S.bundles.find((x) => x.id === mr.data.bundleId);
+            if (!b || b.data.status !== 'active') continue;
+            const g = groups.get(mr.data.personKey) || { key: mr.data.personKey, name: mr.data.name, items: [] };
+            g.items.push({ mr, b });
+            groups.set(mr.data.personKey, g);
+          }
+          if (!groups.size) return [h('div', { class: 'card empty' }, h('p', { class: 'muted' }, t('byMemberEmpty')))];
+          const cards = [...groups.values()]
+            .sort((a, b) => a.name.localeCompare(b.name, S.loc))
+            .map((g) => {
+              let pending = 0;
+              let missing = false;
+              for (const { mr } of g.items)
+                for (const id of mr.data.coveredSubIds) {
+                  const c = colFor(mr.data, id);
+                  if (!c || c.status === 'left' || !(c.pendingAmount > 0)) continue;
+                  const v = toBase(c.pendingAmount, c.currency);
+                  if (v === null) missing = true;
+                  else pending += v;
+                }
+              return h(
+                'article',
+                { class: 'card' },
+                h(
+                  'div',
+                  { class: 'card-head' },
+                  avatar(g.key, g.name, 32),
+                  h('div', { class: 'card-title' }, h('h3', { title: g.name }, g.name)),
+                  h(
+                    'div',
+                    { class: 'pills' },
+                    h('span', { class: 'pill' }, t('inBundles', { n: g.items.length })),
+                    missing
+                      ? h('span', { class: 'pill warn' }, t('noFx'))
+                      : pending > 0
+                        ? h('span', { class: 'pill bad num' }, t('dueShort', { a: fmt(pending, S.base) }))
+                        : h('span', { class: 'pill good' }, t('settled')),
+                  ),
+                ),
+                g.items.map(({ mr, b }) =>
+                  h(
+                    'div',
+                    { class: 'mrow' },
+                    h(
+                      'div',
+                      { class: 'mrow-head' },
+                      iconGrid(b.data.subscriptionIds),
+                      h('strong', {}, b.data.name),
+                      h('span', { class: 'muted num' }, t('perPeriod', { a: fmt(mr.data.fee, mr.data.currency), c: t(`c${mr.data.billEvery}`) })),
+                      h('span', { class: 'grow' }),
+                      h('button', { type: 'button', class: 'btn small', onclick: () => openCollect(mr, b) }, t('collect')),
+                    ),
+                    memberLine(mr.data, { bundle: b.data, rec: mr }),
+                  ),
+                ),
+              );
+            });
+          return [h('div', { class: 'cards' }, cards)];
+        }
+
+        // ---------- sheet building blocks (host Sheet narrow + Group + Cell) ----------
+        function sheet(title, body, foot) {
+          const dlg = h(
+            'div',
+            { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' },
+            h(
+              'div',
+              { class: 'sheet-head' },
+              h('h2', { title }, title),
+              h('button', { type: 'button', class: 'x-btn', 'aria-label': t('close'), title: t('close'), onclick: closeForm }, '\u00d7'),
+            ),
+            h('div', { class: 'sheet-body' }, body),
+            h('div', { class: 'sheet-foot' }, foot),
+          );
+          return overlay(dlg);
+        }
+        const group = (title, ...rows) =>
+          h('section', { class: 'group' }, title ? h('div', { class: 'group-title' }, title) : null, h('div', { class: 'group-body' }, rows));
+        const cell = (label, right, opts) =>
+          h(
+            'div',
+            { class: `cell ${(opts && opts.cls) || ''}` },
+            label !== null
+              ? h(opts && opts.for ? 'label' : 'span', { class: 'cell-l', for: opts && opts.for }, label, opts && opts.sub ? h('small', {}, opts.sub) : null)
+              : null,
+            h('span', { class: 'cell-r' }, right),
+          );
+        /** Text input keyed by data-fk so a re-render keeps focus and caret; IME composition never triggers a re-render */
+        const field = (fk, value, props) => {
+          const { oninput, ...rest } = props || {};
+          const el = h('input', { type: 'text', id: `f-${fk}`, 'data-fk': fk, value, autocomplete: 'off', ...rest });
+          if (oninput) {
+            el.addEventListener('input', (e) => {
+              if (!e.isComposing) oninput(e);
+            });
+            el.addEventListener('compositionend', oninput);
+          }
+          return el;
+        };
+        const CURRENCIES = ['USD', 'CNY', 'EUR', 'HKD', 'JPY', 'GBP', 'TWD', 'SGD', 'KRW', 'CAD', 'AUD'];
+        function ccySelect(value, onChange) {
+          const list = [...new Set([S.base, ...CURRENCIES, value].filter((x) => /^[A-Z]{3}$/.test(x || '')))];
+          return h(
+            'span',
+            { class: 'sel' },
+            h(
+              'select',
+              { 'aria-label': t('fCurrency'), onchange: (e) => onChange(e.target.value) },
+              list.map((c) => h('option', { value: c, selected: c === value }, c)),
+            ),
+          );
+        }
+        function stepper(value, min, max, label, onChange) {
+          const n = Number.isInteger(value) ? value : min;
+          return h(
+            'span',
+            { class: 'stepper', role: 'group', 'aria-label': label },
+            h('button', { type: 'button', 'aria-label': '\u2212', disabled: n <= min, onclick: () => onChange(Math.max(min, n - 1)) }, '\u2212'),
+            h('output', { 'aria-live': 'polite' }, t('seatUnit', { n })),
+            h('button', { type: 'button', 'aria-label': '+', disabled: n >= max, onclick: () => onChange(Math.min(max, n + 1)) }, '+'),
+          );
+        }
+        const toggleSwitch = (on, label, onChange) =>
+          h('button', {
+            type: 'button',
+            role: 'switch',
+            class: 'switch',
+            'aria-checked': on ? 'true' : 'false',
+            'aria-label': label,
+            onclick: () => onChange(!on),
+          });
+        const cycleSeg = (value, onChange) =>
+          h(
+            'div',
+            { class: 'seg sm fill', role: 'radiogroup', 'aria-label': t('fCycle') },
+            [1, 3, 6, 12].map((n) =>
+              h(
+                'button',
+                { type: 'button', role: 'radio', 'aria-checked': value === n ? 'true' : 'false', class: value === n ? 'on' : '', onclick: () => onChange(n) },
+                t(`cy${n}`),
+              ),
+            ),
+          );
+        const amountText = (n) => (n === null || n === undefined || !Number.isFinite(n) ? '' : String(round2(n)));
+
+        /**
+         * Progressive split disclosure: one summary row (mode + per-subscription preview + Customize),
+         * the per-subscription editor and the balance check only when opened.
+         */
+        function splitBlock(o) {
+          const preview = o.ids.map((id, i) => `${subName(id)} ${o.amounts[i] === null ? '' : fmt(o.amounts[i], o.currency)}`).join(' / ');
+          const out = [
+            h(
+              'div',
+              { class: 'sg-split-toggle-row' },
+              h(
+                'div',
+                { class: 'sg-split-preview' },
+                h('span', {}, o.manual ? t('splitManual') : t('splitAuto'), o.missing && !o.manual ? h('span', { class: 'warn' }, ` / ${t('splitFx')}`) : null),
+                h('span', { class: 'sg-split-preview-line num', title: preview }, preview),
+              ),
+              h(
+                'button',
+                { type: 'button', class: 'sg-micro-btn accent', 'aria-expanded': o.open ? 'true' : 'false', onclick: o.onToggle },
+                o.open ? t('splitCollapse') : t('splitCustom'),
+                h('span', { class: `chev ${o.open ? 'down' : ''}`, 'aria-hidden': 'true' }),
+              ),
+            ),
+          ];
+          if (!o.open) return out;
+          const sum = round2(o.amounts.reduce((a, b) => a + (b ?? 0), 0));
+          const ok = o.amounts.every((x) => x !== null) && o.total !== null && Math.abs(sum - o.total) < 0.005;
+          out.push(
+            h(
+              'div',
+              { class: 'sg-split-editor' },
+              o.ids.map((id, i) =>
+                h(
+                  'div',
+                  { class: 'sg-split-row' },
+                  h(
+                    'label',
+                    { class: 'sg-split-row-name', for: `f-sp-${id}` },
+                    subIcon(id, 20),
+                    h('span', { class: 'nm' }, subName(id)),
+                    o.note && o.note(id) ? h('small', {}, o.note(id)) : null,
+                  ),
+                  field(`sp-${id}`, o.text(id, i), {
+                    inputmode: 'decimal',
+                    placeholder: amountText(o.amounts[i]) || '0',
+                    oninput: (e) => o.onEdit(id, e.target.value),
+                  }),
+                ),
+              ),
+              h(
+                'div',
+                { class: 'sg-split-foot' },
+                h(
+                  'span',
+                  { class: ok ? '' : 'warn' },
+                  t('splitSum', { a: fmt(sum, o.currency), b: o.total === null ? '' : fmt(o.total, o.currency) }),
+                  ok ? '' : ` / ${t('splitMismatch')}`,
+                ),
+                o.manual ? h('button', { type: 'button', class: 'sg-micro-btn accent', onclick: o.onReset }, t('splitReset')) : null,
+              ),
+            ),
+          );
+          return out;
+        }
+
+        // ---------- bundle editor ----------
+        const eligible = () => S.subs.filter((s) => !(S.shares.get(s.id) && S.shares.get(s.id).role === 'member'));
+        function openEditor(rec) {
+          const b = rec ? rec.data : null;
+          const services = b && Array.isArray(b.services) ? b.services : [];
+          const slots = b
+            ? b.subscriptionIds.map((id) => {
+                const svc = services.find((x) => x.subscriptionId === id && !x.until);
+                return { serviceId: svc ? svc.serviceId : rid('svc'), label: svc ? svc.label : subName(id), subscriptionId: id, orig: id };
+              })
+            : [];
+          const manual = {};
+          if (b && b.manualSplits) for (const x of b.manualSplits) manual[x.subscriptionId] = String(x.amount);
+          openForm({
+            kind: 'bundle',
+            rec,
+            name: b ? b.name : '',
+            seats: b ? b.seats : 4,
+            currency: b ? b.currency : S.base,
+            billEvery: b ? b.billEvery : 1,
+            fee: b ? String(b.defaultFee) : '',
+            splitMode: b ? b.splitMode : 'auto',
+            splitOpen: false,
+            manual,
+            slots,
+            error: '',
+          });
+        }
+
+        function feeOf(f) {
+          return parseAmount(f.fee);
+        }
+        function autoSplits(f) {
+          const ids = f.slots.map((x) => x.subscriptionId);
+          const { weights, missing } = costWeights(ids, f.currency);
+          return { ids, amounts: splitCents(feeOf(f) ?? 0, weights), missing };
+        }
+        function editorSplits(f) {
+          const ids = f.slots.map((x) => x.subscriptionId);
+          const fee = feeOf(f) ?? 0;
+          if (f.splitMode === 'manual') return { ids, amounts: ids.map((id) => parseAmount(f.manual[id] ?? '')), missing: false, fee };
+          const a = autoSplits(f);
+          return { ...a, fee };
+        }
+
+        function subMeta(s) {
+          const unit = { day: 'uDay', week: 'uWeek', month: 'c1', year: 'c12' }[s.cycle && s.cycle.unit];
+          const cyc = unit ? ` / ${s.cycle.every > 1 ? `${s.cycle.every} ` : ''}${t(unit)}` : '';
+          return `${fmt(s.price, s.currency)}${cyc}${BILLING.includes(s.status) ? '' : ` / ${t('notBilling')}`}`;
+        }
+
+        function bundleForm() {
+          const f = S.form;
+          const all = eligible();
+          const picked = new Set(f.slots.map((x) => x.subscriptionId));
+          const rest = all.filter((s) => !picked.has(s.id));
+          const toggle = (id) => {
+            if (picked.has(id)) f.slots = f.slots.filter((x) => x.subscriptionId !== id);
+            else f.slots.push({ serviceId: rid('svc'), label: subName(id), subscriptionId: id });
+            render();
+          };
+          const slotRow = (slot) => {
+            const s = S.subMap.get(slot.subscriptionId);
+            const replaced = slot.orig && slot.orig !== slot.subscriptionId;
+            return h(
+              'label',
+              { class: 'sg-sub-pick' },
+              h('input', { type: 'checkbox', checked: true, onchange: () => toggle(slot.subscriptionId) }),
+              subIcon(slot.subscriptionId, 22),
+              h(
+                'span',
+                { class: 'sg-pick-name' },
+                h('span', { class: 'nm', title: s ? s.name : '' }, s ? s.name : t('removedSub')),
+                replaced ? h('small', {}, t('replaced', { a: subName(slot.orig) })) : null,
+              ),
+              s ? h('span', { class: 'muted num sg-pick-price' }, subMeta(s)) : null,
+              f.rec && slot.orig && rest.length
+                ? h(
+                    'span',
+                    { class: 'sel accent' },
+                    h(
+                      'select',
+                      {
+                        'aria-label': t('replaceKeep'),
+                        title: t('replaceKeep'),
+                        onchange: (e) => {
+                          const id = e.target.value;
+                          if (!id) return;
+                          if (f.manual[slot.subscriptionId] !== undefined && f.manual[id] === undefined) f.manual[id] = f.manual[slot.subscriptionId];
+                          slot.subscriptionId = id;
+                          slot.label = subName(id);
+                          render();
+                        },
+                      },
+                      h('option', { value: '', selected: true }, t('replace')),
+                      rest.map((x) => h('option', { value: x.id }, x.name)),
+                    ),
+                  )
+                : null,
+            );
+          };
+          const pickRow = (s) =>
+            h(
+              'label',
+              { class: 'sg-sub-pick' },
+              h('input', { type: 'checkbox', onchange: () => toggle(s.id) }),
+              subIcon(s.id, 22),
+              h('span', { class: 'sg-pick-name' }, h('span', { class: 'nm', title: s.name }, s.name)),
+              h('span', { class: 'muted num sg-pick-price' }, subMeta(s)),
+            );
+
+          const sp = editorSplits(f);
+          const fee = feeOf(f);
+          const split =
+            sp.ids.length >= 2 && (fee ?? 0) > 0
+              ? splitBlock({
+                  ids: sp.ids,
+                  amounts: sp.amounts,
+                  currency: f.currency,
+                  total: fee,
+                  manual: f.splitMode === 'manual',
+                  missing: sp.missing,
+                  open: f.splitOpen,
+                  text: (id, i) => (f.splitMode === 'manual' ? (f.manual[id] ?? '') : amountText(sp.amounts[i])),
+                  onToggle: () => {
+                    f.splitOpen = !f.splitOpen;
+                    render();
+                  },
+                  onEdit: (id, v) => {
+                    if (f.splitMode !== 'manual') {
+                      const a = autoSplits(f);
+                      a.ids.forEach((x, i) => (f.manual[x] = amountText(a.amounts[i])));
+                      f.splitMode = 'manual';
+                    }
+                    f.manual[id] = v;
+                    render();
+                  },
+                  onReset: () => {
+                    f.splitMode = 'auto';
+                    f.manual = {};
+                    render();
+                  },
+                })
+              : [];
+          const archived = f.rec && f.rec.data.status !== 'active';
+          const body = [
+            all.length < 2 && !f.rec ? h('div', { class: 'note' }, t('noSubs')) : null,
+            group(
+              t('gBasic'),
+              cell(t('fName'), field('name', f.name, { maxlength: '60', placeholder: t('fNamePh'), oninput: (e) => (f.name = e.target.value) }), {
+                for: 'f-name',
+              }),
+              cell(
+                t('fSeats'),
+                stepper(f.seats, 2, 50, t('fSeats'), (n) => {
+                  f.seats = n;
+                  render();
+                }),
+              ),
+            ),
+            group(
+              t('gSubs', { n: f.slots.length }),
+              f.slots.length || rest.length
+                ? h('div', { class: 'sg-sub-pick-list', 'data-sk': 'subs' }, f.slots.map(slotRow), rest.map(pickRow))
+                : cell(null, h('span', { class: 'muted' }, t('noSubs'))),
+            ),
+            group(
+              t('gRule'),
+              h(
+                'div',
+                { class: 'cell seg-cell' },
+                cycleSeg(f.billEvery, (n) => {
+                  f.billEvery = n;
+                  render();
+                }),
+              ),
+              cell(
+                t('fFeePer'),
+                [
+                  field('fee', f.fee, {
+                    class: 'amt',
+                    inputmode: 'decimal',
+                    placeholder: '0.00',
+                    oninput: (e) => {
+                      f.fee = e.target.value;
+                      render();
+                    },
+                  }),
+                  ccySelect(f.currency, (c) => {
+                    f.currency = c;
+                    render();
+                  }),
+                ],
+                { for: 'f-fee' },
+              ),
+              split,
+            ),
+            f.error ? h('div', { class: 'err-line', role: 'alert' }, f.error) : null,
+          ];
+          const foot = [
+            f.rec
+              ? h(
+                  'button',
+                  { type: 'button', class: 'btn', disabled: S.busy, onclick: () => saveBundle(archived ? 'active' : 'archived') },
+                  t(archived ? 'restore' : 'archive'),
+                )
+              : null,
+            h('span', { class: 'grow' }),
+            h('button', { type: 'button', class: 'btn', onclick: closeForm }, t('cancel')),
+            h('button', { type: 'button', class: 'btn primary', disabled: S.busy, onclick: () => saveBundle() }, t('save')),
+          ];
+          return sheet(t(f.rec ? 'editorEdit' : 'editorNew'), body, foot);
+        }
+
+        function openForm(form) {
+          S.form = form;
+          S.flash = null;
+          S.anchor = lastClickY;
+          S.justOpened = true;
+          render();
+        }
+        function closeForm() {
+          if (S.busy) return;
+          S.form = null;
+          render();
+        }
+
+        async function saveBundle(statusChange) {
+          const f = S.form;
+          const fee = feeOf(f);
+          const seats = Number(f.seats);
+          let err = '';
+          if (!f.name.trim()) err = t('errName');
+          else if (f.slots.length < 2) err = t('errSubs');
+          else if (!Number.isInteger(seats) || seats < 2 || seats > 50) err = t('errSeats');
+          else if (!/^[A-Z]{3}$/.test(f.currency)) err = t('errCurrency');
+          else if (fee === null) err = t('errFee');
+          const sp = editorSplits(f);
+          if (!err && f.splitMode === 'manual') {
+            const sum = round2(sp.amounts.reduce((a, b) => a + (b ?? 0), 0));
+            if (sp.amounts.some((x) => x === null) || Math.abs(sum - fee) >= 0.005) {
+              err = t('splitMismatch');
+              f.splitOpen = true;
+            }
+          }
+          if (err) {
+            f.error = err;
+            render();
+            return;
+          }
+          const today = S.today;
+          const prev = f.rec ? f.rec.data : null;
+          // Service history: a replaced or removed slot closes its old binding, a new binding opens from today
+          const services = prev && Array.isArray(prev.services) ? prev.services.map((x) => ({ ...x })) : [];
+          const live = new Map(services.filter((x) => !x.until).map((x) => [x.serviceId, x]));
+          const keep = new Set();
+          const renamed = new Map();
+          for (const slot of f.slots) {
+            const cur = live.get(slot.serviceId);
+            if (cur && cur.subscriptionId === slot.subscriptionId) {
+              keep.add(slot.serviceId);
+              continue;
+            }
+            if (cur) {
+              cur.until = today;
+              renamed.set(cur.subscriptionId, slot.subscriptionId);
+              keep.add(slot.serviceId);
+            }
+            services.push({ serviceId: slot.serviceId, label: subName(slot.subscriptionId).slice(0, 80), subscriptionId: slot.subscriptionId, from: today });
+          }
+          for (const [sid, x] of live) if (!keep.has(sid)) x.until = today;
+          const data = {
+            name: f.name.trim().slice(0, 60),
+            status: statusChange || (prev ? prev.status : 'active'),
+            subscriptionIds: f.slots.map((x) => x.subscriptionId),
+            seats,
+            currency: f.currency,
+            billEvery: f.billEvery,
+            defaultFee: fee,
+            splitMode: f.splitMode,
+            ...(f.splitMode === 'manual' ? { manualSplits: sp.ids.map((id, i) => ({ subscriptionId: id, amount: sp.amounts[i] })) } : {}),
+            services: services.slice(-40),
+          };
+          const id = f.rec ? f.rec.id : rid('b');
+          const ops = [{ op: 'put', collection: 'bundles', recordId: id, data, expectedVersion: f.rec ? f.rec.version : 0 }];
+          // Memberships follow a replaced service: covered subscriptions and splits move to the new binding
+          if (renamed.size)
+            for (const mr of S.members) {
+              if (mr.data.bundleId !== id) continue;
+              const m = mr.data;
+              const move = (x) => renamed.get(x) || x;
+              const next = {
+                ...m,
+                coveredSubIds: [...new Set(m.coveredSubIds.map(move))],
+                splits: (m.splits || []).map((x) => ({ ...x, subscriptionId: move(x.subscriptionId) })),
+                links: (m.links || []).filter((l) => !renamed.has(l.subscriptionId)),
+              };
+              if (m.manualSplits) next.manualSplits = m.manualSplits.map((x) => ({ ...x, subscriptionId: move(x.subscriptionId) }));
+              ops.push({ op: 'put', collection: 'memberships', recordId: mr.id, data: next, expectedVersion: mr.version });
+            }
+          S.busy = true;
+          render();
+          try {
+            await C.records.batch(ops.slice(0, 50));
+            setFlash('ok', t('saved'));
+            C.ui.toast(t('saved'), 'success').catch(() => {});
+          } catch (e) {
+            setFlash('err', explain(e));
+          } finally {
+            S.busy = false;
+            S.form = null;
+          }
+          await load();
+        }
+
+        // ---------- add member ----------
+        function openMember(rec) {
+          const b = rec.data;
+          openForm({
+            kind: 'member',
+            rec,
+            personId: null,
+            name: '',
+            allCovered: true,
+            covered: new Set(b.subscriptionIds.filter((id) => S.subMap.has(id))),
+            fee: '',
+            currency: b.currency,
+            customSplit: false,
+            splitOpen: false,
+            manual: {},
+            error: '',
+          });
+        }
+        const availableSubs = (b) => b.subscriptionIds.filter((id) => S.subMap.has(id));
+        const coveredOf = (f) => (f.allCovered ? new Set(availableSubs(f.rec.data)) : f.covered);
+
+        /**
+         * Per-subscription amounts for a member: the bundle split of each covered subscription, re-split proportionally
+         * when the total is overridden, or the amounts typed in the custom split.
+         */
+        function memberSplits(b, covered, feeText, f) {
+          const { parts } = bundleSplits(b);
+          const chosen = parts.filter((p) => covered.has(p.subscriptionId));
+          const baseTotal = round2(chosen.reduce((a, p) => a + p.amount, 0));
+          if (f && f.customSplit) {
+            const amounts = chosen.map((p) => parseAmount(f.manual[p.subscriptionId] ?? ''));
+            const sum = round2(amounts.reduce((a, x) => a + (x ?? 0), 0));
+            const fee = feeText.trim() === '' ? sum : parseAmount(feeText);
+            return { fee, baseTotal, custom: true, parts: chosen.map((p, i) => ({ subscriptionId: p.subscriptionId, amount: amounts[i] })) };
+          }
+          const fee = feeText.trim() === '' ? baseTotal : parseAmount(feeText);
+          if (fee === null) return { fee: null, baseTotal, parts: chosen.map((p) => ({ ...p, amount: null })) };
+          const amounts =
+            Math.abs(fee - baseTotal) < 0.005
+              ? chosen.map((p) => p.amount)
+              : splitCents(
+                  fee,
+                  chosen.map((p) => p.amount),
+                );
+          return { fee, baseTotal, parts: chosen.map((p, i) => ({ subscriptionId: p.subscriptionId, amount: amounts[i] })) };
+        }
+
+        function existingIn(f, subId) {
+          const rows = S.cols.filter((c) => c.subscriptionId === subId && c.status !== 'left');
+          if (f.personId) return rows.find((c) => c.personId === f.personId);
+          return f.name.trim() ? rows.find((c) => sameName(c.name, f.name)) : undefined;
+        }
+
+        function memberPlan(f) {
+          const b = f.rec.data;
+          const sp = memberSplits(b, coveredOf(f), f.fee, f);
+          const steps = [];
+          const links = [];
+          const errors = [];
+          const name = f.personId ? (S.people.find((p) => p.id === f.personId) || {}).name || '' : f.name.trim();
+          for (const p of sp.parts) {
+            const ex = existingIn(f, p.subscriptionId);
+            if (ex) {
+              links.push({ subscriptionId: p.subscriptionId, memberId: ex.memberId });
+              continue;
+            }
+            const share = S.shares.get(p.subscriptionId);
+            if (!share) steps.push({ action: 'set_share', args: { subscription: p.subscriptionId, role: 'owner', seats: b.seats } });
+            else if (share.activeMemberCount + 1 >= share.seats) errors.push(t('seatFull', { s: subName(p.subscriptionId) }));
+            steps.push({
+              action: 'save_share_member',
+              args: {
+                subscription: p.subscriptionId,
+                ...(f.personId ? { person: f.personId } : { name }),
+                fee: p.amount ?? 0,
+                fee_currency: f.currency,
+                bill_every: b.billEvery,
+              },
+            });
+          }
+          return { sp, steps, links, errors, name };
+        }
+
+        function memberForm() {
+          const f = S.form;
+          const b = f.rec.data;
+          const avail = availableSubs(b);
+          const covered = coveredOf(f);
+          const inBundle = new Set(
+            membersOf(f.rec.id)
+              .map((m) => m.data.personId)
+              .filter(Boolean),
+          );
+          const person = f.personId ? S.people.find((p) => p.id === f.personId) : null;
+          const q = person ? '' : f.name.trim().toLowerCase();
+          const ppl = S.people.filter((p) => !q || p.name.toLowerCase().includes(q)).slice(0, 12);
+          const chips = ppl.length
+            ? h(
+                'div',
+                { class: 'chips' },
+                ppl.map((p) =>
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      disabled: inBundle.has(p.id),
+                      title: inBundle.has(p.id) ? t('memberDup') : p.name,
+                      class: `chip ${f.personId === p.id ? 'on' : ''}`,
+                      'aria-pressed': f.personId === p.id ? 'true' : 'false',
+                      onclick: () => {
+                        f.personId = f.personId === p.id ? null : p.id;
+                        f.name = f.personId ? p.name : '';
+                        render();
+                      },
+                    },
+                    p.name,
+                  ),
+                ),
+              )
+            : null;
+          const plan = memberPlan(f);
+          const already = (id) => (existingIn(f, id) ? t('already') : '');
+          const feeVal = plan.sp.fee;
+          const split =
+            plan.sp.parts.length >= 2 && (feeVal ?? 0) > 0
+              ? splitBlock({
+                  ids: plan.sp.parts.map((p) => p.subscriptionId),
+                  amounts: plan.sp.parts.map((p) => p.amount),
+                  currency: f.currency,
+                  total: feeVal,
+                  manual: f.customSplit,
+                  missing: f.currency === b.currency ? bundleSplits(b).missing : false,
+                  open: f.splitOpen,
+                  note: already,
+                  text: (id, i) => (f.customSplit ? (f.manual[id] ?? '') : amountText(plan.sp.parts[i].amount)),
+                  onToggle: () => {
+                    f.splitOpen = !f.splitOpen;
+                    render();
+                  },
+                  onEdit: (id, v) => {
+                    if (!f.customSplit) {
+                      for (const p of plan.sp.parts) f.manual[p.subscriptionId] = amountText(p.amount);
+                      if (f.fee.trim() === '') f.fee = amountText(feeVal);
+                      f.customSplit = true;
+                    }
+                    f.manual[id] = v;
+                    render();
+                  },
+                  onReset: () => {
+                    f.customSplit = false;
+                    f.manual = {};
+                    render();
+                  },
+                })
+              : [];
+          const n = plan.steps.length;
+          const body = [
+            group(
+              t('who'),
+              chips,
+              cell(
+                t('fNick'),
+                field('name', person ? person.name : f.name, {
+                  maxlength: '60',
+                  placeholder: t('newName'),
+                  oninput: (e) => {
+                    const v = e.target.value;
+                    if (person && v !== person.name) f.personId = null;
+                    f.name = v;
+                    render();
+                  },
+                }),
+                { for: 'f-name' },
+              ),
+            ),
+            avail.length > 1
+              ? group(
+                  t('cover'),
+                  cell(
+                    t('coverAll'),
+                    toggleSwitch(f.allCovered, t('coverAll'), (on) => {
+                      if (!on) f.covered = new Set(avail);
+                      f.allCovered = on;
+                      render();
+                    }),
+                  ),
+                  f.allCovered
+                    ? null
+                    : h(
+                        'div',
+                        { class: 'sg-sub-pick-list', 'data-sk': 'cover' },
+                        avail.map((id) => {
+                          const s = S.subMap.get(id);
+                          return h(
+                            'label',
+                            { class: 'sg-sub-pick' },
+                            h('input', {
+                              type: 'checkbox',
+                              checked: f.covered.has(id),
+                              onchange: () => {
+                                if (f.covered.has(id)) f.covered.delete(id);
+                                else f.covered.add(id);
+                                render();
+                              },
+                            }),
+                            subIcon(id, 22),
+                            h(
+                              'span',
+                              { class: 'sg-pick-name' },
+                              h('span', { class: 'nm', title: s.name }, s.name),
+                              already(id) ? h('small', {}, already(id)) : null,
+                            ),
+                            h('span', { class: 'muted num sg-pick-price' }, subMeta(s)),
+                          );
+                        }),
+                      ),
+                )
+              : null,
+            group(
+              t('gFee'),
+              cell(
+                t('memberFee'),
+                [
+                  field('fee', f.fee, {
+                    class: 'amt',
+                    inputmode: 'decimal',
+                    placeholder: amountText(plan.sp.baseTotal) || '0.00',
+                    oninput: (e) => {
+                      f.fee = e.target.value;
+                      render();
+                    },
+                  }),
+                  ccySelect(f.currency, (c) => {
+                    f.currency = c;
+                    render();
+                  }),
+                ],
+                { for: 'f-fee', sub: t(`cy${b.billEvery}`) },
+              ),
+              split,
+            ),
+            n ? h('div', { class: `sheet-hint ${n > 8 ? 'warn' : ''}` }, n > 8 ? t('tooMany', { n }) : t('steps', { n })) : null,
+            plan.errors.map((e) => h('div', { class: 'err-line' }, e)),
+            f.error ? h('div', { class: 'err-line', role: 'alert' }, f.error) : null,
+          ];
+          const foot = [
+            h('span', { class: 'grow' }),
+            h('button', { type: 'button', class: 'btn', onclick: closeForm }, t('cancel')),
+            h('button', { type: 'button', class: 'btn primary', disabled: S.busy, onclick: submitMember }, t('submit')),
+          ];
+          return sheet(t('memberTitle', { b: b.name }), body, foot);
+        }
+
+        async function submitMember() {
+          const f = S.form;
+          const b = f.rec.data;
+          const plan = memberPlan(f);
+          const fail = (msg) => {
+            f.error = msg;
+            render();
+          };
+          if (!f.personId && !f.name.trim()) return fail(t('needWho'));
+          if (!coveredOf(f).size) return fail(t('needCover'));
+          if (plan.sp.fee === null) return fail(t('errFee'));
+          if (f.currency !== b.currency && f.fee.trim() === '' && !f.customSplit) return fail(t('errFee'));
+          if (plan.sp.custom) {
+            const sum = round2(plan.sp.parts.reduce((a, p) => a + (p.amount ?? 0), 0));
+            if (plan.sp.parts.some((p) => p.amount === null) || Math.abs(sum - plan.sp.fee) >= 0.005) {
+              f.splitOpen = true;
+              return fail(t('splitMismatch'));
+            }
+          }
+          if (plan.errors.length) return fail(plan.errors[0]);
+          if (plan.steps.length > 8) return fail(t('tooMany', { n: plan.steps.length }));
+          const key = personKey(f.personId, plan.name);
+          if (!plan.name) return fail(t('needWho'));
+          if (
+            membersOf(f.rec.id).some(
+              (m) => m.data.personKey === key || (!f.personId && sameName(m.data.name, plan.name)) || (f.personId && m.data.personId === f.personId),
+            )
+          )
+            return fail(t('memberDup'));
+          S.busy = true;
+          render();
+          let links = plan.links.slice();
+          try {
+            if (plan.steps.length) {
+              const out = await underHost(() => C.proposeBatch(plan.steps));
+              if (!out || !out.confirmed) {
+                S.busy = false;
+                setFlash('warn', t('cancelled'));
+                S.form = null;
+                render();
+                return;
+              }
+              for (const r of out.results || [])
+                if (r && r.action === 'save_share_member' && r.memberId) links.push({ subscriptionId: r.subscriptionId, memberId: r.memberId });
+            }
+            // A brand-new roster person gets its ID from the refreshed projection
+            const data = await C.getData();
+            S.cols = Array.isArray(data.shareCollections) ? data.shareCollections : S.cols;
+            let personId = f.personId;
+            if (!personId)
+              for (const l of links) {
+                const c = S.cols.find((x) => x.subscriptionId === l.subscriptionId && x.memberId === l.memberId);
+                if (c && c.personId) {
+                  personId = c.personId;
+                  break;
+                }
+              }
+            links = links.filter((l, i, a) => a.findIndex((x) => x.subscriptionId === l.subscriptionId) === i);
+            const rec = {
+              bundleId: f.rec.id,
+              personKey: personKey(personId, plan.name),
+              ...(personId ? { personId } : {}),
+              name: plan.name.slice(0, 60),
+              coveredSubIds: plan.sp.parts.map((p) => p.subscriptionId),
+              fee: plan.sp.fee,
+              currency: f.currency,
+              billEvery: b.billEvery,
+              splitMode: plan.sp.custom ? 'manual' : b.splitMode,
+              splits: plan.sp.parts.map((p) => ({ subscriptionId: p.subscriptionId, amount: p.amount ?? 0 })),
+              links,
+              status: 'active',
+            };
+            await C.records.put('memberships', rid('m'), rec, 0);
+            setFlash('ok', t('memberDone', { name: plan.name, n: rec.coveredSubIds.length }));
+          } catch (e) {
+            setFlash('err', explain(e));
+          } finally {
+            S.busy = false;
+            S.form = null;
+          }
+          await load();
+        }
+
+        /** A covered subscription where the member is missing (a replaced service, a removed member): add them there */
+        async function rejoin(b, mr, subId) {
+          if (S.busy) return;
+          const m = mr.data;
+          const share = S.shares.get(subId);
+          const split = (m.splits || []).find((x) => x.subscriptionId === subId);
+          const fallback = bundleSplits(b).parts.find((x) => x.subscriptionId === subId);
+          const steps = [];
+          if (!share) steps.push({ action: 'set_share', args: { subscription: subId, role: 'owner', seats: b.seats } });
+          else if (share.activeMemberCount + 1 >= share.seats) {
+            setFlash('err', t('seatFull', { s: subName(subId) }));
+            render();
+            return;
+          }
+          steps.push({
+            action: 'save_share_member',
+            args: {
+              subscription: subId,
+              ...(m.personId ? { person: m.personId } : { name: m.name }),
+              fee: split ? split.amount : fallback ? fallback.amount : 0,
+              fee_currency: m.currency,
+              bill_every: m.billEvery,
+            },
+          });
+          S.busy = true;
+          try {
+            const out = await underHost(() => C.proposeBatch(steps));
+            if (out && out.confirmed) {
+              const r = (out.results || []).find((x) => x && x.action === 'save_share_member' && x.memberId);
+              const links = (m.links || []).filter((l) => l.subscriptionId !== subId);
+              if (r) links.push({ subscriptionId: subId, memberId: r.memberId });
+              await C.records.put('memberships', mr.id, { ...m, links }, mr.version);
+              setFlash('ok', t('memberDone', { name: m.name, n: 1 }));
+            } else setFlash('warn', t('cancelled'));
+          } catch (e) {
+            setFlash('err', explain(e));
+          } finally {
+            S.busy = false;
+          }
+          await load();
+        }
+
+        // ---------- bundled collection ----------
+        const usableCol = (c) => c && c.status !== 'left' && c.status !== 'exempt';
+        function openCollect(mr, rec) {
+          const m = mr.data;
+          const joined = m.coveredSubIds.filter((id) => usableCol(colFor(m, id)));
+          const owed = joined.filter((id) => {
+            const c = colFor(m, id);
+            return c.pendingAmount === null || c.pendingAmount > 0;
+          });
+          openForm({
+            kind: 'collect',
+            rec,
+            mr,
+            total: '',
+            currency: m.currency,
+            date: S.today,
+            picked: new Set(owed.length ? owed : joined),
+            rowAmt: {},
+            error: '',
+          });
+        }
+
+        /**
+         * One record_receivable step per picked subscription. A typed total is split by the member's per-subscription
+         * amounts; a row can be fine-tuned. A row without an amount lets the host compute the next bill.
+         */
+        function collectPlan(f) {
+          const m = f.mr.data;
+          const ids = m.coveredSubIds.filter((id) => f.picked.has(id) && usableCol(colFor(m, id)));
+          const rows = ids.map((id) => ({ id, c: colFor(m, id), split: ((m.splits || []).find((x) => x.subscriptionId === id) || {}).amount ?? 0 }));
+          const total = f.total.trim() === '' ? null : parseAmount(f.total);
+          const auto =
+            total !== null
+              ? splitCents(
+                  total,
+                  rows.map((r) => r.split),
+                )
+              : rows.map(() => null);
+          let bad = f.total.trim() !== '' && total === null;
+          const amounts = rows.map((r, i) => {
+            const typed = (f.rowAmt[r.id] ?? '').trim();
+            if (!typed) return auto[i];
+            const v = parseAmount(typed);
+            if (v === null) bad = true;
+            return v;
+          });
+          const steps = rows.map((r, i) => ({
+            action: 'record_receivable',
+            args: {
+              subscription: r.id,
+              member: r.c.memberId,
+              count: 1,
+              ...(amounts[i] !== null ? { amount: amounts[i], currency: f.currency } : {}),
+              date: f.date,
+            },
+          }));
+          const sum = round2(amounts.reduce((a, x) => a + (x ?? 0), 0));
+          const balanced = total === null || (amounts.every((x) => x !== null) && Math.abs(sum - total) < 0.005);
+          return { rows, amounts, total, sum, balanced, bad, steps, auto };
+        }
+
+        function collectForm() {
+          const f = S.form;
+          const m = f.mr.data;
+          const p = collectPlan(f);
+          const yesterday = addDays(S.today, -1);
+          const dateChip = (k, d) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: `mini-chip ${f.date === d ? 'on' : ''}`,
+                onclick: () => {
+                  f.date = d;
+                  render();
+                },
+              },
+              t(k),
+            );
+          const rowFor = (id) => {
+            const c = colFor(m, id);
+            const usable = usableCol(c);
+            const on = usable && f.picked.has(id);
+            const i = p.rows.findIndex((r) => r.id === id);
+            const status = !c
+              ? t('notJoined')
+              : c.status === 'left'
+                ? t('left')
+                : c.status === 'exempt'
+                  ? t('exempt')
+                  : [
+                      c.pendingAmount === null
+                        ? t('pendingUnknown')
+                        : c.pendingAmount > 0
+                          ? t('dueShort', { a: fmt(c.pendingAmount, c.currency) })
+                          : t('settled'),
+                      c.paidThrough ? t('paidThrough', { d: fmtDate(c.paidThrough) }) : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' / ');
+            const hostFee = c && c.fee !== null && c.fee !== undefined ? amountText(c.fee) : '';
+            return h(
+              'div',
+              { class: `sg-split-row ${usable ? '' : 'faint'}` },
+              h(
+                'label',
+                { class: 'sg-split-row-name' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: on,
+                  disabled: !usable,
+                  onchange: () => {
+                    if (f.picked.has(id)) f.picked.delete(id);
+                    else f.picked.add(id);
+                    render();
+                  },
+                }),
+                subIcon(id, 20),
+                h('span', { class: 'sg-pick-name' }, h('span', { class: 'nm' }, subName(id)), h('small', { class: 'num' }, status)),
+              ),
+              field(`row-${id}`, f.rowAmt[id] ?? '', {
+                inputmode: 'decimal',
+                disabled: !on,
+                'aria-label': subName(id),
+                placeholder: on && i >= 0 && p.auto[i] !== null ? amountText(p.auto[i]) : hostFee || t('hostAmount'),
+                oninput: (e) => {
+                  f.rowAmt[id] = e.target.value;
+                  render();
+                },
+              }),
+            );
+          };
+          const n = p.steps.length;
+          const body = [
+            group(
+              t('gPay'),
+              cell(
+                t('date'),
+                [
+                  dateChip('today', S.today),
+                  dateChip('yesterday', yesterday),
+                  field('date', f.date, {
+                    class: `date num ${isDay(f.date) ? '' : 'bad'}`,
+                    inputmode: 'numeric',
+                    placeholder: 'YYYY-MM-DD',
+                    oninput: (e) => {
+                      f.date = String(e.target.value).trim();
+                      render();
+                    },
+                  }),
+                ],
+                { for: 'f-date' },
+              ),
+              cell(
+                t('total'),
+                [
+                  field('total', f.total, {
+                    class: 'amt',
+                    inputmode: 'decimal',
+                    placeholder: amountText(m.fee) || '0.00',
+                    oninput: (e) => {
+                      f.total = e.target.value;
+                      render();
+                    },
+                  }),
+                  ccySelect(f.currency, (c) => {
+                    f.currency = c;
+                    render();
+                  }),
+                ],
+                { for: 'f-total' },
+              ),
+            ),
+            group(
+              t('gPaySplit'),
+              h(
+                'div',
+                { class: 'sg-split-editor' },
+                m.coveredSubIds.map(rowFor),
+                p.total !== null
+                  ? h(
+                      'div',
+                      { class: 'sg-split-foot' },
+                      h(
+                        'span',
+                        { class: p.balanced ? '' : 'warn' },
+                        t('sumCheck', { a: fmt(p.sum, f.currency), b: fmt(p.total, f.currency) }),
+                        p.balanced ? '' : ` / ${t('splitMismatch')}`,
+                      ),
+                    )
+                  : null,
+              ),
+            ),
+            n
+              ? h('div', { class: `sheet-hint ${n > 8 ? 'warn' : ''}` }, n > 8 ? t('tooMany', { n }) : t('steps', { n }))
+              : h('div', { class: 'sheet-hint' }, t('noneToCollect')),
+            f.error ? h('div', { class: 'err-line', role: 'alert' }, f.error) : null,
+          ];
+          const foot = [
+            h('span', { class: 'grow' }),
+            h('button', { type: 'button', class: 'btn', onclick: closeForm }, t('cancel')),
+            h('button', { type: 'button', class: 'btn primary', disabled: S.busy || !n, onclick: submitCollect }, t('submit')),
+          ];
+          return sheet(t('collectTitle', { name: m.name }), body, foot);
+        }
+
+        async function submitCollect() {
+          const f = S.form;
+          const plan = collectPlan(f);
+          const fail = (msg) => {
+            f.error = msg;
+            render();
+          };
+          if (!plan.steps.length) return fail(t('noneToCollect'));
+          if (!isDay(f.date)) return fail(t('dateBad'));
+          if (plan.bad) return fail(t('errFee'));
+          if (!plan.balanced) return fail(t('splitMismatch'));
+          if (plan.steps.length > 8) return fail(t('tooMany', { n: plan.steps.length }));
+          S.busy = true;
+          render();
+          try {
+            const out = await underHost(() => C.proposeBatch(plan.steps));
+            if (!out || !out.confirmed) setFlash('warn', t('cancelled'));
+            else {
+              const targets = (out.results || [])
+                .filter((r) => r && r.action === 'record_receivable' && r.receiptId && r.date)
+                .map((r) => ({ subId: r.subscriptionId, date: r.date, receiptId: r.receiptId }));
+              setFlash('ok', t('collectDone', { n: targets.length }), targets.length ? { label: t('attach'), run: () => attach(targets) } : undefined);
+            }
+          } catch (e) {
+            setFlash('err', explain(e));
+          } finally {
+            S.busy = false;
+            S.form = null;
+          }
+          await load();
+        }
+
+        async function attach(targets) {
+          if (S.busy) return;
+          S.busy = true;
+          render();
+          try {
+            const r = await underHost(() => C.ui.attachReceiptFiles(targets));
+            if (r && r.attached > 0) setFlash('ok', t('attached', { n: r.attached }));
+          } catch (e) {
+            setFlash('err', explain(e));
+          } finally {
+            S.busy = false;
+          }
+          await load();
+        }
+
+        // ---------- render ----------
+        // Fallback when the host has no ui.setModal: the sheet opens near the control that was clicked (the frame is as tall
+        // as its content, so a sheet pinned to the top of the frame could sit far above what the user is looking at)
+        let lastClickY = 0;
+        document.addEventListener(
+          'click',
+          (e) => {
+            const el = e.target instanceof Element ? e.target : null;
+            if (el && !el.closest('.scrim')) lastClickY = el.getBoundingClientRect().top + window.scrollY;
+          },
+          true,
+        );
+        // With the host modal, Escape reaches the host and comes back as modal-dismiss; handling it here too would close two layers
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && (S.form || S.detail) && !S.vp) {
+            e.preventDefault();
+            dismissTop();
+          }
+        });
+        if (typeof C.ui.onModalDismiss === 'function') C.ui.onModalDismiss(dismissTop);
+
+        // The host dims everything around the frame with the same --backdrop; it answers with the part of the frame on screen
+        const hostModal = typeof C.ui.setModal === 'function';
+        let modalWant = false;
+        let modalSeq = 0;
+        let modalFailed = false;
+        function askModal(want) {
+          const seq = ++modalSeq;
+          C.ui.setModal(want).then(
+            (vp) => {
+              if (seq !== modalSeq) return;
+              S.vp = want && vp && vp.ok ? vp : null;
+              if (want && !S.vp) modalFailed = true;
+              layoutSheet();
+            },
+            () => {
+              if (seq !== modalSeq) return;
+              S.vp = null;
+              if (want) modalFailed = true;
+              layoutSheet();
+            },
+          );
+        }
+        function syncModal() {
+          const want = !!(S.form || S.detail);
+          if (want === modalWant) return;
+          modalWant = want;
+          if (!want) S.vp = null;
+          if (hostModal && !modalFailed) askModal(want);
+        }
+        let resizeTimer = 0;
+        addEventListener('resize', () => {
+          if (!modalWant || !hostModal || modalFailed) return;
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => askModal(true), 150);
+        });
+
+        let sheetObserver = null;
+        /**
+         * Host modal: the sheet is centered in the visible part of the frame and scrolls inside it when taller, so its buttons are never cut off.
+         * Fallback: main grows to cover the sheet plus a margin, so nothing is clipped and no inner scrollbar appears
+         */
+        function layoutSheet() {
+          if (sheetObserver) sheetObserver.disconnect();
+          sheetObserver = null;
+          const scrim = app.querySelector('.scrim');
+          const port = scrim && scrim.querySelector('.sheet-port');
+          const dlg = port && port.querySelector('.sheet');
+          if (!dlg) {
+            app.style.minHeight = '';
+            return;
+          }
+          if (S.vp) {
+            scrim.classList.remove('pending');
+            scrim.classList.add('host');
+            port.style.top = `${S.vp.visibleTop}px`;
+            port.style.height = `${S.vp.visibleHeight}px`;
+            app.style.minHeight = `${Math.ceil(S.vp.visibleTop + S.vp.visibleHeight)}px`;
+            return;
+          }
+          if (hostModal && !modalFailed) {
+            // Waiting for the host's answer: keep the sheet hidden rather than flash it at the fallback position
+            scrim.classList.add('pending');
+            return;
+          }
+          const top = Math.max(0, Math.round(S.anchor - 160));
+          dlg.style.marginTop = `${top}px`;
+          const fitSheet = () => {
+            app.style.minHeight = `${Math.ceil(top + 20 + dlg.getBoundingClientRect().height + 48)}px`;
+          };
+          fitSheet();
+          sheetObserver = new ResizeObserver(fitSheet);
+          sheetObserver.observe(dlg);
+        }
+
+        function render() {
+          if (!S.ready) return;
+          if (S.loadError) {
+            S.form = null;
+            S.detail = null;
+            app.replaceChildren(
+              h(
+                'div',
+                { class: 'card empty' },
+                h('p', { class: 'muted' }, t('errLoad')),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'btn',
+                    onclick: () => {
+                      S.ready = false;
+                      load();
+                    },
+                  },
+                  t('retry'),
+                ),
+              ),
+            );
+            syncModal();
+            layoutSheet();
+            return;
+          }
+          // Keep focus, caret and list scroll across re-renders of an open sheet
+          const ae = document.activeElement;
+          const fk = ae && ae.dataset ? ae.dataset.fk : null;
+          const caret = fk && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
+          const scrolls = {};
+          app.querySelectorAll('[data-sk]').forEach((el) => (scrolls[el.dataset.sk] = el.scrollTop));
+          const portScroll = app.querySelector('.sheet-port');
+          const portTop = portScroll ? portScroll.scrollTop : 0;
+          const wasDetail = !!app.querySelector('.sheet.wide');
+
+          const parts = [metrics(), toolbar(), S.detail ? null : flashBar(), ...(S.tab === 'bundles' ? bundlesView() : membersView())];
+          if (S.form && S.form.kind === 'bundle') parts.push(bundleForm());
+          else if (S.form && S.form.kind === 'member') parts.push(memberForm());
+          else if (S.form && S.form.kind === 'collect') parts.push(collectForm());
+          else if (S.detail) parts.push(detailSheet());
+          app.replaceChildren(...parts.filter(Boolean));
+
+          app.querySelectorAll('[data-sk]').forEach((el) => {
+            if (scrolls[el.dataset.sk]) el.scrollTop = scrolls[el.dataset.sk];
+          });
+          syncModal();
+          layoutSheet();
+          const port = app.querySelector('.sheet-port');
+          // Re-rendering the same detail (masking, view switch, refreshed data) keeps its scroll position
+          if (port && wasDetail && app.querySelector('.sheet.wide') && !S.justOpened) port.scrollTop = portTop;
+          if ((S.form || S.detail) && S.justOpened) {
+            S.justOpened = false;
+            const dlg = app.querySelector('.scrim .sheet');
+            if (dlg) dlg.focus({ preventScroll: true });
+          } else if (fk) {
+            const el = app.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
+            if (el) {
+              el.focus({ preventScroll: true });
+              if (caret)
+                try {
+                  el.setSelectionRange(caret[0], caret[1]);
+                } catch {
+                  /* not a text field */
+                }
+            }
+          }
+        }
+
+        // Height follows content; the page never relies on viewport units
+        let lastH = 0;
+        const fit = () => {
+          const hgt = Math.ceil(document.documentElement.getBoundingClientRect().height);
+          if (Math.abs(hgt - lastH) < 2) return;
+          lastH = hgt;
+          C.ui.resize(hgt).catch(() => {});
+        };
+        new ResizeObserver(fit).observe(document.body);
+
+        C.getContext().then((ctx) => {
+          S.loc = (ctx && ctx.locale) || 'en';
+          S.today = (ctx && ctx.today) || new Date().toISOString().slice(0, 10);
+          L = pickCopy(S.loc);
+          document.documentElement.lang = S.loc;
+          load();
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -291,6 +291,8 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 | `propose(action, args)` 或 `propose({ steps })`       | `proposal:write`                        | 用户决定后返回 `{ confirmed, results? }`；`results` 按步列出，含新建出的 ID                                                   |
 | `proposeBatch(steps)`                                 | `proposal:write`                        | 同 `propose({ steps })`                                                                                                       |
 | `ui.attachReceiptFiles(targets)`                      | `proposal:write` 与 `share:collections` | 打开宿主的文件选择卡，把一个文件挂到最多 8 条收款 `{ subId, date, receiptId }` 上（收款日期须对得上），返回 `{ attached }`    |
+| `ui.setModal(open)`                                   | 无                                      | `{ ok, visibleTop, visibleHeight, viewportHeight }`：帧内用户看得见的区域，用来把弹窗居中                                     |
+| `ui.onModalDismiss(fn)`                               | 无                                      | 弹窗打开期间用户点宿主遮罩或按 Esc 时调用 `fn`；返回取消订阅函数                                                              |
 
 `kvGet` 与 `kvSet` 作为 `kv.get`、`kv.set` 的别名保留。
 
@@ -301,6 +303,7 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 - `ui.toast`：去掉控制、零宽与 Bidi 字符，最多 120 个字符，语气只有 `info`、`success`、`warning`（没有 `error`，不带操作按钮），只在页面可见时可发，每秒最多 1 次。提示前会加上插件名，并原地替换你上一条提示。
 - `ui.navigate`：每次挂载只能用一次，确认卡打开时拒绝。只会打开存在的非代付订阅，且无论 ID 是否存在都返回 `{ ok: true }`，无法用来探测 ID。详情页打开后 500 ms 内忽略点击、触摸与回车，防止时机型点击劫持。
 - `propose`：同一时间只开一张确认卡；只允许 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share` 与 `save_share_member`（不含删除）。一个批次 1 到 8 步，在同一份草稿上按顺序预演，确认时一起写入，要么全成要么全不成；请求体最多 32 KiB。除 `create_subscription` 外都要传订阅的精确 `id`；成员按 ID 或唯一的同名认，名册人员只认 ID；代付订阅不可见。`set_share` 只能把角色设为 `owner`，不能用在你只是参与的合租上，`rule_from` 不得早于今天，`seats` 不得少于在座成员加车主，`since` 与 `collect_from` 只能在还没设过时设置；`save_share_member` 不得传 `id`、`null` 或空白文字，更新已有成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 与不早于今天的 `fee_from`。`record_receivable` 只记合租收款（不许 `kind: 'proxy'`、不许 `person`），`update_subscription` 不得设 `shift_billing`。提案失败时只返回固定错误码（`invalid_proposal`、`not_found`、`action_forbidden`、`proposal_scope`、`rate_limited` 等），不带任何账本文字。每个插件每小时最多 20 个提案、30 次失败请求，每个 10 分钟后失效；预演后涉及的订阅若有改动，确认会失败。确认卡逐步显示宿主自己 dry run 出的差异，绝不显示你的文字，合租的每项改动与本批将新建的名册人员都会列出。创建提案的请求 15 秒超时，等待用户确认不计时。
+- `ui.setModal(true)`：宿主用 `--backdrop` 盖住帧外的全部区域，把帧提到工具栏之上、去掉帧的圆角并锁住背后页面的滚动，你自己的遮罩（用 `var(--backdrop)`）和宿主的拼成一整块。窗口尺寸变化后再调一次可刷新可见区域；`ui.setModal(false)`、卸载或崩溃都会全部复原。宿主的确认卡或选图卡打开时，宿主外围遮罩自动让开，两层不叠加。
 - `ui.attachReceiptFiles`：文件由用户在宿主卡片里选，插件拿不到文件内容。一起挂上的几条收款在查重时算同一张凭证，一张截图对应多位成员不会被标成重复凭证。
 
 ### 主题令牌
@@ -312,7 +315,9 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 | 表面 | `--bg`、`--bg-elevated`、`--surface`、`--sidebar`、`--card`、`--card-2` |
 | 文字 | `--label`、`--label-2`、`--label-3`、`--ink`、`--on-ink`                |
 | 线条 | `--line`、`--sep`                                                       |
-| 强调 | `--accent`、`--accent-solid`、`--orange`                                |
+| 强调 | `--accent`、`--accent-solid`、`--orange`、`--green`、`--red`            |
+| 填充 | `--fill`、`--fill-2`、`--gray-7`、`--gray-8`、`--gray-9`、`--backdrop`  |
+| 未付 | `--unpaid-hatch`、`--unpaid-line`、`--unpaid-border`                    |
 | 金额 | `--gain`、`--loss`（跟随用户的红涨绿跌偏好）                            |
 | 圆角 | `--radius-sm`、`--radius-md`、`--radius-lg`、`--radius-pill`、`--r`     |
 | 字体 | `--font-sans`、`--font-mono`                                            |
@@ -525,5 +530,5 @@ writeFileSync('bundle.json', `${JSON.stringify({ manifest: bundle.manifest, asse
 ## 另见
 
 - [`@calends/plugin-sdk`](../packages/plugin-sdk/README.md)：覆盖上述全部内容的 TypeScript 类型与辅助函数。
-- [`examples/plugins/`](../examples/plugins/)：每个档位一个示例，外加 `resource-ledger` 参考插件。
+- [`examples/plugins/`](../examples/plugins/)：每个档位一个示例、官方视图插件 `carpool-bundle` 与 `carpool-calendar`，外加 `resource-ledger` 参考插件。
 - [架构说明](../ARCHITECTURE.md)与[自托管指南](self-hosting.zh-CN.md)。

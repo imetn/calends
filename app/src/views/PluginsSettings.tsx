@@ -467,8 +467,8 @@ type Category = 'all' | 'appearance' | 'views' | 'notify' | 'data';
 /** 按顺序取第一个命中的类型：决定卡片兜底图标与底部标签 */
 const KIND_KEYS: Array<[Kind, string[]]> = [
   ['theme', ['themes', 'locales', 'catalogs']],
-  ['card', ['cards']],
   ['page', ['pages', 'views']],
+  ['card', ['cards']],
   ['card', ['editorSections', 'rowActions', 'commands', 'collections']],
   ['notify', ['webhooks', 'remote.notifyChannel', 'remote.outbox']],
   ['fx', ['remote.fxProvider']],
@@ -759,6 +759,15 @@ function InstalledCard({
   const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
   const desc = official && OFFICIAL_DESC[p.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[p.id]}`) : p.manifest.description;
   const firstPage = on ? p.manifest.contributes.pages?.[0] : undefined;
+  const firstView = on && !firstPage ? p.manifest.contributes.views?.[0] : undefined;
+  // 宿主页面里的插件视图：family.mode 有独立路由，family.view 挂在合租页的切换条里
+  const openHref = firstPage
+    ? href(pluginPagePath(p.id, firstPage.id))
+    : firstView?.slot === 'family.mode'
+      ? href(`family/view/${p.id}/${firstView.id}`)
+      : firstView?.slot === 'family.view'
+        ? href('family')
+        : undefined;
   const onCardClick = (e: MouseEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest('button, a, input, label, [role="switch"]')) return;
     setDetailOpen(true);
@@ -796,8 +805,8 @@ function InstalledCard({
               {t('plugins.install.upgrade')}
             </button>
           )}
-          {firstPage && (
-            <a className="plg-icard-btn" href={href(pluginPagePath(p.id, firstPage.id))}>
+          {openHref && (
+            <a className="plg-icard-btn" href={openHref}>
               <ArrowUpRight size={13} />
               {t('files.open')}
             </a>
@@ -904,6 +913,8 @@ type Tab = 'browse' | 'installed';
 const OFFICIAL_DESC: Record<string, string> = {
   'nord-theme': 'nordTheme',
   'monthly-budget-card': 'monthlyBudgetCard',
+  'carpool-bundle': 'carpoolBundle',
+  'carpool-calendar': 'carpoolCalendar',
 };
 
 /** 插件详情弹窗：说明插件的作用、适用场景与完整权限范围，点开卡片预览后再决定是否安装 */
