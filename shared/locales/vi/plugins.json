@@ -1,0 +1,80 @@
+{
+  "title": "Tiện ích",
+  "back": "Quay lại cài đặt",
+  "tier": "Cấp {tier}",
+  "enabled": "Đã bật tiện ích",
+  "disabled": "Đã tắt tiện ích",
+  "uninstall": "Gỡ cài đặt",
+  "uninstallConfirm": "Xác nhận gỡ",
+  "uninstalled": "Đã gỡ tiện ích",
+  "card": {
+    "source": "Từ {name}",
+    "failed": "Không tính được thẻ này"
+  },
+  "cap": {
+    "data": "Đọc",
+    "writes": "Ghi",
+    "contexts": "Chạy trong",
+    "egress": "Gửi tới",
+    "none": "Không có"
+  },
+  "config": {
+    "title": "Cấu hình",
+    "saved": "Đã lưu cấu hình",
+    "secretSet": "Đã lưu"
+  },
+  "field": {
+    "author": "Tác giả",
+    "enabled": "Bật",
+    "invalid": "Giá trị không hợp lệ",
+    "none": "Không có",
+    "tier": "Cấp",
+    "version": "Phiên bản"
+  },
+  "install": {
+    "section": "Cài đặt",
+    "file": "Cài từ tệp",
+    "paste": "Dán JSON tiện ích",
+    "next": "Xem quyền",
+    "title": "Cài {name}",
+    "upgradeTitle": "Cập nhật {name}",
+    "confirm": "Cài đặt",
+    "upgrade": "Cập nhật",
+    "done": "Đã cài tiện ích",
+    "upgraded": "Đã cập nhật tiện ích",
+    "badJson": "Không phải tệp tiện ích hợp lệ"
+  },
+  "risk": {
+    "high": "Rủi ro cao",
+    "low": "Rủi ro thấp",
+    "reason": {
+      "executable-data-read": "Chạy mã có thể đọc dữ liệu sổ",
+      "nav-page-self-navigation": "Mở trang riêng có thể chuyển sang nơi khác",
+      "data-read-with-egress": "Có thể đọc dữ liệu và gửi yêu cầu ra ngoài",
+      "webhook-fixed-destination": "Gửi nhắc nhở tới một máy chủ cố định"
+    }
+  },
+  "upgrade": {
+    "expanded": "Phiên bản này yêu cầu nhiều quyền hơn {from}"
+  },
+  "safe": {
+    "on": "Chế độ an toàn: tiện ích tắt trong phiên này",
+    "exit": "Thoát chế độ an toàn"
+  },
+  "theme": {
+    "title": "Giao diện",
+    "default": "Mặc định",
+    "saved": "Đã đổi giao diện"
+  },
+  "status": {
+    "enabled": "Bật",
+    "disabled": "Tắt",
+    "missing_assets": "Thiếu tệp, hãy cài lại",
+    "error": "Lỗi"
+  },
+  "webhook": {
+    "test": "Gửi thử",
+    "sent": "Đã gửi thử",
+    "failed": "Gửi thử thất bại"
+  }
+}

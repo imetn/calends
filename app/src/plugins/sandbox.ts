@@ -1,0 +1,192 @@
+// 隐藏计算沙箱：每个插件一个懒加载的 <iframe sandbox="allow-scripts">，页面是服务端自写的引导页（/api/plugins/sandbox-boot，不透明来源）。
+// 主页面带登录会话取插件入口脚本、核对清单里的 SHA-256，再经 postMessage 交给引导页，由它在 blob: Web Worker 里运行。
+// 硬上限：单次 500 ms（超时立即 abort -> worker.terminate()），输出按 CARD_SPEC_LIMITS 校验，连续 3 次失败本次会话内熔断。
+import { maskForPlugin } from '../../../shared/plugin-mask.ts';
+import { CARD_SPEC_LIMITS, validateCardSpec, type CardSpec, type PluginCardDecl } from '../../../shared/plugin-contract.ts';
+import type { AppState } from '../../../shared/types.ts';
+import { base } from '../base.ts';
+import type { ClientPlugin } from './runtime.ts';
+
+const READY_TIMEOUT_MS = 10_000;
+const MAX_FAILURES = 3;
+
+interface Frame {
+  frame: HTMLIFrameElement;
+  win: Window;
+}
+
+const frames = new Map<string, Promise<Frame>>();
+const sources = new Map<string, Promise<string>>();
+const failures = new Map<string, number>();
+
+export class PluginRunError extends Error {
+  constructor(
+    readonly code: 'suspended' | 'integrity' | 'timeout' | 'crash' | 'invalid-output' | 'boot',
+    message: string = code,
+  ) {
+    super(message);
+  }
+}
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const randomId = () => (crypto.randomUUID ? crypto.randomUUID() : hex(crypto.getRandomValues(new Uint8Array(16)).buffer));
+
+export const isSuspended = (pluginId: string) => (failures.get(pluginId) ?? 0) >= MAX_FAILURES;
+
+function frameFor(pluginId: string): Promise<Frame> {
+  let p = frames.get(pluginId);
+  if (p) return p;
+  p = new Promise<Frame>((resolve, reject) => {
+    const frame = document.createElement('iframe');
+    frame.src = base('/api/plugins/sandbox-boot');
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.setAttribute('tabindex', '-1');
+    frame.title = 'plugin sandbox';
+    frame.style.display = 'none';
+    const timer = setTimeout(() => {
+      removeEventListener('message', onReady);
+      frame.remove();
+      frames.delete(pluginId);
+      reject(new PluginRunError('boot'));
+    }, READY_TIMEOUT_MS);
+    const onReady = (ev: MessageEvent) => {
+      if (ev.origin !== 'null' || ev.source !== frame.contentWindow || (ev.data as { type?: unknown })?.type !== 'ready') return;
+      clearTimeout(timer);
+      removeEventListener('message', onReady);
+      resolve({ frame, win: frame.contentWindow! });
+    };
+    addEventListener('message', onReady);
+    document.body.appendChild(frame);
+  });
+  frames.set(pluginId, p);
+  return p;
+}
+
+/** 取入口脚本并核对清单哈希；对不上就不执行（fail-closed） */
+function sourceFor(plugin: ClientPlugin): Promise<string> {
+  const main = plugin.manifest.main;
+  const want = main ? plugin.manifest.assets?.[main] : undefined;
+  if (!main || !want) return Promise.reject(new PluginRunError('integrity'));
+  const key = `${plugin.id}@${plugin.version}:${want}`;
+  let p = sources.get(key);
+  if (p) return p;
+  p = (async () => {
+    const res = await fetch(base(`/api/plugins/${encodeURIComponent(plugin.id)}/assets/${main}`), { credentials: 'same-origin' });
+    if (!res.ok) throw new PluginRunError('integrity');
+    const bytes = await res.arrayBuffer();
+    if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== want) throw new PluginRunError('integrity');
+    return new TextDecoder().decode(bytes);
+  })();
+  p.catch(() => sources.delete(key));
+  sources.set(key, p);
+  return p;
+}
+
+function fail(pluginId: string, e: PluginRunError): never {
+  failures.set(pluginId, (failures.get(pluginId) ?? 0) + 1);
+  throw e;
+}
+
+/** 在沙箱里跑一次：input 已是投影后的数据；超时或崩溃计入熔断 */
+async function execute(plugin: ClientPlugin, cardId: string, input: unknown): Promise<unknown> {
+  if (isSuspended(plugin.id)) throw new PluginRunError('suspended');
+  let f: Frame;
+  let source: string;
+  try {
+    [f, source] = await Promise.all([frameFor(plugin.id), sourceFor(plugin)]);
+  } catch (e) {
+    return fail(plugin.id, e instanceof PluginRunError ? e : new PluginRunError('boot'));
+  }
+  const callId = randomId();
+  const nonce = randomId();
+  return new Promise<unknown>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      removeEventListener('message', onMsg);
+    };
+    const timer = setTimeout(() => {
+      done();
+      // 超时立即强杀 Worker：死循环插件拖不住页面
+      f.win.postMessage({ type: 'abort', callId, nonce }, '*');
+      try {
+        fail(plugin.id, new PluginRunError('timeout'));
+      } catch (e) {
+        reject(e);
+      }
+    }, CARD_SPEC_LIMITS.timeoutMs);
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.origin !== 'null' || ev.source !== f.win) return;
+      const m = ev.data as { type?: string; callId?: string; nonce?: string; ok?: boolean; out?: unknown; error?: string };
+      if (m?.type !== 'result' || m.callId !== callId || m.nonce !== nonce) return;
+      done();
+      if (m.ok) resolve(m.out);
+      else
+        try {
+          fail(plugin.id, new PluginRunError('crash', m.error));
+        } catch (e) {
+          reject(e);
+        }
+    };
+    addEventListener('message', onMsg);
+    // 不透明来源的 iframe 只能用 '*'；收到的回复按 source 与随机 nonce 认人
+    f.win.postMessage({ type: 'run', callId, nonce, source, cardId, input }, '*');
+  });
+}
+
+function checkOutput(plugin: ClientPlugin, out: unknown, publicMode: boolean): CardSpec {
+  // 来源由宿主盖章：插件说自己是谁不算数
+  const raw = out && typeof out === 'object' ? { ...(out as Record<string, unknown>), source: { pluginId: plugin.id, pluginName: plugin.manifest.name } } : out;
+  const r = validateCardSpec(raw, { publicMode });
+  if (!r.ok) fail(plugin.id, new PluginRunError('invalid-output', r.issues.map((i) => `${i.path} ${i.code}`).join('; ')));
+  failures.delete(plugin.id);
+  return (r as { ok: true; value: CardSpec }).value;
+}
+
+export interface CardContext {
+  today: string;
+  /** 详情页卡片：当前订阅 */
+  subscriptionId?: string;
+}
+
+/** 应用内卡片：按插件授权投影数据（app 上下文），算出的 CardSpec 交给宿主原生渲染 */
+export async function runCard(plugin: ClientPlugin, card: PluginCardDecl, state: AppState, ctx: CardContext): Promise<CardSpec> {
+  const data = maskForPlugin(state, plugin.manifest.capabilities.data, 'app', { today: ctx.today });
+  const out = await execute(plugin, card.id, {
+    slot: card.slot,
+    cardId: card.id,
+    today: ctx.today,
+    ...(ctx.subscriptionId ? { subscriptionId: ctx.subscriptionId } : {}),
+    data,
+  });
+  return checkOutput(plugin, out, false);
+}
+
+/**
+ * 公开页快照：只喂 maskForPublic 的投影（public 上下文，读不到 kv、扩展数据与密钥），按公开模式校验后交给服务端盖四重哈希。
+ * rev 是计算所依据的账本版本，服务端发现已变就拒收。
+ */
+export async function publishPublicSnapshot(plugin: ClientPlugin, card: PluginCardDecl, state: AppState, today: string): Promise<CardSpec> {
+  const data = maskForPlugin(state, ['public:projected'], 'public');
+  const out = await execute(plugin, card.id, { slot: card.slot, cardId: card.id, today, data });
+  const spec = checkOutput(plugin, out, true);
+  const res = await fetch(base(`/api/plugins/${encodeURIComponent(plugin.id)}/public-snapshot`), {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ cardId: card.id, spec, rev: state.rev }),
+  });
+  if (!res.ok) throw new PluginRunError('invalid-output', String(res.status));
+  return spec;
+}
+
+/** 测试与插件管理页用：卸载或升级后丢掉该插件的沙箱与脚本缓存、清零熔断 */
+export function resetSandbox(pluginId: string): void {
+  void frames.get(pluginId)?.then(
+    (f) => f.frame.remove(),
+    () => {},
+  );
+  frames.delete(pluginId);
+  failures.delete(pluginId);
+  for (const k of sources.keys()) if (k.startsWith(`${pluginId}@`)) sources.delete(k);
+}

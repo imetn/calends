@@ -27,6 +27,17 @@
         t = localStorage.getItem('ledger:theme');
       } catch (e) {}
       document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      // 插件主题包：绘制前套上本机镜像的颜色令牌，换肤不闪烁；安全模式（?safe=1）与公开页跳过
+      try {
+        if (!/(?:^|[?&])safe=1(?:&|$)/.test(location.search) && !/\/public\/?$/.test(location.pathname)) {
+          var p = JSON.parse(localStorage.getItem('ledger:plugin-theme') || 'null');
+          var v = p && p[document.documentElement.dataset.theme];
+          if (v && typeof v === 'object')
+            for (var k in v)
+              if (/^--[a-z0-9-]{1,32}$/.test(k) && typeof v[k] === 'string' && /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9., ]{5,40}\))$/.test(v[k]))
+                document.documentElement.style.setProperty(k, v[k]);
+        }
+      } catch (e) {}
     </script>
   </head>
   <body>

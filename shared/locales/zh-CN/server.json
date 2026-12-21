@@ -68,5 +68,6 @@
   },
   "writeConflict": "数据已在别处更新，已载入最新内容，请重试",
   "conflict": "账本刚被别处改过，请刷新后重试",
-  "duplicateId": "导入的订阅 id 重复：{id}"
+  "duplicateId": "导入的订阅 id 重复：{id}",
+  "pluginInvalid": "插件字段有误"
 }

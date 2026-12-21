@@ -155,5 +155,21 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
     "statements": [
       "-- 扫码连接 App 的一次性配对码（docs/sync-api.md「扫码配对」）：\n-- 至多一个码（id 固定为 1，新码覆盖旧码），只存 SHA-256，5 分钟过期，只能兑换一次。\n-- 兑换后保留这一行并记下换出的令牌（token_id、token_name），网页凭配对码查询结果，直到生成下一个码\nCREATE TABLE sync_pair (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  hash TEXT NOT NULL,\n  expires_at INTEGER NOT NULL,\n  token_id TEXT,\n  token_name TEXT\n);\n"
     ]
+  },
+  {
+    "name": "0015_plugins.sql",
+    "statements": [
+      "-- 插件运行时（ARCHITECTURE.md「插件」）：全部是独立的新表，不改核心表结构，也不在任何表上加触发器。\n-- 插件改动不推进账本 kv.rev，另记 plugin_meta.plugin_rev；回滚到不认识这些表的旧版时，旧版照常运行。\nCREATE TABLE plugin_meta (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)",
+      "INSERT INTO plugin_meta (key, value, updated_at) VALUES ('plugin_rev', '0', datetime('now'))",
+      "CREATE TABLE plugins (\n  id TEXT PRIMARY KEY,\n  version TEXT NOT NULL,\n  tier INTEGER NOT NULL,\n  status TEXT NOT NULL DEFAULT 'enabled',\n  manifest TEXT NOT NULL,\n  source_type TEXT NOT NULL,\n  source_ref TEXT,\n  source_config TEXT,\n  user_config TEXT,\n  granted_caps TEXT NOT NULL,\n  installed_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  last_error TEXT\n)",
+      "-- 没有对象存储时的资源兜底：纯文本，单个文件不超过 64 KiB，每个插件合计不超过 256 KiB\nCREATE TABLE plugin_assets (\n  plugin_id TEXT NOT NULL,\n  path TEXT NOT NULL,\n  content_type TEXT NOT NULL,\n  sha256 TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  content TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, path)\n)",
+      "-- 插件挂在核心记录上的扩展数据：行级版本号做乐观锁，不与账本 rev 联动\nCREATE TABLE plugin_entity (\n  plugin_id TEXT NOT NULL,\n  entity_type TEXT NOT NULL,\n  entity_id TEXT NOT NULL,\n  version INTEGER NOT NULL DEFAULT 1,\n  schema_ver INTEGER NOT NULL DEFAULT 1,\n  data TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, entity_type, entity_id)\n)",
+      "CREATE INDEX plugin_entity_target ON plugin_entity (entity_type, entity_id)",
+      "CREATE TABLE plugin_kv (\n  plugin_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  value TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, key)\n)",
+      "-- 只写不回显：接口只返回「已设置」，明文备份不含这张表\nCREATE TABLE plugin_secrets (\n  plugin_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  value TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, key)\n)",
+      "CREATE TABLE plugin_outbox (\n  id TEXT PRIMARY KEY,\n  plugin_id TEXT NOT NULL,\n  event_type TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending',\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_at TEXT NOT NULL,\n  last_error TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)",
+      "CREATE TABLE plugin_proposals (\n  id TEXT PRIMARY KEY,\n  plugin_id TEXT NOT NULL,\n  action TEXT NOT NULL,\n  target_id TEXT,\n  target_updated_at TEXT,\n  payload_hash TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  used_at TEXT,\n  created_at TEXT NOT NULL\n)",
+      "-- 公开页插件卡片的静态快照：绑定脱敏数据、公开页配置、插件清单的哈希与所有者当天日期，任一变化即不再下发\nCREATE TABLE plugin_public_snapshots (\n  plugin_id TEXT NOT NULL,\n  card_id TEXT NOT NULL,\n  mask_hash TEXT NOT NULL,\n  page_hash TEXT NOT NULL,\n  manifest_hash TEXT NOT NULL,\n  owner_day TEXT NOT NULL,\n  spec TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, card_id)\n)"
+    ]
   }
 ];

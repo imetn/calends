@@ -40,6 +40,8 @@ import { countPage, startTelemetry } from './telemetry.ts';
 import { currentRoute, go as navigate, href, initRouter, loginNext, onRoute, replaceRoute, sortNav } from './router.ts';
 import { locale, t } from '../../shared/i18n.ts';
 import { initialLocale, loadLocale, preferredLocale } from './i18n.ts';
+import { loadPlugins, refreshLocaleOverlay, usePlugins } from './plugins/runtime.ts';
+import { PublicSnapshotPublisher } from './plugins/CardSpecRenderer.tsx';
 import { monthEnd } from '../../shared/metrics.ts';
 import { useTextSearch } from './use-search.ts';
 import { installTitleTips } from './components/title-tips.ts';
@@ -59,6 +61,7 @@ const Wallet = lazy(() => loadWallet().then((m) => ({ default: m.Wallet })));
 const Ai = lazy(() => loadAi().then((m) => ({ default: m.Ai })));
 const Review = lazy(() => loadReview().then((m) => ({ default: m.Review })));
 const Files = lazy(() => loadFiles().then((m) => ({ default: m.Files })));
+const PluginsSettings = lazy(() => import('./views/PluginsSettings.tsx').then((m) => ({ default: m.PluginsSettings })));
 const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
 function prefetchViews() {
   const run = () => [loadCalendar, loadWallet, loadAi, loadReview, loadAssistant, loadFiles].forEach((load) => void load().catch(() => {}));
@@ -358,8 +361,11 @@ function Sidebar({
           <small>{THEME_LABEL[theme]}</small>
         </button>
         {!state.readonly && (
-          <a className={`side-item ${route === 'settings' || route === 'settings/public' ? 'active' : ''}`} href={href('settings')}>
-            <Icon name="gear" active={route === 'settings' || route === 'settings/public'} />
+          <a
+            className={`side-item ${route === 'settings' || route === 'settings/public' || route === 'settings/plugins' ? 'active' : ''}`}
+            href={href('settings')}
+          >
+            <Icon name="gear" active={route === 'settings' || route === 'settings/public' || route === 'settings/plugins'} />
             <span>{t('app.nav.settings')}</span>
             {update && <span className="side-dot" role="img" aria-label={t('settings.update.available')} />}
           </a>
@@ -545,6 +551,10 @@ function App() {
   }, [loaded]);
   // 检查更新只在登录后的应用里做（公开页是另一个入口，不引入）；只读演示没有设置页，不查
   const checkUpdates = loaded && !state.readonly;
+  // 插件列表：只在登录后的完整账本里读；读不到（离线、旧服务器）当作没有插件
+  useEffect(() => {
+    if (checkUpdates) void loadPlugins();
+  }, [checkUpdates]);
   useEffect(() => {
     if (!checkUpdates) return;
     autoCheckUpdate();
@@ -704,6 +714,9 @@ function App() {
       case 'settings/public':
         view = ro ? null : <PublicPageEditor state={state} />;
         break;
+      case 'settings/plugins':
+        view = ro ? null : <PluginsSettings />;
+        break;
       case '':
       case 'login':
         // 等上面的副作用跳到启动页或原地址
@@ -749,6 +762,7 @@ function App() {
           </IconButton>
         )}
         <Suspense fallback={null}>{view}</Suspense>
+        {!ro && <PublicSnapshotPublisher state={state} today={d} />}
       </div>
       {mobile && (
         <Dock
@@ -802,12 +816,18 @@ function Root() {
   const signed = state?.settings.signedAmounts !== false;
   setSignedAmounts(signed);
   const red = state?.settings.gainColor === 'red';
+  // 插件语言包变了：整棵树按新文案重新挂载；没有语言包时始终为空串，key 与原来一样
+  const { overlayKey } = usePlugins();
   useEffect(() => {
     if (red) document.documentElement.dataset.gain = 'red';
     else delete document.documentElement.dataset.gain;
   }, [red]);
   useEffect(() => {
-    if (want !== loc) void loadLocale(want).then(() => setLoc(want));
+    if (want !== loc)
+      void loadLocale(want).then(() => {
+        refreshLocaleOverlay();
+        setLoc(want);
+      });
     document.title = t('app.name');
     // 跟随浏览器时，把实际用的语言记到设置里，提醒邮件和 MCP 用同一种
     if (state && !state.readonly && !state.settings.language && state.settings.languageSeen !== want) void saveSettings({ languageSeen: want }).catch(() => {});
@@ -822,7 +842,7 @@ function Root() {
   }, [want, loc]);
   return (
     <ErrorBoundary>
-      <App key={`${loc}:${signed}`} />
+      <App key={overlayKey ? `${loc}:${signed}:${overlayKey}` : `${loc}:${signed}`} />
     </ErrorBoundary>
   );
 }

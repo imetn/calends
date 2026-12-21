@@ -1,4 +1,5 @@
 import { Composition } from '../components/Composition.tsx';
+import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
 import { chargesTotal, emptyTotal, formatTotal, scaleTotal, sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
@@ -208,6 +209,7 @@ export function Report({
               )}
             </>
           )}
+          <PluginSlot slot="report.card" state={state} today={today} />
         </div>
       )}
     </>

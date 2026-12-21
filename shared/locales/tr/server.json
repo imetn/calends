@@ -77,5 +77,6 @@
   },
   "writeConflict": "Veriler başka bir yerde güncellendi. En son sürüm yüklendi, lütfen tekrar deneyin.",
   "conflict": "Defter az önce başka bir yerde değiştirildi. Yenileyip tekrar deneyin.",
-  "duplicateId": "İçe aktarmada yinelenen abonelik kimliği: {id}"
+  "duplicateId": "İçe aktarmada yinelenen abonelik kimliği: {id}",
+  "pluginInvalid": "Bazı eklenti alanları geçersiz"
 }

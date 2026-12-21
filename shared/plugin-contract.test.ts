@@ -90,7 +90,11 @@ test('插件清单：ID 规范、保留 ID、版本、未知字段与 API 兼容
   assert.equal(validatePluginManifest(manifest({ id: 'calends.theme' }), { allowReserved: true }).ok, true);
   assert.ok(codes(validatePluginManifest(manifest({ version: '1.0' }))).includes('invalid-version'));
   assert.ok(codes(validatePluginManifest(manifest({ api: '^2' }))).includes('incompatible-api'));
-  assert.ok(codes(validatePluginManifest(manifest({ main: 'x.js' }))).includes('unknown-key'));
+  assert.ok(codes(validatePluginManifest(manifest({ entry: 'x.js' }))).includes('unknown-key'));
+  // main 必须指向 assets 完整性清单里声明过的 .js
+  assert.ok(codes(validatePluginManifest(manifest({ main: 'x.js' }))).includes('invalid-main'));
+  assert.ok(codes(validatePluginManifest(manifest({ assets: { '../x.js': 'a'.repeat(64) } }))).includes('invalid-path'));
+  assert.ok(codes(validatePluginManifest(manifest({ assets: { 'x.js': 'nothex' } }))).includes('invalid-sha256'));
   assert.ok(codes(validatePluginManifest(manifest({ contributes: {} }))).includes('empty'));
   assert.ok(codes(validatePluginManifest(manifest({ homepage: 'http://example.com' }))).includes('invalid-url'));
 });

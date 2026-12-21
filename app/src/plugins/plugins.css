@@ -1,0 +1,170 @@
+/* 插件卡片与插件分区：只有 .plg- 前缀的选择器，没装插件时页面上没有任何匹配元素 */
+.plg-card .card-h {
+  align-items: center;
+  gap: 8px;
+}
+.plg-src {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-1);
+  line-height: 18px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: var(--label-2);
+  background: var(--fill);
+}
+.plg-number {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.plg-number b,
+.plg-trend-wrap b {
+  font-size: var(--fs-4);
+  font-weight: 600;
+  color: var(--label);
+}
+.plg-number small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.plg-number .plg-up {
+  color: var(--loss);
+}
+.plg-number .plg-down {
+  color: var(--gain);
+}
+.plg-trend-wrap {
+  display: grid;
+  gap: 8px;
+}
+.plg-trend {
+  width: 100%;
+  height: 56px;
+  display: block;
+}
+.plg-list {
+  display: grid;
+  gap: 8px;
+}
+.plg-row,
+.plg-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--fs-2);
+}
+.plg-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--label);
+}
+.plg-label small {
+  margin-left: 6px;
+  color: var(--label-2);
+}
+.plg-row .num,
+.plg-bar-row .num {
+  flex: none;
+  color: var(--label);
+}
+.plg-bar {
+  flex: 0 0 38%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.plg-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent-solid);
+}
+.plg-share {
+  display: grid;
+  gap: 12px;
+}
+.plg-stack {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--fill);
+}
+.plg-stack i {
+  display: block;
+  height: 100%;
+}
+.plg-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+.plg-muted,
+.plg-note {
+  margin: 0;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.plg-note {
+  margin-top: 10px;
+}
+.plg-form {
+  display: grid;
+  gap: 10px;
+}
+.plg-field-error {
+  font-size: var(--fs-1);
+  color: var(--loss);
+}
+.plg-ed {
+  margin-top: 18px;
+}
+.plg-field-error {
+  color: var(--red);
+}
+.plg-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.plg-item {
+  gap: 12px;
+}
+.plg-risk {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  color: var(--label);
+  font-size: var(--fs-2);
+  line-height: 1.6;
+}
+.plg-risk.high {
+  background: var(--red-3);
+  color: var(--red);
+}
+.plg-risk ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.plg-risk p {
+  margin: 6px 0 0;
+}
+.plg-paste {
+  width: 100%;
+  min-height: 240px;
+  font: var(--fs-2) / 1.5 var(--mono);
+  resize: vertical;
+}

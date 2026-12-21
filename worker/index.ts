@@ -124,6 +124,8 @@ import { t } from '../shared/i18n.ts';
 import { ensureMigrated } from './migrate.ts';
 import { HttpError, readJson } from './http.ts';
 import { applyHtmlSecurityHeaders } from './security-headers.ts';
+import { isPluginPath, pluginPreAuth, pluginRoutes } from './plugins/routes.ts';
+import { isEntityConflict, prepareEntityWrites, sweepPluginOrphans } from './plugins/store.ts';
 import {
   backupWithFiles,
   decodedFileHeader,
@@ -390,6 +392,11 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     if (!(await getSettings(env)).publicView && !dev) return bad(t('server.notPublic'), 404);
     return json(maskForPublic(await loadState(env, false)));
   }
+  // 插件：计算沙箱引导页与公开页插件快照在登录前可用（都不含私有数据），其余插件接口照常要登录
+  if (isPluginPath(path)) {
+    const pre = await pluginPreAuth(req, env, path, dev);
+    if (pre) return pre;
+  }
   if (!authed) return bad('unauthorized', 401);
   if (path === '/api/rev' && method === 'GET') return json({ rev: await getRev(env) });
   if (path === '/api/state' && method === 'GET') return json(await loadState(env));
@@ -408,8 +415,30 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
 /** 不进守卫的写：整本恢复（本就整体覆盖）、聊天流、汇率补齐与刷新（同日期服务器胜）、测试提醒 */
 const UNGUARDED = new Set(['/api/backup', '/api/assistant/chat', '/api/fx/refresh', '/api/fx/backfill', '/api/notify/test']);
 
+/**
+ * 编辑页插件分区随订阅一起保存：请求体可带 pluginEntities（缺省 = 扩展数据保持不变，绝不清空）。
+ * 先按插件声明的 Schema 校验，不合格返回 400 且订阅也不保存；通过时得到与订阅同事务提交的行级乐观锁语句。
+ */
+async function pluginEntityStmts(env: Env, subId: string, raw: unknown): Promise<D1PreparedStatement[] | Response | undefined> {
+  if (raw === undefined || raw === null) return undefined;
+  const r = await prepareEntityWrites(env, 'subscription', subId, raw);
+  if (!r.ok) return json({ error: t('server.pluginInvalid'), code: 'invalid_plugin_data', fieldErrors: r.fieldErrors }, 400);
+  return r.stmts;
+}
+
+/** 订阅写入里的插件扩展数据冲突（别处先改了同一条扩展数据）：回 409，订阅与扩展数据都没写入 */
+async function withEntityConflict(fn: () => Promise<Response>): Promise<Response> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (isEntityConflict(e)) return json({ error: t('server.writeConflict'), code: 'write_conflict' }, 409);
+    throw e;
+  }
+}
+
 async function routes(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
+  if (isPluginPath(path)) return pluginRoutes(req, env, path);
 
   // 图片中转：供导出画布同源加载，以及粘贴在线图标时由后端拉取一次后转存本地
   if (path === '/api/img' && method === 'GET') {
@@ -599,7 +628,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true });
   }
   if (path === '/api/subscriptions/batch' && method === 'POST') {
-    const body = (await readJson(req)) as { subscriptions?: Subscription[] } | null;
+    const body = (await readJson(req)) as { subscriptions?: Subscription[]; pluginEntities?: unknown; pluginTarget?: unknown } | null;
     const records = body?.subscriptions;
     if (
       !Array.isArray(records) ||
@@ -629,15 +658,29 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       }
       const error = meterLinkError(subscriptions, workingSubs) ?? bundleLinkError(subscriptions, workingSubs);
       if (error) return bad(error);
-      const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev);
-      return json({ subscriptions: preparedList }, 200, rev);
+      // 插件分区的数据挂在其中一条（pluginTarget）上，与整批订阅同事务提交
+      let extra: D1PreparedStatement[] | undefined;
+      if (body?.pluginEntities != null) {
+        const target = typeof body.pluginTarget === 'string' && records.some((s) => s.id === body.pluginTarget) ? body.pluginTarget : undefined;
+        if (!target) return bad(t('mcp.error.invalidInput', { field: 'pluginTarget' }));
+        const r = await pluginEntityStmts(env, target, body.pluginEntities);
+        if (r instanceof Response) return r;
+        extra = r;
+      }
+      return withEntityConflict(async () => {
+        const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev, extra);
+        return json({ subscriptions: preparedList }, 200, rev);
+      });
     });
   }
   let m = path.match(/^\/api\/subscriptions\/([\w-]+)$/);
   if (m) {
     if (method === 'PUT') {
-      const raw = (await readJson(req)) as Subscription;
+      const raw = (await readJson(req)) as Subscription & { pluginEntities?: unknown };
       if (raw.id !== m[1]) return bad(t('server.idMismatch'));
+      // 插件扩展数据不进订阅记录：先取出来，订阅本身的 JSON 与原来完全一样
+      const pluginEntities = raw.pluginEntities;
+      delete raw.pluginEntities;
       // 可选 If-Match：网页编辑所依据的那条记录的 updatedAt（"-" = 当时没有）。记录已被别处改过或删掉时 409，不拿旧快照覆盖
       const ifMatch = req.headers.get('if-match');
       return withRevRetry(async () => {
@@ -651,8 +694,12 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         const prepared = prepareSubWrite(previous, raw, today, { subscriptions, methods: await loadMethods(env), fx: await getFx(env) });
         if (prepared.error !== undefined) return bad(prepared.error);
         const sub = prepared.sub;
-        const rev = await upsert(env, 'subscriptions', sub.id, sub, expectedRev);
-        return json(sub, 200, rev);
+        const extra = await pluginEntityStmts(env, sub.id, pluginEntities);
+        if (extra instanceof Response) return extra;
+        return withEntityConflict(async () => {
+          const rev = await upsert(env, 'subscriptions', sub.id, sub, expectedRev, extra);
+          return json(sub, 200, rev);
+        });
       });
     }
     if (method === 'DELETE') {
@@ -1148,6 +1195,7 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   await scheduledAutoBackup(env, controller.scheduledTime);
   await sweepFiles(env).catch((e) => console.error('[files]', e));
   await sweepOAuth(env).catch((e) => console.error('[oauth]', e));
+  await sweepPluginOrphans(env).catch((e) => console.error('[plugins]', e));
   await reportTelemetry(env).catch((e) => console.error('[telemetry]', e));
   await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
 }

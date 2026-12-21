@@ -1,0 +1,80 @@
+{
+  "title": "插件",
+  "back": "返回设置",
+  "tier": "等级 {tier}",
+  "enabled": "已启用插件",
+  "disabled": "已停用插件",
+  "uninstall": "卸载",
+  "uninstallConfirm": "确认卸载",
+  "uninstalled": "已卸载插件",
+  "card": {
+    "source": "来自 {name}",
+    "failed": "这张卡片没算出来"
+  },
+  "cap": {
+    "data": "读取",
+    "writes": "写入",
+    "contexts": "运行于",
+    "egress": "发往",
+    "none": "无"
+  },
+  "config": {
+    "title": "配置",
+    "saved": "已保存配置",
+    "secretSet": "已保存"
+  },
+  "field": {
+    "author": "作者",
+    "enabled": "启用",
+    "invalid": "值不合规",
+    "none": "无",
+    "tier": "等级",
+    "version": "版本"
+  },
+  "install": {
+    "section": "安装",
+    "file": "从文件安装",
+    "paste": "粘贴插件 JSON",
+    "next": "查看权限",
+    "title": "安装 {name}",
+    "upgradeTitle": "更新 {name}",
+    "confirm": "安装",
+    "upgrade": "更新",
+    "done": "已安装插件",
+    "upgraded": "已更新插件",
+    "badJson": "不是有效的插件文件"
+  },
+  "risk": {
+    "high": "高风险",
+    "low": "低风险",
+    "reason": {
+      "executable-data-read": "会运行代码并读取账本数据",
+      "nav-page-self-navigation": "提供可自行跳转的独立页面",
+      "data-read-with-egress": "能读取数据并向外发送请求",
+      "webhook-fixed-destination": "把提醒发往固定的服务器"
+    }
+  },
+  "upgrade": {
+    "expanded": "这个版本比 {from} 要了更多权限"
+  },
+  "safe": {
+    "on": "安全模式：本次会话不启用插件",
+    "exit": "退出安全模式"
+  },
+  "theme": {
+    "title": "主题",
+    "default": "默认",
+    "saved": "已切换主题"
+  },
+  "status": {
+    "enabled": "启用",
+    "disabled": "停用",
+    "missing_assets": "文件缺失，请重新安装",
+    "error": "出错"
+  },
+  "webhook": {
+    "test": "发送测试",
+    "sent": "已发送测试",
+    "failed": "测试失败"
+  }
+}

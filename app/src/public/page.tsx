@@ -22,6 +22,7 @@ import { Badge } from '@/public/components/ui/badge';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/public/components/ui/card';
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from '@/public/components/ui/chart';
 import { Skeleton } from '@/public/components/ui/skeleton';
+import { PublicPluginCards } from './widgets/plugins.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/public/components/ui/tabs';
 import { TooltipProvider } from '@/public/components/ui/tooltip';
 import { cn } from '@/public/lib/utils';
@@ -472,6 +473,7 @@ function Ledger({ state, view }: { state: AppState; view: View }) {
           ))}
         </div>
       )}
+      {!previewing && !canvas && <PublicPluginCards />}
 
       {parts.has('footer') &&
         fixed(

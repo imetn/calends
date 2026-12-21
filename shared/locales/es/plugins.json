@@ -1,0 +1,80 @@
+{
+  "title": "Complementos",
+  "back": "Volver a ajustes",
+  "tier": "Nivel {tier}",
+  "enabled": "Complemento activado",
+  "disabled": "Complemento desactivado",
+  "uninstall": "Desinstalar",
+  "uninstallConfirm": "Confirmar desinstalación",
+  "uninstalled": "Complemento desinstalado",
+  "card": {
+    "source": "De {name}",
+    "failed": "No se pudo calcular esta tarjeta"
+  },
+  "cap": {
+    "data": "Lee",
+    "writes": "Escribe",
+    "contexts": "Se ejecuta en",
+    "egress": "Envía a",
+    "none": "Ninguno"
+  },
+  "config": {
+    "title": "Configuración",
+    "saved": "Configuración guardada",
+    "secretSet": "Guardado"
+  },
+  "field": {
+    "author": "Autor",
+    "enabled": "Activo",
+    "invalid": "Valor no válido",
+    "none": "Ninguno",
+    "tier": "Nivel",
+    "version": "Versión"
+  },
+  "install": {
+    "section": "Instalar",
+    "file": "Instalar desde archivo",
+    "paste": "Pegar JSON del complemento",
+    "next": "Revisar permisos",
+    "title": "Instalar {name}",
+    "upgradeTitle": "Actualizar {name}",
+    "confirm": "Instalar",
+    "upgrade": "Actualizar",
+    "done": "Complemento instalado",
+    "upgraded": "Complemento actualizado",
+    "badJson": "No es un archivo de complemento válido"
+  },
+  "risk": {
+    "high": "Riesgo alto",
+    "low": "Riesgo bajo",
+    "reason": {
+      "executable-data-read": "Ejecuta código que puede leer los datos del registro",
+      "nav-page-self-navigation": "Abre su propia página, que puede navegar a otro sitio",
+      "data-read-with-egress": "Puede leer datos y enviar solicitudes al exterior",
+      "webhook-fixed-destination": "Envía recordatorios a un servidor fijo"
+    }
+  },
+  "upgrade": {
+    "expanded": "Esta versión pide más permisos que {from}"
+  },
+  "safe": {
+    "on": "Modo seguro: los complementos están desactivados en esta sesión",
+    "exit": "Salir del modo seguro"
+  },
+  "theme": {
+    "title": "Tema",
+    "default": "Predeterminado",
+    "saved": "Tema actualizado"
+  },
+  "status": {
+    "enabled": "Activo",
+    "disabled": "Inactivo",
+    "missing_assets": "Faltan archivos, vuelve a instalarlo",
+    "error": "Error"
+  },
+  "webhook": {
+    "test": "Enviar prueba",
+    "sent": "Prueba enviada",
+    "failed": "La prueba falló"
+  }
+}

@@ -10,12 +10,14 @@ import { t } from '../shared/i18n.ts';
 import { restorablePublicPage } from '../shared/public-layout.ts';
 import { backupFileRows, exportFiles, type BackupFile } from './files.ts';
 import { getFx, getPeople, getSettings, restoreLedger } from './store.ts';
+import { exportPluginSection, parsePluginSection, pluginRestoreStmts, type BackupPlugins, type BackupPluginSecret } from './plugins/backup.ts';
 
 const BACKUP_FORMAT = 'calends-backup';
 /** 改名前的备份格式名，照样能导入 */
 const LEGACY_FORMATS = ['subscription-ledger-backup'];
-// v3 起带上人的名册（people），v4 起带文件元数据（files）
+// v3 起带上人的名册（people），v4 起带文件元数据（files）；装了插件且有插件数据时为 v6，带 plugins 段
 const BACKUP_VERSION = 4;
+const PLUGIN_BACKUP_VERSION = 6;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -29,17 +31,26 @@ export interface Backup {
   fxDaily: Array<{ date: string; rates: Record<string, number>; source: string }>;
   /** v4 起有；没有时恢复不动现有文件 */
   files?: BackupFile[];
+  /** v6：插件清单、配置、扩展数据与 kv（不含密钥）；没有插件数据时整段不出现 */
+  plugins?: BackupPlugins;
+  /** 只在加密自动备份且用户勾选「含插件密钥」时出现 */
+  pluginSecrets?: BackupPluginSecret[];
 }
 
 export async function exportAll(env: Env): Promise<Backup> {
-  const [subs, methods, fxDaily] = await Promise.all([
-    env.DB.prepare('SELECT data FROM subscriptions ORDER BY id').all<{ data: string }>(),
-    env.DB.prepare('SELECT data FROM methods ORDER BY id').all<{ data: string }>(),
-    env.DB.prepare('SELECT date, rates, source FROM fx_daily ORDER BY date').all<{ date: string; rates: string; source: string }>(),
-  ]);
+  // 账本与插件数据在同一个 D1 batch 快照里读出，含插件数据时两边不会对不上
+  const plugin = exportPluginSection(env);
+  const [subs, methods, fxDaily, ...pluginRows] = (await env.DB.batch([
+    env.DB.prepare('SELECT data FROM subscriptions ORDER BY id'),
+    env.DB.prepare('SELECT data FROM methods ORDER BY id'),
+    env.DB.prepare('SELECT date, rates, source FROM fx_daily ORDER BY date'),
+    ...plugin.stmts,
+  ])) as [D1Result<{ data: string }>, D1Result<{ data: string }>, D1Result<{ date: string; rates: string; source: string }>, ...D1Result[]];
+  const plugins = plugin.read(pluginRows);
   return {
     format: BACKUP_FORMAT,
-    version: BACKUP_VERSION,
+    // 没有插件数据：与 v1.101.0 逐字节相同的 v4（自动备份的内容指纹不变，回滚旧版也能导入）
+    version: plugins ? PLUGIN_BACKUP_VERSION : BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     subscriptions: subs.results.map((r) => JSON.parse(r.data) as Subscription),
     methods: methods.results.map((r) => JSON.parse(r.data) as PaymentMethod),
@@ -48,6 +59,7 @@ export async function exportAll(env: Env): Promise<Backup> {
     fx: await getFx(env),
     fxDaily: fxDaily.results.map((r) => ({ date: r.date, rates: JSON.parse(r.rates) as Record<string, number>, source: r.source })),
     files: await exportFiles(env),
+    ...(plugins ? { plugins } : {}),
   };
 }
 
@@ -69,7 +81,7 @@ export function parseBackup(raw: unknown): Backup {
   if (!b || !Array.isArray(b.subscriptions)) throw new Error(t('server.backup.notBackup'));
   if (b.format && b.format !== BACKUP_FORMAT && !LEGACY_FORMATS.includes(b.format))
     throw new Error(t('server.backup.unknownFormat', { format: String(b.format) }));
-  if ((b.version ?? 1) > BACKUP_VERSION) throw new Error(t('server.backup.newerVersion', { version: b.version }));
+  if ((b.version ?? 1) > PLUGIN_BACKUP_VERSION) throw new Error(t('server.backup.newerVersion', { version: b.version }));
   const people = Array.isArray(b.people) ? b.people.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string') : [];
   validatePeopleAvatars(people);
   return {
@@ -83,28 +95,48 @@ export function parseBackup(raw: unknown): Backup {
     fx: b.fx as FxTable,
     fxDaily: b.fxDaily ?? [],
     ...(Array.isArray(b.files) ? { files: b.files } : {}),
+    ...parsePluginSection(b.plugins, b.pluginSecrets),
   };
 }
 
 /** 整体替换为备份里的内容；历史汇率按日期合并（同一天以备份为准）。一个事务：失败时原账本不变 */
-export async function restoreAll(env: Env, b: Backup): Promise<{ subscriptions: number; methods: number; people: number; fxDays: number; files?: number }> {
+export async function restoreAll(
+  env: Env,
+  b: Backup,
+): Promise<{
+  subscriptions: number;
+  methods: number;
+  people: number;
+  fxDays: number;
+  files?: number;
+  pluginsRestored?: number;
+  pluginsMissingAssets?: number;
+}> {
   const files = backupFileRows(b.files, b.subscriptions);
-  await restoreLedger(env, {
-    subscriptions: b.subscriptions,
-    methods: b.methods,
-    // 名册整体替换；没有名册的旧备份清空后，下次读取时按成员、代付的称呼重新建档
-    people: b.people,
-    // 设置整体替换（备份里没有的项回到默认值），不和当前设置混在一起
-    settings: b.settings && Object.keys(b.settings).length ? { ...DEFAULT_SETTINGS, ...b.settings } : undefined,
-    fx: b.fx?.rates ? b.fx : undefined,
-    fxDaily: b.fxDaily,
-    files,
-  });
+  // 插件段：整体替换已装插件与插件数据；旧备份没有插件段时清掉扩展数据、kv 与公开快照，恢复后与备份一致
+  const plugin = await pluginRestoreStmts(env, b.plugins, b.pluginSecrets);
+  await restoreLedger(
+    env,
+    {
+      subscriptions: b.subscriptions,
+      methods: b.methods,
+      // 名册整体替换；没有名册的旧备份清空后，下次读取时按成员、代付的称呼重新建档
+      people: b.people,
+      // 设置整体替换（备份里没有的项回到默认值），不和当前设置混在一起
+      settings: b.settings && Object.keys(b.settings).length ? { ...DEFAULT_SETTINGS, ...b.settings } : undefined,
+      fx: b.fx?.rates ? b.fx : undefined,
+      fxDaily: b.fxDaily,
+      files,
+    },
+    plugin.stmts,
+  );
+  plugin.done();
   return {
     subscriptions: b.subscriptions.length,
     methods: b.methods.length,
     people: b.people.length,
     fxDays: b.fxDaily.length,
     ...(files ? { files: files.length } : {}),
+    ...(b.plugins ? { pluginsRestored: plugin.restored, pluginsMissingAssets: plugin.missingAssets } : {}),
   };
 }

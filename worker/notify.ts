@@ -34,6 +34,7 @@ import { channelsOf, type AppState, type PaymentMethod, type Subscription } from
 import type { Env } from './env.ts';
 import { proxyLedger } from '../shared/proxy.ts';
 import { sendTo } from './channels.ts';
+import { pluginChannels } from './plugins/webhook.ts';
 
 export interface Row {
   title: string;
@@ -427,7 +428,13 @@ export async function sendDigest(
   d: Digest,
   opts: { force?: boolean; only?: string; now?: number } = {},
 ): Promise<{ sent: boolean; reason?: string; results?: Array<{ channel: string; ok: boolean; error?: string }> }> {
-  const targets = channelsOf(state.settings).filter((c) => (opts.only ? c.id === opts.only : c.enabled));
+  const core = channelsOf(state.settings).filter((c) => (opts.only ? c.id === opts.only : c.enabled));
+  // 插件的声明式 Webhook 渠道不在 settings.channels 里：另外列出，没有启用的插件渠道时为空，发送流程与原来完全一样
+  const plugins = !opts.only || opts.only.startsWith('plugin:') ? await pluginChannels(env, opts.only) : [];
+  const targets = [
+    ...core.map((c) => ({ name: c.name, kind: c.kind, send: () => sendTo(env, c, d) })),
+    ...plugins.map((c) => ({ name: c.name, kind: 'plugin', send: () => c.send(d) })),
+  ];
   if (!targets.length) return { sent: false, reason: opts.only ? t('notify.send.noChannel') : t('notify.send.noneEnabled') };
   const now = opts.now ?? Date.now();
   if (!opts.force) {
@@ -446,7 +453,7 @@ export async function sendDigest(
   const results = await Promise.all(
     targets.map(async (c) => {
       try {
-        await sendTo(env, c, d);
+        await c.send();
         return { channel: c.name, ok: true };
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);

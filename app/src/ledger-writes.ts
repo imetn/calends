@@ -30,7 +30,10 @@ export function createLedgerWrites(
   const deletedHere = new Set<string>();
   let seq = 0;
 
-  function saveSub(next: Subscription) {
+  /** 插件扩展数据随订阅同事务保存；没有插件分区时不传，请求体与原来完全相同 */
+  type PluginEntities = Record<string, { version: number; data: Record<string, unknown> }>;
+
+  function saveSub(next: Subscription, opts: { pluginEntities?: PluginEntities } = {}) {
     // 改了开始日期或周期后，新的扣款日需要补汇率
     setTimeout(() => void syncFx(), 500);
     const st = getState();
@@ -47,7 +50,7 @@ export function createLedgerWrites(
       pending.set(tag, mine);
       return api<Subscription>(`/api/subscriptions/${sub.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ ...sub, updatedAt: undefined }),
+        body: JSON.stringify(opts.pluginEntities ? { ...sub, updatedAt: undefined, pluginEntities: opts.pluginEntities } : { ...sub, updatedAt: undefined }),
         headers: ifMatch === undefined ? undefined : { 'if-match': JSON.stringify(ifMatch) },
       }).then((saved) => {
         if (saved?.updatedAt) mine.saved = saved.updatedAt;
@@ -66,7 +69,7 @@ export function createLedgerWrites(
   }
 
   /** 单事务原子保存多条订阅（用于主卡 + 关联子卡同步保存、权益一键开通关联订阅） */
-  function saveSubsBatch(nextList: Subscription[]) {
+  function saveSubsBatch(nextList: Subscription[], opts: { pluginEntities?: PluginEntities; pluginTarget?: string } = {}) {
     if (!nextList.length) return Promise.resolve({ subscriptions: [] as Subscription[] });
     setTimeout(() => void syncFx(), 500);
     const st = getState();
@@ -83,7 +86,15 @@ export function createLedgerWrites(
         for (const sub of prepared) subscriptions = upsertById(subscriptions, sub);
         return { ...s, subscriptions };
       },
-      () => api<{ subscriptions: Subscription[] }>('/api/subscriptions/batch', { method: 'POST', body: JSON.stringify({ subscriptions: prepared }) }),
+      () =>
+        api<{ subscriptions: Subscription[] }>('/api/subscriptions/batch', {
+          method: 'POST',
+          body: JSON.stringify(
+            opts.pluginEntities && opts.pluginTarget
+              ? { subscriptions: prepared, pluginEntities: opts.pluginEntities, pluginTarget: opts.pluginTarget }
+              : { subscriptions: prepared },
+          ),
+        }),
       (s, res) => {
         if (!res?.subscriptions?.length) return s;
         let subscriptions = s.subscriptions;

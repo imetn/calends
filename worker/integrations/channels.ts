@@ -38,7 +38,7 @@ const headingOf = (s: Section) => `${s.heading} · ${s.rows.length}`;
 const metaOf = (r: Row) => [r.detail && r.days != null ? relDays(r.days) : '', r.detail ?? r.sub, r.note].filter(Boolean).join(' · ');
 
 /** 纯文本：Bark、ntfy、通用 Webhook 等用 */
-function toText(d: Digest, siteUrl: string): string {
+export function toText(d: Digest, siteUrl: string): string {
   const lines = [d.intro, ''];
   if (d.stats?.length) lines.push(d.stats.map((x) => `${x.label} ${x.value}`).join(' · '), '');
   for (const s of d.sections) {
@@ -75,7 +75,7 @@ function sectionMarkdown(s: Section, grey: Grey): string {
 }
 
 /** Markdown：钉钉、企业微信、Discord、Server酱、Slack */
-function toMarkdown(d: Digest, siteUrl: string, grey: Grey = plain): string {
+export function toMarkdown(d: Digest, siteUrl: string, grey: Grey = plain): string {
   const out = [d.intro];
   if (d.stats?.length) out.push(d.stats.map((x) => `${x.label} **${x.value}**`).join('　'));
   for (const s of d.sections) out.push(sectionMarkdown(s, grey));

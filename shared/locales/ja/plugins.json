@@ -1,0 +1,80 @@
+{
+  "title": "プラグイン",
+  "back": "設定に戻る",
+  "tier": "ティア {tier}",
+  "enabled": "プラグインをオンにしました",
+  "disabled": "プラグインをオフにしました",
+  "uninstall": "アンインストール",
+  "uninstallConfirm": "アンインストールを確認",
+  "uninstalled": "プラグインをアンインストールしました",
+  "card": {
+    "source": "{name} より",
+    "failed": "このカードを計算できませんでした"
+  },
+  "cap": {
+    "data": "読み取り",
+    "writes": "書き込み",
+    "contexts": "実行場所",
+    "egress": "送信先",
+    "none": "なし"
+  },
+  "config": {
+    "title": "設定",
+    "saved": "設定を保存しました",
+    "secretSet": "保存済み"
+  },
+  "field": {
+    "author": "作者",
+    "enabled": "オン",
+    "invalid": "無効な値",
+    "none": "なし",
+    "tier": "ティア",
+    "version": "バージョン"
+  },
+  "install": {
+    "section": "インストール",
+    "file": "ファイルからインストール",
+    "paste": "プラグイン JSON を貼り付け",
+    "next": "権限を確認",
+    "title": "{name} をインストール",
+    "upgradeTitle": "{name} を更新",
+    "confirm": "インストール",
+    "upgrade": "更新",
+    "done": "プラグインをインストールしました",
+    "upgraded": "プラグインを更新しました",
+    "badJson": "有効なプラグインファイルではありません"
+  },
+  "risk": {
+    "high": "高リスク",
+    "low": "低リスク",
+    "reason": {
+      "executable-data-read": "台帳データを読み取るコードを実行します",
+      "nav-page-self-navigation": "移動できる独自ページを開きます",
+      "data-read-with-egress": "データを読み取り外部へ送信できます",
+      "webhook-fixed-destination": "固定のサーバーへリマインダーを送ります"
+    }
+  },
+  "upgrade": {
+    "expanded": "このバージョンは {from} より多くの権限を求めています"
+  },
+  "safe": {
+    "on": "セーフモード：このセッションではプラグインはオフです",
+    "exit": "セーフモードを終了"
+  },
+  "theme": {
+    "title": "テーマ",
+    "default": "デフォルト",
+    "saved": "テーマを変更しました"
+  },
+  "status": {
+    "enabled": "オン",
+    "disabled": "オフ",
+    "missing_assets": "ファイルがありません。再インストールしてください",
+    "error": "エラー"
+  },
+  "webhook": {
+    "test": "テスト送信",
+    "sent": "テストを送信しました",
+    "failed": "テストに失敗しました"
+  }
+}

@@ -41,7 +41,11 @@ const revGuardStmt = (env: Env, expectedRev: number): D1PreparedStatement =>
     expectedRev,
   );
 
-async function mutate(env: Env, stmts: D1PreparedStatement[], expectedRev?: number): Promise<Revision> {
+/**
+ * extraStmts：调用方附带、与账本写入同一事务提交的语句（如插件扩展数据的行级乐观锁与写入）。
+ * 存储层只负责把它们放进同一个 batch，不认识也不导入插件层（依赖方向见 scripts/plugin-boundary.test.mjs）。
+ */
+async function mutate(env: Env, stmts: D1PreparedStatement[], expectedRev?: number, extraStmts: D1PreparedStatement[] = []): Promise<Revision> {
   // 守卫作用域里（网页 REST、MCP、助手的读改写）首条核对读时的序号，别处抢先写入则整批回滚（write-guard.ts）
   const g = currentGuard();
   const scoped = g ? guardStmts(env, g) : undefined;
@@ -54,6 +58,7 @@ async function mutate(env: Env, stmts: D1PreparedStatement[], expectedRev?: numb
       env.DB.prepare(revSql),
       ...guard,
       ...stmts,
+      ...extraStmts,
       env.DB.prepare(revSql),
       ...(scoped ? [scoped.tail] : []),
     ]);
@@ -230,9 +235,9 @@ function upsertStmt(env: Env, table: Table, id: string, data: unknown): D1Prepar
   ).bind(id, JSON.stringify(data));
 }
 
-export async function upsert(env: Env, table: Table, id: string, data: unknown, expectedRev?: number): Promise<Revision> {
+export async function upsert(env: Env, table: Table, id: string, data: unknown, expectedRev?: number, extraStmts?: D1PreparedStatement[]): Promise<Revision> {
   if (table === 'subscriptions') stamp(data as Subscription, new Date().toISOString());
-  return mutate(env, [upsertStmt(env, table, id, data)], expectedRev);
+  return mutate(env, [upsertStmt(env, table, id, data)], expectedRev, extraStmts);
 }
 
 export async function remove(env: Env, table: Table, id: string): Promise<Revision> {
@@ -296,22 +301,28 @@ export async function restoreLedger(
     /** 备份带文件元数据时整表替换；没有时现有文件保留 */
     files?: Parameters<typeof restoreFilesStmts>[1];
   },
+  extraStmts?: D1PreparedStatement[],
 ): Promise<Revision> {
   validatePeopleAvatars(b.people);
-  return mutate(env, [
-    // 备份里没有的订阅：它们的文件转为未关联并留下来源，不随恢复消失
-    orphanFilesStmt(env, { keep: b.subscriptions.map((s) => s.id) }),
-    env.DB.prepare('DELETE FROM subscriptions'),
-    env.DB.prepare('DELETE FROM methods'),
-    ...b.methods.map((m) => upsertStmt(env, 'methods', m.id, m)),
-    ...b.subscriptions.map((s) => upsertStmt(env, 'subscriptions', s.id, s)),
-    putKvStmt(env, 'people', b.people),
-    ...(b.settings ? [putKvStmt(env, 'settings', b.settings)] : []),
-    ...(b.fx ? [putKvStmt(env, 'fx', b.fx)] : []),
-    ...b.fxDaily.map((d) => putFxDayStmt(env, d.date, d.rates, d.source)),
-    ...(b.files ? restoreFilesStmts(env, b.files) : []),
-    rotateGenerationStmt(env),
-  ]);
+  return mutate(
+    env,
+    [
+      // 备份里没有的订阅：它们的文件转为未关联并留下来源，不随恢复消失
+      orphanFilesStmt(env, { keep: b.subscriptions.map((s) => s.id) }),
+      env.DB.prepare('DELETE FROM subscriptions'),
+      env.DB.prepare('DELETE FROM methods'),
+      ...b.methods.map((m) => upsertStmt(env, 'methods', m.id, m)),
+      ...b.subscriptions.map((s) => upsertStmt(env, 'subscriptions', s.id, s)),
+      putKvStmt(env, 'people', b.people),
+      ...(b.settings ? [putKvStmt(env, 'settings', b.settings)] : []),
+      ...(b.fx ? [putKvStmt(env, 'fx', b.fx)] : []),
+      ...b.fxDaily.map((d) => putFxDayStmt(env, d.date, d.rates, d.source)),
+      ...(b.files ? restoreFilesStmts(env, b.files) : []),
+      rotateGenerationStmt(env),
+    ],
+    undefined,
+    extraStmts,
+  );
 }
 
 /** 设置和改动的订阅在同一个 batch 里写入（D1 batch 是一个事务）：分类改名时不会只改了一半 */
@@ -371,8 +382,9 @@ export async function saveLedgerEdit(
   deletedMethods: string[] = [],
   deletedSubscriptions: string[] = [],
   expectedRev?: number,
+  extraStmts?: D1PreparedStatement[],
 ): Promise<Revision> {
   // 删除订阅：文件保留，转为未关联并记下来源（须在删除之前）
   const orphan = deletedSubscriptions.length ? [orphanFilesStmt(env, { ids: deletedSubscriptions })] : [];
-  return mutate(env, [...orphan, ...ledgerWriteStmts(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions))], expectedRev);
+  return mutate(env, [...orphan, ...ledgerWriteStmts(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions))], expectedRev, extraStmts);
 }

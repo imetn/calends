@@ -1,0 +1,80 @@
+{
+  "title": "Plugins",
+  "back": "Back to settings",
+  "tier": "Tier {tier}",
+  "enabled": "Plugin turned on",
+  "disabled": "Plugin turned off",
+  "uninstall": "Uninstall",
+  "uninstallConfirm": "Confirm uninstall",
+  "uninstalled": "Plugin uninstalled",
+  "card": {
+    "source": "From {name}",
+    "failed": "This card couldn't be computed"
+  },
+  "cap": {
+    "data": "Reads",
+    "writes": "Writes",
+    "contexts": "Runs in",
+    "egress": "Sends to",
+    "none": "None"
+  },
+  "config": {
+    "title": "Configuration",
+    "saved": "Configuration saved",
+    "secretSet": "Saved"
+  },
+  "field": {
+    "author": "Author",
+    "enabled": "On",
+    "invalid": "Invalid value",
+    "none": "None",
+    "tier": "Tier",
+    "version": "Version"
+  },
+  "install": {
+    "section": "Install",
+    "file": "Install from file",
+    "paste": "Paste plugin JSON",
+    "next": "Review permissions",
+    "title": "Install {name}",
+    "upgradeTitle": "Update {name}",
+    "confirm": "Install",
+    "upgrade": "Update",
+    "done": "Plugin installed",
+    "upgraded": "Plugin updated",
+    "badJson": "Not a valid plugin file"
+  },
+  "risk": {
+    "high": "High risk",
+    "low": "Low risk",
+    "reason": {
+      "executable-data-read": "Runs code that can read ledger data",
+      "nav-page-self-navigation": "Opens its own page that can navigate away",
+      "data-read-with-egress": "Can read data and send requests out",
+      "webhook-fixed-destination": "Sends reminders to a fixed server"
+    }
+  },
+  "upgrade": {
+    "expanded": "This version asks for more permissions than {from}"
+  },
+  "safe": {
+    "on": "Safe mode: plugins are off for this session",
+    "exit": "Exit safe mode"
+  },
+  "theme": {
+    "title": "Theme",
+    "default": "Default",
+    "saved": "Theme updated"
+  },
+  "status": {
+    "enabled": "On",
+    "disabled": "Off",
+    "missing_assets": "Files missing, reinstall it",
+    "error": "Error"
+  },
+  "webhook": {
+    "test": "Send test",
+    "sent": "Test sent",
+    "failed": "Test failed"
+  }
+}

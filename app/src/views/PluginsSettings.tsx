@@ -1,0 +1,359 @@
+// 插件管理（设置 / 插件）：本地安装插件包、看权限与风险、启停、配置、写入密钥、测试 Webhook、选主题、卸载。
+// 页面本身按需加载；没装插件时只有安装入口。
+import { useRef, useState } from 'react';
+import { t } from '../../../shared/i18n.ts';
+import type { JsonSchema, PluginManifest, PluginRisk, RiskReason } from '../../../shared/plugin-contract.ts';
+import { base } from '../base.ts';
+import { ConfirmButton } from '../components/ConfirmButton.tsx';
+import { Toggle } from '../components/inputs.tsx';
+import { Sheet } from '../components/overlays.tsx';
+import { Picker } from '../components/Picker.tsx';
+import { ArrowLeft } from '../components/ui-icons.tsx';
+import { Cell, Group, Toolbar } from '../components/ui.tsx';
+import { SchemaField } from '../plugins/EditorSchemaSection.tsx';
+import { exitSafeMode, loadPlugins, notePluginRev, safeMode, usePlugins, type ClientPlugin } from '../plugins/runtime.ts';
+import { resetSandbox } from '../plugins/sandbox.ts';
+import { href } from '../router.ts';
+import { run, toast } from '../toast.ts';
+import '../plugins/plugins.css';
+
+interface Bundle {
+  manifest: unknown;
+  assets?: Record<string, string>;
+}
+interface Preview {
+  manifest: PluginManifest;
+  risk: PluginRisk;
+  upgrade?: { from: string; expanded: boolean; added: { data: string[]; writes: string[]; contexts: string[]; egress: string[]; reasons: RiskReason[] } };
+}
+
+/** 插件接口：错误文案由服务端给出，带上 plugin_rev 变化通知运行时重读 */
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(base(`/api/plugins${path}`), {
+    ...init,
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json', accept: 'application/json', ...init.headers },
+  });
+  notePluginRev(res.headers.get('x-calends-plugin-rev'));
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(body.error ?? t('ui.error.requestFailed', { status: res.status }));
+  return body;
+}
+
+function parseBundle(text: string): Bundle {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error(t('plugins.install.badJson'));
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('plugins.install.badJson'));
+  const o = raw as Record<string, unknown>;
+  // 兼容只给清单本身（没有随包资源的主题、语言包、目录与 Webhook）；绝不透传包里的 config、secrets 或 acceptRiskExpansion
+  if ('manifest' in o) {
+    return {
+      manifest: o.manifest,
+      ...(o.assets && typeof o.assets === 'object' && !Array.isArray(o.assets) ? { assets: o.assets as Record<string, string> } : {}),
+    };
+  }
+  return { manifest: o };
+}
+
+function Capabilities({ m }: { m: PluginManifest }) {
+  const c = m.capabilities;
+  const rows: Array<[string, string[]]> = [
+    [t('plugins.cap.data'), c.data],
+    [t('plugins.cap.writes'), c.writes],
+    [t('plugins.cap.contexts'), c.contexts],
+    [t('plugins.cap.egress'), c.egress],
+  ];
+  return (
+    <>
+      {rows.map(([label, v]) => (
+        <Cell key={label} label={label}>
+          {v.length ? v.join(', ') : t('plugins.cap.none')}
+        </Cell>
+      ))}
+    </>
+  );
+}
+
+function RiskCard({ risk, added }: { risk: PluginRisk; added?: Preview['upgrade'] }) {
+  const reasons = added?.expanded ? added.added.reasons : risk.reasons;
+  return (
+    <div className={`plg-risk ${risk.highRisk ? 'high' : ''}`} role={risk.highRisk ? 'alert' : undefined}>
+      <strong>{risk.highRisk ? t('plugins.risk.high') : t('plugins.risk.low')}</strong>
+      {reasons.length > 0 && (
+        <ul>
+          {reasons.map((r) => (
+            <li key={r}>{t(`plugins.risk.reason.${r}`)}</li>
+          ))}
+        </ul>
+      )}
+      {added?.expanded && <p>{t('plugins.upgrade.expanded', { from: added.from })}</p>}
+    </div>
+  );
+}
+
+function InstallSheet({ bundle, preview, onClose }: { bundle: Bundle; preview: Preview; onClose: () => void }) {
+  const m = preview.manifest;
+  const expanded = !!preview.upgrade?.expanded;
+  const install = () =>
+    run(
+      async () => {
+        await call('/install', {
+          method: 'POST',
+          body: JSON.stringify({
+            manifest: bundle.manifest,
+            ...(bundle.assets ? { assets: bundle.assets } : {}),
+            ...(expanded ? { acceptRiskExpansion: true } : {}),
+          }),
+        });
+        resetSandbox(m.id);
+        await loadPlugins();
+        onClose();
+      },
+      t(preview.upgrade ? 'plugins.install.upgraded' : 'plugins.install.done'),
+    );
+  return (
+    <Sheet
+      narrow
+      title={preview.upgrade ? t('plugins.install.upgradeTitle', { name: m.name }) : t('plugins.install.title', { name: m.name })}
+      onClose={onClose}
+      foot={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" className={`btn ${preview.risk.highRisk || expanded ? 'danger' : 'primary'}`} onClick={() => void install()}>
+            {preview.upgrade ? t('plugins.install.upgrade') : t('plugins.install.confirm')}
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <RiskCard risk={preview.risk} added={preview.upgrade} />
+        <Group>
+          <Cell label={t('plugins.field.version')}>{preview.upgrade ? `${preview.upgrade.from} → ${m.version}` : m.version}</Cell>
+          <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
+          {m.author && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
+          <Capabilities m={m} />
+        </Group>
+      </div>
+    </Sheet>
+  );
+}
+
+function PasteSheet({ onPreview, onClose }: { onPreview: (text: string) => Promise<void>; onClose: () => void }) {
+  const [text, setText] = useState('');
+  return (
+    <Sheet
+      narrow
+      title={t('plugins.install.paste')}
+      onClose={onClose}
+      foot={
+        <button type="button" className="btn primary" disabled={!text.trim()} onClick={() => void onPreview(text)}>
+          {t('plugins.install.next')}
+        </button>
+      }
+    >
+      <textarea
+        className="plg-paste"
+        aria-label={t('plugins.install.paste')}
+        spellCheck={false}
+        value={text}
+        onChange={(e) => setText(e.currentTarget.value)}
+      />
+    </Sheet>
+  );
+}
+
+function ConfigGroup({ p }: { p: ClientPlugin }) {
+  const schema = p.manifest.config;
+  const fields = Object.entries(schema?.properties ?? {}) as Array<[string, JsonSchema]>;
+  const webhookFields = (p.manifest.contributes.webhooks ?? []).flatMap((w) => w.fields);
+  const secretKeys = [...new Set(webhookFields.filter((f) => f.secret).map((f) => f.key))];
+  const plainWebhook = webhookFields.filter((f) => !f.secret && !Object.hasOwn(schema?.properties ?? {}, f.key));
+  const [config, setConfig] = useState<Record<string, unknown>>(p.config);
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
+  if (!fields.length && !secretKeys.length && !plainWebhook.length) return null;
+  const save = () =>
+    run(async () => {
+      const body: { config: Record<string, unknown>; secrets?: Record<string, string> } = { config };
+      if (Object.keys(secrets).length) body.secrets = secrets;
+      await call(`/${encodeURIComponent(p.id)}/config`, { method: 'PUT', body: JSON.stringify(body) });
+      setSecrets({});
+      await loadPlugins();
+    }, t('plugins.config.saved'));
+  const set = (k: string, v: unknown) =>
+    setConfig((c) => {
+      const next = { ...c };
+      if (v === undefined) delete next[k];
+      else next[k] = v;
+      return next;
+    });
+  return (
+    <Group
+      title={t('plugins.config.title')}
+      action={
+        <button type="button" className="btn" onClick={() => void save()}>
+          {t('common.save')}
+        </button>
+      }
+    >
+      {fields.map(([k, s]) => (
+        <SchemaField key={k} k={k} schema={s} value={config[k]} onChange={(v) => set(k, v)} />
+      ))}
+      {plainWebhook.map((f) => (
+        <SchemaField key={f.key} k={f.key} schema={{ type: 'string', title: f.label }} value={config[f.key]} onChange={(v) => set(f.key, v)} />
+      ))}
+      {secretKeys.map((k) => {
+        const label = webhookFields.find((f) => f.key === k)?.label ?? k;
+        const isSet = p.secrets.some((s) => s.key === k);
+        return (
+          <Cell key={k} label={label}>
+            <input
+              type="password"
+              aria-label={label}
+              autoComplete="off"
+              placeholder={isSet ? t('plugins.config.secretSet') : ''}
+              value={secrets[k] ?? ''}
+              onChange={(e) => setSecrets((s) => ({ ...s, [k]: e.currentTarget.value }))}
+            />
+          </Cell>
+        );
+      })}
+    </Group>
+  );
+}
+
+function PluginItem({ p, themeValue, onTheme }: { p: ClientPlugin; themeValue: string; onTheme: (v: string) => void }) {
+  const id = encodeURIComponent(p.id);
+  const webhooks = p.manifest.contributes.webhooks ?? [];
+  const themes = p.manifest.contributes.themes ?? [];
+  const status = p.status === 'enabled' ? undefined : t(`plugins.status.${p.status}`);
+  const toggle = (enabled: boolean) =>
+    run(
+      async () => {
+        await call(`/${id}/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+        if (!enabled) resetSandbox(p.id);
+        await loadPlugins();
+      },
+      t(enabled ? 'plugins.enabled' : 'plugins.disabled'),
+    );
+  const test = (webhookId: string) =>
+    run(async () => {
+      const r = await call<{ sent: boolean; reason?: string }>(`/${id}/webhook/test`, { method: 'POST', body: JSON.stringify({ webhookId }) });
+      if (!r.sent) throw new Error(r.reason ?? t('plugins.webhook.failed'));
+    }, t('plugins.webhook.sent'));
+  const uninstall = () =>
+    run(async () => {
+      await call(`/${id}`, { method: 'DELETE' });
+      resetSandbox(p.id);
+      await loadPlugins();
+    }, t('plugins.uninstalled'));
+  return (
+    <div className="stack plg-item">
+      <Group title={p.manifest.name} action={<span className={`badge ${p.risk.highRisk ? 'red' : ''}`}>{t('plugins.tier', { tier: p.tier })}</span>}>
+        <Cell label={t('plugins.field.enabled')} sub={status}>
+          <Toggle label={t('plugins.field.enabled')} checked={p.status === 'enabled'} onChange={(v) => void toggle(v)} />
+        </Cell>
+        <Cell label={t('plugins.field.version')}>{p.version}</Cell>
+        <Capabilities m={p.manifest} />
+        {themes.length > 0 && (
+          <Cell label={t('plugins.theme.title')}>
+            <Picker
+              value={themeValue.startsWith(`${p.id}\n`) ? themeValue : ''}
+              ariaLabel={t('plugins.theme.title')}
+              options={[{ value: '', label: t('plugins.theme.default') }, ...themes.map((x) => ({ value: `${p.id}\n${x.id}`, label: x.name }))]}
+              onChange={onTheme}
+            />
+          </Cell>
+        )}
+        {webhooks.map((w) => (
+          <Cell key={w.id} label={w.name}>
+            <button type="button" className="btn" disabled={p.status !== 'enabled'} onClick={() => void test(w.id)}>
+              {t('plugins.webhook.test')}
+            </button>
+          </Cell>
+        ))}
+      </Group>
+      <ConfigGroup key={p.updatedAt} p={p} />
+      <div>
+        <ConfirmButton confirmLabel={t('plugins.uninstallConfirm')} onConfirm={uninstall}>
+          {t('plugins.uninstall')}
+        </ConfirmButton>
+      </div>
+    </div>
+  );
+}
+
+export function PluginsSettings() {
+  const snap = usePlugins();
+  const file = useRef<HTMLInputElement>(null);
+  const [paste, setPaste] = useState(false);
+  const [pending, setPending] = useState<{ bundle: Bundle; preview: Preview } | null>(null);
+  const safe = safeMode();
+  const preview = async (text: string) => {
+    try {
+      const bundle = parseBundle(text);
+      const p = await call<Preview>('/preview', { method: 'POST', body: JSON.stringify(bundle) });
+      setPaste(false);
+      setPending({ bundle, preview: p });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    }
+  };
+  const theme = snap.activeTheme ? `${snap.activeTheme.pluginId}\n${snap.activeTheme.themeId}` : '';
+  const setTheme = (v: string) =>
+    run(async () => {
+      const [pluginId, themeId] = v ? v.split('\n') : [];
+      await call('/active-theme', { method: 'PUT', body: JSON.stringify(v ? { pluginId, themeId } : { pluginId: null }) });
+      await loadPlugins();
+    }, t('plugins.theme.saved'));
+  return (
+    <>
+      <Toolbar
+        title={
+          <span className="plg-title">
+            <a className="icon-btn" href={href('settings')} aria-label={t('plugins.back')} title={t('plugins.back')}>
+              <ArrowLeft size={16} />
+            </a>
+            {t('plugins.title')}
+          </span>
+        }
+      />
+      <div className="page fade-in stack" style={{ maxWidth: 720, gap: 26, margin: '0 auto' }}>
+        {safe && (
+          <Group>
+            <Cell label={t('plugins.safe.on')}>
+              <button type="button" className="btn" onClick={() => exitSafeMode()}>
+                {t('plugins.safe.exit')}
+              </button>
+            </Cell>
+          </Group>
+        )}
+        <Group title={t('plugins.install.section')}>
+          <Cell label={t('plugins.install.file')} onClick={() => file.current?.click()} />
+          <Cell label={t('plugins.install.paste')} onClick={() => setPaste(true)} />
+        </Group>
+        <input
+          ref={file}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (f) void f.text().then(preview);
+          }}
+        />
+        {snap.plugins.map((p) => (
+          <PluginItem key={p.id} p={p} themeValue={theme} onTheme={(v) => void setTheme(v)} />
+        ))}
+      </div>
+      {paste && <PasteSheet onPreview={preview} onClose={() => setPaste(false)} />}
+      {pending && <InstallSheet bundle={pending.bundle} preview={pending.preview} onClose={() => setPending(null)} />}
+    </>
+  );
+}

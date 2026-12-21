@@ -72,5 +72,6 @@
   },
   "writeConflict": "Data telah diperbarui di tempat lain. Versi terbaru sudah dimuat; silakan coba lagi.",
   "conflict": "Catatan baru saja diubah di tempat lain. Muat ulang lalu coba lagi.",
-  "duplicateId": "ID langganan duplikat dalam impor: {id}"
+  "duplicateId": "ID langganan duplikat dalam impor: {id}",
+  "pluginInvalid": "Beberapa kolom plugin tidak valid"
 }

@@ -25,6 +25,8 @@ import { linkPerson } from './person-fields.tsx';
 
 import { writeDraft } from './editor/draft.ts';
 import { Form } from './editor/Form.tsx';
+import { usePlugins } from '../plugins/runtime.ts';
+import { EditorSchemaSection, usePluginEntities, type EntityFieldError } from '../plugins/EditorSchemaSection.tsx';
 import { applyChildLink, buildLinkedChildSub, unlinkChildSub, validateExistingChildLink } from './editor/linked.ts';
 
 export function Editor({ sub, state, today, onClose }: { sub: Subscription; state: AppState; today: string; onClose: () => void }) {
@@ -54,6 +56,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
     handoff(f.name.trim() ? `${f.name.trim()}\n` : '', images, returnTo);
   };
 
+  const plg = usePluginEntities(usePlugins(), sub.id, isNew);
   const [busy, submit] = useSubmit();
   const [iconBusy, setIconBusy] = useState(false);
   const editStart = async (start: string, nextStart: string) => {
@@ -131,8 +134,16 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
             if (cur) batch.push(applyChildLink(cur, final.id, item.follow, today));
           }
         }
-        if (batch.length > 1) await saveSubsBatch(batch);
-        else await saveSub(final);
+        const pluginEntities = plg.payload();
+        try {
+          if (batch.length > 1) await saveSubsBatch(batch, pluginEntities ? { pluginEntities, pluginTarget: final.id } : {});
+          else await saveSub(final, pluginEntities ? { pluginEntities } : {});
+        } catch (e) {
+          // 插件字段不合规：整批回滚，把出错的字段标在插件分区里
+          const fieldErrors = (e as { fieldErrors?: EntityFieldError[] }).fieldErrors;
+          if (Array.isArray(fieldErrors)) plg.setErrors(fieldErrors);
+          throw e;
+        }
         if (link.after) await savePerson(link.after);
         writeDraft(key, undefined);
         onClose();
@@ -251,6 +262,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
             !isNew && <ChangePanel key={historyReset} onStart={editStart} f={f} setF={setF} state={state} today={today} onPriceValidity={setPriceValid} />
           }
         />
+        <EditorSchemaSection ctx={plg} />
       </div>
     </Sheet>
   );

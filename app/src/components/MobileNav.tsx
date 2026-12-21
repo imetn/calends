@@ -158,8 +158,13 @@ export function Dock({
   ];
   if (settings)
     inner.push(
-      <a key="settings" className={`arc-item ${route === 'settings' || route === 'settings/public' ? 'on' : ''}`} href={href('settings')} onClick={close}>
-        <Icon name="gear" active={route === 'settings' || route === 'settings/public'} />
+      <a
+        key="settings"
+        className={`arc-item ${route === 'settings' || route === 'settings/public' || route === 'settings/plugins' ? 'on' : ''}`}
+        href={href('settings')}
+        onClick={close}
+      >
+        <Icon name="gear" active={route === 'settings' || route === 'settings/public' || route === 'settings/plugins'} />
         <span className="arc-label">{t('app.navShort.settings')}</span>
         {update && <span className="side-dot" role="img" aria-label={t('settings.update.available')} />}
       </a>,

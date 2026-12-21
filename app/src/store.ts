@@ -143,8 +143,13 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       await clearLocalSession();
       throw Object.assign(new Error(t('ui.error.loginRequired')), { status: res.status });
     }
-    const body = (await readBody(res)) as T & { error?: string; code?: string };
-    if (!res.ok) throw Object.assign(new Error(body.error ?? t('ui.error.requestFailed', { status: res.status })), { code: body.code, status: res.status });
+    const body = (await readBody(res)) as T & { error?: string; code?: string; fieldErrors?: unknown };
+    if (!res.ok)
+      throw Object.assign(
+        new Error(body.error ?? t('ui.error.requestFailed', { status: res.status })),
+        { code: body.code, status: res.status },
+        Array.isArray(body.fieldErrors) ? { fieldErrors: body.fieldErrors } : {},
+      );
     if (writing) acknowledgeWrite(res);
     return body;
   } finally {

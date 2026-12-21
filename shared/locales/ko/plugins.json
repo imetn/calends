@@ -1,0 +1,80 @@
+{
+  "title": "플러그인",
+  "back": "설정으로 돌아가기",
+  "tier": "등급 {tier}",
+  "enabled": "플러그인을 켰습니다",
+  "disabled": "플러그인을 껐습니다",
+  "uninstall": "제거",
+  "uninstallConfirm": "제거 확인",
+  "uninstalled": "플러그인을 제거했습니다",
+  "card": {
+    "source": "{name} 제공",
+    "failed": "이 카드를 계산하지 못했습니다"
+  },
+  "cap": {
+    "data": "읽기",
+    "writes": "쓰기",
+    "contexts": "실행 위치",
+    "egress": "전송 대상",
+    "none": "없음"
+  },
+  "config": {
+    "title": "구성",
+    "saved": "구성을 저장했습니다",
+    "secretSet": "저장됨"
+  },
+  "field": {
+    "author": "작성자",
+    "enabled": "켜기",
+    "invalid": "잘못된 값",
+    "none": "없음",
+    "tier": "등급",
+    "version": "버전"
+  },
+  "install": {
+    "section": "설치",
+    "file": "파일에서 설치",
+    "paste": "플러그인 JSON 붙여넣기",
+    "next": "권한 확인",
+    "title": "{name} 설치",
+    "upgradeTitle": "{name} 업데이트",
+    "confirm": "설치",
+    "upgrade": "업데이트",
+    "done": "플러그인을 설치했습니다",
+    "upgraded": "플러그인을 업데이트했습니다",
+    "badJson": "올바른 플러그인 파일이 아닙니다"
+  },
+  "risk": {
+    "high": "높은 위험",
+    "low": "낮은 위험",
+    "reason": {
+      "executable-data-read": "장부 데이터를 읽는 코드를 실행합니다",
+      "nav-page-self-navigation": "다른 곳으로 이동할 수 있는 자체 페이지를 엽니다",
+      "data-read-with-egress": "데이터를 읽고 외부로 요청을 보낼 수 있습니다",
+      "webhook-fixed-destination": "고정된 서버로 알림을 보냅니다"
+    }
+  },
+  "upgrade": {
+    "expanded": "이 버전은 {from}보다 더 많은 권한을 요청합니다"
+  },
+  "safe": {
+    "on": "안전 모드: 이번 세션에서는 플러그인이 꺼져 있습니다",
+    "exit": "안전 모드 종료"
+  },
+  "theme": {
+    "title": "테마",
+    "default": "기본값",
+    "saved": "테마를 변경했습니다"
+  },
+  "status": {
+    "enabled": "켜짐",
+    "disabled": "꺼짐",
+    "missing_assets": "파일이 없습니다. 다시 설치하세요",
+    "error": "오류"
+  },
+  "webhook": {
+    "test": "테스트 보내기",
+    "sent": "테스트를 보냈습니다",
+    "failed": "테스트에 실패했습니다"
+  }
+}

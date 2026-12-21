@@ -1,4 +1,5 @@
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
+import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
 import { isStopped, pauseDay } from '../../../shared/billing.ts';
 import { bundleSource, bundleView, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { amountTotal, formatTotal, sumTotals } from '../../../shared/fx-total.ts';
@@ -381,6 +382,7 @@ export function Detail({
         <Transfers sub={sub} state={state} onRow={(index) => setTransfer({ index })} onAdd={() => setTransfer({})} />
         {/* 还没有指标时只留轻入口，放在记录后面不抢走势的位置 */}
         {!sub.meters?.length && <Meters key={`m${sub.id}`} sub={sub} state={state} today={today} />}
+        <PluginSlot slot="detail.section" state={state} today={today} subscriptionId={sub.id} />
         {events}
         <NoteBlock sub={sub} />
       </div>

@@ -112,14 +112,35 @@ export const locale = (): Locale => active().locale;
 
 export type Params = Record<string, string | number | undefined | null>;
 
+/** 与 shared/plugin-contract.ts 对齐的受保护高敏文案前缀：覆盖层即使被误传也绝不覆盖 */
+const PROTECTED_OVERLAY = ['plugins.', 'oauth.', 'connect.', 'security.', 'server.', 'app.login.', 'settings.security.', 'settings.backup.'] as const;
+
+/** 插件语言包的覆盖层：只在当前语言与 lang 相同时生效；没装语言包时为 null，t() 只多一次判空 */
+let overlay: { lang: string; messages: Record<string, string> } | null = null;
+
+/** 设置或清除插件语言包覆盖层（浏览器用；Worker 从不设置），自动剔除受保护高敏键 */
+export function setLocaleOverlay(lang: string, messages: Record<string, string> | null): void {
+  if (!messages) {
+    overlay = null;
+    return;
+  }
+  const safe: Record<string, string> = {};
+  for (const [k, v] of Object.entries(messages)) {
+    if (!PROTECTED_OVERLAY.some((p) => k.startsWith(p))) safe[k] = v;
+  }
+  overlay = Object.keys(safe).length ? { lang, messages: safe } : null;
+}
+
 /** 取文案并填入参数；找不到时返回键名，方便发现漏翻 */
 export function t(key: string, params?: Params): string {
   let v: string | Record<string, string> | undefined;
   const { tables, plural } = active();
-  for (const tb of tables) {
-    v = tb[key];
-    if (v !== undefined) break;
-  }
+  if (overlay !== null && overlay.lang === active().locale && Object.hasOwn(overlay.messages, key)) v = overlay.messages[key];
+  if (v === undefined)
+    for (const tb of tables) {
+      v = tb[key];
+      if (v !== undefined) break;
+    }
   if (v === undefined) return key;
   let s: string;
   if (typeof v === 'string') s = v;

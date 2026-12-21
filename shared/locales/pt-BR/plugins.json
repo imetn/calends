@@ -1,0 +1,80 @@
+{
+  "title": "Plugins",
+  "back": "Voltar aos ajustes",
+  "tier": "Nível {tier}",
+  "enabled": "Plugin ativado",
+  "disabled": "Plugin desativado",
+  "uninstall": "Desinstalar",
+  "uninstallConfirm": "Confirmar desinstalação",
+  "uninstalled": "Plugin desinstalado",
+  "card": {
+    "source": "De {name}",
+    "failed": "Não foi possível calcular este cartão"
+  },
+  "cap": {
+    "data": "Lê",
+    "writes": "Grava",
+    "contexts": "Executa em",
+    "egress": "Envia para",
+    "none": "Nenhum"
+  },
+  "config": {
+    "title": "Configuração",
+    "saved": "Configuração salva",
+    "secretSet": "Salvo"
+  },
+  "field": {
+    "author": "Autor",
+    "enabled": "Ativo",
+    "invalid": "Valor inválido",
+    "none": "Nenhum",
+    "tier": "Nível",
+    "version": "Versão"
+  },
+  "install": {
+    "section": "Instalar",
+    "file": "Instalar de arquivo",
+    "paste": "Colar JSON do plugin",
+    "next": "Revisar permissões",
+    "title": "Instalar {name}",
+    "upgradeTitle": "Atualizar {name}",
+    "confirm": "Instalar",
+    "upgrade": "Atualizar",
+    "done": "Plugin instalado",
+    "upgraded": "Plugin atualizado",
+    "badJson": "Não é um arquivo de plugin válido"
+  },
+  "risk": {
+    "high": "Risco alto",
+    "low": "Risco baixo",
+    "reason": {
+      "executable-data-read": "Executa código que pode ler os dados do registro",
+      "nav-page-self-navigation": "Abre uma página própria que pode navegar para outro lugar",
+      "data-read-with-egress": "Pode ler dados e enviar solicitações para fora",
+      "webhook-fixed-destination": "Envia lembretes para um servidor fixo"
+    }
+  },
+  "upgrade": {
+    "expanded": "Esta versão pede mais permissões que {from}"
+  },
+  "safe": {
+    "on": "Modo seguro: plugins desligados nesta sessão",
+    "exit": "Sair do modo seguro"
+  },
+  "theme": {
+    "title": "Tema",
+    "default": "Padrão",
+    "saved": "Tema atualizado"
+  },
+  "status": {
+    "enabled": "Ativo",
+    "disabled": "Desativado",
+    "missing_assets": "Arquivos ausentes, reinstale",
+    "error": "Erro"
+  },
+  "webhook": {
+    "test": "Enviar teste",
+    "sent": "Teste enviado",
+    "failed": "O teste falhou"
+  }
+}

@@ -5,6 +5,7 @@
 import { t } from '../../shared/i18n.ts';
 import { searchServices, serviceDisplayName, type CatalogCat, type CatalogEntry } from '../../shared/service-catalog.ts';
 import { presetCat } from './derive.ts';
+import { catalogEntries } from './plugins/runtime.ts';
 
 export type { CatalogCat, CatalogEntry };
 
@@ -36,7 +37,26 @@ function resolve(e: CatalogEntry): CatalogItem {
   };
 }
 
+/** 内置目录，加上已启用的插件服务目录包（只在有条目时合并；插件条目不带图标，不往账本里写第三方地址） */
+function catalog(): CatalogEntry[] {
+  const extra = catalogEntries();
+  if (!extra.length) return CATALOG;
+  return [
+    ...CATALOG,
+    ...extra.map((e, i): CatalogEntry => ({
+      name: e.name,
+      aka: e.aka,
+      cat: e.cat,
+      url: e.url,
+      icon: '',
+      file: `plugin-${i}`,
+      ...(e.chargeLeadDays !== undefined ? { chargeLeadDays: e.chargeLeadDays } : {}),
+      ...(e.cancelLeadDays !== undefined ? { cancelLeadDays: e.cancelLeadDays } : {}),
+    })),
+  ];
+}
+
 /** 名称联想：复用 shared/service-catalog.ts（完全一致 > 前缀 > 包含） */
 export function searchCatalog(q: string, limit = 4): CatalogItem[] {
-  return searchServices(CATALOG, q, limit).map(resolve);
+  return searchServices(catalog(), q, limit).map(resolve);
 }

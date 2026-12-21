@@ -1,0 +1,80 @@
+{
+  "title": "Plugin",
+  "back": "Kembali ke pengaturan",
+  "tier": "Tingkat {tier}",
+  "enabled": "Plugin diaktifkan",
+  "disabled": "Plugin dinonaktifkan",
+  "uninstall": "Copot",
+  "uninstallConfirm": "Konfirmasi copot",
+  "uninstalled": "Plugin dicopot",
+  "card": {
+    "source": "Dari {name}",
+    "failed": "Kartu ini tidak bisa dihitung"
+  },
+  "cap": {
+    "data": "Membaca",
+    "writes": "Menulis",
+    "contexts": "Berjalan di",
+    "egress": "Mengirim ke",
+    "none": "Tidak ada"
+  },
+  "config": {
+    "title": "Konfigurasi",
+    "saved": "Konfigurasi disimpan",
+    "secretSet": "Tersimpan"
+  },
+  "field": {
+    "author": "Pembuat",
+    "enabled": "Aktif",
+    "invalid": "Nilai tidak valid",
+    "none": "Tidak ada",
+    "tier": "Tingkat",
+    "version": "Versi"
+  },
+  "install": {
+    "section": "Pasang",
+    "file": "Pasang dari file",
+    "paste": "Tempel JSON plugin",
+    "next": "Tinjau izin",
+    "title": "Pasang {name}",
+    "upgradeTitle": "Perbarui {name}",
+    "confirm": "Pasang",
+    "upgrade": "Perbarui",
+    "done": "Plugin terpasang",
+    "upgraded": "Plugin diperbarui",
+    "badJson": "Bukan file plugin yang valid"
+  },
+  "risk": {
+    "high": "Risiko tinggi",
+    "low": "Risiko rendah",
+    "reason": {
+      "executable-data-read": "Menjalankan kode yang bisa membaca data buku",
+      "nav-page-self-navigation": "Membuka halamannya sendiri yang bisa berpindah situs",
+      "data-read-with-egress": "Bisa membaca data dan mengirim permintaan keluar",
+      "webhook-fixed-destination": "Mengirim pengingat ke server tetap"
+    }
+  },
+  "upgrade": {
+    "expanded": "Versi ini meminta izin lebih banyak daripada {from}"
+  },
+  "safe": {
+    "on": "Mode aman: plugin nonaktif untuk sesi ini",
+    "exit": "Keluar dari mode aman"
+  },
+  "theme": {
+    "title": "Tema",
+    "default": "Bawaan",
+    "saved": "Tema diperbarui"
+  },
+  "status": {
+    "enabled": "Aktif",
+    "disabled": "Nonaktif",
+    "missing_assets": "File hilang, pasang ulang",
+    "error": "Galat"
+  },
+  "webhook": {
+    "test": "Kirim uji",
+    "sent": "Uji terkirim",
+    "failed": "Uji gagal"
+  }
+}

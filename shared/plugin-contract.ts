@@ -694,7 +694,7 @@ export type CardSpec =
   | (CardBase & { template: 'rows'; rows: Array<{ label: string; value: string | number; note?: string }> });
 
 const URL_IN_TEXT =
-  /(?:https?:|ftp:|file:|blob:|javascript:|vbscript:|data:|&#|&colon;|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|io|dev|app|co|cn|me|ai|gg|xyz|sh|to|cc|tv|uk|de|jp|fr|ru|in|info|biz|site|online|link|page|date)\/\S)/i;
+  /(?:https?:|ftp:|file:|blob:|javascript:|vbscript:|data:|&#|&colon;|\b(?:www\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|io|dev|app|co|cn|me|ai|gg|xyz|sh|to|cc|tv|uk|de|jp|fr|ru|in|info|biz|site|online|link|page|date)(?:\/|\b))/i;
 
 function depthOf(v: unknown, limit: number, d = 0): number {
   if (d > limit) return d;
@@ -900,6 +900,18 @@ export interface LocalePack {
   messages: Record<string, string>;
 }
 export const LOCALE_MAX_MESSAGES = 5000;
+/** 高敏安全/权限/审查卡文案键前缀：语言包绝不允许改写，防止伪造「低风险」或篡改授权确认页 */
+export const PROTECTED_LOCALE_PREFIXES = [
+  'plugins.',
+  'oauth.',
+  'connect.',
+  'security.',
+  'server.',
+  'app.login.',
+  'settings.security.',
+  'settings.backup.',
+] as const;
+export const isProtectedLocaleKey = (key: string): boolean => PROTECTED_LOCALE_PREFIXES.some((p) => key.startsWith(p));
 const LOCALE_RE = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|\d{3}))?$/;
 const MESSAGE_KEY_RE = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){0,7}$/;
 
@@ -916,6 +928,7 @@ export function validateLocalePack(raw: unknown, path = 'locale'): Checked<Local
     else
       for (const [k, v] of entries) {
         if (!MESSAGE_KEY_RE.test(k) || k.split('.').some((x) => FORBIDDEN_KEYS.has(x))) issues.push({ path: `${path}.messages.${k}`, code: 'invalid-key' });
+        else if (isProtectedLocaleKey(k)) issues.push({ path: `${path}.messages.${k}`, code: 'protected-key' });
         else if (typeof v !== 'string' || textLen(v) > 2000 || hasControlChar(v, [0x09, 0x0a]) || /[<>]/.test(v))
           issues.push({ path: `${path}.messages.${k}`, code: 'invalid-text' });
         else messages[k] = v;
@@ -1118,6 +1131,40 @@ export interface PluginManifest {
   homepage?: string;
   capabilities: PluginCapabilities;
   contributes: PluginContributes;
+  /** 可执行插件的入口脚本（assets 里的一个 .js 路径）；Tier 2 声明卡片时必填 */
+  main?: string;
+  /** 随包资源的完整性清单：路径 → SHA-256（小写十六进制）。安装与读取时逐个核对，不符即拒绝 */
+  assets?: Record<string, string>;
+  /** 插件配置的 Schema：来源配置与用户配置合并后按它校验，不合格时插件停用（fail-closed） */
+  config?: JsonSchema;
+}
+
+// ---------- 随包资源 ----------
+
+/** 资源扩展名与响应类型：只认这五种纯文本格式 */
+export const PLUGIN_ASSET_TYPES: Readonly<Record<string, string>> = {
+  js: 'application/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  html: 'text/html; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  svg: 'image/svg+xml',
+};
+export const PLUGIN_MAX_ASSETS = 32;
+const ASSET_SEGMENT_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
+export const SHA256_RE = /^[a-f0-9]{64}$/;
+
+/**
+ * 资源路径规范化：拒绝 ..、开头的 /、反斜杠、空字节、百分号编码（含 %2f / %5c）、空段与不在白名单里的扩展名。
+ * 通过时返回原样路径与对应的响应类型；不做解码，免得编码绕过。
+ */
+export function normalizeAssetPath(raw: unknown): { path: string; contentType: string } | undefined {
+  if (typeof raw !== 'string' || !raw || raw.length > 200) return undefined;
+  if (raw.startsWith('/') || raw.includes('\\') || raw.includes('\0') || raw.includes('%') || hasControlChar(raw)) return undefined;
+  const parts = raw.split('/');
+  if (parts.length > 4 || parts.some((x) => x === '.' || x === '..' || !ASSET_SEGMENT_RE.test(x) || x.includes('..'))) return undefined;
+  const ext = raw.slice(raw.lastIndexOf('.') + 1).toLowerCase();
+  const contentType = Object.hasOwn(PLUGIN_ASSET_TYPES, ext) ? PLUGIN_ASSET_TYPES[ext] : undefined;
+  return contentType ? { path: raw, contentType } : undefined;
 }
 
 const SEMVER_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(?:-[0-9A-Za-z.-]{1,32})?$/;
@@ -1171,7 +1218,7 @@ function packList<T>(raw: unknown, path: string, issues: Issue[], max: number, c
 export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boolean } = {}): Checked<PluginManifest & { risk: PluginRisk }> {
   if (!isObject(raw)) return fail([{ path: '$', code: 'not-object' }]);
   const issues: Issue[] = [];
-  const allowedKeys = ['id', 'name', 'version', 'api', 'tier', 'description', 'author', 'homepage', 'capabilities', 'contributes'];
+  const allowedKeys = ['id', 'name', 'version', 'api', 'tier', 'description', 'author', 'homepage', 'capabilities', 'contributes', 'main', 'assets', 'config'];
   for (const k of Object.keys(raw)) if (!allowedKeys.includes(k)) issues.push({ path: k, code: 'unknown-key' });
 
   let id = '';
@@ -1271,6 +1318,31 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     issues.push({ path: 'capabilities.contexts', code: 'public-context-required' });
   if (!declared.length) issues.push({ path: 'contributes', code: 'empty' });
 
+  let assets: Record<string, string> | undefined;
+  if (raw.assets !== undefined) {
+    if (!isObject(raw.assets) || Object.keys(raw.assets).length > PLUGIN_MAX_ASSETS) issues.push({ path: 'assets', code: 'invalid-assets' });
+    else {
+      assets = {};
+      for (const [k, v] of Object.entries(raw.assets)) {
+        if (!normalizeAssetPath(k)) issues.push({ path: `assets.${k}`, code: 'invalid-path' });
+        else if (typeof v !== 'string' || !SHA256_RE.test(v)) issues.push({ path: `assets.${k}`, code: 'invalid-sha256' });
+        else assets[k] = v;
+      }
+    }
+  }
+  let main: string | undefined;
+  if (raw.main !== undefined) {
+    if (typeof raw.main !== 'string' || !raw.main.endsWith('.js') || !assets || !Object.hasOwn(assets, raw.main))
+      issues.push({ path: 'main', code: 'invalid-main' });
+    else main = raw.main;
+  }
+  let config: JsonSchema | undefined;
+  if (raw.config !== undefined) {
+    const c = validateSchemaDefinition(raw.config, 'config');
+    if (c.ok && c.value.type === 'object') config = c.value;
+    else issues.push(...(c.ok ? [{ path: 'config.type', code: 'expected-object' }] : c.issues));
+  }
+
   if (issues.length) return fail(issues);
   const manifest: PluginManifest = {
     id,
@@ -1283,6 +1355,9 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     ...(homepage !== undefined ? { homepage } : {}),
     capabilities,
     contributes,
+    ...(main !== undefined ? { main } : {}),
+    ...(assets !== undefined ? { assets } : {}),
+    ...(config !== undefined ? { config } : {}),
   };
   return pass({ ...manifest, risk: assessPluginRisk(manifest) });
 }

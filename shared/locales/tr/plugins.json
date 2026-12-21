@@ -1,0 +1,80 @@
+{
+  "title": "Eklentiler",
+  "back": "Ayarlara dön",
+  "tier": "Seviye {tier}",
+  "enabled": "Eklenti açıldı",
+  "disabled": "Eklenti kapatıldı",
+  "uninstall": "Kaldır",
+  "uninstallConfirm": "Kaldırmayı onayla",
+  "uninstalled": "Eklenti kaldırıldı",
+  "card": {
+    "source": "Kaynak: {name}",
+    "failed": "Bu kart hesaplanamadı"
+  },
+  "cap": {
+    "data": "Okur",
+    "writes": "Yazar",
+    "contexts": "Çalıştığı yer",
+    "egress": "Gönderdiği yer",
+    "none": "Yok"
+  },
+  "config": {
+    "title": "Yapılandırma",
+    "saved": "Yapılandırma kaydedildi",
+    "secretSet": "Kaydedildi"
+  },
+  "field": {
+    "author": "Yazar",
+    "enabled": "Açık",
+    "invalid": "Geçersiz değer",
+    "none": "Yok",
+    "tier": "Seviye",
+    "version": "Sürüm"
+  },
+  "install": {
+    "section": "Yükle",
+    "file": "Dosyadan yükle",
+    "paste": "Eklenti JSON yapıştır",
+    "next": "İzinleri incele",
+    "title": "{name} yükle",
+    "upgradeTitle": "{name} güncelle",
+    "confirm": "Yükle",
+    "upgrade": "Güncelle",
+    "done": "Eklenti yüklendi",
+    "upgraded": "Eklenti güncellendi",
+    "badJson": "Geçerli bir eklenti dosyası değil"
+  },
+  "risk": {
+    "high": "Yüksek risk",
+    "low": "Düşük risk",
+    "reason": {
+      "executable-data-read": "Kayıt verilerini okuyabilen kod çalıştırır",
+      "nav-page-self-navigation": "Başka yere gidebilen kendi sayfasını açar",
+      "data-read-with-egress": "Veri okuyup dışarı istek gönderebilir",
+      "webhook-fixed-destination": "Hatırlatmaları sabit bir sunucuya gönderir"
+    }
+  },
+  "upgrade": {
+    "expanded": "Bu sürüm {from} sürümünden daha fazla izin istiyor"
+  },
+  "safe": {
+    "on": "Güvenli mod: bu oturumda eklentiler kapalı",
+    "exit": "Güvenli moddan çık"
+  },
+  "theme": {
+    "title": "Tema",
+    "default": "Varsayılan",
+    "saved": "Tema güncellendi"
+  },
+  "status": {
+    "enabled": "Açık",
+    "disabled": "Kapalı",
+    "missing_assets": "Dosyalar eksik, yeniden yükleyin",
+    "error": "Hata"
+  },
+  "webhook": {
+    "test": "Test gönder",
+    "sent": "Test gönderildi",
+    "failed": "Test başarısız"
+  }
+}

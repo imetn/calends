@@ -1,12 +1,12 @@
 // 订阅账本 Service Worker：每个安装前缀有独立作用域和缓存。
-const VERSION = 'v5';
+const VERSION = 'v6';
 const ROOT = new URL(self.registration.scope).pathname;
 const path = (value) => ROOT + value.replace(/^\//, '');
 const PREFIX = `calends:${ROOT}:`;
 const SHELL = `${PREFIX}shell-${VERSION}`;
 const DATA = `${PREFIX}data-${VERSION}`;
 // 与 app/src/app.tsx 的路由一致
-const PAGES = /^(|login|public|overview|list|calendar|report|wallet|family|family\/people|behalf|assistant|connect|settings|cat\/[^/]+)\/?$/;
+const PAGES = /^(|login|public|overview|list|calendar|report|wallet|family|family\/people|behalf|assistant|connect|settings|settings\/(public|plugins)|plugins\/[^/]+|cat\/[^/]+)\/?$/;
 const match = async (name, request) => (await caches.open(name)).match(request);
 
 self.addEventListener('install', (e) => {

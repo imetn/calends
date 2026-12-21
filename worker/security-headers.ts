@@ -5,7 +5,7 @@
  * app/index.html 里首屏防闪烁内联脚本的 SHA-256（base64）。改了那段脚本必须同步这里，
  * scripts/plugin-boundary.test.mjs 会读页面重新计算并比对。
  */
-export const INLINE_SCRIPT_HASHES = ['sha256-A44ZOcX4k7jNVukztvGf6Z+xlZu1lguRqorSovaR6Q8='] as const;
+export const INLINE_SCRIPT_HASHES = ['sha256-xsD3RS/wZkt8Pr2aWP69HOmgXZPefenGuNDwIS9vpfk='] as const;
 
 const join = (d: Record<string, string[]>) =>
   Object.entries(d)

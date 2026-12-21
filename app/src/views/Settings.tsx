@@ -627,6 +627,7 @@ export function Settings({ state, today }: { state: AppState; today: string }) {
           {s.aiEnabled !== false && (
             <Cell label={<span style={{ color: 'var(--accent)' }}>{t('settings.open.manageAi')}</span>} onClick={() => go('connect')} />
           )}
+          {!state.readonly && <Cell label={t('plugins.title')} onClick={() => go('settings/plugins')} />}
         </Group>
 
         {!state.readonly && <SecurityGroup state={state} />}

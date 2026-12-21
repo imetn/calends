@@ -1,0 +1,80 @@
+{
+  "title": "Plugins",
+  "back": "Zurück zu den Einstellungen",
+  "tier": "Stufe {tier}",
+  "enabled": "Plugin aktiviert",
+  "disabled": "Plugin deaktiviert",
+  "uninstall": "Deinstallieren",
+  "uninstallConfirm": "Deinstallation bestätigen",
+  "uninstalled": "Plugin deinstalliert",
+  "card": {
+    "source": "Von {name}",
+    "failed": "Diese Karte konnte nicht berechnet werden"
+  },
+  "cap": {
+    "data": "Liest",
+    "writes": "Schreibt",
+    "contexts": "Läuft in",
+    "egress": "Sendet an",
+    "none": "Keine"
+  },
+  "config": {
+    "title": "Konfiguration",
+    "saved": "Konfiguration gespeichert",
+    "secretSet": "Gespeichert"
+  },
+  "field": {
+    "author": "Autor",
+    "enabled": "Aktiv",
+    "invalid": "Ungültiger Wert",
+    "none": "Keine",
+    "tier": "Stufe",
+    "version": "Version"
+  },
+  "install": {
+    "section": "Installieren",
+    "file": "Aus Datei installieren",
+    "paste": "Plugin-JSON einfügen",
+    "next": "Berechtigungen prüfen",
+    "title": "{name} installieren",
+    "upgradeTitle": "{name} aktualisieren",
+    "confirm": "Installieren",
+    "upgrade": "Aktualisieren",
+    "done": "Plugin installiert",
+    "upgraded": "Plugin aktualisiert",
+    "badJson": "Keine gültige Plugin-Datei"
+  },
+  "risk": {
+    "high": "Hohes Risiko",
+    "low": "Geringes Risiko",
+    "reason": {
+      "executable-data-read": "Führt Code aus, der Abodaten lesen kann",
+      "nav-page-self-navigation": "Öffnet eine eigene Seite, die wegnavigieren kann",
+      "data-read-with-egress": "Kann Daten lesen und Anfragen nach außen senden",
+      "webhook-fixed-destination": "Sendet Erinnerungen an einen festen Server"
+    }
+  },
+  "upgrade": {
+    "expanded": "Diese Version verlangt mehr Berechtigungen als {from}"
+  },
+  "safe": {
+    "on": "Abgesicherter Modus: Plugins sind in dieser Sitzung aus",
+    "exit": "Abgesicherten Modus beenden"
+  },
+  "theme": {
+    "title": "Design",
+    "default": "Standard",
+    "saved": "Design geändert"
+  },
+  "status": {
+    "enabled": "Aktiv",
+    "disabled": "Aus",
+    "missing_assets": "Dateien fehlen, bitte neu installieren",
+    "error": "Fehler"
+  },
+  "webhook": {
+    "test": "Test senden",
+    "sent": "Test gesendet",
+    "failed": "Test fehlgeschlagen"
+  }
+}

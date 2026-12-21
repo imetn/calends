@@ -1,4 +1,5 @@
 import { useSnapshotRender } from '../snapshot-render.tsx';
+import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
 import { chargeTotal, chargesTotal, formatTotal, scaleTotal, totalDifference, totalNote, totalRatio } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
@@ -54,6 +55,7 @@ export function Overview({ state, today, onOpen, onAdd }: { state: AppState; tod
             <WalletBrief state={state} today={today} />
           </div>
           <Tips state={state} today={today} onOpen={onOpen} />
+          <PluginSlot slot="overview.card" state={state} today={today} />
         </div>
       )}
     </>

@@ -72,5 +72,6 @@
   },
   "writeConflict": "Dữ liệu đã được cập nhật ở nơi khác. Đã tải nội dung mới nhất, vui lòng thử lại.",
   "conflict": "Sổ vừa được thay đổi ở nơi khác. Hãy tải lại và thử lại.",
-  "duplicateId": "Mã gói đăng ký bị trùng khi nhập: {id}"
+  "duplicateId": "Mã gói đăng ký bị trùng khi nhập: {id}",
+  "pluginInvalid": "Một số trường của tiện ích không hợp lệ"
 }

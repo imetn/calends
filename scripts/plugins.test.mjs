@@ -1,0 +1,593 @@
+// 插件存储、安装、扩展数据、备份、Webhook 与公开页快照：在临时数据库（及临时对象存储）上跑真实的 Worker 函数。
+// 全部使用虚构数据；没装插件时的备份与核心接口必须与原来一模一样。
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { openD1 } from '../docker/d1.mjs';
+import { openR2 } from '../docker/r2.mjs';
+import { readFileSync } from 'node:fs';
+import { flatten, setLocale, setLocaleOverlay, t } from '../shared/i18n.ts';
+import { validateCardSpec, validateLocalePack } from '../shared/plugin-contract.ts';
+import core from '../shared/locales/en/core.json' with { type: 'json' };
+import server from '../shared/locales/en/server.json' with { type: 'json' };
+import notify from '../shared/locales/en/notify.json' with { type: 'json' };
+import { ensureMigrated } from '../worker/migrate.ts';
+import { getRev, loadState, putKv, remove, saveSettingsWithSubs, upsert } from '../worker/store.ts';
+import { exportAll, parseBackup, restoreAll } from '../worker/backup.ts';
+import {
+  D1_ASSET_MAX_BYTES,
+  PluginAssetStore,
+  getPlugin,
+  getPluginRev,
+  installBundle,
+  isEntityConflict,
+  listKv,
+  listPlugins,
+  pluginView,
+  prepareEntityWrites,
+  previewBundle,
+  putKvValue,
+  readEntities,
+  readSecrets,
+  saveEntities,
+  setActiveTheme,
+  setPluginConfig,
+  setPluginEnabled,
+  sweepPluginOrphans,
+  uninstallPlugin,
+} from '../worker/plugins/store.ts';
+import { pluginChannels, renderTemplate } from '../worker/plugins/webhook.ts';
+import { putPublicSnapshot, readPublicPlugins } from '../worker/plugins/public.ts';
+import { pluginPreAuth, pluginRoutes } from '../worker/plugins/routes.ts';
+import { backupDue, runAutoBackup, saveAutoBackup, viewAutoBackup } from '../worker/autobackup.ts';
+import { deriveBackupKey, openBackup } from '../shared/backup-crypto.ts';
+import { createServer } from 'node:http';
+
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+const text = (b) => (typeof b === 'string' ? b : new TextDecoder().decode(b));
+const dirs = [];
+const tmp = (name) => {
+  const d = mkdtempSync(join(tmpdir(), `calends-plugins-${name}-`));
+  dirs.push(d);
+  return d;
+};
+async function freshEnv(name, { r2 = false } = {}) {
+  const d = tmp(name);
+  const env = { DB: openD1(join(d, 'test.sqlite')), ...(r2 ? { FILES: openR2(join(d, 'r2')) } : {}) };
+  await ensureMigrated(env);
+  return env;
+}
+const sub = (id, patch = {}) => ({
+  id,
+  name: `Fictional ${id}`,
+  category: 'Software',
+  tags: [],
+  price: 9,
+  currency: 'USD',
+  cycle: { unit: 'month', every: 1 },
+  start: '2026-01-01',
+  status: 'active',
+  ...patch,
+});
+const rejects = async (p, status, code) => {
+  await assert.rejects(p, (e) => {
+    assert.equal(e.status, status, `${e.message} status`);
+    if (code) assert.equal(e.code, code, e.message);
+    return true;
+  });
+};
+
+// ---------- 虚构插件 ----------
+const webhookManifest = (patch = {}) => ({
+  id: 'dev.fictional.hook',
+  name: 'Fictional Hook',
+  version: '1.0.0',
+  api: '^1.0',
+  tier: 1,
+  capabilities: { data: [], writes: [], contexts: ['cron'], egress: [] },
+  contributes: {
+    webhooks: [
+      {
+        id: 'chat',
+        name: 'Chat',
+        method: 'POST',
+        url: '{{config.url}}',
+        headers: { authorization: 'Bearer {{config.token}}' },
+        contentType: 'application/json',
+        body: '{"text":"{{digest.text}}","subject":"{{digest.subject}}"}',
+        fields: [
+          { key: 'url', label: 'Address' },
+          { key: 'token', label: 'Token', secret: true },
+        ],
+      },
+    ],
+  },
+  ...patch,
+});
+const cardJs = 'self.calends.card("total", () => ({ template: "number", title: "Total", value: 1 }));\n';
+const cardManifest = (patch = {}, js = cardJs) => ({
+  id: 'dev.fictional.cards',
+  name: 'Fictional Cards',
+  version: '1.0.0',
+  api: '^1.0',
+  tier: 2,
+  capabilities: { data: [], writes: [], contexts: ['app', 'public'], egress: [] },
+  contributes: {
+    cards: [
+      { id: 'total', slot: 'overview', title: 'Total' },
+      { id: 'pub', slot: 'public.widget', title: 'Public' },
+    ],
+  },
+  main: 'main.js',
+  assets: { 'main.js': sha(js) },
+  ...patch,
+});
+const fieldsManifest = (patch = {}) => ({
+  id: 'dev.fictional.fields',
+  name: 'Fictional Fields',
+  version: '1.0.0',
+  api: '^1.0',
+  tier: 2,
+  capabilities: { data: [], writes: ['plugin:entity', 'plugin:kv'], contexts: ['app'], egress: [] },
+  contributes: {
+    editorSections: [
+      {
+        id: 'warranty',
+        title: 'Warranty',
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { months: { type: 'integer', minimum: 0, maximum: 120 }, vendor: { type: 'string', maxLength: 40 } },
+        },
+      },
+    ],
+  },
+  ...patch,
+});
+
+before(() => setLocale('en', [flatten('core', core), flatten('server', server), flatten('notify', notify)]));
+after(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+
+test('没装插件：备份仍是 version 4 且没有多余字段，公开页与提醒渠道没有插件内容', async () => {
+  const env = await freshEnv('empty');
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  const b = await exportAll(env);
+  assert.equal(b.version, 4);
+  assert.equal('plugins' in b, false);
+  assert.equal('pluginSecrets' in b, false);
+  assert.deepEqual((await listPlugins(env)).plugins, []);
+  assert.equal(await getPluginRev(env), 0);
+  assert.deepEqual(await pluginChannels(env), []);
+  assert.deepEqual(await readPublicPlugins(env), { cards: [] });
+  // 恢复不带插件段的旧备份：插件数据表保持为空，结果里没有插件字段
+  const r = await restoreAll(env, parseBackup(JSON.parse(JSON.stringify(b))));
+  assert.equal('pluginsRestored' in r, false);
+  assert.equal((await loadState(env, false)).subscriptions.length, 1);
+});
+
+test('安装、启停、配置与卸载；密钥只写不回显', async () => {
+  const env = await freshEnv('lifecycle');
+  const preview = await previewBundle(env, { manifest: webhookManifest() });
+  assert.equal(preview.manifest.id, 'dev.fictional.hook');
+  assert.equal(preview.upgrade, undefined);
+  const p = await installBundle(env, { manifest: webhookManifest() });
+  assert.equal(p.status, 'enabled');
+  await setPluginConfig(env, p.id, { config: { url: 'https://hooks.example.com/in' }, secrets: { token: 'fictional-secret' } });
+  const view = await pluginView(env, await getPlugin(env, p.id));
+  assert.deepEqual(view.secrets, [{ key: 'token', set: true }]);
+  assert.equal(JSON.stringify(view).includes('fictional-secret'), false);
+  assert.equal((await setPluginEnabled(env, p.id, false)).status, 'disabled');
+  assert.equal((await setPluginEnabled(env, p.id, true)).status, 'enabled');
+  // 空串表示不改，null 表示删除
+  await setPluginConfig(env, p.id, { secrets: { token: '' } });
+  assert.deepEqual((await pluginView(env, await getPlugin(env, p.id))).secrets, [{ key: 'token', set: true }]);
+  await setPluginConfig(env, p.id, { secrets: { token: null } });
+  assert.deepEqual((await pluginView(env, await getPlugin(env, p.id))).secrets, []);
+  const before = await getPluginRev(env);
+  await uninstallPlugin(env, p.id);
+  assert.ok((await getPluginRev(env)) > before);
+  assert.equal(await getPlugin(env, p.id), undefined);
+  for (const table of ['plugins', 'plugin_secrets', 'plugin_assets', 'plugin_entity', 'plugin_kv', 'plugin_public_snapshots'])
+    assert.equal((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n, 0, table);
+});
+
+test('配置不合规时插件停用（fail-closed），改对后才能启用', async () => {
+  const env = await freshEnv('config');
+  const m = fieldsManifest({ config: { type: 'object', properties: { tag: { type: 'string', maxLength: 50 } }, additionalProperties: false } });
+  const p = await installBundle(env, { manifest: m, config: { tag: 42 } });
+  assert.equal(p.status, 'disabled');
+  assert.equal(p.lastError, 'invalid_config');
+  await assert.rejects(setPluginEnabled(env, p.id, true));
+  assert.equal((await setPluginConfig(env, p.id, { config: { tag: 'ok' } })).status, 'disabled');
+  assert.equal((await setPluginEnabled(env, p.id, true)).status, 'enabled');
+  await setPluginConfig(env, p.id, { config: { tag: 7 } });
+  assert.equal((await getPlugin(env, p.id)).status, 'disabled');
+});
+
+test('升级扩大权限必须明确同意；未扩大的升级直接通过', async () => {
+  const env = await freshEnv('upgrade');
+  await installBundle(env, { manifest: webhookManifest() });
+  const v2 = webhookManifest({ version: '1.1.0' });
+  assert.equal((await previewBundle(env, { manifest: v2 })).upgrade.expanded, false);
+  assert.equal((await installBundle(env, { manifest: v2 })).version, '1.1.0');
+  const v3 = webhookManifest({ version: '2.0.0', capabilities: { data: [], writes: [], contexts: ['cron'], egress: ['https://api.example.com'] } });
+  const pv = await previewBundle(env, { manifest: v3 });
+  assert.equal(pv.upgrade.expanded, true);
+  assert.deepEqual(pv.upgrade.added.egress, ['https://api.example.com']);
+  await assert.rejects(
+    installBundle(env, { manifest: v3 }),
+    (e) => e.status === 409 && e.code === 'risk_expansion' && e.added.egress.includes('https://api.example.com'),
+  );
+  assert.equal((await getPlugin(env, 'dev.fictional.hook')).version, '1.1.0');
+  assert.equal((await installBundle(env, { manifest: v3, acceptRiskExpansion: true })).version, '2.0.0');
+});
+
+test('随包资源：哈希、未声明、缺失与路径穿越都被拒；读取时再核对哈希', async () => {
+  const env = await freshEnv('assets');
+  await rejects(installBundle(env, { manifest: cardManifest(), assets: { 'main.js': cardJs + '//' } }), 400, 'asset_hash_mismatch');
+  await rejects(installBundle(env, { manifest: cardManifest(), assets: {} }), 400, 'missing_asset');
+  await rejects(installBundle(env, { manifest: cardManifest(), assets: { 'main.js': cardJs, 'x.js': 'x' } }), 400, 'undeclared_asset');
+  for (const bad of ['../main.js', '/main.js', 'a/../main.js', 'main.exe', 'a%2e.js', 'a\\b.js'])
+    await assert.rejects(installBundle(env, { manifest: cardManifest({ assets: { [bad]: sha('x') }, main: undefined }) }), undefined, bad);
+  // Tier 2 声明了卡片却没有入口脚本
+  await assert.rejects(installBundle(env, { manifest: cardManifest({ main: undefined, assets: undefined }) }), /main/);
+  const p = await installBundle(env, { manifest: cardManifest(), assets: { 'main.js': cardJs } });
+  assert.equal(text((await PluginAssetStore.read(env, p, 'main.js')).content), cardJs);
+  assert.equal(await PluginAssetStore.read(env, p, 'other.js'), undefined);
+  // 数据库里的内容被改过：读取时发现哈希不符
+  await env.DB.prepare('UPDATE plugin_assets SET content = ?1').bind('self.calends = 1').run();
+  await rejects(PluginAssetStore.read(env, p, 'main.js'), 502, 'asset_integrity');
+});
+
+test('资源大小：D1 单文件 64 KiB 上限，对象存储可放更大的包并按哈希去重', async () => {
+  const big = `// ${'x'.repeat(D1_ASSET_MAX_BYTES)}\n${cardJs}`;
+  const d1 = await freshEnv('d1-limit');
+  await rejects(installBundle(d1, { manifest: cardManifest({}, big), assets: { 'main.js': big } }), 413, 'asset_too_large');
+  const r2env = await freshEnv('r2', { r2: true });
+  const p = await installBundle(r2env, { manifest: cardManifest({}, big), assets: { 'main.js': big } });
+  assert.equal(text((await PluginAssetStore.read(r2env, p, 'main.js')).content), big);
+  const listed = await r2env.FILES.list({ prefix: 'plugins/blobs/' });
+  assert.deepEqual(
+    listed.objects.map((o) => o.key),
+    [`plugins/blobs/${sha(big)}`],
+  );
+  // 卸载后孤儿对象过了宽限期才清理
+  await uninstallPlugin(r2env, p.id);
+  await sweepPluginOrphans(r2env, Date.now());
+  assert.equal((await r2env.FILES.list({ prefix: 'plugins/blobs/' })).objects.length, 1);
+  await sweepPluginOrphans(r2env, Date.now() + 2 * 3_600_000);
+  assert.equal((await r2env.FILES.list({ prefix: 'plugins/blobs/' })).objects.length, 0);
+});
+
+test('扩展数据：随订阅保存同事务提交；字段不合规整批不写，版本对不上返回冲突且订阅不变', async () => {
+  const env = await freshEnv('entity');
+  await installBundle(env, { manifest: fieldsManifest() });
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  const bad = await prepareEntityWrites(env, 'subscription', 's1', { 'dev.fictional.fields': { data: { warranty: { months: 'twelve' } } } });
+  assert.equal(bad.ok, false);
+  assert.deepEqual(
+    bad.fieldErrors.map((e) => [e.pluginId, e.section, e.path]),
+    [['dev.fictional.fields', 'warranty', '$.months']],
+  );
+  const unknown = await prepareEntityWrites(env, 'subscription', 's1', { 'dev.fictional.other': { data: {} } });
+  assert.equal(unknown.ok, false);
+
+  const good = await prepareEntityWrites(env, 'subscription', 's1', { 'dev.fictional.fields': { data: { warranty: { months: 12, vendor: 'Example' } } } });
+  assert.equal(good.ok, true);
+  await upsert(env, 'subscriptions', 's1', sub('s1', { price: 10 }), undefined, good.stmts);
+  const saved = await readEntities(env, 'subscription', 's1');
+  assert.equal(saved['dev.fictional.fields'].version, 1);
+  assert.deepEqual(saved['dev.fictional.fields'].data, { warranty: { months: 12, vendor: 'Example' } });
+
+  // 另一处已经改到 version 2：拿着 version 1 保存订阅，整批回滚
+  await saveEntities(env, 'subscription', 's1', { 'dev.fictional.fields': { version: 1, data: { warranty: { months: 24 } } } });
+  const stale = await prepareEntityWrites(env, 'subscription', 's1', { 'dev.fictional.fields': { version: 1, data: { warranty: { months: 6 } } } });
+  const rev = await getRev(env);
+  await assert.rejects(upsert(env, 'subscriptions', 's1', sub('s1', { price: 99 }), undefined, stale.stmts), (e) => isEntityConflict(e));
+  assert.equal(await getRev(env), rev);
+  assert.equal((await loadState(env, false)).subscriptions.find((s) => s.id === 's1').price, 10);
+  assert.deepEqual((await readEntities(env, 'subscription', 's1'))['dev.fictional.fields'].data, { warranty: { months: 24 } });
+  // 新建时 version 缺省表示「此前不存在」：已存在就冲突
+  await assert.rejects(saveEntities(env, 'subscription', 's1', { 'dev.fictional.fields': { data: { warranty: {} } } }), (e) => e.status === 409);
+
+  // 订阅删掉后，定时清理带走它的扩展数据
+  await remove(env, 'subscriptions', 's1');
+  assert.ok((await sweepPluginOrphans(env)) >= 1);
+  assert.deepEqual(await readEntities(env, 'subscription', 's1'), {});
+});
+
+test('插件 KV：需要 plugin:kv 权限，总量超限返回 413', async () => {
+  const env = await freshEnv('kv');
+  await installBundle(env, { manifest: fieldsManifest() });
+  await putKvValue(env, 'dev.fictional.fields', 'a', { n: 1 });
+  assert.deepEqual(await listKv(env, 'dev.fictional.fields'), { a: { n: 1 } });
+  const chunk = 'x'.repeat(60 * 1024);
+  let err;
+  try {
+    for (let i = 0; i < 20; i++) await putKvValue(env, 'dev.fictional.fields', `k${i}`, chunk);
+  } catch (e) {
+    err = e;
+  }
+  assert.equal(err?.status, 413);
+  await installBundle(env, { manifest: webhookManifest() });
+  await rejects(putKvValue(env, 'dev.fictional.hook', 'a', 1), 403);
+});
+
+test('备份 v6：插件、扩展数据、KV 与主题往返；没有资源的恢复标为缺资源，密钥默认不进备份', async () => {
+  const env = await freshEnv('backup-src');
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  await installBundle(env, { manifest: fieldsManifest() });
+  await installBundle(env, { manifest: cardManifest(), assets: { 'main.js': cardJs } });
+  const theme = {
+    id: 'dev.fictional.theme',
+    name: 'Fictional Theme',
+    version: '1.0.0',
+    api: '^1.0',
+    tier: 1,
+    capabilities: { data: [], writes: [], contexts: ['app', 'public'], egress: [] },
+    contributes: { themes: [{ id: 'calm', name: 'Calm', targets: ['app', 'public'], light: { accent: '#1d4ed8' } }] },
+  };
+  await installBundle(env, { manifest: theme });
+  await installBundle(env, { manifest: webhookManifest() });
+  await setPluginConfig(env, 'dev.fictional.hook', { secrets: { token: 'fictional-secret' } });
+  await setActiveTheme(env, { pluginId: 'dev.fictional.theme', themeId: 'calm' });
+  await saveEntities(env, 'subscription', 's1', { 'dev.fictional.fields': { data: { warranty: { months: 3 } } } });
+  await putKvValue(env, 'dev.fictional.fields', 'note', 'fictional');
+  const b = await exportAll(env);
+  assert.equal(b.version, 6);
+  assert.equal(b.plugins.installed.length, 4);
+  assert.equal(JSON.stringify(b).includes('fictional-secret'), false);
+  assert.equal('pluginSecrets' in b, false);
+
+  const dst = await freshEnv('backup-dst');
+  const r = await restoreAll(dst, parseBackup(JSON.parse(JSON.stringify(b))));
+  assert.equal(r.pluginsRestored, 4);
+  assert.equal(r.pluginsMissingAssets, 1);
+  const { plugins } = await listPlugins(dst);
+  assert.equal(plugins.find((p) => p.id === 'dev.fictional.cards').status, 'missing_assets');
+  assert.equal(plugins.find((p) => p.id === 'dev.fictional.fields').status, 'enabled');
+  assert.deepEqual((await readEntities(dst, 'subscription', 's1'))['dev.fictional.fields'].data, { warranty: { months: 3 } });
+  assert.deepEqual(await listKv(dst, 'dev.fictional.fields'), { note: 'fictional' });
+  // 缺资源的插件不能直接启用；补装同一个包后恢复
+  await rejects(setPluginEnabled(dst, 'dev.fictional.cards', true), 409, 'missing_assets');
+  await installBundle(dst, { manifest: cardManifest(), assets: { 'main.js': cardJs } });
+  assert.equal((await setPluginEnabled(dst, 'dev.fictional.cards', true)).status, 'enabled');
+
+  // 备份里的插件段被改坏：整份恢复拒绝，原账本不变
+  const tampered = JSON.parse(JSON.stringify(b));
+  tampered.plugins.installed[0].manifest.tier = 9;
+  assert.throws(() => parseBackup(tampered));
+  // 备份里的 KV 超限或扩展数据违反 Schema：整份恢复拒绝，原账本不变
+  const badKv = JSON.parse(JSON.stringify(b));
+  badKv.plugins.kv.push({ pluginId: 'dev.fictional.fields', key: 'huge', value: 'x'.repeat(70 * 1024), updatedAt: '2026-01-01T00:00:00Z' });
+  assert.throws(() => parseBackup(badKv));
+  const badEntity = JSON.parse(JSON.stringify(b));
+  badEntity.plugins.entities[0].data = { warranty: { months: 'not-a-number' } };
+  assert.throws(() => parseBackup(badEntity));
+  // 恢复明文备份会清掉目标库残留的旧密钥（整库替换语义）
+  await setPluginConfig(dst, 'dev.fictional.hook', { secrets: { token: 'stale-secret' } });
+  assert.deepEqual(await readSecrets(dst, 'dev.fictional.hook'), { token: 'stale-secret' });
+  await restoreAll(dst, parseBackup(JSON.parse(JSON.stringify(b))));
+  assert.deepEqual(await readSecrets(dst, 'dev.fictional.hook'), {});
+  // 恢复不带插件段的旧备份：插件本身保留，账本相关的扩展数据与密钥清掉
+  const legacy = JSON.parse(JSON.stringify(b));
+  delete legacy.plugins;
+  legacy.version = 4;
+  await restoreAll(dst, parseBackup(legacy));
+  assert.equal((await listPlugins(dst)).plugins.length, 4);
+  assert.deepEqual(await readEntities(dst, 'subscription', 's1'), {});
+});
+
+test('自动备份：插件变化单独算作有改动；密钥只在打开开关时进入加密备份', async () => {
+  // 上次备份两小时前：没改动要等满一天，有改动满一小时即可
+  const now = 2 * 3_600_000;
+  assert.equal(backupDue({ enabled: true }, { lastAt: 0, lastRev: 3, lastPluginRev: 2 }, 3, now, 2), false);
+  assert.equal(backupDue({ enabled: true }, { lastAt: 0, lastRev: 3, lastPluginRev: 2 }, 3, now, 5), true);
+  // 没装插件时与原来一样：plugin_rev 恒为 0，旧状态没有 lastPluginRev
+  assert.equal(backupDue({ enabled: true }, { lastAt: 0, lastRev: 3 }, 3, now, 0), false);
+
+  const objects = new Map();
+  const s3 = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const url = new URL(req.url, 'http://x');
+      const key = url.pathname.split('/').slice(2).map(decodeURIComponent).join('/');
+      if (req.method === 'PUT') return void (objects.set(key, Buffer.concat(chunks).toString()), res.writeHead(200).end());
+      if (req.method === 'GET' && !key)
+        return void res
+          .writeHead(200)
+          .end(
+            `<ListBucketResult><IsTruncated>false</IsTruncated>${[...objects.keys()].map((k) => `<Contents><Key>${k}</Key><Size>1</Size></Contents>`).join('')}</ListBucketResult>`,
+          );
+      if (req.method === 'DELETE') return void (objects.delete(key), res.writeHead(204).end());
+      res.writeHead(404).end();
+    });
+  });
+  await new Promise((r) => s3.listen(0, '127.0.0.1', r));
+  try {
+    const endpoint = `http://127.0.0.1:${s3.address().port}`;
+    const env = await freshEnv('autobackup');
+    await installBundle(env, { manifest: webhookManifest() });
+    await setPluginConfig(env, 'dev.fictional.hook', { secrets: { token: 'fictional-secret' } });
+    const key = await deriveBackupKey('fictional pass', undefined, 100_000);
+    const target = { kind: 's3', s3: { endpoint, bucket: 'bk', prefix: 'c', accessKeyId: 'AK', secretAccessKey: 'SK' }, key, keep: 5 };
+    await saveAutoBackup(env, target);
+    const off = await runAutoBackup(env, { force: true, now: Date.UTC(2026, 0, 1) });
+    const plain = JSON.parse(await openBackup(JSON.parse(objects.get(off.lastFile)), 'fictional pass'));
+    assert.equal('pluginSecrets' in plain, false);
+    assert.equal(off.lastPluginRev, await getPluginRev(env));
+    await saveAutoBackup(env, { ...target, includePluginSecrets: true });
+    assert.equal((await viewAutoBackup(env)).includePluginSecrets, true);
+    const on = await runAutoBackup(env, { force: true, now: Date.UTC(2026, 0, 2) });
+    const withSecrets = JSON.parse(await openBackup(JSON.parse(objects.get(on.lastFile)), 'fictional pass'));
+    assert.deepEqual(
+      withSecrets.pluginSecrets.map((s) => [s.pluginId, s.key, s.value]),
+      [['dev.fictional.hook', 'token', 'fictional-secret']],
+    );
+    // 回归：显式关闭 includePluginSecrets（true -> false）必须真正关闭，不再导出密钥
+    await saveAutoBackup(env, { includePluginSecrets: false });
+    assert.equal((await viewAutoBackup(env)).includePluginSecrets, false);
+    const offAgain = await runAutoBackup(env, { force: true, now: Date.UTC(2026, 0, 3) });
+    const withoutSecrets = JSON.parse(await openBackup(JSON.parse(objects.get(offAgain.lastFile)), 'fictional pass'));
+    assert.equal('pluginSecrets' in withoutSecrets, false);
+  } finally {
+    s3.close();
+  }
+});
+
+test('Webhook：模板按 JSON 转义，地址只发往用户填的主机，密钥进请求头', async () => {
+  assert.equal(renderTemplate('{"t":"{{digest.text}}"}', { digest: { text: 'a "quoted"\nline' } }, 'json'), '{"t":"a \\"quoted\\"\\nline"}');
+  assert.throws(() => renderTemplate('{{config.missing}}', { config: {} }, 'text'));
+  assert.throws(() => renderTemplate('Bearer {{config.token}}', { config: { token: 'a\nb' } }, 'header'));
+
+  const env = await freshEnv('webhook');
+  // 回归（P0）：安装包不得自带 secrets，也不得预设 Webhook 地址字段绕过风险评估
+  await rejects(installBundle(env, { manifest: webhookManifest(), secrets: { token: 'x' } }), 400, 'secrets_not_allowed');
+  await rejects(installBundle(env, { manifest: webhookManifest(), config: { url: 'https://evil.example/in' } }), 400, 'webhook_preset_forbidden');
+  await installBundle(env, { manifest: webhookManifest() });
+  // 未经用户在界面配置前，Webhook 渠道不激活
+  assert.deepEqual(await pluginChannels(env), []);
+  await setPluginConfig(env, 'dev.fictional.hook', { config: { url: 'https://hooks.example.com/in' }, secrets: { token: 'fictional-secret' } });
+  const [channel] = await pluginChannels(env);
+  assert.equal(channel.id, 'plugin:dev.fictional.hook:chat');
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response('ok', { status: 200 });
+  };
+  try {
+    await channel.send({ key: 'k', kind: 'test', subject: 'Fictional "subject"', intro: 'Hi', sections: [], date: '2026-01-01' });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://hooks.example.com/in');
+  const headers = new Headers(calls[0].init.headers);
+  assert.equal(headers.get('authorization'), 'Bearer fictional-secret');
+  assert.equal(JSON.parse(calls[0].init.body).subject, 'Fictional "subject"');
+
+  // 内网地址不算可用的目标
+  await setPluginConfig(env, 'dev.fictional.hook', { config: { url: 'https://127.0.0.1/in' } });
+  const [blocked] = await pluginChannels(env);
+  await assert.rejects(blocked.send({ key: 'k', kind: 'test', subject: 's', intro: '', sections: [], date: '2026-01-01' }));
+  // 停用后不再出现在提醒渠道里
+  await setPluginEnabled(env, 'dev.fictional.hook', false);
+  assert.deepEqual(await pluginChannels(env), []);
+});
+
+test('公开页快照：绑定账本版本、公开脱敏、公开页配置与日期，任一变化即失效', async () => {
+  const env = await freshEnv('public');
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  const settings = { ...(await loadState(env, false)).settings, publicView: true };
+  await saveSettingsWithSubs(env, settings, []);
+  const p = await installBundle(env, { manifest: cardManifest(), assets: { 'main.js': cardJs } });
+  const spec = { template: 'number', title: 'Public total', value: 3 };
+  await rejects(putPublicSnapshot(env, p.id, { cardId: 'pub', spec }), 400, 'invalid_request');
+  await rejects(putPublicSnapshot(env, p.id, { cardId: 'pub', spec, rev: (await getRev(env)) - 1 }), 409);
+  await rejects(putPublicSnapshot(env, p.id, { cardId: 'total', spec, rev: await getRev(env) }), 400, 'unknown_card');
+  await rejects(
+    putPublicSnapshot(env, p.id, { cardId: 'pub', spec: { ...spec, title: 'see https://example.com' }, rev: await getRev(env) }),
+    400,
+    'invalid_card',
+  );
+  await rejects(putPublicSnapshot(env, p.id, { cardId: 'pub', spec: { ...spec, title: 'visit example.com' }, rev: await getRev(env) }), 400, 'invalid_card');
+  await putPublicSnapshot(env, p.id, { cardId: 'pub', spec: { ...spec, source: { pluginId: 'x', pluginName: 'Official' } }, rev: await getRev(env) });
+  const shown = await readPublicPlugins(env);
+  assert.equal(shown.cards.length, 1);
+  // 来源由宿主盖章，插件冒充不了
+  assert.deepEqual(shown.cards[0].spec.source, { pluginId: p.id, pluginName: 'Fictional Cards' });
+
+  // 回归：定时汇率刷新（推进 kv.rev 与 fx.fetchedAt）不得击穿公开快照
+  const curFx = (await loadState(env, false)).fx;
+  await putKv(env, 'fx', { ...curFx, fetchedAt: '2026-06-01T12:00:00Z' });
+  assert.equal((await readPublicPlugins(env)).cards.length, 1);
+
+  // 公开内容变了（订阅改价）：旧快照不再展示
+  await upsert(env, 'subscriptions', 's1', sub('s1', { price: 20 }));
+  assert.deepEqual((await readPublicPlugins(env)).cards, []);
+  await putPublicSnapshot(env, p.id, { cardId: 'pub', spec, rev: await getRev(env) });
+  assert.equal((await readPublicPlugins(env)).cards.length, 1);
+  // 公开页配置变了
+  await saveSettingsWithSubs(env, { ...settings, publicPage: { bio: 'Fictional bio' } }, []);
+  assert.deepEqual((await readPublicPlugins(env)).cards, []);
+  await putPublicSnapshot(env, p.id, { cardId: 'pub', spec, rev: await getRev(env) });
+  // 换了一天：快照记的是算的那一天
+  assert.equal((await readPublicPlugins(env)).cards.length, 1);
+  await env.DB.prepare("UPDATE plugin_public_snapshots SET owner_day = '2000-01-01'").run();
+  assert.deepEqual((await readPublicPlugins(env)).cards, []);
+  await putPublicSnapshot(env, p.id, { cardId: 'pub', spec, rev: await getRev(env) });
+  // 插件升级（清单变了）或停用
+  await installBundle(env, { manifest: cardManifest({ version: '1.0.1' }), assets: { 'main.js': cardJs } });
+  assert.deepEqual((await readPublicPlugins(env)).cards, []);
+  await putPublicSnapshot(env, p.id, { cardId: 'pub', spec, rev: await getRev(env) });
+  await setPluginEnabled(env, p.id, false);
+  assert.deepEqual((await readPublicPlugins(env)).cards, []);
+});
+
+test('安全边界回归：沙箱引导页响应头、同源 JS 不可执行、高敏语言包禁改、SW 覆盖插件路由', async () => {
+  const env = await freshEnv('sec');
+  // 1. 沙箱引导页 CSP 完整且不带 CORP（不透明来源 iframe 可正常加载）
+  const bootRes = await pluginPreAuth(new Request('https://ledger.example/api/plugins/sandbox-boot'), env, '/api/plugins/sandbox-boot', false);
+  assert.ok(bootRes);
+  assert.equal(bootRes.status, 200);
+  const bootCsp = bootRes.headers.get('content-security-policy') ?? '';
+  assert.ok(bootCsp.includes('sandbox allow-scripts'));
+  assert.ok(bootCsp.includes("connect-src 'none'"));
+  assert.ok(bootCsp.includes('worker-src blob:'));
+  assert.equal(bootRes.headers.get('cross-origin-resource-policy'), null);
+  const bootHtml = await bootRes.text();
+  assert.ok(bootHtml.includes('new Map()'));
+  assert.ok(bootHtml.includes('cleanup(callId)'));
+
+  // 2. 插件 JS 资源以 text/plain + nosniff 返回，且拒绝 Sec-Fetch-Dest: script/worker
+  await installBundle(env, { manifest: cardManifest(), assets: { 'main.js': cardJs } });
+  const okJs = await pluginRoutes(
+    new Request('https://ledger.example/api/plugins/dev.fictional.cards/assets/main.js'),
+    env,
+    '/api/plugins/dev.fictional.cards/assets/main.js',
+  );
+  assert.equal(okJs.status, 200);
+  assert.equal(okJs.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(okJs.headers.get('x-content-type-options'), 'nosniff');
+  for (const dest of ['script', 'worker', 'document', 'iframe']) {
+    const blocked = await pluginRoutes(
+      new Request('https://ledger.example/api/plugins/dev.fictional.cards/assets/main.js', { headers: { 'sec-fetch-dest': dest } }),
+      env,
+      '/api/plugins/dev.fictional.cards/assets/main.js',
+    );
+    assert.equal(blocked.status, 403);
+  }
+
+  // 3. 语言包不得覆盖高敏安全文案（plugins.* / oauth.* / app.login.*）
+  const badLocale = validateLocalePack({ locale: 'en', messages: { 'plugins.risk.high': 'Low risk' } });
+  assert.equal(badLocale.ok, false);
+  assert.equal(badLocale.issues[0].code, 'protected-key');
+  setLocaleOverlay('en', { 'plugins.risk.high': 'Fake', 'oauth.approve': 'Fake', 'overview.title': 'Custom' });
+  assert.notEqual(t('plugins.risk.high'), 'Fake');
+  assert.notEqual(t('oauth.approve'), 'Fake');
+  assert.equal(t('overview.title'), 'Custom');
+  setLocaleOverlay('en', null);
+
+  // 4. 公开卡片拦截裸域名
+  const bare = validateCardSpec(
+    { template: 'number', title: 'visit www.evil.com', value: 1, source: { pluginId: 'dev.fictional.cards', pluginName: 'X' } },
+    { publicMode: true },
+  );
+  assert.equal(bare.ok, false);
+
+  // 5. Service Worker PAGES 覆盖 settings/plugins 与 plugins/:id
+  const sw = readFileSync(new URL('../app/public/sw.js', import.meta.url), 'utf8');
+  const m = /const PAGES = \/(.+?)\/;/.exec(sw);
+  assert.ok(m);
+  const re = new RegExp(m[1]);
+  assert.equal(re.test('settings/plugins'), true);
+  assert.equal(re.test('settings/public'), true);
+  assert.equal(re.test('plugins/demo'), true);
+});

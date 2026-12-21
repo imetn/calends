@@ -1,0 +1,80 @@
+{
+  "title": "Extensions",
+  "back": "Retour aux réglages",
+  "tier": "Niveau {tier}",
+  "enabled": "Extension activée",
+  "disabled": "Extension désactivée",
+  "uninstall": "Désinstaller",
+  "uninstallConfirm": "Confirmer la désinstallation",
+  "uninstalled": "Extension désinstallée",
+  "card": {
+    "source": "Par {name}",
+    "failed": "Impossible de calculer cette carte"
+  },
+  "cap": {
+    "data": "Lit",
+    "writes": "Écrit",
+    "contexts": "S'exécute dans",
+    "egress": "Envoie à",
+    "none": "Aucun"
+  },
+  "config": {
+    "title": "Configuration",
+    "saved": "Configuration enregistrée",
+    "secretSet": "Enregistré"
+  },
+  "field": {
+    "author": "Auteur",
+    "enabled": "Activée",
+    "invalid": "Valeur non valide",
+    "none": "Aucun",
+    "tier": "Niveau",
+    "version": "Version"
+  },
+  "install": {
+    "section": "Installer",
+    "file": "Installer depuis un fichier",
+    "paste": "Coller le JSON de l'extension",
+    "next": "Vérifier les autorisations",
+    "title": "Installer {name}",
+    "upgradeTitle": "Mettre à jour {name}",
+    "confirm": "Installer",
+    "upgrade": "Mettre à jour",
+    "done": "Extension installée",
+    "upgraded": "Extension mise à jour",
+    "badJson": "Ce n'est pas un fichier d'extension valide"
+  },
+  "risk": {
+    "high": "Risque élevé",
+    "low": "Risque faible",
+    "reason": {
+      "executable-data-read": "Exécute du code qui peut lire les données du registre",
+      "nav-page-self-navigation": "Ouvre sa propre page, qui peut naviguer ailleurs",
+      "data-read-with-egress": "Peut lire des données et envoyer des requêtes vers l’extérieur",
+      "webhook-fixed-destination": "Envoie les rappels à un serveur fixe"
+    }
+  },
+  "upgrade": {
+    "expanded": "Cette version demande plus d'autorisations que {from}"
+  },
+  "safe": {
+    "on": "Mode sans échec : extensions désactivées pour cette session",
+    "exit": "Quitter le mode sans échec"
+  },
+  "theme": {
+    "title": "Thème",
+    "default": "Par défaut",
+    "saved": "Thème modifié"
+  },
+  "status": {
+    "enabled": "Activée",
+    "disabled": "Désactivée",
+    "missing_assets": "Fichiers manquants, réinstallez-la",
+    "error": "Erreur"
+  },
+  "webhook": {
+    "test": "Envoyer un test",
+    "sent": "Test envoyé",
+    "failed": "Échec du test"
+  }
+}

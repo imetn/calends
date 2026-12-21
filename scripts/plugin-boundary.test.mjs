@@ -104,3 +104,22 @@ test('页面安全头：app/index.html 内联脚本的 SHA-256 与 worker/securi
   assert.deepEqual([...INLINE_SCRIPT_HASHES].sort(), hashes.sort());
   for (const h of hashes) assert.ok(appCsp().includes(`'${h}'`));
 });
+
+test('零插件界面：设置页只多一行插件入口（只读时隐藏、无副标题），侧边栏不加插件分组，插槽没有插件时不渲染', () => {
+  const settings = read('app/src/views/Settings.tsx');
+  assert.equal(settings.split("t('plugins.title')").length, 2, '设置页只有一处插件入口');
+  // 整行只有标题与跳转：没有 sub 副标题、没有右侧说明
+  assert.match(settings, /\{!state\.readonly && <Cell label=\{t\('plugins\.title'\)\} onClick=\{\(\) => go\('settings\/plugins'\)\} \/>\}/);
+  const app = read('app/src/app.tsx');
+  assert.doesNotMatch(app.split('function Sidebar')[1]?.split('\nfunction ')[0] ?? '', /plugins\.title|settings\/plugins'\)/);
+  // 插槽：没有插件卡片时直接返回 null；编辑页分区没有分区时返回 null
+  assert.match(read('app/src/plugins/CardSpecRenderer.tsx'), /const list = cardsFor\(snap, slot\);\n\s*if \(!list\.length\) return null;/);
+  assert.match(read('app/src/plugins/EditorSchemaSection.tsx'), /if \(!ctx\.sections\.length \|\| !ctx\.ready\) return null;/);
+  // 编辑页只在改过插件字段时才在请求体里带 pluginEntities
+  assert.match(
+    read('app/src/ledger-writes.ts'),
+    /opts\.pluginEntities \? \{ \.\.\.sub, updatedAt: undefined, pluginEntities: opts\.pluginEntities \} : \{ \.\.\.sub, updatedAt: undefined \}/,
+  );
+  // 运行时：没装插件时不写本机主题镜像
+  assert.match(read('app/src/plugins/runtime.ts'), /if \(!next\.plugins\.length\) \{/);
+});

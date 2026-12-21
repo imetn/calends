@@ -77,5 +77,6 @@
   },
   "writeConflict": "Die Daten wurden an anderer Stelle geändert. Der neueste Stand wurde geladen – bitte erneut versuchen.",
   "conflict": "Das Konto wurde gerade an anderer Stelle geändert. Bitte neu laden und erneut versuchen.",
-  "duplicateId": "Doppelte Abo-ID im Import: {id}"
+  "duplicateId": "Doppelte Abo-ID im Import: {id}",
+  "pluginInvalid": "Einige Plugin-Felder sind ungültig"
 }

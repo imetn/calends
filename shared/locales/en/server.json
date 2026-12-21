@@ -77,5 +77,6 @@
   },
   "writeConflict": "The data was updated elsewhere. The latest version has been loaded; please try again.",
   "conflict": "The ledger was just changed elsewhere. Refresh and try again.",
-  "duplicateId": "Duplicate subscription id in import: {id}"
+  "duplicateId": "Duplicate subscription id in import: {id}",
+  "pluginInvalid": "Some plugin fields aren't valid"
 }

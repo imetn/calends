@@ -77,5 +77,6 @@
   },
   "writeConflict": "Les données ont été modifiées ailleurs. La dernière version a été chargée ; veuillez réessayer.",
   "conflict": "Le registre vient d’être modifié ailleurs. Actualisez et réessayez.",
-  "duplicateId": "Identifiant d’abonnement en double dans l’import : {id}"
+  "duplicateId": "Identifiant d’abonnement en double dans l’import : {id}",
+  "pluginInvalid": "Certains champs de l'extension ne sont pas valides"
 }

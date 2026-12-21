@@ -1,11 +1,12 @@
 // 容器内的 R2：把对象存成数据目录下的文件，只实现 worker/files.ts 用到的接口（head/get/put/delete/list）。
-// 键只允许「前缀/64 位十六进制」，按哈希前两位分目录：/data/files/files/ab/<sha256>。写入先写临时文件再改名，读到的永远是完整内容。
+// 键只允许「前缀/64 位十六进制」（前缀最多两级），按哈希前两位分目录：/data/files/files/ab/<sha256>。写入先写临时文件再改名，读到的永远是完整内容。
 import { createReadStream } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 
-const KEY = /^([a-z]+)\/([a-f0-9]{64})$/;
+// 插件内容多一层：plugins/blobs/<sha256>
+const KEY = /^([a-z]+(?:\/[a-z]+)?)\/([a-f0-9]{64})$/;
 
 function pathOf(root, key) {
   const m = KEY.exec(key);
@@ -81,7 +82,7 @@ export function openR2(root) {
     /** 一次列出前缀下全部对象（单人账本几百个文件），不分页 */
     async list({ prefix = '' } = {}) {
       const top = prefix.replace(/\/$/, '');
-      if (!/^[a-z]+$/.test(top)) throw new TypeError(`R2: unsupported prefix ${prefix}`);
+      if (!/^[a-z]+(?:\/[a-z]+)?$/.test(top)) throw new TypeError(`R2: unsupported prefix ${prefix}`);
       const objects = [];
       let shards = [];
       try {

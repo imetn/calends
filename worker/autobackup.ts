@@ -12,6 +12,8 @@ import type { Env } from './env.ts';
 import { backupAdapter, type BackupStore } from './integrations/backup.ts';
 import { normalizeEndpoint, type S3Config } from './s3.ts';
 import { getKv, getRev, putKv } from './store.ts';
+import { exportPluginSecrets } from './plugins/backup.ts';
+import { getPluginRev } from './plugins/store.ts';
 import type { DavConfig } from './webdav.ts';
 
 const CONFIG_KEY = 'autobackup';
@@ -38,6 +40,8 @@ export interface AutoBackupConfig {
   webdav?: DavTarget;
   key: BackupKey;
   keep: number;
+  /** 加密备份里带上插件密钥（默认不带；目标是第三方插件提供的备份存储时强制不带） */
+  includePluginSecrets?: boolean;
 }
 
 export interface AutoBackupStatus {
@@ -46,6 +50,8 @@ export interface AutoBackupStatus {
   lastFile?: string;
   lastHash?: string;
   lastRev?: number;
+  /** 上次备份时的 plugin_rev；没装过插件时不出现（按 0 算） */
+  lastPluginRev?: number;
   lastTryAt?: number;
   lastError?: string;
   failures?: number;
@@ -59,6 +65,7 @@ export interface AutoBackupView {
   s3: { endpoint: string; bucket: string; prefix: string; accessKeyId: string; saved: boolean };
   webdav: { url: string; folder: string; username: string; saved: boolean };
   keep: number;
+  includePluginSecrets: boolean;
   status: AutoBackupStatus;
 }
 
@@ -70,7 +77,13 @@ export interface AutoBackupInput {
   webdav?: Partial<DavTarget>;
   key?: BackupKey;
   keep?: number;
+  includePluginSecrets?: boolean;
 }
+
+/** 备份目标是否由第三方插件提供：这种目标永远不随备份带插件密钥 */
+const thirdParty = (c: Pick<AutoBackupConfig, 'kind'>) => c.kind !== 's3' && c.kind !== 'webdav';
+/** 插件表不存在（旧库、测试替身）时按 0 算，与没装插件一样 */
+const pluginRevOf = (env: Env) => getPluginRev(env).catch(() => 0);
 
 const getConfig = (env: Env) => getKv<AutoBackupConfig>(env, CONFIG_KEY);
 const getStatus = async (env: Env) => (await getKv<AutoBackupStatus>(env, STATUS_KEY)) ?? {};
@@ -91,6 +104,7 @@ export async function viewAutoBackup(env: Env): Promise<AutoBackupView> {
     },
     webdav: { url: c?.webdav?.url ?? '', folder: c?.webdav?.folder ?? '', username: c?.webdav?.username ?? '', saved: !!c?.webdav?.password },
     keep: c?.keep ?? KEEP_DEFAULT,
+    includePluginSecrets: !!c?.includePluginSecrets && !thirdParty(c),
     status: shown,
   };
 }
@@ -140,6 +154,12 @@ function davTarget(b: Partial<DavTarget> | undefined, cur: DavTarget | undefined
 const placeOf = (c: AutoBackupConfig) =>
   c.kind === 's3' ? `s3 ${c.s3?.endpoint} ${c.s3?.bucket} ${c.s3?.prefix}` : `webdav ${c.webdav?.url} ${c.webdav?.folder}`;
 
+/** 「含插件密钥」开关：不传沿用旧值，显式传 false 或第三方插件目标时必须关闭 */
+function includeSecretsOf(b: AutoBackupInput, cur: AutoBackupConfig | undefined, kind: BackupKind): boolean {
+  if (kind !== 's3' && kind !== 'webdav') return false;
+  return b.includePluginSecrets === undefined ? !!cur?.includePluginSecrets : b.includePluginSecrets === true;
+}
+
 /**
  * 保存配置。只校验、更新正在用的那种存储，另一种原样留着。key 由浏览器按口令派生，不传表示沿用。
  * 不带 kind 时只切换开关。换了存储位置时清空状态；只换加密密钥时清掉上次内容的指纹。
@@ -148,7 +168,12 @@ export async function saveAutoBackup(env: Env, b: AutoBackupInput): Promise<Auto
   const cur = await getConfig(env);
   if (b.kind === undefined) {
     if (!cur) return t('server.autobackup.notConfigured');
-    const next = { ...cur, enabled: b.enabled !== false };
+    const { includePluginSecrets: _prev, ...base } = cur;
+    const next: AutoBackupConfig = {
+      ...base,
+      enabled: b.enabled !== false,
+      ...(includeSecretsOf(b, cur, cur.kind) ? { includePluginSecrets: true } : {}),
+    };
     await putKv(env, CONFIG_KEY, next);
     return next;
   }
@@ -159,7 +184,16 @@ export async function saveAutoBackup(env: Env, b: AutoBackupInput): Promise<Auto
   const keep = Number(b.keep ?? KEEP_DEFAULT);
   if (!validKey(key)) return t('server.autobackup.noPassphrase');
   if (!Number.isInteger(keep) || keep < 1 || keep > KEEP_MAX) return t('server.autobackup.badKeep');
-  const next: AutoBackupConfig = { enabled: b.enabled !== false, kind, s3: cur?.s3, webdav: cur?.webdav, [kind]: target, key, keep };
+  const next: AutoBackupConfig = {
+    enabled: b.enabled !== false,
+    kind,
+    s3: cur?.s3,
+    webdav: cur?.webdav,
+    [kind]: target,
+    key,
+    keep,
+    ...(includeSecretsOf(b, cur, kind) ? { includePluginSecrets: true } : {}),
+  };
   await putKv(env, CONFIG_KEY, next);
   if (!cur || placeOf(cur) !== placeOf(next)) {
     // 换了存储位置：旧位置的记录不再适用
@@ -212,11 +246,13 @@ function storeOf(c: AutoBackupConfig): BackupStore {
 const retryDelay = (failures: number) => Math.min(15 * 60_000 * 2 ** Math.max(0, failures - 1), 6 * HOUR);
 
 /** 定时任务这一刻是否该备份 */
-export function backupDue(c: Pick<AutoBackupConfig, 'enabled'> | undefined, s: AutoBackupStatus, rev: number, now: number): boolean {
+export function backupDue(c: Pick<AutoBackupConfig, 'enabled'> | undefined, s: AutoBackupStatus, rev: number, now: number, pluginRev = 0): boolean {
   if (!c?.enabled) return false;
   if (s.failures && s.lastTryAt && now - s.lastTryAt < retryDelay(s.failures)) return false;
   const since = now - (s.lastAt ?? 0);
-  return rev !== s.lastRev ? since >= HOUR : since >= DAY;
+  // 插件配置、扩展数据改动不推进账本 rev，另看 plugin_rev
+  const dirty = rev !== s.lastRev || pluginRev !== (s.lastPluginRev ?? 0);
+  return dirty ? since >= HOUR : since >= DAY;
 }
 
 async function digest(text: string): Promise<string> {
@@ -236,16 +272,22 @@ export async function runAutoBackup(env: Env, o: { force?: boolean; reason?: 'be
   await putKv(env, STATUS_KEY, { ...prev, lastTryAt: now, failures: (prev.failures ?? 0) + 1, lastError: t('server.autobackup.interrupted') });
   try {
     const rev = await getRev(env);
-    const backup = await exportAll(env);
+    const pluginRev = await pluginRevOf(env);
+    const exported = await exportAll(env);
+    // 加密备份可选带插件密钥：只在有插件数据、用户打开开关、目标不是第三方插件时
+    const secrets = exported.plugins && c.includePluginSecrets && !thirdParty(c) ? await exportPluginSecrets(env) : [];
+    const backup = secrets.length ? { ...exported, pluginSecrets: secrets } : exported;
     const hash = await digest(JSON.stringify({ ...backup, exportedAt: '' }));
+    const revs = { lastRev: rev, ...(pluginRev ? { lastPluginRev: pluginRev } : {}) };
     if (!o.force && hash === prev.lastHash) {
-      const next = { ...prev, lastAt: now, lastRev: rev, lastTryAt: now, failures: 0, lastError: undefined };
+      const { lastPluginRev: _p, ...rest } = prev;
+      const next = { ...rest, lastAt: now, ...revs, lastTryAt: now, failures: 0, lastError: undefined };
       await putKv(env, STATUS_KEY, next);
       return next;
     }
     const store = storeOf(c);
     const file = await store.put(backupFileName(now, o.reason), await sealBackup(JSON.stringify(backup), c.key));
-    const next: AutoBackupStatus = { lastAt: now, lastFile: file, lastHash: hash, lastRev: rev, lastTryAt: now, failures: 0 };
+    const next: AutoBackupStatus = { lastAt: now, lastFile: file, lastHash: hash, ...revs, lastTryAt: now, failures: 0 };
     await putKv(env, STATUS_KEY, next);
     try {
       for (const name of filesToPrune(await store.list(), c.keep, file.split('/').pop())) await store.remove(name);
@@ -269,7 +311,7 @@ export async function runAutoBackup(env: Env, o: { force?: boolean; reason?: 'be
 export async function scheduledAutoBackup(env: Env, now: number): Promise<void> {
   const c = await getConfig(env);
   if (!c?.enabled) return;
-  if (!backupDue(c, await getStatus(env), await getRev(env), now)) return;
+  if (!backupDue(c, await getStatus(env), await getRev(env), now, await pluginRevOf(env))) return;
   try {
     await runAutoBackup(env, { now });
   } catch (e) {
