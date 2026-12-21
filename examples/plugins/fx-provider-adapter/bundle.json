@@ -1,0 +1,21 @@
+{
+  "manifest": {
+    "id": "fx-provider-adapter",
+    "name": "FX provider adapter",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 3,
+    "description": "Adds daily exchange rates from your own rate service.",
+    "author": "Calends examples",
+    "capabilities": {
+      "egress": ["https://fx.example.com"]
+    },
+    "contributes": {
+      "remote": {
+        "fxProvider": {
+          "endpoint": "https://fx.example.com/rates"
+        }
+      }
+    }
+  }
+}

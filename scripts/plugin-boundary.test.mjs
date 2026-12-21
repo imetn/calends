@@ -123,3 +123,36 @@ test('零插件界面：设置页只多一行插件入口（只读时隐藏、�
   // 运行时：没装插件时不写本机主题镜像
   assert.match(read('app/src/plugins/runtime.ts'), /if \(!next\.plugins\.length\) \{/);
 });
+
+test('零插件零 DOM：插件导航、手机更多、详情行操作与 ⌘K 命令在没有贡献时什么都不加', () => {
+  const runtime = read('app/src/plugins/runtime.ts');
+  for (const fn of ['pagesFor', 'rowActionsFor', 'commandsFor']) {
+    const at = runtime.indexOf(`export function ${fn}(`);
+    assert.ok(at >= 0, fn);
+    assert.equal(runtime.slice(at).split('\n')[1].trim(), 'if (!s.plugins.length || safeMode()) return [];', fn);
+  }
+  assert.match(runtime, /const pageHost = \(p: ClientPlugin\) => enabled\(p\) && p\.tier >= 2 && !!p\.manifest\.contributes\.pages\?\.length;/);
+  const nav = read('app/src/plugins/PluginNav.tsx');
+  assert.match(nav, /const pages = pagesFor\(usePlugins\(\)\);\n\s*if \(!pages\.length\) return null;/);
+  const app = read('app/src/app.tsx');
+  // 插件页只进「更多」，底栏胶囊始终是核心的 mobile.bar
+  assert.match(app, /const mobileMore = mobile && pluginMore\.length \? \[\.\.\.mobile\.more, \.\.\.pluginMore\] : mobile\?\.more;/);
+  assert.match(app, /bar=\{mobile\.bar\}/);
+  assert.doesNotMatch(app, /bar=\{[^}]*plugin/i);
+  assert.match(app, /<PluginNav route=\{route\} \/>/);
+  assert.match(app, /\.\.\.commands\.map\(\(c\) => c\.label\)/);
+  const detail = read('app/src/views/Detail.tsx');
+  assert.match(detail, /\{rowActions\.map\(\(a\) => \(/);
+});
+
+test('插件页面与提案界面：沙箱 iframe 只许脚本，消息校验来源、opaque origin 与 nonce', () => {
+  const page = read('app/src/plugins/PluginPageView.tsx');
+  assert.match(page, /sandbox="allow-scripts"/);
+  assert.doesNotMatch(page, /allow-same-origin/);
+  assert.match(page, /ev\.origin !== 'null'/);
+  assert.match(page, /ev\.source !== /);
+  assert.match(page, /nonce/);
+  const sheet = read('app/src/plugins/ProposalSheet.tsx');
+  assert.match(sheet, /CONFIRM_COOLDOWN_MS = 500/);
+  for (const f of ['PluginPageView.tsx', 'ProposalSheet.tsx', 'PluginNav.tsx']) assert.doesNotMatch(read(`app/src/plugins/${f}`), /\u00b7|\u2728|sparkle/iu, f);
+});

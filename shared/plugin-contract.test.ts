@@ -39,12 +39,12 @@ test('API 版本：caret 范围按 SemVer 语义判断兼容', () => {
   assert.equal(isCompatiblePluginApi(1 as unknown as string), false);
 });
 
-test('扩展点稳定性：内置适配器类扩展点标为 internal，声明式包为 stable', () => {
+test('扩展点稳定性：声明式包为 stable，沙箱页与 Tier 3 远程钩子为 experimental', () => {
   assert.equal(EXTENSION_POINTS.theme, 'stable');
   assert.equal(EXTENSION_POINTS['notify.webhook'], 'stable');
   assert.equal(EXTENSION_POINTS['nav.page'], 'experimental');
-  assert.equal(EXTENSION_POINTS['fx.provider'], 'internal');
-  assert.equal(EXTENSION_POINTS['backup.store'], 'internal');
+  assert.equal(EXTENSION_POINTS['fx.provider'], 'experimental');
+  assert.equal(EXTENSION_POINTS['backup.store'], 'experimental');
 });
 
 test('公开上下文的数据权限与 public:projected 取交集', () => {
@@ -64,6 +64,10 @@ const baseManifest = {
   contributes: { cards: [{ id: 'yearly', slot: 'overview', title: 'Yearly' }] },
 };
 const manifest = (patch: Record<string, unknown> = {}) => ({ ...baseManifest, ...patch });
+/** 带一个沙箱页（入口已在 assets 里声明哈希）的清单 */
+const PAGE = { id: 'main', title: 'Main', entry: 'page.html' };
+const pageManifest = (contributes: Record<string, unknown>, patch: Record<string, unknown> = {}) =>
+  manifest({ assets: { 'page.html': 'a'.repeat(64) }, contributes, ...patch });
 
 test('风险评估：Tier 2 读数据、提供独立页面、数据加出站都标红并给出原因码', () => {
   const plain = okValue(validatePluginManifest(manifest()));
@@ -72,7 +76,7 @@ test('风险评估：Tier 2 读数据、提供独立页面、数据加出站都�
   const reader = okValue(validatePluginManifest(manifest({ capabilities: { data: ['fx:rates'], contexts: ['app'] } })));
   assert.deepEqual(reader.risk, { highRisk: true, reasons: ['executable-data-read'] });
 
-  const page = okValue(validatePluginManifest(manifest({ contributes: { pages: [{ id: 'main', title: 'Main' }] } })));
+  const page = okValue(validatePluginManifest(pageManifest({ pages: [PAGE] })));
   assert.deepEqual(page.risk.reasons, ['nav-page-self-navigation']);
 
   const both = okValue(
@@ -100,15 +104,25 @@ test('插件清单：ID 规范、保留 ID、版本、未知字段与 API 兼容
 });
 
 test('插件清单：row.action 必须指向本插件的 nav.page，且每插件最多 8 个', () => {
-  const pages = [{ id: 'main', title: 'Main' }];
+  const pages = [PAGE];
   const action = (i: number, page = 'main') => ({ id: `a${i}`, title: `Action ${i}`, page });
-  assert.equal(validatePluginManifest(manifest({ contributes: { pages, rowActions: [action(1)] } })).ok, true);
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { rowActions: [action(1)] } }))).includes('unknown-page'));
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages, rowActions: [action(1, 'other')] } }))).includes('unknown-page'));
+  assert.equal(validatePluginManifest(pageManifest({ pages, rowActions: [action(1)] })).ok, true);
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: { rowActions: [action(1)] } }))).includes('page-required'));
+  assert.ok(codes(validatePluginManifest(pageManifest({ pages, rowActions: [action(1, 'other')] }))).includes('unknown-page'));
   const nine = Array.from({ length: 9 }, (_, i) => action(i));
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages, rowActions: nine } }))).includes('too-many'));
+  assert.ok(codes(validatePluginManifest(pageManifest({ pages, rowActions: nine }))).includes('too-many'));
   const dup = [action(1), action(1)];
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages, rowActions: dup } }))).includes('duplicate-id'));
+  assert.ok(codes(validatePluginManifest(pageManifest({ pages, rowActions: dup }))).includes('duplicate-id'));
+  // 兼容写法 pageId / label；命令同样必须指向本插件的页面，最多 8 个
+  const alias = okValue(validatePluginManifest(pageManifest({ pages, rowActions: [{ id: 'x', label: 'X', pageId: 'main' }] })));
+  assert.deepEqual(alias.contributes.rowActions, [{ id: 'x', title: 'X', page: 'main' }]);
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: { commands: [{ id: 'c', title: 'C', page: 'main' }] } }))).includes('page-required'));
+  const nineCmds = Array.from({ length: 9 }, (_, i) => action(i));
+  assert.ok(codes(validatePluginManifest(pageManifest({ pages, commands: nineCmds }))).includes('too-many'));
+  // 页面入口必须是声明过哈希的 .html / .js；图标只能从宿主白名单里挑
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages: [PAGE] } }))).includes('entry-not-in-assets'));
+  assert.ok(codes(validatePluginManifest(pageManifest({ pages: [{ ...PAGE, entry: 'page.css' }] }))).includes('invalid-entry'));
+  assert.ok(codes(validatePluginManifest(pageManifest({ pages: [{ ...PAGE, icon: 'sparkles' }] }))).includes('unknown-icon'));
 });
 
 test('插件清单：Tier 1 只能声明式，不得读数据或写入；公开卡片位要求 public 上下文', () => {

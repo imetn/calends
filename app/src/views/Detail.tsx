@@ -1,5 +1,7 @@
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
 import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
+import { usePluginRowActions } from '../plugins/PluginNav.tsx';
+import { Icon } from '../components/icons.tsx';
 import { isStopped, pauseDay } from '../../../shared/billing.ts';
 import { bundleSource, bundleView, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { amountTotal, formatTotal, sumTotals } from '../../../shared/fx-total.ts';
@@ -237,6 +239,8 @@ export function Detail({
   const events = !compact ? <Events sub={view} state={state} today={today} /> : null;
   const canRenewManual = !state.readonly && !isStopped(st) && !paused && !parentPaused && isManual(cur) && !freeBundle && !upcomingPhase(view, today);
   const renewUrgent = md?.state === 'due' || md?.state === 'overdue';
+  // 插件行操作：没有插件声明时是空数组，不多出任何按钮
+  const rowActions = usePluginRowActions(sub.id);
   const actions = (
     <>
       {canRenewManual && <Act primary={renewUrgent} icon={<Repeat2 size={15} />} label={t('detail.action.renew')} onClick={() => setRenewOpen(true)} />}
@@ -258,6 +262,17 @@ export function Detail({
       )}
       {st === 'terminated' && <Act icon={<Plus size={15} />} label={t('editor.change.resume')} onClick={onEdit} />}
       {sub.manageUrl && <Act icon={<Settings2 size={15} />} label={t('detail.action.manage')} href={sub.manageUrl} />}
+      {rowActions.map((a) => (
+        <Act
+          key={a.key}
+          icon={<Icon name={a.icon} size={15} />}
+          label={a.label}
+          onClick={() => {
+            onClose();
+            go(a.path);
+          }}
+        />
+      ))}
       <Act primary={!renewUrgent} icon={<Pencil size={15} />} label={t('detail.action.edit')} onClick={onEdit} />
     </>
   );

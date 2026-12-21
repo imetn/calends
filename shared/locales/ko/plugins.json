@@ -16,7 +16,8 @@
     "writes": "쓰기",
     "contexts": "실행 위치",
     "egress": "전송 대상",
-    "none": "없음"
+    "none": "없음",
+    "pageNavigate": "페이지가 외부로 이동 가능"
   },
   "config": {
     "title": "구성",
@@ -49,9 +50,11 @@
     "low": "낮은 위험",
     "reason": {
       "executable-data-read": "장부 데이터를 읽는 코드를 실행합니다",
-      "nav-page-self-navigation": "다른 곳으로 이동할 수 있는 자체 페이지를 엽니다",
+      "nav-page-self-navigation": "독립 페이지가 외부로 이동하여 읽은 장부 데이터를 외부 웹사이트로 전송할 수 있습니다",
       "data-read-with-egress": "데이터를 읽고 외부로 요청을 보낼 수 있습니다",
-      "webhook-fixed-destination": "고정된 서버로 알림을 보냅니다"
+      "webhook-fixed-destination": "고정된 서버로 알림을 보냅니다",
+      "proposal-write": "장부 변경을 제안할 수 있으며, 매번 확인이 필요합니다",
+      "remote-hooks": "데이터를 플러그인 자체 서버로 보냅니다"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "테스트 보내기",
     "sent": "테스트를 보냈습니다",
     "failed": "테스트에 실패했습니다"
+  },
+  "nav": {
+    "section": "플러그인"
+  },
+  "page": {
+    "failed": "플러그인 페이지를 불러오지 못했습니다",
+    "retry": "다시 시도",
+    "readsData": "장부 데이터를 읽습니다"
+  },
+  "proposal": {
+    "title": "변경 확인",
+    "reject": "거절",
+    "confirm": "확인",
+    "target": "구독",
+    "new": "새 항목",
+    "added": "추가 {count}건",
+    "removed": "삭제 {count}건",
+    "action": {
+      "create_subscription": "구독 추가",
+      "update_subscription": "구독 수정",
+      "record_payment": "결제 기록",
+      "record_receivable": "받을 돈 기록"
+    },
+    "field": {
+      "name": "이름",
+      "price": "가격",
+      "currency": "통화",
+      "cycle": "결제 주기",
+      "start": "시작일",
+      "status": "상태",
+      "category": "카테고리",
+      "methodId": "결제 수단",
+      "notes": "메모",
+      "tags": "태그",
+      "url": "웹사이트",
+      "payments": "결제 내역",
+      "phases": "요금제 기록"
+    }
+  },
+  "remote": {
+    "title": "원격",
+    "signingSecret": "서명 비밀 키",
+    "fx": "환율",
+    "fxSync": "지금 동기화",
+    "fxRollback": "플러그인 환율 취소",
+    "fxSynced": "환율을 동기화했습니다",
+    "fxRolledBack": "플러그인 환율을 취소했습니다",
+    "fxSkipped": "새 환율이 저장되지 않았습니다"
+  },
+  "outbox": {
+    "title": "이벤트 전송",
+    "on": "이벤트 전송을 켰습니다",
+    "off": "이벤트 전송을 껐습니다",
+    "dead": "전송 실패 {count}건",
+    "retry": "다시 시도",
+    "clear": "비우기",
+    "retried": "다시 대기열에 넣었습니다",
+    "cleared": "비웠습니다"
   }
 }

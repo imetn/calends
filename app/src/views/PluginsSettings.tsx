@@ -1,6 +1,6 @@
 // 插件管理（设置 / 插件）：本地安装插件包、看权限与风险、启停、配置、写入密钥、测试 Webhook、选主题、卸载。
 // 页面本身按需加载；没装插件时只有安装入口。
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import type { JsonSchema, PluginManifest, PluginRisk, RiskReason } from '../../../shared/plugin-contract.ts';
 import { base } from '../base.ts';
@@ -61,11 +61,13 @@ function parseBundle(text: string): Bundle {
 
 function Capabilities({ m }: { m: PluginManifest }) {
   const c = m.capabilities;
+  const hasPage = !!m.contributes.pages?.length;
+  const egress = c.egress.length ? c.egress : hasPage ? [t('plugins.cap.pageNavigate')] : [];
   const rows: Array<[string, string[]]> = [
     [t('plugins.cap.data'), c.data],
     [t('plugins.cap.writes'), c.writes],
     [t('plugins.cap.contexts'), c.contexts],
-    [t('plugins.cap.egress'), c.egress],
+    [t('plugins.cap.egress'), egress],
   ];
   return (
     <>
@@ -172,7 +174,9 @@ function ConfigGroup({ p }: { p: ClientPlugin }) {
   const schema = p.manifest.config;
   const fields = Object.entries(schema?.properties ?? {}) as Array<[string, JsonSchema]>;
   const webhookFields = (p.manifest.contributes.webhooks ?? []).flatMap((w) => w.fields);
-  const secretKeys = [...new Set(webhookFields.filter((f) => f.secret).map((f) => f.key))];
+  // Tier 3 远程协议的签名密钥：用户亲手填，只写不回显
+  const remote = p.tier === 3 && !!p.manifest.contributes.remote;
+  const secretKeys = [...new Set([...webhookFields.filter((f) => f.secret).map((f) => f.key), ...(remote ? ['signingSecret'] : [])])];
   const plainWebhook = webhookFields.filter((f) => !f.secret && !Object.hasOwn(schema?.properties ?? {}, f.key));
   const [config, setConfig] = useState<Record<string, unknown>>(p.config);
   const [secrets, setSecrets] = useState<Record<string, string>>({});
@@ -208,7 +212,7 @@ function ConfigGroup({ p }: { p: ClientPlugin }) {
         <SchemaField key={f.key} k={f.key} schema={{ type: 'string', title: f.label }} value={config[f.key]} onChange={(v) => set(f.key, v)} />
       ))}
       {secretKeys.map((k) => {
-        const label = webhookFields.find((f) => f.key === k)?.label ?? k;
+        const label = k === 'signingSecret' && remote ? t('plugins.remote.signingSecret') : (webhookFields.find((f) => f.key === k)?.label ?? k);
         const isSet = p.secrets.some((s) => s.key === k);
         return (
           <Cell key={k} label={label}>
@@ -223,6 +227,77 @@ function ConfigGroup({ p }: { p: ClientPlugin }) {
           </Cell>
         );
       })}
+    </Group>
+  );
+}
+
+/** Tier 3 远程钩子：汇率同步与撤回、事件投递开关与死信 */
+function RemoteGroup({ p }: { p: ClientPlugin }) {
+  const r = p.tier === 3 ? p.manifest.contributes.remote : undefined;
+  const id = encodeURIComponent(p.id);
+  const [outbox, setOutbox] = useState<{ enabled: boolean; dead: number } | null>(null);
+  const loadOutbox = () => void call<{ enabled: boolean; dead: number }>(`/${id}/outbox`).then(setOutbox, () => setOutbox(null));
+  useEffect(() => {
+    if (r?.outbox) loadOutbox();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.id, p.updatedAt]);
+  if (!r || (!r.fxProvider && !r.outbox)) return null;
+  const on = p.status === 'enabled';
+  const fx = (op: 'sync' | 'rollback') =>
+    run(
+      async () => {
+        const res = await call<{ stored?: boolean; removed?: number }>(`/${id}/fx/${op}`, { method: 'POST', body: '{}' });
+        if (op === 'sync' && !res.stored) throw new Error(t('plugins.remote.fxSkipped'));
+      },
+      t(op === 'sync' ? 'plugins.remote.fxSynced' : 'plugins.remote.fxRolledBack'),
+    );
+  const setDelivery = (enabled: boolean) =>
+    run(
+      async () => {
+        await call(`/${id}/outbox/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+        await loadPlugins();
+      },
+      t(enabled ? 'plugins.outbox.on' : 'plugins.outbox.off'),
+    );
+  const dead = (op: 'retry' | 'clear') =>
+    run(
+      async () => {
+        await call(`/${id}/outbox${op === 'retry' ? '/retry' : ''}`, { method: op === 'retry' ? 'POST' : 'DELETE', body: op === 'retry' ? '{}' : undefined });
+        loadOutbox();
+      },
+      t(op === 'retry' ? 'plugins.outbox.retried' : 'plugins.outbox.cleared'),
+    );
+  return (
+    <Group title={t('plugins.remote.title')}>
+      {r.fxProvider && (
+        <Cell label={t('plugins.remote.fx')}>
+          <span className="plg-actions">
+            <button type="button" className="btn" disabled={!on} onClick={() => void fx('sync')}>
+              {t('plugins.remote.fxSync')}
+            </button>
+            <button type="button" className="btn" onClick={() => void fx('rollback')}>
+              {t('plugins.remote.fxRollback')}
+            </button>
+          </span>
+        </Cell>
+      )}
+      {r.outbox && (
+        <Cell label={t('plugins.outbox.title')}>
+          <Toggle label={t('plugins.outbox.title')} checked={!!outbox?.enabled} disabled={!on} onChange={(v) => void setDelivery(v)} />
+        </Cell>
+      )}
+      {r.outbox && !!outbox?.dead && (
+        <Cell label={t('plugins.outbox.dead', { count: outbox.dead })}>
+          <span className="plg-actions">
+            <button type="button" className="btn" onClick={() => void dead('retry')}>
+              {t('plugins.outbox.retry')}
+            </button>
+            <button type="button" className="btn" onClick={() => void dead('clear')}>
+              {t('plugins.outbox.clear')}
+            </button>
+          </span>
+        </Cell>
+      )}
     </Group>
   );
 }
@@ -279,6 +354,7 @@ function PluginItem({ p, themeValue, onTheme }: { p: ClientPlugin; themeValue: s
         ))}
       </Group>
       <ConfigGroup key={p.updatedAt} p={p} />
+      <RemoteGroup p={p} />
       <div>
         <ConfirmButton confirmLabel={t('plugins.uninstallConfirm')} onConfirm={uninstall}>
           {t('plugins.uninstall')}

@@ -16,7 +16,8 @@
     "writes": "Escribe",
     "contexts": "Se ejecuta en",
     "egress": "Envía a",
-    "none": "Ninguno"
+    "none": "Ninguno",
+    "pageNavigate": "La página puede navegar fuera"
   },
   "config": {
     "title": "Configuración",
@@ -49,9 +50,11 @@
     "low": "Riesgo bajo",
     "reason": {
       "executable-data-read": "Ejecuta código que puede leer los datos del registro",
-      "nav-page-self-navigation": "Abre su propia página, que puede navegar a otro sitio",
+      "nav-page-self-navigation": "Abre su propia página, puede navegar fuera y enviar los datos leídos a sitios externos",
       "data-read-with-egress": "Puede leer datos y enviar solicitudes al exterior",
-      "webhook-fixed-destination": "Envía recordatorios a un servidor fijo"
+      "webhook-fixed-destination": "Envía recordatorios a un servidor fijo",
+      "proposal-write": "Puede proponer cambios en el registro y cada uno requiere tu confirmación",
+      "remote-hooks": "Envía datos al servidor propio del complemento"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "Enviar prueba",
     "sent": "Prueba enviada",
     "failed": "La prueba falló"
+  },
+  "nav": {
+    "section": "Complementos"
+  },
+  "page": {
+    "failed": "No se pudo cargar esta página del complemento",
+    "retry": "Reintentar",
+    "readsData": "Lee datos del registro"
+  },
+  "proposal": {
+    "title": "Revisar cambio",
+    "reject": "Rechazar",
+    "confirm": "Confirmar",
+    "target": "Suscripción",
+    "new": "Nueva",
+    "added": "Añadidos: {count}",
+    "removed": "Eliminados: {count}",
+    "action": {
+      "create_subscription": "Añadir suscripción",
+      "update_subscription": "Editar suscripción",
+      "record_payment": "Registrar pago",
+      "record_receivable": "Registrar cobro"
+    },
+    "field": {
+      "name": "Nombre",
+      "price": "Precio",
+      "currency": "Moneda",
+      "cycle": "Ciclo de cobro",
+      "start": "Fecha de inicio",
+      "status": "Estado",
+      "category": "Categoría",
+      "methodId": "Método de pago",
+      "notes": "Notas",
+      "tags": "Etiquetas",
+      "url": "Sitio web",
+      "payments": "Pagos",
+      "phases": "Historial del plan"
+    }
+  },
+  "remote": {
+    "title": "Remoto",
+    "signingSecret": "Secreto de firma",
+    "fx": "Tipos de cambio",
+    "fxSync": "Sincronizar ahora",
+    "fxRollback": "Quitar tipos del complemento",
+    "fxSynced": "Tipos de cambio sincronizados",
+    "fxRolledBack": "Tipos del complemento quitados",
+    "fxSkipped": "No se guardaron tipos nuevos"
+  },
+  "outbox": {
+    "title": "Entrega de eventos",
+    "on": "Entrega de eventos activada",
+    "off": "Entrega de eventos desactivada",
+    "dead": "Entregas fallidas: {count}",
+    "retry": "Reintentar",
+    "clear": "Vaciar",
+    "retried": "En cola de nuevo",
+    "cleared": "Vaciado"
   }
 }

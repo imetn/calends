@@ -63,6 +63,17 @@ function frameFor(pluginId: string): Promise<Frame> {
   return p;
 }
 
+/** 带登录会话取一个随包资源的文本，并核对清单里声明的 SHA-256；不符或未声明都拒绝（fail-closed） */
+export async function fetchVerifiedAsset(plugin: ClientPlugin, path: string): Promise<string> {
+  const want = plugin.manifest.assets?.[path];
+  if (!want) throw new PluginRunError('integrity');
+  const res = await fetch(base(`/api/plugins/${encodeURIComponent(plugin.id)}/assets/${path}`), { credentials: 'same-origin' });
+  if (!res.ok) throw new PluginRunError('integrity');
+  const bytes = await res.arrayBuffer();
+  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== want) throw new PluginRunError('integrity');
+  return new TextDecoder().decode(bytes);
+}
+
 /** 取入口脚本并核对清单哈希；对不上就不执行（fail-closed） */
 function sourceFor(plugin: ClientPlugin): Promise<string> {
   const main = plugin.manifest.main;
@@ -71,13 +82,7 @@ function sourceFor(plugin: ClientPlugin): Promise<string> {
   const key = `${plugin.id}@${plugin.version}:${want}`;
   let p = sources.get(key);
   if (p) return p;
-  p = (async () => {
-    const res = await fetch(base(`/api/plugins/${encodeURIComponent(plugin.id)}/assets/${main}`), { credentials: 'same-origin' });
-    if (!res.ok) throw new PluginRunError('integrity');
-    const bytes = await res.arrayBuffer();
-    if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== want) throw new PluginRunError('integrity');
-    return new TextDecoder().decode(bytes);
-  })();
+  p = fetchVerifiedAsset(plugin, main);
   p.catch(() => sources.delete(key));
   sources.set(key, p);
   return p;
@@ -157,6 +162,8 @@ export async function runCard(plugin: ClientPlugin, card: PluginCardDecl, state:
     cardId: card.id,
     today: ctx.today,
     ...(ctx.subscriptionId ? { subscriptionId: ctx.subscriptionId } : {}),
+    // 插件自己的生效配置（不含密钥）；公开页快照不带
+    config: plugin.config,
     data,
   });
   return checkOutput(plugin, out, false);

@@ -85,10 +85,11 @@ export const EXTENSION_POINTS = {
   'row.action': 'experimental',
   'palette.command': 'experimental',
   proposal: 'experimental',
-  'fx.provider': 'internal',
-  'notify.channel': 'internal',
-  'backup.store': 'internal',
-  'importer.parser': 'internal',
+  'fx.provider': 'experimental',
+  'notify.channel': 'experimental',
+  'backup.store': 'experimental',
+  'importer.parser': 'experimental',
+  outbox: 'experimental',
 } as const satisfies Record<string, Stability>;
 export type ExtensionPoint = keyof typeof EXTENSION_POINTS;
 
@@ -98,7 +99,7 @@ export type ExtensionPoint = keyof typeof EXTENSION_POINTS;
 export const DATA_SCOPES = ['overview:summary', 'subscriptions:summary', 'subscriptions:charges', 'methods:summary', 'fx:rates', 'public:projected'] as const;
 export type DataScope = (typeof DATA_SCOPES)[number];
 /** 写入：只写插件自己的存储，或提交需用户逐次确认的提案；插件绝不直接改账本 */
-export const WRITE_SCOPES = ['plugin:kv', 'plugin:entity', 'proposal'] as const;
+export const WRITE_SCOPES = ['plugin:kv', 'plugin:entity', 'proposal:write'] as const;
 export type WriteScope = (typeof WRITE_SCOPES)[number];
 export const PLUGIN_CONTEXTS = ['app', 'public', 'cron'] as const;
 export type PluginContext = (typeof PLUGIN_CONTEXTS)[number];
@@ -179,7 +180,11 @@ export type RiskReason =
   /** 同时持有数据读取与出站权限 */
   | 'data-read-with-egress'
   /** 声明式 Webhook 渠道写死了固定远端地址，会把提醒内容发往该主机 */
-  | 'webhook-fixed-destination';
+  | 'webhook-fixed-destination'
+  /** 可提交改账提案：每一笔仍要用户在宿主确认卡上逐次确认 */
+  | 'proposal-write'
+  /** Tier 3 远程协议：汇率、提醒、备份密文、导入解析或事件投递会发往插件服务器 */
+  | 'remote-hooks';
 
 export interface PluginRisk {
   highRisk: boolean;
@@ -193,6 +198,8 @@ export function assessPluginRisk(manifest: Pick<PluginManifest, 'tier' | 'capabi
   if (manifest.contributes.pages?.length) reasons.push('nav-page-self-navigation');
   if (data.length && egress.length) reasons.push('data-read-with-egress');
   if (manifest.contributes.webhooks?.some((w) => !w.url.startsWith('{{'))) reasons.push('webhook-fixed-destination');
+  if (manifest.capabilities.writes.includes('proposal:write')) reasons.push('proposal-write');
+  if (manifest.contributes.remote && Object.keys(manifest.contributes.remote).length) reasons.push('remote-hooks');
   return { highRisk: reasons.length > 0, reasons };
 }
 
@@ -979,12 +986,21 @@ const RESERVED_HEADERS: ReadonlySet<string> = new Set([
 ]);
 
 /** 模板里的占位符必须在白名单里：提醒字段，或本模板声明过的用户字段 */
-function checkPlaceholders(text: string, allowDigest: boolean, fields: ReadonlySet<string>, path: string, issues: Issue[]): void {
+function checkPlaceholders(
+  text: string,
+  allowDigest: boolean,
+  fields: ReadonlySet<string>,
+  path: string,
+  issues: Issue[],
+  secretFields: ReadonlySet<string> = new Set(),
+): void {
   for (const m of text.matchAll(PLACEHOLDER_RE)) {
     const name = m[1];
     const digestOk = allowDigest && name.startsWith('digest.') && (DIGEST_PLACEHOLDERS as readonly string[]).includes(name.slice(7));
     const fieldOk = name.startsWith('config.') && fields.has(name.slice(7));
-    if (!digestOk && !fieldOk) issues.push({ path, code: `unknown-placeholder:${name}` });
+    // {{secret.x}} 只能引用本模板声明为 secret 的字段：值来自只写密钥，安装包无法预设
+    const secretOk = name.startsWith('secret.') && secretFields.has(name.slice(7));
+    if (!digestOk && !fieldOk && !secretOk) issues.push({ path, code: `unknown-placeholder:${name}` });
   }
   if (/\{\{|\}\}/.test(text.replace(PLACEHOLDER_RE, ''))) issues.push({ path, code: 'unbalanced-placeholder' });
 }
@@ -1018,6 +1034,7 @@ export function validateWebhookTemplate(raw: unknown, path = 'webhook'): Checked
       });
   }
   const fieldKeys = new Set(fields.map((f) => f.key));
+  const secretKeys = new Set(fields.filter((f) => f.secret).map((f) => f.key));
   let url = '';
   if (typeof raw.url !== 'string' || /[\r\n]/.test(raw.url)) issues.push({ path: `${path}.url`, code: 'invalid-url' });
   else {
@@ -1037,7 +1054,7 @@ export function validateWebhookTemplate(raw: unknown, path = 'webhook'): Checked
         else if (typeof v !== 'string' || v.length > 1024 || hasControlChar(v, [0x09])) issues.push({ path: p, code: 'invalid-header-value' });
         else {
           // 请求头只能引用用户字段：提醒文字可能带换行，不能拼进请求头
-          checkPlaceholders(v, false, fieldKeys, p, issues);
+          checkPlaceholders(v, false, fieldKeys, p, issues, secretKeys);
           headers[k] = v;
         }
       }
@@ -1045,7 +1062,7 @@ export function validateWebhookTemplate(raw: unknown, path = 'webhook'): Checked
   let body = '';
   if (typeof raw.body !== 'string' || raw.body.length > 8192) issues.push({ path: `${path}.body`, code: 'invalid-body' });
   else {
-    checkPlaceholders(raw.body, true, fieldKeys, `${path}.body`, issues);
+    checkPlaceholders(raw.body, true, fieldKeys, `${path}.body`, issues, secretKeys);
     // JSON 请求体：所有占位符只能出现在字符串字面量内部（渲染时按 JSON 字符串转义），防止注入额外 JSON 字段
     if (contentType === 'application/json') {
       const sample = raw.body.replace(PLACEHOLDER_RE, 'PLACEHOLDER');
@@ -1078,9 +1095,39 @@ export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'plugins',
   'api',
   'public',
+  // 与 /api/plugins/* 下的宿主路由同名，留给宿主
+  'proposals',
+  'registry',
+  'page-boot',
+  'sandbox-boot',
+  'preview',
+  'install',
+  'entity',
+  'active-theme',
+  'rev',
 ]);
 export const RESERVED_PLUGIN_PREFIXES = ['calends.', 'core.', 'builtin.', 'official.', 'system.', 'admin.'];
 export const MAX_ROW_ACTIONS = 8;
+export const MAX_COMMANDS = 8;
+export const MAX_PAGES = 4;
+/** 插件页可选的侧栏图标：只能从宿主已有图标里挑，插件不能自带图标或 SVG */
+export const PLUGIN_PAGE_ICONS = [
+  'chart',
+  'cal',
+  'list',
+  'wallet',
+  'coins',
+  'receipt',
+  'file',
+  'folder',
+  'bell',
+  'leaf',
+  'globe',
+  'link',
+  'users',
+  'swap',
+] as const;
+export type PluginPageIcon = (typeof PLUGIN_PAGE_ICONS)[number];
 
 export type PluginTier = 1 | 2 | 3;
 export type CardSlot = 'overview' | 'report' | 'detail' | 'public.widget';
@@ -1092,6 +1139,9 @@ export interface PluginCardDecl {
 export interface PluginPageDecl {
   id: string;
   title: string;
+  /** 页面入口：assets 里声明的一个 .html 或 .js；引导页核对 SHA-256 后在不透明来源里渲染 */
+  entry: string;
+  icon?: PluginPageIcon;
 }
 export interface PluginEditorSection {
   id: string;
@@ -1107,7 +1157,25 @@ export interface PluginRowAction {
 export interface PluginCommand {
   id: string;
   title: string;
-  page?: string;
+  /** 必须指向本插件声明的 nav.page */
+  page: string;
+}
+
+/** Tier 3 远程协议：每个钩子一个精确的 https 端点，主机必须在 capabilities.egress 里 */
+export const REMOTE_HOOKS = ['fxProvider', 'notifyChannel', 'backupStore', 'importerParser', 'outbox'] as const;
+export type RemoteHook = (typeof REMOTE_HOOKS)[number];
+/** 事件投递可订阅的事件类型 */
+export const OUTBOX_EVENTS = ['ledger.changed'] as const;
+export type OutboxEvent = (typeof OUTBOX_EVENTS)[number];
+export interface RemoteEndpoint {
+  endpoint: string;
+}
+export interface PluginRemote {
+  fxProvider?: RemoteEndpoint;
+  notifyChannel?: RemoteEndpoint & { name: string };
+  backupStore?: RemoteEndpoint;
+  importerParser?: RemoteEndpoint;
+  outbox?: RemoteEndpoint & { events: OutboxEvent[] };
 }
 export interface PluginContributes {
   themes?: ThemePack[];
@@ -1119,6 +1187,7 @@ export interface PluginContributes {
   pages?: PluginPageDecl[];
   rowActions?: PluginRowAction[];
   commands?: PluginCommand[];
+  remote?: PluginRemote;
 }
 export interface PluginManifest {
   id: string;
@@ -1210,6 +1279,46 @@ function packList<T>(raw: unknown, path: string, issues: Issue[], max: number, c
   return out;
 }
 
+/** 远程端点：公网 https、无端口与账号、不带查询串和片段（签名只覆盖请求体，地址里不能夹带额外参数） */
+const remoteEndpoint = (v: unknown): v is string => {
+  if (!publicHttpsUrl(v)) return false;
+  const u = new URL(v);
+  return !u.search && !u.hash;
+};
+
+export function validateRemote(raw: unknown, path = 'remote'): Checked<PluginRemote> {
+  if (!isObject(raw)) return fail([{ path, code: 'not-object' }]);
+  const issues: Issue[] = [];
+  const out: PluginRemote = {};
+  for (const k of Object.keys(raw)) {
+    const p = `${path}.${k}`;
+    if (!(REMOTE_HOOKS as readonly string[]).includes(k)) {
+      issues.push({ path: p, code: 'unknown-key' });
+      continue;
+    }
+    const v = raw[k];
+    if (!isObject(v)) {
+      issues.push({ path: p, code: 'not-object' });
+      continue;
+    }
+    const allowedKeys = k === 'notifyChannel' ? ['endpoint', 'name'] : k === 'outbox' ? ['endpoint', 'events'] : ['endpoint'];
+    for (const x of Object.keys(v)) if (!allowedKeys.includes(x)) issues.push({ path: `${p}.${x}`, code: 'unknown-key' });
+    if (!remoteEndpoint(v.endpoint)) {
+      issues.push({ path: `${p}.endpoint`, code: 'invalid-url' });
+      continue;
+    }
+    const endpoint = v.endpoint;
+    if (k === 'notifyChannel') out.notifyChannel = { endpoint, name: checkName(v.name, `${p}.name`, issues) };
+    else if (k === 'outbox') {
+      const events = v.events === undefined ? [...OUTBOX_EVENTS] : pickList(v.events, OUTBOX_EVENTS, `${p}.events`, issues);
+      if (!events.length) issues.push({ path: `${p}.events`, code: 'empty' });
+      out.outbox = { endpoint, events };
+    } else out[k as 'fxProvider' | 'backupStore' | 'importerParser'] = { endpoint };
+  }
+  if (!Object.keys(out).length && !issues.length) issues.push({ path, code: 'empty' });
+  return issues.length ? fail(issues) : pass(out);
+}
+
 /**
  * 校验插件清单：ID 规范与保留 ID、语义化版本、API 兼容、能力矩阵、各贡献项，以及层级约束
  * （Tier 1 只能声明式、不得读数据或出站；row.action 必须指向自己的 nav.page 且每插件不超过 8 个；
@@ -1244,7 +1353,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   const contributes: PluginContributes = {};
   if (!isObject(c)) issues.push({ path: 'contributes', code: 'not-object' });
   else {
-    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'rowActions', 'commands'];
+    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'rowActions', 'commands', 'remote'];
     for (const k of Object.keys(c)) if (!known.includes(k)) issues.push({ path: `contributes.${k}`, code: 'unknown-key' });
     const set = <K extends keyof PluginContributes>(k: K, v: PluginContributes[K] | undefined) => {
       if (v !== undefined) contributes[k] = v;
@@ -1271,27 +1380,48 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     );
     set(
       'pages',
-      declList(c.pages, 'contributes.pages', issues, 4, (x, p, is) => ({ id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is) })),
+      declList(c.pages, 'contributes.pages', issues, MAX_PAGES, (x, p, is) => {
+        const entry =
+          typeof x.entry === 'string' && /\.(html|js)$/.test(x.entry) && normalizeAssetPath(x.entry)
+            ? x.entry
+            : (is.push({ path: `${p}.entry`, code: 'invalid-entry' }), '');
+        const page: PluginPageDecl = { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is), entry };
+        if (x.icon !== undefined) {
+          if ((PLUGIN_PAGE_ICONS as readonly string[]).includes(x.icon as string)) page.icon = x.icon as PluginPageIcon;
+          else is.push({ path: `${p}.icon`, code: 'unknown-icon' });
+        }
+        return page;
+      }),
     );
     const pageIds = new Set((contributes.pages ?? []).map((p) => p.id));
+    // 行操作与命令只能打开本插件自己的沙箱页：target 用 page（兼容 pageId），文字用 title（兼容 label）
+    const target = (x: Record<string, unknown>, p: string, is: Issue[]) => {
+      const raw = x.page ?? x.pageId;
+      return typeof raw === 'string' && pageIds.has(raw) ? raw : (is.push({ path: `${p}.page`, code: pageIds.size ? 'unknown-page' : 'page-required' }), '');
+    };
+    const label = (x: Record<string, unknown>, p: string, is: Issue[]) => checkName(x.title ?? x.label, `${p}.title`, is);
+    const declKeys = (x: Record<string, unknown>, p: string, is: Issue[]) => {
+      for (const k of Object.keys(x)) if (!['id', 'title', 'label', 'page', 'pageId'].includes(k)) is.push({ path: `${p}.${k}`, code: 'unknown-key' });
+    };
     set(
       'rowActions',
       declList(c.rowActions, 'contributes.rowActions', issues, MAX_ROW_ACTIONS, (x, p, is) => {
-        const page = typeof x.page === 'string' && pageIds.has(x.page) ? x.page : (is.push({ path: `${p}.page`, code: 'unknown-page' }), '');
-        return { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is), page };
+        declKeys(x, p, is);
+        return { id: localId(x.id, `${p}.id`, is), title: label(x, p, is), page: target(x, p, is) };
       }),
     );
     set(
       'commands',
-      declList(c.commands, 'contributes.commands', issues, 16, (x, p, is) => {
-        const out: PluginCommand = { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is) };
-        if (x.page !== undefined) {
-          if (typeof x.page === 'string' && pageIds.has(x.page)) out.page = x.page;
-          else is.push({ path: `${p}.page`, code: 'unknown-page' });
-        }
-        return out;
+      declList(c.commands, 'contributes.commands', issues, MAX_COMMANDS, (x, p, is) => {
+        declKeys(x, p, is);
+        return { id: localId(x.id, `${p}.id`, is), title: label(x, p, is), page: target(x, p, is) };
       }),
     );
+    if (c.remote !== undefined) {
+      const r = validateRemote(c.remote, 'contributes.remote');
+      if (r.ok) contributes.remote = r.value;
+      else issues.push(...r.issues);
+    }
   }
 
   const declared = Object.keys(contributes) as Array<keyof PluginContributes>;
@@ -1313,6 +1443,15 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
         issues.push({ path: `contributes.webhooks[${i}].url`, code: 'invalid-url' });
       }
     });
+  }
+  // Tier 3 远程钩子：只许 Tier 3 声明，端点主机必须逐个列在出站白名单里，审查卡据此如实披露
+  if (contributes.remote) {
+    if (tier !== 3) issues.push({ path: 'contributes.remote', code: 'tier3-required' });
+    const allowed = new Set(capabilities.egress);
+    for (const [k, v] of Object.entries(contributes.remote) as Array<[RemoteHook, RemoteEndpoint]>) {
+      const origin = `https://${new URL(v.endpoint).hostname.toLowerCase().replace(/\.+$/, '')}`;
+      if (!allowed.has(origin)) issues.push({ path: `contributes.remote.${k}.endpoint`, code: 'endpoint-not-in-egress' });
+    }
   }
   if (contributes.cards?.some((x) => x.slot === 'public.widget') && !capabilities.contexts.includes('public'))
     issues.push({ path: 'capabilities.contexts', code: 'public-context-required' });
@@ -1336,6 +1475,10 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
       issues.push({ path: 'main', code: 'invalid-main' });
     else main = raw.main;
   }
+  // 页面入口必须是清单里声明过哈希的资源：引导页只渲染核对过 SHA-256 的内容
+  (contributes.pages ?? []).forEach((pg, i) => {
+    if (pg.entry && !(assets && Object.hasOwn(assets, pg.entry))) issues.push({ path: `contributes.pages[${i}].entry`, code: 'entry-not-in-assets' });
+  });
   let config: JsonSchema | undefined;
   if (raw.config !== undefined) {
     const c = validateSchemaDefinition(raw.config, 'config');

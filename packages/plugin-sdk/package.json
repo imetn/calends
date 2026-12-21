@@ -1,0 +1,18 @@
+{
+  "name": "@calends/plugin-sdk",
+  "version": "1.0.0",
+  "description": "Types and helpers for building Calends plugins and Tier 3 remote handlers",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "index.ts",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

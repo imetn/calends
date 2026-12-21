@@ -16,7 +16,8 @@
     "writes": "Yazar",
     "contexts": "Çalıştığı yer",
     "egress": "Gönderdiği yer",
-    "none": "Yok"
+    "none": "Yok",
+    "pageNavigate": "Sayfa dışarı yönlenebilir"
   },
   "config": {
     "title": "Yapılandırma",
@@ -49,9 +50,11 @@
     "low": "Düşük risk",
     "reason": {
       "executable-data-read": "Kayıt verilerini okuyabilen kod çalıştırır",
-      "nav-page-self-navigation": "Başka yere gidebilen kendi sayfasını açar",
+      "nav-page-self-navigation": "Kendi sayfasını açar, dışarı yönlenebilir ve okuduğu verileri harici sitelere gönderebilir",
       "data-read-with-egress": "Veri okuyup dışarı istek gönderebilir",
-      "webhook-fixed-destination": "Hatırlatmaları sabit bir sunucuya gönderir"
+      "webhook-fixed-destination": "Hatırlatmaları sabit bir sunucuya gönderir",
+      "proposal-write": "Deftere değişiklik önerebilir, her biri onayınızı gerektirir",
+      "remote-hooks": "Verileri eklentinin kendi sunucusuna gönderir"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "Test gönder",
     "sent": "Test gönderildi",
     "failed": "Test başarısız"
+  },
+  "nav": {
+    "section": "Eklentiler"
+  },
+  "page": {
+    "failed": "Bu eklenti sayfası yüklenemedi",
+    "retry": "Tekrar dene",
+    "readsData": "Defter verilerini okur"
+  },
+  "proposal": {
+    "title": "Değişikliği incele",
+    "reject": "Reddet",
+    "confirm": "Onayla",
+    "target": "Abonelik",
+    "new": "Yeni",
+    "added": "Eklenen: {count}",
+    "removed": "Kaldırılan: {count}",
+    "action": {
+      "create_subscription": "Abonelik ekle",
+      "update_subscription": "Aboneliği düzenle",
+      "record_payment": "Ödeme kaydet",
+      "record_receivable": "Alacak kaydet"
+    },
+    "field": {
+      "name": "Ad",
+      "price": "Fiyat",
+      "currency": "Para birimi",
+      "cycle": "Faturalama döngüsü",
+      "start": "Başlangıç tarihi",
+      "status": "Durum",
+      "category": "Kategori",
+      "methodId": "Ödeme yöntemi",
+      "notes": "Notlar",
+      "tags": "Etiketler",
+      "url": "Web sitesi",
+      "payments": "Ödemeler",
+      "phases": "Plan geçmişi"
+    }
+  },
+  "remote": {
+    "title": "Uzak",
+    "signingSecret": "İmza anahtarı",
+    "fx": "Döviz kurları",
+    "fxSync": "Şimdi eşitle",
+    "fxRollback": "Eklenti kurlarını kaldır",
+    "fxSynced": "Döviz kurları eşitlendi",
+    "fxRolledBack": "Eklenti kurları kaldırıldı",
+    "fxSkipped": "Yeni kur kaydedilmedi"
+  },
+  "outbox": {
+    "title": "Olay iletimi",
+    "on": "Olay iletimi açık",
+    "off": "Olay iletimi kapalı",
+    "dead": "Başarısız iletim: {count}",
+    "retry": "Tekrar dene",
+    "clear": "Temizle",
+    "retried": "Yeniden sıraya alındı",
+    "cleared": "Temizlendi"
   }
 }

@@ -6,9 +6,13 @@ import { todayIn } from '../../shared/billing.ts';
 import type { Env } from '../env.ts';
 import { HttpError, readJson } from '../http.ts';
 import type { Digest } from '../notify.ts';
-import { sandboxBootCsp } from '../security-headers.ts';
+import { sandboxBootCsp, sandboxPageCsp } from '../security-headers.ts';
 import { getSettings } from '../store.ts';
+import { clearOutbox, retryOutbox, viewOutbox } from './outbox.ts';
+import { confirmProposal, createProposal, rejectProposal } from './proposals.ts';
 import { putPublicSnapshot, readPublicPlugins } from './public.ts';
+import { fetchCuratedRegistry, fetchRegistryBundle, registrySource } from './registry.ts';
+import { fetchPluginFxRates, parsePluginImport, rollbackPluginFx } from './remote.ts';
 import {
   PluginAssetStore,
   deleteKvValue,
@@ -109,21 +113,112 @@ const BOOT_SCRIPT = `(() => {
 
 export const SANDBOX_BOOT_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>sandbox</title></head><body><script>${BOOT_SCRIPT}</script></body></html>`;
 
+/**
+ * 独立插件页（nav.page）的引导页：同样是 sandbox="allow-scripts" 的不透明来源。只认父窗口的第一条 init：
+ * 带来宿主核对过 SHA-256 的页面源码（html 或 js）与上下文。先装好冻结的 window.calends 桥，再把 HTML 里的样式与内联脚本
+ * 逐个插入执行（外链脚本、样式表与 <base> 一律丢弃，CSP 也不放行）。桥上每个调用都发给父窗口，由宿主按插件授权处理；
+ * ⌘K 与 Esc 转给父窗口，键盘焦点在插件页里时快捷键照常可用。
+ */
+const PAGE_BOOT_SCRIPT = `(() => {
+  'use strict';
+  const MAX_CALL = 65536;
+  let nonce = null;
+  let seq = 0;
+  const pending = new Map();
+  const send = (msg) => parent.postMessage(msg, '*');
+  const call = (method, args) => new Promise((resolve, reject) => {
+    if (!nonce) return reject(new Error('not ready'));
+    let raw;
+    try { raw = JSON.stringify(args === undefined ? null : args); } catch { return reject(new Error('arguments must be JSON')); }
+    if (raw.length > MAX_CALL) return reject(new Error('arguments too large'));
+    const callId = 'c' + (++seq);
+    pending.set(callId, { resolve, reject });
+    send({ type: 'call', nonce, callId, method, args: JSON.parse(raw) });
+  });
+  let context = null;
+  const bridge = Object.freeze({
+    getContext: () => Promise.resolve(context),
+    getData: () => call('getData'),
+    kvGet: (key) => call('kvGet', { key: String(key) }),
+    kvSet: (key, value) => call('kvSet', { key: String(key), value }),
+    propose: (action, args) => call('propose', { action: String(action), args }),
+  });
+  Object.defineProperty(window, 'calends', { value: bridge, writable: false, configurable: false });
+  const mount = (entry) => {
+    if (entry.kind === 'js') {
+      const s = document.createElement('script');
+      s.textContent = entry.source;
+      document.body.appendChild(s);
+      return;
+    }
+    const doc = new DOMParser().parseFromString(entry.source, 'text/html');
+    for (const el of doc.querySelectorAll('script[src], link, base, meta[http-equiv], iframe, object, embed, form')) el.remove();
+    for (const st of doc.head.querySelectorAll('style')) document.head.appendChild(document.importNode(st, true));
+    // 只执行插件页面自己的脚本：DOMParser 解析出的脚本不会运行，逐个换成新建的内联脚本
+    const scripts = [];
+    for (const node of [...doc.body.childNodes]) {
+      const n = document.importNode(node, true);
+      if (n.nodeType === 1) {
+        if (n.tagName === 'SCRIPT') scripts.push(n);
+        else scripts.push(...n.querySelectorAll('script'));
+      }
+      document.body.appendChild(n);
+    }
+    for (const st of doc.head.querySelectorAll('script')) {
+      const n = document.importNode(st, true);
+      document.body.appendChild(n);
+      scripts.push(n);
+    }
+    for (const old of scripts) {
+      const s = document.createElement('script');
+      s.textContent = old.textContent;
+      old.replaceWith(s);
+    }
+  };
+  addEventListener('message', (ev) => {
+    if (ev.source !== parent) return;
+    const m = ev.data;
+    if (!m || typeof m !== 'object' || typeof m.nonce !== 'string') return;
+    if (m.type === 'init') {
+      if (nonce) return;
+      if (!m.entry || (m.entry.kind !== 'html' && m.entry.kind !== 'js') || typeof m.entry.source !== 'string') return;
+      nonce = m.nonce;
+      context = Object.freeze(m.context && typeof m.context === 'object' ? JSON.parse(JSON.stringify(m.context)) : {});
+      try { mount(m.entry); send({ type: 'mounted', nonce }); } catch { send({ type: 'error', nonce }); }
+      return;
+    }
+    if (m.nonce !== nonce || m.type !== 'reply' || typeof m.callId !== 'string') return;
+    const p = pending.get(m.callId);
+    if (!p) return;
+    pending.delete(m.callId);
+    if (m.ok) p.resolve(m.value);
+    else p.reject(new Error(typeof m.error === 'string' ? m.error : 'failed'));
+  });
+  addEventListener('keydown', (e) => {
+    const k = (e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k' ? 'k' : e.key === 'Escape' ? 'Escape' : '';
+    if (!k || !nonce) return;
+    e.preventDefault();
+    send({ type: 'shortcut', nonce, key: k, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
+  }, true);
+  send({ type: 'ready' });
+})();`;
+
+export const PAGE_BOOT_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>plugin</title><style>html,body{margin:0;background:transparent;font:14px/1.5 system-ui,sans-serif;color-scheme:light dark}</style></head><body><script>${PAGE_BOOT_SCRIPT}</script></body></html>`;
+
+/** 两个引导页共用的响应头：不带 Cross-Origin-Resource-Policy（不透明来源的 iframe 要能加载） */
+const bootHeaders = (csp: string) => ({
+  'content-type': 'text/html; charset=utf-8',
+  'content-security-policy': csp,
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'cache-control': 'no-store',
+});
+
 /** 登录前的插件接口：引导页与公开快照；其他路径返回 undefined 交给后面的登录检查 */
 export async function pluginPreAuth(req: Request, env: Env, path: string, dev: boolean): Promise<Response | undefined> {
   if (req.method !== 'GET') return undefined;
-  if (path === `${PREFIX}/sandbox-boot`) {
-    // 不带 Cross-Origin-Resource-Policy：不透明来源的 iframe 要能加载它
-    return new Response(SANDBOX_BOOT_HTML, {
-      headers: {
-        'content-type': 'text/html; charset=utf-8',
-        'content-security-policy': sandboxBootCsp(),
-        'x-content-type-options': 'nosniff',
-        'referrer-policy': 'no-referrer',
-        'cache-control': 'no-store',
-      },
-    });
-  }
+  if (path === `${PREFIX}/sandbox-boot`) return new Response(SANDBOX_BOOT_HTML, { headers: bootHeaders(sandboxBootCsp()) });
+  if (path === `${PREFIX}/page-boot`) return new Response(PAGE_BOOT_HTML, { headers: bootHeaders(sandboxPageCsp()) });
   if (path === `${PREFIX}/public`) {
     if (!(await getSettings(env)).publicView && !dev) return json({ error: t('server.notPublic') }, 404);
     return json(await readPublicPlugins(env));
@@ -207,6 +302,17 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     const v = b.pluginId === null || b.pluginId === undefined ? null : { pluginId: String(b.pluginId), themeId: String(b.themeId ?? '') };
     return json({ activeTheme: (await setActiveTheme(env, v)) ?? null });
   }
+  if (sub === '/registry/fetch' && method === 'POST') {
+    const src = registrySource(env, await asObject(req));
+    return json({ registry: await fetchCuratedRegistry(env, src.url, src.keys) });
+  }
+  if (sub === '/registry/bundle' && method === 'POST') {
+    const b = await asObject(req);
+    const src = registrySource(env, b);
+    return json(await fetchRegistryBundle(env, src.url, src.keys, b.id));
+  }
+  const proposal = /^\/proposals\/([0-9a-f-]{36})\/(confirm|reject)$/.exec(sub);
+  if (proposal && method === 'POST') return json(proposal[2] === 'confirm' ? await confirmProposal(env, proposal[1]) : await rejectProposal(env, proposal[1]));
   const entity = /^\/entity\/([a-z]+)\/([\w-]{1,100})$/.exec(sub);
   if (entity) {
     if (method === 'GET') return json({ entities: await readEntities(env, entity[1], entity[2]) });
@@ -242,6 +348,30 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
   if (rest === 'public-snapshot' && method === 'PUT') {
     const b = await asObject(req);
     return json(await putPublicSnapshot(env, id, b));
+  }
+  if (rest === 'proposals' && method === 'POST') return json(await createProposal(env, id, await asObject(req)), 201);
+  if (rest === 'fx/sync' && method === 'POST') {
+    const b = await asObject(req);
+    return json(await fetchPluginFxRates(env, id, typeof b.date === 'string' ? b.date : undefined));
+  }
+  if (rest === 'fx/rollback' && method === 'POST') return json({ removed: await rollbackPluginFx(env, id) });
+  if (rest === 'import/parse' && method === 'POST') return json(await parsePluginImport(env, id, (await asObject(req)).text));
+  if (rest.startsWith('outbox')) {
+    const p = await getPlugin(env, id);
+    if (!p) throw new HttpError(404, 'plugin not found', 'not_found');
+    if (rest === 'outbox' && method === 'GET') return json(await viewOutbox(env, p));
+    if (rest === 'outbox' && method === 'DELETE') return json({ removed: await clearOutbox(env, id) });
+    if (rest === 'outbox/retry' && method === 'POST') return json({ retried: await retryOutbox(env, id) });
+    if (rest === 'outbox/enabled' && method === 'PUT') {
+      const b = await asObject(req);
+      if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid enabled', 'invalid_request');
+      if (b.enabled && !p.manifest.contributes.remote?.outbox) throw new HttpError(409, 'plugin does not provide outbox', 'hook_unavailable');
+      const { outboxEnabled: _prev, ...rest } = p.userConfig;
+      const updated = await setPluginConfig(env, id, { config: b.enabled ? { ...rest, outboxEnabled: true } : rest });
+      // 关闭投递时清掉尚未发出的待投递快照，防止日后重新打开时把旧数据发出去
+      if (!b.enabled) await env.DB.prepare("DELETE FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(id).run();
+      return json({ plugin: await pluginView(env, updated) });
+    }
   }
   if (rest === 'webhook/test' && method === 'POST') {
     const b = await asObject(req);

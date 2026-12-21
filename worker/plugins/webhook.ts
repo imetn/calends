@@ -3,10 +3,12 @@
 import { validateWebhookTemplate, type WebhookChannelTemplate } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
 import { EgressCircuitBreaker, egressPlugin, type PluginEgressOptions } from '../egress.ts';
-import { toMarkdown, toText } from '../integrations/channels.ts';
 import type { Digest } from '../notify.ts';
 import { isPublicHttpsUrl } from '../url-guard.ts';
+import { digestFields, remotePluginChannels } from './remote.ts';
 import { effectiveConfig, listPlugins, readSecrets, type InstalledPlugin } from './store.ts';
+
+export { digestFields };
 
 const PLACEHOLDER_RE = /\{\{\s*([^{}]*?)\s*\}\}/g;
 const breaker = new EgressCircuitBreaker({ threshold: 5, cooldownMs: 10 * 60_000 });
@@ -16,20 +18,6 @@ export interface PluginChannel {
   id: string;
   name: string;
   send(d: Digest): Promise<void>;
-}
-
-/** 提醒在模板里可用的字段（与 shared/plugin-contract.ts 的 DIGEST_PLACEHOLDERS 一致） */
-export function digestFields(d: Digest, siteUrl: string): Record<string, string> {
-  return {
-    subject: d.subject,
-    title: d.title ?? d.subject,
-    intro: d.intro,
-    kind: d.kind,
-    date: d.date ?? '',
-    text: toText(d, siteUrl),
-    markdown: toMarkdown(d, siteUrl),
-    url: `${siteUrl}/`,
-  };
 }
 
 /** 按 JSON 字符串转义：模板校验保证占位符都在字符串字面量里，换进去的值不能闭合引号注入新字段 */
@@ -104,7 +92,7 @@ async function channelOf(env: Env, p: InstalledPlugin, raw: WebhookChannelTempla
 
 /**
  * 已启用插件的 Webhook 渠道。only：只要某一个（plugin:<id>:<模板>），给测试发送用。
- * 只看 Tier 1 声明式包；表不存在（旧库、测试替身）时当作没有插件渠道，绝不影响核心渠道的发送。
+ * Tier 1 声明式包与 Tier 3 远程渠道；表不存在（旧库、测试替身）时当作没有插件渠道，绝不影响核心渠道的发送。
  */
 export async function pluginChannels(env: Env, only?: string): Promise<PluginChannel[]> {
   let plugins: InstalledPlugin[];
@@ -122,5 +110,6 @@ export async function pluginChannels(env: Env, only?: string): Promise<PluginCha
       if (c) out.push(c);
     }
   }
-  return out;
+  // Tier 3 远程提醒渠道：同样只在启用且用户填了签名密钥时出现
+  return out.concat(await remotePluginChannels(env, plugins, only).catch(() => []));
 }

@@ -8,7 +8,10 @@ import {
   type CardSlot,
   type CatalogPackEntry,
   type PluginCardDecl,
+  type PluginCommand,
   type PluginEditorSection,
+  type PluginPageDecl,
+  type PluginRowAction,
   type PluginManifest,
   type PluginRisk,
   type ThemePack,
@@ -260,4 +263,35 @@ export function editorSections(s: Snapshot): Array<{ plugin: ClientPlugin; secti
 export function catalogEntries(s: Snapshot = snap): CatalogPackEntry[] {
   if (!s.plugins.length || safeMode()) return [];
   return s.plugins.filter(enabled).flatMap((p) => (p.manifest.contributes.catalogs ?? []).flatMap((c) => c.services));
+}
+
+// ---------- 独立页面、行操作与命令 ----------
+
+/** 能打开独立页面的插件：已启用、Tier 2 以上 */
+const pageHost = (p: ClientPlugin) => enabled(p) && p.tier >= 2 && !!p.manifest.contributes.pages?.length;
+
+/** 插件页面的路由：plugins/<插件 ID>/<页面 ID>，可带行操作的订阅上下文 */
+export const pluginPagePath = (pluginId: string, pageId: string, subId?: string) =>
+  `plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}${subId ? `?subId=${encodeURIComponent(subId)}` : ''}`;
+
+/** 已启用插件的独立页面；安全模式或没有时为空数组（侧栏与「更多」据此决定是否渲染任何东西） */
+export function pagesFor(s: Snapshot = snap): Array<{ plugin: ClientPlugin; page: PluginPageDecl }> {
+  if (!s.plugins.length || safeMode()) return [];
+  return s.plugins.filter(pageHost).flatMap((p) => p.manifest.contributes.pages!.map((page) => ({ plugin: p, page })));
+}
+
+const targetOk = (p: ClientPlugin, page: string) => !!p.manifest.contributes.pages?.some((x) => x.id === page);
+
+export function rowActionsFor(s: Snapshot = snap): Array<{ plugin: ClientPlugin; action: PluginRowAction }> {
+  if (!s.plugins.length || safeMode()) return [];
+  return s.plugins
+    .filter(pageHost)
+    .flatMap((p) => (p.manifest.contributes.rowActions ?? []).filter((a) => targetOk(p, a.page)).map((action) => ({ plugin: p, action })));
+}
+
+export function commandsFor(s: Snapshot = snap): Array<{ plugin: ClientPlugin; command: PluginCommand }> {
+  if (!s.plugins.length || safeMode()) return [];
+  return s.plugins
+    .filter(pageHost)
+    .flatMap((p) => (p.manifest.contributes.commands ?? []).filter((c) => targetOk(p, c.page)).map((command) => ({ plugin: p, command })));
 }

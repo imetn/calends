@@ -283,11 +283,17 @@ export const PluginAssetStore = {
 
 // ---------- 配置与密钥 ----------
 
+/**
+ * 宿主自己的开关（如 Tier 3 事件投递 outboxEnabled）：只存在用户配置里，安装包不能预设，也不参与插件 Schema 校验。
+ */
+export const HOST_CONFIG_KEYS: readonly string[] = ['outboxEnabled'];
+
 /** 来源配置与用户配置合并后的生效配置；声明了 Schema 时按它校验 */
 export function effectiveConfig(
   p: Pick<InstalledPlugin, 'manifest' | 'sourceConfig' | 'userConfig'>,
 ): { ok: true; value: Record<string, unknown> } | { ok: false; issues: Issue[] } {
-  const merged = { ...p.sourceConfig, ...p.userConfig };
+  const merged: Record<string, unknown> = { ...p.sourceConfig, ...p.userConfig };
+  for (const k of HOST_CONFIG_KEYS) delete merged[k];
   if (!p.manifest.config) return { ok: true, value: merged };
   const r = validateJsonSchema(p.manifest.config, merged);
   return r.ok ? { ok: true, value: r.value as Record<string, unknown> } : r;
@@ -401,6 +407,7 @@ export async function installBundle(env: Env, b: PluginBundle): Promise<Installe
   const webhookFieldKeys = new Set((manifest.contributes.webhooks ?? []).flatMap((w) => w.fields.map((f) => f.key)));
   for (const k of Object.keys(sourceConfig)) {
     if (webhookFieldKeys.has(k)) throw bad(`bundle may not preset webhook field "${k}"`, 'webhook_preset_forbidden');
+    if (HOST_CONFIG_KEYS.includes(k)) throw bad(`bundle may not preset host setting "${k}"`, 'host_preset_forbidden');
   }
   const userConfig = prev?.userConfig ?? {};
   const cfg = effectiveConfig({ manifest, sourceConfig, userConfig });
@@ -528,7 +535,8 @@ export async function setActiveTheme(env: Env, v: ActiveTheme | null): Promise<A
 // ---------- 插件 kv ----------
 
 export async function listKv(env: Env, id: string): Promise<Record<string, unknown>> {
-  await mustGet(env, id);
+  const p = await mustGet(env, id);
+  if (!canWrite(p, 'plugin:kv')) throw bad('plugin may not access kv', 'forbidden', 403);
   const rows = await env.DB.prepare('SELECT key, value FROM plugin_kv WHERE plugin_id = ?1 ORDER BY key').bind(id).all<{ key: string; value: string }>();
   return Object.fromEntries(rows.results.map((r) => [r.key, JSON.parse(r.value)]));
 }
@@ -691,11 +699,11 @@ export async function saveEntities(env: Env, entityType: string, entityId: strin
  * 插件已卸载或清单不再声明的资源与公开快照，以及对象存储里无人引用的插件内容。
  */
 export async function sweepPluginOrphans(env: Env, now = Date.now()): Promise<number> {
-  const nowIso = new Date(now).toISOString();
   const res = await env.DB.batch([
     env.DB.prepare("DELETE FROM plugin_entity WHERE entity_type = 'subscription' AND entity_id NOT IN (SELECT id FROM subscriptions)"),
     env.DB.prepare('DELETE FROM plugin_entity WHERE plugin_id NOT IN (SELECT id FROM plugins)'),
-    env.DB.prepare('DELETE FROM plugin_proposals WHERE expires_at < ?1').bind(nowIso),
+    // 过期提案多留一小时：按小时计的提案限流要数到它们
+    env.DB.prepare('DELETE FROM plugin_proposals WHERE expires_at < ?1').bind(new Date(now - 3_600_000).toISOString()),
     env.DB.prepare('DELETE FROM plugin_assets WHERE plugin_id NOT IN (SELECT id FROM plugins)'),
     env.DB.prepare('DELETE FROM plugin_public_snapshots WHERE plugin_id NOT IN (SELECT id FROM plugins)'),
   ]);

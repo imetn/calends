@@ -1,0 +1,50 @@
+{
+  "manifest": {
+    "id": "nord-theme",
+    "name": "Nord",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 1,
+    "description": "Arctic, north-bluish theme in light and dark.",
+    "author": "Calends examples",
+    "contributes": {
+      "themes": [
+        {
+          "id": "nord",
+          "name": "Nord",
+          "targets": ["app", "public"],
+          "light": {
+            "bg": "#eceff4",
+            "sidebar": "#e5e9f0",
+            "card": "#e5e9f0",
+            "card-2": "#d8dee9",
+            "label": "#2e3440",
+            "label-2": "#4c566a",
+            "label-3": "#4c566a",
+            "ink": "#2e3440",
+            "on-ink": "#eceff4",
+            "accent": "#4c6a92",
+            "accent-solid": "#5e81ac",
+            "line": "#d8dee9",
+            "sep": "#d8dee9"
+          },
+          "dark": {
+            "bg": "#2e3440",
+            "sidebar": "#3b4252",
+            "card": "#3b4252",
+            "card-2": "#434c5e",
+            "label": "#eceff4",
+            "label-2": "#d8dee9",
+            "label-3": "#d8dee9",
+            "ink": "#eceff4",
+            "on-ink": "#2e3440",
+            "accent": "#88c0d0",
+            "accent-solid": "#88c0d0",
+            "line": "#434c5e",
+            "sep": "#434c5e"
+          }
+        }
+      ]
+    }
+  }
+}

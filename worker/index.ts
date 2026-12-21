@@ -126,6 +126,7 @@ import { HttpError, readJson } from './http.ts';
 import { applyHtmlSecurityHeaders } from './security-headers.ts';
 import { isPluginPath, pluginPreAuth, pluginRoutes } from './plugins/routes.ts';
 import { isEntityConflict, prepareEntityWrites, sweepPluginOrphans } from './plugins/store.ts';
+import { flushPluginOutbox, scheduledPluginEvents } from './plugins/outbox.ts';
 import {
   backupWithFiles,
   decodedFileHeader,
@@ -1178,12 +1179,23 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
   }
 }
 
+/** Tier 3 事件投递：没有打开投递的插件时两步都只读一次插件表、不写任何东西；失败只记日志 */
+async function scheduledOutbox(env: Env, now: number): Promise<void> {
+  try {
+    await scheduledPluginEvents(env, now);
+    await flushPluginOutbox(env, now);
+  } catch (e) {
+    console.error('[plugins:outbox]', e);
+  }
+}
+
 async function handleScheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
   await ensureMigrated(env);
   // 通知每刻钟检查；原有的每日维护仍只在 UTC 整点执行。
   if (new Date(controller.scheduledTime).getUTCMinutes() >= 15) {
     await scheduledNotifications(env, controller.scheduledTime);
     await scheduledAutoBackup(env, controller.scheduledTime);
+    await scheduledOutbox(env, controller.scheduledTime);
     await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
     return;
   }
@@ -1193,6 +1205,7 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   }
   await scheduledNotifications(env, controller.scheduledTime);
   await scheduledAutoBackup(env, controller.scheduledTime);
+  await scheduledOutbox(env, controller.scheduledTime);
   await sweepFiles(env).catch((e) => console.error('[files]', e));
   await sweepOAuth(env).catch((e) => console.error('[oauth]', e));
   await sweepPluginOrphans(env).catch((e) => console.error('[plugins]', e));

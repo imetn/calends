@@ -1,0 +1,21 @@
+{
+  "manifest": {
+    "id": "bank-csv-importer",
+    "name": "Bank CSV importer",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 3,
+    "description": "Turns a bank statement CSV into subscriptions you can review before importing.",
+    "author": "Calends examples",
+    "capabilities": {
+      "egress": ["https://importer.example.com"]
+    },
+    "contributes": {
+      "remote": {
+        "importerParser": {
+          "endpoint": "https://importer.example.com/parse"
+        }
+      }
+    }
+  }
+}

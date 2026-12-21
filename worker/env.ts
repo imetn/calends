@@ -44,6 +44,9 @@ export interface Env {
   EMAIL_ERROR?: string;
   /** 站点地址（提醒里的链接）；不配置时用访问后台时记下的地址 */
   SITE_URL?: string;
+  /** 精选插件目录（可选）：https 地址与 Ed25519 公钥（64 位十六进制原始公钥或 base64 SPKI），两项都配才生效 */
+  PLUGIN_REGISTRY_URL?: string;
+  PLUGIN_REGISTRY_PUBLIC_KEY?: string;
   BASE_PATH?: string;
   /** 运行方式：install.sh 安装为 installer，其他 Node 安装（含 Docker）为 node；不设即 Cloudflare。只用来给出升级方法 */
   RUNTIME?: string;

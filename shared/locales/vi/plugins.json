@@ -16,7 +16,8 @@
     "writes": "Ghi",
     "contexts": "Chạy trong",
     "egress": "Gửi tới",
-    "none": "Không có"
+    "none": "Không có",
+    "pageNavigate": "Trang có thể tự chuyển hướng"
   },
   "config": {
     "title": "Cấu hình",
@@ -49,9 +50,11 @@
     "low": "Rủi ro thấp",
     "reason": {
       "executable-data-read": "Chạy mã có thể đọc dữ liệu sổ",
-      "nav-page-self-navigation": "Mở trang riêng có thể chuyển sang nơi khác",
+      "nav-page-self-navigation": "Mở trang riêng có thể tự chuyển hướng và gửi dữ liệu sổ đã đọc ra trang web bên ngoài",
       "data-read-with-egress": "Có thể đọc dữ liệu và gửi yêu cầu ra ngoài",
-      "webhook-fixed-destination": "Gửi nhắc nhở tới một máy chủ cố định"
+      "webhook-fixed-destination": "Gửi nhắc nhở tới một máy chủ cố định",
+      "proposal-write": "Có thể đề xuất thay đổi sổ, mỗi thay đổi cần bạn xác nhận",
+      "remote-hooks": "Gửi dữ liệu đến máy chủ riêng của tiện ích"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "Gửi thử",
     "sent": "Đã gửi thử",
     "failed": "Gửi thử thất bại"
+  },
+  "nav": {
+    "section": "Tiện ích"
+  },
+  "page": {
+    "failed": "Không tải được trang tiện ích này",
+    "retry": "Thử lại",
+    "readsData": "Đọc dữ liệu sổ"
+  },
+  "proposal": {
+    "title": "Xem lại thay đổi",
+    "reject": "Từ chối",
+    "confirm": "Xác nhận",
+    "target": "Gói đăng ký",
+    "new": "Mới",
+    "added": "Đã thêm: {count}",
+    "removed": "Đã xoá: {count}",
+    "action": {
+      "create_subscription": "Thêm gói đăng ký",
+      "update_subscription": "Sửa gói đăng ký",
+      "record_payment": "Ghi khoản thanh toán",
+      "record_receivable": "Ghi khoản thu"
+    },
+    "field": {
+      "name": "Tên",
+      "price": "Giá",
+      "currency": "Tiền tệ",
+      "cycle": "Chu kỳ thanh toán",
+      "start": "Ngày bắt đầu",
+      "status": "Trạng thái",
+      "category": "Danh mục",
+      "methodId": "Phương thức thanh toán",
+      "notes": "Ghi chú",
+      "tags": "Thẻ",
+      "url": "Trang web",
+      "payments": "Thanh toán",
+      "phases": "Lịch sử gói"
+    }
+  },
+  "remote": {
+    "title": "Từ xa",
+    "signingSecret": "Khoá ký",
+    "fx": "Tỷ giá",
+    "fxSync": "Đồng bộ ngay",
+    "fxRollback": "Gỡ tỷ giá của tiện ích",
+    "fxSynced": "Đã đồng bộ tỷ giá",
+    "fxRolledBack": "Đã gỡ tỷ giá của tiện ích",
+    "fxSkipped": "Không lưu tỷ giá mới nào"
+  },
+  "outbox": {
+    "title": "Gửi sự kiện",
+    "on": "Đã bật gửi sự kiện",
+    "off": "Đã tắt gửi sự kiện",
+    "dead": "Gửi thất bại: {count}",
+    "retry": "Thử lại",
+    "clear": "Xoá",
+    "retried": "Đã xếp hàng lại",
+    "cleared": "Đã xoá"
   }
 }

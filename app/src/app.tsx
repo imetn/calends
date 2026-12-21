@@ -42,6 +42,7 @@ import { locale, t } from '../../shared/i18n.ts';
 import { initialLocale, loadLocale, preferredLocale } from './i18n.ts';
 import { loadPlugins, refreshLocaleOverlay, usePlugins } from './plugins/runtime.ts';
 import { PublicSnapshotPublisher } from './plugins/CardSpecRenderer.tsx';
+import { PluginNav, usePluginCommands, usePluginMobileItems } from './plugins/PluginNav.tsx';
 import { monthEnd } from '../../shared/metrics.ts';
 import { useTextSearch } from './use-search.ts';
 import { installTitleTips } from './components/title-tips.ts';
@@ -62,6 +63,8 @@ const Ai = lazy(() => loadAi().then((m) => ({ default: m.Ai })));
 const Review = lazy(() => loadReview().then((m) => ({ default: m.Review })));
 const Files = lazy(() => loadFiles().then((m) => ({ default: m.Files })));
 const PluginsSettings = lazy(() => import('./views/PluginsSettings.tsx').then((m) => ({ default: m.PluginsSettings })));
+// 插件独立页：只有装了声明 nav.page 的插件并打开时才加载
+const PluginPageView = lazy(() => import('./plugins/PluginPageView.tsx').then((m) => ({ default: m.PluginPageView })));
 const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
 function prefetchViews() {
   const run = () => [loadCalendar, loadWallet, loadAi, loadReview, loadAssistant, loadFiles].forEach((load) => void load().catch(() => {}));
@@ -339,6 +342,7 @@ function Sidebar({
           </a>
         );
       })}
+      <PluginNav route={route} />
       <div className="side-scroll side-recent">
         {showUpcoming && upcoming.length > 0 && <div className="side-label">{t('app.sidebar.upcoming')}</div>}
         {showUpcoming &&
@@ -422,7 +426,9 @@ function Palette({
   };
   const nav = [...navOf(state.settings), { path: 'settings', label: t('app.nav.settings'), icon: 'gear' }];
   const addKeywords = t('app.palette.addKeywords');
-  const matches = useTextSearch([...state.subscriptions.map(haystack), ...nav.map((n) => n.label), addKeywords]);
+  // 插件命令：没有时是空数组，搜索索引与条目都与原来一样
+  const commands = usePluginCommands();
+  const matches = useTextSearch([...state.subscriptions.map(haystack), ...nav.map((n) => n.label), addKeywords, ...commands.map((c) => c.label)]);
   const subs = state.subscriptions
     // Multiple words must all match, as before.
     .filter((s) => !lower || lower.split(/\s+/).every((w) => matches(w, haystack(s))))
@@ -459,6 +465,19 @@ function Palette({
         </>
       ),
     })),
+    ...commands
+      .filter((c) => matches(lower, c.label))
+      .map((c) => ({
+        key: c.key,
+        run: () => navigate(c.path),
+        el: (
+          <>
+            <Icon name={c.icon} />
+            {c.label}
+            <small>{c.source}</small>
+          </>
+        ),
+      })),
     ...(!state.readonly && matches(lower, addKeywords)
       ? [
           {
@@ -545,6 +564,7 @@ function App() {
   const collapsed = collapsedPref === '1';
   const setCollapsed = (v: boolean) => setCollapsedPref(v ? '1' : '0');
   const [more, setMore] = useState(false);
+  const pluginMore = usePluginMobileItems();
   const loaded = !!state;
   useEffect(() => {
     if (loaded) prefetchViews();
@@ -671,11 +691,14 @@ function App() {
   };
   const viewing = state.subscriptions.find((s) => s.id === viewId);
   const mobile = narrow ? mobileOf(state.settings, ro, wideDock) : null;
+  // 插件页只进「更多」，不占底栏胶囊的位置
+  const mobileMore = mobile && pluginMore.length ? [...mobile.more, ...pluginMore] : mobile?.more;
   // 手机端 AI 入口里的「助手 | 连接」切换
   const aiSwitch = mobile?.aiSwitch ? <AiSwitch route={route} /> : undefined;
 
   let view;
-  if (route.startsWith('cat/')) view = <List key={route} state={state} today={d} onOpen={open} onAdd={add} category={route.slice(4)} />;
+  if (route.startsWith('plugins/')) view = <PluginPageView route={route} state={state} today={d} />;
+  else if (route.startsWith('cat/')) view = <List key={route} state={state} today={d} onOpen={open} onAdd={add} category={route.slice(4)} />;
   else
     switch (route) {
       case 'calendar':
@@ -767,7 +790,7 @@ function App() {
       {mobile && (
         <Dock
           bar={mobile.bar}
-          more={mobile.more}
+          more={mobileMore!}
           route={route}
           open={more}
           onOpen={setMore}

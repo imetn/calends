@@ -16,7 +16,8 @@
     "writes": "写入",
     "contexts": "运行于",
     "egress": "发往",
-    "none": "无"
+    "none": "无",
+    "pageNavigate": "页面可自行跳转"
   },
   "config": {
     "title": "配置",
@@ -49,9 +50,11 @@
     "low": "低风险",
     "reason": {
       "executable-data-read": "会运行代码并读取账本数据",
-      "nav-page-self-navigation": "提供可自行跳转的独立页面",
+      "nav-page-self-navigation": "独立页面可自行跳转，能将读到的账本数据外传至外部网站",
       "data-read-with-egress": "能读取数据并向外发送请求",
-      "webhook-fixed-destination": "把提醒发往固定的服务器"
+      "webhook-fixed-destination": "把提醒发往固定的服务器",
+      "proposal-write": "可提出改账建议，每一笔都要你确认",
+      "remote-hooks": "会把数据发往插件自己的服务器"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "发送测试",
     "sent": "已发送测试",
     "failed": "测试失败"
+  },
+  "nav": {
+    "section": "插件"
+  },
+  "page": {
+    "failed": "插件页面没能加载",
+    "retry": "重试",
+    "readsData": "可读取账本数据"
+  },
+  "proposal": {
+    "title": "确认改动",
+    "reject": "拒绝",
+    "confirm": "确认",
+    "target": "订阅",
+    "new": "新建",
+    "added": "新增 {count} 条",
+    "removed": "删除 {count} 条",
+    "action": {
+      "create_subscription": "新建订阅",
+      "update_subscription": "修改订阅",
+      "record_payment": "记录付款",
+      "record_receivable": "记录收款"
+    },
+    "field": {
+      "name": "名称",
+      "price": "价格",
+      "currency": "币种",
+      "cycle": "计费周期",
+      "start": "开始日期",
+      "status": "状态",
+      "category": "分类",
+      "methodId": "付款方式",
+      "notes": "备注",
+      "tags": "标签",
+      "url": "网站",
+      "payments": "付款记录",
+      "phases": "套餐历史"
+    }
+  },
+  "remote": {
+    "title": "远程",
+    "signingSecret": "签名密钥",
+    "fx": "汇率",
+    "fxSync": "立即同步",
+    "fxRollback": "撤回插件汇率",
+    "fxSynced": "已同步汇率",
+    "fxRolledBack": "已撤回插件汇率",
+    "fxSkipped": "没有保存新的汇率"
+  },
+  "outbox": {
+    "title": "事件投递",
+    "on": "已开启事件投递",
+    "off": "已关闭事件投递",
+    "dead": "投递失败 {count} 条",
+    "retry": "重试",
+    "clear": "清空",
+    "retried": "已重新排队",
+    "cleared": "已清空"
   }
 }

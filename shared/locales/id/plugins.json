@@ -16,7 +16,8 @@
     "writes": "Menulis",
     "contexts": "Berjalan di",
     "egress": "Mengirim ke",
-    "none": "Tidak ada"
+    "none": "Tidak ada",
+    "pageNavigate": "Halaman dapat berpindah keluar"
   },
   "config": {
     "title": "Konfigurasi",
@@ -49,9 +50,11 @@
     "low": "Risiko rendah",
     "reason": {
       "executable-data-read": "Menjalankan kode yang bisa membaca data buku",
-      "nav-page-self-navigation": "Membuka halamannya sendiri yang bisa berpindah situs",
+      "nav-page-self-navigation": "Membuka halaman sendiri yang dapat berpindah keluar dan mengirim data buku yang dibaca ke situs eksternal",
       "data-read-with-egress": "Bisa membaca data dan mengirim permintaan keluar",
-      "webhook-fixed-destination": "Mengirim pengingat ke server tetap"
+      "webhook-fixed-destination": "Mengirim pengingat ke server tetap",
+      "proposal-write": "Dapat mengusulkan perubahan buku besar, setiap usulan perlu konfirmasi Anda",
+      "remote-hooks": "Mengirim data ke server milik plugin"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "Kirim uji",
     "sent": "Uji terkirim",
     "failed": "Uji gagal"
+  },
+  "nav": {
+    "section": "Plugin"
+  },
+  "page": {
+    "failed": "Halaman plugin ini tidak dapat dimuat",
+    "retry": "Coba lagi",
+    "readsData": "Membaca data buku besar"
+  },
+  "proposal": {
+    "title": "Tinjau perubahan",
+    "reject": "Tolak",
+    "confirm": "Konfirmasi",
+    "target": "Langganan",
+    "new": "Baru",
+    "added": "Ditambahkan: {count}",
+    "removed": "Dihapus: {count}",
+    "action": {
+      "create_subscription": "Tambah langganan",
+      "update_subscription": "Ubah langganan",
+      "record_payment": "Catat pembayaran",
+      "record_receivable": "Catat piutang"
+    },
+    "field": {
+      "name": "Nama",
+      "price": "Harga",
+      "currency": "Mata uang",
+      "cycle": "Siklus tagihan",
+      "start": "Tanggal mulai",
+      "status": "Status",
+      "category": "Kategori",
+      "methodId": "Metode pembayaran",
+      "notes": "Catatan",
+      "tags": "Tag",
+      "url": "Situs web",
+      "payments": "Pembayaran",
+      "phases": "Riwayat paket"
+    }
+  },
+  "remote": {
+    "title": "Jarak jauh",
+    "signingSecret": "Rahasia tanda tangan",
+    "fx": "Kurs",
+    "fxSync": "Sinkronkan sekarang",
+    "fxRollback": "Hapus kurs plugin",
+    "fxSynced": "Kurs disinkronkan",
+    "fxRolledBack": "Kurs plugin dihapus",
+    "fxSkipped": "Tidak ada kurs baru yang disimpan"
+  },
+  "outbox": {
+    "title": "Pengiriman peristiwa",
+    "on": "Pengiriman peristiwa aktif",
+    "off": "Pengiriman peristiwa nonaktif",
+    "dead": "Pengiriman gagal: {count}",
+    "retry": "Coba lagi",
+    "clear": "Kosongkan",
+    "retried": "Diantrekan lagi",
+    "cleared": "Dikosongkan"
   }
 }

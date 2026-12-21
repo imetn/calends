@@ -13,6 +13,7 @@ import { backupAdapter, type BackupStore } from './integrations/backup.ts';
 import { normalizeEndpoint, type S3Config } from './s3.ts';
 import { getKv, getRev, putKv } from './store.ts';
 import { exportPluginSecrets } from './plugins/backup.ts';
+import { remoteBackupStore } from './plugins/remote.ts';
 import { getPluginRev } from './plugins/store.ts';
 import type { DavConfig } from './webdav.ts';
 
@@ -24,6 +25,8 @@ export const KEEP_DEFAULT = 30;
 export const KEEP_MAX = 365;
 
 export type BackupKind = 's3' | 'webdav';
+/** 备份目标：内置的 S3 / WebDAV，或 Tier 3 插件提供的远程备份存储（只收密文，永不带插件密钥） */
+export type BackupTargetKind = BackupKind | 'plugin';
 export interface S3Target extends S3Config {
   /** 桶里的文件夹，可空 */
   prefix: string;
@@ -35,7 +38,9 @@ export interface DavTarget extends DavConfig {
 
 export interface AutoBackupConfig {
   enabled: boolean;
-  kind: BackupKind;
+  kind: BackupTargetKind;
+  /** kind 为 plugin 时：提供 backup.store 的插件 ID */
+  pluginId?: string;
   s3?: S3Target;
   webdav?: DavTarget;
   key: BackupKey;
@@ -61,7 +66,8 @@ export interface AutoBackupStatus {
 export interface AutoBackupView {
   configured: boolean;
   enabled: boolean;
-  kind: BackupKind;
+  kind: BackupTargetKind;
+  pluginId?: string;
   s3: { endpoint: string; bucket: string; prefix: string; accessKeyId: string; saved: boolean };
   webdav: { url: string; folder: string; username: string; saved: boolean };
   keep: number;
@@ -72,7 +78,8 @@ export interface AutoBackupView {
 /** 保存请求：不带 kind 表示只切换开关 */
 export interface AutoBackupInput {
   enabled?: boolean;
-  kind?: BackupKind;
+  kind?: BackupTargetKind;
+  pluginId?: string;
   s3?: Partial<S3Target>;
   webdav?: Partial<DavTarget>;
   key?: BackupKey;
@@ -95,6 +102,7 @@ export async function viewAutoBackup(env: Env): Promise<AutoBackupView> {
     configured: !!c,
     enabled: !!c?.enabled,
     kind: c?.kind ?? 's3',
+    ...(c?.kind === 'plugin' && c.pluginId ? { pluginId: c.pluginId } : {}),
     s3: {
       endpoint: c?.s3?.endpoint ?? '',
       bucket: c?.s3?.bucket ?? '',
@@ -152,10 +160,14 @@ function davTarget(b: Partial<DavTarget> | undefined, cur: DavTarget | undefined
 
 /** 备份落在哪里：换了这个就清掉内容指纹，下一次一定上传 */
 const placeOf = (c: AutoBackupConfig) =>
-  c.kind === 's3' ? `s3 ${c.s3?.endpoint} ${c.s3?.bucket} ${c.s3?.prefix}` : `webdav ${c.webdav?.url} ${c.webdav?.folder}`;
+  c.kind === 'plugin'
+    ? `plugin ${c.pluginId}`
+    : c.kind === 's3'
+      ? `s3 ${c.s3?.endpoint} ${c.s3?.bucket} ${c.s3?.prefix}`
+      : `webdav ${c.webdav?.url} ${c.webdav?.folder}`;
 
 /** 「含插件密钥」开关：不传沿用旧值，显式传 false 或第三方插件目标时必须关闭 */
-function includeSecretsOf(b: AutoBackupInput, cur: AutoBackupConfig | undefined, kind: BackupKind): boolean {
+function includeSecretsOf(b: AutoBackupInput, cur: AutoBackupConfig | undefined, kind: BackupTargetKind): boolean {
   if (kind !== 's3' && kind !== 'webdav') return false;
   return b.includePluginSecrets === undefined ? !!cur?.includePluginSecrets : b.includePluginSecrets === true;
 }
@@ -177,8 +189,10 @@ export async function saveAutoBackup(env: Env, b: AutoBackupInput): Promise<Auto
     await putKv(env, CONFIG_KEY, next);
     return next;
   }
-  const kind: BackupKind = b.kind === 'webdav' ? 'webdav' : 's3';
-  const target = kind === 's3' ? s3Target(b.s3, cur?.s3) : davTarget(b.webdav, cur?.webdav);
+  const kind: BackupTargetKind = b.kind === 'webdav' ? 'webdav' : b.kind === 'plugin' ? 'plugin' : 's3';
+  const pluginId = kind === 'plugin' ? String(b.pluginId ?? '') : '';
+  if (kind === 'plugin' && !/^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/.test(pluginId)) return t('server.autobackup.notConfigured');
+  const target = kind === 'plugin' ? undefined : kind === 's3' ? s3Target(b.s3, cur?.s3) : davTarget(b.webdav, cur?.webdav);
   if (typeof target === 'string') return target;
   const key = b.key === undefined ? cur?.key : b.key;
   const keep = Number(b.keep ?? KEEP_DEFAULT);
@@ -189,9 +203,11 @@ export async function saveAutoBackup(env: Env, b: AutoBackupInput): Promise<Auto
     kind,
     s3: cur?.s3,
     webdav: cur?.webdav,
-    [kind]: target,
+    ...(target ? { [kind]: target } : {}),
+    ...(kind === 'plugin' ? { pluginId } : {}),
     key,
     keep,
+    // 第三方插件目标：即使调用方传 true 也不带插件密钥
     ...(includeSecretsOf(b, cur, kind) ? { includePluginSecrets: true } : {}),
   };
   await putKv(env, CONFIG_KEY, next);
@@ -236,7 +252,11 @@ export function filesToPrune(names: string[], keep: number, current?: string): s
 }
 
 /** 按配置取备份位置；kind 与设置不符或设置缺失时抛「未配置」 */
-function storeOf(c: AutoBackupConfig): BackupStore {
+function storeOf(env: Env, c: AutoBackupConfig): BackupStore {
+  if (c.kind === 'plugin') {
+    if (!c.pluginId) throw new Error(t('server.autobackup.notConfigured'));
+    return remoteBackupStore(env, c.pluginId);
+  }
   const store = backupAdapter(c.kind)?.open(c);
   if (!store) throw new Error(t('server.autobackup.notConfigured'));
   return store;
@@ -285,7 +305,7 @@ export async function runAutoBackup(env: Env, o: { force?: boolean; reason?: 'be
       await putKv(env, STATUS_KEY, next);
       return next;
     }
-    const store = storeOf(c);
+    const store = storeOf(env, c);
     const file = await store.put(backupFileName(now, o.reason), await sealBackup(JSON.stringify(backup), c.key));
     const next: AutoBackupStatus = { lastAt: now, lastFile: file, lastHash: hash, ...revs, lastTryAt: now, failures: 0 };
     await putKv(env, STATUS_KEY, next);

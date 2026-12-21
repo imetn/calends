@@ -168,3 +168,61 @@
   font: var(--fs-2) / 1.5 var(--mono);
   resize: vertical;
 }
+/* 插件独立页、改账确认卡与远程钩子操作 */
+.plg-page-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.plg-page-title .badge {
+  text-decoration: none;
+}
+.plg-page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 120px);
+}
+.plg-page-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 480px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  opacity: 0;
+}
+.plg-page-frame.on {
+  opacity: 1;
+}
+.plg-page-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  color: var(--label-2);
+}
+.plg-page-failed p {
+  margin: 0;
+}
+.plg-proposal-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plg-diff {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.plg-diff s {
+  color: var(--label-3);
+}
+.plg-actions {
+  display: inline-flex;
+  gap: 8px;
+}

@@ -16,7 +16,8 @@
     "writes": "書き込み",
     "contexts": "実行場所",
     "egress": "送信先",
-    "none": "なし"
+    "none": "なし",
+    "pageNavigate": "ページが独自に遷移可能"
   },
   "config": {
     "title": "設定",
@@ -49,9 +50,11 @@
     "low": "低リスク",
     "reason": {
       "executable-data-read": "台帳データを読み取るコードを実行します",
-      "nav-page-self-navigation": "移動できる独自ページを開きます",
+      "nav-page-self-navigation": "独自ページが外部へ遷移でき、読み取った家計データを外部サイトへ送信する可能性があります",
       "data-read-with-egress": "データを読み取り外部へ送信できます",
-      "webhook-fixed-destination": "固定のサーバーへリマインダーを送ります"
+      "webhook-fixed-destination": "固定のサーバーへリマインダーを送ります",
+      "proposal-write": "台帳の変更を提案できます。毎回あなたの確認が必要です",
+      "remote-hooks": "データをプラグイン独自のサーバーに送信します"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "テスト送信",
     "sent": "テストを送信しました",
     "failed": "テストに失敗しました"
+  },
+  "nav": {
+    "section": "プラグイン"
+  },
+  "page": {
+    "failed": "プラグインのページを読み込めませんでした",
+    "retry": "再試行",
+    "readsData": "台帳データを読み取ります"
+  },
+  "proposal": {
+    "title": "変更の確認",
+    "reject": "拒否",
+    "confirm": "確定",
+    "target": "サブスクリプション",
+    "new": "新規",
+    "added": "追加 {count} 件",
+    "removed": "削除 {count} 件",
+    "action": {
+      "create_subscription": "サブスクリプションを追加",
+      "update_subscription": "サブスクリプションを編集",
+      "record_payment": "支払いを記録",
+      "record_receivable": "受取を記録"
+    },
+    "field": {
+      "name": "名前",
+      "price": "価格",
+      "currency": "通貨",
+      "cycle": "請求周期",
+      "start": "開始日",
+      "status": "ステータス",
+      "category": "カテゴリ",
+      "methodId": "支払い方法",
+      "notes": "メモ",
+      "tags": "タグ",
+      "url": "ウェブサイト",
+      "payments": "支払い履歴",
+      "phases": "プラン履歴"
+    }
+  },
+  "remote": {
+    "title": "リモート",
+    "signingSecret": "署名シークレット",
+    "fx": "為替レート",
+    "fxSync": "今すぐ同期",
+    "fxRollback": "プラグインのレートを取り消す",
+    "fxSynced": "為替レートを同期しました",
+    "fxRolledBack": "プラグインのレートを取り消しました",
+    "fxSkipped": "新しいレートは保存されませんでした"
+  },
+  "outbox": {
+    "title": "イベント配信",
+    "on": "イベント配信をオンにしました",
+    "off": "イベント配信をオフにしました",
+    "dead": "配信失敗 {count} 件",
+    "retry": "再試行",
+    "clear": "消去",
+    "retried": "再度キューに入れました",
+    "cleared": "消去しました"
   }
 }

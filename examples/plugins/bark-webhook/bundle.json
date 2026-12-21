@@ -1,0 +1,34 @@
+{
+  "manifest": {
+    "id": "bark-webhook",
+    "name": "Bark push",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 1,
+    "description": "Sends Calends reminders to the Bark iOS app.",
+    "author": "Calends examples",
+    "contributes": {
+      "webhooks": [
+        {
+          "id": "bark",
+          "name": "Bark",
+          "method": "POST",
+          "url": "{{config.url}}",
+          "contentType": "application/json",
+          "body": "{\"title\":\"{{digest.subject}}\",\"body\":\"{{digest.text}}\",\"device_key\":\"{{secret.token}}\",\"group\":\"Calends\"}",
+          "fields": [
+            {
+              "key": "url",
+              "label": "Server URL"
+            },
+            {
+              "key": "token",
+              "label": "Device key",
+              "secret": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -25,6 +25,7 @@ export const fileStubs = {
   usePluginEntities: () => ({ sections: [], ready: false, draft: null, set() {}, payload: () => undefined, errors: [], setErrors() {} }),
   EditorSchemaSection: () => null,
   PluginSlot: () => null,
+  usePluginRowActions: () => [],
   PublicPluginCards: () => null,
   PublicSnapshotPublisher: () => null,
 };

@@ -16,7 +16,8 @@
     "writes": "Grava",
     "contexts": "Executa em",
     "egress": "Envia para",
-    "none": "Nenhum"
+    "none": "Nenhum",
+    "pageNavigate": "A página pode navegar para fora"
   },
   "config": {
     "title": "Configuração",
@@ -49,9 +50,11 @@
     "low": "Risco baixo",
     "reason": {
       "executable-data-read": "Executa código que pode ler os dados do registro",
-      "nav-page-self-navigation": "Abre uma página própria que pode navegar para outro lugar",
+      "nav-page-self-navigation": "Abre uma página própria que pode navegar para fora e enviar dados lidos a sites externos",
       "data-read-with-egress": "Pode ler dados e enviar solicitações para fora",
-      "webhook-fixed-destination": "Envia lembretes para um servidor fixo"
+      "webhook-fixed-destination": "Envia lembretes para um servidor fixo",
+      "proposal-write": "Pode propor alterações no registro, e cada uma precisa da sua confirmação",
+      "remote-hooks": "Envia dados para o servidor próprio do plugin"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "Enviar teste",
     "sent": "Teste enviado",
     "failed": "O teste falhou"
+  },
+  "nav": {
+    "section": "Plugins"
+  },
+  "page": {
+    "failed": "Não foi possível carregar esta página do plugin",
+    "retry": "Tentar de novo",
+    "readsData": "Lê dados do registro"
+  },
+  "proposal": {
+    "title": "Revisar alteração",
+    "reject": "Recusar",
+    "confirm": "Confirmar",
+    "target": "Assinatura",
+    "new": "Nova",
+    "added": "Adicionados: {count}",
+    "removed": "Removidos: {count}",
+    "action": {
+      "create_subscription": "Adicionar assinatura",
+      "update_subscription": "Editar assinatura",
+      "record_payment": "Registrar pagamento",
+      "record_receivable": "Registrar recebimento"
+    },
+    "field": {
+      "name": "Nome",
+      "price": "Preço",
+      "currency": "Moeda",
+      "cycle": "Ciclo de cobrança",
+      "start": "Data de início",
+      "status": "Status",
+      "category": "Categoria",
+      "methodId": "Forma de pagamento",
+      "notes": "Notas",
+      "tags": "Tags",
+      "url": "Site",
+      "payments": "Pagamentos",
+      "phases": "Histórico do plano"
+    }
+  },
+  "remote": {
+    "title": "Remoto",
+    "signingSecret": "Segredo de assinatura",
+    "fx": "Câmbio",
+    "fxSync": "Sincronizar agora",
+    "fxRollback": "Remover cotações do plugin",
+    "fxSynced": "Câmbio sincronizado",
+    "fxRolledBack": "Cotações do plugin removidas",
+    "fxSkipped": "Nenhuma cotação nova foi salva"
+  },
+  "outbox": {
+    "title": "Entrega de eventos",
+    "on": "Entrega de eventos ativada",
+    "off": "Entrega de eventos desativada",
+    "dead": "Entregas com falha: {count}",
+    "retry": "Tentar de novo",
+    "clear": "Limpar",
+    "retried": "Colocado na fila de novo",
+    "cleared": "Limpo"
   }
 }

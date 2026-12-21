@@ -16,7 +16,8 @@
     "writes": "Schreibt",
     "contexts": "Läuft in",
     "egress": "Sendet an",
-    "none": "Keine"
+    "none": "Keine",
+    "pageNavigate": "Seite kann wegnavigieren"
   },
   "config": {
     "title": "Konfiguration",
@@ -49,9 +50,11 @@
     "low": "Geringes Risiko",
     "reason": {
       "executable-data-read": "Führt Code aus, der Abodaten lesen kann",
-      "nav-page-self-navigation": "Öffnet eine eigene Seite, die wegnavigieren kann",
+      "nav-page-self-navigation": "Öffnet eine eigene Seite, die wegnavigieren und gelesene Kontodaten an externe Websites senden kann",
       "data-read-with-egress": "Kann Daten lesen und Anfragen nach außen senden",
-      "webhook-fixed-destination": "Sendet Erinnerungen an einen festen Server"
+      "webhook-fixed-destination": "Sendet Erinnerungen an einen festen Server",
+      "proposal-write": "Kann Änderungen am Kontobuch vorschlagen, jede braucht deine Bestätigung",
+      "remote-hooks": "Sendet Daten an den eigenen Server des Plugins"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "Test senden",
     "sent": "Test gesendet",
     "failed": "Test fehlgeschlagen"
+  },
+  "nav": {
+    "section": "Plugins"
+  },
+  "page": {
+    "failed": "Diese Plugin-Seite konnte nicht geladen werden",
+    "retry": "Erneut versuchen",
+    "readsData": "Liest Kontobuchdaten"
+  },
+  "proposal": {
+    "title": "Änderung prüfen",
+    "reject": "Ablehnen",
+    "confirm": "Bestätigen",
+    "target": "Abo",
+    "new": "Neu",
+    "added": "Hinzugefügt: {count}",
+    "removed": "Entfernt: {count}",
+    "action": {
+      "create_subscription": "Abo hinzufügen",
+      "update_subscription": "Abo bearbeiten",
+      "record_payment": "Zahlung erfassen",
+      "record_receivable": "Forderung erfassen"
+    },
+    "field": {
+      "name": "Name",
+      "price": "Preis",
+      "currency": "Währung",
+      "cycle": "Abrechnungszeitraum",
+      "start": "Startdatum",
+      "status": "Status",
+      "category": "Kategorie",
+      "methodId": "Zahlungsmethode",
+      "notes": "Notizen",
+      "tags": "Tags",
+      "url": "Website",
+      "payments": "Zahlungen",
+      "phases": "Tarifverlauf"
+    }
+  },
+  "remote": {
+    "title": "Remote",
+    "signingSecret": "Signaturschlüssel",
+    "fx": "Wechselkurse",
+    "fxSync": "Jetzt synchronisieren",
+    "fxRollback": "Plugin-Kurse entfernen",
+    "fxSynced": "Wechselkurse synchronisiert",
+    "fxRolledBack": "Plugin-Kurse entfernt",
+    "fxSkipped": "Keine neuen Kurse gespeichert"
+  },
+  "outbox": {
+    "title": "Ereigniszustellung",
+    "on": "Ereigniszustellung an",
+    "off": "Ereigniszustellung aus",
+    "dead": "Fehlgeschlagene Zustellungen: {count}",
+    "retry": "Erneut versuchen",
+    "clear": "Leeren",
+    "retried": "Erneut eingereiht",
+    "cleared": "Geleert"
   }
 }

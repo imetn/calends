@@ -1,0 +1,446 @@
+// 插件 Phase 4/5 的安全边界：示例插件、原型污染、改账提案、Tier 3 汇率与备份、事件投递、签名注册表与页面沙箱。
+// 全部在临时数据库上跑真实的 Worker 函数，只用虚构数据；远端一律由替换的 fetch 模拟，不发出任何真实请求。
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, afterEach, before, test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { openD1 } from '../docker/d1.mjs';
+import { flatten, setLocale } from '../shared/i18n.ts';
+import { validatePluginManifest } from '../shared/plugin-contract.ts';
+import core from '../shared/locales/en/core.json' with { type: 'json' };
+import server from '../shared/locales/en/server.json' with { type: 'json' };
+import { ensureMigrated } from '../worker/migrate.ts';
+import { loadState, putKv, upsert } from '../worker/store.ts';
+import { exportAll } from '../worker/backup.ts';
+import { canonicalJson, getPlugin, installBundle, listKv, previewBundle, readSecrets, setPluginConfig, setPluginEnabled } from '../worker/plugins/store.ts';
+import { confirmProposal, createProposal, PROPOSAL_RATE_LIMIT, PROPOSAL_TTL_MS, rejectProposal } from '../worker/plugins/proposals.ts';
+import { fetchPluginFxRates, remoteBackupStore, rollbackPluginFx, screenFxRates, signRemoteRequest, verifyRemoteSignature } from '../worker/plugins/remote.ts';
+import {
+  OUTBOX_BACKOFF_MS,
+  OUTBOX_BUDGET,
+  OUTBOX_MAX_ATTEMPTS,
+  clearOutbox,
+  enqueuePluginEvent,
+  flushPluginOutbox,
+  retryOutbox,
+  scheduledPluginEvents,
+  viewOutbox,
+} from '../worker/plugins/outbox.ts';
+import { verifyRegistryPayload } from '../worker/plugins/registry.ts';
+import { pluginPreAuth, pluginRoutes } from '../worker/plugins/routes.ts';
+import { saveAutoBackup, viewAutoBackup } from '../worker/autobackup.ts';
+import { deriveBackupKey } from '../shared/backup-crypto.ts';
+
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+const dirs = [];
+async function freshEnv(name) {
+  const d = mkdtempSync(join(tmpdir(), `calends-plugin-sec-${name}-`));
+  dirs.push(d);
+  const env = { DB: openD1(join(d, 'test.sqlite')) };
+  await ensureMigrated(env);
+  return env;
+}
+const rejects = async (p, status, code) => {
+  await assert.rejects(p, (e) => {
+    assert.equal(e.status, status, `${e.message} status`);
+    if (code) assert.equal(e.code, code, e.message);
+    return true;
+  });
+};
+const sub = (id, patch = {}) => ({
+  id,
+  name: `Fictional ${id}`,
+  category: 'Software',
+  tags: [],
+  price: 9,
+  currency: 'USD',
+  cycle: { unit: 'month', every: 1 },
+  start: '2026-01-01',
+  status: 'active',
+  ...patch,
+});
+
+// 替换 fetch：每个测试自己设定远端行为，结束后还原
+const realFetch = globalThis.fetch;
+let calls = [];
+const mockRemote = (handler) => {
+  calls = [];
+  globalThis.fetch = async (url, init) => {
+    const body = typeof init?.body === 'string' ? init.body : '';
+    calls.push({ url: String(url), headers: init?.headers ?? {}, body });
+    return handler(JSON.parse(body || '{}'), String(url));
+  };
+};
+const jsonRes = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
+
+before(() => setLocale('en', [flatten('core', core), flatten('server', server)]));
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+after(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+
+// ---------- 虚构插件 ----------
+const PAGE_HTML = '<main id="app"></main><script>calends.getContext()</script>\n';
+const proposerManifest = (patch = {}) => ({
+  id: 'dev.fictional.proposer',
+  name: 'Fictional Proposer',
+  version: '1.0.0',
+  api: '^1.0',
+  tier: 2,
+  capabilities: { data: [], writes: ['proposal:write'], contexts: ['app'], egress: [] },
+  contributes: { pages: [{ id: 'main', title: 'Main', entry: 'page.html' }] },
+  assets: { 'page.html': sha(PAGE_HTML) },
+  ...patch,
+});
+const remoteManifest = (remote, patch = {}) => ({
+  id: 'dev.fictional.remote',
+  name: 'Fictional Remote',
+  version: '1.0.0',
+  api: '^1.0',
+  tier: 3,
+  capabilities: { data: ['overview:summary'], writes: [], contexts: ['cron'], egress: ['https://remote.example.com'] },
+  contributes: { remote },
+  ...patch,
+});
+async function installRemote(env, remote, patch) {
+  const p = await installBundle(env, { manifest: remoteManifest(remote, patch) });
+  await setPluginConfig(env, p.id, { secrets: { signingSecret: 'fictional-signing-secret' } });
+  return p;
+}
+
+// ---------- 示例插件 ----------
+test('五个示例插件都能通过清单校验、预览与安装，且资源与源文件一致', async () => {
+  const root = new URL('../examples/plugins/', import.meta.url);
+  const names = readdirSync(root).filter((n) => !n.startsWith('.'));
+  assert.deepEqual(names.sort(), ['bank-csv-importer', 'bark-webhook', 'fx-provider-adapter', 'monthly-budget-card', 'nord-theme']);
+  const env = await freshEnv('examples');
+  for (const n of names) {
+    const bundle = JSON.parse(readFileSync(new URL(`${n}/bundle.json`, root), 'utf8'));
+    const v = validatePluginManifest(bundle.manifest);
+    assert.equal(v.ok, true, `${n}: ${JSON.stringify(v.errors)}`);
+    for (const [path, content] of Object.entries(bundle.assets ?? {})) {
+      assert.equal(content, readFileSync(new URL(`${n}/${path}`, root), 'utf8'), `${n}/${path} matches source`);
+      assert.equal(sha(content), bundle.manifest.assets[path]);
+    }
+    assert.equal(bundle.secrets, undefined);
+    await previewBundle(env, bundle);
+    const p = await installBundle(env, bundle);
+    assert.equal(p.id, bundle.manifest.id);
+    for (const f of readdirSync(new URL(`${n}/`, root))) {
+      if (!/\.(md|json|js|mjs)$/.test(f)) continue;
+      assert.doesNotMatch(readFileSync(new URL(`${n}/${f}`, root), 'utf8'), /\u00b7|\u2728/u, `${n}/${f} has no middle dot or sparkles`);
+    }
+  }
+});
+
+test('原型污染：清单、配置、页面与提案参数里的 __proto__ 一律无效', async () => {
+  const polluted = JSON.parse('{"__proto__":{"polluted":true}}');
+  const m = { ...proposerManifest(), ...JSON.parse('{"__proto__":{"tier":3}}') };
+  validatePluginManifest(m);
+  validatePluginManifest(proposerManifest({ config: JSON.parse('{"type":"object","properties":{"__proto__":{"type":"string"}}}') }));
+  const env = await freshEnv('proto');
+  await installBundle(env, { manifest: proposerManifest() }).catch(() => undefined);
+  await rejects(installBundle(env, { manifest: proposerManifest(), config: polluted }), 400);
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  await createProposal(env, 'dev.fictional.proposer', {
+    action: 'update_subscription',
+    args: JSON.parse('{"subscription":"s1","set":{"notes":"Fictional"},"__proto__":{"dry_run":false}}'),
+  }).catch(() => undefined);
+  assert.equal({}.polluted, undefined);
+  assert.equal({}.tier, undefined);
+  assert.equal({}.dry_run, undefined);
+  assert.equal((await loadState(env, false)).subscriptions[0].notes, undefined, 'a proposal never writes before confirmation');
+});
+
+// ---------- 改账提案 ----------
+async function proposalEnv(name) {
+  const env = await freshEnv(name);
+  await installBundle(env, { manifest: proposerManifest(), assets: { 'page.html': PAGE_HTML } });
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  return env;
+}
+const noteArgs = (notes = 'Fictional note') => ({ action: 'update_subscription', args: { subscription: 's1', set: { notes } } });
+
+test('提案：确认才写入，差异由宿主生成且与确认时一致，重复确认只执行一次', async () => {
+  const env = await proposalEnv('proposal-ok');
+  const v = await createProposal(env, 'dev.fictional.proposer', noteArgs());
+  assert.equal(v.summary.subscriptionId, 's1');
+  assert.deepEqual(
+    v.diff.map((d) => d.field),
+    ['notes'],
+  );
+  assert.equal((await loadState(env, false)).subscriptions[0].notes, undefined);
+  const again = await createProposal(env, 'dev.fictional.proposer', noteArgs());
+  assert.deepEqual(again.diff, v.diff, 'the host diff is deterministic');
+  const results = await Promise.allSettled([confirmProposal(env, v.proposalId), confirmProposal(env, v.proposalId)]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  // 并发的第二次要么撞上票据守卫，要么撞上账本修订号；都不会写第二次
+  assert.ok(['proposal_used', 'write_conflict'].includes(results.find((r) => r.status === 'rejected').reason.code));
+  await rejects(confirmProposal(env, v.proposalId), 409, 'proposal_used');
+  assert.equal((await loadState(env, false)).subscriptions[0].notes, 'Fictional note');
+  // 另一张基于旧 updatedAt 的票据此时已过时
+  await rejects(confirmProposal(env, again.proposalId), 409, 'write_conflict');
+});
+
+test('提案：删除与破坏性动作被拒，没有 proposal:write 返回 403', async () => {
+  const env = await proposalEnv('proposal-deny');
+  await rejects(createProposal(env, 'dev.fictional.proposer', { action: 'delete_subscription', args: { subscription: 's1' } }), 403, 'action_forbidden');
+  await rejects(createProposal(env, 'dev.fictional.proposer', { action: 'record_payment', args: { subscription: 's1', replace: 'x' } }), 403);
+  await rejects(createProposal(env, 'dev.fictional.proposer', { action: 'record_receivable', args: { subscription: 's1', action: 'delete' } }), 403);
+  await rejects(createProposal(env, 'dev.fictional.proposer', { action: 'create_subscription', args: { id: 's1', name: 'X' } }), 403);
+  await installBundle(env, {
+    manifest: proposerManifest({ id: 'dev.fictional.reader', capabilities: { data: [], writes: [], contexts: ['app'], egress: [] } }),
+    assets: { 'page.html': PAGE_HTML },
+  });
+  await rejects(createProposal(env, 'dev.fictional.reader', noteArgs()), 403, 'forbidden');
+  // 提出后被停用，确认也随之失效
+  const v = await createProposal(env, 'dev.fictional.proposer', noteArgs());
+  await setPluginEnabled(env, 'dev.fictional.proposer', false);
+  await rejects(confirmProposal(env, v.proposalId), 403, 'forbidden');
+  assert.equal((await loadState(env, false)).subscriptions[0].notes, undefined);
+});
+
+test('提案：目标改过返回 409，过期返回 410，拒绝后不能再确认，每小时最多 20 个', async () => {
+  const env = await proposalEnv('proposal-limits');
+  const stale = await createProposal(env, 'dev.fictional.proposer', noteArgs());
+  await new Promise((r) => setTimeout(r, 5)); // updatedAt 精确到毫秒
+  await upsert(env, 'subscriptions', 's1', { ...sub('s1'), updatedAt: undefined, name: 'Fictional renamed' });
+  await rejects(confirmProposal(env, stale.proposalId), 409, 'write_conflict');
+  const expired = await createProposal(env, 'dev.fictional.proposer', noteArgs());
+  await rejects(confirmProposal(env, expired.proposalId, Date.now() + PROPOSAL_TTL_MS + 1000), 410, 'proposal_expired');
+  const rejected = await createProposal(env, 'dev.fictional.proposer', noteArgs());
+  await rejectProposal(env, rejected.proposalId);
+  await rejects(confirmProposal(env, rejected.proposalId), 409, 'proposal_used');
+  for (let i = 3; i < PROPOSAL_RATE_LIMIT; i++) await createProposal(env, 'dev.fictional.proposer', noteArgs(`Fictional ${i}`));
+  await rejects(createProposal(env, 'dev.fictional.proposer', noteArgs()), 429, 'rate_limited');
+  assert.equal((await loadState(env, false)).subscriptions[0].notes, undefined);
+});
+
+// ---------- Tier 3 签名 ----------
+test('Tier 3 请求签名：时间窗口内有效，篡改正文或过期都失败', async () => {
+  const now = Date.UTC(2026, 5, 1);
+  const body = canonicalJson({ type: 'fxProvider', data: { base: 'USD' } });
+  const h = await signRemoteRequest('dev.fictional.remote', 'fictional-secret', body, now, 'a1b2c3d4e5f60718');
+  const headers = new Headers(h);
+  assert.equal(await verifyRemoteSignature('fictional-secret', headers, body, now), true);
+  assert.equal(await verifyRemoteSignature('fictional-secret', headers, `${body} `, now), false);
+  assert.equal(await verifyRemoteSignature('other-secret', headers, body, now), false);
+  assert.equal(await verifyRemoteSignature('fictional-secret', headers, body, now + 301_000), false);
+});
+
+// ---------- fx.provider ----------
+test('汇率插件：偏差超过 15% 拒收，已有的日期不覆盖，写入带来源标记并可整体撤回', async () => {
+  assert.deepEqual(screenFxRates({ EUR: 0.9, JPY: 300, XXX: 1, cny: 7 }, { EUR: 0.92, JPY: 150 }).accepted, ['EUR']);
+  const env = await freshEnv('fx');
+  await putKv(env, 'fx', { base: 'USD', date: '2026-06-01', rates: { USD: 1, EUR: 0.92, JPY: 150, CNY: 7.2 } });
+  const p = await installRemote(env, { fxProvider: { endpoint: 'https://remote.example.com/rates' } });
+  mockRemote(() => jsonRes({ base: 'USD', rates: { EUR: 0.93, JPY: 200, CNY: 7.1 } }));
+  const r = await fetchPluginFxRates(env, p.id, '2026-06-02');
+  assert.deepEqual(r.accepted, ['CNY', 'EUR']);
+  assert.deepEqual(r.rejected, [{ currency: 'JPY', reason: 'deviation' }]);
+  assert.equal(r.stored, true);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].headers['x-calends-signature'], /^sha256=[a-f0-9]{64}$/);
+  const row = await env.DB.prepare('SELECT rates, source FROM fx_daily WHERE date = ?1').bind('2026-06-02').first();
+  assert.equal(row.source, `plugin:${p.id}`);
+  assert.deepEqual(JSON.parse(row.rates), { CNY: 7.1, EUR: 0.93, USD: 1 });
+  // 已有内置汇率的日期绝不覆盖
+  await env.DB.prepare("INSERT INTO fx_daily (date, rates, source) VALUES ('2026-06-03', '{\"USD\":1,\"EUR\":0.92}', 'frankfurter')").run();
+  assert.equal((await fetchPluginFxRates(env, p.id, '2026-06-03')).stored, false);
+  assert.equal((await env.DB.prepare("SELECT source FROM fx_daily WHERE date = '2026-06-03'").first()).source, 'frankfurter');
+  assert.equal(await rollbackPluginFx(env, p.id), 1);
+  assert.equal(await env.DB.prepare("SELECT 1 FROM fx_daily WHERE date = '2026-06-02'").first(), null);
+  assert.ok(await env.DB.prepare("SELECT 1 FROM fx_daily WHERE date = '2026-06-03'").first());
+});
+
+test('没配签名密钥时不发出任何远端请求', async () => {
+  const env = await freshEnv('fx-nosecret');
+  await installBundle(env, { manifest: remoteManifest({ fxProvider: { endpoint: 'https://remote.example.com/rates' } }) });
+  mockRemote(() => jsonRes({ rates: {} }));
+  await rejects(fetchPluginFxRates(env, 'dev.fictional.remote', '2026-06-02'), 409, 'signing_secret_missing');
+  assert.equal(calls.length, 0);
+});
+
+// ---------- backup.store ----------
+test('插件备份位置：只收密文，并强制不带插件密钥', async () => {
+  const env = await freshEnv('backup-store');
+  const p = await installRemote(env, { backupStore: { endpoint: 'https://remote.example.com/backup' } });
+  const key = await deriveBackupKey('fictional pass', undefined, 100_000);
+  const saved = await saveAutoBackup(env, { kind: 'plugin', pluginId: p.id, key, keep: 3, includePluginSecrets: true });
+  assert.equal(typeof saved, 'object', String(saved));
+  assert.equal((await viewAutoBackup(env)).includePluginSecrets, false);
+  mockRemote(() => jsonRes({}));
+  const store = remoteBackupStore(env, p.id);
+  const plain = JSON.stringify(await exportAll(env));
+  await rejects(store.put('calends-2026-06-01.json', plain), 400, 'plaintext_backup_refused');
+  await rejects(store.put('../escape.json', plain), 400);
+  assert.equal(calls.length, 0);
+  assert.equal((await readSecrets(env, p.id)).signingSecret, 'fictional-signing-secret');
+});
+
+// ---------- outbox ----------
+test('事件投递：没有插件打开投递时一行都不写', async () => {
+  const env = await freshEnv('outbox-off');
+  assert.equal(await enqueuePluginEvent(env, 'ledger.changed', await loadState(env, false)), 0);
+  assert.equal(await scheduledPluginEvents(env), 0);
+  await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
+  // 装了但用户没亲手打开
+  assert.equal(await scheduledPluginEvents(env), 0);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n, 0);
+  await rejects(
+    installBundle(env, { manifest: remoteManifest({ outbox: { endpoint: 'https://remote.example.com/events' } }), config: { outboxEnabled: true } }),
+    400,
+    'host_preset_forbidden',
+  );
+});
+
+test('事件投递：每轮最多 10 次，失败退避，5 次后转死信，可重试与清空', async () => {
+  const env = await freshEnv('outbox');
+  const p = await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
+  await setPluginConfig(env, p.id, { config: { outboxEnabled: true } });
+  const st = await loadState(env, false);
+  for (let i = 0; i < 12; i++) assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i }), 1);
+  let t0 = Date.now() + 1000;
+  mockRemote(() => jsonRes({ ok: true }));
+  const first = await flushPluginOutbox(env, t0);
+  assert.equal(first.delivered, OUTBOX_BUDGET);
+  assert.equal(calls.length, OUTBOX_BUDGET);
+  assert.equal((await flushPluginOutbox(env, t0)).delivered, 2);
+
+  await enqueuePluginEvent(env, 'ledger.changed', st, { failing: true }, t0);
+  mockRemote(() => jsonRes({ error: 'fictional' }, 400));
+  for (let attempt = 1; attempt <= OUTBOX_MAX_ATTEMPTS; attempt++) {
+    const r = await flushPluginOutbox(env, t0);
+    if (attempt < OUTBOX_MAX_ATTEMPTS) {
+      assert.equal(r.retried, 1, `attempt ${attempt}`);
+      const row = await env.DB.prepare('SELECT next_at, attempts FROM plugin_outbox').first();
+      assert.equal(row.attempts, attempt);
+      assert.equal(Date.parse(row.next_at) - t0, OUTBOX_BACKOFF_MS[attempt - 1]);
+      assert.equal((await flushPluginOutbox(env, t0)).retried, 0, 'not due before the backoff');
+      t0 += OUTBOX_BACKOFF_MS[attempt - 1];
+    } else assert.equal(r.dead, 1);
+  }
+  const view = await viewOutbox(env, await getPlugin(env, p.id));
+  assert.equal(view.dead, 1);
+  assert.equal(await retryOutbox(env, p.id, t0), 1);
+  assert.equal((await env.DB.prepare('SELECT attempts, status FROM plugin_outbox').first()).status, 'pending');
+  await env.DB.prepare("UPDATE plugin_outbox SET status = 'dead'").run();
+  assert.equal(await clearOutbox(env, p.id), 1);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n, 0);
+});
+
+// ---------- 注册表签名 ----------
+test('注册表：Ed25519 签名正确才通过，篡改内容或换钥都失败', async () => {
+  const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  const raw = Buffer.from(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const payload = { version: 1, plugins: [{ id: 'dev.fictional.theme', version: '1.0.0' }] };
+  const sig = Buffer.from(await crypto.subtle.sign({ name: 'Ed25519' }, kp.privateKey, new TextEncoder().encode(canonicalJson(payload)))).toString('base64');
+  assert.equal(await verifyRegistryPayload(payload, sig, raw.toString('hex')), true);
+  assert.equal(await verifyRegistryPayload(payload, sig, raw.toString('base64')), true);
+  assert.equal(await verifyRegistryPayload({ ...payload, version: 2 }, sig, raw.toString('hex')), false);
+  const other = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  const otherRaw = Buffer.from(await crypto.subtle.exportKey('raw', other.publicKey)).toString('hex');
+  assert.equal(await verifyRegistryPayload(payload, sig, otherRaw), false);
+  assert.equal(await verifyRegistryPayload(payload, 'not-a-signature', raw.toString('hex')), false);
+  assert.equal(await verifyRegistryPayload(payload, sig, ''), false);
+});
+
+// ---------- 页面沙箱与扩展点上限 ----------
+test('页面引导页：沙箱只许脚本、不许联网、不带 CORP', async () => {
+  const env = await freshEnv('page-boot');
+  const res = await pluginPreAuth(new Request('https://ledger.example/api/plugins/page-boot'), env, '/api/plugins/page-boot', false);
+  const csp = res.headers.get('content-security-policy');
+  assert.match(csp, /(^|;)\s*sandbox allow-scripts(;|$)/);
+  assert.match(csp, /connect-src 'none'/);
+  assert.doesNotMatch(csp, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms/);
+  assert.equal(res.headers.get('cross-origin-resource-policy'), null);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  const html = await res.text();
+  assert.match(html, /\.source !== parent/);
+  assert.match(html, /nonce/);
+});
+
+test('扩展点上限：命令与行操作最多 8 个，必须指向本插件页面', () => {
+  const nine = Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, title: `C${i}`, page: 'main' }));
+  assert.notEqual(validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, commands: nine } })).ok, true);
+  assert.notEqual(validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, rowActions: nine } })).ok, true);
+  assert.notEqual(validatePluginManifest(proposerManifest({ contributes: { commands: [{ id: 'c', title: 'C', page: 'main' }] }, assets: {} })).ok, true);
+  assert.notEqual(
+    validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, rowActions: [{ id: 'r', title: 'R', page: 'nope' }] } })).ok,
+    true,
+  );
+  assert.equal(validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, rowActions: nine.slice(0, 8) } })).ok, true);
+});
+
+test('双审回归：未授权插件禁读 KV、提案禁改历史锚点、伪造密文信封被拒、空密钥验签失败、关闭投递清待发队列', async () => {
+  const env = await freshEnv('review-regressions');
+  // 1. listKv 必须校验 plugin:kv 权限与启用状态
+  const noKv = await installBundle(env, {
+    manifest: proposerManifest({ capabilities: { data: [], writes: ['proposal:write'], contexts: ['app'], egress: [] } }),
+    assets: { 'page.html': PAGE_HTML },
+  });
+  await rejects(listKv(env, noKv.id), 403, 'forbidden');
+
+  // 2. update_subscription 禁止 settlement: null（会清空付款结算期）与 shift_billing（平移历史锚点）
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  await rejects(
+    createProposal(env, noKv.id, { action: 'update_subscription', args: { subscription: 's1', set: { settlement: null } } }),
+    403,
+    'action_forbidden',
+  );
+  await rejects(
+    createProposal(env, noKv.id, { action: 'update_subscription', args: { subscription: 's1', set: { start: '2026-02-01', shift_billing: true } } }),
+    403,
+    'action_forbidden',
+  );
+
+  // 3. 伪造 format 字段但缺完整密文信封的备份被 remoteBackupStore 拒绝
+  const remote = await installBundle(env, {
+    manifest: {
+      id: 'dev.fictional.backup',
+      name: 'Fictional Backup',
+      version: '1.0.0',
+      api: '^1.0',
+      tier: 3,
+      capabilities: { data: [], writes: [], contexts: ['cron'], egress: ['https://backup.example.com'] },
+      contributes: {
+        remote: {
+          backupStore: { endpoint: 'https://backup.example.com/store' },
+          outbox: { endpoint: 'https://backup.example.com/events', events: ['ledger.changed'] },
+        },
+      },
+    },
+  });
+  await setPluginConfig(env, remote.id, { secrets: { signingSecret: 'fictional-key' } });
+  const store = remoteBackupStore(env, remote.id);
+  await rejects(
+    store.put('calends-backup-20260101-000000.json', JSON.stringify({ format: 'calends-encrypted', subscriptions: [] })),
+    400,
+    'plaintext_backup_refused',
+  );
+  await rejects(store.put('calends-backup-20260101-000000.json', JSON.stringify({ format: 'calends-encrypted', version: 1 })), 400, 'plaintext_backup_refused');
+
+  // 4. verifyRemoteSignature 空密钥直接返回 false
+  assert.equal(await verifyRemoteSignature('', new Headers(), '{}'), false);
+
+  // 5. 关闭 outbox 时清理该插件 pending 待发队列
+  await setPluginConfig(env, remote.id, { config: { outboxEnabled: true } });
+  const st = await loadState(env, false);
+  await enqueuePluginEvent(env, 'ledger.changed', st, { rev: st.rev });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(remote.id).first()).n, 1);
+  const disableRes = await pluginRoutes(
+    new Request(`https://ledger.example/api/plugins/${remote.id}/outbox/enabled`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    }),
+    env,
+    `/api/plugins/${remote.id}/outbox/enabled`,
+  );
+  assert.equal(disableRes.status, 200);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(remote.id).first()).n, 0);
+});

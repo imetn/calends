@@ -16,7 +16,8 @@
     "writes": "Writes",
     "contexts": "Runs in",
     "egress": "Sends to",
-    "none": "None"
+    "none": "None",
+    "pageNavigate": "Page can navigate away"
   },
   "config": {
     "title": "Configuration",
@@ -49,9 +50,11 @@
     "low": "Low risk",
     "reason": {
       "executable-data-read": "Runs code that can read ledger data",
-      "nav-page-self-navigation": "Opens its own page that can navigate away",
+      "nav-page-self-navigation": "Opens its own page that can navigate away and send any ledger data it reads to external websites",
       "data-read-with-egress": "Can read data and send requests out",
-      "webhook-fixed-destination": "Sends reminders to a fixed server"
+      "webhook-fixed-destination": "Sends reminders to a fixed server",
+      "proposal-write": "Can propose ledger changes, each one needs your confirmation",
+      "remote-hooks": "Sends data to the plugin's own server"
     }
   },
   "upgrade": {
@@ -76,5 +79,63 @@
     "test": "Send test",
     "sent": "Test sent",
     "failed": "Test failed"
+  },
+  "nav": {
+    "section": "Plugins"
+  },
+  "page": {
+    "failed": "This plugin page couldn't load",
+    "retry": "Retry",
+    "readsData": "Reads ledger data"
+  },
+  "proposal": {
+    "title": "Review change",
+    "reject": "Reject",
+    "confirm": "Confirm",
+    "target": "Subscription",
+    "new": "New",
+    "added": "Added: {count}",
+    "removed": "Removed: {count}",
+    "action": {
+      "create_subscription": "Add subscription",
+      "update_subscription": "Edit subscription",
+      "record_payment": "Record payment",
+      "record_receivable": "Record receivable"
+    },
+    "field": {
+      "name": "Name",
+      "price": "Price",
+      "currency": "Currency",
+      "cycle": "Billing cycle",
+      "start": "Start date",
+      "status": "Status",
+      "category": "Category",
+      "methodId": "Payment method",
+      "notes": "Notes",
+      "tags": "Tags",
+      "url": "Website",
+      "payments": "Payments",
+      "phases": "Plan history"
+    }
+  },
+  "remote": {
+    "title": "Remote",
+    "signingSecret": "Signing secret",
+    "fx": "Exchange rates",
+    "fxSync": "Sync now",
+    "fxRollback": "Remove plugin rates",
+    "fxSynced": "Exchange rates synced",
+    "fxRolledBack": "Plugin rates removed",
+    "fxSkipped": "No new rates were saved"
+  },
+  "outbox": {
+    "title": "Event delivery",
+    "on": "Event delivery on",
+    "off": "Event delivery off",
+    "dead": "Failed deliveries: {count}",
+    "retry": "Retry",
+    "clear": "Clear",
+    "retried": "Queued again",
+    "cleared": "Cleared"
   }
 }
