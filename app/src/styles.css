@@ -1676,6 +1676,7 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
 .sim-logo.wide {
   height: 24px;
 }
+/* 钱包卡面例外区块结束：以上硬编码色值属于实体卡模拟，之后的样式只用设计令牌（scripts/plugin-boundary.test.mjs 守卫） */
 .proxy-head > div,
 .car-head > div,
 .ld-head > div,

@@ -1,11 +1,9 @@
 import { addDays, addMonths, cashChargesBetween, historyStart, todayIn } from '../shared/billing.ts';
 import { resolveState } from '../shared/bundle.ts';
 import { CURRENCIES } from '../shared/format.ts';
-import { FX_SOURCES, parseCurrencyApi, parseFrankfurter } from '../shared/fx.ts';
 import type { AppState, FxHistory, FxTable } from '../shared/types.ts';
 import type { Env } from './env.ts';
-import { t } from '../shared/i18n.ts';
-import { edgeCache } from './http.ts';
+import { HISTORY_FX_ADAPTERS, LIVE_FX_ADAPTERS } from './integrations/fx.ts';
 import { getSettings, putKv } from './store.ts';
 
 /** 账本里任何金额字段用到的币种（订阅、分段、实扣、成员、代付、账户、合租收款币种等），按字段名收集，新增字段不会漏 */
@@ -65,30 +63,14 @@ export function putFxDayStmt(env: Env, date: string, rates: Record<string, numbe
   ).bind(date, JSON.stringify(rates), source);
 }
 
-async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, edgeCache(86400 * 30, true));
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.json();
-}
-
-/** 抓取某一天的汇率：2024-03-02 之后用全币种源，之前用欧洲央行；汇率接口支持的币种全部入库，之后新用的币种不必重抓 */
+/** 抓取某一天的汇率：按注册顺序尝试历史汇率源（2024-03-02 之后先用全币种源，再用欧洲央行）；汇率接口支持的币种全部入库，之后新用的币种不必重抓 */
 async function fetchDay(date: string, keep?: Set<string>): Promise<{ rates: Record<string, number>; source: string } | undefined> {
-  if (date >= FX_SOURCES.currencyApiSince) {
-    for (const url of FX_SOURCES.currencyApi(date)) {
-      try {
-        const r = parseCurrencyApi(await getJson(url), keep);
-        if (r && Object.keys(r).length > 3) return { rates: r, source: 'currency-api' };
-      } catch {
-        /* 换下一个镜像 */
-      }
-    }
+  for (const a of HISTORY_FX_ADAPTERS) {
+    if (!a.covers(date)) continue;
+    const rates = await a.fetchDay(date, keep);
+    if (rates) return { rates, source: a.source };
   }
-  try {
-    const r = parseFrankfurter(await getJson(FX_SOURCES.frankfurter(date)), keep);
-    if (r && Object.keys(r).length > 3) return { rates: r, source: 'ecb' };
-  } catch {
-    /* 返回 undefined，由调用方计入失败 */
-  }
+  // 返回 undefined，由调用方计入失败
   return undefined;
 }
 
@@ -141,18 +123,14 @@ export async function backfill(env: Env, state: AppState, batch = 24) {
 /** cron：把当天的实时汇率也记进历史 */
 export async function recordToday(env: Env, fx: FxTable, tz: string): Promise<void> {
   await env.DB.prepare('INSERT INTO fx_daily (date, rates, source) VALUES (?1, ?2, ?3) ON CONFLICT(date) DO NOTHING')
-    .bind(todayIn(tz), JSON.stringify(fx.rates), 'er-api')
+    .bind(todayIn(tz), JSON.stringify(fx.rates), LIVE_FX_ADAPTERS[0].source)
     .run();
 }
 
 /** 刷新当前汇率表，并把当天的汇率记进历史；接口出错时抛错，原表不变 */
 export async function refreshFx(env: Env): Promise<FxTable> {
-  const res = await fetch('https://open.er-api.com/v6/latest/USD', edgeCache(3600));
-  // 非 2xx（限流、上游故障页）不去解析正文，直接按汇率接口出错处理，当前汇率表保持不变
-  if (!res.ok) throw new Error(t('server.fxApiError'));
-  const body = (await res.json().catch(() => ({}))) as { result?: string; rates?: Record<string, number> };
-  if (body.result !== 'success' || !body.rates) throw new Error(t('server.fxApiError'));
-  const fx: FxTable = { base: 'USD', rates: body.rates, fetchedAt: new Date().toISOString() };
+  const rates = await LIVE_FX_ADAPTERS[0].fetchLatest();
+  const fx: FxTable = { base: 'USD', rates, fetchedAt: new Date().toISOString() };
   await putKv(env, 'fx', fx);
   await recordToday(env, fx, (await getSettings(env)).timezone);
   return fx;

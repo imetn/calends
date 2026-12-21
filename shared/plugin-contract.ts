@@ -1,0 +1,1288 @@
+// 插件契约：清单、能力矩阵、风险评估与各类声明式包的校验。浏览器与 Worker 共用同一份规则。
+// 只做纯数据校验：不依赖浏览器或服务端 API，不用 new Function / eval（Cloudflare Workers 禁止动态求值）。
+// 校验通过的结果都按白名单逐字段重建，插件包里多带的字段一律丢弃，不会顺带进入宿主。
+
+/** 宿主提供的插件 API 版本；插件清单的 api 字段用 caret 范围声明兼容（如 ^1、^1.0） */
+export const CALENDS_PLUGIN_API = '1.0';
+
+export interface Issue {
+  /** 出问题的位置，如 contributes.themes[0].light.bg */
+  path: string;
+  /** 稳定的原因码，界面按它本地化 */
+  code: string;
+}
+export type Checked<T> = { ok: true; value: T } | { ok: false; issues: Issue[] };
+
+const fail = <T>(issues: Issue[]): Checked<T> => ({ ok: false, issues });
+const pass = <T>(value: T): Checked<T> => ({ ok: true, value });
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** 原型污染键：任何层级的对象键都不接受 */
+export const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const own = (o: Record<string, unknown>, k: string) => Object.hasOwn(o, k);
+const textLen = (s: string) => [...s].length;
+
+/** 是否含控制字符（C0/C1/DEL）、Bidi 方向覆盖符或零宽字符；allow 里的字符码放行，如卡片文字允许 \t 与 \n */
+export function hasControlChar(s: string, allow: readonly number[] = []): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if ((c < 0x20 || (c >= 0x7f && c <= 0x9f)) && !allow.includes(c)) return true;
+    // Bidi 覆盖/隔离字符与零宽字符：可伪装插件名、作者或金额文本
+    if (c === 0x061c || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0xfeff) return true;
+  }
+  return false;
+}
+
+// ---------- API 版本 ----------
+
+type Ver = [number, number, number];
+const VERSION_RE = /^(0|[1-9]\d{0,5})(?:\.(0|[1-9]\d{0,5}))?(?:\.(0|[1-9]\d{0,5}))?$/;
+
+function parseVer(raw: string): { v: Ver; parts: number } | undefined {
+  const m = VERSION_RE.exec(raw);
+  if (!m) return undefined;
+  const parts = m[3] !== undefined ? 3 : m[2] !== undefined ? 2 : 1;
+  return { v: [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)], parts };
+}
+const cmp = (a: Ver, b: Ver) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/**
+ * 插件声明的 API 范围是否兼容当前宿主。支持 caret（^1、^1.0、^1.0.0，按 npm 语义：0.x 只兼容同一次版本号）
+ * 与精确版本（1.0、1.0.0）；其他写法（>=、~、*、||、空格）一律不兼容。
+ */
+export function isCompatiblePluginApi(range: string, host: string = CALENDS_PLUGIN_API): boolean {
+  if (typeof range !== 'string') return false;
+  const cur = parseVer(host)?.v;
+  if (!cur) return false;
+  const caret = range.startsWith('^');
+  const want = parseVer(caret ? range.slice(1) : range);
+  if (!want) return false;
+  const lo = want.v;
+  if (!caret) return cmp(cur, lo) === 0;
+  if (cmp(cur, lo) < 0) return false;
+  // 上限：第一个非零位加一；^0 即 <1.0.0，^0.0 即 <0.1.0
+  if (lo[0] > 0 || want.parts === 1) return cur[0] === lo[0];
+  if (lo[1] > 0 || want.parts === 2) return cur[0] === 0 && cur[1] === lo[1];
+  return cmp(cur, lo) === 0;
+}
+
+// ---------- 扩展点与稳定性 ----------
+
+export type Stability = 'stable' | 'experimental' | 'internal';
+
+/** 各扩展点的稳定性：stable 承诺跨 1.x 兼容；experimental 可能在次版本调整；internal 只给内置适配器，第三方不可声明 */
+export const EXTENSION_POINTS = {
+  theme: 'stable',
+  locale: 'stable',
+  catalog: 'stable',
+  'notify.webhook': 'stable',
+  'card.overview': 'experimental',
+  'card.report': 'experimental',
+  'card.detail': 'experimental',
+  'public.widget': 'experimental',
+  'editor.section': 'experimental',
+  'nav.page': 'experimental',
+  'row.action': 'experimental',
+  'palette.command': 'experimental',
+  proposal: 'experimental',
+  'fx.provider': 'internal',
+  'notify.channel': 'internal',
+  'backup.store': 'internal',
+  'importer.parser': 'internal',
+} as const satisfies Record<string, Stability>;
+export type ExtensionPoint = keyof typeof EXTENSION_POINTS;
+
+// ---------- 能力矩阵 ----------
+
+/** 细粒度数据投影：插件只能读到 shared/plugin-mask.ts 按这些投影显式构造的字段 */
+export const DATA_SCOPES = ['overview:summary', 'subscriptions:summary', 'subscriptions:charges', 'methods:summary', 'fx:rates', 'public:projected'] as const;
+export type DataScope = (typeof DATA_SCOPES)[number];
+/** 写入：只写插件自己的存储，或提交需用户逐次确认的提案；插件绝不直接改账本 */
+export const WRITE_SCOPES = ['plugin:kv', 'plugin:entity', 'proposal'] as const;
+export type WriteScope = (typeof WRITE_SCOPES)[number];
+export const PLUGIN_CONTEXTS = ['app', 'public', 'cron'] as const;
+export type PluginContext = (typeof PLUGIN_CONTEXTS)[number];
+/** 公开上下文只允许的数据投影（与其他上下文取交集） */
+export const PUBLIC_DATA_SCOPES: readonly DataScope[] = ['public:projected'];
+
+export interface PluginCapabilities {
+  data: DataScope[];
+  writes: WriteScope[];
+  contexts: PluginContext[];
+  /** 出站白名单：精确的 https://host（小写、无路径、无端口、无通配） */
+  egress: string[];
+}
+
+/** 出站白名单项：只认 https://host，不接受 IP 字面量、localhost 与内网后缀 */
+const EGRESS_RE = /^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9])$/;
+const LOCAL_SUFFIX = /(^|\.)(localhost|local|internal|lan|home|arpa)$/;
+export function isEgressOrigin(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || raw.length > 260) return false;
+  const m = EGRESS_RE.exec(raw);
+  return !!m && !LOCAL_SUFFIX.test(m[1]);
+}
+
+/** 只认白名单里的值，去重且保持声明顺序 */
+function pickList<T extends string>(raw: unknown, allowed: readonly T[], path: string, issues: Issue[]): T[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    issues.push({ path, code: 'not-array' });
+    return [];
+  }
+  const out: T[] = [];
+  raw.forEach((x, i) => {
+    if (typeof x !== 'string' || !(allowed as readonly string[]).includes(x)) issues.push({ path: `${path}[${i}]`, code: 'unknown-value' });
+    else if (!out.includes(x as T)) out.push(x as T);
+  });
+  return out;
+}
+
+export function validateCapabilities(raw: unknown, path = 'capabilities'): Checked<PluginCapabilities> {
+  if (raw === undefined) return pass({ data: [], writes: [], contexts: ['app'], egress: [] });
+  if (!isObject(raw)) return fail([{ path, code: 'not-object' }]);
+  const issues: Issue[] = [];
+  for (const k of Object.keys(raw)) if (!['data', 'writes', 'contexts', 'egress'].includes(k)) issues.push({ path: `${path}.${k}`, code: 'unknown-key' });
+  const data = pickList(raw.data, DATA_SCOPES, `${path}.data`, issues);
+  const writes = pickList(raw.writes, WRITE_SCOPES, `${path}.writes`, issues);
+  const contexts = raw.contexts === undefined ? (['app'] as PluginContext[]) : pickList(raw.contexts, PLUGIN_CONTEXTS, `${path}.contexts`, issues);
+  const egress: string[] = [];
+  if (raw.egress !== undefined) {
+    if (!Array.isArray(raw.egress)) issues.push({ path: `${path}.egress`, code: 'not-array' });
+    else
+      raw.egress.forEach((x, i) => {
+        if (!isEgressOrigin(x)) issues.push({ path: `${path}.egress[${i}]`, code: 'invalid-origin' });
+        else if (!egress.includes(x)) egress.push(x);
+      });
+    if (egress.length > 16) issues.push({ path: `${path}.egress`, code: 'too-many' });
+  }
+  // 只声明 public 上下文却申请私有投影：这些权限在公开上下文里永远不生效，按声明错误拒绝，免得审查卡误导用户
+  if (!contexts.length) issues.push({ path: `${path}.contexts`, code: 'empty' });
+  else if (contexts.every((x) => x === 'public') && data.some((d) => !PUBLIC_DATA_SCOPES.includes(d)))
+    issues.push({ path: `${path}.data`, code: 'public-private-data' });
+  return issues.length ? fail(issues) : pass({ data, writes, contexts, egress });
+}
+
+/** 某上下文下实际生效的数据权限：未知上下文 fail-closed 返回空；公开上下文强制与 public:projected 取交集 */
+export function effectiveDataScopes(grants: readonly string[], context: PluginContext): DataScope[] {
+  if (!(PLUGIN_CONTEXTS as readonly string[]).includes(context)) return [];
+  const known = grants.filter((g): g is DataScope => (DATA_SCOPES as readonly string[]).includes(g));
+  return context === 'public' ? known.filter((g) => PUBLIC_DATA_SCOPES.includes(g)) : known;
+}
+
+// ---------- 风险评估 ----------
+
+export type RiskReason =
+  /** 可执行插件（Tier 2/3）读取任意账本数据：代码拿到数据后可能经其他途径外传 */
+  | 'executable-data-read'
+  /** 提供独立页面：可见沙箱页可自导航，数据可随地址外传 */
+  | 'nav-page-self-navigation'
+  /** 同时持有数据读取与出站权限 */
+  | 'data-read-with-egress'
+  /** 声明式 Webhook 渠道写死了固定远端地址，会把提醒内容发往该主机 */
+  | 'webhook-fixed-destination';
+
+export interface PluginRisk {
+  highRisk: boolean;
+  reasons: RiskReason[];
+}
+
+export function assessPluginRisk(manifest: Pick<PluginManifest, 'tier' | 'capabilities' | 'contributes'>): PluginRisk {
+  const reasons: RiskReason[] = [];
+  const { data, egress } = manifest.capabilities;
+  if (manifest.tier >= 2 && data.length) reasons.push('executable-data-read');
+  if (manifest.contributes.pages?.length) reasons.push('nav-page-self-navigation');
+  if (data.length && egress.length) reasons.push('data-read-with-egress');
+  if (manifest.contributes.webhooks?.some((w) => !w.url.startsWith('{{'))) reasons.push('webhook-fixed-destination');
+  return { highRisk: reasons.length > 0, reasons };
+}
+
+// ---------- 解释型 JSON Schema ----------
+
+export type SchemaType = 'boolean' | 'integer' | 'number' | 'string' | 'date' | 'object' | 'array';
+export type SchemaPrimitive = string | number | boolean;
+export interface JsonSchema {
+  type?: SchemaType;
+  /** 只接受 date：YYYY-MM-DD 的真实日期（与 type: 'date' 等价） */
+  format?: 'date';
+  enum?: SchemaPrimitive[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  required?: string[];
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  additionalProperties?: false;
+  title?: string;
+  description?: string;
+  default?: unknown;
+}
+
+export const SCHEMA_MAX_DEPTH = 8;
+const SCHEMA_TYPES: readonly string[] = ['boolean', 'integer', 'number', 'string', 'date', 'object', 'array'];
+const SCHEMA_KEYS: ReadonlySet<string> = new Set([
+  'type',
+  'format',
+  'enum',
+  'minimum',
+  'maximum',
+  'minLength',
+  'maxLength',
+  'minItems',
+  'maxItems',
+  'required',
+  'properties',
+  'items',
+  'additionalProperties',
+  'title',
+  'description',
+  'default',
+]);
+const SCHEMA_MAX_PROPERTIES = 64;
+const SCHEMA_MAX_ENUM = 100;
+const SCHEMA_MAX_DEFAULT_BYTES = 4096;
+
+const nonNegInt = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+
+/** 递归清理并校验任意 JSON 值（防止无 items 的数组或未声明对象属性藏匿原型污染键或超深嵌套） */
+function sanitizeValue(v: unknown, path: string, depth: number, issues: Issue[]): unknown {
+  if (depth > SCHEMA_MAX_DEPTH) {
+    issues.push({ path, code: 'too-deep' });
+    return undefined;
+  }
+  if (v === null || typeof v === 'boolean' || typeof v === 'string') return v;
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) issues.push({ path, code: 'invalid-number' });
+    return v;
+  }
+  if (Array.isArray(v)) return v.map((x, i) => sanitizeValue(x, `${path}[${i}]`, depth + 1, issues));
+  if (isObject(v)) {
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(v)) {
+      if (FORBIDDEN_KEYS.has(k)) issues.push({ path: `${path}.${k}`, code: 'forbidden-key' });
+      else out[k] = sanitizeValue(v[k], `${path}.${k}`, depth + 1, issues);
+    }
+    return out;
+  }
+  issues.push({ path, code: 'invalid-value' });
+  return undefined;
+}
+
+/**
+ * 安装期校验并逐字段重建 Schema 本身：拒绝 pattern（正则回溯可拖死线程）、$ref（远程或递归引用）、未知关键字、
+ * 原型污染键、倒挂范围（minimum > maximum 等）与超过 8 层的嵌套。未知关键字也拒绝：宿主不认识的约束不能被当成已校验。
+ */
+export function validateSchemaDefinition(schema: unknown, path = '$', depth = 1): Checked<JsonSchema> {
+  const issues: Issue[] = [];
+  const rebuilt = walkSchema(schema, path, depth, issues);
+  return issues.length || !rebuilt ? fail(issues) : pass(rebuilt);
+}
+
+function walkSchema(s: unknown, path: string, depth: number, issues: Issue[]): JsonSchema | undefined {
+  if (depth > SCHEMA_MAX_DEPTH) return void issues.push({ path, code: 'too-deep' });
+  if (!isObject(s)) return void issues.push({ path, code: 'not-object' });
+  for (const k of Object.keys(s)) {
+    if (FORBIDDEN_KEYS.has(k)) issues.push({ path: `${path}.${k}`, code: 'forbidden-key' });
+    else if (k === 'pattern' || k === 'patternProperties') issues.push({ path: `${path}.${k}`, code: 'pattern-forbidden' });
+    else if (k === '$ref' || k === '$id' || k === '$defs' || k === 'definitions') issues.push({ path: `${path}.${k}`, code: 'ref-forbidden' });
+    else if (!SCHEMA_KEYS.has(k)) issues.push({ path: `${path}.${k}`, code: 'unknown-keyword' });
+  }
+  const out: JsonSchema = {};
+  if (own(s, 'type')) {
+    if (SCHEMA_TYPES.includes(s.type as string)) out.type = s.type as SchemaType;
+    else issues.push({ path: `${path}.type`, code: 'invalid-type' });
+  }
+  if (own(s, 'format')) {
+    if (s.format === 'date') out.format = 'date';
+    else issues.push({ path: `${path}.format`, code: 'invalid-format' });
+  }
+  if (own(s, 'enum')) {
+    const e = s.enum;
+    if (!Array.isArray(e) || !e.length || e.length > SCHEMA_MAX_ENUM || !e.every((x) => ['string', 'number', 'boolean'].includes(typeof x)))
+      issues.push({ path: `${path}.enum`, code: 'invalid-enum' });
+    else out.enum = [...(e as SchemaPrimitive[])];
+  }
+  for (const k of ['minimum', 'maximum'] as const) {
+    if (!own(s, k)) continue;
+    if (typeof s[k] === 'number' && Number.isFinite(s[k])) out[k] = s[k] as number;
+    else issues.push({ path: `${path}.${k}`, code: 'invalid-number' });
+  }
+  if (out.minimum !== undefined && out.maximum !== undefined && out.minimum > out.maximum) issues.push({ path: `${path}.minimum`, code: 'range-inverted' });
+  for (const k of ['minLength', 'maxLength', 'minItems', 'maxItems'] as const) {
+    if (!own(s, k)) continue;
+    if (nonNegInt(s[k])) out[k] = s[k] as number;
+    else issues.push({ path: `${path}.${k}`, code: 'invalid-length' });
+  }
+  if (out.minLength !== undefined && out.maxLength !== undefined && out.minLength > out.maxLength)
+    issues.push({ path: `${path}.minLength`, code: 'range-inverted' });
+  if (out.minItems !== undefined && out.maxItems !== undefined && out.minItems > out.maxItems)
+    issues.push({ path: `${path}.minItems`, code: 'range-inverted' });
+  for (const k of ['title', 'description'] as const) {
+    if (!own(s, k)) continue;
+    if (typeof s[k] !== 'string' || textLen(s[k] as string) > 200 || hasControlChar(s[k] as string))
+      issues.push({ path: `${path}.${k}`, code: 'invalid-text' });
+    else out[k] = s[k] as string;
+  }
+  if (own(s, 'additionalProperties')) {
+    if (s.additionalProperties === false) out.additionalProperties = false;
+    else issues.push({ path: `${path}.additionalProperties`, code: 'only-false' });
+  }
+  if (own(s, 'properties')) {
+    const props = s.properties;
+    if (!isObject(props)) issues.push({ path: `${path}.properties`, code: 'not-object' });
+    else {
+      const keys = Object.keys(props);
+      if (keys.length > SCHEMA_MAX_PROPERTIES) issues.push({ path: `${path}.properties`, code: 'too-many' });
+      const rebuiltProps: Record<string, JsonSchema> = {};
+      for (const k of keys) {
+        if (FORBIDDEN_KEYS.has(k)) issues.push({ path: `${path}.properties.${k}`, code: 'forbidden-key' });
+        else {
+          const child = walkSchema(props[k], `${path}.properties.${k}`, depth + 1, issues);
+          if (child) rebuiltProps[k] = child;
+        }
+      }
+      out.properties = rebuiltProps;
+    }
+  }
+  if (own(s, 'required')) {
+    const r = s.required;
+    if (!Array.isArray(r) || !r.every((x) => typeof x === 'string' && !FORBIDDEN_KEYS.has(x)))
+      issues.push({ path: `${path}.required`, code: 'invalid-required' });
+    else out.required = [...(r as string[])];
+  }
+  if (own(s, 'items')) {
+    const child = walkSchema(s.items, `${path}.items`, depth + 1, issues);
+    if (child) out.items = child;
+  }
+  if (own(s, 'default')) {
+    let bytes = Infinity;
+    try {
+      bytes = new TextEncoder().encode(JSON.stringify(s.default) ?? '').length;
+    } catch {
+      /* handled below */
+    }
+    if (bytes > SCHEMA_MAX_DEFAULT_BYTES) issues.push({ path: `${path}.default`, code: 'too-large' });
+    else {
+      const defIssues: Issue[] = [];
+      const cleanDef = checkValue(out, s.default, `${path}.default`, depth, defIssues);
+      if (defIssues.length) issues.push(...defIssues);
+      else out.default = cleanDef;
+    }
+  }
+  return out;
+}
+
+/** YYYY-MM-DD 且是真实存在的日期 */
+export function isDay(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+/** 按 Schema 校验并重建干净值；Schema 不合格时直接判失败，不做“尽量校验” */
+export function validateJsonSchema(schema: unknown, value: unknown): Checked<unknown> {
+  const def = validateSchemaDefinition(schema);
+  if (!def.ok) return fail([{ path: '$', code: 'invalid-schema' }, ...def.issues]);
+  const issues: Issue[] = [];
+  const clean = checkValue(def.value, value, '$', 1, issues);
+  return issues.length ? fail(issues) : pass(clean);
+}
+
+function typeOk(type: SchemaType, v: unknown): boolean {
+  switch (type) {
+    case 'boolean':
+      return typeof v === 'boolean';
+    case 'integer':
+      return Number.isInteger(v);
+    case 'number':
+      return typeof v === 'number' && Number.isFinite(v);
+    case 'string':
+      return typeof v === 'string';
+    case 'date':
+      return isDay(v);
+    case 'object':
+      return isObject(v);
+    case 'array':
+      return Array.isArray(v);
+  }
+}
+
+function checkValue(s: JsonSchema, v: unknown, path: string, depth: number, issues: Issue[]): unknown {
+  if (depth > SCHEMA_MAX_DEPTH) {
+    issues.push({ path, code: 'too-deep' });
+    return undefined;
+  }
+  if (s.type && !typeOk(s.type, v)) {
+    issues.push({ path, code: `expected-${s.type}` });
+    return undefined;
+  }
+  if (s.format === 'date' && !isDay(v)) {
+    issues.push({ path, code: 'expected-date' });
+    return undefined;
+  }
+  if (s.enum && !s.enum.some((x) => x === v)) issues.push({ path, code: 'not-in-enum' });
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) issues.push({ path, code: 'invalid-number' });
+    if (s.minimum !== undefined && v < s.minimum) issues.push({ path, code: 'below-minimum' });
+    if (s.maximum !== undefined && v > s.maximum) issues.push({ path, code: 'above-maximum' });
+    return v;
+  }
+  if (typeof v === 'string') {
+    const n = textLen(v);
+    if (s.minLength !== undefined && n < s.minLength) issues.push({ path, code: 'too-short' });
+    if (s.maxLength !== undefined && n > s.maxLength) issues.push({ path, code: 'too-long' });
+    return v;
+  }
+  if (Array.isArray(v)) {
+    if (s.minItems !== undefined && v.length < s.minItems) issues.push({ path, code: 'too-few-items' });
+    if (s.maxItems !== undefined && v.length > s.maxItems) issues.push({ path, code: 'too-many-items' });
+    return s.items
+      ? v.map((x, i) => checkValue(s.items!, x, `${path}[${i}]`, depth + 1, issues))
+      : v.map((x, i) => sanitizeValue(x, `${path}[${i}]`, depth + 1, issues));
+  }
+  if (isObject(v)) {
+    const props = s.properties ?? {};
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(v)) {
+      if (FORBIDDEN_KEYS.has(k)) issues.push({ path: `${path}.${k}`, code: 'forbidden-key' });
+      else if (own(props, k)) out[k] = checkValue(props[k], v[k], `${path}.${k}`, depth + 1, issues);
+      else if (s.additionalProperties === false) issues.push({ path: `${path}.${k}`, code: 'additional-property' });
+      else out[k] = sanitizeValue(v[k], `${path}.${k}`, depth + 1, issues);
+    }
+    for (const k of s.required ?? []) if (!own(v, k)) issues.push({ path: `${path}.${k}`, code: 'required' });
+    return out;
+  }
+  return v;
+}
+
+// ---------- 主题包 ----------
+
+/** 主题包只能改这些语义颜色；尺寸、断点、层级、圆角、字体与壁纸不开放 */
+export const THEME_TOKENS = [
+  'bg',
+  'sidebar',
+  'card',
+  'card-2',
+  'line',
+  'sep',
+  'fill',
+  'fill-2',
+  'hover',
+  'label',
+  'label-2',
+  'label-3',
+  'ink',
+  'on-ink',
+  'accent',
+  'accent-solid',
+  'accent-solid-hover',
+  'accent-soft',
+  'focus-ring',
+  'gain',
+  'loss',
+  'chart-ink',
+  'chart-ink-2',
+  'c1',
+  'c2',
+  'c3',
+  'c4',
+  'c5',
+  'c6',
+  'c7',
+  'c8',
+  'c9',
+  'c10',
+] as const;
+export type ThemeToken = (typeof THEME_TOKENS)[number];
+export type ThemeVariant = Partial<Record<ThemeToken, string>>;
+export type ThemeTarget = 'app' | 'public';
+
+export interface ThemePack {
+  id: string;
+  name: string;
+  targets: ThemeTarget[];
+  light?: ThemeVariant;
+  dark?: ThemeVariant;
+}
+
+/** 默认主题里参与对比度校验的颜色（Radix gray / indigo 的 sRGB 值）；主题包没覆盖的令牌按它们算 */
+export const THEME_BASELINE: Record<'light' | 'dark', Partial<Record<ThemeToken, string>>> = {
+  light: {
+    bg: '#fcfcfc',
+    sidebar: '#f9f9f9',
+    card: '#f9f9f9',
+    'card-2': '#f0f0f0',
+    label: '#202020',
+    'label-2': '#646464',
+    'label-3': '#646464',
+    ink: '#202020',
+    'on-ink': '#fcfcfc',
+    accent: '#3a5bc7',
+    'accent-solid': '#3e63dd',
+  },
+  dark: {
+    bg: '#111111',
+    sidebar: '#191919',
+    card: '#191919',
+    'card-2': '#222222',
+    label: '#eeeeee',
+    'label-2': '#b4b4b4',
+    'label-3': '#b4b4b4',
+    ink: '#eeeeee',
+    'on-ink': '#111111',
+    accent: '#9eb1ff',
+    'accent-solid': '#3e63dd',
+  },
+};
+
+/** 对比度门槛（WCAG 2.1）：正文 4.5，强调色与实心主按钮文字 3.0 */
+export const THEME_CONTRAST: ReadonlyArray<{ fg: ThemeToken; bg: ThemeToken; min: number }> = [
+  { fg: 'label', bg: 'bg', min: 4.5 },
+  { fg: 'label', bg: 'sidebar', min: 4.5 },
+  { fg: 'label', bg: 'card', min: 4.5 },
+  { fg: 'label', bg: 'card-2', min: 4.5 },
+  { fg: 'label-2', bg: 'bg', min: 4.5 },
+  { fg: 'label-2', bg: 'card', min: 4.5 },
+  { fg: 'label-3', bg: 'bg', min: 4.5 },
+  { fg: 'label-3', bg: 'card', min: 4.5 },
+  { fg: 'on-ink', bg: 'ink', min: 4.5 },
+  { fg: 'accent', bg: 'bg', min: 3 },
+  { fg: 'on-ink', bg: 'accent-solid', min: 3 },
+];
+
+const HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const RGB_RE = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0|1|0?\.\d{1,4}|1\.0{1,4})\s*)?\)$/i;
+/** 不是颜色字面量的危险写法单独报：外链、导入、变量引用、IE 表达式、滤镜与函数 */
+const DANGEROUS_CSS = /url\s*\(|@import|var\s*\(|expression\s*\(|filter|image-set|element\s*\(|\\|[;{}<>]/i;
+
+export interface Rgba {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+/** 解析主题颜色：只认 #rgb / #rrggbb / #rrggbbaa 与 rgb()/rgba() 十进制写法 */
+export function parseColor(raw: string): Rgba | undefined {
+  const s = raw.trim();
+  if (HEX_RE.test(s)) {
+    let h = s.slice(1);
+    if (h.length === 3) h = [...h].map((c) => c + c).join('');
+    const n = (i: number) => parseInt(h.slice(i, i + 2), 16);
+    return { r: n(0), g: n(2), b: n(4), a: h.length === 8 ? n(6) / 255 : 1 };
+  }
+  const m = RGB_RE.exec(s);
+  if (!m) return undefined;
+  const [r, g, b] = [m[1], m[2], m[3]].map(Number);
+  if (r > 255 || g > 255 || b > 255) return undefined;
+  const a = m[4] === undefined ? 1 : Number(m[4]);
+  return a >= 0 && a <= 1 ? { r, g, b, a } : undefined;
+}
+
+/** WCAG 2.1 相对亮度 */
+export function relativeLuminance(c: Pick<Rgba, 'r' | 'g' | 'b'>): number {
+  const ch = (v: number) => {
+    const x = v / 255;
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+}
+
+/** 两个不透明颜色的对比度（1 到 21）；任一无法解析或带透明度时返回 NaN */
+export function contrastRatio(fg: string, bg: string): number {
+  const a = parseColor(fg);
+  const b = parseColor(bg);
+  if (!a || !b || a.a < 1 || b.a < 1) return NaN;
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const PACK_ID_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$|^[a-z0-9]$/;
+const NAME_MAX = 60;
+
+function checkName(raw: unknown, path: string, issues: Issue[], max = NAME_MAX): string {
+  if (typeof raw !== 'string' || !raw.trim() || textLen(raw) > max || hasControlChar(raw)) {
+    issues.push({ path, code: 'invalid-name' });
+    return '';
+  }
+  return raw.trim();
+}
+
+function checkVariant(raw: unknown, mode: 'light' | 'dark', path: string, issues: Issue[]): ThemeVariant | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) return void issues.push({ path, code: 'not-object' });
+  const out: ThemeVariant = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!(THEME_TOKENS as readonly string[]).includes(k)) {
+      issues.push({ path: `${path}.${k}`, code: 'unknown-token' });
+      continue;
+    }
+    if (typeof v !== 'string' || v.length > 64) {
+      issues.push({ path: `${path}.${k}`, code: 'invalid-color' });
+      continue;
+    }
+    if (DANGEROUS_CSS.test(v)) {
+      issues.push({ path: `${path}.${k}`, code: 'forbidden-value' });
+      continue;
+    }
+    if (!parseColor(v)) {
+      issues.push({ path: `${path}.${k}`, code: 'invalid-color' });
+      continue;
+    }
+    out[k as ThemeToken] = v.trim().toLowerCase();
+  }
+  const merged = { ...THEME_BASELINE[mode], ...out };
+  for (const rule of THEME_CONTRAST) {
+    // 只校验这个主题包实际动到的组合；完全没覆盖的组合是宿主默认值，已经达标
+    if (!out[rule.fg] && !out[rule.bg]) continue;
+    const ratio = contrastRatio(merged[rule.fg]!, merged[rule.bg]!);
+    if (!(ratio >= rule.min)) issues.push({ path: `${path}.${rule.fg}`, code: `low-contrast:${rule.bg}` });
+  }
+  return out;
+}
+
+export function validateThemePack(raw: unknown, path = 'theme'): Checked<ThemePack> {
+  if (!isObject(raw)) return fail([{ path, code: 'not-object' }]);
+  const issues: Issue[] = [];
+  for (const k of Object.keys(raw)) if (!['id', 'name', 'targets', 'light', 'dark'].includes(k)) issues.push({ path: `${path}.${k}`, code: 'unknown-key' });
+  const id = typeof raw.id === 'string' && PACK_ID_RE.test(raw.id) ? raw.id : (issues.push({ path: `${path}.id`, code: 'invalid-id' }), '');
+  const name = checkName(raw.name, `${path}.name`, issues);
+  const targets = raw.targets === undefined ? (['app'] as ThemeTarget[]) : pickList(raw.targets, ['app', 'public'] as const, `${path}.targets`, issues);
+  if (!targets.length) issues.push({ path: `${path}.targets`, code: 'empty' });
+  const light = checkVariant(raw.light, 'light', `${path}.light`, issues);
+  const dark = checkVariant(raw.dark, 'dark', `${path}.dark`, issues);
+  if (!light && !dark) issues.push({ path, code: 'no-variant' });
+  return issues.length ? fail(issues) : pass({ id, name, targets, ...(light ? { light } : {}), ...(dark ? { dark } : {}) });
+}
+
+// ---------- 卡片规格 ----------
+
+/** 插件卡片的硬性资源上限：沙箱计算超时、输出体积、嵌套、行数、点数、单页卡片数与文字长度 */
+export const CARD_SPEC_LIMITS = {
+  timeoutMs: 500,
+  maxBytes: 32768,
+  maxDepth: 8,
+  maxRows: 20,
+  maxPoints: 366,
+  maxCardsPerPage: 4,
+  maxTitleLen: 60,
+  maxTextLen: 160,
+} as const;
+
+export const CARD_TEMPLATES = ['number', 'trend', 'compare', 'share', 'rows'] as const;
+export type CardTemplate = (typeof CARD_TEMPLATES)[number];
+
+export interface CardSource {
+  pluginId: string;
+  pluginName: string;
+}
+interface CardBase {
+  title: string;
+  /** 单位：币种代码或短文字 */
+  unit?: string;
+  note?: string;
+  /** 插件来源；公开页必带，界面据此展示来源角标，防止伪装成官方指标 */
+  source?: CardSource;
+}
+export type CardSpec =
+  | (CardBase & { template: 'number'; value: number; delta?: number })
+  | (CardBase & { template: 'trend'; points: Array<{ x: string; y: number }> })
+  | (CardBase & { template: 'compare'; items: Array<{ label: string; value: number }> })
+  | (CardBase & { template: 'share'; parts: Array<{ label: string; value: number }> })
+  | (CardBase & { template: 'rows'; rows: Array<{ label: string; value: string | number; note?: string }> });
+
+const URL_IN_TEXT =
+  /(?:https?:|ftp:|file:|blob:|javascript:|vbscript:|data:|&#|&colon;|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|io|dev|app|co|cn|me|ai|gg|xyz|sh|to|cc|tv|uk|de|jp|fr|ru|in|info|biz|site|online|link|page|date)\/\S)/i;
+
+function depthOf(v: unknown, limit: number, d = 0): number {
+  if (d > limit) return d;
+  if (Array.isArray(v)) return v.reduce<number>((m, x) => Math.max(m, depthOf(x, limit, d + 1)), d + 1);
+  if (isObject(v)) return Object.values(v).reduce<number>((m, x) => Math.max(m, depthOf(x, limit, d + 1)), d + 1);
+  return d;
+}
+
+/**
+ * 校验并重建插件输出的卡片。publicMode：公开页快照，任何文字都不得含网址或脚本协议，必须带插件来源。
+ * 输出按模板逐字段重建，多余字段丢弃；体积、嵌套、行数与点数超限直接拒绝。
+ */
+export function validateCardSpec(raw: unknown, opts: { publicMode?: boolean } = {}): Checked<CardSpec> {
+  const L = CARD_SPEC_LIMITS;
+  let size: number;
+  try {
+    size = new TextEncoder().encode(JSON.stringify(raw) ?? '').length;
+  } catch {
+    return fail([{ path: '$', code: 'not-serializable' }]);
+  }
+  if (size > L.maxBytes) return fail([{ path: '$', code: 'too-large' }]);
+  if (depthOf(raw, L.maxDepth) > L.maxDepth) return fail([{ path: '$', code: 'too-deep' }]);
+  if (!isObject(raw)) return fail([{ path: '$', code: 'not-object' }]);
+  const issues: Issue[] = [];
+  const str = (v: unknown, path: string, max: number, required = false): string | undefined => {
+    if (v === undefined && !required) return undefined;
+    if (typeof v !== 'string' || (required && !v.trim())) return void issues.push({ path, code: 'invalid-text' });
+    if (textLen(v) > max) return void issues.push({ path, code: 'too-long' });
+    if (hasControlChar(v, [0x09, 0x0a])) return void issues.push({ path, code: 'control-char' });
+    if (opts.publicMode && URL_IN_TEXT.test(v)) return void issues.push({ path, code: 'url-forbidden' });
+    return v;
+  };
+  const num = (v: unknown, path: string): number => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) issues.push({ path, code: 'invalid-number' });
+    return v as number;
+  };
+  const list = (v: unknown, path: string, max: number): unknown[] => {
+    if (!Array.isArray(v)) return (issues.push({ path, code: 'not-array' }), []);
+    if (v.length > max) return (issues.push({ path, code: 'too-many' }), []);
+    return v;
+  };
+  const template = raw.template as CardTemplate;
+  if (!CARD_TEMPLATES.includes(template)) return fail([{ path: '$.template', code: 'unknown-template' }]);
+  const base: CardBase = { title: str(raw.title, '$.title', L.maxTitleLen, true) ?? '' };
+  const unit = str(raw.unit, '$.unit', 16);
+  const note = str(raw.note, '$.note', L.maxTextLen);
+  if (unit !== undefined) base.unit = unit;
+  if (note !== undefined) base.note = note;
+  if (raw.source !== undefined || opts.publicMode) {
+    const s = raw.source;
+    if (!isObject(s)) issues.push({ path: '$.source', code: opts.publicMode ? 'source-required' : 'not-object' });
+    else {
+      const pluginId =
+        typeof s.pluginId === 'string' && PLUGIN_ID_RE.test(s.pluginId) ? s.pluginId : (issues.push({ path: '$.source.pluginId', code: 'invalid-id' }), '');
+      base.source = { pluginId, pluginName: str(s.pluginName, '$.source.pluginName', L.maxTitleLen, true) ?? '' };
+    }
+  }
+  let card: CardSpec;
+  switch (template) {
+    case 'number': {
+      card = { ...base, template, value: num(raw.value, '$.value') };
+      if (raw.delta !== undefined) card.delta = num(raw.delta, '$.delta');
+      break;
+    }
+    case 'trend':
+      card = {
+        ...base,
+        template,
+        points: list(raw.points, '$.points', L.maxPoints).map((p, i) => {
+          const o = isObject(p) ? p : {};
+          return { x: str(o.x, `$.points[${i}].x`, 32, true) ?? '', y: num(o.y, `$.points[${i}].y`) };
+        }),
+      };
+      break;
+    case 'compare':
+    case 'share': {
+      const key = template === 'compare' ? 'items' : 'parts';
+      const items = list(raw[key], `$.${key}`, L.maxRows).map((p, i) => {
+        const o = isObject(p) ? p : {};
+        return { label: str(o.label, `$.${key}[${i}].label`, L.maxTitleLen, true) ?? '', value: num(o.value, `$.${key}[${i}].value`) };
+      });
+      card = template === 'compare' ? { ...base, template, items } : { ...base, template, parts: items };
+      break;
+    }
+    case 'rows':
+      card = {
+        ...base,
+        template,
+        rows: list(raw.rows, '$.rows', L.maxRows).map((r, i) => {
+          const o = isObject(r) ? r : {};
+          const value = typeof o.value === 'number' ? num(o.value, `$.rows[${i}].value`) : (str(o.value, `$.rows[${i}].value`, L.maxTextLen, true) ?? '');
+          const rowNote = str(o.note, `$.rows[${i}].note`, L.maxTextLen);
+          return { label: str(o.label, `$.rows[${i}].label`, L.maxTitleLen, true) ?? '', value, ...(rowNote !== undefined ? { note: rowNote } : {}) };
+        }),
+      };
+      break;
+  }
+  return issues.length ? fail(issues) : pass(card);
+}
+
+/** 一页上的插件卡片：数量超过上限时拒绝整批，避免挤占宿主布局 */
+export function validateCardPage(raw: unknown, opts: { publicMode?: boolean } = {}): Checked<CardSpec[]> {
+  if (!Array.isArray(raw)) return fail([{ path: '$', code: 'not-array' }]);
+  if (raw.length > CARD_SPEC_LIMITS.maxCardsPerPage) return fail([{ path: '$', code: 'too-many' }]);
+  const out: CardSpec[] = [];
+  const issues: Issue[] = [];
+  raw.forEach((c, i) => {
+    const r = validateCardSpec(c, opts);
+    if (r.ok) out.push(r.value);
+    else issues.push(...r.issues.map((x) => ({ path: x.path.replace(/^\$/, `$[${i}]`), code: x.code })));
+  });
+  return issues.length ? fail(issues) : pass(out);
+}
+
+// ---------- 服务目录包 ----------
+
+export const CATALOG_CATEGORIES = [
+  'ai',
+  'tools',
+  'productivity',
+  'domains',
+  'storage',
+  'media',
+  'music',
+  'shopping',
+  'education',
+  'news',
+  'social',
+  'developer',
+] as const;
+export interface CatalogPackEntry {
+  name: string;
+  aka: string[];
+  cat: (typeof CATALOG_CATEGORIES)[number];
+  url: string;
+  /** 图标地址：选用时由宿主下载并物化成内嵌缩略图，不在账本里存外链 */
+  icon?: string;
+  chargeLeadDays?: number;
+  cancelLeadDays?: number;
+}
+export interface CatalogPack {
+  id: string;
+  name: string;
+  services: CatalogPackEntry[];
+}
+export const CATALOG_MAX_SERVICES = 500;
+
+const publicHttpsUrl = (v: unknown): v is string => {
+  if (typeof v !== 'string' || v.length > 2048 || /[\r\n]/.test(v)) return false;
+  try {
+    const u = new URL(v);
+    if (u.protocol !== 'https:' || u.username || u.password || u.port || !u.hostname) return false;
+    return isEgressOrigin(`https://${u.hostname.toLowerCase().replace(/\.+$/, '')}`);
+  } catch {
+    return false;
+  }
+};
+
+export function validateCatalogPack(raw: unknown, path = 'catalog'): Checked<CatalogPack> {
+  if (!isObject(raw)) return fail([{ path, code: 'not-object' }]);
+  const issues: Issue[] = [];
+  const id = typeof raw.id === 'string' && PACK_ID_RE.test(raw.id) ? raw.id : (issues.push({ path: `${path}.id`, code: 'invalid-id' }), '');
+  const name = checkName(raw.name, `${path}.name`, issues);
+  const services: CatalogPackEntry[] = [];
+  if (!Array.isArray(raw.services) || !raw.services.length) issues.push({ path: `${path}.services`, code: 'empty' });
+  else if (raw.services.length > CATALOG_MAX_SERVICES) issues.push({ path: `${path}.services`, code: 'too-many' });
+  else
+    raw.services.forEach((s, i) => {
+      const p = `${path}.services[${i}]`;
+      if (!isObject(s)) return void issues.push({ path: p, code: 'not-object' });
+      const entry: CatalogPackEntry = {
+        name: checkName(s.name, `${p}.name`, issues),
+        aka: [],
+        cat: (CATALOG_CATEGORIES as readonly string[]).includes(s.cat as string)
+          ? (s.cat as CatalogPackEntry['cat'])
+          : (issues.push({ path: `${p}.cat`, code: 'unknown-value' }), 'tools'),
+        url: publicHttpsUrl(s.url) ? s.url : (issues.push({ path: `${p}.url`, code: 'invalid-url' }), ''),
+      };
+      if (s.aka !== undefined) {
+        if (!Array.isArray(s.aka) || s.aka.length > 20) issues.push({ path: `${p}.aka`, code: 'invalid-list' });
+        else s.aka.forEach((a, j) => entry.aka.push(checkName(a, `${p}.aka[${j}]`, issues)));
+      }
+      if (s.icon !== undefined) {
+        if (publicHttpsUrl(s.icon)) entry.icon = s.icon;
+        else issues.push({ path: `${p}.icon`, code: 'invalid-url' });
+      }
+      for (const k of ['chargeLeadDays', 'cancelLeadDays'] as const) {
+        if (s[k] === undefined) continue;
+        if (Number.isInteger(s[k]) && (s[k] as number) >= 0 && (s[k] as number) <= 365) entry[k] = s[k] as number;
+        else issues.push({ path: `${p}.${k}`, code: 'invalid-number' });
+      }
+      services.push(entry);
+    });
+  return issues.length ? fail(issues) : pass({ id, name, services });
+}
+
+// ---------- 语言包 ----------
+
+export interface LocalePack {
+  /** BCP 47 语言标签，如 de、pt-BR、zh-Hant-TW */
+  locale: string;
+  /** 扁平文案：键为点分路径 */
+  messages: Record<string, string>;
+}
+export const LOCALE_MAX_MESSAGES = 5000;
+const LOCALE_RE = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|\d{3}))?$/;
+const MESSAGE_KEY_RE = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){0,7}$/;
+
+export function validateLocalePack(raw: unknown, path = 'locale'): Checked<LocalePack> {
+  if (!isObject(raw)) return fail([{ path, code: 'not-object' }]);
+  const issues: Issue[] = [];
+  const locale =
+    typeof raw.locale === 'string' && LOCALE_RE.test(raw.locale) ? raw.locale : (issues.push({ path: `${path}.locale`, code: 'invalid-locale' }), '');
+  const messages: Record<string, string> = {};
+  if (!isObject(raw.messages)) issues.push({ path: `${path}.messages`, code: 'not-object' });
+  else {
+    const entries = Object.entries(raw.messages);
+    if (entries.length > LOCALE_MAX_MESSAGES) issues.push({ path: `${path}.messages`, code: 'too-many' });
+    else
+      for (const [k, v] of entries) {
+        if (!MESSAGE_KEY_RE.test(k) || k.split('.').some((x) => FORBIDDEN_KEYS.has(x))) issues.push({ path: `${path}.messages.${k}`, code: 'invalid-key' });
+        else if (typeof v !== 'string' || textLen(v) > 2000 || hasControlChar(v, [0x09, 0x0a]) || /[<>]/.test(v))
+          issues.push({ path: `${path}.messages.${k}`, code: 'invalid-text' });
+        else messages[k] = v;
+      }
+  }
+  return issues.length ? fail(issues) : pass({ locale, messages });
+}
+
+// ---------- 声明式 Webhook 渠道模板 ----------
+
+/** 请求体模板可用的提醒字段 */
+export const DIGEST_PLACEHOLDERS = ['subject', 'title', 'intro', 'kind', 'date', 'text', 'markdown', 'url'] as const;
+export interface WebhookField {
+  key: string;
+  label: string;
+  /** 令牌类字段：界面按密码框处理，回显时打码 */
+  secret?: boolean;
+}
+export interface WebhookChannelTemplate {
+  id: string;
+  name: string;
+  method: 'POST' | 'PUT';
+  /** 目标地址：固定 https 地址，或整串只引用一个用户字段（{{config.url}}） */
+  url: string;
+  headers: Record<string, string>;
+  contentType: 'application/json' | 'text/plain';
+  body: string;
+  fields: WebhookField[];
+}
+
+const PLACEHOLDER_RE = /\{\{\s*([^{}]*?)\s*\}\}/g;
+const FIELD_KEY_RE = /^[a-z][a-zA-Z0-9]{0,31}$/;
+const HEADER_NAME_RE = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
+/** 由运行时决定、模板不能改的请求头 */
+const RESERVED_HEADERS: ReadonlySet<string> = new Set([
+  'host',
+  'content-length',
+  'content-type',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'upgrade',
+  'te',
+  'trailer',
+  'proxy-authorization',
+  'cookie',
+  'expect',
+]);
+
+/** 模板里的占位符必须在白名单里：提醒字段，或本模板声明过的用户字段 */
+function checkPlaceholders(text: string, allowDigest: boolean, fields: ReadonlySet<string>, path: string, issues: Issue[]): void {
+  for (const m of text.matchAll(PLACEHOLDER_RE)) {
+    const name = m[1];
+    const digestOk = allowDigest && name.startsWith('digest.') && (DIGEST_PLACEHOLDERS as readonly string[]).includes(name.slice(7));
+    const fieldOk = name.startsWith('config.') && fields.has(name.slice(7));
+    if (!digestOk && !fieldOk) issues.push({ path, code: `unknown-placeholder:${name}` });
+  }
+  if (/\{\{|\}\}/.test(text.replace(PLACEHOLDER_RE, ''))) issues.push({ path, code: 'unbalanced-placeholder' });
+}
+
+export function validateWebhookTemplate(raw: unknown, path = 'webhook'): Checked<WebhookChannelTemplate> {
+  if (!isObject(raw)) return fail([{ path, code: 'not-object' }]);
+  const issues: Issue[] = [];
+  const id = typeof raw.id === 'string' && PACK_ID_RE.test(raw.id) ? raw.id : (issues.push({ path: `${path}.id`, code: 'invalid-id' }), '');
+  const name = checkName(raw.name, `${path}.name`, issues);
+  const method =
+    raw.method === undefined
+      ? 'POST'
+      : raw.method === 'POST' || raw.method === 'PUT'
+        ? raw.method
+        : (issues.push({ path: `${path}.method`, code: 'invalid-method' }), 'POST');
+  const contentType =
+    raw.contentType === undefined || raw.contentType === 'application/json'
+      ? 'application/json'
+      : raw.contentType === 'text/plain'
+        ? 'text/plain'
+        : (issues.push({ path: `${path}.contentType`, code: 'invalid-content-type' }), 'application/json');
+  const fields: WebhookField[] = [];
+  if (raw.fields !== undefined) {
+    if (!Array.isArray(raw.fields) || raw.fields.length > 8) issues.push({ path: `${path}.fields`, code: 'invalid-list' });
+    else
+      raw.fields.forEach((f, i) => {
+        const o = isObject(f) ? f : {};
+        const key = typeof o.key === 'string' && FIELD_KEY_RE.test(o.key) && !fields.some((x) => x.key === o.key) ? o.key : '';
+        if (!key) issues.push({ path: `${path}.fields[${i}].key`, code: 'invalid-key' });
+        fields.push({ key, label: checkName(o.label, `${path}.fields[${i}].label`, issues), ...(o.secret === true ? { secret: true } : {}) });
+      });
+  }
+  const fieldKeys = new Set(fields.map((f) => f.key));
+  let url = '';
+  if (typeof raw.url !== 'string' || /[\r\n]/.test(raw.url)) issues.push({ path: `${path}.url`, code: 'invalid-url' });
+  else {
+    const ref = /^\{\{\s*config\.([a-zA-Z0-9]+)\s*\}\}$/.exec(raw.url);
+    if (ref ? fieldKeys.has(ref[1]) : publicHttpsUrl(raw.url) && !raw.url.includes('{{')) url = raw.url;
+    else issues.push({ path: `${path}.url`, code: 'invalid-url' });
+  }
+  const headers: Record<string, string> = {};
+  if (raw.headers !== undefined) {
+    if (!isObject(raw.headers) || Object.keys(raw.headers).length > 16) issues.push({ path: `${path}.headers`, code: 'invalid-headers' });
+    else
+      for (const [k, v] of Object.entries(raw.headers)) {
+        const p = `${path}.headers.${k}`;
+        // CRLF 会把一个头拆成多个、甚至伪造请求体，名与值都不许有换行
+        if (!HEADER_NAME_RE.test(k)) issues.push({ path: p, code: 'invalid-header-name' });
+        else if (RESERVED_HEADERS.has(k.toLowerCase())) issues.push({ path: p, code: 'reserved-header' });
+        else if (typeof v !== 'string' || v.length > 1024 || hasControlChar(v, [0x09])) issues.push({ path: p, code: 'invalid-header-value' });
+        else {
+          // 请求头只能引用用户字段：提醒文字可能带换行，不能拼进请求头
+          checkPlaceholders(v, false, fieldKeys, p, issues);
+          headers[k] = v;
+        }
+      }
+  }
+  let body = '';
+  if (typeof raw.body !== 'string' || raw.body.length > 8192) issues.push({ path: `${path}.body`, code: 'invalid-body' });
+  else {
+    checkPlaceholders(raw.body, true, fieldKeys, `${path}.body`, issues);
+    // JSON 请求体：所有占位符只能出现在字符串字面量内部（渲染时按 JSON 字符串转义），防止注入额外 JSON 字段
+    if (contentType === 'application/json') {
+      const sample = raw.body.replace(PLACEHOLDER_RE, 'PLACEHOLDER');
+      try {
+        JSON.parse(sample);
+        // 再把占位符换成带引号的探针：若占位符在字符串外，换完仍然或才变成合法 JSON，而把占位符换成纯裸标识时会直接 JSON.parse 失败
+        const probe = raw.body.replace(PLACEHOLDER_RE, '__CALENDS_STR_PROBE__');
+        JSON.parse(probe);
+      } catch {
+        issues.push({ path: `${path}.body`, code: 'invalid-json-template' });
+      }
+    }
+    body = raw.body;
+  }
+  return issues.length ? fail(issues) : pass({ id, name, method, url, headers, contentType, body, fields });
+}
+
+// ---------- 插件清单 ----------
+
+export const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/;
+/** 保留 ID：宿主与官方命名空间，第三方插件不可占用或冒充 */
+export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  'calends',
+  'core',
+  'system',
+  'builtin',
+  'internal',
+  'official',
+  'admin',
+  'plugins',
+  'api',
+  'public',
+]);
+export const RESERVED_PLUGIN_PREFIXES = ['calends.', 'core.', 'builtin.', 'official.', 'system.', 'admin.'];
+export const MAX_ROW_ACTIONS = 8;
+
+export type PluginTier = 1 | 2 | 3;
+export type CardSlot = 'overview' | 'report' | 'detail' | 'public.widget';
+export interface PluginCardDecl {
+  id: string;
+  slot: CardSlot;
+  title: string;
+}
+export interface PluginPageDecl {
+  id: string;
+  title: string;
+}
+export interface PluginEditorSection {
+  id: string;
+  title: string;
+  schema: JsonSchema;
+}
+export interface PluginRowAction {
+  id: string;
+  title: string;
+  /** 必须指向本插件声明的 nav.page：行操作只能打开插件自己的沙箱页 */
+  page: string;
+}
+export interface PluginCommand {
+  id: string;
+  title: string;
+  page?: string;
+}
+export interface PluginContributes {
+  themes?: ThemePack[];
+  locales?: LocalePack[];
+  catalogs?: CatalogPack[];
+  webhooks?: WebhookChannelTemplate[];
+  cards?: PluginCardDecl[];
+  editorSections?: PluginEditorSection[];
+  pages?: PluginPageDecl[];
+  rowActions?: PluginRowAction[];
+  commands?: PluginCommand[];
+}
+export interface PluginManifest {
+  id: string;
+  name: string;
+  version: string;
+  api: string;
+  tier: PluginTier;
+  description?: string;
+  author?: string;
+  homepage?: string;
+  capabilities: PluginCapabilities;
+  contributes: PluginContributes;
+}
+
+const SEMVER_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(?:-[0-9A-Za-z.-]{1,32})?$/;
+const LOCAL_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+/** Tier 1 只能贡献的声明式扩展 */
+const DECLARATIVE: ReadonlySet<keyof PluginContributes> = new Set(['themes', 'locales', 'catalogs', 'webhooks']);
+const CARD_SLOTS: readonly CardSlot[] = ['overview', 'report', 'detail', 'public.widget'];
+
+export function isReservedPluginId(id: string): boolean {
+  return RESERVED_PLUGIN_IDS.has(id) || RESERVED_PLUGIN_PREFIXES.some((p) => id.startsWith(p));
+}
+
+type DeclChecker<T> = (raw: Record<string, unknown>, path: string, issues: Issue[]) => T;
+
+function declList<T extends { id: string }>(raw: unknown, path: string, issues: Issue[], max: number, each: DeclChecker<T>): T[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return void issues.push({ path, code: 'not-array' });
+  if (raw.length > max) return void issues.push({ path, code: 'too-many' });
+  const out: T[] = [];
+  raw.forEach((x, i) => {
+    const p = `${path}[${i}]`;
+    if (!isObject(x)) return void issues.push({ path: p, code: 'not-object' });
+    const item = each(x, p, issues);
+    if (out.some((o) => o.id === item.id)) issues.push({ path: `${p}.id`, code: 'duplicate-id' });
+    out.push(item);
+  });
+  return out;
+}
+
+const localId = (raw: unknown, path: string, issues: Issue[]) =>
+  typeof raw === 'string' && LOCAL_ID_RE.test(raw) ? raw : (issues.push({ path, code: 'invalid-id' }), '');
+
+function packList<T>(raw: unknown, path: string, issues: Issue[], max: number, check: (x: unknown, p: string) => Checked<T>): T[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return void issues.push({ path, code: 'not-array' });
+  if (raw.length > max) return void issues.push({ path, code: 'too-many' });
+  const out: T[] = [];
+  raw.forEach((x, i) => {
+    const r = check(x, `${path}[${i}]`);
+    if (r.ok) out.push(r.value);
+    else issues.push(...r.issues);
+  });
+  return out;
+}
+
+/**
+ * 校验插件清单：ID 规范与保留 ID、语义化版本、API 兼容、能力矩阵、各贡献项，以及层级约束
+ * （Tier 1 只能声明式、不得读数据或出站；row.action 必须指向自己的 nav.page 且每插件不超过 8 个；
+ * 公开卡片位要求声明 public 上下文）。通过时附带风险评估结果。
+ */
+export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boolean } = {}): Checked<PluginManifest & { risk: PluginRisk }> {
+  if (!isObject(raw)) return fail([{ path: '$', code: 'not-object' }]);
+  const issues: Issue[] = [];
+  const allowedKeys = ['id', 'name', 'version', 'api', 'tier', 'description', 'author', 'homepage', 'capabilities', 'contributes'];
+  for (const k of Object.keys(raw)) if (!allowedKeys.includes(k)) issues.push({ path: k, code: 'unknown-key' });
+
+  let id = '';
+  if (typeof raw.id !== 'string' || !PLUGIN_ID_RE.test(raw.id) || raw.id.includes('..')) issues.push({ path: 'id', code: 'invalid-id' });
+  else if (isReservedPluginId(raw.id) && !opts.allowReserved) issues.push({ path: 'id', code: 'reserved-id' });
+  else id = raw.id;
+  const name = checkName(raw.name, 'name', issues);
+  const version =
+    typeof raw.version === 'string' && SEMVER_RE.test(raw.version) ? raw.version : (issues.push({ path: 'version', code: 'invalid-version' }), '');
+  const api = typeof raw.api === 'string' ? raw.api : '';
+  if (!isCompatiblePluginApi(api)) issues.push({ path: 'api', code: 'incompatible-api' });
+  const tier = raw.tier === 1 || raw.tier === 2 || raw.tier === 3 ? raw.tier : (issues.push({ path: 'tier', code: 'invalid-tier' }), 1 as PluginTier);
+  const description = raw.description === undefined ? undefined : checkName(raw.description, 'description', issues, 280);
+  const author = raw.author === undefined ? undefined : checkName(raw.author, 'author', issues);
+  const homepage =
+    raw.homepage === undefined ? undefined : publicHttpsUrl(raw.homepage) ? raw.homepage : (issues.push({ path: 'homepage', code: 'invalid-url' }), undefined);
+
+  const caps = validateCapabilities(raw.capabilities);
+  const capabilities: PluginCapabilities = caps.ok ? caps.value : { data: [], writes: [], contexts: ['app'], egress: [] };
+  if (!caps.ok) issues.push(...caps.issues);
+
+  const c = raw.contributes === undefined ? {} : raw.contributes;
+  const contributes: PluginContributes = {};
+  if (!isObject(c)) issues.push({ path: 'contributes', code: 'not-object' });
+  else {
+    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'rowActions', 'commands'];
+    for (const k of Object.keys(c)) if (!known.includes(k)) issues.push({ path: `contributes.${k}`, code: 'unknown-key' });
+    const set = <K extends keyof PluginContributes>(k: K, v: PluginContributes[K] | undefined) => {
+      if (v !== undefined) contributes[k] = v;
+    };
+    set('themes', packList(c.themes, 'contributes.themes', issues, 8, validateThemePack));
+    set('locales', packList(c.locales, 'contributes.locales', issues, 40, validateLocalePack));
+    set('catalogs', packList(c.catalogs, 'contributes.catalogs', issues, 4, validateCatalogPack));
+    set('webhooks', packList(c.webhooks, 'contributes.webhooks', issues, 4, validateWebhookTemplate));
+    set(
+      'cards',
+      declList(c.cards, 'contributes.cards', issues, 8, (x, p, is) => ({
+        id: localId(x.id, `${p}.id`, is),
+        slot: CARD_SLOTS.includes(x.slot as CardSlot) ? (x.slot as CardSlot) : (is.push({ path: `${p}.slot`, code: 'unknown-value' }), 'overview'),
+        title: checkName(x.title, `${p}.title`, is),
+      })),
+    );
+    set(
+      'editorSections',
+      declList(c.editorSections, 'contributes.editorSections', issues, 4, (x, p, is) => {
+        const schema = validateSchemaDefinition(x.schema, `${p}.schema`);
+        if (!schema.ok) is.push(...schema.issues);
+        return { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is), schema: (schema.ok ? schema.value : {}) as JsonSchema };
+      }),
+    );
+    set(
+      'pages',
+      declList(c.pages, 'contributes.pages', issues, 4, (x, p, is) => ({ id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is) })),
+    );
+    const pageIds = new Set((contributes.pages ?? []).map((p) => p.id));
+    set(
+      'rowActions',
+      declList(c.rowActions, 'contributes.rowActions', issues, MAX_ROW_ACTIONS, (x, p, is) => {
+        const page = typeof x.page === 'string' && pageIds.has(x.page) ? x.page : (is.push({ path: `${p}.page`, code: 'unknown-page' }), '');
+        return { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is), page };
+      }),
+    );
+    set(
+      'commands',
+      declList(c.commands, 'contributes.commands', issues, 16, (x, p, is) => {
+        const out: PluginCommand = { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is) };
+        if (x.page !== undefined) {
+          if (typeof x.page === 'string' && pageIds.has(x.page)) out.page = x.page;
+          else is.push({ path: `${p}.page`, code: 'unknown-page' });
+        }
+        return out;
+      }),
+    );
+  }
+
+  const declared = Object.keys(contributes) as Array<keyof PluginContributes>;
+  if (tier === 1) {
+    for (const k of declared) if (!DECLARATIVE.has(k)) issues.push({ path: `contributes.${k}`, code: 'tier1-not-declarative' });
+    if (capabilities.data.length) issues.push({ path: 'capabilities.data', code: 'tier1-no-data' });
+    if (capabilities.writes.length) issues.push({ path: 'capabilities.writes', code: 'tier1-no-writes' });
+    if (!contributes.webhooks?.length && capabilities.egress.length) issues.push({ path: 'capabilities.egress', code: 'tier1-no-egress' });
+  }
+  // 任何写死了固定 URL 的 Webhook 渠道，目标 origin 必须显式列在 capabilities.egress 白名单中，以便审查卡如实披露
+  if (contributes.webhooks?.length) {
+    const allowedOrigins = new Set(capabilities.egress);
+    contributes.webhooks.forEach((w, i) => {
+      if (w.url.startsWith('{{')) return;
+      try {
+        const origin = `https://${new URL(w.url).hostname.toLowerCase().replace(/\.+$/, '')}`;
+        if (!allowedOrigins.has(origin)) issues.push({ path: `contributes.webhooks[${i}].url`, code: 'webhook-origin-not-in-egress' });
+      } catch {
+        issues.push({ path: `contributes.webhooks[${i}].url`, code: 'invalid-url' });
+      }
+    });
+  }
+  if (contributes.cards?.some((x) => x.slot === 'public.widget') && !capabilities.contexts.includes('public'))
+    issues.push({ path: 'capabilities.contexts', code: 'public-context-required' });
+  if (!declared.length) issues.push({ path: 'contributes', code: 'empty' });
+
+  if (issues.length) return fail(issues);
+  const manifest: PluginManifest = {
+    id,
+    name,
+    version,
+    api,
+    tier,
+    ...(description !== undefined ? { description } : {}),
+    ...(author !== undefined ? { author } : {}),
+    ...(homepage !== undefined ? { homepage } : {}),
+    capabilities,
+    contributes,
+  };
+  return pass({ ...manifest, risk: assessPluginRisk(manifest) });
+}

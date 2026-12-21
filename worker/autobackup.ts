@@ -9,9 +9,10 @@ import { sealBackup } from '../shared/backup-crypto.ts';
 import { t } from '../shared/i18n.ts';
 import { exportAll } from './backup.ts';
 import type { Env } from './env.ts';
-import { deleteObject, listObjects, normalizeEndpoint, putObject, type S3Config } from './s3.ts';
+import { backupAdapter, type BackupStore } from './integrations/backup.ts';
+import { normalizeEndpoint, type S3Config } from './s3.ts';
 import { getKv, getRev, putKv } from './store.ts';
-import { davDelete, davList, davPut, type DavConfig } from './webdav.ts';
+import type { DavConfig } from './webdav.ts';
 
 const CONFIG_KEY = 'autobackup';
 const STATUS_KEY = 'autobackupStatus';
@@ -182,7 +183,6 @@ export function backupFileName(now: number, reason?: 'before-restore'): string {
   return `calends-backup-${stamp}-${String(d.getUTCMilliseconds()).padStart(3, '0')}-${crypto.randomUUID().replaceAll('-', '')}${reason ? `-${reason}` : ''}.json`;
 }
 const FILE_RE = /^calends-backup-(\d{8}-\d{6})(?:-(\d{3})-[a-f0-9]{32})?(?:-[a-z-]+)?\.json$/;
-const folder = (prefix: string) => (prefix ? `${prefix}/` : '');
 
 /** 滚动保留：只看文件夹里由自动备份生成的文件，按时间从新到旧留 keep 份，返回要删的；别的文件一概不动 */
 export function filesToPrune(names: string[], keep: number, current?: string): string[] {
@@ -201,32 +201,11 @@ export function filesToPrune(names: string[], keep: number, current?: string): s
   );
 }
 
-/** 两种存储的统一操作：文件名都是文件夹下的直接子项 */
-interface Store {
-  /** 返回状态里显示的路径 */
-  put(name: string, body: string): Promise<string>;
-  list(): Promise<string[]>;
-  remove(name: string): Promise<void>;
-}
-function storeOf(c: AutoBackupConfig): Store {
-  if (c.kind === 'webdav' && c.webdav) {
-    const d = c.webdav;
-    return {
-      put: async (name, body) => (await davPut(d, d.folder, name, body), folder(d.folder) + name),
-      list: () => davList(d, d.folder),
-      remove: (name) => davDelete(d, d.folder, name),
-    };
-  }
-  if (c.kind === 's3' && c.s3) {
-    const s = c.s3;
-    const dir = folder(s.prefix);
-    return {
-      put: async (name, body) => (await putObject(s, dir + name, body), dir + name),
-      list: async () => (await listObjects(s, dir)).map((x) => x.key.slice(dir.length)).filter((n) => n && !n.includes('/')),
-      remove: (name) => deleteObject(s, dir + name),
-    };
-  }
-  throw new Error(t('server.autobackup.notConfigured'));
+/** 按配置取备份位置；kind 与设置不符或设置缺失时抛「未配置」 */
+function storeOf(c: AutoBackupConfig): BackupStore {
+  const store = backupAdapter(c.kind)?.open(c);
+  if (!store) throw new Error(t('server.autobackup.notConfigured'));
+  return store;
 }
 
 /** 连续失败后的等待：15 分钟起翻倍，最长 6 小时 */

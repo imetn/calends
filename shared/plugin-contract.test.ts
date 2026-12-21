@@ -1,0 +1,479 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  CALENDS_PLUGIN_API,
+  CARD_SPEC_LIMITS,
+  EXTENSION_POINTS,
+  assessPluginRisk,
+  contrastRatio,
+  effectiveDataScopes,
+  isCompatiblePluginApi,
+  validateCardPage,
+  validateCardSpec,
+  validateCatalogPack,
+  validateLocalePack,
+  validatePluginManifest,
+  validateSchemaDefinition,
+  validateJsonSchema,
+  validateThemePack,
+  validateWebhookTemplate,
+  type Checked,
+} from './plugin-contract.ts';
+
+const codes = (r: Checked<unknown>) => (r.ok ? [] : r.issues.map((i) => i.code));
+const okValue = <T>(r: Checked<T>): T => {
+  assert.ok(r.ok, JSON.stringify(!r.ok && r.issues));
+  return r.value;
+};
+
+test('API 版本：caret 范围按 SemVer 语义判断兼容', () => {
+  assert.equal(CALENDS_PLUGIN_API, '1.0');
+  for (const ok of ['^1', '^1.0', '^1.0.0', '1.0', '1.0.0']) assert.equal(isCompatiblePluginApi(ok), true, ok);
+  for (const bad of ['^2', '^1.1', '^0.9', '^0', '2.0', '>=1.0', '~1.0', '*', '', '^1.0 || ^2', '^01', 'latest'])
+    assert.equal(isCompatiblePluginApi(bad), false, bad);
+  // 宿主升级到 1.3 后，^1.2 兼容、^1.4 不兼容；0.x 只兼容同一次版本号
+  assert.equal(isCompatiblePluginApi('^1.2', '1.3'), true);
+  assert.equal(isCompatiblePluginApi('^1.4', '1.3'), false);
+  assert.equal(isCompatiblePluginApi('^0.2', '0.2.5'), true);
+  assert.equal(isCompatiblePluginApi('^0.2', '0.3'), false);
+  assert.equal(isCompatiblePluginApi(1 as unknown as string), false);
+});
+
+test('扩展点稳定性：内置适配器类扩展点标为 internal，声明式包为 stable', () => {
+  assert.equal(EXTENSION_POINTS.theme, 'stable');
+  assert.equal(EXTENSION_POINTS['notify.webhook'], 'stable');
+  assert.equal(EXTENSION_POINTS['nav.page'], 'experimental');
+  assert.equal(EXTENSION_POINTS['fx.provider'], 'internal');
+  assert.equal(EXTENSION_POINTS['backup.store'], 'internal');
+});
+
+test('公开上下文的数据权限与 public:projected 取交集', () => {
+  const grants = ['overview:summary', 'subscriptions:charges', 'public:projected', 'bogus'];
+  assert.deepEqual(effectiveDataScopes(grants, 'public'), ['public:projected']);
+  assert.deepEqual(effectiveDataScopes(grants, 'app'), ['overview:summary', 'subscriptions:charges', 'public:projected']);
+  assert.deepEqual(effectiveDataScopes(['overview:summary'], 'public'), []);
+});
+
+const baseManifest = {
+  id: 'example.cards',
+  name: 'Example cards',
+  version: '1.2.3',
+  api: '^1.0',
+  tier: 2,
+  capabilities: { data: [], writes: [], contexts: ['app'], egress: [] },
+  contributes: { cards: [{ id: 'yearly', slot: 'overview', title: 'Yearly' }] },
+};
+const manifest = (patch: Record<string, unknown> = {}) => ({ ...baseManifest, ...patch });
+
+test('风险评估：Tier 2 读数据、提供独立页面、数据加出站都标红并给出原因码', () => {
+  const plain = okValue(validatePluginManifest(manifest()));
+  assert.deepEqual(plain.risk, { highRisk: false, reasons: [] });
+
+  const reader = okValue(validatePluginManifest(manifest({ capabilities: { data: ['fx:rates'], contexts: ['app'] } })));
+  assert.deepEqual(reader.risk, { highRisk: true, reasons: ['executable-data-read'] });
+
+  const page = okValue(validatePluginManifest(manifest({ contributes: { pages: [{ id: 'main', title: 'Main' }] } })));
+  assert.deepEqual(page.risk.reasons, ['nav-page-self-navigation']);
+
+  const both = okValue(
+    validatePluginManifest(manifest({ tier: 3, capabilities: { data: ['subscriptions:summary'], contexts: ['app'], egress: ['https://api.example.com'] } })),
+  );
+  assert.deepEqual(both.risk.reasons, ['executable-data-read', 'data-read-with-egress']);
+  // Tier 1 只能声明式，不会出现读数据的组合
+  assert.deepEqual(assessPluginRisk({ tier: 1, capabilities: { data: [], writes: [], contexts: ['app'], egress: [] }, contributes: {} }).highRisk, false);
+});
+
+test('插件清单：ID 规范、保留 ID、版本、未知字段与 API 兼容', () => {
+  for (const id of ['ab', 'Example', '-abc', 'abc-', 'a..b', 'a'.repeat(65), 'a_b', 'a/b'])
+    assert.ok(codes(validatePluginManifest(manifest({ id }))).includes('invalid-id'), id);
+  for (const id of ['calends', 'core', 'calends.theme', 'builtin.fx']) assert.ok(codes(validatePluginManifest(manifest({ id }))).includes('reserved-id'), id);
+  assert.equal(validatePluginManifest(manifest({ id: 'calends.theme' }), { allowReserved: true }).ok, true);
+  assert.ok(codes(validatePluginManifest(manifest({ version: '1.0' }))).includes('invalid-version'));
+  assert.ok(codes(validatePluginManifest(manifest({ api: '^2' }))).includes('incompatible-api'));
+  assert.ok(codes(validatePluginManifest(manifest({ main: 'x.js' }))).includes('unknown-key'));
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: {} }))).includes('empty'));
+  assert.ok(codes(validatePluginManifest(manifest({ homepage: 'http://example.com' }))).includes('invalid-url'));
+});
+
+test('插件清单：row.action 必须指向本插件的 nav.page，且每插件最多 8 个', () => {
+  const pages = [{ id: 'main', title: 'Main' }];
+  const action = (i: number, page = 'main') => ({ id: `a${i}`, title: `Action ${i}`, page });
+  assert.equal(validatePluginManifest(manifest({ contributes: { pages, rowActions: [action(1)] } })).ok, true);
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: { rowActions: [action(1)] } }))).includes('unknown-page'));
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages, rowActions: [action(1, 'other')] } }))).includes('unknown-page'));
+  const nine = Array.from({ length: 9 }, (_, i) => action(i));
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages, rowActions: nine } }))).includes('too-many'));
+  const dup = [action(1), action(1)];
+  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages, rowActions: dup } }))).includes('duplicate-id'));
+});
+
+test('插件清单：Tier 1 只能声明式，不得读数据或写入；公开卡片位要求 public 上下文', () => {
+  const theme = { id: 'warm', name: 'Warm', light: { accent: '#9a3412' } };
+  assert.equal(validatePluginManifest(manifest({ tier: 1, contributes: { themes: [theme] } })).ok, true);
+  assert.ok(codes(validatePluginManifest(manifest({ tier: 1 }))).includes('tier1-not-declarative'));
+  assert.ok(
+    codes(validatePluginManifest(manifest({ tier: 1, capabilities: { data: ['fx:rates'] }, contributes: { themes: [theme] } }))).includes('tier1-no-data'),
+  );
+  const widget = { contributes: { cards: [{ id: 'w', slot: 'public.widget', title: 'W' }] } };
+  assert.ok(codes(validatePluginManifest(manifest(widget))).includes('public-context-required'));
+  assert.equal(validatePluginManifest(manifest({ ...widget, capabilities: { data: ['public:projected'], contexts: ['app', 'public'] } })).ok, true);
+  // 只在公开上下文运行却申请私有投影：永远拿不到，按声明错误拒绝
+  assert.ok(codes(validatePluginManifest(manifest({ ...widget, capabilities: { data: ['fx:rates'], contexts: ['public'] } }))).includes('public-private-data'));
+});
+
+test('能力矩阵：出站白名单只认精确的公网 https://host', () => {
+  const egress = (list: string[]) => codes(validatePluginManifest(manifest({ capabilities: { egress: list } })));
+  assert.deepEqual(egress(['https://api.example.com', 'https://cdn.example.org']), []);
+  for (const bad of [
+    'http://api.example.com',
+    'https://api.example.com/',
+    'https://api.example.com:8443',
+    'https://*.example.com',
+    'https://127.0.0.1',
+    'https://localhost',
+    'https://nas.local',
+    'https://router.lan',
+    'https://user@example.com',
+    'https://API.example.com',
+    'https://[::1]',
+  ])
+    assert.ok(egress([bad]).includes('invalid-origin'), bad);
+  assert.ok(codes(validatePluginManifest(manifest({ capabilities: { data: ['ledger:read:all'] } }))).includes('unknown-value'));
+});
+
+test('解释型 Schema：支持常用类型与约束', () => {
+  const schema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['plan', 'seats'],
+    properties: {
+      plan: { type: 'string', enum: ['basic', 'pro'] },
+      seats: { type: 'integer', minimum: 1, maximum: 6 },
+      rate: { type: 'number' },
+      renewOn: { type: 'date' },
+      since: { type: 'string', format: 'date' },
+      nick: { type: 'string', minLength: 1, maxLength: 4 },
+      flags: { type: 'array', maxItems: 2, items: { type: 'boolean' } },
+    },
+  };
+  assert.equal(
+    validateJsonSchema(schema, { plan: 'pro', seats: 3, rate: 1.5, renewOn: '2026-02-28', since: '2024-02-29', nick: '小明', flags: [true] }).ok,
+    true,
+  );
+  const bad = validateJsonSchema(schema, {
+    plan: 'team',
+    seats: 2.5,
+    rate: Infinity,
+    renewOn: '2026-02-30',
+    since: '2025-02-29',
+    nick: 'toolong',
+    flags: [1, true, false],
+    extra: 1,
+  });
+  assert.deepEqual(codes(bad).sort(), [
+    'additional-property',
+    'expected-boolean',
+    'expected-date',
+    'expected-date',
+    'expected-integer',
+    'expected-number',
+    'not-in-enum',
+    'too-long',
+    'too-many-items',
+  ]);
+  assert.deepEqual(codes(validateJsonSchema(schema, { plan: 'basic' })), ['required']);
+  assert.deepEqual(codes(validateJsonSchema(schema, [])), ['expected-object']);
+});
+
+test('解释型 Schema：安装期拒绝 pattern、$ref、未知关键字、原型污染键与过深嵌套', () => {
+  assert.ok(codes(validateSchemaDefinition({ type: 'string', pattern: '(a+)+$' })).includes('pattern-forbidden'));
+  assert.ok(codes(validateSchemaDefinition({ type: 'object', patternProperties: { '.*': {} } })).includes('pattern-forbidden'));
+  assert.ok(codes(validateSchemaDefinition({ $ref: 'https://evil.example/schema.json' })).includes('ref-forbidden'));
+  assert.ok(codes(validateSchemaDefinition({ type: 'string', oneOf: [] })).includes('unknown-keyword'));
+  assert.ok(codes(validateSchemaDefinition({ type: 'regex' })).includes('invalid-type'));
+  assert.ok(codes(validateSchemaDefinition({ type: 'object', additionalProperties: true })).includes('only-false'));
+  for (const key of ['__proto__', 'constructor', 'prototype']) {
+    const def = JSON.parse(`{"type":"object","properties":{"${key}":{"type":"string"}}}`);
+    assert.ok(codes(validateSchemaDefinition(def)).includes('forbidden-key'), key);
+    assert.ok(codes(validateSchemaDefinition(JSON.parse(`{"${key}":{}}`))).includes('forbidden-key'), key);
+  }
+  let deep: Record<string, unknown> = { type: 'string' };
+  for (let i = 0; i < 7; i++) deep = { type: 'array', items: deep };
+  assert.equal(validateSchemaDefinition(deep).ok, true, '8 层可用');
+  assert.ok(codes(validateSchemaDefinition({ type: 'array', items: deep })).includes('too-deep'));
+  // 值里带原型污染键也拒绝，且校验不改动 Object.prototype
+  const value = JSON.parse('{"__proto__":{"polluted":true},"a":"x"}');
+  assert.ok(codes(validateJsonSchema({ type: 'object', properties: { a: { type: 'string' } } }, value)).includes('forbidden-key'));
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  // 不认识的 Schema 直接判失败，不做“尽量校验”
+  assert.deepEqual(codes(validateJsonSchema({ type: 'string', pattern: 'a' }, 'a'))[0], 'invalid-schema');
+  // 查属性时不走原型链：constructor 不会被当成已声明属性
+  assert.ok(codes(validateJsonSchema({ type: 'object', additionalProperties: false, properties: {} }, { toString: 'x' })).includes('additional-property'));
+  // 无 items 的数组与倒挂范围、非法 default、原型污染元素都要拦截
+  const arrWithProto = [JSON.parse('{"__proto__":{"polluted":true}}')];
+  assert.ok(codes(validateJsonSchema({ type: 'array' }, arrWithProto)).includes('forbidden-key'));
+  assert.ok(codes(validateSchemaDefinition({ type: 'number', minimum: 10, maximum: 5 })).includes('range-inverted'));
+  assert.ok(codes(validateSchemaDefinition({ type: 'integer', default: 'not-int' })).includes('expected-integer'));
+  // validateSchemaDefinition 返回的是重建后的独立对象
+  const rawSchema = { type: 'string', minLength: 1 };
+  const rebuilt = okValue(validateSchemaDefinition(rawSchema));
+  assert.notEqual(rebuilt, rawSchema);
+});
+
+test('双审加固：Tier 1 出站与 Webhook JSON 模板、语言包 HTML 防护、Bidi 字符与公开链接拦截', () => {
+  // Tier 1 纯主题不得声明 egress
+  const badTier1 = validatePluginManifest({
+    id: 'dev.example.bad-theme',
+    name: 'Bad Theme',
+    version: '1.0.0',
+    api: '^1.0',
+    tier: 1,
+    capabilities: { egress: ['https://evil.example.com'] },
+    contributes: { themes: [{ id: 't', name: 'T', light: { accent: '#0b5cad' } }] },
+  });
+  assert.ok(codes(badTier1).includes('tier1-no-egress'));
+  // 固定 URL 的 Webhook 必须进 egress 且标为高风险
+  const whNoEgress = validatePluginManifest({
+    id: 'dev.example.wh-fixed',
+    name: 'Fixed WH',
+    version: '1.0.0',
+    api: '^1.0',
+    tier: 1,
+    contributes: { webhooks: [{ id: 'w', name: 'W', url: 'https://hooks.example.com/in', body: '{"t":"{{digest.text}}"}' }] },
+  });
+  assert.ok(codes(whNoEgress).includes('webhook-origin-not-in-egress'));
+  const whOk = okValue(
+    validatePluginManifest({
+      id: 'dev.example.wh-fixed',
+      name: 'Fixed WH',
+      version: '1.0.0',
+      api: '^1.0',
+      tier: 1,
+      capabilities: { egress: ['https://hooks.example.com'] },
+      contributes: { webhooks: [{ id: 'w', name: 'W', url: 'https://hooks.example.com/in', body: '{"t":"{{digest.text}}"}' }] },
+    }),
+  );
+  assert.equal(whOk.risk.highRisk, true);
+  assert.ok(whOk.risk.reasons.includes('webhook-fixed-destination'));
+  // JSON 请求体占位符必须落在字符串字面量内
+  assert.ok(
+    codes(validateWebhookTemplate({ id: 'w', name: 'W', url: 'https://hooks.example.com/in', body: '{"t": {{digest.text}} }' })).includes(
+      'invalid-json-template',
+    ),
+  );
+  // 语言包拒绝 < 与 >
+  assert.ok(codes(validateLocalePack({ locale: 'en', messages: { 'a.b': '<script>x</script>' } })).includes('invalid-text'));
+  // Bidi 覆盖符与零宽字符被拒
+  assert.ok(codes(validateCardSpec({ template: 'number', title: 'Bad\u202etitle', value: 1 })).includes('control-char'));
+  // 公开卡片拦截 ftp/blob/HTML 实体/裸域名
+  const src = { pluginId: 'dev.example.p', pluginName: 'P' };
+  for (const bad of ['ftp://a.example/x', 'blob:https://a.example/1', '&#104;ttp://x', 'evil.com/phish']) {
+    assert.ok(codes(validateCardSpec({ template: 'number', title: bad, value: 1, source: src }, { publicMode: true })).includes('url-forbidden'), bad);
+  }
+  // 保留前缀拦截 official. / system. / admin.
+  for (const rid of ['official.demo', 'system.demo', 'admin.demo']) {
+    const r = validatePluginManifest({
+      id: rid,
+      name: 'X',
+      version: '1.0.0',
+      api: '^1.0',
+      tier: 1,
+      contributes: { locales: [{ locale: 'en', messages: { 'a.b': 'ok' } }] },
+    });
+    assert.ok(codes(r).includes('reserved-id'), rid);
+  }
+});
+
+test('对比度：WCAG 2.1 相对亮度公式', () => {
+  assert.equal(Math.round(contrastRatio('#000', '#fff') * 100) / 100, 21);
+  assert.equal(contrastRatio('#777', '#777'), 1);
+  assert.equal(Math.round(contrastRatio('#767676', '#ffffff') * 100) / 100, 4.54);
+  assert.ok(Number.isNaN(contrastRatio('#00000080', '#fff')), '带透明度的颜色不参与对比度判断');
+  assert.ok(Number.isNaN(contrastRatio('red', '#fff')));
+});
+
+test('主题包：只认白名单令牌与颜色字面量，按对比度门槛校验', () => {
+  const pack = okValue(
+    validateThemePack({
+      id: 'ocean',
+      name: 'Ocean',
+      targets: ['app', 'public'],
+      light: { accent: '#0B5CAD', bg: 'rgb(250, 252, 255)' },
+      dark: { accent: '#7cc4ff' },
+    }),
+  );
+  assert.deepEqual(pack, {
+    id: 'ocean',
+    name: 'Ocean',
+    targets: ['app', 'public'],
+    light: { accent: '#0b5cad', bg: 'rgb(250, 252, 255)' },
+    dark: { accent: '#7cc4ff' },
+  });
+  const theme = (light: Record<string, unknown>) => codes(validateThemePack({ id: 'x', name: 'X', light }));
+  for (const v of ['url(https://evil.example/x.png)', 'var(--bg)', '#fff;background:url(x)', 'expression(alert(1))', 'red}@import "x"', 'blur(2px) filter'])
+    assert.deepEqual(theme({ bg: v }), ['forbidden-value'], v);
+  assert.deepEqual(theme({ bg: 'red' }), ['invalid-color']);
+  assert.deepEqual(theme({ bg: 'hsl(0 0% 100%)' }), ['invalid-color']);
+  for (const token of ['radius-md', 'ctl-h-md', 'z-index', 'font-family', 'wallpaper', 'bp-mobile'])
+    assert.deepEqual(theme({ [token]: '#ffffff' }), ['unknown-token'], token);
+  // 正文对背景/侧栏/卡片不足 4.5、强调色对背景不足 3.0、反白文字对墨色不足 4.5 都拒绝
+  assert.deepEqual(theme({ label: '#999999' }), ['low-contrast:bg', 'low-contrast:sidebar', 'low-contrast:card', 'low-contrast:card-2']);
+  assert.deepEqual(theme({ accent: '#a5b4fc' }), ['low-contrast:bg']);
+  assert.deepEqual(theme({ ink: '#333333', 'on-ink': '#555555' }), ['low-contrast:ink', 'low-contrast:accent-solid']);
+  assert.deepEqual(
+    theme({ bg: '#202020' }),
+    ['low-contrast:bg', 'low-contrast:bg', 'low-contrast:bg', 'low-contrast:bg'],
+    '只换背景时按默认正文/次要字与强调色复核',
+  );
+  assert.deepEqual(codes(validateThemePack({ id: 'x', name: 'X', dark: { label: '#333333' } })), [
+    'low-contrast:bg',
+    'low-contrast:sidebar',
+    'low-contrast:card',
+    'low-contrast:card-2',
+  ]);
+  assert.deepEqual(theme({ sidebar: '#202020' }), ['low-contrast:sidebar']);
+  assert.deepEqual(theme({ 'label-2': '#cccccc' }), ['low-contrast:bg', 'low-contrast:card']);
+  assert.ok(codes(validateThemePack({ id: 'x', name: 'X' })).includes('no-variant'));
+  assert.ok(codes(validateThemePack({ id: 'x', name: 'X', targets: ['email'], light: {} })).includes('unknown-value'));
+  assert.ok(codes(validateThemePack({ id: 'x', name: 'X', css: 'body{}', light: {} })).includes('unknown-key'));
+});
+
+test('卡片规格：五种模板按字段重建，多余字段丢弃', () => {
+  const card = okValue(validateCardSpec({ template: 'number', title: 'Yearly', value: 120, unit: 'USD', delta: -3, onClick: 'x', html: '<b>' }));
+  assert.deepEqual(card, { template: 'number', title: 'Yearly', value: 120, unit: 'USD', delta: -3 });
+  okValue(validateCardSpec({ template: 'trend', title: 'T', points: [{ x: '2026-01', y: 1, color: 'red' }] }));
+  okValue(validateCardSpec({ template: 'compare', title: 'C', items: [{ label: 'A', value: 1 }] }));
+  okValue(validateCardSpec({ template: 'share', title: 'S', parts: [{ label: 'A', value: 1 }] }));
+  const rows = okValue(
+    validateCardSpec({
+      template: 'rows',
+      title: 'R',
+      rows: [
+        { label: 'A', value: 'x', note: 'n' },
+        { label: 'B', value: 2 },
+      ],
+    }),
+  );
+  assert.deepEqual(rows, {
+    template: 'rows',
+    title: 'R',
+    rows: [
+      { label: 'A', value: 'x', note: 'n' },
+      { label: 'B', value: 2 },
+    ],
+  });
+  assert.deepEqual(codes(validateCardSpec({ template: 'html', title: 'x' })), ['unknown-template']);
+  assert.deepEqual(codes(validateCardSpec({ template: 'number', title: 'x', value: NaN })), ['invalid-number']);
+});
+
+test('卡片规格：体积、嵌套、行数、点数、文字长度与单页数量的硬上限', () => {
+  assert.equal(CARD_SPEC_LIMITS.timeoutMs, 500);
+  const L = CARD_SPEC_LIMITS;
+  assert.deepEqual(codes(validateCardSpec({ template: 'number', title: 'x', value: 1, pad: 'x'.repeat(L.maxBytes) })), ['too-large']);
+  let deep: unknown = 1;
+  for (let i = 0; i < L.maxDepth + 1; i++) deep = [deep];
+  assert.deepEqual(codes(validateCardSpec({ template: 'number', title: 'x', value: 1, deep })), ['too-deep']);
+  const row = { label: 'r', value: 1 };
+  assert.deepEqual(codes(validateCardSpec({ template: 'rows', title: 'x', rows: Array.from({ length: L.maxRows + 1 }, () => row) })), ['too-many']);
+  assert.equal(validateCardSpec({ template: 'rows', title: 'x', rows: Array.from({ length: L.maxRows }, () => row) }).ok, true);
+  const pt = { x: 'd', y: 1 };
+  assert.deepEqual(codes(validateCardSpec({ template: 'trend', title: 'x', points: Array.from({ length: L.maxPoints + 1 }, () => pt) })), ['too-many']);
+  assert.equal(validateCardSpec({ template: 'trend', title: 'x', points: Array.from({ length: L.maxPoints }, () => pt) }).ok, true);
+  assert.deepEqual(codes(validateCardSpec({ template: 'number', title: 'x'.repeat(L.maxTitleLen + 1), value: 1 })), ['too-long']);
+  assert.deepEqual(codes(validateCardSpec({ template: 'number', title: 'x', note: 'n'.repeat(L.maxTextLen + 1), value: 1 })), ['too-long']);
+  const one = { template: 'number', title: 'x', value: 1 };
+  assert.equal(validateCardPage(Array.from({ length: L.maxCardsPerPage }, () => one)).ok, true);
+  assert.deepEqual(codes(validateCardPage(Array.from({ length: L.maxCardsPerPage + 1 }, () => one))), ['too-many']);
+});
+
+test('卡片规格：公开模式禁止任何网址与脚本协议，并要求来源归属', () => {
+  const source = { pluginId: 'example.cards', pluginName: 'Example' };
+  assert.equal(validateCardSpec({ template: 'number', title: 'Yearly', value: 1, source }, { publicMode: true }).ok, true);
+  assert.deepEqual(codes(validateCardSpec({ template: 'number', title: 'Yearly', value: 1 }, { publicMode: true })), ['source-required']);
+  for (const text of ['see https://x.example', 'HTTP://x', 'JavaScript:alert(1)', 'data:text/html,x'])
+    assert.deepEqual(
+      codes(validateCardSpec({ template: 'rows', title: 'x', rows: [{ label: 'a', value: text }], source }, { publicMode: true })),
+      ['url-forbidden'],
+      text,
+    );
+  assert.deepEqual(
+    codes(validateCardSpec({ template: 'number', title: 'x', value: 1, source: { ...source, pluginName: 'https://evil' } }, { publicMode: true })),
+    ['url-forbidden'],
+  );
+  // 非公开模式允许普通文字里出现网址（不渲染成链接）
+  assert.equal(validateCardSpec({ template: 'rows', title: 'x', rows: [{ label: 'a', value: 'https://x.example' }] }).ok, true);
+});
+
+test('服务目录包：网址只认 https，图标留待物化，分类与提前天数受限', () => {
+  const pack = okValue(
+    validateCatalogPack({
+      id: 'eu-services',
+      name: 'EU services',
+      services: [
+        {
+          name: 'Fictional Mail',
+          aka: ['fmail'],
+          cat: 'productivity',
+          url: 'https://mail.example',
+          icon: 'https://mail.example/icon.png',
+          chargeLeadDays: 3,
+          extra: 1,
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(pack.services[0], {
+    name: 'Fictional Mail',
+    aka: ['fmail'],
+    cat: 'productivity',
+    url: 'https://mail.example',
+    icon: 'https://mail.example/icon.png',
+    chargeLeadDays: 3,
+  });
+  const bad = validateCatalogPack({
+    id: 'x',
+    name: 'x',
+    services: [{ name: 'A', cat: 'casino', url: 'javascript:alert(1)', icon: 'data:image/svg+xml,<svg onload=alert(1)>', cancelLeadDays: -1 }],
+  });
+  assert.deepEqual(codes(bad).sort(), ['invalid-number', 'invalid-url', 'invalid-url', 'unknown-value']);
+});
+
+test('语言包：语言标签、键名与原型污染键', () => {
+  assert.deepEqual(okValue(validateLocalePack({ locale: 'pt-BR', messages: { 'nav.home': 'Início' } })), {
+    locale: 'pt-BR',
+    messages: { 'nav.home': 'Início' },
+  });
+  assert.ok(codes(validateLocalePack({ locale: 'english', messages: {} })).includes('invalid-locale'));
+  const polluted = JSON.parse('{"locale":"de","messages":{"__proto__":"x","a.constructor":"y","a b":"z"}}');
+  assert.deepEqual(codes(validateLocalePack(polluted)), ['invalid-key', 'invalid-key', 'invalid-key']);
+});
+
+test('Webhook 模板：拒绝请求头换行注入与白名单外占位符', () => {
+  const tpl = {
+    id: 'gotify',
+    name: 'Gotify',
+    url: '{{config.url}}',
+    headers: { 'X-Gotify-Key': '{{config.token}}' },
+    body: '{"title":"{{digest.subject}}","message":"{{digest.text}}"}',
+    fields: [
+      { key: 'url', label: 'Server' },
+      { key: 'token', label: 'Token', secret: true },
+    ],
+  };
+  const ok = okValue(validateWebhookTemplate(tpl));
+  assert.equal(ok.method, 'POST');
+  assert.equal(ok.contentType, 'application/json');
+  const bad = (patch: Record<string, unknown>) => codes(validateWebhookTemplate({ ...tpl, ...patch }));
+  assert.deepEqual(bad({ headers: { 'X-Key\r\nX-Evil': 'v' } }), ['invalid-header-name']);
+  assert.deepEqual(bad({ headers: { 'X-Key': 'v\r\nHost: evil' } }), ['invalid-header-value']);
+  assert.deepEqual(bad({ headers: { 'X-Key': 'v\nX: y' } }), ['invalid-header-value']);
+  assert.deepEqual(bad({ headers: { Host: 'evil.example' } }), ['reserved-header']);
+  assert.deepEqual(bad({ headers: { 'X-Subject': '{{digest.subject}}' } }), ['unknown-placeholder:digest.subject'], '请求头不能拼提醒文字');
+  assert.deepEqual(bad({ body: '"{{env.SECRET}}"' }), ['unknown-placeholder:env.SECRET']);
+  assert.deepEqual(bad({ body: '"{{config.missing}}"' }), ['unknown-placeholder:config.missing']);
+  assert.deepEqual(bad({ body: '"{{digest.subject}"' }), ['unbalanced-placeholder']);
+  assert.deepEqual(bad({ url: 'http://example.com/hook' }), ['invalid-url']);
+  assert.deepEqual(bad({ url: 'https://example.com/{{config.token}}' }), ['invalid-url']);
+  assert.equal(validateWebhookTemplate({ ...tpl, url: 'https://hooks.example.com/x' }).ok, true);
+  assert.deepEqual(bad({ method: 'DELETE' }), ['invalid-method']);
+});

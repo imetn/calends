@@ -14,6 +14,7 @@ import {
 } from './cf-updater.ts';
 import { validateAvatar, validatePeopleAvatars } from '../shared/avatar.ts';
 import { normalizeBasePath, stripBase, siteUrl, withBase } from '../shared/base.ts';
+import { esc } from '../shared/format.ts';
 import { addDays, todayIn } from '../shared/billing.ts';
 import { bundleLinkError } from '../shared/bundle.ts';
 import { perkError, resaleError } from '../shared/perks.ts';
@@ -122,6 +123,7 @@ import { WriteConflict, withWriteGuard } from './write-guard.ts';
 import { t } from '../shared/i18n.ts';
 import { ensureMigrated } from './migrate.ts';
 import { HttpError, readJson } from './http.ts';
+import { applyHtmlSecurityHeaders } from './security-headers.ts';
 import {
   backupWithFiles,
   decodedFileHeader,
@@ -153,14 +155,6 @@ const json = (data: unknown, status = 200, rev?: number | Revision) =>
     },
   });
 const bad = (msg: string, status = 400) => json({ error: msg }, status);
-/** 页面不许被别的来源嵌进 iframe（防点击劫持授权确认页）；同源仍可嵌，公开页编辑器的预览靠它 */
-function noFrame(res: Response): Response {
-  if (!res.headers.get('content-type')?.includes('text/html')) return res;
-  const headers = new Headers(res.headers);
-  headers.set('content-security-policy', "frame-ancestors 'self'");
-  headers.set('x-frame-options', 'SAMEORIGIN');
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-}
 
 function mailStatus(env: Env) {
   return env.EMAIL && env.MAIL_FROM
@@ -991,8 +985,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       // 没有要发的提醒时也给一页可读的说明，不回落成原始 JSON
       const html = digests[0]
         ? renderEmail(digests[0], env.SITE_URL ?? '').html
-        : `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${t('notify.previewEmpty')}</title><p style="font:15px/1.6 system-ui,sans-serif;color:#555;text-align:center;margin-top:20vh">${t('notify.previewEmpty')}</p>`;
-      return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+        : `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(t('notify.previewEmpty'))}</title><p style="font:15px/1.6 system-ui,sans-serif;color:#555;text-align:center;margin-top:20vh">${esc(t('notify.previewEmpty'))}</p>`;
+      return applyHtmlSecurityHeaders(new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }));
     }
     return json({ day, digests, log: log.results, mail: mailStatus(env) });
   }
@@ -1128,7 +1122,7 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
         return new Response(asset.body, { status: asset.status, headers });
       }
     }
-    return noFrame(asset);
+    return applyHtmlSecurityHeaders(asset);
   } catch (e) {
     if (e instanceof HttpError) return bad(e.message, e.status);
     if (e instanceof RevConflictError) return bad(e.message, 409);

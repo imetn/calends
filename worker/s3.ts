@@ -1,6 +1,7 @@
 // S3 兼容存储（AWS S3、Cloudflare R2、Backblaze B2、MinIO、RustFS、大多数 NAS）的最小客户端：
 // 只用上传、列出、下载、删除四个操作，AWS Signature V4 签名，桶名放在路径里（各家都支持）。
 // 地区由服务地址推断：R2 用 auto，AWS / B2 取地址里的地区，其余用 us-east-1（MinIO 等的默认值）。
+import { egressFirstParty } from './egress.ts';
 
 export interface S3Config {
   endpoint: string;
@@ -133,7 +134,7 @@ async function request(c: S3Config, method: string, key: string, query: Record<s
   });
   let res: Response;
   try {
-    res = await fetch(url, { method, headers, body: bytes, signal: AbortSignal.timeout(60_000) });
+    res = await egressFirstParty(url, { method, headers, body: bytes, signal: AbortSignal.timeout(60_000) });
   } catch (e) {
     throw new S3Error(0, 'NetworkError', e instanceof Error ? e.message : String(e));
   }

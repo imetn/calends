@@ -54,8 +54,13 @@ test('页面带同源嵌入限制，接口响应不受影响', async (t) => {
   const page = await call('/oauth/authorize');
   assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'self'");
   assert.equal(page.headers.get('x-frame-options'), 'SAMEORIGIN');
+  // 全站内容安全策略先以 Report-Only 试运行：只加在页面上，强制策略仍只有 frame-ancestors
+  const report = page.headers.get('content-security-policy-report-only') ?? '';
+  for (const part of ["script-src 'self' 'sha256-", "'wasm-unsafe-eval'", "object-src 'none'", "base-uri 'self'", 'https://fonts.googleapis.com'])
+    assert.ok(report.includes(part), part);
   const api = await call('/api/sync/v1/hello');
   assert.equal(api.headers.get('x-frame-options'), null);
+  assert.equal(api.headers.get('content-security-policy-report-only'), null);
   // 只让部分路径先跑 Worker 的 Cloudflare 部署，页面直接由静态资源返回，靠 _headers 带上同样的头
   const rules = readFileSync(new URL('../app/public/_headers', import.meta.url), 'utf8');
   assert.match(rules, /^\/\*$/m);

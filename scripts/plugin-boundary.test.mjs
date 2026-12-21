@@ -1,0 +1,106 @@
+// 插件化边界守卫：依赖方向、主题令牌、内置渠道出站等价与页面内联脚本哈希。
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { capture } from './channel-egress-cases.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => readFileSync(join(root, p), 'utf8');
+const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+/** 一个源文件里所有相对导入解析成仓库内路径 */
+function importsOf(file) {
+  const src = read(file);
+  const out = [];
+  for (const m of src.matchAll(IMPORT_RE)) {
+    const spec = m[1] ?? m[2];
+    if (spec.startsWith('.')) out.push(relative(root, resolve(root, dirname(file), spec)));
+  }
+  return out;
+}
+
+const tsIn = (dir) =>
+  readdirSync(join(root, dir))
+    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.d.ts'))
+    .map((f) => join(dir, f));
+
+test('依赖方向：shared 与 worker/store.ts 不导入集成适配器或插件层', () => {
+  const files = [...tsIn('shared'), 'worker/store.ts'];
+  assert.ok(files.length > 50, '应扫描到 shared 下的源文件');
+  for (const f of files) {
+    for (const dep of importsOf(f)) {
+      assert.ok(!dep.startsWith('worker/integrations/') && !dep.startsWith('worker/plugins/'), `${f} 不应导入 ${dep}`);
+    }
+  }
+});
+
+test('依赖方向：worker/integrations 下各适配器之间不互相导入', () => {
+  const files = tsIn('worker/integrations');
+  assert.deepEqual(files.map((f) => f.split('/').pop()).sort(), ['backup.ts', 'channels.ts', 'fx.ts']);
+  for (const f of files) {
+    for (const dep of importsOf(f)) assert.ok(!dep.startsWith('worker/integrations/'), `${f} 不应直接导入 ${dep}`);
+  }
+});
+
+test('主题令牌：styles.css 除钱包卡面例外区块外没有硬编码色值', () => {
+  const lines = read('app/src/styles.css').split('\n');
+  const start = lines.findIndex((l) => l.includes('/* 钱包卡面：'));
+  const end = lines.findIndex((l) => l.includes('/* 钱包卡面例外区块结束'));
+  assert.ok(start >= 0 && end > start, '找不到钱包卡面例外区块的起止注释');
+  const color = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
+  const outside = lines.map((l, i) => [i + 1, l]).filter(([n, l]) => color.test(l) && (n - 1 < start || n - 1 > end));
+  assert.deepEqual(outside, [], '新的颜色请加进 design-tokens.css 并引用变量');
+  // 例外区块确实在用：防止起止注释漂移后守卫形同虚设
+  assert.ok(lines.slice(start, end).some((l) => color.test(l)));
+});
+
+test('渠道出站：11 个内置渠道的 URL、请求头与请求体与适配器化前逐字节一致', async () => {
+  const { sendTo } = await import('../worker/channels.ts');
+  const { CHANNEL_ADAPTERS } = await import('../worker/integrations/channels.ts');
+  assert.deepEqual(Object.keys(CHANNEL_ADAPTERS).sort(), [
+    'bark',
+    'dingtalk',
+    'discord',
+    'email',
+    'lark',
+    'ntfy',
+    'serverchan',
+    'slack',
+    'telegram',
+    'webhook',
+    'wecom',
+  ]);
+  for (const [kind, a] of Object.entries(CHANNEL_ADAPTERS)) assert.equal(a.kind, kind);
+  const got = JSON.parse(JSON.stringify(await capture(sendTo)));
+  const want = JSON.parse(read('shared/fixtures/channel-egress.json'));
+  assert.deepEqual(Object.keys(got), Object.keys(want));
+  for (const name of Object.keys(want)) assert.deepEqual(got[name], want[name], name);
+});
+
+test('渠道出站：未知渠道类型不发送，也不按原型链误取适配器', async () => {
+  const { sendTo } = await import('../worker/channels.ts');
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => (calls++, new Response('{}'));
+  try {
+    for (const kind of ['sms', 'constructor', '__proto__', 'toString']) {
+      await sendTo({ SITE_URL: 'https://calends.example.test' }, { id: 'x', name: 'x', kind, enabled: true, config: {} }, { sections: [] });
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(calls, 0);
+});
+
+test('页面安全头：app/index.html 内联脚本的 SHA-256 与 worker/security-headers.ts 一致', async () => {
+  const { INLINE_SCRIPT_HASHES, appCsp } = await import('../worker/security-headers.ts');
+  const html = read('app/index.html');
+  const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(inline.length >= 1, '应找到首屏防闪烁内联脚本');
+  const hashes = inline.map((s) => `sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}`);
+  assert.deepEqual([...INLINE_SCRIPT_HASHES].sort(), hashes.sort());
+  for (const h of hashes) assert.ok(appCsp().includes(`'${h}'`));
+});

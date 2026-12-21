@@ -1,5 +1,6 @@
 // WebDAV（坚果云、Nextcloud、群晖、InfiniCLOUD 等）的最小客户端：上传、列出、删除，Basic 认证。
 // 文件夹不存在时逐级 MKCOL 后重传一次。
+import { egressFirstParty } from './egress.ts';
 
 export interface DavConfig {
   /** 服务地址，含 WebDAV 根路径，不带末尾斜杠 */
@@ -27,7 +28,7 @@ const href = (c: DavConfig, path: string) => `${c.url}/${seg(path)}`;
 async function send(c: DavConfig, method: string, url: string, init: { body?: string; headers?: Record<string, string> } = {}): Promise<Response> {
   const auth = `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`${c.username}:${c.password}`)))}`;
   try {
-    return await fetch(url, { method, body: init.body, headers: { authorization: auth, ...init.headers }, signal: AbortSignal.timeout(60_000) });
+    return await egressFirstParty(url, { method, body: init.body, headers: { authorization: auth, ...init.headers }, signal: AbortSignal.timeout(60_000) });
   } catch (e) {
     throw new DavError(0, e instanceof Error ? e.message : String(e));
   }
