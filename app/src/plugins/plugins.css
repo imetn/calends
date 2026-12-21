@@ -374,9 +374,9 @@
 .plg-icard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 18px 20px;
+  padding: 16px 18px 14px;
   border: 0;
   border-radius: var(--radius-lg);
   background: var(--card);
@@ -394,7 +394,7 @@
 }
 .plg-mcard-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   min-width: 0;
 }
@@ -403,10 +403,11 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-md);
   background: var(--fill);
+  box-shadow: inset 0 0 0 var(--hairline) var(--sep);
   color: var(--label);
 }
 .plg-tint-indigo,
@@ -434,6 +435,7 @@
   white-space: nowrap;
   font-size: var(--fs-2);
   font-weight: 600;
+  letter-spacing: -0.015em;
   line-height: 20px;
   color: var(--label);
 }
@@ -442,7 +444,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  margin-top: 2px;
+  margin-top: 4px;
   min-width: 0;
   font-size: var(--fs-1);
   color: var(--label-2);
@@ -450,9 +452,20 @@
 .plg-official {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--gain-3);
   color: var(--gain);
+  font-size: var(--fs-1);
   font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.plg-core-mark {
+  display: block;
+  flex: none;
 }
 .plg-author {
   min-width: 0;
@@ -523,39 +536,44 @@
   padding: 0 6px;
   background: transparent;
   box-shadow: none;
-  color: var(--gain);
+  color: var(--label-2);
 }
 .plg-mcard-btn-done:hover {
   background: var(--fill);
   box-shadow: none;
+  color: var(--label);
 }
 .plg-mcard-desc {
   display: -webkit-box;
-  min-height: 2.5em;
+  min-height: 2.8em;
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   font-size: var(--fs-1);
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--label-2);
   overflow-wrap: anywhere;
 }
 .plg-mcard-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   margin-top: auto;
-  padding-top: 2px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--sep);
   font-size: var(--fs-1);
   color: var(--label-3);
 }
-.plg-kind {
+.plg-mcard-foot-r {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+}
+.plg-kind {
+  color: var(--label-2);
   font-weight: 500;
 }
 .plg-load {

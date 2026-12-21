@@ -25,7 +25,6 @@ import {
   ChartPie,
   Check,
   CircleAlert,
-  CircleCheck,
   Coins,
   Layers,
   Pause,
@@ -499,6 +498,20 @@ function ConfigSheet({ p, onClose }: { p: ClientPlugin; onClose: () => void }) {
   );
 }
 
+/** Calends 官方同心圆核心标识胶囊 */
+function OfficialBadge() {
+  return (
+    <span className="plg-official">
+      <svg className="plg-core-mark" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.4" stroke="currentColor" strokeWidth="1.35" opacity="0.4" />
+        <circle cx="8" cy="8" r="3.9" stroke="currentColor" strokeWidth="1.4" opacity="0.78" />
+        <circle cx="8" cy="8" r="1.7" fill="currentColor" />
+      </svg>
+      <span>{t('plugins.market.officialBy')}</span>
+    </span>
+  );
+}
+
 function InstalledCard({
   p,
   themeValue,
@@ -580,14 +593,7 @@ function InstalledCard({
         <div className="plg-mcard-meta">
           <div className="plg-mcard-title">{p.manifest.name}</div>
           <div className="plg-mcard-sub">
-            {official ? (
-              <span className="plg-official">
-                <CircleCheck size={13} />
-                {t('plugins.market.officialBy')}
-              </span>
-            ) : (
-              <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
-            )}
+            {official ? <OfficialBadge /> : <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>}
             {p.sourceType === 'github' && <span className="plg-pill plg-pill-warn">{t('plugins.market.unreviewed')}</span>}
             <span className="plg-ver">v{p.version}</span>
           </div>
@@ -779,11 +785,8 @@ function MarketCard({
       </div>
       <p className="plg-mcard-desc">{desc}</p>
       <div className="plg-mcard-foot">
-        <span className={`plg-kind plg-ink-${KIND_TINT[kind]}`}>
-          <KindIcon kind={kind} sum={sum} size={13} />
-          {t(`plugins.kind.${kind}`)}
-        </span>
-        {foot}
+        <span className="plg-kind">{t(`plugins.kind.${kind}`)}</span>
+        <span className="plg-mcard-foot-r">{foot}</span>
       </div>
     </article>
   );
@@ -816,10 +819,7 @@ function MarketRow({
       desc={descOf(item, official)}
       sub={
         official ? (
-          <span className="plg-official">
-            <CircleCheck size={13} />
-            {t('plugins.market.officialBy')}
-          </span>
+          <OfficialBadge />
         ) : (
           <>
             {item.author && <span className="plg-author">{item.author}</span>}
