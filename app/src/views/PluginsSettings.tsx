@@ -268,15 +268,22 @@ function PasteSheet({ onPreview, onClose }: { onPreview: (text: string) => Promi
       title={t('plugins.install.paste')}
       onClose={onClose}
       foot={
-        <button type="button" className="btn primary" disabled={!text.trim()} onClick={() => void onPreview(text)}>
-          {t('plugins.install.next')}
-        </button>
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" className="btn primary" disabled={!text.trim()} onClick={() => void onPreview(text)}>
+            {t('plugins.install.next')}
+          </button>
+        </>
       }
     >
       <textarea
         className="plg-paste"
         aria-label={t('plugins.install.paste')}
+        placeholder={'{\n  "manifest": {\n    "id": "dev.example.plugin",\n    "version": "1.0.0"\n  }\n}'}
         spellCheck={false}
+        autoFocus
         value={text}
         onChange={(e) => setText(e.currentTarget.value)}
       />
@@ -1033,9 +1040,14 @@ function GithubSheet({
       title={manual ? t('plugins.install.section') : t('plugins.github.install')}
       onClose={onClose}
       foot={
-        <button type="button" className="btn primary" disabled={!ok} onClick={() => void onPreview(ref.trim())}>
-          {t('plugins.install.next')}
-        </button>
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button type="button" className="btn primary" disabled={!ok} onClick={() => void onPreview(ref.trim())}>
+            {t('plugins.install.next')}
+          </button>
+        </>
       }
     >
       <div className="stack">
@@ -1095,14 +1107,19 @@ function RegistrySheet({ onLoad, onClose }: { onLoad: (src: RegistrySrc) => Prom
       title={t('plugins.registry.custom')}
       onClose={onClose}
       foot={
-        <button
-          type="button"
-          className="btn primary"
-          disabled={!url.trim() || !key.trim()}
-          onClick={() => void onLoad({ registryUrl: url.trim(), publicKey: key.trim() })}
-        >
-          {t('plugins.registry.load')}
-        </button>
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!url.trim() || !key.trim()}
+            onClick={() => void onLoad({ registryUrl: url.trim(), publicKey: key.trim() })}
+          >
+            {t('plugins.registry.load')}
+          </button>
+        </>
       }
     >
       <Group>
