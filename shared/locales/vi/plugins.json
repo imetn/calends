@@ -246,5 +246,27 @@
     "title": "MCP",
     "read": "Quyền đọc MCP",
     "writeToken": "Cho phép token ghi"
+  },
+  "detail": {
+    "what": "Tính năng chính",
+    "when": "Khi nào nên dùng",
+    "type": "Loại",
+    "risk": "Rủi ro",
+    "officialNote": "Được Calends chính thức duy trì và kiểm duyệt.",
+    "thirdPartyNote": "Tiện ích bên thứ ba chạy trong hộp cát cô lập. Hãy kiểm tra quyền trước khi cài đặt.",
+    "guide": {
+      "nordTheme": {
+        "what1": "Áp dụng bảng màu xanh Bắc Cực Nord cho cả chế độ sáng và tối.",
+        "what2": "Thuần token giao diện, không chạy mã lệnh, không đọc dữ liệu hay gửi yêu cầu mạng.",
+        "when1": "Khi bạn thích tông màu lạnh dịu mắt thay cho giao diện đơn sắc mặc định.",
+        "when2": "Tự áp dụng ngay khi cài và có thể quay lại mặc định chỉ bằng một cú nhấp."
+      },
+      "monthlyBudgetCard": {
+        "what1": "Thêm thẻ Ngân sách tháng vào trang Tổng quan hiển thị mức chi, phần còn lại và tỷ lệ đã dùng.",
+        "what2": "Có thể hiển thị thêm thẻ số gói đăng ký trên trang công khai nếu bạn bật.",
+        "when1": "Khi bạn muốn đặt trần chi tiêu gói đăng ký hằng tháng và theo dõi trực quan.",
+        "when2": "Tùy chỉnh mức ngân sách (mặc định 100) bất cứ lúc nào trong phần cấu hình."
+      }
+    }
   }
 }

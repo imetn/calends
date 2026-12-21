@@ -628,20 +628,14 @@ const api = async (env, method, path, body) => {
   return { status: res.status, body: await res.json() };
 };
 
-test('官方目录：5 个官方插件清单合规、风险由宿主评估；安装走同一套检查并由服务端标成 official', async () => {
+test('官方目录：内置官方插件清单合规、风险由宿主评估；安装走同一套检查并由服务端标成 official', async () => {
   const env = await freshEnv('catalog');
   const cat = await api(env, 'GET', '/api/plugins/catalog');
   assert.equal(cat.status, 200);
   assert.equal(cat.body.registryConfigured, false);
-  assert.deepEqual(cat.body.official.map((x) => x.id).sort(), [
-    'bank-csv-importer',
-    'bark-webhook',
-    'fx-provider-adapter',
-    'monthly-budget-card',
-    'nord-theme',
-  ]);
+  assert.deepEqual(cat.body.official.map((x) => x.id).sort(), ['monthly-budget-card', 'nord-theme']);
   const tiers = Object.fromEntries(cat.body.official.map((x) => [x.id, x.tier]));
-  assert.deepEqual(tiers, { 'nord-theme': 1, 'monthly-budget-card': 2, 'bark-webhook': 1, 'bank-csv-importer': 3, 'fx-provider-adapter': 3 });
+  assert.deepEqual(tiers, { 'nord-theme': 1, 'monthly-budget-card': 2 });
   for (const x of cat.body.official) {
     assert.equal(x.origin, 'official');
     assert.equal(typeof x.risk.highRisk, 'boolean');

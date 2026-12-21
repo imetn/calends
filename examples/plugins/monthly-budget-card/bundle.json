@@ -6,7 +6,7 @@
     "api": "^1.0",
     "tier": 2,
     "description": "Shows how much of a monthly budget your subscriptions use.",
-    "author": "Calends examples",
+    "author": "Calends",
     "icon": "icon.svg",
     "capabilities": {
       "data": ["overview:summary", "public:projected"],
@@ -34,18 +34,19 @@
           "type": "number",
           "minimum": 1,
           "maximum": 1000000,
-          "title": "Monthly budget"
+          "title": "Monthly budget",
+          "default": 100
         }
       },
       "additionalProperties": false
     },
     "assets": {
-      "main.js": "9f9fbc0db21dfb1b63e02e38d81ede89631cd08432c4e8353ab39b236986c0b7",
+      "main.js": "96d3d270fdf9863cbdf89a294a4430cb1fb6941d0f345d2078a28f967d6bb4d1",
       "icon.svg": "1ae9f81d106b05df655863fa8171f227018a400f0bb52f59f3a0d3e275be29cd"
     }
   },
   "assets": {
-    "main.js": "// Monthly budget card for Calends (Tier 2). Runs inside the host sandbox Worker: no DOM, no network.\n// The host passes { slot, cardId, today, config, data } and renders the returned CardSpec natively.\nconst pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);\n\ncalends.card('budget', (input) => {\n  const overview = input.data && input.data.overview;\n  const budget = Number(input.config && input.config.budget) > 0 ? Number(input.config.budget) : 100;\n  if (!overview || overview.monthly === null) {\n    return { template: 'rows', title: 'Monthly budget', rows: [{ label: 'Budget', value: budget }], note: 'Exchange rates are not ready yet' };\n  }\n  const used = overview.monthly;\n  return {\n    template: 'number',\n    title: 'Monthly budget',\n    unit: overview.baseCurrency,\n    value: Math.round(used * 100) / 100,\n    delta: Math.round((used - budget) * 100) / 100,\n    note: `${pct(used, budget)}% of ${budget} ${overview.baseCurrency}`,\n  };\n});\n\n// Public page widget: computed by the owner's browser from the masked public projection only.\ncalends.card('tracked', (input) => {\n  const pub = input.data && input.data.public;\n  const subs = pub && Array.isArray(pub.subscriptions) ? pub.subscriptions : [];\n  return { template: 'number', title: 'Tracked subscriptions', value: subs.length };\n});\n",
+    "main.js": "// Monthly budget card for Calends (Tier 2). Runs inside the host sandbox Worker: no DOM, no network.\n// The host passes { slot, cardId, today, locale, config, data } and renders the returned CardSpec natively.\nconst pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);\n\nconst COPY = {\n  zh: {\n    title: '月度预算',\n    budget: '预算',\n    noFx: '汇率暂未就绪',\n    usage: (p, b, c) => `已用 ${p}%，预算 ${b} ${c}`,\n    tracked: '公开订阅数',\n  },\n  zhHant: {\n    title: '月度預算',\n    budget: '預算',\n    noFx: '匯率尚未就緒',\n    usage: (p, b, c) => `已用 ${p}%，預算 ${b} ${c}`,\n    tracked: '公開訂閱數',\n  },\n  ja: {\n    title: '月間予算',\n    budget: '予算',\n    noFx: '為替レートが未取得です',\n    usage: (p, b, c) => `予算 ${b} ${c} の ${p}% を使用`,\n    tracked: '公開サブスク数',\n  },\n  ko: {\n    title: '월간 예산',\n    budget: '예산',\n    noFx: '환율 정보가 아직 준비되지 않았습니다',\n    usage: (p, b, c) => `예산 ${b} ${c}의 ${p}% 사용`,\n    tracked: '공개 구독 수',\n  },\n  en: {\n    title: 'Monthly budget',\n    budget: 'Budget',\n    noFx: 'Exchange rates are not ready yet',\n    usage: (p, b, c) => `${p}% of ${b} ${c}`,\n    tracked: 'Tracked subscriptions',\n  },\n};\n\nconst pickCopy = (loc) => {\n  const s = String(loc || 'en').toLowerCase();\n  if (s.startsWith('zh-tw') || s.startsWith('zh-hk') || s.startsWith('zh-hant')) return COPY.zhHant;\n  if (s.startsWith('zh')) return COPY.zh;\n  if (s.startsWith('ja')) return COPY.ja;\n  if (s.startsWith('ko')) return COPY.ko;\n  return COPY.en;\n};\n\ncalends.card('budget', (input) => {\n  const copy = pickCopy(input && input.locale);\n  const overview = input.data && input.data.overview;\n  const budget = Number(input.config && input.config.budget) > 0 ? Number(input.config.budget) : 100;\n  if (!overview || overview.monthly === null) {\n    return { template: 'rows', title: copy.title, rows: [{ label: copy.budget, value: budget }], note: copy.noFx };\n  }\n  const used = overview.monthly;\n  return {\n    template: 'number',\n    title: copy.title,\n    unit: overview.baseCurrency,\n    value: Math.round(used * 100) / 100,\n    delta: Math.round((used - budget) * 100) / 100,\n    note: copy.usage(pct(used, budget), budget, overview.baseCurrency),\n  };\n});\n\n// Public page widget: computed by the owner's browser from the masked public projection only.\ncalends.card('tracked', (input) => {\n  const copy = pickCopy(input && input.locale);\n  const pub = input.data && input.data.public;\n  const subs = pub && Array.isArray(pub.subscriptions) ? pub.subscriptions : [];\n  return { template: 'number', title: copy.tracked, value: subs.length };\n});\n",
     "icon.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\">\n  <defs>\n    <linearGradient id=\"budget-bg\" x1=\"8\" y1=\"6\" x2=\"56\" y2=\"58\" gradientUnits=\"userSpaceOnUse\">\n      <stop offset=\"0\" stop-color=\"#4CC38A\" />\n      <stop offset=\"1\" stop-color=\"#299764\" />\n    </linearGradient>\n  </defs>\n  <rect x=\"6\" y=\"6\" width=\"52\" height=\"52\" rx=\"14\" fill=\"url(#budget-bg)\" />\n  <circle cx=\"32\" cy=\"32\" r=\"15\" stroke=\"#FFFFFF\" stroke-opacity=\"0.28\" stroke-width=\"5.5\" />\n  <path d=\"M32 17a15 15 0 1 1-13 22.5\" stroke=\"#FFFFFF\" stroke-width=\"5.5\" stroke-linecap=\"round\" />\n  <circle cx=\"32\" cy=\"32\" r=\"4\" fill=\"#FFFFFF\" />\n</svg>\n"
   }
 }

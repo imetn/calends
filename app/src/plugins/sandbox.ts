@@ -6,6 +6,7 @@
 // 硬上限：单次 500 ms（超时立即 abort -> worker.terminate()），输出按 CARD_SPEC_LIMITS 校验，连续 3 次失败本次会话内熔断。
 // 插件运行时拿到的 config 不含宿主开关（事件投递与 MCP 授权）。
 import { maskForPlugin } from '../../../shared/plugin-mask.ts';
+import { locale } from '../../../shared/i18n.ts';
 import { CARD_SPEC_LIMITS, validateCardSpec, withoutHostConfig, type CardSpec, type PluginCardDecl } from '../../../shared/plugin-contract.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { base } from '../base.ts';
@@ -216,6 +217,7 @@ export async function runCard(plugin: ClientPlugin, card: PluginCardDecl, state:
     slot: card.slot,
     cardId: card.id,
     today: ctx.today,
+    locale: locale(),
     ...(ctx.subscriptionId ? { subscriptionId: ctx.subscriptionId } : {}),
     // 插件自己的生效配置（不含密钥与宿主开关）；公开页快照不带
     config: withoutHostConfig(plugin.config),
@@ -230,7 +232,7 @@ export async function runCard(plugin: ClientPlugin, card: PluginCardDecl, state:
  */
 export async function publishPublicSnapshot(plugin: ClientPlugin, card: PluginCardDecl, state: AppState, today: string): Promise<CardSpec> {
   const data = maskForPlugin(state, ['public:projected'], 'public');
-  const out = await execute(plugin, card.id, { slot: card.slot, cardId: card.id, today, data });
+  const out = await execute(plugin, card.id, { slot: card.slot, cardId: card.id, today, locale: locale(), data });
   const spec = checkOutput(plugin, out, true);
   const res = await fetch(base(`/api/plugins/${encodeURIComponent(plugin.id)}/public-snapshot`), {
     method: 'PUT',

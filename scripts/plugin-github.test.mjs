@@ -304,14 +304,14 @@ test('官方目录缓存：写 plugin_meta 不推进版本号，serial 回退与
   // 签名不对：同样沿用缓存
   doc = { ...(await sign({ serial: 9, plugins: [] })), signature: 'AAAA' };
   assert.equal((await getOfficialRegistry(env, { now: t0 + 62 * 60_000 })).stale, true);
-  // 网络失败、没有缓存：stale 且没有目录（界面只剩内置 5 个官方插件）
+  // 网络失败、没有缓存：stale 且没有目录（界面只剩内置官方插件）
   const env2 = await freshEnv('official2', { PLUGIN_OFFICIAL_REGISTRY_URL: url, PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY: pub });
   globalThis.fetch = async () => {
     throw new Error('offline');
   };
   assert.deepEqual(await getOfficialRegistry(env2, { now: t0 }), { configured: true, stale: true });
   const cat = await api(env2, 'GET', '/api/plugins/catalog');
-  assert.equal(cat.body.official.length, 5);
+  assert.equal(cat.body.official.length, 2);
   assert.equal(cat.body.officialRegistry.stale, true);
   // 没配置：不发请求
   const env3 = await freshEnv('official3');

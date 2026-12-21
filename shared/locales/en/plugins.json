@@ -246,5 +246,27 @@
     "title": "MCP",
     "read": "MCP read access",
     "writeToken": "Allow write tokens"
+  },
+  "detail": {
+    "what": "What it does",
+    "when": "When to use it",
+    "type": "Type",
+    "risk": "Risk",
+    "officialNote": "Maintained and audited by Calends.",
+    "thirdPartyNote": "Third-party code runs inside an isolated sandbox. Review permissions before installing.",
+    "guide": {
+      "nordTheme": {
+        "what1": "Applies the Nord Arctic blue palette to both light and dark modes across Calends.",
+        "what2": "Uses pure theme tokens with zero scripts and zero network requests.",
+        "when1": "You prefer a cooler, low-glare color scheme over the default monochrome look.",
+        "when2": "You want an instant visual theme that stays reversible in one click."
+      },
+      "monthlyBudgetCard": {
+        "what1": "Adds a Monthly Budget card to Overview showing spent amount, remaining headroom, and budget usage percentage.",
+        "what2": "Optionally publishes a Tracked Subscriptions count card on your public page.",
+        "when1": "You want a clear monthly spending cap right on the Overview screen.",
+        "when2": "You want to monitor whether recurring subscriptions are approaching your budget."
+      }
+    }
   }
 }

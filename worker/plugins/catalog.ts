@@ -1,10 +1,7 @@
-// 官方插件目录：随宿主一起打包的 5 个官方插件（examples/plugins/*/bundle.json），用静态 JSON 导入，
-// Cloudflare Workers 与 Docker 运行时都不读文件系统。安装仍走 previewBundle / installBundle 的全部清单、哈希与风险扩大检查，
-// 只是来源由服务端标成 official；客户端请求体里写的来源一律不采信。
+// 官方插件目录：只收录经过审查与实测、开箱即用的内置官方插件（用静态 JSON 导入，Cloudflare Workers 与 Docker 运行时都不读文件系统）。
+// 其余开发者协议示例（如 Webhook、导入、汇率适配器）留在 examples/plugins/ 供参考，不进入面向普通用户的默认市场。
+// 安装仍走 previewBundle / installBundle 的全部清单、哈希与风险扩大检查，来源由服务端标成 official；客户端请求体里写的来源一律不采信。
 import { assessPluginRisk, isPluginSvgIcon, validatePluginManifest, type PluginManifest, type PluginRisk } from '../../shared/plugin-contract.ts';
-import bankCsvImporter from '../../examples/plugins/bank-csv-importer/bundle.json' with { type: 'json' };
-import barkWebhook from '../../examples/plugins/bark-webhook/bundle.json' with { type: 'json' };
-import fxProviderAdapter from '../../examples/plugins/fx-provider-adapter/bundle.json' with { type: 'json' };
 import monthlyBudgetCard from '../../examples/plugins/monthly-budget-card/bundle.json' with { type: 'json' };
 import nordTheme from '../../examples/plugins/nord-theme/bundle.json' with { type: 'json' };
 import { canonicalJson, type PluginBundle } from './store.ts';
@@ -31,7 +28,7 @@ interface OfficialEntry {
   manifest: PluginManifest;
 }
 
-const RAW: readonly unknown[] = [nordTheme, monthlyBudgetCard, barkWebhook, bankCsvImporter, fxProviderAdapter];
+const RAW: readonly unknown[] = [nordTheme, monthlyBudgetCard];
 
 function summarize(m: PluginManifest): Record<string, number> {
   const out: Record<string, number> = {};

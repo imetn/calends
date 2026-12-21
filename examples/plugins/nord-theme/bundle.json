@@ -6,7 +6,7 @@
     "api": "^1.0",
     "tier": 1,
     "description": "Arctic, north-bluish theme in light and dark.",
-    "author": "Calends examples",
+    "author": "Calends",
     "icon": "icon.svg",
     "contributes": {
       "themes": [

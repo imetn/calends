@@ -246,5 +246,27 @@
     "title": "MCP",
     "read": "Akses baca MCP",
     "writeToken": "Izinkan token tulis"
+  },
+  "detail": {
+    "what": "Fungsi utama",
+    "when": "Kapan digunakan",
+    "type": "Jenis",
+    "risk": "Risiko",
+    "officialNote": "Dikelola dan diaudit secara resmi oleh Calends.",
+    "thirdPartyNote": "Plugin pihak ketiga berjalan di sandbox terisolasi. Tinjau izin sebelum memasang.",
+    "guide": {
+      "nordTheme": {
+        "what1": "Menerapkan palet biru Nord untuk mode terang maupun gelap di seluruh Calends.",
+        "what2": "Murni token tampilan tanpa skrip, tanpa akses data, dan tanpa permintaan jaringan.",
+        "when1": "Saat menginginkan warna dingin yang nyaman di mata dibanding tampilan monokrom bawaan.",
+        "when2": "Langsung aktif setelah dipasang dan mudah dikembalikan kapan saja."
+      },
+      "monthlyBudgetCard": {
+        "what1": "Menambahkan kartu Anggaran Bulanan di Ikhtisar lengkap dengan total pengeluaran, sisa, dan persentase.",
+        "what2": "Dapat menampilkan jumlah langganan di halaman publik bila diaktifkan.",
+        "when1": "Saat ingin memasang batas pengeluaran langganan bulanan yang mudah dipantau.",
+        "when2": "Ubah nominal anggaran (bawaan 100) kapan saja melalui menu konfigurasi."
+      }
+    }
   }
 }

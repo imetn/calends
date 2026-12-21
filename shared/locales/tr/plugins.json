@@ -246,5 +246,27 @@
     "title": "MCP",
     "read": "MCP okuma erişimi",
     "writeToken": "Yazma tokenlarına izin ver"
+  },
+  "detail": {
+    "what": "Ne yapar",
+    "when": "Ne zaman kullanılır",
+    "type": "Tür",
+    "risk": "Risk",
+    "officialNote": "Calends tarafından bakımı yapılır ve denetlenir.",
+    "thirdPartyNote": "Üçüncü taraf eklentiler yalıtılmış korumalı alanda çalışır. Yüklemeden önce izinleri inceleyin.",
+    "guide": {
+      "nordTheme": {
+        "what1": "Açık ve koyu temalara Nord kutup mavisi renk paletini uygular.",
+        "what2": "Komut dosyası, veri erişimi veya ağ isteği içermeyen saf stil paketidir.",
+        "when1": "Varsayılan tek renkli görünüm yerine daha serin ve göz yormayan renkler istediğinizde.",
+        "when2": "Yüklenince hemen uygulanır ve tek tıkla varsayılana dönülebilir."
+      },
+      "monthlyBudgetCard": {
+        "what1": "Genel Bakış sayfasına aylık harcama, kalan pay ve kullanım yüzdesini gösteren bütçe kartı ekler.",
+        "what2": "Herkese açık sayfa açıksa takip edilen abonelik sayısını da gösterebilir.",
+        "when1": "Aylık abonelik harcamanıza üst sınır koyup tek bakışta takip etmek istediğinizde.",
+        "when2": "Yükledikten sonra ayarlardan bütçe tutarını (varsayılan 100) dilediğiniz gibi değiştirebilirsiniz."
+      }
+    }
   }
 }

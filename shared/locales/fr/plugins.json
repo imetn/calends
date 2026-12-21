@@ -246,5 +246,27 @@
     "title": "MCP",
     "read": "Accès MCP en lecture",
     "writeToken": "Autoriser les jetons d'écriture"
+  },
+  "detail": {
+    "what": "Fonctionnalités",
+    "when": "Quand l’utiliser",
+    "type": "Type",
+    "risk": "Risque",
+    "officialNote": "Maintenu et vérifié par Calends.",
+    "thirdPartyNote": "Les extensions tierces s’exécutent dans un bac à sable isolé. Vérifiez les autorisations avant l’installation.",
+    "guide": {
+      "nordTheme": {
+        "what1": "Applique la palette bleu arctique Nord en mode clair et sombre.",
+        "what2": "Uniquement des jetons de style : aucun script, aucune lecture de données, aucun appel réseau.",
+        "when1": "Lorsque vous préférez des teintes froides et reposantes au thème monochrome par défaut.",
+        "when2": "Activé immédiatement et réversible en un clic à tout moment."
+      },
+      "monthlyBudgetCard": {
+        "what1": "Ajoute une carte Budget mensuel à la synthèse avec le montant dépensé, la marge et le pourcentage.",
+        "what2": "Peut également afficher le nombre d’abonnements sur votre page publique.",
+        "when1": "Lorsque vous souhaitez suivre un plafond mensuel d’abonnements en un coup d’œil.",
+        "when2": "Personnalisez le montant du budget (100 par défaut) dans la configuration après installation."
+      }
+    }
   }
 }

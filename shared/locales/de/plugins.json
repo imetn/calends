@@ -246,5 +246,27 @@
     "title": "MCP",
     "read": "MCP-Lesezugriff",
     "writeToken": "Schreib-Tokens erlauben"
+  },
+  "detail": {
+    "what": "Funktionen",
+    "when": "Wann es sich lohnt",
+    "type": "Typ",
+    "risk": "Risiko",
+    "officialNote": "Von Calends gepflegt und geprüft.",
+    "thirdPartyNote": "Drittanbieter-Plugins laufen in einer isolierten Sandbox. Prüfe die Berechtigungen vor der Installation.",
+    "guide": {
+      "nordTheme": {
+        "what1": "Wendet die arktisch-blaue Nord-Farbpalette auf den hellen und dunklen Modus an.",
+        "what2": "Reines Stil-Paket ohne Skripte, ohne Datenzugriff und ohne Netzwerkverbindungen.",
+        "when1": "Wenn du statt des Standard-Monochrom-Looks kühlere, augenschonende Farben bevorzugst.",
+        "when2": "Lässt sich sofort anwenden und jederzeit mit einem Klick zurücksetzen."
+      },
+      "monthlyBudgetCard": {
+        "what1": "Fügt der Übersicht eine Monatsbudget-Karte mit Ausgaben, Puffer und Auslastung hinzu.",
+        "what2": "Kann optional auch die Anzahl verfolgter Abos auf deiner öffentlichen Seite anzeigen.",
+        "when1": "Wenn du ein klares monatliches Abo-Limit direkt auf der Startseite im Blick behalten willst.",
+        "when2": "Dein Budget (Standard 100) lässt sich nach der Installation jederzeit anpassen."
+      }
+    }
   }
 }

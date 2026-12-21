@@ -2,7 +2,7 @@
 // GitHub 社区插件（未审核，只装固定 Tag）与本地安装包，安装前都先看权限与风险；
 // 「已安装」里启停、配置、写入密钥、测试 Webhook、选主题、MCP 只读授权、回滚、卸载。
 // 从设置页点某个插件进来时（?plugin=<id>）直接打开「已安装」并定位到它。页面本身按需加载。
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import {
   compareSemverLoose,
@@ -126,9 +126,7 @@ const SCOPE_KEYS: Record<string, string> = {
 
 const capLabel = (raw: string) => (Object.hasOwn(SCOPE_KEYS, raw) ? t(`plugins.cap.scope.${SCOPE_KEYS[raw]}`) : raw);
 
-function Capabilities({ m }: { m: PluginManifest }) {
-  const c = m.capabilities;
-  const hasPage = !!m.contributes.pages?.length;
+function Capabilities({ c, hasPage }: { c: PluginManifest['capabilities']; hasPage: boolean }) {
   const egress = c.egress.length
     ? c.egress.map((u) => ({ label: u, raw: u, mono: true }))
     : hasPage
@@ -197,7 +195,7 @@ interface Pending {
   github?: string;
 }
 
-function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => void }) {
+function InstallSheet({ pending, hasActiveTheme, onClose }: { pending: Pending; hasActiveTheme: boolean; onClose: () => void }) {
   const { preview } = pending;
   const m = preview.manifest;
   const sum = summarizeContributes(m.contributes);
@@ -211,10 +209,15 @@ function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => v
     acceptSourceChange: conflict,
     allowReinstall: !!pending.local && !!preview.upgrade?.versionNotNewer,
   };
+  const firstTheme = !preview.upgrade && !hasActiveTheme ? m.contributes.themes?.[0] : undefined;
   const install = () =>
     run(
       async () => {
         await pending.install(flags);
+        // 首次安装主题类插件且当前还没启用插件主题时，直接帮用户切上，装完立刻见效
+        if (firstTheme) {
+          await call('/active-theme', { method: 'PUT', body: JSON.stringify({ pluginId: m.id, themeId: firstTheme.id }) }).catch(() => undefined);
+        }
         resetSandbox(m.id);
         await loadPlugins();
         onClose();
@@ -275,7 +278,7 @@ function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => v
           </div>
         )}
         <Group>
-          <Capabilities m={m} />
+          <Capabilities c={m.capabilities} hasPage={!!m.contributes.pages?.length} />
           <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
           {m.author && !pending.official && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
         </Group>
@@ -666,7 +669,7 @@ function ConfigSheet({
           </Group>
         )}
         <Group title={t('plugins.cap.title')}>
-          <Capabilities m={p.manifest} />
+          <Capabilities c={p.manifest.capabilities} hasPage={!!p.manifest.contributes.pages?.length} />
         </Group>
         <RemoteGroup p={p} />
         {onRollback && p.hasRollback && (
@@ -737,6 +740,7 @@ function InstalledCard({
   const on = p.status === 'enabled';
   const [rollback, setRollback] = useState<RollbackPreview | null>(null);
   const [config, setConfig] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const previewRollback = () => {
     setConfig(false);
     void call<RollbackPreview>(`/${id}/rollback/preview`).then(setRollback, (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
@@ -755,8 +759,12 @@ function InstalledCard({
   const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
   const desc = official && OFFICIAL_DESC[p.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[p.id]}`) : p.manifest.description;
   const firstPage = on ? p.manifest.contributes.pages?.[0] : undefined;
+  const onCardClick = (e: MouseEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest('button, a, input, label, [role="switch"]')) return;
+    setDetailOpen(true);
+  };
   return (
-    <article ref={ref} className={`plg-mcard plg-icard ${!on ? 'off' : ''} ${focused ? 'plg-focus' : ''}`}>
+    <article ref={ref} className={`plg-mcard plg-icard plg-clickable ${!on ? 'off' : ''} ${focused ? 'plg-focus' : ''}`} onClick={onCardClick}>
       <div className="plg-mcard-head">
         <IconTile icon={icon} iconSrc={iconSrc} kind={kind} sum={sum} />
         <div className="plg-mcard-meta">
@@ -807,6 +815,39 @@ function InstalledCard({
           <QuietUninstall onUninstall={onUninstall} />
         </span>
       </div>
+      {detailOpen && (
+        <PluginDetailSheet
+          id={p.id}
+          name={p.manifest.name}
+          version={p.version}
+          tier={p.tier}
+          official={official}
+          author={p.manifest.author}
+          github={p.sourceType === 'github' ? p.sourceRef?.replace(/^github:/i, '') : undefined}
+          desc={desc}
+          icon={icon}
+          iconSrc={iconSrc}
+          kind={kind}
+          sum={sum}
+          risk={p.risk}
+          capabilities={p.manifest.capabilities}
+          hasPage={!!p.manifest.contributes.pages?.length}
+          state={onUpdate && p.availableUpdate && !revoked ? 'update' : 'installed'}
+          onInstall={() => {
+            setDetailOpen(false);
+            onUpdate?.();
+          }}
+          onUninstall={() => {
+            setDetailOpen(false);
+            void onUninstall();
+          }}
+          onConfigure={() => {
+            setDetailOpen(false);
+            setConfig(true);
+          }}
+          onClose={() => setDetailOpen(false)}
+        />
+      )}
       {config && (
         <ConfigSheet
           key={p.updatedAt}
@@ -832,6 +873,7 @@ interface CatalogItem {
   description?: string;
   author?: string;
   icon?: string;
+  capabilities?: PluginManifest['capabilities'];
   /** 官方目录给出的贡献点摘要；签名目录条目从 manifest 现算 */
   contributes?: Record<string, number>;
   manifest?: PluginManifest;
@@ -858,14 +900,141 @@ interface RegistrySrc {
 }
 type Tab = 'browse' | 'installed';
 
-/** 官方插件的本地化简介；目录里没有对应文案的插件回落到清单自带的说明 */
+/** 官方插件的本地化简介与详情指南键；目录里没有对应文案的插件回落到清单自带说明 */
 const OFFICIAL_DESC: Record<string, string> = {
   'nord-theme': 'nordTheme',
   'monthly-budget-card': 'monthlyBudgetCard',
-  'bark-webhook': 'barkWebhook',
-  'bank-csv-importer': 'bankCsvImporter',
-  'fx-provider-adapter': 'fxProviderAdapter',
 };
+
+/** 插件详情弹窗：说明插件的作用、适用场景与完整权限范围，点开卡片预览后再决定是否安装 */
+function PluginDetailSheet({
+  id,
+  name,
+  version,
+  tier,
+  official,
+  author,
+  github,
+  desc,
+  icon,
+  iconSrc,
+  kind,
+  sum,
+  risk,
+  capabilities,
+  hasPage,
+  state,
+  onInstall,
+  onUninstall,
+  onConfigure,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  version: string;
+  tier: 1 | 2 | 3;
+  official: boolean;
+  author?: string;
+  github?: string;
+  desc?: string;
+  icon?: string;
+  iconSrc?: string;
+  kind: Kind;
+  sum: Record<string, number>;
+  risk: PluginRisk;
+  capabilities?: PluginManifest['capabilities'];
+  hasPage: boolean;
+  state: CardState;
+  onInstall: () => void;
+  onUninstall: () => void;
+  onConfigure?: () => void;
+  onClose: () => void;
+}) {
+  const guideKey = official ? OFFICIAL_DESC[id] : undefined;
+  return (
+    <Sheet
+      label={name}
+      onClose={onClose}
+      header={
+        <div className="plg-detail-head">
+          <IconTile icon={icon} iconSrc={iconSrc} kind={kind} sum={sum} />
+          <div className="plg-detail-head-meta">
+            <h3>{name}</h3>
+            <div className="plg-mcard-sub">
+              {official ? (
+                <OfficialBadge />
+              ) : (
+                <>
+                  {author && <span className="plg-author">{author}</span>}
+                  {github && <span className="plg-pill plg-pill-warn">{t('plugins.market.unreviewed')}</span>}
+                  <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
+                </>
+              )}
+            </div>
+          </div>
+          <CardButton state={state} onInstall={onInstall} onUninstall={onUninstall} />
+        </div>
+      }
+      foot={
+        <>
+          {onConfigure && (
+            <button type="button" className="btn" onClick={onConfigure}>
+              {t('plugins.config.title')}
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onClose}>
+            {t('ui.close')}
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        {desc && <p className="plg-detail-lead">{desc}</p>}
+        <div className="plg-detail-meta">
+          <div className="plg-detail-stat">
+            <span>{t('plugins.field.version')}</span>
+            <strong className="plg-ver">v{version}</strong>
+          </div>
+          <div className="plg-detail-stat">
+            <span>{t('plugins.detail.type')}</span>
+            <strong>{t(`plugins.kind.${kind}`)}</strong>
+          </div>
+          <div className="plg-detail-stat">
+            <span>{t('plugins.detail.risk')}</span>
+            <strong className={risk.highRisk ? 'plg-detail-risk-high' : ''}>
+              {risk.highRisk ? t('plugins.risk.high') : t('plugins.risk.low')} ({t('plugins.tier', { tier })})
+            </strong>
+          </div>
+        </div>
+        {guideKey && (
+          <div className="plg-detail-doc">
+            <section>
+              <h4>{t('plugins.detail.what')}</h4>
+              <ul>
+                <li>{t(`plugins.detail.guide.${guideKey}.what1`)}</li>
+                <li>{t(`plugins.detail.guide.${guideKey}.what2`)}</li>
+              </ul>
+            </section>
+            <section>
+              <h4>{t('plugins.detail.when')}</h4>
+              <ul>
+                <li>{t(`plugins.detail.guide.${guideKey}.when1`)}</li>
+                <li>{t(`plugins.detail.guide.${guideKey}.when2`)}</li>
+              </ul>
+            </section>
+          </div>
+        )}
+        {risk.highRisk && <RiskCard risk={risk} />}
+        {capabilities && (
+          <Group title={t('plugins.cap.title')}>
+            <Capabilities c={capabilities} hasPage={hasPage} />
+          </Group>
+        )}
+        <p className="plg-detail-note">{t(official ? 'plugins.detail.officialNote' : 'plugins.detail.thirdPartyNote')}</p>
+      </div>
+    </Sheet>
+  );
+}
 
 /** 目录版本比已装的高才提示更新（与服务端每日检查同一套语义化版本比较） */
 const newerVersion = (next: string, cur: string): boolean => compareSemverLoose(next, cur) > 0;
@@ -961,6 +1130,7 @@ function MarketCard({
   desc,
   foot,
   button,
+  onOpen,
 }: {
   icon?: string;
   iconSrc?: string;
@@ -971,9 +1141,14 @@ function MarketCard({
   desc?: string;
   foot: ReactNode;
   button: ReactNode;
+  onOpen?: () => void;
 }) {
+  const onCardClick = (e: MouseEvent<HTMLElement>) => {
+    if (!onOpen || (e.target as HTMLElement).closest('button, a, input, label, [role="switch"]')) return;
+    onOpen();
+  };
   return (
-    <article className="plg-mcard">
+    <article className={`plg-mcard ${onOpen ? 'plg-clickable' : ''}`} onClick={onCardClick}>
       <div className="plg-mcard-head">
         <IconTile icon={icon} iconSrc={iconSrc} kind={kind} sum={sum} />
         <div className="plg-mcard-meta">
@@ -1012,9 +1187,11 @@ function MarketRow({
   onInstall: () => void;
   onUninstall: () => void;
 }) {
+  const [detailOpen, setDetailOpen] = useState(false);
   const sameOrigin = !!installed && pluginSourceOriginKey(installed.sourceType, installed.sourceRef) === originKey;
   const update = sameOrigin && newerVersion(item.version, installed.version);
   const sum = contribOf(item);
+  const kind = kindOf(sum);
   const icon = item.icon ?? item.manifest?.icon;
   const iconSrc = isPluginSvgIcon(icon)
     ? sameOrigin && installed.status !== 'missing_assets' && isPluginSvgIcon(installed.manifest.icon)
@@ -1023,27 +1200,61 @@ function MarketRow({
         ? base(`/api/plugins/catalog/${encodeURIComponent(item.id)}/icon`)
         : undefined
     : undefined;
+  const desc = descOf(item, official);
+  const state: CardState = !sameOrigin ? 'install' : update ? 'update' : 'installed';
+  const capabilities = item.capabilities ?? item.manifest?.capabilities ?? installed?.manifest.capabilities;
   return (
-    <MarketCard
-      icon={icon}
-      iconSrc={iconSrc}
-      kind={kindOf(sum)}
-      sum={sum}
-      title={item.name}
-      desc={descOf(item, official)}
-      sub={
-        official ? (
-          <OfficialBadge />
-        ) : (
-          <>
-            {item.author && <span className="plg-author">{item.author}</span>}
-            <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
-          </>
-        )
-      }
-      foot={<span className="plg-ver">v{item.version}</span>}
-      button={<CardButton state={!sameOrigin ? 'install' : update ? 'update' : 'installed'} onInstall={onInstall} onUninstall={onUninstall} />}
-    />
+    <>
+      <MarketCard
+        icon={icon}
+        iconSrc={iconSrc}
+        kind={kind}
+        sum={sum}
+        title={item.name}
+        desc={desc}
+        onOpen={() => setDetailOpen(true)}
+        sub={
+          official ? (
+            <OfficialBadge />
+          ) : (
+            <>
+              {item.author && <span className="plg-author">{item.author}</span>}
+              <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
+            </>
+          )
+        }
+        foot={<span className="plg-ver">v{item.version}</span>}
+        button={<CardButton state={state} onInstall={onInstall} onUninstall={onUninstall} />}
+      />
+      {detailOpen && (
+        <PluginDetailSheet
+          id={item.id}
+          name={item.name}
+          version={item.version}
+          tier={item.tier}
+          official={official}
+          author={item.author}
+          desc={desc}
+          icon={icon}
+          iconSrc={iconSrc}
+          kind={kind}
+          sum={sum}
+          risk={item.risk}
+          capabilities={capabilities}
+          hasPage={!!sum.pages}
+          state={state}
+          onInstall={() => {
+            setDetailOpen(false);
+            onInstall();
+          }}
+          onUninstall={() => {
+            setDetailOpen(false);
+            onUninstall();
+          }}
+          onClose={() => setDetailOpen(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -1532,7 +1743,7 @@ export function PluginsSettings() {
           onClose={() => setGithub(null)}
         />
       )}
-      {pending && <InstallSheet pending={pending} onClose={() => setPending(null)} />}
+      {pending && <InstallSheet pending={pending} hasActiveTheme={!!snap.activeTheme} onClose={() => setPending(null)} />}
     </>
   );
 }

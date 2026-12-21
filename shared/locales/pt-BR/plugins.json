@@ -246,5 +246,27 @@
     "title": "MCP",
     "read": "Acesso de leitura MCP",
     "writeToken": "Permitir tokens de escrita"
+  },
+  "detail": {
+    "what": "O que faz",
+    "when": "Quando usar",
+    "type": "Tipo",
+    "risk": "Risco",
+    "officialNote": "Mantido e auditado pelo Calends.",
+    "thirdPartyNote": "Plugins de terceiros rodam em sandbox isolada. Revise as permissões antes de instalar.",
+    "guide": {
+      "nordTheme": {
+        "what1": "Aplica a paleta azul ártico Nord nos modos claro e escuro.",
+        "what2": "Apenas tokens visuais, sem scripts, sem leitura de dados e sem requisições de rede.",
+        "when1": "Quando você prefere tons frios e confortáveis no lugar do visual monocromático padrão.",
+        "when2": "É aplicado na hora e pode ser revertido com um clique."
+      },
+      "monthlyBudgetCard": {
+        "what1": "Adiciona um cartão de orçamento mensal na visão geral com gasto, folga restante e percentual.",
+        "what2": "Opcionalmente exibe a contagem de assinaturas na sua página pública.",
+        "when1": "Quando você quer definir um teto mensal de assinaturas e acompanhar de relance.",
+        "when2": "Ajuste o valor do orçamento (padrão 100) nas configurações após instalar."
+      }
+    }
   }
 }
