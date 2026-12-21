@@ -340,6 +340,10 @@
       0 0 0 var(--hairline) var(--label-3),
       0 4px 14px var(--black-a2);
   }
+  .plg-mcard:hover .plg-mcard-svg,
+  .plg-mcard:hover .plg-mcard-icon > svg {
+    transform: scale(1.08) rotate(-3deg);
+  }
 }
 .plg-mcard-head {
   display: flex;
@@ -369,6 +373,7 @@
 .plg-mcard-icon svg {
   pointer-events: none;
   outline: none;
+  transition: transform var(--duration) var(--ease);
 }
 .plg-mcard-svg {
   display: block;
@@ -378,6 +383,7 @@
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
+  transition: transform var(--duration) var(--ease);
 }
 .plg-mcard-meta {
   flex: 1;
@@ -493,7 +499,7 @@
   align-items: center;
   gap: 4px;
 }
-.plg-done-hover {
+.plg-mcard-btn-done .plg-done-hover {
   display: none;
 }
 .plg-mcard-btn-done:hover,
@@ -508,7 +514,9 @@
 }
 .plg-mcard-btn-done:hover .plg-done-hover,
 .plg-mcard-btn-done:focus-visible .plg-done-hover {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .plg-mcard-btn-confirm {
   background: var(--red);
@@ -597,13 +605,14 @@
 .plg-icard-del {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 9px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--red-3);
   box-shadow: none;
-  color: var(--label-3);
+  color: var(--red);
   font: inherit;
   font-size: var(--fs-1);
   font-weight: 500;
@@ -614,15 +623,15 @@
     color var(--duration) var(--ease);
 }
 .plg-icard-del:hover {
-  background: var(--red-3);
+  background: var(--red-4);
   color: var(--red);
 }
 .plg-icard-del.armed {
-  background: var(--red);
+  background: var(--red-9);
   color: var(--white-a12);
 }
 .plg-icard-del.armed:hover {
-  background: var(--red);
+  background: var(--red-9);
   color: var(--white-a12);
 }
 .plg-strip {

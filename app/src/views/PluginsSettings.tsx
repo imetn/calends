@@ -792,7 +792,7 @@ const matches = (q: string, ...fields: Array<string | undefined>) => !q || field
 
 type CardState = 'install' | 'update' | 'installed';
 
-/** 已安装卡片底部的轻量化两步卸载按钮：先点一次进入确认态，防双击误触 */
+/** 已安装卡片底部的轻量化两步卸载按钮：浅红带垃圾桶图标，先点一次进入确认态，防双击误触 */
 function QuietUninstall({ onUninstall }: { onUninstall: () => Promise<void> }) {
   const { armed, arm, disarm, ready } = useArmed();
   return (
@@ -813,6 +813,7 @@ function QuietUninstall({ onUninstall }: { onUninstall: () => Promise<void> }) {
         void onUninstall();
       }}
     >
+      <Icon name="trash" size={13} />
       {armed ? t('plugins.uninstallConfirm') : t('plugins.uninstall')}
     </button>
   );
@@ -839,6 +840,7 @@ function CardButton({ state, onInstall, onUninstall }: { state: CardState; onIns
             onUninstall();
           }}
         >
+          <Icon name="trash" size={13} />
           {t('plugins.uninstallConfirm')}
         </button>
       );
@@ -849,7 +851,10 @@ function CardButton({ state, onInstall, onUninstall }: { state: CardState; onIns
           <Check size={13} />
           {t('plugins.market.installed')}
         </span>
-        <span className="plg-done-hover">{t('plugins.uninstall')}</span>
+        <span className="icon-text plg-done-hover">
+          <Icon name="trash" size={13} />
+          {t('plugins.uninstall')}
+        </span>
       </button>
     );
   }
