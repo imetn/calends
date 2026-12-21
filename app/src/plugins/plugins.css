@@ -444,15 +444,15 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
-  padding: 0 7px 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--gain-3);
   color: var(--gain);
   font-size: var(--fs-1);
   font-weight: 500;
-  line-height: 1;
+  line-height: 18px;
   white-space: nowrap;
+}
+.plg-verified-mark {
+  display: block;
+  flex: none;
 }
 .plg-author {
   min-width: 0;
