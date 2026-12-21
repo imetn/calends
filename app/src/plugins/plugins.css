@@ -226,12 +226,20 @@
   display: inline-flex;
   gap: 8px;
 }
-/* 插件市场：名称后跟来源、等级与风险徽标，过长时名称省略，徽标不换行 */
-.plg-market-name,
+/* 插件市场：窄屏下允许徽标折行，避免插件名被截断 */
+.plg-market-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  max-width: 100%;
+}
 .plg-badges {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
   max-width: 100%;
 }
