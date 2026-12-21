@@ -589,7 +589,6 @@ function InstalledCard({
               <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
             )}
             {p.sourceType === 'github' && <span className="plg-pill plg-pill-warn">{t('plugins.market.unreviewed')}</span>}
-            <span className={`plg-pill ${p.risk.highRisk ? 'plg-pill-risk' : ''}`}>{t('plugins.tier', { tier: p.tier })}</span>
             <span className="plg-ver">v{p.version}</span>
           </div>
         </div>
@@ -828,13 +827,7 @@ function MarketRow({
           </>
         )
       }
-      foot={
-        <>
-          <span className="plg-ver">v{item.version}</span>
-          <span className="plg-pill">{t('plugins.tier', { tier: item.tier })}</span>
-          {item.risk.highRisk && <span className="plg-pill plg-pill-risk">{t('plugins.risk.high')}</span>}
-        </>
-      }
+      foot={<span className="plg-ver">v{item.version}</span>}
       button={<CardButton state={!sameOrigin ? 'install' : update ? 'update' : 'installed'} onInstall={onInstall} onOpen={onOpen} />}
     />
   );
