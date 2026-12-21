@@ -184,7 +184,7 @@ function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => v
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="button" className={`btn ${preview.risk.highRisk || expanded || conflict ? 'danger' : 'primary'}`} onClick={() => void install()}>
+          <button type="button" className={`btn ${preview.risk.highRisk || expanded || conflict ? 'danger-solid' : 'primary'}`} onClick={() => void install()}>
             {preview.upgrade ? t('plugins.install.upgrade') : t('plugins.install.confirm')}
           </button>
         </>
@@ -404,7 +404,7 @@ function RollbackSheet({ p, preview, onClose }: { p: ClientPlugin; preview: Roll
           </button>
           <button
             type="button"
-            className={`btn ${preview.risk.highRisk || preview.expanded ? 'danger' : 'primary'}`}
+            className={`btn ${preview.risk.highRisk || preview.expanded ? 'danger-solid' : 'primary'}`}
             disabled={blocked}
             onClick={() => void confirm()}
           >
