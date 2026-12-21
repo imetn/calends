@@ -22,7 +22,13 @@
       "barkWebhook": "Erinnerungen per Bark aufs iPhone senden",
       "bankCsvImporter": "Bank-CSV-Auszüge in Abos umwandeln",
       "fxProviderAdapter": "Wechselkurse von einem externen Anbieter abrufen"
-    }
+    },
+    "github": "GitHub-Community",
+    "unreviewed": "Ungeprüft",
+    "search": "Suchen",
+    "stale": "Offline-Kopie",
+    "revoked": "Widerrufen",
+    "updateTo": "Update auf {version}"
   },
   "registry": {
     "custom": "Eigenes Verzeichnis",
@@ -43,7 +49,8 @@
   "uninstalled": "Plugin deinstalliert",
   "card": {
     "source": "Von {name}",
-    "failed": "Diese Karte konnte nicht berechnet werden"
+    "failed": "Diese Karte konnte nicht berechnet werden",
+    "unsupported": "Dieser Browser kann Plugin-Karten nicht sicher ausführen"
   },
   "cap": {
     "data": "Liest",
@@ -64,7 +71,8 @@
     "invalid": "Ungültiger Wert",
     "none": "Keine",
     "tier": "Stufe",
-    "version": "Version"
+    "version": "Version",
+    "source": "Quelle"
   },
   "install": {
     "section": "Installieren",
@@ -77,6 +85,7 @@
     "upgrade": "Aktualisieren",
     "done": "Plugin installiert",
     "upgraded": "Plugin aktualisiert",
+    "sourceChanged": "Die Quelle ändert sich: Ereigniszustellung und MCP-Zugriff werden ausgeschaltet, gespeicherte Geheimnisse gelöscht",
     "badJson": "Keine gültige Plugin-Datei"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "Diese Plugin-Seite konnte nicht geladen werden",
     "retry": "Erneut versuchen",
-    "readsData": "Liest Kontobuchdaten"
+    "readsData": "Liest Kontobuchdaten",
+    "toast": "{name}: {text}"
   },
   "proposal": {
     "title": "Änderung prüfen",
@@ -173,5 +183,23 @@
     "clear": "Leeren",
     "retried": "Erneut eingereiht",
     "cleared": "Geleert"
+  },
+  "github": {
+    "install": "Von GitHub installieren",
+    "ref": "Repository"
+  },
+  "rollback": {
+    "to": "Auf {version} zurücksetzen",
+    "title": "{name} zurücksetzen",
+    "action": "Zurücksetzen",
+    "done": "Auf {version} zurückgesetzt",
+    "assetsMissing": "Dateien der vorherigen Version fehlen",
+    "sourceChanged": "Die vorherige Version stammt aus einer anderen Quelle; Ereigniszustellung und MCP-Zugriff werden deaktiviert",
+    "schemaNewer": "{collection} enthält Einträge, die neuer als die vorherige Version sind"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "MCP-Lesezugriff",
+    "writeToken": "Schreib-Tokens erlauben"
   }
 }

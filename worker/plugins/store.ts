@@ -3,6 +3,9 @@
 // 插件元数据改动推进 plugin_meta.plugin_rev，kv、扩展数据与集合记录推进独立的 plugin_data_rev。
 // 核心存储层（worker/store.ts）不导入这里：需要与账本同事务提交的语句，由调用方作为 extraStmts 传给它。
 import {
+  HOST_CONFIG_KEYS,
+  pluginSourceOriginKey,
+  PLUGIN_KV_KEY_RE,
   assessPluginRisk,
   compareSemverLoose,
   indexKindOf,
@@ -25,25 +28,9 @@ export type PluginSourceType = 'official' | 'registry' | 'github' | 'local';
 export const PLUGIN_SOURCE_TYPES: readonly PluginSourceType[] = ['official', 'registry', 'github', 'local'];
 
 /**
- * 规范的来源归属：升级时据此判断是否换了来源。github 去掉 @tag 并转小写（正常升级不误报），
- * registry 取目录地址的 origin + pathname（忽略查询串），official 与 local 各自一类。
+ * 规范的来源归属：升级时据此判断是否换了来源（与设置页同一个函数，见 shared/plugin-contract.ts）。
  */
-export function sourceOriginKey(sourceType: PluginSourceType | string, sourceRef?: string | null): string {
-  if (sourceType === 'official') return 'official';
-  if (sourceType === 'github') {
-    const m = /^(?:github:)?([^/@\s]+)\/([^/@\s]+)(?:@.*)?$/.exec(sourceRef ?? '');
-    return m ? `github:${m[1].toLowerCase()}/${m[2].toLowerCase()}` : `github:${(sourceRef ?? '').toLowerCase()}`;
-  }
-  if (sourceType === 'registry') {
-    try {
-      const u = new URL(sourceRef ?? '');
-      return `registry:${u.origin}${u.pathname}`;
-    } catch {
-      return `registry:${sourceRef ?? ''}`;
-    }
-  }
-  return 'local';
-}
+export const sourceOriginKey = pluginSourceOriginKey;
 export const asSourceType = (v: unknown): PluginSourceType => (PLUGIN_SOURCE_TYPES.includes(v as PluginSourceType) ? (v as PluginSourceType) : 'local');
 
 export interface InstalledPlugin {
@@ -76,7 +63,7 @@ export const KV_VALUE_MAX_BYTES = 64 * 1024;
 export const ENTITY_MAX_BYTES = 32 * 1024;
 export const SECRET_MAX = 16;
 export const SECRET_VALUE_MAX = 4096;
-const KEY_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+const KEY_RE = PLUGIN_KV_KEY_RE;
 export const SECRET_KEY_RE = /^[a-z][a-zA-Z0-9]{0,31}$/;
 const ENTITY_TYPES: ReadonlySet<string> = new Set(['subscription']);
 const ENTITY_ID_RE = /^[\w-]{1,100}$/;
@@ -416,9 +403,13 @@ function assetMetaStmts(env: Env, pluginId: string, items: Array<Pick<CheckedAss
 // ---------- 配置与密钥 ----------
 
 /**
- * 宿主自己的开关（如 Tier 3 事件投递 outboxEnabled）：只存在用户配置里，安装包不能预设，也不参与插件 Schema 校验。
+ * 宿主自己的开关（如 Tier 3 事件投递 outboxEnabled）：只存在用户配置里，安装包不能预设，也不参与插件 Schema 校验；
+ * 通用配置接口写不到它们，只有 /outbox/enabled 与 /mcp 两个专用接口能改。
  */
-export const HOST_CONFIG_KEYS: readonly string[] = ['outboxEnabled', 'mcpReadEnabled', 'mcpAllowWriteToken'];
+export { HOST_CONFIG_KEYS };
+/** 只取宿主开关（通用配置写入时原样保留） */
+const hostGrantsOf = (cfg: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(HOST_CONFIG_KEYS.filter((k) => Object.hasOwn(cfg, k)).map((k) => [k, cfg[k]]));
 /** 跨来源覆盖、跨来源回滚、恢复备份时一律关掉的宿主授权（事件投递与 MCP）：要用户对新来源重新打开 */
 export function withoutHostGrants(cfg: Record<string, unknown>): Record<string, unknown> {
   const out = { ...cfg };
@@ -913,10 +904,23 @@ export async function setPluginEnabled(env: Env, id: string, enabled: boolean): 
   return mustGet(env, id);
 }
 
-/** 改用户配置与密钥；新配置不合格时插件停用并记下原因（fail-closed） */
-export async function setPluginConfig(env: Env, id: string, b: { config?: unknown; secrets?: unknown }): Promise<InstalledPlugin> {
+/**
+ * 改用户配置与密钥；新配置不合格时插件停用并记下原因（fail-closed）。
+ * 通用配置接口（hostKeys 缺省）丢掉请求里的宿主开关并原样保留已有的那几项：只有专用接口传 hostKeys: true 才能改它们。
+ */
+export async function setPluginConfig(
+  env: Env,
+  id: string,
+  b: { config?: unknown; secrets?: unknown },
+  opts: { hostKeys?: boolean } = {},
+): Promise<InstalledPlugin> {
   const p = await mustGet(env, id);
-  const userConfig = b.config === undefined ? p.userConfig : cleanConfig(b.config, 'config');
+  const userConfig =
+    b.config === undefined
+      ? p.userConfig
+      : opts.hostKeys === true
+        ? cleanConfig(b.config, 'config')
+        : { ...withoutHostGrants(cleanConfig(b.config, 'config')), ...hostGrantsOf(p.userConfig) };
   const cfg = effectiveConfig({ ...p, userConfig });
   const now = new Date().toISOString();
   await commit(env, [
@@ -1026,6 +1030,7 @@ export const pluginUnavailable = () => bad('plugin is no longer enabled', 'plugi
 export async function deleteKvValue(env: Env, id: string, key: string): Promise<void> {
   const p = await mustGet(env, id);
   if (!canWrite(p, 'plugin:kv')) throw bad('plugin may not write kv', 'forbidden', 403);
+  if (!KEY_RE.test(key)) throw bad('invalid key', 'invalid_key');
   try {
     await env.DB.batch([
       pluginLiveGuardStmt(env, id),
@@ -1240,8 +1245,20 @@ export async function sweepPluginOrphans(env: Env, now = Date.now()): Promise<nu
   return removed;
 }
 
-/** 接口返回给浏览器的插件视图：不含密钥明文 */
-export async function pluginView(env: Env, p: InstalledPlugin) {
+/**
+ * 定时维护的零插件短路：从没装过插件（两个版本号之和为 0）且插件表为空时为 true，
+ * 这时孤儿清扫、事件投递与更新检查都不跑（零写库、零对象存储列举）。
+ */
+export async function pluginsDormant(env: Env): Promise<boolean> {
+  if ((await getPluginChangeRev(env)) !== 0) return false;
+  return !(await env.DB.prepare('SELECT 1 AS x FROM plugins LIMIT 1').first());
+}
+
+/**
+ * 接口返回给浏览器的插件视图：不含密钥明文。config 不含宿主开关（插件运行时拿到的就是这份），
+ * 宿主开关另以布尔字段给设置页；revoked 由调用方按已知吊销名单传入，界面据此拒绝渲染与运行。
+ */
+export async function pluginView(env: Env, p: InstalledPlugin, revoked: ReadonlySet<string> = new Set()) {
   const cfg = effectiveConfig(p);
   const rollback = await env.DB.prepare('SELECT version FROM plugin_revisions WHERE plugin_id = ?1').bind(p.id).first<{ version: string }>();
   return {
@@ -1253,8 +1270,12 @@ export async function pluginView(env: Env, p: InstalledPlugin) {
     sourceType: p.sourceType,
     ...(p.sourceRef ? { sourceRef: p.sourceRef } : {}),
     risk: assessPluginRisk(p.manifest),
-    config: { ...p.sourceConfig, ...p.userConfig },
+    config: withoutHostGrants({ ...p.sourceConfig, ...p.userConfig }),
     configValid: cfg.ok,
+    outboxEnabled: p.userConfig.outboxEnabled === true,
+    mcpReadEnabled: p.userConfig.mcpReadEnabled === true,
+    mcpAllowWriteToken: p.userConfig.mcpAllowWriteToken === true,
+    ...(revoked.has(p.id) ? { revoked: true as const } : {}),
     secrets: await listSecretKeys(env, p.id),
     installedAt: p.installedAt,
     updatedAt: p.updatedAt,

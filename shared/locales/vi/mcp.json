@@ -133,6 +133,8 @@
     "get_file": "Đọc tệp",
     "upload_file": "Tải tệp lên",
     "update_file": "Sửa tệp",
-    "record_resale": "Ghi nhận thu nhập bán lại"
+    "record_resale": "Ghi nhận thu nhập bán lại",
+    "list_plugin_collections": "Bộ sưu tập plugin",
+    "query_plugin_records": "Bản ghi plugin"
   }
 }

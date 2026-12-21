@@ -22,7 +22,13 @@
       "barkWebhook": "Bark で iPhone にリマインダーを送信",
       "bankCsvImporter": "銀行明細の CSV をサブスクに変換",
       "fxProviderAdapter": "外部サービスから為替レートを同期"
-    }
+    },
+    "github": "GitHub コミュニティ",
+    "unreviewed": "未審査",
+    "search": "検索",
+    "stale": "オフラインのコピー",
+    "revoked": "取り消し済み",
+    "updateTo": "{version} に更新可能"
   },
   "registry": {
     "custom": "カスタムレジストリ",
@@ -43,7 +49,8 @@
   "uninstalled": "プラグインをアンインストールしました",
   "card": {
     "source": "{name} より",
-    "failed": "このカードを計算できませんでした"
+    "failed": "このカードを計算できませんでした",
+    "unsupported": "このブラウザではプラグインカードを安全に実行できません"
   },
   "cap": {
     "data": "読み取り",
@@ -64,7 +71,8 @@
     "invalid": "無効な値",
     "none": "なし",
     "tier": "ティア",
-    "version": "バージョン"
+    "version": "バージョン",
+    "source": "ソース"
   },
   "install": {
     "section": "インストール",
@@ -77,6 +85,7 @@
     "upgrade": "更新",
     "done": "プラグインをインストールしました",
     "upgraded": "プラグインを更新しました",
+    "sourceChanged": "ソースが変わります：イベント配信と MCP アクセスはオフになり、保存済みのシークレットは消去されます",
     "badJson": "有効なプラグインファイルではありません"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "プラグインのページを読み込めませんでした",
     "retry": "再試行",
-    "readsData": "台帳データを読み取ります"
+    "readsData": "台帳データを読み取ります",
+    "toast": "{name}：{text}"
   },
   "proposal": {
     "title": "変更の確認",
@@ -173,5 +183,23 @@
     "clear": "消去",
     "retried": "再度キューに入れました",
     "cleared": "消去しました"
+  },
+  "github": {
+    "install": "GitHub からインストール",
+    "ref": "リポジトリ"
+  },
+  "rollback": {
+    "to": "{version} にロールバック",
+    "title": "{name} をロールバック",
+    "action": "ロールバック",
+    "done": "{version} にロールバックしました",
+    "assetsMissing": "前のバージョンのファイルがありません",
+    "sourceChanged": "前のバージョンは別のソースのものです。イベント配信と MCP アクセスはオフになります",
+    "schemaNewer": "{collection} に前のバージョンより新しいレコードがあります"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "MCP 読み取りアクセス",
+    "writeToken": "書き込みトークンを許可"
   }
 }

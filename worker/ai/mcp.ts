@@ -12,6 +12,8 @@ import { getPrompt, getSkill, listPrompts, listSkillResources, listSkills, PRIMA
 import { MCP_CONTENT, state, type ToolCtx } from './tool-kit.ts';
 import { t } from '../../shared/i18n.ts';
 import { withWriteGuard } from '../write-guard.ts';
+import { pluginMcpTools } from '../plugins/mcp.ts';
+import type { Tool } from './tool-kit.ts';
 
 export interface McpToken {
   id: string;
@@ -101,13 +103,28 @@ const MCP_PLAYBOOK = [
   'Key rules: (1) Reuse exact category names and payment method IDs from the connection JSON below (never invent unknown categories without create_category=true); (2) Search list_subscriptions before creating; preserve independent same-name accounts; (3) Record amounts in the original store currency and region; omit icon on create_subscription to auto-match common services, or call search_services/search_app_store; (4) Never do mental math on spending or carpool dues — use get_insights(section=month_report|scope_report), spending_stats, and get_carpool; (5) Preview writes with dry_run=true first; (6) For receipts/invoices, check files_enabled and use upload_file (kind=charge + date, or upload_link=true for local files).',
 ].join('\n');
 
+/** 列表与调用共用的描述：静态工具与插件只读元工具同一个形状 */
+const describeTool = (x: Tool) => {
+  const uiMeta = toolUiMeta(x.name);
+  return {
+    name: x.name,
+    title: toolTitle(x.name),
+    description: x.description,
+    inputSchema: x.inputSchema,
+    annotations: { readOnlyHint: !x.write, destructiveHint: !!x.destructive, idempotentHint: !x.write || !!x.idempotent, openWorldHint: false },
+    ...(uiMeta ? { _meta: uiMeta } : {}),
+  };
+};
+
 async function handle(msg: Rpc, env: Env, token: McpIdentity): Promise<unknown | undefined> {
   // 通知（没有 id）只需确认收到
   if (msg.id === undefined) return undefined;
+  // 插件只读元工具：只有 initialize / tools/list / tools/call 需要，零插件库在 plugin_rev 为 0 时不多查
+  const extras = ['initialize', 'tools/list', 'tools/call'].includes(msg.method) ? await pluginMcpTools(env, { client: 'mcp', scope: token.scope }) : [];
   switch (msg.method) {
     case 'initialize': {
       const asked = String(msg.params?.protocolVersion ?? PROTOCOL);
-      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope } };
+      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope }, pluginTools: extras };
       const { st, today } = await state(ctx);
       return ok(msg.id, {
         protocolVersion: SUPPORTED.includes(asked) ? asked : PROTOCOL,
@@ -155,26 +172,14 @@ async function handle(msg: Rpc, env: Env, token: McpIdentity): Promise<unknown |
       return ok(msg.id, prompt);
     }
     case 'tools/list':
-      return ok(msg.id, {
-        tools: TOOLS.filter((x) => token.scope === 'write' || !x.write).map((x) => {
-          const uiMeta = toolUiMeta(x.name);
-          return {
-            name: x.name,
-            title: toolTitle(x.name),
-            description: x.description,
-            inputSchema: x.inputSchema,
-            annotations: { readOnlyHint: !x.write, destructiveHint: !!x.destructive, idempotentHint: !x.write || !!x.idempotent, openWorldHint: false },
-            ...(uiMeta ? { _meta: uiMeta } : {}),
-          };
-        }),
-      });
+      return ok(msg.id, { tools: [...TOOLS, ...extras].filter((x) => token.scope === 'write' || !x.write).map(describeTool) });
     case 'tools/call': {
       const name = String(msg.params?.name ?? '');
-      const tool = TOOLS.find((x) => x.name === name);
+      const tool = TOOLS.find((x) => x.name === name) ?? extras.find((x) => x.name === name);
       if (!tool) return fail(msg.id, -32602, t('mcp.error.noTool', { name }));
       if (tool.write && token.scope !== 'write') return ok(msg.id, { isError: true, content: [{ type: 'text', text: t('mcp.error.readOnly') }] });
       await countServer(env, 'mcp.calls');
-      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope } };
+      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope }, pluginTools: extras };
       try {
         const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
         // 写工具在读改写守卫里执行：别处抢先写入时重读重算一次，仍冲突作为工具错误返回（write-guard.ts）

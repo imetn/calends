@@ -32,6 +32,8 @@ export interface ToolCtx {
   today?: string;
   /** 批量执行（同步）：读写走同一份内存快照，整批最后一次提交；不传直接读写库 */
   store?: LedgerStore;
+  /** 本次请求额外可见的插件只读元工具（worker/plugins/mcp.ts）；连接信息里的工具清单据此列出 */
+  pluginTools?: readonly Tool[];
 }
 
 export interface LedgerStore {

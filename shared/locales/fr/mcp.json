@@ -136,6 +136,8 @@
     "get_file": "Lire un fichier",
     "upload_file": "Téléverser un fichier",
     "update_file": "Modifier un fichier",
-    "record_resale": "Enregistrer une revente"
+    "record_resale": "Enregistrer une revente",
+    "list_plugin_collections": "Collections de plugins",
+    "query_plugin_records": "Enregistrements de plugins"
   }
 }

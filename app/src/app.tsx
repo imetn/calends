@@ -43,6 +43,7 @@ import { initialLocale, loadLocale, preferredLocale } from './i18n.ts';
 import { loadPlugins, refreshLocaleOverlay, usePlugins } from './plugins/runtime.ts';
 import { PublicSnapshotPublisher } from './plugins/CardSpecRenderer.tsx';
 import { PluginNav, usePluginCommands, usePluginMobileItems } from './plugins/PluginNav.tsx';
+import { setSubscriptionOpener } from './plugins/navigate.ts';
 import { monthEnd } from '../../shared/metrics.ts';
 import { useTextSearch } from './use-search.ts';
 import { installTitleTips } from './components/title-tips.ts';
@@ -599,6 +600,14 @@ function App() {
     if (!narrow) setMore(false);
   }, [narrow]);
   useEffect(() => setMore(false), [route]);
+  // 插件页 ui.navigate 的唯一出口：只能打开订阅详情（宿主已核对存在且非代付）
+  useEffect(() => {
+    setSubscriptionOpener((id) => {
+      setMore(false);
+      setViewId(id);
+    });
+    return () => setSubscriptionOpener(undefined);
+  }, []);
   // 未登录：除登录页外都跳到 /login 并记下原地址（含查询串，供 OAuth 授权回调复用）；根路径在开了公开页时让访客看公开页
   useEffect(() => {
     if (phase !== 'login' || route === 'login') return;

@@ -136,6 +136,8 @@
     "get_file": "Datei lesen",
     "upload_file": "Datei hochladen",
     "update_file": "Datei bearbeiten",
-    "record_resale": "Weiterverkaufserlös erfassen"
+    "record_resale": "Weiterverkaufserlös erfassen",
+    "list_plugin_collections": "Plugin-Sammlungen",
+    "query_plugin_records": "Plugin-Datensätze"
   }
 }

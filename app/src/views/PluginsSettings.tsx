@@ -1,9 +1,17 @@
-// 插件市场与管理（设置 / 插件）：「插件市场」列出随宿主打包的官方插件、验签的第三方目录与本地安装包，
-// 安装前都先看权限与风险；「已安装」里启停、配置、写入密钥、测试 Webhook、选主题、卸载。
+// 插件市场与管理（设置 / 插件）：「插件市场」列出随宿主打包与官方签名目录里的官方插件、验签的第三方目录、
+// GitHub 社区插件（未审核，只装固定 Tag）与本地安装包，安装前都先看权限与风险；
+// 「已安装」里启停、配置、写入密钥、测试 Webhook、选主题、MCP 只读授权、回滚、卸载。
 // 从设置页点某个插件进来时（?plugin=<id>）直接打开「已安装」并定位到它。页面本身按需加载。
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
-import type { JsonSchema, PluginManifest, PluginRisk, RiskReason } from '../../../shared/plugin-contract.ts';
+import {
+  compareSemverLoose,
+  pluginSourceOriginKey,
+  type JsonSchema,
+  type PluginManifest,
+  type PluginRisk,
+  type RiskReason,
+} from '../../../shared/plugin-contract.ts';
 import { base } from '../base.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Seg, Toggle } from '../components/inputs.tsx';
@@ -25,8 +33,27 @@ interface Bundle {
 interface Preview {
   manifest: PluginManifest;
   risk: PluginRisk;
-  upgrade?: { from: string; expanded: boolean; added: { data: string[]; writes: string[]; contexts: string[]; egress: string[]; reasons: RiskReason[] } };
+  upgrade?: {
+    from: string;
+    expanded: boolean;
+    added: { data: string[]; writes: string[]; contexts: string[]; egress: string[]; reasons: RiskReason[] };
+    versionNotNewer?: true;
+  };
+  /** 与已装插件的来源归属不同：确认后会关掉 MCP 与事件投递授权、清掉旧密钥 */
+  sourceConflict?: { from: string; to: string };
 }
+
+/** 确认安装时一并回传的显式确认项：只在预览里确实出现时才为 true */
+interface InstallFlags {
+  acceptRiskExpansion: boolean;
+  acceptSourceChange: boolean;
+  allowReinstall: boolean;
+}
+const flagBody = (f: InstallFlags) => ({
+  ...(f.acceptRiskExpansion ? { acceptRiskExpansion: true } : {}),
+  ...(f.acceptSourceChange ? { acceptSourceChange: true } : {}),
+  ...(f.allowReinstall ? { allowReinstall: true } : {}),
+});
 
 /** 插件接口：错误文案由服务端给出，带上 plugin_rev 变化通知运行时重读 */
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -98,20 +125,30 @@ function RiskCard({ risk, added }: { risk: PluginRisk; added?: Preview['upgrade'
   );
 }
 
-/** 待确认的安装：预览结果加上确认后真正执行的安装（官方目录、签名目录与本地包各走自己的接口） */
+/** 待确认的安装：预览结果加上确认后真正执行的安装（官方目录、签名目录、GitHub 与本地包各走自己的接口） */
 interface Pending {
   preview: Preview;
-  install: (acceptRiskExpansion: boolean) => Promise<unknown>;
+  install: (flags: InstallFlags) => Promise<unknown>;
+  /** 本地包：同版本或更低版本时允许显式重装（开发调试） */
+  local?: boolean;
+  /** GitHub 直装：固定引用 owner/repo@tag，安装卡上标「未审核」 */
+  github?: string;
 }
 
 function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => void }) {
   const { preview } = pending;
   const m = preview.manifest;
   const expanded = !!preview.upgrade?.expanded;
+  const conflict = !!preview.sourceConflict;
+  const flags: InstallFlags = {
+    acceptRiskExpansion: expanded,
+    acceptSourceChange: conflict,
+    allowReinstall: !!pending.local && !!preview.upgrade?.versionNotNewer,
+  };
   const install = () =>
     run(
       async () => {
-        await pending.install(expanded);
+        await pending.install(flags);
         resetSandbox(m.id);
         await loadPlugins();
         onClose();
@@ -128,7 +165,7 @@ function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => v
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="button" className={`btn ${preview.risk.highRisk || expanded ? 'danger' : 'primary'}`} onClick={() => void install()}>
+          <button type="button" className={`btn ${preview.risk.highRisk || expanded || conflict ? 'danger' : 'primary'}`} onClick={() => void install()}>
             {preview.upgrade ? t('plugins.install.upgrade') : t('plugins.install.confirm')}
           </button>
         </>
@@ -136,7 +173,20 @@ function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => v
     >
       <div className="stack">
         <RiskCard risk={preview.risk} added={preview.upgrade} />
+        {conflict && (
+          <div className="plg-risk high" role="alert">
+            <strong>{t('plugins.install.sourceChanged')}</strong>
+          </div>
+        )}
         <Group>
+          {pending.github && (
+            <Cell label={t('plugins.field.source')}>
+              <span className="plg-badges">
+                <UnreviewedBadge />
+                <span>{pending.github}</span>
+              </span>
+            </Cell>
+          )}
           <Cell label={t('plugins.field.version')}>{preview.upgrade ? `${preview.upgrade.from} → ${m.version}` : m.version}</Cell>
           <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
           {m.author && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
@@ -306,9 +356,117 @@ function RemoteGroup({ p }: { p: ClientPlugin }) {
 const OriginBadge = ({ official }: { official: boolean }) => (
   <span className="badge">{official ? t('plugins.origin.official') : t('plugins.origin.thirdParty')}</span>
 );
+const UnreviewedBadge = () => <span className="badge orange">{t('plugins.market.unreviewed')}</span>;
+
+/** 官方：只认服务端写入的来源（内置官方包与官方签名目录都写成 official），绝不按地址字符串比对 */
+const isOfficialPlugin = (p: ClientPlugin) => p.sourceType === 'official';
+
+interface RollbackPreview {
+  from: string;
+  to: string;
+  risk: PluginRisk;
+  expanded: boolean;
+  added: NonNullable<Preview['upgrade']>['added'];
+  assetsComplete: boolean;
+  schemaWarnings: Array<{ collection: string; maxSchemaVer: number; revSchemaVer: number | null }>;
+  sourceChanged: boolean;
+}
+
+/** 回滚确认：旧版本的风险、扩大的权限、资源是否齐全与记录结构警告；确认时回传当前版本号防并发 */
+function RollbackSheet({ p, preview, onClose }: { p: ClientPlugin; preview: RollbackPreview; onClose: () => void }) {
+  const confirm = () =>
+    run(
+      async () => {
+        await call(`/${encodeURIComponent(p.id)}/rollback`, {
+          method: 'POST',
+          body: JSON.stringify({ expectedCurrentVersion: preview.from, ...(preview.expanded ? { acceptRiskExpansion: true } : {}) }),
+        });
+        resetSandbox(p.id);
+        await loadPlugins();
+        onClose();
+      },
+      t('plugins.rollback.done', { version: preview.to }),
+    );
+  const blocked = !preview.assetsComplete;
+  return (
+    <Sheet
+      narrow
+      title={t('plugins.rollback.title', { name: p.manifest.name })}
+      onClose={onClose}
+      foot={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className={`btn ${preview.risk.highRisk || preview.expanded ? 'danger' : 'primary'}`}
+            disabled={blocked}
+            onClick={() => void confirm()}
+          >
+            {t('plugins.rollback.action')}
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <RiskCard risk={preview.risk} added={{ from: preview.from, expanded: preview.expanded, added: preview.added }} />
+        <Group>
+          <Cell label={t('plugins.field.version')}>{`${preview.from} → ${preview.to}`}</Cell>
+          {blocked && <Cell label={<span style={{ color: 'var(--red)' }}>{t('plugins.rollback.assetsMissing')}</span>} />}
+          {preview.sourceChanged && <Cell label={t('plugins.rollback.sourceChanged')} />}
+          {preview.schemaWarnings.map((w) => (
+            <Cell key={w.collection} label={t('plugins.rollback.schemaNewer', { collection: w.collection })} />
+          ))}
+        </Group>
+      </div>
+    </Sheet>
+  );
+}
+
+/** MCP 只读授权：插件声明了 mcpReadable 集合才出现；写权限令牌要另开一次 */
+function McpGroup({ p }: { p: ClientPlugin }) {
+  if (!p.manifest.contributes.collections?.some((c) => c.mcpReadable)) return null;
+  const read = p.mcpReadEnabled === true;
+  const write = read && p.mcpAllowWriteToken === true;
+  const save = (readEnabled: boolean, allowWriteToken: boolean) =>
+    run(async () => {
+      await call(`/${encodeURIComponent(p.id)}/mcp`, { method: 'PUT', body: JSON.stringify({ readEnabled, allowWriteToken }) });
+      await loadPlugins();
+    }, t('plugins.config.saved'));
+  return (
+    <Group title={t('plugins.mcp.title')}>
+      <Cell label={t('plugins.mcp.read')}>
+        <Toggle label={t('plugins.mcp.read')} checked={read} onChange={(v) => void save(v, v && write)} />
+      </Cell>
+      {read && (
+        <Cell label={t('plugins.mcp.writeToken')}>
+          <Toggle label={t('plugins.mcp.writeToken')} checked={write} onChange={(v) => void save(true, v)} />
+        </Cell>
+      )}
+    </Group>
+  );
+}
 const TierBadge = ({ tier }: { tier: number }) => <span className="badge">{t('plugins.tier', { tier })}</span>;
 
-function PluginItem({ p, themeValue, onTheme, focused }: { p: ClientPlugin; themeValue: string; onTheme: (v: string) => void; focused: boolean }) {
+function PluginItem({
+  p,
+  themeValue,
+  onTheme,
+  focused,
+  official,
+  revoked,
+  onUpdate,
+}: {
+  p: ClientPlugin;
+  themeValue: string;
+  onTheme: (v: string) => void;
+  focused: boolean;
+  official: boolean;
+  revoked: boolean;
+  /** 有可用更新且知道从哪里装时给出：一键打开更新确认卡 */
+  onUpdate?: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -317,6 +475,9 @@ function PluginItem({ p, themeValue, onTheme, focused }: { p: ClientPlugin; them
   const webhooks = p.manifest.contributes.webhooks ?? [];
   const themes = p.manifest.contributes.themes ?? [];
   const status = p.status === 'enabled' ? undefined : t(`plugins.status.${p.status}`);
+  const [rollback, setRollback] = useState<RollbackPreview | null>(null);
+  const previewRollback = () =>
+    void call<RollbackPreview>(`/${id}/rollback/preview`).then(setRollback, (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
   const toggle = (enabled: boolean) =>
     run(
       async () => {
@@ -343,15 +504,19 @@ function PluginItem({ p, themeValue, onTheme, focused }: { p: ClientPlugin; them
         title={p.manifest.name}
         action={
           <span className="plg-badges">
-            <OriginBadge official={p.sourceType === 'official'} />
+            <OriginBadge official={official} />
+            {p.sourceType === 'github' && <UnreviewedBadge />}
             <span className={`badge ${p.risk.highRisk ? 'red' : ''}`}>{t('plugins.tier', { tier: p.tier })}</span>
+            {revoked && <span className="badge red">{t('plugins.market.revoked')}</span>}
           </span>
         }
       >
         <Cell label={t('plugins.field.enabled')} sub={status}>
           <Toggle label={t('plugins.field.enabled')} checked={p.status === 'enabled'} onChange={(v) => void toggle(v)} />
         </Cell>
-        <Cell label={t('plugins.field.version')}>{p.version}</Cell>
+        <Cell label={t('plugins.field.version')} sub={p.availableUpdate ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined}>
+          {p.version}
+        </Cell>
         <Capabilities m={p.manifest} />
         {themes.length > 0 && (
           <Cell label={t('plugins.theme.title')}>
@@ -372,12 +537,24 @@ function PluginItem({ p, themeValue, onTheme, focused }: { p: ClientPlugin; them
         ))}
       </Group>
       <ConfigGroup key={p.updatedAt} p={p} />
+      <McpGroup p={p} />
       <RemoteGroup p={p} />
-      <div>
+      <div className="plg-actions">
+        {onUpdate && p.availableUpdate && !revoked && (
+          <button type="button" className="btn primary" onClick={onUpdate}>
+            {t('plugins.install.upgrade')}
+          </button>
+        )}
+        {p.hasRollback && (
+          <button type="button" className="btn" onClick={previewRollback}>
+            {t('plugins.rollback.to', { version: p.rollbackVersion ?? '' })}
+          </button>
+        )}
         <ConfirmButton confirmLabel={t('plugins.uninstallConfirm')} onConfirm={uninstall}>
           {t('plugins.uninstall')}
         </ConfirmButton>
       </div>
+      {rollback && <RollbackSheet p={p} preview={rollback} onClose={() => setRollback(null)} />}
     </div>
   );
 }
@@ -393,11 +570,32 @@ interface CatalogItem {
   risk: PluginRisk;
 }
 interface RegistryEntry extends CatalogItem {
-  origin: 'third-party';
+  origin: 'third-party' | 'official';
+}
+/** 合并后的官方条目：同一 ID 取版本更高的那份，并记下从哪里装（内置包或官方签名目录） */
+interface OfficialItem extends CatalogItem {
+  via: 'builtin' | 'registry';
+}
+interface CommunityItem {
+  origin: 'github';
+  unreviewed: true;
+  repo: string;
+  author: string;
+  stars: number;
+  description?: string;
+  latestTag?: string;
+}
+interface Catalog {
+  official: CatalogItem[];
+  registryConfigured: boolean;
+  officialRegistry: { stale: boolean; url?: string; expired?: boolean; entries: RegistryEntry[] } | null;
+  revokedInstalled: string[];
 }
 interface RegistrySrc {
   registryUrl?: string;
   publicKey?: string;
+  /** 官方签名目录：地址与公钥由服务端配置 */
+  official?: true;
 }
 type Tab = 'browse' | 'installed';
 type Source = 'all' | 'official' | 'thirdParty';
@@ -411,33 +609,26 @@ const OFFICIAL_DESC: Record<string, string> = {
   'fx-provider-adapter': 'fxProviderAdapter',
 };
 
-/** 只比较 x.y.z 数字部分：目录版本更高才提示更新 */
-function newerVersion(next: string, cur: string): boolean {
-  const parts = (v: string) =>
-    v
-      .split(/[-+]/)[0]
-      .split('.')
-      .map((x) => Number(x) || 0);
-  const a = parts(next);
-  const b = parts(cur);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  return false;
-}
+/** 目录版本比已装的高才提示更新（与服务端每日检查同一套语义化版本比较） */
+const newerVersion = (next: string, cur: string): boolean => compareSemverLoose(next, cur) > 0;
 
 function MarketRow({
   item,
   official,
+  originKey,
   installed,
   onInstall,
   onOpen,
 }: {
   item: CatalogItem;
   official: boolean;
+  /** 这个列表的来源归属（与服务端 sourceOriginKey 同一套规则） */
+  originKey: string;
   installed: ClientPlugin | undefined;
   onInstall: () => void;
   onOpen: () => void;
 }) {
-  const sameOrigin = !!installed && (official ? installed.sourceType === 'official' : true);
+  const sameOrigin = !!installed && pluginSourceOriginKey(installed.sourceType, installed.sourceRef) === originKey;
   const update = sameOrigin && newerVersion(item.version, installed.version);
   const desc = official && OFFICIAL_DESC[item.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[item.id]}`) : item.description;
   return (
@@ -459,6 +650,79 @@ function MarketRow({
       ) : (
         <button type="button" className="btn" onClick={onOpen}>
           {t('plugins.market.installed')}
+        </button>
+      )}
+    </Cell>
+  );
+}
+
+/** GitHub 固定 Tag：[github:]owner/repo@v1.2.3（与服务端 parsePinnedRef 一致）；分支、提交号与 latest 都不收 */
+const GITHUB_REF_RE = /^(?:github:)?[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}@v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/i;
+const stripV = (tag: string) => (/^v\d/.test(tag) ? tag.slice(1) : tag);
+
+function GithubSheet({ initial, onPreview, onClose }: { initial: string; onPreview: (ref: string) => Promise<void>; onClose: () => void }) {
+  const [ref, setRef] = useState(initial);
+  const ok = GITHUB_REF_RE.test(ref.trim());
+  return (
+    <Sheet
+      narrow
+      title={t('plugins.github.install')}
+      onClose={onClose}
+      foot={
+        <button type="button" className="btn primary" disabled={!ok} onClick={() => void onPreview(ref.trim())}>
+          {t('plugins.install.next')}
+        </button>
+      }
+    >
+      <Group>
+        <Cell label={t('plugins.github.ref')}>
+          <input
+            aria-label={t('plugins.github.ref')}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="owner/repo@v1.2.3"
+            value={ref}
+            onChange={(e) => setRef(e.currentTarget.value)}
+          />
+        </Cell>
+      </Group>
+    </Sheet>
+  );
+}
+
+function CommunityRow({
+  item,
+  installed,
+  onInstall,
+  onOpen,
+}: {
+  item: CommunityItem;
+  installed: ClientPlugin | undefined;
+  onInstall: () => void;
+  onOpen: () => void;
+}) {
+  const update = !!installed && !!item.latestTag && newerVersion(stripV(item.latestTag), installed.version);
+  return (
+    <Cell
+      label={
+        <span className="plg-market-name">
+          <span className="plg-market-label">{item.repo}</span>
+          <UnreviewedBadge />
+          {item.latestTag && <span className="badge">{item.latestTag}</span>}
+        </span>
+      }
+    >
+      {update ? (
+        <button type="button" className="btn primary" onClick={onInstall}>
+          {t('plugins.install.upgrade')}
+        </button>
+      ) : installed ? (
+        <button type="button" className="btn" onClick={onOpen}>
+          {t('plugins.market.installed')}
+        </button>
+      ) : (
+        <button type="button" className="btn primary" onClick={onInstall}>
+          {t('plugins.install.confirm')}
         </button>
       )}
     </Cell>
@@ -520,14 +784,33 @@ export function PluginsSettings() {
   const [paste, setPaste] = useState(false);
   const [customSrc, setCustomSrc] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [catalog, setCatalog] = useState<{ official: CatalogItem[]; registryConfigured: boolean } | null>(null);
-  const [registry, setRegistry] = useState<{ src: RegistrySrc; name: string; entries: RegistryEntry[] } | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [registry, setRegistry] = useState<{ src: RegistrySrc; name: string; url: string; entries: RegistryEntry[] } | null>(null);
+  const [github, setGithub] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [community, setCommunity] = useState<{ items: CommunityItem[]; stale: boolean } | null>(null);
   const safe = safeMode();
   useEffect(() => {
-    void call<{ official: CatalogItem[]; registryConfigured: boolean }>('/catalog').then(setCatalog, () =>
-      setCatalog({ official: [], registryConfigured: false }),
+    void call<Catalog>('/catalog').then(setCatalog, () =>
+      setCatalog({ official: [], registryConfigured: false, officialRegistry: null, revokedInstalled: [] }),
     );
   }, []);
+  // 社区列表来自服务端缓存（索引或限频的搜索），关键词只在缓存里筛；停顿 300 ms 再查
+  useEffect(() => {
+    if (tab !== 'browse' || source === 'official') return;
+    let dead = false;
+    const timer = setTimeout(() => {
+      const q = query.trim();
+      void call<{ items: CommunityItem[]; stale: boolean }>(`/github/discover${q ? `?q=${encodeURIComponent(q)}` : ''}`).then(
+        (r) => !dead && setCommunity({ items: r.items, stale: r.stale }),
+        () => !dead && setCommunity({ items: [], stale: true }),
+      );
+    }, 300);
+    return () => {
+      dead = true;
+      clearTimeout(timer);
+    };
+  }, [tab, source, query]);
   const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error');
   const post = (path: string, body: unknown) => call<Preview>(path, { method: 'POST', body: JSON.stringify(body) });
   const previewLocal = async (text: string) => {
@@ -537,11 +820,12 @@ export function PluginsSettings() {
       setPaste(false);
       setPending({
         preview,
-        install: (accept) =>
+        local: true,
+        install: (flags) =>
           post('/install', {
             manifest: bundle.manifest,
             ...(bundle.assets ? { assets: bundle.assets } : {}),
-            ...(accept ? { acceptRiskExpansion: true } : {}),
+            ...flagBody(flags),
           }),
       });
     } catch (e) {
@@ -552,7 +836,7 @@ export function PluginsSettings() {
     try {
       const path = `/catalog/${encodeURIComponent(id)}`;
       const preview = await post(`${path}/preview`, {});
-      setPending({ preview, install: (accept) => post(`${path}/install`, accept ? { acceptRiskExpansion: true } : {}) });
+      setPending({ preview, install: (flags) => post(`${path}/install`, flagBody(flags)) });
     } catch (e) {
       fail(e);
     }
@@ -563,7 +847,24 @@ export function PluginsSettings() {
       const expectedBundleSha256 = preview.bundleSha256;
       setPending({
         preview,
-        install: (accept) => post('/registry/install', { ...src, id, expectedBundleSha256, ...(accept ? { acceptRiskExpansion: true } : {}) }),
+        install: (flags) => post('/registry/install', { ...src, id, expectedBundleSha256, ...flagBody(flags) }),
+      });
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const previewGithub = async (ref: string) => {
+    try {
+      const preview = await call<Preview & { tag: string; bundleSha256: string; sourceRef: string }>('/github/preview', {
+        method: 'POST',
+        body: JSON.stringify({ ref }),
+      });
+      const { tag: expectedTag, bundleSha256: expectedBundleSha256 } = preview;
+      setGithub(null);
+      setPending({
+        preview,
+        github: preview.sourceRef.replace(/^github:/i, ''),
+        install: (flags) => post('/github/install', { ref, expectedTag, expectedBundleSha256, ...flagBody(flags) }),
       });
     } catch (e) {
       fail(e);
@@ -571,8 +872,11 @@ export function PluginsSettings() {
   };
   const loadRegistry = async (src: RegistrySrc) => {
     try {
-      const r = await call<{ registry: { name: string; entries: RegistryEntry[] } }>('/registry/fetch', { method: 'POST', body: JSON.stringify(src) });
-      setRegistry({ src, name: r.registry.name, entries: r.registry.entries });
+      const r = await call<{ registry: { name: string; url: string; entries: RegistryEntry[] } }>('/registry/fetch', {
+        method: 'POST',
+        body: JSON.stringify(src),
+      });
+      setRegistry({ src, name: r.registry.name, url: r.registry.url, entries: r.registry.entries });
       setCustomSrc(false);
     } catch (e) {
       fail(e);
@@ -590,7 +894,29 @@ export function PluginsSettings() {
       await loadPlugins();
     }, t('plugins.theme.saved'));
   const byId = (id: string) => snap.plugins.find((p) => p.id === id);
-  const official = catalog?.official ?? [];
+  // 官方：内置的与官方签名目录里的按 ID 合并，同一插件取版本更高的那份（目录里的新版内置插件可以直接升级）；过期目录不提供安装
+  const officialItems = new Map<string, OfficialItem>();
+  for (const b of catalog?.official ?? []) officialItems.set(b.id, { ...b, via: 'builtin' });
+  if (!catalog?.officialRegistry?.expired)
+    for (const e of catalog?.officialRegistry?.entries ?? []) {
+      const cur = officialItems.get(e.id);
+      if (!cur || compareSemverLoose(e.version, cur.version) > 0) officialItems.set(e.id, { ...e, via: 'registry' });
+    }
+  const official = [...officialItems.values()];
+  const installOfficial = (item: OfficialItem) => (item.via === 'builtin' ? previewOfficial(item.id) : previewRegistry({ official: true }, item.id));
+  const revoked = new Set(catalog?.revokedInstalled ?? []);
+  /** 已装插件的一键更新：官方走合并后的官方条目，GitHub 按原仓库与新 Tag；其余来源到市场里装 */
+  const updateFor = (p: ClientPlugin): (() => void) | undefined => {
+    const u = p.availableUpdate;
+    if (!u) return undefined;
+    if (u.source === 'official' && p.sourceType === 'official') {
+      const item = officialItems.get(p.id);
+      return item ? () => void installOfficial(item) : undefined;
+    }
+    const repo = /^github:([^/@\s]+\/[^/@\s]+)@/.exec(p.sourceRef ?? '')?.[1];
+    if (u.source === 'github' && u.tag && repo) return () => void previewGithub(`${repo}@${u.tag}`);
+    return undefined;
+  };
   return (
     <>
       <Toolbar
@@ -637,14 +963,18 @@ export function PluginsSettings() {
               />
             </div>
             {source !== 'thirdParty' && official.length > 0 && (
-              <Group title={t('plugins.market.official')}>
+              <Group
+                title={t('plugins.market.official')}
+                action={catalog?.officialRegistry?.stale ? <span className="badge">{t('plugins.market.stale')}</span> : undefined}
+              >
                 {official.map((item) => (
                   <MarketRow
                     key={item.id}
                     item={item}
                     official
+                    originKey="official"
                     installed={byId(item.id)}
-                    onInstall={() => void previewOfficial(item.id)}
+                    onInstall={() => void installOfficial(item)}
                     onOpen={() => openInstalled(item.id)}
                   />
                 ))}
@@ -658,6 +988,7 @@ export function PluginsSettings() {
                       key={item.id}
                       item={item}
                       official={false}
+                      originKey={pluginSourceOriginKey('registry', registry.url)}
                       installed={byId(item.id)}
                       onInstall={() => void previewRegistry(registry.src, item.id)}
                       onOpen={() => openInstalled(item.id)}
@@ -669,6 +1000,32 @@ export function PluginsSettings() {
                   )}
                   <Cell label={t('plugins.registry.custom')} onClick={() => setCustomSrc(true)} />
                 </Group>
+                <Group title={t('plugins.market.github')} action={community?.stale ? <span className="badge">{t('plugins.market.stale')}</span> : undefined}>
+                  <Cell label={t('plugins.market.search')}>
+                    <input
+                      type="search"
+                      aria-label={t('plugins.market.search')}
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={64}
+                      value={query}
+                      onChange={(e) => setQuery(e.currentTarget.value)}
+                    />
+                  </Cell>
+                  {community?.items.map((item) => (
+                    <CommunityRow
+                      key={item.repo}
+                      item={item}
+                      installed={snap.plugins.find((p) => p.sourceType === 'github' && p.sourceRef?.startsWith(`github:${item.repo.toLowerCase()}@`))}
+                      onInstall={() => (item.latestTag ? void previewGithub(`${item.repo}@${item.latestTag}`) : setGithub(`${item.repo}@`))}
+                      onOpen={() => {
+                        const p = snap.plugins.find((x) => x.sourceRef?.startsWith(`github:${item.repo.toLowerCase()}@`));
+                        if (p) openInstalled(p.id);
+                      }}
+                    />
+                  ))}
+                  <Cell label={t('plugins.github.install')} onClick={() => setGithub('')} />
+                </Group>
                 <Group title={t('plugins.install.section')}>
                   <Cell label={t('plugins.install.file')} onClick={() => file.current?.click()} />
                   <Cell label={t('plugins.install.paste')} onClick={() => setPaste(true)} />
@@ -677,7 +1034,18 @@ export function PluginsSettings() {
             )}
           </>
         ) : snap.plugins.length ? (
-          snap.plugins.map((p) => <PluginItem key={p.id} p={p} focused={p.id === focus} themeValue={theme} onTheme={(v) => void setTheme(v)} />)
+          snap.plugins.map((p) => (
+            <PluginItem
+              key={p.id}
+              p={p}
+              focused={p.id === focus}
+              themeValue={theme}
+              onTheme={(v) => void setTheme(v)}
+              official={isOfficialPlugin(p)}
+              revoked={p.revoked === true || revoked.has(p.id)}
+              onUpdate={updateFor(p)}
+            />
+          ))
         ) : (
           <div className="plg-empty">
             <p>{t('plugins.installed.empty')}</p>
@@ -700,6 +1068,7 @@ export function PluginsSettings() {
       </div>
       {paste && <PasteSheet onPreview={previewLocal} onClose={() => setPaste(false)} />}
       {customSrc && <RegistrySheet onLoad={loadRegistry} onClose={() => setCustomSrc(false)} />}
+      {github !== null && <GithubSheet initial={github} onPreview={previewGithub} onClose={() => setGithub(null)} />}
       {pending && <InstallSheet pending={pending} onClose={() => setPending(null)} />}
     </>
   );

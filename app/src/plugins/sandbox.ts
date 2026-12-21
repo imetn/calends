@@ -1,8 +1,12 @@
 // 隐藏计算沙箱：每个插件一个懒加载的 <iframe sandbox="allow-scripts">，页面是服务端自写的引导页（/api/plugins/sandbox-boot，不透明来源）。
-// 主页面带登录会话取插件入口脚本、核对清单里的 SHA-256，再经 postMessage 交给引导页，由它在 blob: Web Worker 里运行。
+// 主页面带登录会话取插件入口脚本、核对清单里的 SHA-256，再经 postMessage 交给引导页，由它在 Web Worker 里运行。
+// Worker 降级链：沙箱帧里的 blob: Worker -> 同一帧里的 data: Worker -> 零插件代码的宿主页 /api/plugins/worker-host 里的 data: Worker；
+// 都起不来时 fail-closed（worker-unavailable，卡片显示明确的错误），任何情况下都不在主线程执行插件代码。
+// 沙箱帧探测为 none 时立刻摘掉并丢弃这个帧，不留死 iframe；宿主页在 ready 后先用 init 绑定本帧的随机 nonce，之后 run / abort 都带它。
 // 硬上限：单次 500 ms（超时立即 abort -> worker.terminate()），输出按 CARD_SPEC_LIMITS 校验，连续 3 次失败本次会话内熔断。
+// 插件运行时拿到的 config 不含宿主开关（事件投递与 MCP 授权）。
 import { maskForPlugin } from '../../../shared/plugin-mask.ts';
-import { CARD_SPEC_LIMITS, validateCardSpec, type CardSpec, type PluginCardDecl } from '../../../shared/plugin-contract.ts';
+import { CARD_SPEC_LIMITS, validateCardSpec, withoutHostConfig, type CardSpec, type PluginCardDecl } from '../../../shared/plugin-contract.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { base } from '../base.ts';
 import type { ClientPlugin } from './runtime.ts';
@@ -10,18 +14,27 @@ import type { ClientPlugin } from './runtime.ts';
 const READY_TIMEOUT_MS = 10_000;
 const MAX_FAILURES = 3;
 
+type FrameMode = 'sandbox' | 'host';
+
 interface Frame {
   frame: HTMLIFrameElement;
   win: Window;
+  mode: FrameMode;
+  /** 引导页探测到能起哪种 Worker；none 表示这一级不可用 */
+  worker: 'blob' | 'data' | 'none';
+  /** 本帧的随机 nonce：宿主页在 init 时绑定，之后的 run / abort 必须带同一个 */
+  nonce: string;
 }
 
 const frames = new Map<string, Promise<Frame>>();
+/** 本浏览器沙箱帧里起不了 Worker：之后所有插件都直接用第三级宿主页（能力是浏览器级的） */
+let preferHost = false;
 const sources = new Map<string, Promise<string>>();
 const failures = new Map<string, number>();
 
 export class PluginRunError extends Error {
   constructor(
-    readonly code: 'suspended' | 'integrity' | 'timeout' | 'crash' | 'invalid-output' | 'boot',
+    readonly code: 'suspended' | 'integrity' | 'timeout' | 'crash' | 'invalid-output' | 'boot' | 'worker-unavailable',
     message: string = code,
   ) {
     super(message);
@@ -33,13 +46,23 @@ const randomId = () => (crypto.randomUUID ? crypto.randomUUID() : hex(crypto.get
 
 export const isSuspended = (pluginId: string) => (failures.get(pluginId) ?? 0) >= MAX_FAILURES;
 
-function frameFor(pluginId: string): Promise<Frame> {
-  let p = frames.get(pluginId);
+/** 消息来源核对：沙箱帧是不透明来源（'null'），宿主页与主站同源 */
+const fromFrame = (ev: MessageEvent, f: Pick<Frame, 'mode'> & { win: Window | null }) =>
+  ev.source === f.win && ev.origin === (f.mode === 'sandbox' ? 'null' : location.origin);
+
+function frameFor(pluginId: string, mode: FrameMode = preferHost ? 'host' : 'sandbox'): Promise<Frame> {
+  const key = `${mode}:${pluginId}`;
+  let p = frames.get(key);
   if (p) return p;
   p = new Promise<Frame>((resolve, reject) => {
     const frame = document.createElement('iframe');
-    frame.src = base('/api/plugins/sandbox-boot');
-    frame.setAttribute('sandbox', 'allow-scripts');
+    if (mode === 'sandbox') {
+      frame.src = base('/api/plugins/sandbox-boot');
+      frame.setAttribute('sandbox', 'allow-scripts');
+    } else {
+      // 第三级：不带 sandbox（WebKit 在沙箱帧里拒绝一切 Worker），页面 CSP 锁死、只跑宿主代码，插件代码只进 data: Worker
+      frame.src = base('/api/plugins/worker-host');
+    }
     frame.setAttribute('aria-hidden', 'true');
     frame.setAttribute('tabindex', '-1');
     frame.title = 'plugin sandbox';
@@ -47,20 +70,49 @@ function frameFor(pluginId: string): Promise<Frame> {
     const timer = setTimeout(() => {
       removeEventListener('message', onReady);
       frame.remove();
-      frames.delete(pluginId);
+      frames.delete(key);
       reject(new PluginRunError('boot'));
     }, READY_TIMEOUT_MS);
     const onReady = (ev: MessageEvent) => {
-      if (ev.origin !== 'null' || ev.source !== frame.contentWindow || (ev.data as { type?: unknown })?.type !== 'ready') return;
+      const m = ev.data as { type?: unknown; worker?: unknown } | null;
+      if (!fromFrame(ev, { mode, win: frame.contentWindow }) || m?.type !== 'ready') return;
       clearTimeout(timer);
       removeEventListener('message', onReady);
-      resolve({ frame, win: frame.contentWindow! });
+      const worker = m.worker === 'blob' || m.worker === 'data' ? m.worker : 'none';
+      const nonce = randomId();
+      const win = frame.contentWindow!;
+      // 宿主页只认第一次 init 绑定的 nonce；同一来源的消息按发送顺序到达，init 一定先于任何 run
+      if (mode === 'host') win.postMessage({ type: 'init', nonce }, location.origin);
+      resolve({ frame, win, mode, worker, nonce });
     };
     addEventListener('message', onReady);
     document.body.appendChild(frame);
   });
-  frames.set(pluginId, p);
+  frames.set(key, p);
   return p;
+}
+
+/** 摘掉并丢弃一个帧（探测失败、卸载或升级） */
+function disposeFrame(key: string): void {
+  void frames.get(key)?.then(
+    (f) => f.frame.remove(),
+    () => {},
+  );
+  frames.delete(key);
+}
+
+/** 按降级链取一个能起 Worker 的帧；两级都不行时 fail-closed */
+async function workerFrame(pluginId: string): Promise<Frame> {
+  if (!preferHost) {
+    const f = await frameFor(pluginId, 'sandbox');
+    if (f.worker !== 'none') return f;
+    preferHost = true;
+    // 起不了 Worker 的沙箱帧之后再也用不上：立刻从页面上摘掉，所有插件的同类帧一并丢弃
+    for (const key of frames.keys()) if (key.startsWith('sandbox:')) disposeFrame(key);
+  }
+  const h = await frameFor(pluginId, 'host');
+  if (h.worker !== 'none') return h;
+  throw new PluginRunError('worker-unavailable');
 }
 
 /** 带登录会话取一个随包资源的文本，并核对清单里声明的 SHA-256；不符或未声明都拒绝（fail-closed） */
@@ -99,21 +151,22 @@ async function execute(plugin: ClientPlugin, cardId: string, input: unknown): Pr
   let f: Frame;
   let source: string;
   try {
-    [f, source] = await Promise.all([frameFor(plugin.id), sourceFor(plugin)]);
+    [f, source] = await Promise.all([workerFrame(plugin.id), sourceFor(plugin)]);
   } catch (e) {
     return fail(plugin.id, e instanceof PluginRunError ? e : new PluginRunError('boot'));
   }
   const callId = randomId();
-  const nonce = randomId();
+  const nonce = f.nonce;
   return new Promise<unknown>((resolve, reject) => {
     const done = () => {
       clearTimeout(timer);
       removeEventListener('message', onMsg);
     };
+    const target = f.mode === 'sandbox' ? '*' : location.origin;
     const timer = setTimeout(() => {
       done();
       // 超时立即强杀 Worker：死循环插件拖不住页面
-      f.win.postMessage({ type: 'abort', callId, nonce }, '*');
+      f.win.postMessage({ type: 'abort', callId, nonce }, target);
       try {
         fail(plugin.id, new PluginRunError('timeout'));
       } catch (e) {
@@ -121,11 +174,13 @@ async function execute(plugin: ClientPlugin, cardId: string, input: unknown): Pr
       }
     }, CARD_SPEC_LIMITS.timeoutMs);
     const onMsg = (ev: MessageEvent) => {
-      if (ev.origin !== 'null' || ev.source !== f.win) return;
-      const m = ev.data as { type?: string; callId?: string; nonce?: string; ok?: boolean; out?: unknown; error?: string };
+      if (!fromFrame(ev, f)) return;
+      const m = ev.data as { type?: string; callId?: string; nonce?: string; ok?: boolean; out?: unknown; error?: string; blocked?: boolean };
       if (m?.type !== 'result' || m.callId !== callId || m.nonce !== nonce) return;
       done();
       if (m.ok) resolve(m.out);
+      // 探测时能起、运行时却被拒：同样 fail-closed，不退回主线程
+      else if (m.blocked) reject(new PluginRunError('worker-unavailable'));
       else
         try {
           fail(plugin.id, new PluginRunError('crash', m.error));
@@ -134,8 +189,8 @@ async function execute(plugin: ClientPlugin, cardId: string, input: unknown): Pr
         }
     };
     addEventListener('message', onMsg);
-    // 不透明来源的 iframe 只能用 '*'；收到的回复按 source 与随机 nonce 认人
-    f.win.postMessage({ type: 'run', callId, nonce, source, cardId, input }, '*');
+    // 不透明来源的 iframe 只能用 '*'（宿主页同源，指定本站来源）；收到的回复按 source、来源与随机 nonce 认人
+    f.win.postMessage({ type: 'run', callId, nonce, source, cardId, input }, target);
   });
 }
 
@@ -162,8 +217,8 @@ export async function runCard(plugin: ClientPlugin, card: PluginCardDecl, state:
     cardId: card.id,
     today: ctx.today,
     ...(ctx.subscriptionId ? { subscriptionId: ctx.subscriptionId } : {}),
-    // 插件自己的生效配置（不含密钥）；公开页快照不带
-    config: plugin.config,
+    // 插件自己的生效配置（不含密钥与宿主开关）；公开页快照不带
+    config: withoutHostConfig(plugin.config),
     data,
   });
   return checkOutput(plugin, out, false);
@@ -189,11 +244,7 @@ export async function publishPublicSnapshot(plugin: ClientPlugin, card: PluginCa
 
 /** 测试与插件管理页用：卸载或升级后丢掉该插件的沙箱与脚本缓存、清零熔断 */
 export function resetSandbox(pluginId: string): void {
-  void frames.get(pluginId)?.then(
-    (f) => f.frame.remove(),
-    () => {},
-  );
-  frames.delete(pluginId);
+  for (const mode of ['sandbox', 'host'] as const) disposeFrame(`${mode}:${pluginId}`);
   failures.delete(pluginId);
   for (const k of sources.keys()) if (k.startsWith(`${pluginId}@`)) sources.delete(k);
 }

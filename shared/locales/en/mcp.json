@@ -136,6 +136,8 @@
     "get_file": "Read file",
     "upload_file": "Upload file",
     "update_file": "Update file",
-    "record_resale": "Record resale proceeds"
+    "record_resale": "Record resale proceeds",
+    "list_plugin_collections": "Plugin collections",
+    "query_plugin_records": "Plugin records"
   }
 }

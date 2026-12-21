@@ -133,6 +133,8 @@
     "get_file": "파일 읽기",
     "upload_file": "파일 업로드",
     "update_file": "파일 수정",
-    "record_resale": "재판매 수익 기록"
+    "record_resale": "재판매 수익 기록",
+    "list_plugin_collections": "플러그인 컬렉션",
+    "query_plugin_records": "플러그인 레코드"
   }
 }

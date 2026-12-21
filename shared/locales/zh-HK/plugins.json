@@ -22,7 +22,13 @@
       "barkWebhook": "透過 Bark 把提醒推送到 iPhone",
       "bankCsvImporter": "把銀行月結單 CSV 解析成訂閱",
       "fxProviderAdapter": "從外部匯率服務同步匯率"
-    }
+    },
+    "github": "GitHub 社群",
+    "unreviewed": "未審核",
+    "search": "搜尋",
+    "stale": "離線副本",
+    "revoked": "已撤銷",
+    "updateTo": "可更新至 {version}"
   },
   "registry": {
     "custom": "自訂目錄來源",
@@ -43,7 +49,8 @@
   "uninstalled": "已解除安裝插件",
   "card": {
     "source": "來自 {name}",
-    "failed": "這張卡片未能算出"
+    "failed": "這張卡片未能算出",
+    "unsupported": "目前瀏覽器無法安全執行外掛卡片"
   },
   "cap": {
     "data": "讀取",
@@ -64,7 +71,8 @@
     "invalid": "值不符合規則",
     "none": "無",
     "tier": "等級",
-    "version": "版本"
+    "version": "版本",
+    "source": "來源"
   },
   "install": {
     "section": "安裝",
@@ -77,6 +85,7 @@
     "upgrade": "更新",
     "done": "已安裝插件",
     "upgraded": "已更新插件",
+    "sourceChanged": "來源將變更：事件投遞與 MCP 授權會關閉，已存的密鑰會清除",
     "badJson": "不是有效的插件檔案"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "外掛頁面無法載入",
     "retry": "重試",
-    "readsData": "可讀取帳本資料"
+    "readsData": "可讀取帳本資料",
+    "toast": "{name}：{text}"
   },
   "proposal": {
     "title": "確認變更",
@@ -173,5 +183,23 @@
     "clear": "清除",
     "retried": "已重新排隊",
     "cleared": "已清除"
+  },
+  "github": {
+    "install": "從 GitHub 安裝",
+    "ref": "儲存庫"
+  },
+  "rollback": {
+    "to": "還原至 {version}",
+    "title": "還原 {name}",
+    "action": "還原",
+    "done": "已還原至 {version}",
+    "assetsMissing": "上一版本的檔案遺失",
+    "sourceChanged": "上一版本來自其他來源，事件投遞與 MCP 授權將關閉",
+    "schemaNewer": "{collection} 有比上一版本更新的記錄"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "MCP 唯讀存取",
+    "writeToken": "允許寫入權限權杖"
   }
 }

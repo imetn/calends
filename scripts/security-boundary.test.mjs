@@ -52,9 +52,9 @@ test('同步令牌经助手 apply 不能改公开页、通知渠道和偏好', a
 test('页面带同源嵌入限制，接口响应不受影响', async (t) => {
   const { call } = await fixture(t);
   const page = await call('/oauth/authorize');
-  assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'self'");
+  assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'self'; frame-src 'self'");
   assert.equal(page.headers.get('x-frame-options'), 'SAMEORIGIN');
-  // 全站内容安全策略先以 Report-Only 试运行：只加在页面上，强制策略仍只有 frame-ancestors
+  // 全站内容安全策略其余指令仍以 Report-Only 试运行：强制策略只有 frame-ancestors 与 frame-src（子帧只能是同源的插件引导页）
   const report = page.headers.get('content-security-policy-report-only') ?? '';
   for (const part of ["script-src 'self' 'sha256-", "'wasm-unsafe-eval'", "object-src 'none'", "base-uri 'self'", 'https://fonts.googleapis.com'])
     assert.ok(report.includes(part), part);
@@ -64,7 +64,7 @@ test('页面带同源嵌入限制，接口响应不受影响', async (t) => {
   // 只让部分路径先跑 Worker 的 Cloudflare 部署，页面直接由静态资源返回，靠 _headers 带上同样的头
   const rules = readFileSync(new URL('../app/public/_headers', import.meta.url), 'utf8');
   assert.match(rules, /^\/\*$/m);
-  assert.match(rules, /Content-Security-Policy: frame-ancestors 'self'/);
+  assert.match(rules, /Content-Security-Policy: frame-ancestors 'self'; frame-src 'self'$/m);
   assert.match(rules, /X-Frame-Options: SAMEORIGIN/);
 });
 

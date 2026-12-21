@@ -22,7 +22,13 @@
       "barkWebhook": "Bark ile hatırlatmaları iPhone'a gönderir",
       "bankCsvImporter": "Banka ekstresi CSV'sini aboneliklere dönüştürür",
       "fxProviderAdapter": "Döviz kurlarını harici bir sağlayıcıdan eşitler"
-    }
+    },
+    "github": "GitHub topluluğu",
+    "unreviewed": "İncelenmedi",
+    "search": "Ara",
+    "stale": "Çevrimdışı kopya",
+    "revoked": "İptal edildi",
+    "updateTo": "{version} sürümüne güncelle"
   },
   "registry": {
     "custom": "Özel dizin",
@@ -43,7 +49,8 @@
   "uninstalled": "Eklenti kaldırıldı",
   "card": {
     "source": "Kaynak: {name}",
-    "failed": "Bu kart hesaplanamadı"
+    "failed": "Bu kart hesaplanamadı",
+    "unsupported": "Bu tarayıcı eklenti kartlarını güvenli şekilde çalıştıramıyor"
   },
   "cap": {
     "data": "Okur",
@@ -64,7 +71,8 @@
     "invalid": "Geçersiz değer",
     "none": "Yok",
     "tier": "Seviye",
-    "version": "Sürüm"
+    "version": "Sürüm",
+    "source": "Kaynak"
   },
   "install": {
     "section": "Yükle",
@@ -77,6 +85,7 @@
     "upgrade": "Güncelle",
     "done": "Eklenti yüklendi",
     "upgraded": "Eklenti güncellendi",
+    "sourceChanged": "Kaynak değişiyor: olay iletimi ve MCP erişimi kapanır, kayıtlı gizli değerler silinir",
     "badJson": "Geçerli bir eklenti dosyası değil"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "Bu eklenti sayfası yüklenemedi",
     "retry": "Tekrar dene",
-    "readsData": "Defter verilerini okur"
+    "readsData": "Defter verilerini okur",
+    "toast": "{name}: {text}"
   },
   "proposal": {
     "title": "Değişikliği incele",
@@ -173,5 +183,23 @@
     "clear": "Temizle",
     "retried": "Yeniden sıraya alındı",
     "cleared": "Temizlendi"
+  },
+  "github": {
+    "install": "GitHub'dan yükle",
+    "ref": "Depo"
+  },
+  "rollback": {
+    "to": "{version} sürümüne geri dön",
+    "title": "{name} geri al",
+    "action": "Geri al",
+    "done": "{version} sürümüne geri alındı",
+    "assetsMissing": "Önceki sürümün dosyaları eksik",
+    "sourceChanged": "Önceki sürüm başka bir kaynaktan; olay iletimi ve MCP erişimi kapanacak",
+    "schemaNewer": "{collection} içinde önceki sürümden yeni kayıtlar var"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "MCP okuma erişimi",
+    "writeToken": "Yazma tokenlarına izin ver"
   }
 }

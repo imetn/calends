@@ -199,3 +199,201 @@ test('maskForPlugin：未授权与不认识的权限、非法上下文均 fail-c
   const res = maskForPlugin(state(), ['subscriptions:charges'], 'app', { today, from: '2024-13-45', to: '2026-02-30' });
   assert.equal(res.chargesTruncated, false);
 });
+
+// ---------- 成员名册与合租收款投影（只在 app 上下文） ----------
+
+const peopleState = (): AppState => {
+  const s = state();
+  return {
+    ...s,
+    people: [
+      { id: 'p-share', name: 'Fictional Member', contact: 'LEAK-share-contact', contactVia: 'Telegram', avatar: 'data:image/png;base64,LEAKAVATAR' },
+      { id: 'p-proxy', name: 'LEAK-proxy-only', contact: 'LEAK-proxy-contact' },
+      { id: 'p-both', name: 'Fictional Both', note: 'LEAK-both-note' },
+      { id: 'p-free', name: 'Fictional Free' },
+    ],
+    subscriptions: [
+      {
+        ...music,
+        share: {
+          role: 'owner',
+          seats: 4,
+          rule: { billEvery: 1, fee: 4, currency: 'USD' },
+          since: '2026-01-10',
+          members: [
+            {
+              id: 'mem-1',
+              personId: 'p-share',
+              name: 'Fictional Member',
+              share: 4,
+              fee: 4,
+              feeCurrency: 'USD',
+              billEvery: 1,
+              contact: '@LEAK_contact',
+              account: 'LEAK-acc',
+              joined: '2026-01-10',
+            },
+            {
+              id: 'mem-2',
+              personId: 'p-both',
+              name: 'Fictional Both',
+              share: 4,
+              fee: 4,
+              feeCurrency: 'USD',
+              billEvery: 1,
+              joined: '2026-01-10',
+              left: '2026-03-01',
+            },
+          ],
+        },
+      },
+      { ...proxied, proxy: { ...proxied.proxy!, personId: 'p-proxy' } },
+      { ...proxied, id: 'sub-proxy-2', proxy: { ...proxied.proxy!, personId: 'p-both' } },
+      {
+        ...music,
+        id: 'sub-joined',
+        name: 'Fictional Joined',
+        payments: [],
+        share: { role: 'member', seats: 3, ownerName: 'LEAK-owner', rule: { billEvery: 12, fee: 9, currency: 'EUR' }, members: [] },
+      },
+    ],
+    settings: { ...s.settings, collectCurrency: 'USD' },
+  };
+};
+
+test('maskForPlugin：people:summary 只给 ID、称呼与有无头像，排除只在代付里出现的人', () => {
+  const { people } = maskForPlugin(peopleState(), ['people:summary'], 'app', { today });
+  assert.deepEqual(people, [
+    { id: 'p-share', name: 'Fictional Member', hasAvatar: true },
+    { id: 'p-both', name: 'Fictional Both', hasAvatar: false },
+    { id: 'p-free', name: 'Fictional Free', hasAvatar: false },
+  ]);
+  assert.ok(!JSON.stringify(people).includes('LEAK'));
+});
+
+test('maskForPlugin：share:summary 过滤代付，成员数不含车主，加入的车不给收款规则', () => {
+  const { shares } = maskForPlugin(peopleState(), ['share:summary'], 'app', { today });
+  assert.deepEqual(shares, [
+    { subscriptionId: 'sub-music', role: 'owner', seats: 4, memberCount: 2, activeMemberCount: 1, ruleCurrency: 'USD', ruleBillEvery: 1 },
+    { subscriptionId: 'sub-joined', role: 'member', seats: 3, memberCount: 0, activeMemberCount: 0 },
+  ]);
+  assert.ok(!JSON.stringify(shares).includes('LEAK'));
+});
+
+test('maskForPlugin：share:collections 按成员币种给待收，缺汇率时为 null 而不是 0', () => {
+  const { shareCollections } = maskForPlugin(peopleState(), ['share:collections'], 'app', { today });
+  assert.equal(shareCollections!.length, 2);
+  const [a, b] = shareCollections!;
+  assert.deepEqual(Object.keys(a).sort(), ['currency', 'memberId', 'name', 'paidCount', 'pendingAmount', 'personId', 'status', 'subscriptionId']);
+  assert.equal(a.subscriptionId, 'sub-music');
+  assert.equal(a.memberId, 'mem-1');
+  assert.equal(a.currency, 'USD');
+  assert.equal(a.status, 'owed');
+  assert.ok(typeof a.pendingAmount === 'number' && a.pendingAmount > 0);
+  assert.equal(b.status, 'left');
+  assert.ok(!JSON.stringify(shareCollections).includes('LEAK'));
+  // 收费标准中途从美元改成欧元、账本没有欧元汇率：待收算不出，返回 null
+  const s = peopleState();
+  const car = s.subscriptions[0];
+  const member = car.share!.members[0];
+  const eur = {
+    ...s,
+    fx: { ...s.fx, rates: { USD: 1 } },
+    subscriptions: [
+      {
+        ...car,
+        share: {
+          ...car.share!,
+          rule: undefined,
+          members: [
+            {
+              ...member,
+              feeHistory: [
+                { from: '2026-01-10', fee: 4, currency: 'USD', billEvery: 1 },
+                { from: '2026-04-10', fee: 4, currency: 'EUR', billEvery: 1 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  } as AppState;
+  const [row] = maskForPlugin(eur, ['share:collections'], 'app', { today }).shareCollections!;
+  assert.equal(row.pendingAmount, null);
+  assert.equal(row.status, 'owed');
+});
+
+test('maskForPlugin：成员与收款投影绝不进入 public / cron 上下文', () => {
+  const scopes = ['people:summary', 'share:summary', 'share:collections'];
+  const s = { ...peopleState(), settings: { ...peopleState().settings, publicView: true } };
+  assert.deepEqual(maskForPlugin(s, scopes, 'cron', { today }), {});
+  assert.deepEqual(maskForPlugin(s, scopes, 'public', { today }), {});
+  const cron = maskForPlugin(s, [...scopes, 'subscriptions:summary'], 'cron', { today });
+  assert.deepEqual(Object.keys(cron), ['subscriptions']);
+});
+
+// ---------- 批次 B 回归 ----------
+
+test('回归：people:summary 只出现在代付订阅合租成员里的人同样不出境', () => {
+  const s = peopleState();
+  const proxied = s.subscriptions.find((x) => x.proxy)!;
+  const next: AppState = {
+    ...s,
+    people: [...(s.people ?? []), { id: 'p-proxy-member', name: 'LEAK-proxy-member' }],
+    subscriptions: [
+      ...s.subscriptions,
+      {
+        ...proxied,
+        id: 'sub-proxy-share',
+        share: {
+          role: 'owner',
+          seats: 2,
+          members: [{ id: 'mem-pm', personId: 'p-proxy-member', name: 'LEAK-proxy-member', share: 1, joined: '2026-01-10' }],
+        },
+      } as AppState['subscriptions'][number],
+    ],
+  };
+  const { people } = maskForPlugin(next, ['people:summary'], 'app', { today });
+  assert.ok(!people!.some((p) => p.id === 'p-proxy-member'));
+  assert.ok(!JSON.stringify(people).includes('LEAK'));
+});
+
+test('回归：share:collections 算不出时 pendingAmount 与 paidCount 都为 null，明确免费给 0', () => {
+  const s = peopleState();
+  const car = s.subscriptions[0];
+  const member = car.share!.members[0];
+  const eur = {
+    ...s,
+    fx: { ...s.fx, rates: { USD: 1 } },
+    subscriptions: [
+      {
+        ...car,
+        share: {
+          ...car.share!,
+          rule: undefined,
+          members: [
+            {
+              ...member,
+              feeHistory: [
+                { from: '2026-01-10', fee: 4, currency: 'USD', billEvery: 1 },
+                { from: '2026-04-10', fee: 4, currency: 'EUR', billEvery: 1 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  } as AppState;
+  const [row] = maskForPlugin(eur, ['share:collections'], 'app', { today }).shareCollections!;
+  assert.equal(row.pendingAmount, null);
+  assert.equal(row.paidCount, null, '算不出时已收期数同样不给 0');
+  assert.notEqual(row.status, 'settled');
+  // 明确免费的成员：算得出的 0，不是 null
+  const free = {
+    ...s,
+    subscriptions: [{ ...car, share: { ...car.share!, members: [{ ...member, fee: 0, share: 0 }] } }],
+  } as AppState;
+  const [f] = maskForPlugin(free, ['share:collections'], 'app', { today }).shareCollections!;
+  assert.equal(f.pendingAmount, 0);
+  assert.equal(typeof f.paidCount, 'number');
+});

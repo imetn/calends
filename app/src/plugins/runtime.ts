@@ -27,8 +27,19 @@ export interface ClientPlugin {
   status: PluginStatus;
   manifest: PluginManifest;
   /** 来源：official 由服务端在官方目录安装时写入，界面据此标「官方」，其余都标「第三方」 */
-  sourceType?: 'official' | 'registry' | 'local';
+  sourceType?: 'official' | 'registry' | 'local' | 'github';
   sourceRef?: string;
+  /** 服务端保留了上一版本：可以回滚 */
+  hasRollback?: boolean;
+  rollbackVersion?: string;
+  /** 每日检查发现的新版本（服务端缓存，打开列表不联网） */
+  availableUpdate?: { version: string; tag?: string; source: 'official' | 'registry' | 'github' };
+  /** 已被官方目录或签名社区索引吊销：不渲染、不运行任何卡片、页面与主题 */
+  revoked?: true;
+  /** 宿主开关：只经专用接口改，不在 config 里 */
+  outboxEnabled?: boolean;
+  mcpReadEnabled?: boolean;
+  mcpAllowWriteToken?: boolean;
   risk: PluginRisk;
   config: Record<string, unknown>;
   configValid: boolean;
@@ -90,7 +101,8 @@ export function exitSafeMode(): void {
   location.replace(url.href);
 }
 
-const enabled = (p: ClientPlugin) => p.status === 'enabled';
+/** 可以运行：已启用且未被吊销 */
+const enabled = (p: ClientPlugin) => p.status === 'enabled' && p.revoked !== true;
 
 // ---------- 主题包 ----------
 

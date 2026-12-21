@@ -10,7 +10,7 @@ import { openD1 } from '../docker/d1.mjs';
 import { openR2 } from '../docker/r2.mjs';
 import { readFileSync } from 'node:fs';
 import { flatten, setLocale, setLocaleOverlay, t } from '../shared/i18n.ts';
-import { validateCardSpec, validateLocalePack } from '../shared/plugin-contract.ts';
+import { validateCardSpec, validateLocalePack, withoutHostConfig } from '../shared/plugin-contract.ts';
 import core from '../shared/locales/en/core.json' with { type: 'json' };
 import server from '../shared/locales/en/server.json' with { type: 'json' };
 import notify from '../shared/locales/en/notify.json' with { type: 'json' };
@@ -21,6 +21,7 @@ import {
   D1_ASSET_MAX_BYTES,
   canonicalJson,
   PluginAssetStore,
+  deleteKvValue,
   getPlugin,
   getPluginRev,
   installBundle,
@@ -28,6 +29,7 @@ import {
   listKv,
   listPlugins,
   pluginView,
+  pluginsDormant,
   prepareEntityWrites,
   previewBundle,
   putKvValue,
@@ -43,6 +45,7 @@ import {
 import { pluginChannels, renderTemplate } from '../worker/plugins/webhook.ts';
 import { putPublicSnapshot, readPublicPlugins } from '../worker/plugins/public.ts';
 import { pluginPreAuth, pluginRoutes } from '../worker/plugins/routes.ts';
+import { writeMetaJson } from '../worker/plugins/registry.ts';
 import { backupDue, runAutoBackup, saveAutoBackup, viewAutoBackup } from '../worker/autobackup.ts';
 import { deriveBackupKey, openBackup } from '../shared/backup-crypto.ts';
 import { createServer } from 'node:http';
@@ -795,4 +798,130 @@ test('第三方目录：服务端下载并核对 Ed25519 签名与 SHA-256 后�
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// ---------- 批次 B 回归：kv 路径穿越、精确卸载路由、宿主开关隔离、全局吊销、零插件定时短路 ----------
+
+/** 按真实 Worker 的方式路由：路径取 URL 规范化之后的 pathname（/kv/.. 与 /kv/%2e%2e 都会被折叠） */
+const routed = async (env, method, url, body) => {
+  const u = new URL(url, 'https://ledger.example');
+  const res = await pluginRoutes(
+    new Request(u, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) }),
+    env,
+    u.pathname,
+  );
+  return { status: res.status, body: await res.json().catch(() => null) };
+};
+
+test('回归：kv.delete("..") / kv.delete(".") 被干净拒绝，绝不卸载插件', async () => {
+  const env = await freshEnv('kv-dots');
+  const p = await installBundle(env, { manifest: fieldsManifest() });
+  await putKvValue(env, p.id, 'keep', { v: 1 });
+  for (const key of ['..', '.', '%2e%2e', '%2E%2E', '%2e', '...']) {
+    const del = await routed(env, 'DELETE', `/api/plugins/${p.id}/kv/${key}`);
+    assert.notEqual(del.status, 200, key);
+    assert.ok(await getPlugin(env, p.id), `kv.delete(${key}) 不得卸载插件`);
+    const put = await routed(env, 'PUT', `/api/plugins/${p.id}/kv/${key}`, { value: 1 });
+    assert.notEqual(put.status, 200, key);
+  }
+  // 编码过的斜杠与反斜杠同样拒收
+  for (const key of ['a%2Fb', 'a%5Cb', 'a%25b']) assert.equal((await routed(env, 'DELETE', `/api/plugins/${p.id}/kv/${key}`)).status, 400, key);
+  assert.deepEqual(await listKv(env, p.id), { keep: { v: 1 } });
+  // 卸载只认不带尾斜杠的 DELETE /api/plugins/<id>
+  assert.equal((await routed(env, 'DELETE', `/api/plugins/${p.id}/`)).status, 404);
+  assert.ok(await getPlugin(env, p.id));
+  // 存储层自己也拒绝点路径键（不只靠路由）
+  await assert.rejects(deleteKvValue(env, p.id, '..'), (e) => e.code === 'invalid_key');
+  await assert.rejects(putKvValue(env, p.id, '.', 1), (e) => e.code === 'invalid_key');
+  // 正常的带冒号的键经编码后照常可写可删
+  assert.equal((await routed(env, 'PUT', `/api/plugins/${p.id}/kv/${encodeURIComponent('ns:k.1')}`, { value: 2 })).status, 200);
+  assert.equal((await listKv(env, p.id))['ns:k.1'], 2);
+  assert.equal((await routed(env, 'DELETE', `/api/plugins/${p.id}/kv/${encodeURIComponent('ns:k.1')}`)).status, 200);
+  assert.equal((await routed(env, 'DELETE', `/api/plugins/${p.id}`)).status, 200);
+  assert.equal(await getPlugin(env, p.id), undefined);
+});
+
+test('回归：宿主开关只能经专用接口改；/config 丢弃请求里的并保留已有的；插件视图的 config 不含宿主开关', async () => {
+  const env = await freshEnv('host-keys');
+  const p = await installBundle(env, {
+    manifest: {
+      ...fieldsManifest(),
+      config: { type: 'object', properties: { label: { type: 'string', maxLength: 20 } } },
+      contributes: {
+        ...fieldsManifest().contributes,
+        collections: [{ id: 'notes', schemaVer: 1, mcpReadable: true, indexes: [], schema: { type: 'object' } }],
+      },
+      capabilities: { data: [], writes: ['plugin:entity', 'plugin:kv', 'plugin:records'], contexts: ['app'], egress: [] },
+    },
+  });
+  assert.equal((await routed(env, 'PUT', `/api/plugins/${p.id}/mcp`, { readEnabled: true })).status, 200);
+  // 通用配置接口夹带宿主开关：被丢弃，已有的 mcpReadEnabled 原样保留
+  const put = await routed(env, 'PUT', `/api/plugins/${p.id}/config`, { config: { label: 'x', mcpAllowWriteToken: true, outboxEnabled: true } });
+  assert.equal(put.status, 200);
+  const stored = (await getPlugin(env, p.id)).userConfig;
+  assert.deepEqual(stored, { label: 'x', mcpReadEnabled: true });
+  // 不带宿主开关的普通保存也不会把已打开的授权冲掉
+  await routed(env, 'PUT', `/api/plugins/${p.id}/config`, { config: { label: 'y' } });
+  assert.equal((await getPlugin(env, p.id)).userConfig.mcpReadEnabled, true);
+  // 视图：config 不含宿主开关，另以布尔字段给设置页
+  const view = (await routed(env, 'GET', '/api/plugins')).body.plugins[0];
+  assert.deepEqual(view.config, { label: 'y' });
+  assert.equal(view.mcpReadEnabled, true);
+  assert.equal(view.mcpAllowWriteToken, false);
+  assert.equal(view.outboxEnabled, false);
+  assert.deepEqual(withoutHostConfig({ a: 1, outboxEnabled: true, mcpReadEnabled: true, mcpAllowWriteToken: true }), { a: 1 });
+});
+
+test('回归：插件配置 Schema 不得声明宿主开关', async () => {
+  const env = await freshEnv('host-schema');
+  for (const k of ['outboxEnabled', 'mcpReadEnabled', 'mcpAllowWriteToken']) {
+    await assert.rejects(
+      installBundle(env, { manifest: { ...fieldsManifest(), config: { type: 'object', properties: { [k]: { type: 'boolean' } } } } }),
+      (e) => e.code === 'invalid_manifest' && e.issues.some((i) => i.path === `config.properties.${k}` && i.code === 'reserved-key'),
+    );
+  }
+});
+
+test('回归：全局吊销覆盖安装、预览、启用、资源与回滚，已装的标 revoked', async () => {
+  const url = 'https://registry.fictional.example/official.json';
+  const env = { ...(await freshEnv('revoked')), PLUGIN_OFFICIAL_REGISTRY_URL: url };
+  const p = await installBundle(env, { manifest: fieldsManifest() });
+  await setPluginEnabled(env, p.id, false);
+  const revoke = (ids, at = url) =>
+    writeMetaJson(env, 'official_registry', { cachedAt: new Date().toISOString(), registry: { url: at, entries: [], skippedCount: 0, revokedIds: ids } });
+  // 地址与当前配置不一致的旧缓存不采信
+  await revoke([p.id, 'nord-theme'], 'https://old.example/r.json');
+  assert.equal((await routed(env, 'PUT', `/api/plugins/${p.id}/enabled`, { enabled: true })).status, 200);
+  await setPluginEnabled(env, p.id, false);
+  await revoke([p.id, 'nord-theme']);
+  const bundle = { manifest: fieldsManifest() };
+  for (const [method, path, body] of [
+    ['POST', '/api/plugins/preview', bundle],
+    ['POST', '/api/plugins/install', { ...bundle, allowReinstall: true }],
+    ['PUT', `/api/plugins/${p.id}/enabled`, { enabled: true }],
+    ['GET', `/api/plugins/${p.id}/assets/main.js`],
+    ['GET', `/api/plugins/${p.id}/rollback/preview`],
+    ['POST', `/api/plugins/${p.id}/rollback`, { expectedCurrentVersion: '1.0.0' }],
+    ['POST', '/api/plugins/catalog/nord-theme/preview', {}],
+    ['POST', '/api/plugins/catalog/nord-theme/install', {}],
+    ['POST', '/api/plugins/registry/preview', { official: true, id: p.id }],
+  ]) {
+    const r = await routed(env, method, path, body);
+    assert.equal(r.status, 403, `${method} ${path}`);
+    assert.equal(r.body.code, 'plugin_revoked', `${method} ${path}`);
+  }
+  // 停用与卸载照常可用
+  assert.equal((await routed(env, 'PUT', `/api/plugins/${p.id}/enabled`, { enabled: false })).status, 200);
+  const list = await routed(env, 'GET', '/api/plugins');
+  assert.equal(list.body.plugins[0].revoked, true);
+  assert.equal((await routed(env, 'DELETE', `/api/plugins/${p.id}`)).status, 200);
+});
+
+test('回归：零插件实例的定时维护短路（从没装过插件且插件表为空）', async () => {
+  const env = await freshEnv('dormant');
+  assert.equal(await pluginsDormant(env), true);
+  const p = await installBundle(env, { manifest: fieldsManifest() });
+  assert.equal(await pluginsDormant(env), false);
+  await uninstallPlugin(env, p.id);
+  assert.equal(await pluginsDormant(env), false, '装过又卸载：仍要清扫残留的资源与回滚槽位');
 });

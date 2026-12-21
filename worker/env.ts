@@ -49,7 +49,10 @@ export interface Env {
   PLUGIN_REGISTRY_PUBLIC_KEY?: string;
   /** 官方签名精选目录与社区索引（可选）：缺省用内置地址，Docker 与 install.sh 经 entrypoint 透传 */
   PLUGIN_OFFICIAL_REGISTRY_URL?: string;
+  PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY?: string;
   PLUGIN_COMMUNITY_INDEX_URL?: string;
+  /** 社区索引的 Ed25519 公钥（可选）：配了就验签，验不过整份拒收 */
+  PLUGIN_COMMUNITY_INDEX_PUBLIC_KEY?: string;
   /** 可选：GitHub 令牌，只用于社区发现的实时兜底查询；绝不下发浏览器 */
   GITHUB_TOKEN?: string;
   BASE_PATH?: string;

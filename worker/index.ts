@@ -125,8 +125,9 @@ import { ensureMigrated } from './migrate.ts';
 import { HttpError, readJson } from './http.ts';
 import { applyHtmlSecurityHeaders } from './security-headers.ts';
 import { isPluginPath, pluginPreAuth, pluginRoutes } from './plugins/routes.ts';
-import { isEntityConflict, prepareEntityWrites, sweepPluginOrphans } from './plugins/store.ts';
+import { isEntityConflict, pluginsDormant, prepareEntityWrites, sweepPluginOrphans } from './plugins/store.ts';
 import { flushPluginOutbox, scheduledPluginEvents } from './plugins/outbox.ts';
+import { checkPluginUpdates } from './plugins/github.ts';
 import {
   backupWithFiles,
   decodedFileHeader,
@@ -1195,7 +1196,7 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   if (new Date(controller.scheduledTime).getUTCMinutes() >= 15) {
     await scheduledNotifications(env, controller.scheduledTime);
     await scheduledAutoBackup(env, controller.scheduledTime);
-    await scheduledOutbox(env, controller.scheduledTime);
+    if (!(await pluginsDormant(env).catch(() => false))) await scheduledOutbox(env, controller.scheduledTime);
     await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
     return;
   }
@@ -1205,10 +1206,16 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   }
   await scheduledNotifications(env, controller.scheduledTime);
   await scheduledAutoBackup(env, controller.scheduledTime);
-  await scheduledOutbox(env, controller.scheduledTime);
+  // 零插件短路：从没装过插件且插件表为空时，孤儿清扫、事件投递与更新检查都不跑（零写库、零对象存储列举、零出站）
+  const dormant = await pluginsDormant(env).catch(() => false);
+  if (!dormant) await scheduledOutbox(env, controller.scheduledTime);
   await sweepFiles(env).catch((e) => console.error('[files]', e));
   await sweepOAuth(env).catch((e) => console.error('[oauth]', e));
-  await sweepPluginOrphans(env).catch((e) => console.error('[plugins]', e));
+  if (!dormant) {
+    await sweepPluginOrphans(env).catch((e) => console.error('[plugins]', e));
+    // 插件更新检查：只写可用更新缓存，绝不自动升级
+    await checkPluginUpdates(env, controller.scheduledTime).catch((e) => console.error('[plugins:updates]', e));
+  }
   await reportTelemetry(env).catch((e) => console.error('[telemetry]', e));
   await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
 }

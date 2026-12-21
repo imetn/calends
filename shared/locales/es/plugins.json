@@ -22,7 +22,13 @@
       "barkWebhook": "Envía recordatorios al iPhone con Bark",
       "bankCsvImporter": "Convierte el CSV del banco en suscripciones",
       "fxProviderAdapter": "Sincroniza tipos de cambio de un proveedor externo"
-    }
+    },
+    "github": "Comunidad de GitHub",
+    "unreviewed": "Sin revisar",
+    "search": "Buscar",
+    "stale": "Copia sin conexión",
+    "revoked": "Revocado",
+    "updateTo": "Actualizar a {version}"
   },
   "registry": {
     "custom": "Registro personalizado",
@@ -43,7 +49,8 @@
   "uninstalled": "Complemento desinstalado",
   "card": {
     "source": "De {name}",
-    "failed": "No se pudo calcular esta tarjeta"
+    "failed": "No se pudo calcular esta tarjeta",
+    "unsupported": "Este navegador no puede ejecutar tarjetas de plugins de forma segura"
   },
   "cap": {
     "data": "Lee",
@@ -64,7 +71,8 @@
     "invalid": "Valor no válido",
     "none": "Ninguno",
     "tier": "Nivel",
-    "version": "Versión"
+    "version": "Versión",
+    "source": "Origen"
   },
   "install": {
     "section": "Instalar",
@@ -77,6 +85,7 @@
     "upgrade": "Actualizar",
     "done": "Complemento instalado",
     "upgraded": "Complemento actualizado",
+    "sourceChanged": "El origen cambia: la entrega de eventos y el acceso MCP se desactivan y se borran los secretos guardados",
     "badJson": "No es un archivo de complemento válido"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "No se pudo cargar esta página del complemento",
     "retry": "Reintentar",
-    "readsData": "Lee datos del registro"
+    "readsData": "Lee datos del registro",
+    "toast": "{name}: {text}"
   },
   "proposal": {
     "title": "Revisar cambio",
@@ -173,5 +183,23 @@
     "clear": "Vaciar",
     "retried": "En cola de nuevo",
     "cleared": "Vaciado"
+  },
+  "github": {
+    "install": "Instalar desde GitHub",
+    "ref": "Repositorio"
+  },
+  "rollback": {
+    "to": "Volver a {version}",
+    "title": "Revertir {name}",
+    "action": "Revertir",
+    "done": "Revertido a {version}",
+    "assetsMissing": "Faltan archivos de la versión anterior",
+    "sourceChanged": "La versión anterior viene de otra fuente; se desactivarán la entrega de eventos y el acceso MCP",
+    "schemaNewer": "{collection} tiene registros más nuevos que la versión anterior"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "Acceso de lectura MCP",
+    "writeToken": "Permitir tokens de escritura"
   }
 }

@@ -70,7 +70,9 @@ export function connectionInfo(ctx: ToolCtx, st: AppState, today: string) {
     client: ctx.access?.client ?? 'unknown',
     scope,
     writes_require_confirmation: ctx.access?.client === 'assistant',
-    tools: TOOLS.filter((x) => scope === 'write' || !x.write).map((x) => ({ name: x.name, read_only: !x.write, preview: !!x.write })),
+    tools: [...TOOLS, ...(ctx.pluginTools ?? [])]
+      .filter((x) => scope === 'write' || !x.write)
+      .map((x) => ({ name: x.name, read_only: !x.write, preview: !!x.write })),
   };
 }
 

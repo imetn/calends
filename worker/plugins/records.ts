@@ -242,13 +242,14 @@ export async function queryRecords(
   pluginId: string,
   collectionId: string,
   q: RecordQuery = {},
-): Promise<{ records: PluginRecord[]; nextCursor: string | null }> {
+  o: { cursors?: boolean; maxLimit?: number } = {},
+): Promise<{ records: PluginRecord[]; nextCursor: string | null; cursors?: string[] }> {
   const { plugin, collection } = await access(env, pluginId, collectionId, false);
   const sort = (q.sort ?? 'updated_desc') as RecordSort;
   if (!SORTS.includes(sort)) throw bad('invalid sort', 'invalid_sort');
   const limitRaw = q.limit === undefined || q.limit === '' ? QUERY_DEFAULT_LIMIT : Number(q.limit);
   if (!Number.isInteger(limitRaw) || limitRaw < 1) throw bad('invalid limit', 'invalid_limit');
-  const limit = Math.min(limitRaw, QUERY_MAX_LIMIT);
+  const limit = Math.min(limitRaw, o.maxLimit ?? QUERY_MAX_LIMIT);
   const byIdx = sort.startsWith('idx1');
   if (byIdx && !collection.indexes.length) throw bad('collection has no idx1', 'unknown_index');
   const includeDeleted = !byIdx && (q.includeDeleted === '1' || q.includeDeleted === true || q.includeDeleted === 'true');
@@ -287,6 +288,8 @@ export async function queryRecords(
   const nextCursor = rows.results.length > limit && last ? encodeCursor(byIdx ? last.idx1! : last.updated_at, last.record_id) : null;
   const records = page.map(toRecord);
   await danglingFor(env, plugin, collection, records);
+  // 逐条的续读游标：调用方（MCP 元工具）按体积截断时，从最后一条装进去的记录之后接着读
+  if (o.cursors) return { records, nextCursor, cursors: page.map((r) => encodeCursor(byIdx ? r.idx1! : r.updated_at, r.record_id)) };
   return { records, nextCursor };
 }
 

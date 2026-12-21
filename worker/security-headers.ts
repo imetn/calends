@@ -38,12 +38,20 @@ export function sandboxBootCsp(): string {
     sandbox: ['allow-scripts'],
     'default-src': ["'none'"],
     'script-src': ["'unsafe-inline'"],
-    'worker-src': ['blob:'],
+    'worker-src': ['blob:', 'data:'],
     'connect-src': ["'none'"],
     'frame-ancestors': ["'self'"],
     'base-uri': ["'none'"],
     'form-action': ["'none'"],
   });
+}
+
+/**
+ * 第三级 Worker 宿主页（/api/plugins/worker-host）：不带 sandbox（WebKit 在沙箱帧里拒绝一切 Worker），
+ * 其余锁死：只许宿主自写的内联脚本与 data: Worker，不许联网、不许嵌入别的来源、不许改 base 与提交表单。
+ */
+export function workerHostCsp(): string {
+  return "default-src 'none'; script-src 'unsafe-inline'; worker-src data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 }
 
 /** 插件独立页面（nav.page）：同样是不透明来源，只放内联脚本与样式、内嵌图片，不许联网 */
@@ -70,7 +78,8 @@ export function sandboxPageCsp(): string {
 export function applyHtmlSecurityHeaders(res: Response): Response {
   if (!res.headers.get('content-type')?.includes('text/html')) return res;
   const headers = new Headers(res.headers);
-  headers.set('content-security-policy', "frame-ancestors 'self'");
+  // 强制部分只放已确认零误伤的两条：防被别的来源嵌入，以及子帧只能加载同源（插件引导页），封堵子帧自导航外传；其余仍 Report-Only 观察
+  headers.set('content-security-policy', "frame-ancestors 'self'; frame-src 'self'");
   headers.set('x-frame-options', 'SAMEORIGIN');
   headers.set('content-security-policy-report-only', appCsp());
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });

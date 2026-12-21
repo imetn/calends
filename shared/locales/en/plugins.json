@@ -22,7 +22,13 @@
       "barkWebhook": "Push reminders to iPhone with Bark",
       "bankCsvImporter": "Parse bank statement CSV into subscriptions",
       "fxProviderAdapter": "Sync exchange rates from an external provider"
-    }
+    },
+    "github": "GitHub community",
+    "unreviewed": "Unreviewed",
+    "search": "Search",
+    "stale": "Offline copy",
+    "revoked": "Revoked",
+    "updateTo": "Update {version}"
   },
   "registry": {
     "custom": "Custom registry",
@@ -43,7 +49,8 @@
   "uninstalled": "Plugin uninstalled",
   "card": {
     "source": "From {name}",
-    "failed": "This card couldn't be computed"
+    "failed": "This card couldn't be computed",
+    "unsupported": "This browser can't run plugin cards safely"
   },
   "cap": {
     "data": "Reads",
@@ -64,7 +71,8 @@
     "invalid": "Invalid value",
     "none": "None",
     "tier": "Tier",
-    "version": "Version"
+    "version": "Version",
+    "source": "Source"
   },
   "install": {
     "section": "Install",
@@ -77,6 +85,7 @@
     "upgrade": "Update",
     "done": "Plugin installed",
     "upgraded": "Plugin updated",
+    "sourceChanged": "Source changes: event delivery and MCP access turn off and saved secrets are cleared",
     "badJson": "Not a valid plugin file"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "This plugin page couldn't load",
     "retry": "Retry",
-    "readsData": "Reads ledger data"
+    "readsData": "Reads ledger data",
+    "toast": "{name}: {text}"
   },
   "proposal": {
     "title": "Review change",
@@ -173,5 +183,23 @@
     "clear": "Clear",
     "retried": "Queued again",
     "cleared": "Cleared"
+  },
+  "github": {
+    "install": "Install from GitHub",
+    "ref": "Repository"
+  },
+  "rollback": {
+    "to": "Roll back to {version}",
+    "title": "Roll back {name}",
+    "action": "Roll back",
+    "done": "Rolled back to {version}",
+    "assetsMissing": "Files of the previous version are missing",
+    "sourceChanged": "Previous version comes from another source; event delivery and MCP access will turn off",
+    "schemaNewer": "{collection} has records newer than the previous version"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "MCP read access",
+    "writeToken": "Allow write tokens"
   }
 }

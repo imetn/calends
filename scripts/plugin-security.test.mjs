@@ -28,7 +28,7 @@ import {
   scheduledPluginEvents,
   viewOutbox,
 } from '../worker/plugins/outbox.ts';
-import { verifyRegistryPayload } from '../worker/plugins/registry.ts';
+import { verifyRegistryPayload, writeMetaJson } from '../worker/plugins/registry.ts';
 import { pluginPreAuth, pluginRoutes } from '../worker/plugins/routes.ts';
 import { saveAutoBackup, viewAutoBackup } from '../worker/autobackup.ts';
 import { deriveBackupKey } from '../shared/backup-crypto.ts';
@@ -301,7 +301,7 @@ test('事件投递：没有插件打开投递时一行都不写', async () => {
 test('事件投递：每轮最多 10 次，失败退避，5 次后转死信，可重试与清空', async () => {
   const env = await freshEnv('outbox');
   const p = await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
-  await setPluginConfig(env, p.id, { config: { outboxEnabled: true } });
+  await setPluginConfig(env, p.id, { config: { outboxEnabled: true } }, { hostKeys: true });
   const st = await loadState(env, false);
   for (let i = 0; i < 12; i++) assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i }), 1);
   let t0 = Date.now() + 1000;
@@ -428,7 +428,7 @@ test('双审回归：未授权插件禁读 KV、提案禁改历史锚点、伪�
   assert.equal(await verifyRemoteSignature('', new Headers(), '{}'), false);
 
   // 5. 关闭 outbox 时清理该插件 pending 待发队列
-  await setPluginConfig(env, remote.id, { config: { outboxEnabled: true } });
+  await setPluginConfig(env, remote.id, { config: { outboxEnabled: true } }, { hostKeys: true });
   const st = await loadState(env, false);
   await enqueuePluginEvent(env, 'ledger.changed', st, { rev: st.rev });
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(remote.id).first()).n, 1);
@@ -443,4 +443,32 @@ test('双审回归：未授权插件禁读 KV、提案禁改历史锚点、伪�
   );
   assert.equal(disableRes.status, 200);
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(remote.id).first()).n, 0);
+});
+
+test('回归：已吊销的插件不再收到事件投递，也不能重新打开投递', async () => {
+  const url = 'https://registry.fictional.example/official.json';
+  const env = { ...(await freshEnv('outbox-revoked')), PLUGIN_OFFICIAL_REGISTRY_URL: url };
+  const p = await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
+  await setPluginConfig(env, p.id, { config: { outboxEnabled: true } }, { hostKeys: true });
+  const st = await loadState(env, false);
+  assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i: 1 }), 1);
+  await writeMetaJson(env, 'official_registry', { cachedAt: new Date().toISOString(), registry: { url, entries: [], skippedCount: 0, revokedIds: [p.id] } });
+  // 排队中的事件也不发出
+  mockRemote(() => jsonRes({ ok: true }));
+  assert.deepEqual(await flushPluginOutbox(env, Date.now() + 1000), { delivered: 0, retried: 0, dead: 0, deferred: 0 });
+  assert.equal(calls.length, 0);
+  assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i: 2 }), 0);
+  // 关掉之后不能再打开
+  const put = (enabled) =>
+    pluginRoutes(
+      new Request(`https://ledger.example/api/plugins/${p.id}/outbox/enabled`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      }),
+      env,
+      `/api/plugins/${p.id}/outbox/enabled`,
+    );
+  assert.equal((await put(false)).status, 200);
+  assert.equal((await put(true)).status, 403);
 });

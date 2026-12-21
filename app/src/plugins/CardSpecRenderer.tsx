@@ -8,7 +8,7 @@ import type { CardSpec, PluginCardDecl } from '../../../shared/plugin-contract.t
 import type { AppState } from '../../../shared/types.ts';
 import { CardTitle } from '../components/ui.tsx';
 import { cardsFor, usePlugins, type ClientPlugin, type SlotName } from './runtime.ts';
-import { publishPublicSnapshot, runCard } from './sandbox.ts';
+import { PluginRunError, publishPublicSnapshot, runCard } from './sandbox.ts';
 import './plugins.css';
 
 const isCurrency = (u?: string): u is string => !!u && /^[A-Z]{3}$/.test(u);
@@ -124,7 +124,7 @@ function Body({ spec }: { spec: CardSpec }) {
 }
 
 /** 一张已算好的卡片：公开页的静态快照与应用内的沙箱结果共用 */
-export function CardView({ spec, fallbackTitle }: { spec: CardSpec | null; fallbackTitle?: string }) {
+export function CardView({ spec, fallbackTitle, unsupported }: { spec: CardSpec | null; fallbackTitle?: string; unsupported?: boolean }) {
   return (
     <section className="card copy-card plg-card" data-copy-card>
       <div className="card-h">
@@ -135,7 +135,7 @@ export function CardView({ spec, fallbackTitle }: { spec: CardSpec | null; fallb
           </span>
         )}
       </div>
-      {spec ? <Body spec={spec} /> : <p className="plg-muted">{t('plugins.card.failed')}</p>}
+      {spec ? <Body spec={spec} /> : <p className="plg-muted">{t(unsupported ? 'plugins.card.unsupported' : 'plugins.card.failed')}</p>}
       {spec?.note && <p className="plg-note">{spec.note}</p>}
     </section>
   );
@@ -166,11 +166,21 @@ function PluginCard({
   subscriptionId?: string;
 }) {
   const [spec, setSpec] = useState<CardSpec | null | undefined>(undefined);
+  const [unsupported, setUnsupported] = useState(false);
   useEffect(() => {
     let dead = false;
     runCard(plugin, card, state, { today, subscriptionId }).then(
-      (s) => !dead && setSpec(s),
-      () => !dead && setSpec(null),
+      (s) => {
+        if (dead) return;
+        setUnsupported(false);
+        setSpec(s);
+      },
+      // 浏览器连隔离 Worker 都起不来时明确说明，插件代码绝不退回主线程执行
+      (e: unknown) => {
+        if (dead) return;
+        setUnsupported(e instanceof PluginRunError && e.code === 'worker-unavailable');
+        setSpec(null);
+      },
     );
     return () => {
       dead = true;
@@ -178,7 +188,7 @@ function PluginCard({
   }, [plugin, card, state, today, subscriptionId]);
   // 计算中先不占位：卡片算好再出现，不画骨架闪一下
   if (spec === undefined) return null;
-  return <CardView spec={spec} fallbackTitle={card.title} />;
+  return <CardView spec={spec} fallbackTitle={card.title} unsupported={unsupported} />;
 }
 
 /**

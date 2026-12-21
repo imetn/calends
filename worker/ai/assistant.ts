@@ -38,6 +38,7 @@ import { searchAppStore } from '../appstore.ts';
 import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
 import { sha256 } from '../auth.ts';
+import { pluginMcpTools } from '../plugins/mcp.ts';
 
 const KEY = 'assistant';
 /** 一次提问里最多跟模型来回几轮（每轮可能调用多个工具） */
@@ -268,7 +269,10 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       // 同轮内的活跃消息列表保留各家 Provider 元数据（如 Anthropic thinking signature / Gemini thoughtSignature）
       const liveMessages: ModelMessage[] = toModelMessages([...history, user], preset.protocol);
       // 这一问里的草稿叠在一起，后面的工具能看到前面的草稿
-      const ctx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' } } satisfies ToolCtx;
+      // 按请求拼装工具：静态 40 个加上用户放行的插件只读元工具（零插件库 plugin_rev 为 0 时不多查）
+      const pluginTools = await pluginMcpTools(env, { client: 'assistant', scope: 'write' });
+      const tools: Tool[] = pluginTools.length ? [...ASSISTANT_TOOLS, ...pluginTools] : ASSISTANT_TOOLS;
+      const ctx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' }, pluginTools } satisfies ToolCtx;
       const sysPrompt = await systemPrompt(env);
       const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
       let forceOpenCode = false;
@@ -279,20 +283,10 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       const TURN_TIMEOUT_MS = 180_000;
       const withTurnTimeout = () => AbortSignal.any([signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const { turn, responseMessages, openCodeSession } = await streamTurn(
-          cfg,
-          sysPrompt,
-          liveMessages,
-          ASSISTANT_TOOLS,
-          emit,
-          withTurnTimeout(),
-          undefined,
-          2,
-          {
-            id: sessionId,
-            forceOpenCode,
-          },
-        );
+        const { turn, responseMessages, openCodeSession } = await streamTurn(cfg, sysPrompt, liveMessages, tools, emit, withTurnTimeout(), undefined, 2, {
+          id: sessionId,
+          forceOpenCode,
+        });
         if (openCodeSession) forceOpenCode = true;
         const asstMsg = assistantMessage(turn);
         added.push(asstMsg);
@@ -307,7 +301,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
         emit({ type: 'step' });
         const toolResults: Array<{ type: 'tool-result'; toolCallId: string; toolName: string; output: { type: 'text'; value: string } }> = [];
         for (const call of calls) {
-          const tool = ASSISTANT_TOOLS.find((x) => x.name === call.function.name);
+          const tool = tools.find((x) => x.name === call.function.name);
           const { args, error: parseError } = parseArgs(call.function.arguments);
           // 同一问里重复出同一个写操作草稿：不再执行、不显示，直接告诉模型已经有了
           const sig = draftSignature(call.function.name, args);

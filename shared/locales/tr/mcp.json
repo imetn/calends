@@ -133,6 +133,8 @@
     "get_file": "Dosyayı oku",
     "upload_file": "Dosya yükle",
     "update_file": "Dosyayı düzenle",
-    "record_resale": "Yeniden satış geliri kaydet"
+    "record_resale": "Yeniden satış geliri kaydet",
+    "list_plugin_collections": "Eklenti koleksiyonları",
+    "query_plugin_records": "Eklenti kayıtları"
   }
 }

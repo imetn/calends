@@ -133,6 +133,8 @@
     "get_file": "Baca file",
     "upload_file": "Unggah file",
     "update_file": "Ubah file",
-    "record_resale": "Catat hasil jual ulang"
+    "record_resale": "Catat hasil jual ulang",
+    "list_plugin_collections": "Koleksi plugin",
+    "query_plugin_records": "Catatan plugin"
   }
 }

@@ -22,7 +22,13 @@
       "barkWebhook": "Envoie les rappels sur iPhone avec Bark",
       "bankCsvImporter": "Convertit le CSV bancaire en abonnements",
       "fxProviderAdapter": "Synchronise les taux de change depuis un service externe"
-    }
+    },
+    "github": "Communauté GitHub",
+    "unreviewed": "Non vérifié",
+    "search": "Rechercher",
+    "stale": "Copie hors ligne",
+    "revoked": "Révoqué",
+    "updateTo": "Mise à jour vers {version}"
   },
   "registry": {
     "custom": "Registre personnalisé",
@@ -43,7 +49,8 @@
   "uninstalled": "Extension désinstallée",
   "card": {
     "source": "Par {name}",
-    "failed": "Impossible de calculer cette carte"
+    "failed": "Impossible de calculer cette carte",
+    "unsupported": "Ce navigateur ne peut pas exécuter les cartes de plugin en toute sécurité"
   },
   "cap": {
     "data": "Lit",
@@ -64,7 +71,8 @@
     "invalid": "Valeur non valide",
     "none": "Aucun",
     "tier": "Niveau",
-    "version": "Version"
+    "version": "Version",
+    "source": "Source"
   },
   "install": {
     "section": "Installer",
@@ -77,6 +85,7 @@
     "upgrade": "Mettre à jour",
     "done": "Extension installée",
     "upgraded": "Extension mise à jour",
+    "sourceChanged": "La source change : la livraison d'événements et l'accès MCP sont désactivés, les secrets enregistrés sont effacés",
     "badJson": "Ce n'est pas un fichier d'extension valide"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "Impossible de charger cette page d'extension",
     "retry": "Réessayer",
-    "readsData": "Lit les données du registre"
+    "readsData": "Lit les données du registre",
+    "toast": "{name} : {text}"
   },
   "proposal": {
     "title": "Vérifier la modification",
@@ -173,5 +183,23 @@
     "clear": "Vider",
     "retried": "Remis en file",
     "cleared": "Vidé"
+  },
+  "github": {
+    "install": "Installer depuis GitHub",
+    "ref": "Dépôt"
+  },
+  "rollback": {
+    "to": "Revenir à {version}",
+    "title": "Restaurer {name}",
+    "action": "Restaurer",
+    "done": "Restauré en {version}",
+    "assetsMissing": "Des fichiers de la version précédente sont manquants",
+    "sourceChanged": "La version précédente provient d'une autre source ; la diffusion des événements et l'accès MCP seront désactivés",
+    "schemaNewer": "{collection} contient des enregistrements plus récents que la version précédente"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "Accès MCP en lecture",
+    "writeToken": "Autoriser les jetons d'écriture"
   }
 }

@@ -10,6 +10,7 @@ import type { Env } from '../env.ts';
 import { EgressError } from '../egress.ts';
 import { HttpError } from '../http.ts';
 import { getRev, loadState } from '../store.ts';
+import { knownRevokedIds } from './github.ts';
 import { callRemote, hasRemoteHook } from './remote.ts';
 import { listPlugins, type InstalledPlugin } from './store.ts';
 
@@ -27,9 +28,13 @@ const enc = new TextEncoder();
 /** 用户亲手打开了事件投递的 Tier 3 插件 */
 export const outboxEnabled = (p: InstalledPlugin) => hasRemoteHook(p, 'outbox') && p.userConfig.outboxEnabled === true;
 
+/** 打开了投递且未被吊销的插件；吊销名单读不到时一个都不投（fail-closed） */
 async function optedIn(env: Env): Promise<InstalledPlugin[]> {
   try {
-    return (await listPlugins(env)).plugins.filter(outboxEnabled);
+    const on = (await listPlugins(env)).plugins.filter(outboxEnabled);
+    if (!on.length) return [];
+    const revoked = await knownRevokedIds(env);
+    return on.filter((p) => !revoked.has(p.id));
   } catch {
     return [];
   }

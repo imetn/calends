@@ -1104,6 +1104,46 @@ export function validateWebhookTemplate(raw: unknown, path = 'webhook'): Checked
 // ---------- 插件清单 ----------
 
 export const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/;
+
+/**
+ * 宿主自己的开关（事件投递、MCP 只读授权与写令牌放行）：只能经各自的专用接口改，安装包、插件配置 Schema、
+ * 通用配置接口与插件运行时拿到的 config 里都不得出现。
+ */
+export const HOST_CONFIG_KEYS: readonly string[] = ['outboxEnabled', 'mcpReadEnabled', 'mcpAllowWriteToken'];
+
+/**
+ * 规范的来源归属：升级时据此判断是否换了来源（服务端与设置页共用）。github 去掉 @tag 并转小写（正常升级不误报），
+ * registry 取目录地址的 origin + pathname（忽略查询串），official（内置官方包与官方签名目录同属一类）与 local 各自一类。
+ */
+export function pluginSourceOriginKey(sourceType: string | undefined, sourceRef?: string | null): string {
+  if (sourceType === 'official') return 'official';
+  if (sourceType === 'github') {
+    const m = /^(?:github:)?([^/@\s]+)\/([^/@\s]+)(?:@.*)?$/.exec(sourceRef ?? '');
+    return m ? `github:${m[1].toLowerCase()}/${m[2].toLowerCase()}` : `github:${(sourceRef ?? '').toLowerCase()}`;
+  }
+  if (sourceType === 'registry') {
+    try {
+      const u = new URL(sourceRef ?? '');
+      return `registry:${u.origin}${u.pathname}`;
+    } catch {
+      return `registry:${sourceRef ?? ''}`;
+    }
+  }
+  return 'local';
+}
+
+/** 去掉宿主开关后的配置副本（交给插件运行时、写回通用配置前用） */
+export function withoutHostConfig<T extends Record<string, unknown>>(cfg: T): T {
+  const out = { ...cfg };
+  for (const k of HOST_CONFIG_KEYS) delete out[k];
+  return out;
+}
+
+/**
+ * 插件 kv 的键：字母、数字与 _ . : -，最长 128；整个键只由点组成（. 与 ..）一律拒绝，
+ * 否则拼进地址后会被当成路径段解析（/kv/.. 落到 /api/plugins/<id>）。不含 / \ % 与空白。
+ */
+export const PLUGIN_KV_KEY_RE = /^(?!\.+$)[A-Za-z0-9_.:-]{1,128}$/;
 /** 保留 ID：宿主与官方命名空间，第三方插件不可占用或冒充 */
 export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'calends',
@@ -1244,6 +1284,41 @@ export interface PluginManifest {
   /** 插件配置的 Schema：来源配置与用户配置合并后按它校验，不合格时插件停用（fail-closed） */
   config?: JsonSchema;
 }
+
+// ---------- 插件页主题令牌 ----------
+
+/** 宿主同步给插件页的语义令牌白名单（app/src/design-tokens.css 里真实存在的那些）：宿主按计算值推送，引导页只认这些名字 */
+export const PAGE_THEME_TOKENS = [
+  '--bg',
+  '--bg-elevated',
+  '--surface',
+  '--sidebar',
+  '--card',
+  '--card-2',
+  '--label',
+  '--label-2',
+  '--label-3',
+  '--line',
+  '--sep',
+  '--accent',
+  '--accent-solid',
+  '--ink',
+  '--on-ink',
+  '--gain',
+  '--loss',
+  '--orange',
+  '--radius-sm',
+  '--radius-md',
+  '--radius-lg',
+  '--radius-pill',
+  '--r',
+  '--font-sans',
+  '--font-mono',
+] as const;
+/** 令牌值里不许出现的片段：外链、变量引用、规则注入与转义 */
+// eslint-disable-next-line no-control-regex
+export const UNSAFE_TOKEN_VALUE = /url\(|var\(|@import|expression\(|[;{}<>\\]|[\u0000-\u001f\u007f]/i;
+export const isSafeTokenValue = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300 && !UNSAFE_TOKEN_VALUE.test(v);
 
 // ---------- 随包资源 ----------
 
@@ -1689,8 +1764,12 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   let config: JsonSchema | undefined;
   if (raw.config !== undefined) {
     const c = validateSchemaDefinition(raw.config, 'config');
-    if (c.ok && c.value.type === 'object') config = c.value;
-    else issues.push(...(c.ok ? [{ path: 'config.type', code: 'expected-object' }] : c.issues));
+    if (c.ok && c.value.type === 'object') {
+      // 宿主开关的名字是保留字：插件配置 Schema 不得声明，免得通用配置接口借 Schema 改到它们
+      const reserved = HOST_CONFIG_KEYS.filter((k) => Object.hasOwn(c.value.properties ?? {}, k));
+      if (reserved.length) issues.push(...reserved.map((k) => ({ path: `config.properties.${k}`, code: 'reserved-key' })));
+      else config = c.value;
+    } else issues.push(...(c.ok ? [{ path: 'config.type', code: 'expected-object' }] : c.issues));
   }
 
   if (issues.length) return fail(issues);

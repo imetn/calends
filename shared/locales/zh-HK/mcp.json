@@ -133,6 +133,8 @@
     "get_file": "讀取檔案",
     "upload_file": "上載檔案",
     "update_file": "修改檔案",
-    "record_resale": "記錄轉賣收入"
+    "record_resale": "記錄轉賣收入",
+    "list_plugin_collections": "外掛集合",
+    "query_plugin_records": "外掛記錄"
   }
 }

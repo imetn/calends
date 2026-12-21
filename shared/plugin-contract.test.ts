@@ -715,3 +715,32 @@ test('索引编码：类型前缀杜绝 1 与 "1" 碰撞，数字的字典序等
     (e: { code?: string }) => e.code === 'index_value_too_long',
   );
 });
+
+// ---------- 批次 B 回归 ----------
+
+test('回归：配置 Schema 声明宿主开关一律 reserved-key；kv 键拒绝点路径；来源归属服务端与界面同一套', async () => {
+  const { HOST_CONFIG_KEYS, PLUGIN_KV_KEY_RE, pluginSourceOriginKey, withoutHostConfig } = await import('./plugin-contract.ts');
+  const base = {
+    id: 'dev.fictional.cfg',
+    name: 'Fictional Cfg',
+    version: '1.0.0',
+    api: '^1.0',
+    tier: 2,
+    capabilities: { data: [], writes: ['plugin:entity'], contexts: ['app'], egress: [] },
+    contributes: { editorSections: [{ id: 'extra', title: 'Extra', schema: { type: 'object', properties: { note: { type: 'string' } } } }] },
+  };
+  assert.equal(validatePluginManifest({ ...base, config: { type: 'object', properties: { label: { type: 'string' } } } }).ok, true);
+  for (const k of HOST_CONFIG_KEYS) {
+    const r = validatePluginManifest({ ...base, config: { type: 'object', properties: { [k]: { type: 'boolean' } } } });
+    assert.equal(r.ok, false, k);
+    if (!r.ok) assert.ok(r.issues.some((i) => i.path === `config.properties.${k}` && i.code === 'reserved-key'));
+  }
+  for (const bad of ['.', '..', '...', 'a/b', 'a\\b', 'a%2e', '', 'a b', 'x'.repeat(129)]) assert.equal(PLUGIN_KV_KEY_RE.test(bad), false, bad);
+  for (const ok of ['a', '.a', 'a.', 'a..b', 'ns:k-1_2', 'x'.repeat(128)]) assert.equal(PLUGIN_KV_KEY_RE.test(ok), true, ok);
+  assert.equal(pluginSourceOriginKey('official', 'https://registry.example/x.json'), 'official');
+  assert.equal(pluginSourceOriginKey('official'), 'official');
+  assert.equal(pluginSourceOriginKey('github', 'github:Fictional/Repo@v1.0.0'), 'github:fictional/repo');
+  assert.equal(pluginSourceOriginKey('registry', 'https://r.example/a.json?x=1'), 'registry:https://r.example/a.json');
+  assert.equal(pluginSourceOriginKey('local', 'anything'), 'local');
+  assert.deepEqual(withoutHostConfig({ a: 1, outboxEnabled: true, mcpReadEnabled: true, mcpAllowWriteToken: true }), { a: 1 });
+});

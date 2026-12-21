@@ -22,7 +22,13 @@
       "barkWebhook": "Bark로 iPhone에 알림 보내기",
       "bankCsvImporter": "은행 거래내역 CSV를 구독으로 변환",
       "fxProviderAdapter": "외부 제공자에서 환율 동기화"
-    }
+    },
+    "github": "GitHub 커뮤니티",
+    "unreviewed": "검토되지 않음",
+    "search": "검색",
+    "stale": "오프라인 사본",
+    "revoked": "철회됨",
+    "updateTo": "{version}(으)로 업데이트 가능"
   },
   "registry": {
     "custom": "사용자 지정 레지스트리",
@@ -43,7 +49,8 @@
   "uninstalled": "플러그인을 제거했습니다",
   "card": {
     "source": "{name} 제공",
-    "failed": "이 카드를 계산하지 못했습니다"
+    "failed": "이 카드를 계산하지 못했습니다",
+    "unsupported": "이 브라우저에서는 플러그인 카드를 안전하게 실행할 수 없습니다"
   },
   "cap": {
     "data": "읽기",
@@ -64,7 +71,8 @@
     "invalid": "잘못된 값",
     "none": "없음",
     "tier": "등급",
-    "version": "버전"
+    "version": "버전",
+    "source": "출처"
   },
   "install": {
     "section": "설치",
@@ -77,6 +85,7 @@
     "upgrade": "업데이트",
     "done": "플러그인을 설치했습니다",
     "upgraded": "플러그인을 업데이트했습니다",
+    "sourceChanged": "출처가 바뀝니다: 이벤트 전송과 MCP 접근이 꺼지고 저장된 비밀 값이 삭제됩니다",
     "badJson": "올바른 플러그인 파일이 아닙니다"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "플러그인 페이지를 불러오지 못했습니다",
     "retry": "다시 시도",
-    "readsData": "장부 데이터를 읽습니다"
+    "readsData": "장부 데이터를 읽습니다",
+    "toast": "{name}: {text}"
   },
   "proposal": {
     "title": "변경 확인",
@@ -173,5 +183,23 @@
     "clear": "비우기",
     "retried": "다시 대기열에 넣었습니다",
     "cleared": "비웠습니다"
+  },
+  "github": {
+    "install": "GitHub에서 설치",
+    "ref": "저장소"
+  },
+  "rollback": {
+    "to": "{version}(으)로 롤백",
+    "title": "{name} 롤백",
+    "action": "롤백",
+    "done": "{version}(으)로 롤백했습니다",
+    "assetsMissing": "이전 버전의 파일이 없습니다",
+    "sourceChanged": "이전 버전은 다른 출처입니다. 이벤트 전송과 MCP 접근이 꺼집니다",
+    "schemaNewer": "{collection}에 이전 버전보다 새로운 레코드가 있습니다"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "MCP 읽기 접근",
+    "writeToken": "쓰기 토큰 허용"
   }
 }

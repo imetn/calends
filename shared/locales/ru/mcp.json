@@ -138,6 +138,8 @@
     "get_file": "Прочитать файл",
     "upload_file": "Загрузить файл",
     "update_file": "Изменить файл",
-    "record_resale": "Записать доход от перепродажи"
+    "record_resale": "Записать доход от перепродажи",
+    "list_plugin_collections": "Коллекции плагинов",
+    "query_plugin_records": "Записи плагинов"
   }
 }

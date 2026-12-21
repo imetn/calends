@@ -22,7 +22,13 @@
       "barkWebhook": "通过 Bark 把提醒推送到 iPhone",
       "bankCsvImporter": "把银行对账单 CSV 解析成订阅",
       "fxProviderAdapter": "从外部汇率服务同步汇率"
-    }
+    },
+    "github": "GitHub 社区",
+    "unreviewed": "未审核",
+    "search": "搜索",
+    "stale": "离线副本",
+    "revoked": "已撤销",
+    "updateTo": "可更新到 {version}"
   },
   "registry": {
     "custom": "自定义目录源",
@@ -43,7 +49,8 @@
   "uninstalled": "已卸载插件",
   "card": {
     "source": "来自 {name}",
-    "failed": "这张卡片没算出来"
+    "failed": "这张卡片没算出来",
+    "unsupported": "当前浏览器无法安全运行插件卡片"
   },
   "cap": {
     "data": "读取",
@@ -64,7 +71,8 @@
     "invalid": "值不合规",
     "none": "无",
     "tier": "等级",
-    "version": "版本"
+    "version": "版本",
+    "source": "来源"
   },
   "install": {
     "section": "安装",
@@ -77,6 +85,7 @@
     "upgrade": "更新",
     "done": "已安装插件",
     "upgraded": "已更新插件",
+    "sourceChanged": "来源将变更：事件投递与 MCP 授权会关闭，已存的密钥会清除",
     "badJson": "不是有效的插件文件"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "插件页面没能加载",
     "retry": "重试",
-    "readsData": "可读取账本数据"
+    "readsData": "可读取账本数据",
+    "toast": "{name}：{text}"
   },
   "proposal": {
     "title": "确认改动",
@@ -173,5 +183,23 @@
     "clear": "清空",
     "retried": "已重新排队",
     "cleared": "已清空"
+  },
+  "github": {
+    "install": "从 GitHub 安装",
+    "ref": "仓库"
+  },
+  "rollback": {
+    "to": "回滚到 {version}",
+    "title": "回滚 {name}",
+    "action": "回滚",
+    "done": "已回滚到 {version}",
+    "assetsMissing": "上一版本的文件缺失",
+    "sourceChanged": "上一版本来自其他来源，事件投递与 MCP 授权将关闭",
+    "schemaNewer": "{collection} 里有比上一版本更新的记录"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "MCP 只读访问",
+    "writeToken": "允许写权限令牌"
   }
 }

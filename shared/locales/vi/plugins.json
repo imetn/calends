@@ -22,7 +22,13 @@
       "barkWebhook": "Gửi nhắc nhở tới iPhone qua Bark",
       "bankCsvImporter": "Chuyển CSV sao kê ngân hàng thành gói đăng ký",
       "fxProviderAdapter": "Đồng bộ tỷ giá từ nhà cung cấp bên ngoài"
-    }
+    },
+    "github": "Cộng đồng GitHub",
+    "unreviewed": "Chưa duyệt",
+    "search": "Tìm kiếm",
+    "stale": "Bản sao ngoại tuyến",
+    "revoked": "Đã thu hồi",
+    "updateTo": "Cập nhật lên {version}"
   },
   "registry": {
     "custom": "Danh mục tùy chỉnh",
@@ -43,7 +49,8 @@
   "uninstalled": "Đã gỡ tiện ích",
   "card": {
     "source": "Từ {name}",
-    "failed": "Không tính được thẻ này"
+    "failed": "Không tính được thẻ này",
+    "unsupported": "Trình duyệt này không thể chạy thẻ plugin một cách an toàn"
   },
   "cap": {
     "data": "Đọc",
@@ -64,7 +71,8 @@
     "invalid": "Giá trị không hợp lệ",
     "none": "Không có",
     "tier": "Cấp",
-    "version": "Phiên bản"
+    "version": "Phiên bản",
+    "source": "Nguồn"
   },
   "install": {
     "section": "Cài đặt",
@@ -77,6 +85,7 @@
     "upgrade": "Cập nhật",
     "done": "Đã cài tiện ích",
     "upgraded": "Đã cập nhật tiện ích",
+    "sourceChanged": "Nguồn thay đổi: gửi sự kiện và quyền MCP sẽ tắt, các khóa bí mật đã lưu sẽ bị xóa",
     "badJson": "Không phải tệp tiện ích hợp lệ"
   },
   "risk": {
@@ -122,7 +131,8 @@
   "page": {
     "failed": "Không tải được trang tiện ích này",
     "retry": "Thử lại",
-    "readsData": "Đọc dữ liệu sổ"
+    "readsData": "Đọc dữ liệu sổ",
+    "toast": "{name}: {text}"
   },
   "proposal": {
     "title": "Xem lại thay đổi",
@@ -173,5 +183,23 @@
     "clear": "Xoá",
     "retried": "Đã xếp hàng lại",
     "cleared": "Đã xoá"
+  },
+  "github": {
+    "install": "Cài từ GitHub",
+    "ref": "Kho mã"
+  },
+  "rollback": {
+    "to": "Quay về {version}",
+    "title": "Quay lui {name}",
+    "action": "Quay lui",
+    "done": "Đã quay về {version}",
+    "assetsMissing": "Thiếu tệp của phiên bản trước",
+    "sourceChanged": "Phiên bản trước đến từ nguồn khác; gửi sự kiện và quyền MCP sẽ bị tắt",
+    "schemaNewer": "{collection} có bản ghi mới hơn phiên bản trước"
+  },
+  "mcp": {
+    "title": "MCP",
+    "read": "Quyền đọc MCP",
+    "writeToken": "Cho phép token ghi"
   }
 }
