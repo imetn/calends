@@ -480,9 +480,9 @@ function IconTile({ icon, iconSrc, kind, sum }: { icon?: string; iconSrc?: strin
   useEffect(() => setBroken(false), [iconSrc]);
   const showSvg = !!iconSrc && !broken;
   return (
-    <span className="plg-mcard-icon" aria-hidden="true">
+    <span className={`plg-mcard-icon ${showSvg ? 'plg-mcard-icon-svg' : ''}`} aria-hidden="true">
       {showSvg ? (
-        <img className="plg-mcard-svg" src={iconSrc} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+        <img className="plg-mcard-svg" src={iconSrc} alt="" draggable={false} loading="lazy" decoding="async" onError={() => setBroken(true)} />
       ) : isPluginBuiltinIcon(icon) ? (
         <Icon name={icon} size={20} />
       ) : (
@@ -1222,8 +1222,12 @@ export function PluginsSettings() {
     return undefined;
   };
   const builtinIds = new Set((catalog?.official ?? []).map((b) => b.id));
+  const totalBrowse = official.length + (registry?.entries.length ?? 0);
+  // 插件数量不足一屏（< 12）时，隐藏搜索框与分类下拉，直接呈现清爽的卡片网格
+  const showBrowseTools = totalBrowse >= 12;
+  const activeCategory: Category = showBrowseTools ? category : 'all';
   // 本地筛选：市场默认只展示官方精选；用户主动通过「+ 安装 -> 自定义目录源」加载第三方目录时一并展示
-  const q = query.trim().toLowerCase();
+  const q = showBrowseTools ? query.trim().toLowerCase() : '';
   const searchOk = (item: CatalogItem, isOfficial: boolean) => matches(q, item.name, item.id, item.author, descOf(item, isOfficial));
   const officialPool = official.filter((i) => searchOk(i, true));
   const registryPool = (registry?.entries ?? []).filter((i) => searchOk(i, false));
@@ -1231,9 +1235,9 @@ export function PluginsSettings() {
     Category,
     number
   >;
-  const officialShown = officialPool.filter((i) => inCategory(contribOf(i), category));
-  const registryShown = registryPool.filter((i) => inCategory(contribOf(i), category));
-  const showRegistry = !!registry && (registryShown.length > 0 || (!q && category === 'all'));
+  const officialShown = officialPool.filter((i) => inCategory(contribOf(i), activeCategory));
+  const registryShown = registryPool.filter((i) => inCategory(contribOf(i), activeCategory));
+  const showRegistry = !!registry && (registryShown.length > 0 || (!q && activeCategory === 'all'));
   const nothing = !officialShown.length && !showRegistry;
 
   return (
@@ -1250,7 +1254,7 @@ export function PluginsSettings() {
         onAdd={() => setGithub('')}
         addLabel={t('plugins.install.section')}
       >
-        {tab === 'browse' && (
+        {tab === 'browse' && (showBrowseTools || !!query) && (
           <label className="tb-search plg-search">
             <Icon name="search" />
             <input
@@ -1270,6 +1274,18 @@ export function PluginsSettings() {
               </IconButton>
             )}
           </label>
+        )}
+        {tab === 'browse' && showBrowseTools && (
+          <Picker
+            variant="btn"
+            value={category}
+            onChange={(v) => setCategory(v as Category)}
+            ariaLabel={t('plugins.market.category')}
+            options={CATEGORIES.map((c) => ({
+              value: c,
+              label: `${c === 'all' ? t('plugins.market.all') : t(`plugins.cat.${c}`)} ${counts[c]}`,
+            }))}
+          />
         )}
         <Seg<Tab>
           value={tab}
@@ -1295,25 +1311,11 @@ export function PluginsSettings() {
         )}
         {tab === 'browse' ? (
           <>
-            <div className="plg-filter-bar">
-              <div className="plg-cats" role="group" aria-label={t('plugins.market.category')}>
-                {CATEGORIES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`plg-cat ${category === c ? 'on' : ''}`}
-                    aria-pressed={category === c}
-                    onClick={() => setCategory(c)}
-                  >
-                    {c === 'all' ? t('plugins.market.all') : t(`plugins.cat.${c}`)}
-                    <span className="plg-cat-n">{counts[c]}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
             {officialShown.length > 0 && (
               <section className="plg-section">
-                <SectionHead title={t('plugins.market.official')} count={officialShown.length} stale={catalog?.officialRegistry?.stale} />
+                {(showRegistry || catalog?.officialRegistry?.stale) && (
+                  <SectionHead title={t('plugins.market.official')} count={officialShown.length} stale={catalog?.officialRegistry?.stale} />
+                )}
                 <div className="plg-grid">
                   {officialShown.map((item) => (
                     <MarketRow

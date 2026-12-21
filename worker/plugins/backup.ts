@@ -12,7 +12,7 @@ import {
   type PluginManifest,
 } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
-import { isOfficialBundle } from './catalog.ts';
+import { isOfficialBundle, officialBundle } from './catalog.ts';
 import {
   PLUGIN_RECORD_MAX_BYTES,
   PLUGIN_RECORD_MAX_ROWS,
@@ -399,7 +399,16 @@ export async function pluginRestoreStmts(
     env.DB.prepare("DELETE FROM plugin_meta WHERE key = 'active_theme'"),
   ];
   for (const p of plugins.installed) {
-    const complete = await PluginAssetStore.complete(env, p.id, p.manifest);
+    let complete = await PluginAssetStore.complete(env, p.id, p.manifest);
+    // 随宿主静态打包的内置官方插件：清单与内置包逐字节一致且目标库缺资源时，直接补回内置资源，恢复到新部署后立即可用
+    if (!complete && asSourceType(p.sourceType) === 'official' && isOfficialBundle(p.id, p.manifest)) {
+      const builtin = officialBundle(p.id);
+      if (builtin?.assets) {
+        const checked = await PluginAssetStore.check(env, p.manifest, builtin.assets);
+        stmts.push(...(await PluginAssetStore.writeStmts(env, p.id, p.manifest, checked)));
+        complete = true;
+      }
+    }
     if (!complete) missingAssets++;
     // 资源齐全但配置在当前清单下不合格：停用并记下原因，与安装、改配置的 fail-closed 一致
     const configOk = effectiveConfig(p).ok;

@@ -275,57 +275,6 @@
 .plg-search {
   flex: 0 1 220px;
 }
-.plg-filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.plg-cats {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  min-width: 0;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--fill);
-}
-.plg-cat {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--label-2);
-  font: inherit;
-  font-size: var(--fs-2);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--duration) var(--ease),
-    box-shadow var(--duration) var(--ease),
-    color var(--duration) var(--ease);
-}
-.plg-cat:hover {
-  color: var(--label);
-}
-.plg-cat.on {
-  background: var(--card);
-  color: var(--label);
-  box-shadow:
-    0 1px 2px var(--black-a2),
-    0 0 0 var(--hairline) var(--line);
-}
-.plg-cat-n {
-  font-size: var(--fs-1);
-  font-variant-numeric: tabular-nums;
-  color: var(--label-3);
-}
 .plg-section {
   display: flex;
   flex-direction: column;
@@ -409,12 +358,26 @@
   background: var(--fill);
   box-shadow: inset 0 0 0 var(--hairline) var(--sep);
   color: var(--label);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.plg-mcard-icon-svg {
+  background: transparent;
+  box-shadow: none;
+}
+.plg-mcard-icon svg {
+  pointer-events: none;
+  outline: none;
 }
 .plg-mcard-svg {
   display: block;
-  width: 26px;
-  height: 26px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .plg-mcard-meta {
   flex: 1;

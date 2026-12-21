@@ -7,7 +7,7 @@
     "tier": 1,
     "description": "Sends Calends reminders to the Bark iOS app.",
     "author": "Calends examples",
-    "icon": "bell",
+    "icon": "icon.svg",
     "contributes": {
       "webhooks": [
         {
@@ -30,6 +30,12 @@
           ]
         }
       ]
+    },
+    "assets": {
+      "icon.svg": "618ee42bbfefbd0093bef34d0c7398b9fe1beba172a5728feb48a35a1d068721"
     }
+  },
+  "assets": {
+    "icon.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\">\n  <defs>\n    <linearGradient id=\"bark-bg\" x1=\"8\" y1=\"6\" x2=\"56\" y2=\"58\" gradientUnits=\"userSpaceOnUse\">\n      <stop offset=\"0\" stop-color=\"#FF7A66\" />\n      <stop offset=\"1\" stop-color=\"#E5484D\" />\n    </linearGradient>\n  </defs>\n  <rect x=\"6\" y=\"6\" width=\"52\" height=\"52\" rx=\"14\" fill=\"url(#bark-bg)\" />\n  <path d=\"M32 17c-6.6 0-12 5.4-12 12v6.5l-2.6 4.1A1.6 1.6 0 0 0 18.8 42h26.4a1.6 1.6 0 0 0 1.4-2.4L44 35.5V29c0-6.6-5.4-12-12-12Z\" fill=\"#FFFFFF\" />\n  <path d=\"M27.6 45a4.8 4.8 0 0 0 8.8 0\" stroke=\"#FFFFFF\" stroke-width=\"3.2\" stroke-linecap=\"round\" />\n  <circle cx=\"44\" cy=\"20\" r=\"4\" fill=\"#FFE066\" />\n</svg>\n"
   }
 }

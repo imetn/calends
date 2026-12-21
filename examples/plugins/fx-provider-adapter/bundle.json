@@ -7,7 +7,7 @@
     "tier": 3,
     "description": "Adds daily exchange rates from your own rate service.",
     "author": "Calends examples",
-    "icon": "coins",
+    "icon": "icon.svg",
     "capabilities": {
       "egress": ["https://fx.example.com"]
     },
@@ -17,6 +17,12 @@
           "endpoint": "https://fx.example.com/rates"
         }
       }
+    },
+    "assets": {
+      "icon.svg": "e45138142d749ceb88633468bbbf441572a8e6129728f78cde18fb10512815fd"
     }
+  },
+  "assets": {
+    "icon.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\">\n  <defs>\n    <linearGradient id=\"fx-bg\" x1=\"8\" y1=\"6\" x2=\"56\" y2=\"58\" gradientUnits=\"userSpaceOnUse\">\n      <stop offset=\"0\" stop-color=\"#9E7BFF\" />\n      <stop offset=\"1\" stop-color=\"#6E56CF\" />\n    </linearGradient>\n  </defs>\n  <rect x=\"6\" y=\"6\" width=\"52\" height=\"52\" rx=\"14\" fill=\"url(#fx-bg)\" />\n  <circle cx=\"26\" cy=\"27\" r=\"9.5\" fill=\"#FFFFFF\" fill-opacity=\"0.95\" />\n  <circle cx=\"38\" cy=\"37\" r=\"9.5\" fill=\"#FFD166\" />\n  <path d=\"M37 19c4.5 1.2 7.8 4.6 8.8 9\" stroke=\"#FFFFFF\" stroke-width=\"2.8\" stroke-linecap=\"round\" />\n  <path d=\"M27 45c-4.5-1.2-7.8-4.6-8.8-9\" stroke=\"#FFFFFF\" stroke-width=\"2.8\" stroke-linecap=\"round\" />\n</svg>\n"
   }
 }

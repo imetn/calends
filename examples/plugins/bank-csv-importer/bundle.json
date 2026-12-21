@@ -7,7 +7,7 @@
     "tier": 3,
     "description": "Turns a bank statement CSV into subscriptions you can review before importing.",
     "author": "Calends examples",
-    "icon": "import",
+    "icon": "icon.svg",
     "capabilities": {
       "egress": ["https://importer.example.com"]
     },
@@ -17,6 +17,12 @@
           "endpoint": "https://importer.example.com/parse"
         }
       }
+    },
+    "assets": {
+      "icon.svg": "14ca6390a6a8c2bf77ce051b1d7d6c1b3a66efc161d5000dd19ed5f549a94923"
     }
+  },
+  "assets": {
+    "icon.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\">\n  <defs>\n    <linearGradient id=\"csv-bg\" x1=\"8\" y1=\"6\" x2=\"56\" y2=\"58\" gradientUnits=\"userSpaceOnUse\">\n      <stop offset=\"0\" stop-color=\"#5B9BFF\" />\n      <stop offset=\"1\" stop-color=\"#2F6FED\" />\n    </linearGradient>\n  </defs>\n  <rect x=\"6\" y=\"6\" width=\"52\" height=\"52\" rx=\"14\" fill=\"url(#csv-bg)\" />\n  <rect x=\"17\" y=\"16\" width=\"30\" height=\"32\" rx=\"6\" fill=\"#FFFFFF\" fill-opacity=\"0.95\" />\n  <path d=\"M23 24h18M23 31h12M23 38h10\" stroke=\"#2F6FED\" stroke-width=\"3\" stroke-linecap=\"round\" opacity=\"0.72\" />\n  <circle cx=\"43\" cy=\"41\" r=\"9\" fill=\"#1E4DB7\" />\n  <path d=\"M43 37v8m0 0-3-3m3 3 3-3\" stroke=\"#FFFFFF\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />\n</svg>\n"
   }
 }
