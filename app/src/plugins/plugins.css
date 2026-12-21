@@ -538,8 +538,7 @@
   justify-content: space-between;
   gap: 10px;
   margin-top: auto;
-  padding-top: 10px;
-  border-top: var(--hairline) solid var(--sep);
+  padding-top: 2px;
   font-size: var(--fs-1);
   color: var(--label-3);
 }
