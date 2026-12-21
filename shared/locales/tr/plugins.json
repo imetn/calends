@@ -191,7 +191,9 @@
       "create_subscription": "Abonelik ekle",
       "update_subscription": "Aboneliği düzenle",
       "record_payment": "Ödeme kaydet",
-      "record_receivable": "Alacak kaydet"
+      "record_receivable": "Alacak kaydet",
+      "set_share": "Paylaşımı ayarla",
+      "save_share_member": "Üyeyi kaydet"
     },
     "field": {
       "name": "Ad",
@@ -206,7 +208,39 @@
       "tags": "Etiketler",
       "url": "Web sitesi",
       "payments": "Ödemeler",
-      "phases": "Plan geçmişi"
+      "phases": "Plan geçmişi",
+      "share": "Paylaşım"
+    },
+    "batchCount": "{count} adım",
+    "createdPeople": "Listenize eklenecek kişiler",
+    "share": {
+      "role": "Paylaşım rolü",
+      "roleOwner": "Ben düzenliyorum",
+      "roleMember": "Katıldım",
+      "seats": "Koltuk",
+      "since": "Paylaşım başlangıcı",
+      "collectFrom": "Tahsilat referans tarihi",
+      "rule": "Plan ücreti",
+      "ruleFee": "Plan ücretini izler",
+      "customFee": "Özel ücret",
+      "memberAdded": "Yeni üye: {name}",
+      "memberFee": "Ücret değişikliği: {name}",
+      "memberRule": "Ücret kuralı: {name}",
+      "receipt": "Tahsilat: {name}",
+      "waiver": "Muafiyet: {name}",
+      "waiverCount": "Muaf dönem: {count}",
+      "exempt": "Yer tutar, ödeme yapmaz",
+      "joined": "{date} tarihinde katılır",
+      "from": "{date} tarihinden itibaren",
+      "date": "Tarih: {date}",
+      "first": {
+        "prorate": "İlk dönem kıst",
+        "full": "İlk dönem tam ücret",
+        "free": "İlk dönem ücretsiz"
+      },
+      "firstAmount": "İlk dönem: {amount}",
+      "opening": "Kayıttan önce ödenmiş: {count} dönem",
+      "periods": "Kapsar: {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "Yükledikten sonra ayarlardan bütçe tutarını (varsayılan 100) dilediğiniz gibi değiştirebilirsiniz."
       }
     }
+  },
+  "attach": {
+    "title": "Makbuz ekle",
+    "choose": "Dosya seç",
+    "confirm": "Ekle",
+    "cancel": "İptal",
+    "done": "Makbuz eklendi"
   }
 }

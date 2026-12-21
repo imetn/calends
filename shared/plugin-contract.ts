@@ -214,7 +214,8 @@ export function assessPluginRisk(manifest: Pick<PluginManifest, 'tier' | 'capabi
   const reasons: RiskReason[] = [];
   const { data, egress } = manifest.capabilities;
   if (manifest.tier >= 2 && data.length) reasons.push('executable-data-read');
-  if (manifest.contributes.pages?.length) reasons.push('nav-page-self-navigation');
+  // 嵌入式视图与独立页跑在同一款不透明来源沙箱帧里，自导航风险相同
+  if (manifest.contributes.pages?.length || manifest.contributes.views?.length) reasons.push('nav-page-self-navigation');
   if (data.length && egress.length) reasons.push('data-read-with-egress');
   if (manifest.contributes.webhooks?.some((w) => !w.url.startsWith('{{'))) reasons.push('webhook-fixed-destination');
   if (manifest.capabilities.writes.includes('proposal:write')) reasons.push('proposal-write');
@@ -1223,6 +1224,18 @@ export interface PluginPageDecl {
   entry: string;
   icon?: PluginPageIcon;
 }
+/** 原生页面视图扩展槽：family.mode 是合租页顶部的模式切换，family.view 是合租页卡片 / 列表旁的视图切换 */
+export const VIEW_SLOTS = ['family.mode', 'family.view'] as const;
+export type ViewSlot = (typeof VIEW_SLOTS)[number];
+export const MAX_VIEWS = 4;
+export const VIEW_TITLE_MAX = 40;
+export interface PluginViewDecl {
+  id: string;
+  slot: ViewSlot;
+  title: string;
+  /** 视图入口：与 pages 相同，必须是 assets 里声明过哈希的 .html 或 .js */
+  entry: string;
+}
 export interface PluginEditorSection {
   id: string;
   title: string;
@@ -1279,6 +1292,7 @@ export interface PluginContributes {
   cards?: PluginCardDecl[];
   editorSections?: PluginEditorSection[];
   pages?: PluginPageDecl[];
+  views?: PluginViewDecl[];
   rowActions?: PluginRowAction[];
   commands?: PluginCommand[];
   remote?: PluginRemote;
@@ -1667,7 +1681,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   const contributes: PluginContributes = {};
   if (!isObject(c)) issues.push({ path: 'contributes', code: 'not-object' });
   else {
-    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'rowActions', 'commands', 'remote', 'collections'];
+    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'views', 'rowActions', 'commands', 'remote', 'collections'];
     for (const k of Object.keys(c)) if (!known.includes(k)) issues.push({ path: `contributes.${k}`, code: 'unknown-key' });
     const set = <K extends keyof PluginContributes>(k: K, v: PluginContributes[K] | undefined) => {
       if (v !== undefined) contributes[k] = v;
@@ -1705,6 +1719,24 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
           else is.push({ path: `${p}.icon`, code: 'unknown-icon' });
         }
         return page;
+      }),
+    );
+    set(
+      'views',
+      declList(c.views, 'contributes.views', issues, MAX_VIEWS, (x, p, is) => {
+        for (const k of Object.keys(x)) if (!['id', 'slot', 'title', 'entry'].includes(k)) is.push({ path: `${p}.${k}`, code: 'unknown-key' });
+        const entry =
+          typeof x.entry === 'string' && /\.(html|js)$/.test(x.entry) && normalizeAssetPath(x.entry)
+            ? x.entry
+            : (is.push({ path: `${p}.entry`, code: 'invalid-entry' }), '');
+        return {
+          id: typeof x.id === 'string' && PACK_ID_RE.test(x.id) ? x.id : (is.push({ path: `${p}.id`, code: 'invalid-id' }), ''),
+          slot: (VIEW_SLOTS as readonly string[]).includes(x.slot as string)
+            ? (x.slot as ViewSlot)
+            : (is.push({ path: `${p}.slot`, code: 'unknown-value' }), 'family.view'),
+          title: checkName(x.title, `${p}.title`, is, VIEW_TITLE_MAX),
+          entry,
+        };
       }),
     );
     const pageIds = new Set((contributes.pages ?? []).map((p) => p.id));
@@ -1772,6 +1804,12 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     issues.push({ path: 'capabilities.writes', code: 'records-write-required' });
   if (contributes.cards?.some((x) => x.slot === 'public.widget') && !capabilities.contexts.includes('public'))
     issues.push({ path: 'capabilities.contexts', code: 'public-context-required' });
+  // 独立页、视图槽、应用内卡片与编辑器分区都跑在 app 上下文：没声明 app 的插件拿不到数据，也不该挂这些入口
+  if (
+    !capabilities.contexts.includes('app') &&
+    (contributes.pages?.length || contributes.views?.length || contributes.editorSections?.length || contributes.cards?.some((x) => x.slot !== 'public.widget'))
+  )
+    issues.push({ path: 'capabilities.contexts', code: 'app-context-required' });
   if (!declared.length) issues.push({ path: 'contributes', code: 'empty' });
 
   let assets: Record<string, string> | undefined;
@@ -1803,6 +1841,9 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   // 页面入口必须是清单里声明过哈希的资源：引导页只渲染核对过 SHA-256 的内容
   (contributes.pages ?? []).forEach((pg, i) => {
     if (pg.entry && !(assets && Object.hasOwn(assets, pg.entry))) issues.push({ path: `contributes.pages[${i}].entry`, code: 'entry-not-in-assets' });
+  });
+  (contributes.views ?? []).forEach((v, i) => {
+    if (v.entry && !(assets && Object.hasOwn(assets, v.entry))) issues.push({ path: `contributes.views[${i}].entry`, code: 'entry-not-in-assets' });
   });
   let config: JsonSchema | undefined;
   if (raw.config !== undefined) {

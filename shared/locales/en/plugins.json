@@ -191,7 +191,9 @@
       "create_subscription": "Add subscription",
       "update_subscription": "Edit subscription",
       "record_payment": "Record payment",
-      "record_receivable": "Record receivable"
+      "record_receivable": "Record receivable",
+      "set_share": "Set up sharing",
+      "save_share_member": "Save member"
     },
     "field": {
       "name": "Name",
@@ -206,7 +208,39 @@
       "tags": "Tags",
       "url": "Website",
       "payments": "Payments",
-      "phases": "Plan history"
+      "phases": "Plan history",
+      "share": "Sharing"
+    },
+    "batchCount": "{count} steps",
+    "createdPeople": "New people in your roster",
+    "share": {
+      "role": "Sharing role",
+      "roleOwner": "I organize",
+      "roleMember": "I joined",
+      "seats": "Seats",
+      "since": "Sharing since",
+      "collectFrom": "Collection anchor",
+      "rule": "Plan fee",
+      "ruleFee": "Follows plan fee",
+      "customFee": "Custom fee",
+      "memberAdded": "New member: {name}",
+      "memberFee": "Fee change: {name}",
+      "memberRule": "Fee rule: {name}",
+      "receipt": "Receipt: {name}",
+      "waiver": "Waiver: {name}",
+      "waiverCount": "Periods waived: {count}",
+      "exempt": "Takes a seat, pays nothing",
+      "joined": "Joins {date}",
+      "from": "Effective {date}",
+      "date": "Date: {date}",
+      "first": {
+        "prorate": "First period prorated",
+        "full": "First period at full fee",
+        "free": "First period free"
+      },
+      "firstAmount": "First period: {amount}",
+      "opening": "Settled before tracking: {count} periods",
+      "periods": "Covers {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "You want to monitor whether recurring subscriptions are approaching your budget."
       }
     }
+  },
+  "attach": {
+    "title": "Attach receipt",
+    "choose": "Choose file",
+    "confirm": "Attach",
+    "cancel": "Cancel",
+    "done": "Receipt attached"
   }
 }

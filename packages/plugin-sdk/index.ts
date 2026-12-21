@@ -112,6 +112,19 @@ export interface PluginCollectionDecl {
   mcpReadable?: boolean;
 }
 
+/** Native page view slots: family.mode is the carpool page's top mode switch, family.view sits beside its card / list switch */
+export const VIEW_SLOTS = ['family.mode', 'family.view'] as const;
+export type ViewSlot = (typeof VIEW_SLOTS)[number];
+export interface PluginViewDecl {
+  /** Lowercase letters, digits and hyphens; unique within the plugin */
+  id: string;
+  slot: ViewSlot;
+  /** Up to 40 characters */
+  title: string;
+  /** An .html or .js asset listed in manifest.assets; runs in the same opaque-origin sandbox as pages */
+  entry: string;
+}
+
 export interface PluginContributes {
   themes?: Array<{ id: string; name: string; targets?: Array<'app' | 'public'>; light?: Record<string, string>; dark?: Record<string, string> }>;
   locales?: Array<{ locale: string; messages: Record<string, string> }>;
@@ -134,6 +147,8 @@ export interface PluginContributes {
   editorSections?: Array<{ id: string; title: string; schema: JsonSchema }>;
   /** Max 4; the entry is an .html or .js asset listed in manifest.assets */
   pages?: Array<{ id: string; title: string; entry: string; icon?: PageIcon }>;
+  /** Tier 2 / 3 only, max 4; embedded in a native page slot */
+  views?: PluginViewDecl[];
   /** Max 8; each opens one of this plugin's pages with ?subId=<subscription> */
   rowActions?: Array<{ id: string; title: string; page: string }>;
   /** Max 8; listed in the host's command palette */
@@ -280,6 +295,24 @@ export interface PluginShareCollection {
   /** null when it cannot be computed: never read it as 0 or settled */
   pendingAmount: number | null;
   paidCount: number | null;
+  /** Current fee per bill in feeCurrency; 0 for exempt members, null when it cannot be computed */
+  fee: number | null;
+  feeCurrency?: string;
+  /** Months per bill; null when it cannot be computed */
+  billEvery: number | null;
+  joined?: string;
+  left?: string;
+  /** Settled continuously from the first period through this day */
+  paidThrough?: string;
+  /** Start of the next period to collect; absent for departed or exempt members */
+  dueFor?: string;
+  /**
+   * Recent receipts (no opening settlements, no notes): 3 years back to 1 year ahead, newest first, at most 60.
+   * hasFile is true or false when the host knows the file list, and absent when it does not.
+   */
+  receipts: Array<{ id: string; date: string; amount: number; currency: string; periods?: string[]; hasFile?: boolean }>;
+  /** true when more than 60 receipts fall in the window and only the newest 60 are listed */
+  receiptsTruncated: boolean;
 }
 /** Each key is present only when the matching data scope is granted in the current context */
 export interface PluginProjection {
@@ -378,9 +411,13 @@ export interface PageThemeEvent {
 }
 export interface PageContext {
   pluginId: string;
-  pageId: string;
+  /** Present for nav pages */
+  pageId?: string;
   /** Present when opened from a row action */
   subId?: string;
+  /** Present when embedded in a native page view slot */
+  slot?: ViewSlot;
+  viewId?: string;
   today: string;
   locale: string;
   theme: 'light' | 'dark';
@@ -390,8 +427,34 @@ export type ToastTone = 'info' | 'success' | 'warning';
 export interface NavigateTarget {
   subscriptionId: string;
 }
-export const PROPOSAL_ACTIONS = ['create_subscription', 'update_subscription', 'record_payment', 'record_receivable'] as const;
+export const PROPOSAL_ACTIONS = [
+  'create_subscription',
+  'update_subscription',
+  'record_payment',
+  'record_receivable',
+  'set_share',
+  'save_share_member',
+] as const;
 export type ProposalAction = (typeof PROPOSAL_ACTIONS)[number];
+export const MAX_PROPOSAL_STEPS = 8;
+export interface ProposalStep {
+  action: ProposalAction;
+  args: Record<string, unknown>;
+}
+/** One entry per step, in order; ids are assigned by the host and match what was written */
+export interface ProposalStepResult {
+  action: ProposalAction;
+  subscriptionId: string;
+  memberId?: string;
+  receiptId?: string;
+  date?: string;
+}
+export type BatchProposalResult = { confirmed: true; results: ProposalStepResult[] } | { confirmed: false };
+export interface ReceiptFileTarget {
+  subId: string;
+  date: string;
+  receiptId: string;
+}
 
 /** window.calends inside a nav.page: every call is answered by the host under the plugin's grants */
 export interface PluginBridge {
@@ -419,9 +482,16 @@ export interface PluginBridge {
     toast(message: string, tone?: ToastTone): Promise<true>;
     /** Needs subscriptions:summary; once per page mount; always resolves { ok: true } */
     navigate(target: NavigateTarget): Promise<{ ok: true }>;
+    /**
+     * Needs writes: ['proposal:write'] and data: ['share:collections']. Opens the host's own file picker for 1 to 8 carpool receipts;
+     * the host uploads one file to all of them. The plugin never sees the file; resolves { attached: 0 } when the user cancels
+     */
+    attachReceiptFiles(targets: ReceiptFileTarget[]): Promise<{ attached: number }>;
   };
   /** Opens the host confirmation sheet (needs writes: ['proposal:write']); resolves after the user decides */
-  propose(action: ProposalAction, args: Record<string, unknown>): Promise<{ confirmed: boolean }>;
+  propose(action: ProposalAction, args: Record<string, unknown>): Promise<BatchProposalResult>;
+  /** 1 to 8 steps previewed in order and written atomically after one confirmation */
+  proposeBatch(steps: ProposalStep[]): Promise<BatchProposalResult>;
   /** @deprecated use kv.get */
   kvGet(key: string): Promise<unknown>;
   /** @deprecated use kv.set */
@@ -450,6 +520,7 @@ export const bridge = (): CalendsPage => {
     records: b.records,
     ui: b.ui,
     propose: b.propose,
+    proposeBatch: b.proposeBatch,
     kvGet: b.kvGet,
     kvSet: b.kvSet,
     onThemeChange,

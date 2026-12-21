@@ -1,9 +1,21 @@
 // 插件出境投影：与 maskForPublic 同级的白名单。插件只能拿到这里按授权投影逐字段构造的数据，
 // 绝不透传原始实体（不用对象展开），以后账本新增的字段不会被顺带交给插件。
 // 公开上下文强制与 public:projected 取交集，只给 maskForPublic 的结果。
-import { addDays, cashChargesBetween, collectCurrencyOf, currentPhase, effectiveStatus, memberDues, memberLedger, migrateStored, todayIn } from './billing.ts';
+import {
+  addDays,
+  cashChargesBetween,
+  collectCurrencyOf,
+  currentPhase,
+  effectiveStatus,
+  memberDues,
+  memberLedger,
+  memberFeePoint,
+  memberRate,
+  migrateStored,
+  todayIn,
+} from './billing.ts';
 import { bundleView, resolveState } from './bundle.ts';
-import { carRule } from './carpool.ts';
+import { carRule, memberPaidThrough } from './carpool.ts';
 import { maskForPublic } from './mask.ts';
 import { mrrOn } from './metrics.ts';
 import { effectiveDataScopes, isDay, PLUGIN_CONTEXTS, type PluginContext } from './plugin-contract.ts';
@@ -94,7 +106,34 @@ export interface PluginShareCollection {
   currency: string;
   pendingAmount: number | null;
   paidCount: number | null;
+  /** 当前每期收费（feeCurrency 币种）；免费成员为 0，缺失或算不出为 null */
+  fee: number | null;
+  feeCurrency?: string;
+  /** 收费周期（月）；算不出为 null */
+  billEvery: number | null;
+  joined?: string;
+  left?: string;
+  /** 从第一期起连续结清到哪天 */
+  paidThrough?: string;
+  /** 下一笔待收期的起始日：已退出或免费的成员不给 */
+  dueFor?: string;
+  /** 近期收款（不含期初结清、不含备注）：今天往前 3 年到往后 1 年，按日期倒序最多 60 条 */
+  receipts: PluginShareReceipt[];
+  /** 时间窗内的收款超过 60 条、只给了最近的 60 条时为 true */
+  receiptsTruncated: boolean;
 }
+
+export interface PluginShareReceipt {
+  id: string;
+  date: string;
+  amount: number;
+  currency: string;
+  periods?: string[];
+  /** 这笔收款已挂了凭证文件；账本快照没带文件列表时不给这一项（不当成没有凭证） */
+  hasFile?: boolean;
+}
+
+export const PLUGIN_RECEIPT_LIMIT = 60;
 
 export interface PluginProjection {
   overview?: PluginOverview;
@@ -149,6 +188,25 @@ function chargeWindow(today: string, o: PluginMaskOptions): [string, string] {
   if (from > to) [from, to] = [to, from];
   const earliest = addDays(to, -PLUGIN_CHARGE_WINDOW_DAYS);
   return [from < earliest ? earliest : from, to];
+}
+
+/**
+ * 只出现在代付里的人（私密联系人）：代付对象与代付订阅名下的合租成员，且没被任何非代付合租引用过。
+ * 插件读名册（people:summary）与改账提案的预演都按同一份名单屏蔽。
+ */
+export function proxyOnlyPeople(state: Pick<AppState, 'subscriptions'>): Set<string> {
+  const inShare = new Set<string>();
+  const inProxy = new Set<string>();
+  for (const s of state.subscriptions) {
+    if (s.proxy) {
+      if (s.proxy.personId) inProxy.add(s.proxy.personId);
+      for (const m of s.share?.members ?? []) if (m.personId) inProxy.add(m.personId);
+      continue;
+    }
+    for (const m of s.share?.members ?? []) if (m.personId) inShare.add(m.personId);
+  }
+  for (const id of inShare) inProxy.delete(id);
+  return inProxy;
 }
 
 /**
@@ -236,20 +294,9 @@ export function maskForPlugin(state: AppState, grants: readonly string[], contex
     scopes.has('share:summary') || scopes.has('share:collections') ? state.subscriptions.map(migrateStored).filter((s) => !s.proxy && !!s.share) : [];
 
   if (scopes.has('people:summary')) {
-    // 被非代付订阅里的合租成员引用过、或谁都没引用的人可以出境；只在代付里出现的人是私密联系人
-    const inShare = new Set<string>();
-    const inProxy = new Set<string>();
-    for (const s of state.subscriptions) {
-      if (s.proxy) {
-        // 代付订阅里的一切人（代付对象与它名下的合租成员）都算私密联系人，先登记再跳过
-        if (s.proxy.personId) inProxy.add(s.proxy.personId);
-        for (const m of s.share?.members ?? []) if (m.personId) inProxy.add(m.personId);
-        continue;
-      }
-      for (const m of s.share?.members ?? []) if (m.personId) inShare.add(m.personId);
-    }
+    const hidden = proxyOnlyPeople(state);
     out.people = (state.people ?? [])
-      .filter((p) => inShare.has(p.id) || !inProxy.has(p.id))
+      .filter((p) => !hidden.has(p.id))
       .map((p): PluginPerson => ({ id: p.id, name: p.name, hasAvatar: typeof p.avatar === 'string' && p.avatar.length > 0 }));
   }
 
@@ -278,6 +325,12 @@ export function maskForPlugin(state: AppState, grants: readonly string[], contex
   if (scopes.has('share:collections')) {
     const collect = collectCurrencyOf(state.settings);
     const rows: PluginShareCollection[] = [];
+    // 挂了凭证的收款：订阅 + 收款 ID；快照里没有文件列表时不输出 hasFile
+    const withFile = state.files
+      ? new Set(state.files.filter((f) => f.kind === 'receipt' && f.subId && f.receiptId).map((f) => `${f.subId}\u0000${f.receiptId}`))
+      : undefined;
+    const from = addDays(today, -366 * 3);
+    const to = addDays(today, 366);
     for (const raw of shareSubs) {
       if (raw.share!.role !== 'owner') continue;
       const s = bundleView(raw, state.subscriptions);
@@ -289,17 +342,57 @@ export function maskForPlugin(state: AppState, grants: readonly string[], contex
       }
       for (const m of s.share?.members ?? []) {
         const d = dues?.find((x) => x.member.id === m.id);
+        // 收费依据：当期收费点、成员收费或每期份额，任一是有限数值才算得出；都没有时不出金额、不当成已结清
+        const point = memberFeePoint(m, today);
+        const pointFee = typeof point?.fee === 'number' && Number.isFinite(point.fee);
+        const ownFee = typeof m.fee === 'number' && Number.isFinite(m.fee);
+        const hasBasis = !!m.exempt || pointFee || ownFee || (typeof m.share === 'number' && Number.isFinite(m.share));
         let paidCount: number | null = null;
         try {
-          paidCount = memberLedger(s, m, today, collect).periods.filter((p) => p.status === 'paid').length;
+          paidCount = hasBasis ? memberLedger(s, m, today, collect).periods.filter((p) => p.status === 'paid').length : null;
         } catch {
           paidCount = null;
         }
         // 汇率缺失、收费数据缺失或计算失败都给 null：绝不把算不出的待收当成 0；明确免费（算得出的 0）照常给 0
-        const pending = d && Number.isFinite(d.owed) && paidCount !== null ? d.owed : null;
+        const pending = hasBasis && d && Number.isFinite(d.owed) && paidCount !== null ? d.owed : null;
         if (pending === null) paidCount = null;
         const status: PluginCollectionStatus =
-          m.left && m.left <= today ? 'left' : m.exempt ? 'exempt' : !d || d.periodsOwed > 0 || pending === null ? 'owed' : 'settled';
+          m.left && m.left <= today ? 'left' : m.exempt ? 'exempt' : !hasBasis || !d || d.periodsOwed > 0 || pending === null ? 'owed' : 'settled';
+        let fee: number | null = null;
+        let feeCurrency: string | undefined;
+        let billEvery: number | null = null;
+        try {
+          const rate = memberRate(s, m, today, collect);
+          billEvery = Number.isFinite(rate.billEvery) ? rate.billEvery : null;
+          if (m.exempt) fee = 0;
+          else if (!hasBasis) fee = null;
+          // 买断制只有每期份额时：份额就是这一次的收费，不按无限长周期折成 0
+          else if (!pointFee && !ownFee && s.cycle.unit === 'lifetime') fee = Math.round(m.share * 100) / 100;
+          else fee = Number.isFinite(rate.amount) ? rate.amount : null;
+          feeCurrency = rate.currency;
+        } catch {
+          fee = m.exempt ? 0 : null;
+        }
+        let through: string | undefined;
+        try {
+          // 与宿主详情、MCP 同一口径：退组成员的预付期照算
+          through = hasBasis ? memberPaidThrough(s, m, today, collect) : undefined;
+        } catch {
+          through = undefined;
+        }
+        const gone = !!m.left && m.left <= today;
+        // 只给金额、币种、日期与期：备注不出境
+        const inWindow = (m.receipts ?? [])
+          .filter((r) => !r.opening && isDay(r.date) && r.date >= from && r.date <= to && Number.isFinite(r.amount))
+          .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+        const receipts: PluginShareReceipt[] = inWindow.slice(0, PLUGIN_RECEIPT_LIMIT).map((r) => ({
+          id: r.id,
+          date: r.date,
+          amount: r.amount,
+          currency: r.currency,
+          ...(Array.isArray(r.periods) && r.periods.length ? { periods: r.periods.filter((x) => typeof x === 'string') } : {}),
+          ...(withFile ? { hasFile: withFile.has(`${s.id}\u0000${r.id}`) } : {}),
+        }));
         rows.push({
           subscriptionId: s.id,
           memberId: m.id,
@@ -309,6 +402,15 @@ export function maskForPlugin(state: AppState, grants: readonly string[], contex
           currency: d?.currency ?? collect,
           pendingAmount: pending,
           paidCount,
+          fee,
+          ...opt('feeCurrency', fee === null ? undefined : feeCurrency),
+          billEvery,
+          ...opt('joined', isDay(m.joined) ? m.joined : undefined),
+          ...opt('left', isDay(m.left) ? m.left : undefined),
+          ...opt('paidThrough', isDay(through) ? through : undefined),
+          ...opt('dueFor', !gone && !m.exempt && d && isDay(d.dueFor) ? d.dueFor : undefined),
+          receipts,
+          receiptsTruncated: inWindow.length > PLUGIN_RECEIPT_LIMIT,
         });
       }
     }

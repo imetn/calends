@@ -185,5 +185,12 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
       "-- 4. 内容寻址 D1 资源表（没有对象存储时使用）\nCREATE TABLE plugin_blobs (\n  sha256 TEXT PRIMARY KEY,\n  content TEXT NOT NULL,\n  size INTEGER NOT NULL CHECK (size >= 0),\n  created_at TEXT NOT NULL\n)",
       "-- 5. 单槽位上一版本元数据快照（零大字段，资源复用内容寻址存储）\nCREATE TABLE plugin_revisions (\n  plugin_id TEXT PRIMARY KEY,\n  version TEXT NOT NULL,\n  tier INTEGER NOT NULL,\n  manifest TEXT NOT NULL,\n  source_type TEXT NOT NULL,\n  source_ref TEXT,\n  source_config TEXT,\n  bundle_sha256 TEXT,\n  granted_caps TEXT NOT NULL,\n  saved_at TEXT NOT NULL\n)"
     ]
+  },
+  {
+    "name": "0017_file_receipt_group.sql",
+    "statements": [
+      "-- 打包收款「一图多绑」：同一次上传挂到多笔收款的几条 files 行共享一个 receipt_group，重复凭证提示把它们算作同一个逻辑凭证。\n-- 只加一列与索引，不加触发器；旧版不认识这一列时照常读写（新列缺省为 NULL）。\nALTER TABLE files ADD COLUMN receipt_group TEXT",
+      "CREATE INDEX idx_files_receipt_group ON files(receipt_group)"
+    ]
   }
 ];

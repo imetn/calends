@@ -1,7 +1,7 @@
 // 文件中心的浏览器端：上传（先在本地认类型、去掉照片里的位置信息）、生成缩略图（图片缩小、PDF 渲染首页）、改关联、删除。
 // 服务端写入会让账本版本号前进，下一次同步自然拉回；这里先把结果放进本地状态，界面立即可见。
 import { base } from './base.ts';
-import { api, getState, patchState, upsertById } from './store.ts';
+import { api, getState, patchState, refreshNow, upsertById } from './store.ts';
 import { FILE_MAX_BYTES, isImage, sniffMime, type FileAnchor, type FileMeta, type FileMime } from '../../shared/files.ts';
 import { locale, t } from '../../shared/i18n.ts';
 import { loadPdfJs } from './pdf.ts';
@@ -136,11 +136,17 @@ function query(a: Partial<FileAnchor>): string {
 }
 
 const putLocal = (f: FileMeta) => patchState((s) => ({ ...s, files: upsertById(s.files ?? [], f) }));
+/** 缩略图、页数接口回的元数据不带查重结果：本地那条原有的 dupReceipt 保留，不被覆盖成「不重复」 */
+const putDerived = (f: FileMeta) =>
+  patchState((s) => {
+    const had = (s.files ?? []).find((x) => x.id === f.id);
+    return { ...s, files: upsertById(s.files ?? [], had?.dupReceipt ? { ...f, dupReceipt: true } : f) };
+  });
 
 export async function savePdfPages(f: FileMeta, pages: number): Promise<void> {
   if (f.mime !== 'application/pdf' || !Number.isSafeInteger(pages) || pages < 1 || getState().readonly) return;
   const next = await api<FileMeta>(`/api/files/${f.id}/pages`, { method: 'POST', body: JSON.stringify({ pages }) });
-  putLocal(next);
+  putDerived(next);
 }
 
 async function sendThumb(f: FileMeta, body: Blob): Promise<void> {
@@ -155,7 +161,7 @@ async function sendThumb(f: FileMeta, body: Blob): Promise<void> {
     if (info.thumb) {
       const q = info.pages >= 1 ? `?pages=${info.pages}` : '';
       const next = await api<FileMeta>(`/api/files/${f.id}/thumb${q}`, { method: 'POST', body: info.thumb, headers: { 'content-type': info.thumb.type } });
-      putLocal(next);
+      putDerived(next);
     } else if (info.pages >= 1 && f.pages == null) {
       await savePdfPages(f, info.pages);
     }
@@ -164,7 +170,7 @@ async function sendThumb(f: FileMeta, body: Blob): Promise<void> {
   const thumb = await makeThumb(body, f.mime);
   if (!thumb) return;
   const next = await api<FileMeta>(`/api/files/${f.id}/thumb`, { method: 'POST', body: thumb, headers: { 'content-type': thumb.type } });
-  putLocal(next);
+  putDerived(next);
 }
 
 /** 上传一个文件：返回新文件；缩略图（及 PDF 页数）在后台补上，失败不影响上传结果 */
@@ -184,6 +190,50 @@ export async function uploadFile(file: File, anchor: Partial<FileAnchor> = {}): 
       .then((n) => (n ? savePdfPages(meta, n) : undefined))
       .catch(() => {});
   return meta;
+}
+
+/** 打包收款一图多绑：一份文件挂到多笔收款（1 到 8 笔），返回各条记录；缩略图按内容哈希共用，补一次即可 */
+export async function uploadBundledReceipt(
+  file: File,
+  anchors: Array<{ subId: string; date: string; receiptId: string }>,
+): Promise<{ receiptGroup: string | null; files: FileMeta[] }> {
+  const checked = await checkFile(file);
+  if ('error' in checked) throw new Error(checked.error);
+  const body = await prepare(file, checked.mime);
+  const res = await api<{ receiptGroup: string | null; files: FileMeta[] }>('/api/files/bundle-receipt', {
+    method: 'POST',
+    body,
+    headers: {
+      'content-type': 'application/octet-stream',
+      'x-file-name': encodeURIComponent(file.name),
+      'x-file-anchors': encodeURIComponent(JSON.stringify(anchors)),
+    },
+  });
+  patchState((s) => ({ ...s, files: res.files.reduce((list, f) => upsertById(list, f), s.files ?? []) }));
+  const first = res.files[0];
+  const ids = new Set(res.files.map((f) => f.id));
+  // 缩略图与 PDF 页数按内容哈希共用：给第一条补上后，同组其余几条在本地一并标上；查重结果各自保留
+  const spread = () =>
+    patchState((s) => {
+      const done = (s.files ?? []).find((f) => f.id === first.id);
+      if (!done) return s;
+      return {
+        ...s,
+        files: (s.files ?? []).map((f) => (ids.has(f.id) ? { ...f, thumb: done.thumb || f.thumb, ...(done.pages != null ? { pages: done.pages } : {}) } : f)),
+      };
+    });
+  if (first && !first.thumb)
+    void sendThumb(first, body)
+      .then(spread)
+      .catch(() => {});
+  else if (first && first.mime === 'application/pdf' && first.pages == null)
+    void pdfPageCount(body)
+      .then((n) => (n ? savePdfPages(first, n) : undefined))
+      .then(spread)
+      .catch(() => {});
+  // 同一内容别处的记录可能因此变成重复凭证：拉一次最新账本，各条的查重结果以服务端为准
+  void refreshNow();
+  return res;
 }
 
 /** 多个文件依次上传；返回成功的与失败的（带原因），由调用方汇总提示 */

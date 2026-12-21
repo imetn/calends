@@ -473,7 +473,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.plg-detail-risk-high {
+.plg-detail-risk-high,
+.plg-detail-stat strong.plg-detail-risk-high {
   color: var(--red);
 }
 .plg-detail-doc {
@@ -497,6 +498,7 @@
 }
 .plg-detail-note {
   margin: 0;
+  padding-bottom: 12px;
   font-size: var(--fs-1);
   line-height: 1.45;
   color: var(--label-3);
@@ -839,4 +841,24 @@
   .plg-search {
     flex: 1 1 160px;
   }
+}
+
+/* 合租结构化差异：一项变化里的多行明细（金额在首行加粗，日期与期次跟在后面） */
+.plg-diff-lines {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+.plg-diff-lines span {
+  color: var(--label-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 嵌入视图上方的来源标识：靠右的一枚小徽标，不占整行高度 */
+.plg-view-source {
+  display: flex;
+  justify-content: flex-end;
 }

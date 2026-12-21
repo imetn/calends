@@ -191,7 +191,9 @@
       "create_subscription": "Adicionar assinatura",
       "update_subscription": "Editar assinatura",
       "record_payment": "Registrar pagamento",
-      "record_receivable": "Registrar recebimento"
+      "record_receivable": "Registrar recebimento",
+      "set_share": "Configurar compartilhamento",
+      "save_share_member": "Salvar membro"
     },
     "field": {
       "name": "Nome",
@@ -206,7 +208,39 @@
       "tags": "Tags",
       "url": "Site",
       "payments": "Pagamentos",
-      "phases": "Histórico do plano"
+      "phases": "Histórico do plano",
+      "share": "Compartilhamento"
+    },
+    "batchCount": "{count} etapas",
+    "createdPeople": "Pessoas novas na sua lista",
+    "share": {
+      "role": "Papel no compartilhamento",
+      "roleOwner": "Eu organizo",
+      "roleMember": "Eu participo",
+      "seats": "Vagas",
+      "since": "Compartilhado desde",
+      "collectFrom": "Data-base de cobrança",
+      "rule": "Valor do plano",
+      "ruleFee": "Segue o valor do plano",
+      "customFee": "Valor próprio",
+      "memberAdded": "Novo membro: {name}",
+      "memberFee": "Mudança de valor: {name}",
+      "memberRule": "Regra de valor: {name}",
+      "receipt": "Recebimento: {name}",
+      "waiver": "Isenção: {name}",
+      "waiverCount": "Períodos isentos: {count}",
+      "exempt": "Ocupa uma vaga, não paga",
+      "joined": "Entra em {date}",
+      "from": "A partir de {date}",
+      "date": "Data: {date}",
+      "first": {
+        "prorate": "Primeiro período proporcional",
+        "full": "Primeiro período com valor cheio",
+        "free": "Primeiro período grátis"
+      },
+      "firstAmount": "Primeiro período: {amount}",
+      "opening": "Quitado antes do registro: {count} períodos",
+      "periods": "Cobre {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "Ajuste o valor do orçamento (padrão 100) nas configurações após instalar."
       }
     }
+  },
+  "attach": {
+    "title": "Anexar comprovante",
+    "choose": "Escolher arquivo",
+    "confirm": "Anexar",
+    "cancel": "Cancelar",
+    "done": "Comprovante anexado"
   }
 }

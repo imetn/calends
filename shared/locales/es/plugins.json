@@ -191,7 +191,9 @@
       "create_subscription": "Añadir suscripción",
       "update_subscription": "Editar suscripción",
       "record_payment": "Registrar pago",
-      "record_receivable": "Registrar cobro"
+      "record_receivable": "Registrar cobro",
+      "set_share": "Configurar uso compartido",
+      "save_share_member": "Guardar miembro"
     },
     "field": {
       "name": "Nombre",
@@ -206,7 +208,39 @@
       "tags": "Etiquetas",
       "url": "Sitio web",
       "payments": "Pagos",
-      "phases": "Historial del plan"
+      "phases": "Historial del plan",
+      "share": "Compartido"
+    },
+    "batchCount": "{count} pasos",
+    "createdPeople": "Personas nuevas en tu lista",
+    "share": {
+      "role": "Función en el plan compartido",
+      "roleOwner": "Lo organizo yo",
+      "roleMember": "Me uní",
+      "seats": "Plazas",
+      "since": "Compartido desde",
+      "collectFrom": "Fecha base de cobro",
+      "rule": "Cuota del plan",
+      "ruleFee": "Sigue la cuota del plan",
+      "customFee": "Cuota propia",
+      "memberAdded": "Nuevo miembro: {name}",
+      "memberFee": "Cambio de cuota: {name}",
+      "memberRule": "Regla de cuota: {name}",
+      "receipt": "Cobro: {name}",
+      "waiver": "Exención: {name}",
+      "waiverCount": "Periodos exentos: {count}",
+      "exempt": "Ocupa una plaza, no paga",
+      "joined": "Se une el {date}",
+      "from": "Desde el {date}",
+      "date": "Fecha: {date}",
+      "first": {
+        "prorate": "Primer periodo prorrateado",
+        "full": "Primer periodo con cuota completa",
+        "free": "Primer periodo gratis"
+      },
+      "firstAmount": "Primer periodo: {amount}",
+      "opening": "Saldado antes del registro: {count} periodos",
+      "periods": "Cubre {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "Puedes ajustar el importe del presupuesto (por defecto 100) tras instalarlo."
       }
     }
+  },
+  "attach": {
+    "title": "Adjuntar comprobante",
+    "choose": "Elegir archivo",
+    "confirm": "Adjuntar",
+    "cancel": "Cancelar",
+    "done": "Comprobante adjuntado"
   }
 }

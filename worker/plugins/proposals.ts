@@ -1,22 +1,42 @@
 // 受控改账提案（Proposal）：插件页面只能提出「建议」，宿主用自己的 MCP 写工具 dry_run 算出差异，
-// 用户在原生确认卡上逐次确认后，才经同一个工具真正写入。插件不能提供任何展示文案，v1 只开放四个非破坏性动作。
-// 票据一次性：随机 ID、10 分钟有效、绑定目标订阅的 updatedAt 与差异哈希；确认时把「标记已用」与账本写入放进同一个 D1 batch，
-// 并发或重复确认最多执行一次。每个插件每小时最多 20 个提案。
+// 用户在原生确认卡上逐次确认后，才由宿主把算好的结果真正写入。插件不能提供任何展示文案，只开放六个非破坏性动作。
+// 一个提案可以是单步（{ action, args }）或 1 到 8 步的原子组合（{ steps }）：各步按顺序在同一份工作快照上预演，
+// 后一步能看到前一步的结果（先开合租再加成员、同批两车加同一个新成员只建一份名册），确认时整批一次写入或全部不写。
+// 票据一次性：随机 ID、10 分钟有效、绑定所有涉及订阅的批前 updatedAt 与差异哈希；确认时把「标记已用」与账本写入放进同一个 D1 batch，
+// 并发或重复确认最多执行一次。每个插件每小时最多 20 个提案、30 次失败的提案请求（失败也计数，防止反复试探账本）。
+// 零泄露：预演看不到代付订阅与只在代付里出现的人；除新建订阅外都要用精确的订阅 ID；工具报的错（可能含订阅、成员、
+// 名册里的名字与候选列表）一律换成固定的错误码与不含任何账本文字的说明再交给插件。
 import { TOOLS } from '../ai/mcp-tools.ts';
 import { confirmationArgs } from '../ai/assistant.ts';
 import type { Tool, ToolCtx } from '../ai/tool-kit.ts';
-import type { AppState, Subscription } from '../../shared/types.ts';
+import { memberAboard, memberFeePoint, todayIn } from '../../shared/billing.ts';
+import { proxyOnlyPeople } from '../../shared/plugin-mask.ts';
+import type { AppState, Person, ShareMember, Subscription } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 import { RevConflictError, loadState, saveLedgerEdit } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
 import { canonicalJson, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
 
-/** v1 开放的动作：都只新增或修改，不删除任何东西 */
-export const PROPOSAL_ACTIONS = ['create_subscription', 'update_subscription', 'record_payment', 'record_receivable'] as const;
+/** 开放的动作：都只新增或修改，不删除任何东西 */
+export const PROPOSAL_ACTIONS = [
+  'create_subscription',
+  'update_subscription',
+  'record_payment',
+  'record_receivable',
+  'set_share',
+  'save_share_member',
+] as const;
 export type ProposalAction = (typeof PROPOSAL_ACTIONS)[number];
 export const PROPOSAL_TTL_MS = 10 * 60_000;
 export const PROPOSAL_RATE_LIMIT = 20;
+/** 每个插件每小时最多几次失败的提案请求：失败的请求也写一条已作废的记录计数 */
+export const PROPOSAL_FAILURE_LIMIT = 30;
+/** 失败记录的动作名：不是真实动作，toolOf 认不出，确认不了 */
+const FAILED_ACTION = 'failed';
+export const MAX_PROPOSAL_STEPS = 8;
+/** 整份提案请求体的上限（路由按它限长读取） */
+export const PROPOSAL_BODY_MAX_BYTES = 32 * 1024;
 const ARGS_MAX_BYTES = 16 * 1024;
 
 const bad = (msg: string, code: string, status = 400) => new HttpError(status, msg, code);
@@ -29,16 +49,79 @@ export interface DiffEntry {
   /** 数组字段（付款、阶段、应收等）只列新增与删除的条目数 */
   added?: unknown[];
   removed?: number;
+  /** field 为 share 时：宿主逐项列出的合租变化（不截断任何金额），取代 before / after */
+  share?: ShareChange[];
+}
+
+/**
+ * 合租的结构化差异：每项是一种变化，金额、币种、周期与日期都是原值，由确认卡本地化展示。
+ * member 是账本里的成员称呼（宿主取，插件不能提供文案）。
+ */
+export type ShareChange =
+  | { kind: 'role'; before?: 'owner' | 'member'; after?: 'owner' | 'member' }
+  | { kind: 'seats'; before?: number; after?: number }
+  | { kind: 'since' | 'collectFrom'; before?: string; after?: string }
+  | { kind: 'rule'; before?: ShareRuleView; after?: ShareRuleView }
+  | {
+      kind: 'memberAdded';
+      member: string;
+      exempt: boolean;
+      fee?: number;
+      currency?: string;
+      billEvery?: number;
+      joined?: string;
+      firstPeriod?: 'prorate' | 'full' | 'free';
+      firstAmount?: number;
+      /** 期初已结清的期数（paid_until） */
+      openingPeriods?: number;
+    }
+  | { kind: 'memberFee'; member: string; fee: number; currency: string; billEvery: number; from?: string }
+  | { kind: 'memberRule'; member: string; custom: boolean }
+  | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[] }
+  | { kind: 'waiver'; member: string; date: string; periods: string[] };
+
+export interface ShareRuleView {
+  fee: number;
+  currency: string;
+  billEvery: number;
+}
+
+export interface ProposalSummary {
+  subscriptionId: string;
+  subscriptionName: string;
+  isNew: boolean;
+}
+
+export interface ProposalStepView {
+  action: ProposalAction;
+  summary: ProposalSummary;
+  diff: DiffEntry[];
+  /** record_receivable 新记的收款 ID（宿主分配，确认后与此相同） */
+  createdReceiptId?: string;
+  /** save_share_member 新加的成员 ID（宿主分配，确认后与此相同） */
+  createdMemberId?: string;
 }
 
 export interface ProposalView {
   proposalId: string;
   pluginId: string;
   pluginName: string;
+  /** 本批确认后会新建的名册人员（称呼，宿主生成）；没有时不给 */
+  createdPeople?: string[];
+  /** 兼容单步客户端：取第一步 */
   action: ProposalAction;
-  summary: { subscriptionId: string; subscriptionName: string; isNew: boolean };
+  summary: ProposalSummary;
   diff: DiffEntry[];
+  steps: ProposalStepView[];
   expiresAt: string;
+}
+
+export interface ProposalResult {
+  action: ProposalAction;
+  subscriptionId: string;
+  memberId?: string;
+  receiptId?: string;
+  date?: string;
 }
 
 const canWrite = (p: InstalledPlugin | undefined): p is InstalledPlugin =>
@@ -50,10 +133,19 @@ async function proposer(env: Env, pluginId: string): Promise<InstalledPlugin> {
   return p;
 }
 
-const toolOf = (action: string): Tool => {
-  if (!(PROPOSAL_ACTIONS as readonly string[]).includes(action)) throw bad('action not allowed', 'action_forbidden', 403);
+const toolOf = (action: unknown): Tool => {
+  if (typeof action !== 'string' || !(PROPOSAL_ACTIONS as readonly string[]).includes(action)) throw bad('action not allowed', 'action_forbidden', 403);
   return TOOLS.find((x) => x.name === action)!;
 };
+
+const forbid = (msg: string) => bad(msg, 'action_forbidden', 403);
+/** 找不到目标：不说是哪条、也不给候选，插件不能据此探测账本 */
+const notFound = () => bad('target not found', 'not_found', 404);
+const isBlank = (v: unknown) => typeof v === 'string' && !v.trim();
+
+/** 更新已有成员时只放行这些键：调价与改跟随规则；其余（退出、退款、期初结清、加入日、换绑名册、联系方式、备注）一律拒绝 */
+const MEMBER_UPDATE_KEYS = new Set(['subscription', 'member', 'fee', 'fee_currency', 'bill_every', 'follow_rule', 'fee_from']);
+const MEMBER_TEXT_KEYS = ['contact', 'contact_via', 'account', 'note', 'source', 'name'];
 
 /** 按动作收紧参数：去掉 dry_run，不许改写或删除既有记录 */
 function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown> {
@@ -62,18 +154,61 @@ function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown
   if (new TextEncoder().encode(text).byteLength > ARGS_MAX_BYTES) throw bad('args too large', 'too_large', 413);
   const args = JSON.parse(text, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v)) as Record<string, unknown>;
   delete args.dry_run;
-  if (action === 'record_payment' && args.replace !== undefined) throw bad('replacing a payment is not allowed', 'action_forbidden', 403);
-  if (action === 'update_subscription' && isObj(args.set)) {
-    if (args.set.settlement === null) throw bad('clearing separate settlement is not allowed', 'action_forbidden', 403);
-    if (args.set.shift_billing !== undefined && args.set.shift_billing !== false) throw bad('shifting billing anchor is not allowed', 'action_forbidden', 403);
+  if (action === 'record_payment' && args.replace !== undefined) throw forbid('replacing a payment is not allowed');
+  if (action === 'update_subscription') {
+    if (args.shift_billing !== undefined && args.shift_billing !== false) throw forbid('shifting billing anchor is not allowed');
+    if (isObj(args.set)) {
+      if (args.set.settlement === null) throw forbid('clearing separate settlement is not allowed');
+      if (args.set.shift_billing !== undefined && args.set.shift_billing !== false) throw forbid('shifting billing anchor is not allowed');
+    }
   }
   if (action === 'record_receivable') {
     const a = args.action ?? 'record';
-    if (a !== 'record' && a !== 'waive') throw bad('only record and waive are allowed', 'action_forbidden', 403);
-    if (args.id !== undefined) throw bad('record id is assigned by the host', 'action_forbidden', 403);
+    if (a !== 'record' && a !== 'waive') throw forbid('only record and waive are allowed');
+    if (args.id !== undefined) throw forbid('record id is assigned by the host');
+    // 只记合租收款：代付永远不出境；按人自动挑目标会做模糊匹配，也不放行
+    if (args.kind !== undefined && args.kind !== 'share') throw forbid('only shared plan receivables are allowed');
+    if (args.person !== undefined) throw forbid('use subscription and member ids');
+    args.kind = 'share';
   }
-  if (action === 'create_subscription' && args.id !== undefined) throw bad('subscription id is assigned by the host', 'action_forbidden', 403);
+  if (action === 'create_subscription' && args.id !== undefined) throw forbid('subscription id is assigned by the host');
+  if (action === 'set_share') {
+    // 只许开启或调整「我组织的合租」：不许停掉合租（none）、改成我参与别人的（member），也不许抹掉已有的起始日与收款基准
+    if (args.role !== 'owner') throw forbid('only the owner role is allowed');
+    if (args.since === null || args.collect_from === null) throw forbid('clearing share anchors is not allowed');
+  }
+  if (action === 'save_share_member') {
+    if (args.id !== undefined) throw forbid('member id is assigned by the host');
+    // 不许用 null 抹掉任何东西（期初结清、加入日、退出、退款、首期金额、名册关联），也不许用空白串清空联系方式与备注
+    for (const [k, v] of Object.entries(args)) if (v === null) throw forbid(`clearing ${k} is not allowed`);
+    for (const k of MEMBER_TEXT_KEYS) if (isBlank(args[k])) throw forbid(`clearing ${k} is not allowed`);
+    if (args.member !== undefined) {
+      // 更新已有成员：严格白名单
+      for (const k of Object.keys(args)) if (!MEMBER_UPDATE_KEYS.has(k)) throw forbid(`changing ${k} of an existing member is not allowed`);
+    }
+  }
   return args;
+}
+
+/** 请求体 → 各步：兼容旧的单步 { action, args } 与新的 { steps: [...] } */
+function parseSteps(body: unknown): Array<{ action: ProposalAction; args: Record<string, unknown> }> {
+  if (!isObj(body)) throw bad('invalid proposal', 'invalid_request');
+  if (new TextEncoder().encode(JSON.stringify(body)).byteLength > PROPOSAL_BODY_MAX_BYTES) throw bad('proposal too large', 'too_large', 413);
+  const raw: unknown[] =
+    body.steps !== undefined
+      ? Array.isArray(body.steps)
+        ? body.steps
+        : (() => {
+            throw bad('steps must be an array', 'invalid_request');
+          })()
+      : [{ action: body.action, args: body.args }];
+  if (body.steps !== undefined && body.action !== undefined) throw bad('use either action or steps', 'invalid_request');
+  if (raw.length < 1 || raw.length > MAX_PROPOSAL_STEPS) throw bad(`a proposal has 1 to ${MAX_PROPOSAL_STEPS} steps`, 'invalid_request');
+  return raw.map((x) => {
+    if (!isObj(x) || typeof x.action !== 'string') throw bad('invalid proposal', 'invalid_request');
+    const action = toolOf(x.action).name as ProposalAction;
+    return { action, args: cleanArgs(action, x.args) };
+  });
 }
 
 /** 数组字段的差异：按规范 JSON 比较条目 */
@@ -93,78 +228,339 @@ export function diffSubscription(before: Subscription | undefined, after: Subscr
   const out: DiffEntry[] = [];
   for (const k of keys) {
     if (canonicalJson(b[k]) === canonicalJson(a[k])) continue;
+    if (k === 'share') {
+      out.push({ field: 'share', share: diffShare(before?.share, after.share) });
+      continue;
+    }
     if (Array.isArray(b[k]) || Array.isArray(a[k])) out.push({ field: k, ...arrayDiff((b[k] as unknown[]) ?? [], (a[k] as unknown[]) ?? []) });
     else out.push({ field: k, ...(b[k] !== undefined ? { before: b[k] } : {}), ...(a[k] !== undefined ? { after: a[k] } : {}) });
   }
   return out;
 }
 
-interface Preview {
+interface BatchStep {
+  action: ProposalAction;
+  /** 冻住的参数：生成的 ID、默认值与模糊引用都钉死，确认重算时得到同一份差异 */
   args: Record<string, unknown>;
-  before?: Subscription;
-  after: Subscription;
-  diff: DiffEntry[];
+  view: ProposalStepView;
+  result: ProposalResult;
 }
 
-/** 跑宿主自己的 dry_run：只允许改动恰好一条订阅，不许顺带建分类、改设置或删任何东西 */
-async function preview(env: Env, tool: Tool, args: Record<string, unknown>, st: AppState): Promise<Preview> {
-  const ctx: ToolCtx = {
-    env,
-    overlay: new Map(),
-    access: { client: 'assistant', scope: 'write' },
-    store: { loadState: async () => st, saveLedgerEdit: async () => Promise.reject(new Error('preview only')) },
-  };
-  let result: unknown;
-  try {
-    result = await tool.run({ ...args, dry_run: true }, ctx);
-  } catch (e) {
-    if (e instanceof HttpError) throw e;
-    throw bad(e instanceof Error ? e.message : String(e), 'invalid_proposal');
+interface BatchPreview {
+  steps: BatchStep[];
+  /** 本批改动的订阅（按 ID 去重，取最后一步之后的样子） */
+  changed: Subscription[];
+  /** 本批新建的名册人员（只增不改） */
+  createdPeople: Person[];
+  /** 合并新人员后的完整名册；没有新人员时为 undefined，不写名册 */
+  people?: Person[];
+  /** 所有涉及订阅在批前的 updatedAt；新建的记为 null */
+  targetVersions: Record<string, string | null>;
+}
+
+const scopeError = () => bad('a proposal step must change exactly one subscription', 'proposal_scope');
+const rewriteError = () => forbid('a proposal may not rewrite or remove existing records');
+
+/** 预演给工具看的账本：去掉代付订阅与只在代付里出现的人（与 plugin-mask 同一份名单） */
+function isolate(st: AppState): AppState {
+  const hidden = proxyOnlyPeople(st);
+  return { ...st, subscriptions: st.subscriptions.filter((s) => !s.proxy), people: (st.people ?? []).filter((p) => !hidden.has(p.id)) };
+}
+
+/** 成员引用：精确 ID，或在这条订阅里唯一的同名（不分大小写）；不做包含匹配，找不到或不唯一都只说找不到 */
+function exactMember(s: Subscription, ref: unknown): ShareMember {
+  if (typeof ref !== 'string' || !ref.trim()) throw notFound();
+  const members = s.share?.members ?? [];
+  const byId = members.find((m) => m.id === ref);
+  if (byId) return byId;
+  const q = ref.trim().toLowerCase();
+  const named = members.filter((m) => m.name.trim().toLowerCase() === q);
+  if (named.length !== 1) throw notFound();
+  return named[0];
+}
+
+/**
+ * 按当前工作快照钉死引用并做与状态相关的检查：订阅必须是精确 ID（新建除外），成员与名册人员只认精确引用；
+ * set_share 不许翻转我参与的合租、不许回溯规则生效日、不许把座位缩到装不下在座成员、不许改已有的起始日与收款基准；
+ * 调价生效日不许早于今天。钉死后的参数原样交给工具，工具不会再做模糊匹配。
+ */
+function pinArgs(action: ProposalAction, raw: Record<string, unknown>, view: AppState, today: string): Record<string, unknown> {
+  const args = { ...raw };
+  if (action === 'create_subscription') return args;
+  const sub = typeof args.subscription === 'string' ? view.subscriptions.find((s) => s.id === args.subscription) : undefined;
+  if (!sub) throw notFound();
+  if (action === 'set_share') {
+    const cur = sub.share;
+    if (cur?.role === 'member') throw forbid('changing a plan I joined is not allowed');
+    if (args.rule_from !== undefined && (typeof args.rule_from !== 'string' || args.rule_from < today)) throw forbid('rule_from cannot be in the past');
+    if (args.seats !== undefined) {
+      const aboard = (cur?.members ?? []).filter((m) => memberAboard(m, today)).length;
+      if (typeof args.seats !== 'number' || args.seats < aboard + 1) throw forbid('seats cannot drop below the members aboard');
+    }
+    if (cur && (cur.since || cur.collectFrom)) {
+      if (args.since !== undefined && args.since !== cur.since) throw forbid('changing since is not allowed');
+      if (args.collect_from !== undefined && args.collect_from !== cur.collectFrom) throw forbid('changing collect_from is not allowed');
+    }
   }
-  const changed = [...ctx.overlay!.entries()];
-  if (changed.length !== 1 || !changed[0][1] || (ctx.draftState && Object.keys(ctx.draftState).length))
-    throw bad('a proposal must change exactly one subscription', 'proposal_scope');
-  const after = changed[0][1];
-  const before = st.subscriptions.find((s) => s.id === after.id);
-  const frozen = confirmationArgs(tool.name, args, result);
-  // 名字或模糊引用一律钉成订阅 ID：确认时不能因同名订阅指向另一条
-  if (tool.name !== 'create_subscription') frozen.subscription = after.id;
-  return { args: frozen, before, after, diff: diffSubscription(before, after) };
+  if (action === 'save_share_member') {
+    if (args.member !== undefined) {
+      args.member = exactMember(sub, args.member).id;
+      if (args.fee_from !== undefined && (typeof args.fee_from !== 'string' || args.fee_from < today)) throw forbid('fee_from cannot be in the past');
+    }
+    if (args.person !== undefined) {
+      if (typeof args.person !== 'string' || !(view.people ?? []).some((p) => p.id === args.person)) throw notFound();
+    }
+  }
+  if (action === 'record_receivable') args.member = exactMember(sub, args.member).id;
+  return args;
 }
 
-const payloadHash = (action: string, args: unknown, diff: unknown) => sha256Hex(canonicalJson({ action, args, diff }));
+const keep = (v: unknown) => v !== undefined && v !== null && v !== '';
+const MEMBER_KEPT_FIELDS = ['contact', 'contactVia', 'account', 'note', 'source', 'personId', 'joined', 'left', 'leaveRefund'] as const;
+
+/**
+ * 后置不变量（纵深防御）：既有成员不许消失；既有收款（含期初结清）与免收逐条原样保留；
+ * 已有的联系方式、备注、来源、名册关联、加入日、退出日与退款不许被清空或改写；合租角色不许翻转或被关掉。
+ */
+export function assertPreserved(prev: Subscription | undefined, after: Subscription): void {
+  if (!prev?.share) return;
+  if (!after.share || after.share.role !== prev.share.role) throw rewriteError();
+  const next = new Map(after.share.members.map((m) => [m.id, m]));
+  for (const m of prev.share.members) {
+    const n = next.get(m.id);
+    if (!n) throw rewriteError();
+    for (const kind of ['receipts', 'waivers'] as const) {
+      const now = new Map((n[kind] ?? []).map((r) => [r.id, canonicalJson(r)]));
+      for (const r of m[kind] ?? []) if (now.get(r.id) !== canonicalJson(r)) throw rewriteError();
+    }
+    for (const f of MEMBER_KEPT_FIELDS) if (keep(m[f]) && canonicalJson(m[f]) !== canonicalJson(n[f])) throw rewriteError();
+  }
+}
+
+const ruleView = (r: { fee: number; currency: string; billEvery: number } | undefined): ShareRuleView | undefined =>
+  r ? { fee: r.fee, currency: r.currency, billEvery: r.billEvery } : undefined;
+
+/** 合租的结构化差异：顶层设置、按成员 ID 对比新增与调价、按收款 / 免收 ID 列出新增的记录 */
+export function diffShare(before: Subscription['share'], after: Subscription['share']): ShareChange[] {
+  const out: ShareChange[] = [];
+  const b = before;
+  const a = after;
+  if (b?.role !== a?.role) out.push({ kind: 'role', ...(b ? { before: b.role } : {}), ...(a ? { after: a.role } : {}) });
+  if (b?.seats !== a?.seats) out.push({ kind: 'seats', ...(b ? { before: b.seats } : {}), ...(a ? { after: a.seats } : {}) });
+  for (const k of ['since', 'collectFrom'] as const)
+    if (b?.[k] !== a?.[k]) out.push({ kind: k, ...(b?.[k] ? { before: b[k] } : {}), ...(a?.[k] ? { after: a[k] } : {}) });
+  if (canonicalJson(ruleView(b?.rule)) !== canonicalJson(ruleView(a?.rule)))
+    out.push({ kind: 'rule', ...(b?.rule ? { before: ruleView(b.rule) } : {}), ...(a?.rule ? { after: ruleView(a.rule) } : {}) });
+  const old = new Map((b?.members ?? []).map((m) => [m.id, m]));
+  for (const m of a?.members ?? []) {
+    const p = old.get(m.id);
+    if (!p) {
+      const opening = (m.receipts ?? []).filter((r) => r.opening).reduce((n, r) => n + r.periods.length, 0);
+      out.push({
+        kind: 'memberAdded',
+        member: m.name,
+        exempt: !!m.exempt,
+        ...(m.fee != null ? { fee: m.fee } : {}),
+        ...(m.feeCurrency ? { currency: m.feeCurrency } : {}),
+        ...(m.billEvery != null ? { billEvery: m.billEvery } : {}),
+        ...(m.joined ? { joined: m.joined } : {}),
+        ...(m.firstPeriod ? { firstPeriod: m.firstPeriod } : {}),
+        ...(m.firstAmount != null ? { firstAmount: m.firstAmount } : {}),
+        ...(opening ? { openingPeriods: opening } : {}),
+      });
+    } else {
+      // 调价：新加或改过的收费点逐条列出；没有收费历史的旧成员看当前收费三项
+      // 只列真正改了收费的点：把旧成员当时已在收的标准补记成收费点（金额、币种、周期都没变）不算调价
+      const points = new Map((p.feeHistory ?? []).map((x) => [x.from, canonicalJson(x)]));
+      const changed = (m.feeHistory ?? []).filter((x) => {
+        if (points.get(x.from) === canonicalJson(x)) return false;
+        const was = memberFeePoint(p, x.from);
+        const fee = was?.fee ?? p.fee;
+        const currency = was?.currency ?? p.feeCurrency;
+        const every = was?.billEvery ?? p.billEvery;
+        return !(fee === x.fee && currency === x.currency && every === x.billEvery);
+      });
+      for (const x of changed) out.push({ kind: 'memberFee', member: m.name, fee: x.fee, currency: x.currency, billEvery: x.billEvery, from: x.from });
+      if (!changed.length && (p.fee !== m.fee || p.feeCurrency !== m.feeCurrency || p.billEvery !== m.billEvery) && m.fee != null)
+        out.push({ kind: 'memberFee', member: m.name, fee: m.fee, currency: m.feeCurrency ?? '', billEvery: m.billEvery ?? 1 });
+      if (!!p.custom !== !!m.custom) out.push({ kind: 'memberRule', member: m.name, custom: !!m.custom });
+    }
+    const seen = new Set([...(p?.receipts ?? []), ...(p?.waivers ?? [])].map((r) => r.id));
+    for (const r of m.receipts ?? [])
+      if (!seen.has(r.id) && !r.opening)
+        out.push({ kind: 'receipt', member: m.name, amount: r.amount, currency: r.currency, date: r.date, periods: [...r.periods] });
+    for (const w of m.waivers ?? []) if (!seen.has(w.id)) out.push({ kind: 'waiver', member: m.name, date: w.date, periods: [...w.periods] });
+  }
+  return out;
+}
+
+/**
+ * 顺序串联预演：维护一份工作快照，逐步跑宿主工具的 dry_run。每步只许改动恰好一条订阅；
+ * 唯一允许的附带改动是 save_share_member 在名册末尾追加全新的人（不许删改已有的人，不许碰设置、支付方式与分类）。
+ * 每步的结果并回工作快照，供下一步读取。
+ */
+async function previewBatch(env: Env, input: Array<{ action: ProposalAction; args: Record<string, unknown> }>, st: AppState): Promise<BatchPreview> {
+  let working: AppState = st;
+  const original = new Map(st.subscriptions.map((s) => [s.id, s]));
+  const targetVersions: Record<string, string | null> = {};
+  const changed = new Map<string, Subscription>();
+  const createdPeople: Person[] = [];
+  const steps: BatchStep[] = [];
+  const today = todayIn(st.settings.timezone);
+  for (const step of input) {
+    const { action } = step;
+    const tool = toolOf(action);
+    const full = working;
+    // 工具只看得到隔离后的账本：代付订阅与只在代付里出现的人都不在里面
+    const snapshot = isolate(full);
+    const args = pinArgs(action, step.args, snapshot, today);
+    const ctx: ToolCtx = {
+      env,
+      overlay: new Map(),
+      access: { client: 'assistant', scope: 'write' },
+      store: { loadState: async () => snapshot, saveLedgerEdit: async () => Promise.reject(new Error('preview only')) },
+    };
+    let result: unknown;
+    try {
+      result = await tool.run({ ...args, dry_run: true }, ctx);
+    } catch {
+      // 工具的错误可能带订阅、成员与名册里的名字或候选列表：一律换成固定说明，不透传原文
+      throw bad('the proposal cannot be applied to the ledger', 'invalid_proposal');
+    }
+    const entries = [...ctx.overlay!.entries()];
+    if (entries.length !== 1 || !entries[0][1] || entries[0][1].id !== entries[0][0]) throw scopeError();
+    const after = entries[0][1];
+    const prev = snapshot.subscriptions.find((s) => s.id === after.id);
+    // 代付订阅既看不到也改不了；新建的也不许带代付
+    if (prev?.proxy || after.proxy || full.subscriptions.some((s) => s.id === after.id && s.proxy)) throw scopeError();
+    assertPreserved(prev, after);
+    // 附带改动只认名册追加：已有的人逐个原样保留，新的人 ID 不得与已有的重复
+    let added: Person[] = [];
+    if (ctx.draftState) {
+      const keys = Object.keys(ctx.draftState);
+      if (keys.some((k) => k !== 'people')) throw scopeError();
+      if (keys.length) {
+        const before = snapshot.people ?? [];
+        const next = ctx.draftState.people ?? [];
+        if (action !== 'save_share_member' || next.length < before.length || before.some((p, i) => canonicalJson(p) !== canonicalJson(next[i])))
+          throw scopeError();
+        added = next.slice(before.length);
+        const ids = new Set([...before, ...(full.people ?? [])].map((p) => p.id));
+        for (const p of added) {
+          if (!p || typeof p.id !== 'string' || ids.has(p.id)) throw scopeError();
+          ids.add(p.id);
+        }
+      }
+    }
+    const frozen = confirmationArgs(tool.name, args, result);
+    // 名字或模糊引用一律钉成订阅 ID：确认时不能因同名订阅指向另一条
+    if (tool.name !== 'create_subscription') frozen.subscription = after.id;
+    if (!Object.hasOwn(targetVersions, after.id)) {
+      const o = original.get(after.id);
+      targetVersions[after.id] = o ? (o.updatedAt ?? '') : null;
+    }
+    const r = (result ?? {}) as { member?: { id?: unknown }; after?: { id?: unknown; date?: unknown; amount?: unknown } };
+    const isNewMember = action === 'save_share_member' && args.member === undefined && typeof r.member?.id === 'string';
+    const receipt =
+      action === 'record_receivable' && r.after && typeof r.after.id === 'string' && 'amount' in r.after
+        ? (r.after as { id: string; date?: unknown })
+        : undefined;
+    const memberId = (action === 'save_share_member' || action === 'record_receivable') && typeof r.member?.id === 'string' ? r.member.id : undefined;
+    const view: ProposalStepView = {
+      action,
+      summary: { subscriptionId: after.id, subscriptionName: after.name, isNew: !original.has(after.id) },
+      diff: diffSubscription(prev, after),
+      ...(receipt ? { createdReceiptId: receipt.id } : {}),
+      ...(isNewMember ? { createdMemberId: r.member!.id as string } : {}),
+    };
+    steps.push({
+      action,
+      args: frozen,
+      view,
+      result: {
+        action,
+        subscriptionId: after.id,
+        ...(memberId ? { memberId } : {}),
+        ...(receipt ? { receiptId: receipt.id, ...(typeof receipt.date === 'string' ? { date: receipt.date } : {}) } : {}),
+      },
+    });
+    changed.delete(after.id);
+    changed.set(after.id, after);
+    createdPeople.push(...added);
+    // 结果并回完整快照（代付与私密联系人原样留着，只是工具看不到）
+    working = {
+      ...full,
+      subscriptions: prev ? full.subscriptions.map((s) => (s.id === after.id ? after : s)) : [...full.subscriptions, after],
+      ...(added.length ? { people: [...(full.people ?? []), ...added] } : {}),
+    };
+  }
+  return {
+    steps,
+    changed: [...changed.values()],
+    createdPeople,
+    ...(createdPeople.length ? { people: working.people ?? [] } : {}),
+    targetVersions,
+  };
+}
+
+/** 票据哈希：覆盖每步的动作、冻住的参数、差异与新建的人；单步旧票据沿用旧公式 */
+const batchHash = (pv: BatchPreview) =>
+  sha256Hex(canonicalJson({ v: 2, steps: pv.steps.map((s) => ({ action: s.action, args: s.args, diff: s.view.diff })), people: pv.createdPeople }));
+const legacyHash = (action: string, args: unknown, diff: unknown) => sha256Hex(canonicalJson({ action, args, diff }));
 
 /** 提一个提案：校验、限流、跑 dry_run，存下票据；返回的一切文字都由宿主生成 */
 export async function createProposal(env: Env, pluginId: string, body: unknown, now = Date.now()): Promise<ProposalView> {
   const p = await proposer(env, pluginId);
-  if (!isObj(body) || typeof body.action !== 'string') throw bad('invalid proposal', 'invalid_request');
-  const tool = toolOf(body.action);
-  const action = tool.name as ProposalAction;
-  const args = cleanArgs(action, body.args);
-  const st = await loadState(env, false);
-  const pv = await preview(env, tool, args, st);
+  const hourAgo = new Date(now - 3_600_000).toISOString();
+  const failures = await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_proposals WHERE plugin_id = ?1 AND action = ?2 AND created_at > ?3')
+    .bind(p.id, FAILED_ACTION, hourAgo)
+    .first<number>('n');
+  if ((failures ?? 0) >= PROPOSAL_FAILURE_LIMIT) throw bad('too many proposals, try again later', 'rate_limited', 429);
+  let pv: BatchPreview;
+  try {
+    const input = parseSteps(body);
+    const st = await loadState(env, false);
+    pv = await previewBatch(env, input, st);
+  } catch (e) {
+    // 失败也记一条已作废的记录：反复试探账本的插件很快会被限流
+    await env.DB.prepare(
+      `INSERT INTO plugin_proposals (id, plugin_id, action, target_id, target_updated_at, payload_hash, payload, expires_at, used_at, created_at)
+       VALUES (?1, ?2, ?3, NULL, NULL, '', '{}', ?4, ?5, ?5)`,
+    )
+      .bind(crypto.randomUUID(), p.id, FAILED_ACTION, new Date(now + 3_600_000).toISOString(), new Date(now).toISOString())
+      .run()
+      .catch(() => undefined);
+    throw e instanceof HttpError ? e : bad('the proposal cannot be applied to the ledger', 'invalid_proposal');
+  }
   const id = crypto.randomUUID();
   const expiresAt = new Date(now + PROPOSAL_TTL_MS).toISOString();
-  const hash = await payloadHash(action, pv.args, pv.diff);
-  const payload = { args: pv.args, diff: pv.diff, summary: { name: pv.after.name, isNew: !pv.before } };
+  const hash = await batchHash(pv);
+  const first = pv.steps[0];
+  const payload = {
+    v: 2,
+    steps: pv.steps.map((s) => ({ action: s.action, args: s.args })),
+    targetVersions: pv.targetVersions,
+    summary: { name: first.view.summary.subscriptionName, isNew: first.view.summary.isNew },
+  };
   // 限流与写入同一条语句：并发提交也数得准
   const res = await env.DB.prepare(
     `INSERT INTO plugin_proposals (id, plugin_id, action, target_id, target_updated_at, payload_hash, payload, expires_at, used_at, created_at)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9
-     WHERE (SELECT COUNT(*) FROM plugin_proposals WHERE plugin_id = ?2 AND created_at > ?10) < ?11`,
+     WHERE (SELECT COUNT(*) FROM plugin_proposals WHERE plugin_id = ?2 AND action <> ?12 AND created_at > ?10) < ?11`,
   )
     .bind(
       id,
       p.id,
-      action,
-      pv.after.id,
-      pv.before ? (pv.before.updatedAt ?? '') : null,
+      pv.steps.length === 1 ? first.action : 'batch',
+      first.view.summary.subscriptionId,
+      pv.targetVersions[first.view.summary.subscriptionId],
       hash,
       JSON.stringify(payload),
       expiresAt,
       new Date(now).toISOString(),
-      new Date(now - 3_600_000).toISOString(),
+      hourAgo,
       PROPOSAL_RATE_LIMIT,
+      FAILED_ACTION,
     )
     .run();
   if (!res.meta?.changes) throw bad('too many proposals, try again later', 'rate_limited', 429);
@@ -172,9 +568,11 @@ export async function createProposal(env: Env, pluginId: string, body: unknown, 
     proposalId: id,
     pluginId: p.id,
     pluginName: p.manifest.name,
-    action,
-    summary: { subscriptionId: pv.after.id, subscriptionName: pv.after.name, isNew: !pv.before },
-    diff: pv.diff,
+    ...(pv.createdPeople.length ? { createdPeople: pv.createdPeople.map((x) => x.name) } : {}),
+    action: first.action,
+    summary: first.view.summary,
+    diff: first.view.diff,
+    steps: pv.steps.map((s) => s.view),
     expiresAt,
   };
 }
@@ -211,47 +609,52 @@ const ticketStmts = (env: Env, id: string, nowIso: string): D1PreparedStatement[
 const isUsedConflict = (e: unknown) => /plugin_meta\.key/.test(String((e as { message?: unknown })?.message ?? e));
 
 /**
- * 用户确认：插件仍启用且有 proposal:write、票据未用未过期、目标订阅的 updatedAt 没变、重算的差异哈希与票据一致，
- * 才经同一个工具真正写入；票据标记与账本写入同事务。任何一项不符都不写入。
+ * 用户确认：插件仍启用且有 proposal:write、票据未用未过期、所有涉及订阅的 updatedAt 都没变、重算的差异哈希与票据一致，
+ * 才把本批算好的订阅与新建的人连同票据标记放进同一个 D1 batch 一次写入。任何一项不符都不写入；不删除任何东西。
  */
-export async function confirmProposal(env: Env, proposalId: string, now = Date.now()): Promise<{ confirmed: true; proposalId: string }> {
+export async function confirmProposal(
+  env: Env,
+  proposalId: string,
+  now = Date.now(),
+): Promise<{ confirmed: true; proposalId: string; results: ProposalResult[] }> {
   const row = await liveProposal(env, proposalId, now);
   await proposer(env, row.plugin_id);
-  const tool = toolOf(row.action);
-  const { args } = JSON.parse(row.payload) as { args: Record<string, unknown> };
-  const st = await loadState(env, false);
-  const target = st.subscriptions.find((s) => s.id === row.target_id);
-  if (row.target_updated_at === null ? !!target : !target || (target.updatedAt ?? '') !== row.target_updated_at)
-    throw bad('the subscription changed after this proposal was made', 'write_conflict', 409);
-  const pv = await preview(env, tool, args, st);
-  if ((await payloadHash(row.action, pv.args, pv.diff)) !== row.payload_hash) throw bad('the proposal no longer matches the ledger', 'write_conflict', 409);
-  const nowIso = new Date(now).toISOString();
-  let wrote = false;
-  const ctx: ToolCtx = {
-    env,
-    access: { client: 'assistant', scope: 'write' },
-    store: {
-      loadState: async () => st,
-      saveLedgerEdit: async (patch, deletedMethods, deletedSubscriptions) => {
-        if (deletedMethods.length || deletedSubscriptions.length) throw bad('a proposal may not delete anything', 'action_forbidden', 403);
-        await saveLedgerEdit(env, patch, deletedMethods, deletedSubscriptions, st.rev, ticketStmts(env, row.id, nowIso));
-        wrote = true;
-      },
-    },
+  const payload = JSON.parse(row.payload) as {
+    v?: number;
+    args?: Record<string, unknown>;
+    steps?: Array<{ action: string; args: Record<string, unknown> }>;
+    targetVersions?: Record<string, string | null>;
   };
+  const legacy = !Array.isArray(payload.steps);
+  const input = (legacy ? [{ action: row.action, args: payload.args ?? {} }] : payload.steps!).map((x) => ({
+    action: toolOf(x.action).name as ProposalAction,
+    args: isObj(x.args) ? x.args : {},
+  }));
+  if (input.length < 1 || input.length > MAX_PROPOSAL_STEPS) throw bad('invalid proposal', 'invalid_proposal');
+  const versions = legacy || !isObj(payload.targetVersions) ? { [row.target_id ?? '']: row.target_updated_at } : payload.targetVersions!;
+  const st = await loadState(env, false);
+  for (const [subId, ver] of Object.entries(versions)) {
+    const cur = st.subscriptions.find((s) => s.id === subId);
+    if (ver === null ? !!cur : !cur || (cur.updatedAt ?? '') !== ver) throw bad('the subscription changed after this proposal was made', 'write_conflict', 409);
+  }
+  const pv = await previewBatch(env, input, st);
+  // 重算后涉及的订阅必须与票据记下的完全一致：不许确认时多改一条
+  const sameTargets =
+    Object.keys(pv.targetVersions).length === Object.keys(versions).length && Object.keys(pv.targetVersions).every((k) => Object.hasOwn(versions, k));
+  const hash = legacy ? await legacyHash(row.action, pv.steps[0].args, pv.steps[0].view.diff) : await batchHash(pv);
+  if (!sameTargets || hash !== row.payload_hash) throw bad('the proposal no longer matches the ledger', 'write_conflict', 409);
+  const nowIso = new Date(now).toISOString();
+  // 存储层会给订阅记 updatedAt：写副本
+  const patch: Partial<AppState> = { subscriptions: pv.changed.map((s) => ({ ...s })), ...(pv.people ? { people: pv.people } : {}) };
   try {
-    await tool.run({ ...pv.args, dry_run: false }, ctx);
+    await saveLedgerEdit(env, patch, [], [], st.rev, ticketStmts(env, row.id, nowIso));
   } catch (e) {
     if (isUsedConflict(e)) throw bad('proposal already used', 'proposal_used', 409);
     if (e instanceof RevConflictError || e instanceof WriteConflict) throw bad('the ledger changed, try again', 'write_conflict', 409);
     if (e instanceof HttpError) throw e;
-    throw bad(e instanceof Error ? e.message : String(e), 'invalid_proposal');
+    throw bad('the proposal cannot be applied to the ledger', 'invalid_proposal');
   }
-  if (!wrote) {
-    const r = await env.DB.batch(ticketStmts(env, row.id, nowIso)).catch(() => undefined);
-    if (!r) throw bad('proposal already used', 'proposal_used', 409);
-  }
-  return { confirmed: true, proposalId: row.id };
+  return { confirmed: true, proposalId: row.id, results: pv.steps.map((s) => s.result) };
 }
 
 /** 用户拒绝：票据作废，不写账本 */

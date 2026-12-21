@@ -553,6 +553,9 @@ test('取消不分摊：生效日前没结清的期记成免收，不补收不�
   const due = memberDues(after, '2026-05-10', 'CNY')[0];
   assert.equal(due.owed, 10);
   assert.equal(due.periodsOwed, 1);
+  // 免收 ID 是确定的：同一成员同一组期次重算得到同一条（预演与确认一致）
+  assert.equal(waiveExemptSpan(s, m, '2026-05-01', '2026-05-10', 'CNY').waivers![0].id, back.waivers![0].id);
+  assert.notEqual(waiveExemptSpan(s, { ...m, id: 'other' }, '2026-05-01', '2026-05-10', 'CNY').waivers![0].id, back.waivers![0].id);
   // 没有要免的期时原样返回
   assert.equal(waiveExemptSpan(s, m, '2026-03-01', '2026-03-10', 'CNY'), m);
 });

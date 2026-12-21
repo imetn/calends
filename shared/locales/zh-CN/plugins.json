@@ -191,7 +191,9 @@
       "create_subscription": "新建订阅",
       "update_subscription": "修改订阅",
       "record_payment": "记录付款",
-      "record_receivable": "记录收款"
+      "record_receivable": "记录收款",
+      "set_share": "设置合租",
+      "save_share_member": "保存合租成员"
     },
     "field": {
       "name": "名称",
@@ -206,7 +208,39 @@
       "tags": "标签",
       "url": "网站",
       "payments": "付款记录",
-      "phases": "套餐历史"
+      "phases": "套餐历史",
+      "share": "合租"
+    },
+    "batchCount": "共 {count} 步",
+    "createdPeople": "将新建的名册人员",
+    "share": {
+      "role": "合租角色",
+      "roleOwner": "我组织的",
+      "roleMember": "我参与的",
+      "seats": "座位",
+      "since": "开始合租",
+      "collectFrom": "收款基准日",
+      "rule": "统一收费",
+      "ruleFee": "按车的收费规则",
+      "customFee": "自定收费",
+      "memberAdded": "新成员：{name}",
+      "memberFee": "调价：{name}",
+      "memberRule": "收费方式：{name}",
+      "receipt": "收款：{name}",
+      "waiver": "免收：{name}",
+      "waiverCount": "免收 {count} 期",
+      "exempt": "占座不分摊",
+      "joined": "{date} 加入",
+      "from": "{date} 起生效",
+      "date": "日期：{date}",
+      "first": {
+        "prorate": "首期按天折算",
+        "full": "首期收整期",
+        "free": "首期免收"
+      },
+      "firstAmount": "首期：{amount}",
+      "opening": "开始记账前已结清 {count} 期",
+      "periods": "覆盖 {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "安装后可在「配置」里自由设定你的月度预算金额（默认 100，按本位币计算）。"
       }
     }
+  },
+  "attach": {
+    "title": "附加收款凭证",
+    "choose": "选择文件",
+    "confirm": "附加",
+    "cancel": "取消",
+    "done": "凭证已附加"
   }
 }

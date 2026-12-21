@@ -45,7 +45,9 @@ export interface FileMeta {
   date?: string;
   /** kind 为 receipt 时指向该订阅下的一笔合租成员收款或代付收款 */
   receiptId?: string;
-  /** 同一文件内容（sha256）同时挂在多笔不同的收款记录上：仅提示核对，不阻止保存 */
+  /** 打包收款一图多绑：同一次上传挂到多笔收款的几条记录共享这个组 ID，算作同一张凭证 */
+  receiptGroup?: string;
+  /** 同一文件内容（sha256）同时挂在多笔不同的收款记录上（同一组算一笔）：仅提示核对，不阻止保存 */
   dupReceipt?: boolean;
   orphan?: FileOrphan;
   /** 有缩略图 */
@@ -193,7 +195,7 @@ export function filesOf(files: readonly FileMeta[], subId: string): FileMeta[] {
 export function orphanFiles(files: readonly FileMeta[], sub: Pick<Subscription, 'id' | 'name' | 'share' | 'proxy'>): FileMeta[] {
   return files.map((f) => {
     if (f.subId !== sub.id) return f;
-    const { subId: _s, kind, date, receiptId, dupReceipt: _dup, ...rest } = f;
+    const { subId: _s, kind, date, receiptId, dupReceipt: _dup, receiptGroup: _group, ...rest } = f;
     const owner = kind === 'receipt' ? findReceiptOwner(sub, receiptId) : undefined;
     const scope = kind === 'receipt' ? (owner?.scope ?? (sub.proxy ? 'proxy' : sub.share ? 'carpool' : undefined)) : undefined;
     const orphan: FileOrphan = {

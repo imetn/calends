@@ -277,8 +277,17 @@ test('plugin migrations add no triggers and never alter core tables', () => {
         .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
         .all()
         .map((r) => r.name);
-    // 插件迁移前后触发器完全相同（v1.101.0 基线 15 个）
+    // 插件迁移前后触发器完全相同（v1.101.0 基线 15 个；0017 一图多绑只加列与索引）
     assert.equal(triggers(all).length, 15);
+    const group = readFileSync(new URL('../worker/migrations/0017_file_receipt_group.sql', import.meta.url), 'utf8');
+    assert.doesNotMatch(group, /CREATE\s+TRIGGER/i);
+    assert.ok(
+      all
+        .prepare('PRAGMA table_info(files)')
+        .all()
+        .some((c) => c.name === 'receipt_group'),
+    );
+    assert.ok(MIGRATIONS.some((m) => m.name === '0017_file_receipt_group.sql'));
     assert.deepEqual(triggers(all), triggers(core));
     const pluginTables = all
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'plugin%' ORDER BY name")

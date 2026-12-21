@@ -191,7 +191,9 @@
       "create_subscription": "Abo hinzufügen",
       "update_subscription": "Abo bearbeiten",
       "record_payment": "Zahlung erfassen",
-      "record_receivable": "Forderung erfassen"
+      "record_receivable": "Forderung erfassen",
+      "set_share": "Teilen einrichten",
+      "save_share_member": "Mitglied speichern"
     },
     "field": {
       "name": "Name",
@@ -206,7 +208,39 @@
       "tags": "Tags",
       "url": "Website",
       "payments": "Zahlungen",
-      "phases": "Tarifverlauf"
+      "phases": "Tarifverlauf",
+      "share": "Teilen"
+    },
+    "batchCount": "{count} Schritte",
+    "createdPeople": "Neue Personen in deiner Liste",
+    "share": {
+      "role": "Rolle bei der Teilung",
+      "roleOwner": "Ich organisiere",
+      "roleMember": "Ich bin dabei",
+      "seats": "Plätze",
+      "since": "Geteilt seit",
+      "collectFrom": "Abrechnungsstichtag",
+      "rule": "Planbeitrag",
+      "ruleFee": "Folgt dem Planbeitrag",
+      "customFee": "Eigener Beitrag",
+      "memberAdded": "Neues Mitglied: {name}",
+      "memberFee": "Beitragsänderung: {name}",
+      "memberRule": "Beitragsregel: {name}",
+      "receipt": "Zahlungseingang: {name}",
+      "waiver": "Erlass: {name}",
+      "waiverCount": "Erlassene Zeiträume: {count}",
+      "exempt": "Belegt einen Platz, zahlt nichts",
+      "joined": "Tritt am {date} bei",
+      "from": "Gültig ab {date}",
+      "date": "Datum: {date}",
+      "first": {
+        "prorate": "Erster Zeitraum anteilig",
+        "full": "Erster Zeitraum voller Beitrag",
+        "free": "Erster Zeitraum kostenlos"
+      },
+      "firstAmount": "Erster Zeitraum: {amount}",
+      "opening": "Vor der Erfassung beglichen: {count} Zeiträume",
+      "periods": "Deckt {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "Dein Budget (Standard 100) lässt sich nach der Installation jederzeit anpassen."
       }
     }
+  },
+  "attach": {
+    "title": "Beleg anhängen",
+    "choose": "Datei auswählen",
+    "confirm": "Anhängen",
+    "cancel": "Abbrechen",
+    "done": "Beleg angehängt"
   }
 }

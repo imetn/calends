@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { maskForPublic } from './mask.ts';
 import { PLUGIN_CHARGE_WINDOW_DAYS, maskForPlugin } from './plugin-mask.ts';
-import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
+import { memberPaidThrough } from './carpool.ts';
+import { DEFAULT_SETTINGS, type AppState, type ShareMember, type Subscription } from './types.ts';
 
 // 全部为虚构数据；带 LEAK 的字符串都是不允许出境的私密信息
 const today = '2026-06-15';
@@ -284,7 +285,23 @@ test('maskForPlugin：share:collections 按成员币种给待收，缺汇率时�
   const { shareCollections } = maskForPlugin(peopleState(), ['share:collections'], 'app', { today });
   assert.equal(shareCollections!.length, 2);
   const [a, b] = shareCollections!;
-  assert.deepEqual(Object.keys(a).sort(), ['currency', 'memberId', 'name', 'paidCount', 'pendingAmount', 'personId', 'status', 'subscriptionId']);
+  assert.deepEqual(Object.keys(a).sort(), [
+    'billEvery',
+    'currency',
+    'dueFor',
+    'fee',
+    'feeCurrency',
+    'joined',
+    'memberId',
+    'name',
+    'paidCount',
+    'pendingAmount',
+    'personId',
+    'receipts',
+    'receiptsTruncated',
+    'status',
+    'subscriptionId',
+  ]);
   assert.equal(a.subscriptionId, 'sub-music');
   assert.equal(a.memberId, 'mem-1');
   assert.equal(a.currency, 'USD');
@@ -396,4 +413,143 @@ test('回归：share:collections 算不出时 pendingAmount 与 paidCount 都为
   const [f] = maskForPlugin(free, ['share:collections'], 'app', { today }).shareCollections!;
   assert.equal(f.pendingAmount, 0);
   assert.equal(typeof f.paidCount, 'number');
+});
+
+test('share:collections 给收费标准、已付至、下一待收期与近期收款，不透传备注与联系方式', () => {
+  const s = peopleState();
+  const car = s.subscriptions[0];
+  const [member, gone] = car.share!.members;
+  const withReceipts = {
+    ...s,
+    subscriptions: [
+      {
+        ...car,
+        share: {
+          ...car.share!,
+          members: [
+            {
+              ...member,
+              receipts: [
+                { id: 'r-open', date: '2026-01-10', amount: 0, currency: 'USD', periods: ['2026-01-10'], opening: true },
+                { id: 'r-1', date: '2026-02-11', amount: 4, currency: 'USD', periods: ['2026-02-10'], note: 'LEAK-receipt-note' },
+                { id: 'r-2', date: '2026-03-12', amount: 4, currency: 'USD', periods: ['2026-03-10'] },
+                // 早于 3 年窗口的预付：算进已付至，但不出现在收款列表里
+                { id: 'r-old', date: '2022-01-01', amount: 4, currency: 'USD', periods: ['2026-04-10'], note: 'LEAK-old-note' },
+              ],
+            },
+            gone,
+          ],
+        },
+      },
+    ],
+    files: [
+      {
+        id: 'f-1',
+        name: 'LEAK-file.png',
+        mime: 'image/png',
+        size: 10,
+        subId: 'sub-music',
+        kind: 'receipt',
+        date: '2026-03-12',
+        receiptId: 'r-2',
+        createdAt: '2026-03-12T00:00:00Z',
+      },
+    ],
+  } as AppState;
+  const [a, b] = maskForPlugin(withReceipts, ['share:collections'], 'app', { today }).shareCollections!;
+  assert.equal(a.fee, 4);
+  assert.equal(a.feeCurrency, 'USD');
+  assert.equal(a.billEvery, 1);
+  assert.equal(a.joined, '2026-01-10');
+  assert.equal(a.left, undefined);
+  assert.equal(a.paidThrough, '2026-05-09');
+  assert.equal(a.dueFor, '2026-05-10');
+  assert.deepEqual(a.receipts, [
+    { id: 'r-2', date: '2026-03-12', amount: 4, currency: 'USD', periods: ['2026-03-10'], hasFile: true },
+    { id: 'r-1', date: '2026-02-11', amount: 4, currency: 'USD', periods: ['2026-02-10'], hasFile: false },
+  ]);
+  assert.equal(a.receiptsTruncated, false);
+  // 已退出的成员：给加入与退出日，不给下一待收期
+  assert.equal(b.status, 'left');
+  assert.equal(b.left, '2026-03-01');
+  assert.equal(b.dueFor, undefined);
+  const text = JSON.stringify([a, b]);
+  assert.ok(!text.includes('LEAK'), text);
+  assert.ok(!/contact|note/i.test(Object.keys(a).join(',')));
+  // 收款列表最多 60 条，按日期倒序
+  const many = {
+    ...withReceipts,
+    subscriptions: [
+      {
+        ...car,
+        share: {
+          ...car.share!,
+          members: [
+            {
+              ...member,
+              receipts: Array.from({ length: 70 }, (_, i) => ({
+                id: `r${i}`,
+                date: `2026-0${1 + (i % 5)}-${String(1 + (i % 28)).padStart(2, '0')}`,
+                amount: 1,
+                currency: 'USD',
+                periods: [],
+              })),
+            },
+          ],
+        },
+      },
+    ],
+  } as AppState;
+  const [m] = maskForPlugin(many, ['share:collections'], 'app', { today }).shareCollections!;
+  assert.equal(m.receipts.length, 60);
+  assert.equal(m.receiptsTruncated, true, 'a truncated receipt list says so');
+  assert.ok(m.receipts.every((r, i, xs) => i === 0 || xs[i - 1].date >= r.date));
+  // 免费成员收费为 0；代付订阅与 public / cron 上下文一概不出境
+  const exempt = { ...s, subscriptions: [{ ...car, share: { ...car.share!, members: [{ ...member, exempt: true, share: 0 }] } }] } as AppState;
+  const [e] = maskForPlugin(exempt, ['share:collections'], 'app', { today }).shareCollections!;
+  assert.equal(e.fee, 0);
+  assert.equal(e.dueFor, undefined);
+  assert.ok(maskForPlugin(withReceipts, ['share:collections'], 'app', { today }).shareCollections!.every((r) => r.subscriptionId !== 'sub-proxy'));
+  assert.deepEqual(maskForPlugin(withReceipts, ['share:collections'], 'cron', { today }), {});
+  assert.deepEqual(maskForPlugin(withReceipts, ['share:collections'], 'public', { today }), {});
+});
+
+test('share:collections 回归：缺收费依据不归零、退组预付与宿主同口径、买断制份额不折成 0', () => {
+  const s = peopleState();
+  const car = s.subscriptions[0];
+  const [member] = car.share!.members;
+  const one = (m: Record<string, unknown>, patch: Record<string, unknown> = {}) =>
+    maskForPlugin(
+      { ...s, files: undefined, subscriptions: [{ ...car, ...patch, share: { ...car.share!, members: [m] } }] } as AppState,
+      ['share:collections'],
+      'app',
+      {
+        today,
+      },
+    ).shareCollections![0];
+  // 没有任何收费依据：金额、已收期数与已付至都算不出，状态按待收，绝不当成 0 或已结清
+  const blank = one({ id: 'mem-x', name: 'Fictional Blank', joined: '2026-01-10', share: Number.NaN });
+  assert.equal(blank.fee, null);
+  assert.equal(blank.pendingAmount, null);
+  assert.equal(blank.paidCount, null);
+  assert.equal(blank.status, 'owed');
+  assert.equal(blank.paidThrough, undefined);
+  // 已退出但预付到退出之后：与宿主 memberPaidThrough 一致，不截在退出日
+  const prepaid = {
+    ...member,
+    left: '2026-03-20',
+    receipts: [{ id: 'r-pre', date: '2026-01-10', amount: 16, currency: 'USD', periods: ['2026-01-10', '2026-02-10', '2026-03-10', '2026-04-10'] }],
+  };
+  const gone = one(prepaid);
+  const sub = { ...car, share: { ...car.share!, members: [prepaid] } } as Subscription;
+  assert.equal(gone.paidThrough, memberPaidThrough(sub, prepaid as ShareMember, today, 'USD'));
+  assert.equal(gone.paidThrough, '2026-05-09');
+  assert.equal(gone.receipts.length, 1);
+  assert.ok(
+    gone.receipts.every((r) => !('hasFile' in r)),
+    'without a file list hasFile is omitted, not false',
+  );
+  // 买断制只有份额：份额就是收费
+  const lifetime = one({ id: 'mem-l', name: 'Fictional Lifetime', joined: '2026-01-10', share: 30 }, { cycle: { unit: 'lifetime', every: 1 } });
+  assert.equal(lifetime.fee, 30);
 });

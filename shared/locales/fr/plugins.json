@@ -191,7 +191,9 @@
       "create_subscription": "Ajouter un abonnement",
       "update_subscription": "Modifier un abonnement",
       "record_payment": "Enregistrer un paiement",
-      "record_receivable": "Enregistrer un encaissement"
+      "record_receivable": "Enregistrer un encaissement",
+      "set_share": "Configurer le partage",
+      "save_share_member": "Enregistrer le membre"
     },
     "field": {
       "name": "Nom",
@@ -206,7 +208,39 @@
       "tags": "Étiquettes",
       "url": "Site web",
       "payments": "Paiements",
-      "phases": "Historique des formules"
+      "phases": "Historique des formules",
+      "share": "Partage"
+    },
+    "batchCount": "{count} étapes",
+    "createdPeople": "Nouvelles personnes dans votre liste",
+    "share": {
+      "role": "Rôle dans le partage",
+      "roleOwner": "J’organise",
+      "roleMember": "J’ai rejoint",
+      "seats": "Places",
+      "since": "Partagé depuis",
+      "collectFrom": "Date de référence des encaissements",
+      "rule": "Tarif du plan",
+      "ruleFee": "Suit le tarif du plan",
+      "customFee": "Tarif personnalisé",
+      "memberAdded": "Nouveau membre : {name}",
+      "memberFee": "Changement de tarif : {name}",
+      "memberRule": "Règle de tarif : {name}",
+      "receipt": "Encaissement : {name}",
+      "waiver": "Exonération : {name}",
+      "waiverCount": "Périodes exonérées : {count}",
+      "exempt": "Occupe une place, ne paie rien",
+      "joined": "Rejoint le {date}",
+      "from": "À partir du {date}",
+      "date": "Date : {date}",
+      "first": {
+        "prorate": "Première période au prorata",
+        "full": "Première période au tarif plein",
+        "free": "Première période gratuite"
+      },
+      "firstAmount": "Première période : {amount}",
+      "opening": "Réglé avant le suivi : {count} périodes",
+      "periods": "Couvre {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "Personnalisez le montant du budget (100 par défaut) dans la configuration après installation."
       }
     }
+  },
+  "attach": {
+    "title": "Joindre un justificatif",
+    "choose": "Choisir un fichier",
+    "confirm": "Joindre",
+    "cancel": "Annuler",
+    "done": "Justificatif joint"
   }
 }

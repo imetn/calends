@@ -66,6 +66,7 @@ const Files = lazy(() => loadFiles().then((m) => ({ default: m.Files })));
 const PluginsSettings = lazy(() => import('./views/PluginsSettings.tsx').then((m) => ({ default: m.PluginsSettings })));
 // 插件独立页：只有装了声明 nav.page 的插件并打开时才加载
 const PluginPageView = lazy(() => import('./plugins/PluginPageView.tsx').then((m) => ({ default: m.PluginPageView })));
+const FamilyPluginMode = lazy(() => import('./views/FamilyPluginMode.tsx').then((m) => ({ default: m.FamilyPluginMode })));
 const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
 function prefetchViews() {
   const run = () => [loadCalendar, loadWallet, loadAi, loadReview, loadAssistant, loadFiles].forEach((load) => void load().catch(() => {}));
@@ -335,7 +336,10 @@ function Sidebar({
       </button>
       <div className="side-gap" />
       {navOf(state.settings).map((n) => {
-        const active = route === n.path || (n.path === 'list' && route.startsWith('cat/')) || (n.path === 'family' && route === 'family/people');
+        const active =
+          route === n.path ||
+          (n.path === 'list' && route.startsWith('cat/')) ||
+          (n.path === 'family' && (route === 'family/people' || route.startsWith('family/view/')));
         return (
           <a key={n.path} className={`side-item ${active ? 'active' : ''}`} href={href(n.path)}>
             <Icon name={n.icon} active={active} />
@@ -707,6 +711,7 @@ function App() {
 
   let view;
   if (route.startsWith('plugins/')) view = <PluginPageView route={route} state={state} today={d} />;
+  else if (route.startsWith('family/view/')) view = <FamilyPluginMode route={route} state={state} today={d} />;
   else if (route.startsWith('cat/')) view = <List key={route} state={state} today={d} onOpen={open} onAdd={add} category={route.slice(4)} />;
   else
     switch (route) {

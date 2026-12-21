@@ -191,7 +191,9 @@
       "create_subscription": "구독 추가",
       "update_subscription": "구독 수정",
       "record_payment": "결제 기록",
-      "record_receivable": "받을 돈 기록"
+      "record_receivable": "받을 돈 기록",
+      "set_share": "공유 설정",
+      "save_share_member": "공유 멤버 저장"
     },
     "field": {
       "name": "이름",
@@ -206,7 +208,39 @@
       "tags": "태그",
       "url": "웹사이트",
       "payments": "결제 내역",
-      "phases": "요금제 기록"
+      "phases": "요금제 기록",
+      "share": "공유"
+    },
+    "batchCount": "총 {count}단계",
+    "createdPeople": "명단에 추가될 사람",
+    "share": {
+      "role": "공유 역할",
+      "roleOwner": "내가 운영",
+      "roleMember": "참여 중",
+      "seats": "좌석",
+      "since": "공유 시작일",
+      "collectFrom": "수금 기준일",
+      "rule": "플랜 요금",
+      "ruleFee": "플랜 요금 따름",
+      "customFee": "개별 요금",
+      "memberAdded": "새 멤버: {name}",
+      "memberFee": "요금 변경: {name}",
+      "memberRule": "요금 규칙: {name}",
+      "receipt": "수금: {name}",
+      "waiver": "면제: {name}",
+      "waiverCount": "면제 기간: {count}",
+      "exempt": "자리만 차지, 결제 없음",
+      "joined": "{date} 참여",
+      "from": "{date}부터 적용",
+      "date": "날짜: {date}",
+      "first": {
+        "prorate": "첫 기간 일할 계산",
+        "full": "첫 기간 전액",
+        "free": "첫 기간 무료"
+      },
+      "firstAmount": "첫 기간: {amount}",
+      "opening": "기록 전 정산: {count}개 기간",
+      "periods": "대상 {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "설치 후 설정에서 원하는 월간 예산 금액(기본값 100)을 자유롭게 지정할 수 있습니다."
       }
     }
+  },
+  "attach": {
+    "title": "수령 증빙 첨부",
+    "choose": "파일 선택",
+    "confirm": "첨부",
+    "cancel": "취소",
+    "done": "증빙을 첨부했습니다"
   }
 }

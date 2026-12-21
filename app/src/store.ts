@@ -324,6 +324,32 @@ export function refresh(): Promise<void> {
   return checking;
 }
 
+/**
+ * 立刻拉一次最新账本、不走 CHECK_THROTTLE 节流：插件提案刚确认写入后用，调用方 await 它再把结果交给插件，
+ * 插件紧接着读数据或挂凭证时拿到的就是写入后的快照。只读模式与离线时什么都不做；拉取失败保留当前数据。
+ */
+export async function refreshNow(): Promise<void> {
+  if (!store.state || store.state.readonly) return;
+  if (checking) await checking.catch(() => undefined);
+  try {
+    const state = await freshState();
+    if (state) {
+      lastCheck = Date.now();
+      replaceSyncedState(state);
+      set({ phase: 'ready', error: undefined });
+    } else checkAgain = true;
+  } catch {
+    /* 离线或登录过期：保留现有数据，api 已处理 401 */
+  } finally {
+    resumeSync();
+  }
+}
+
+/** 同步读 store 里最新的账本（可能比组件渲染时拿到的 props 新）；还没加载时为 undefined */
+export function currentState(): AppState | undefined {
+  return store.state;
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     updatePolling();

@@ -278,7 +278,7 @@ function InstallSheet({ pending, hasActiveTheme, onClose }: { pending: Pending; 
           </div>
         )}
         <Group>
-          <Capabilities c={m.capabilities} hasPage={!!m.contributes.pages?.length} />
+          <Capabilities c={m.capabilities} hasPage={!!m.contributes.pages?.length || !!m.contributes.views?.length} />
           <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
           {m.author && !pending.official && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
         </Group>
@@ -468,7 +468,7 @@ type Category = 'all' | 'appearance' | 'views' | 'notify' | 'data';
 const KIND_KEYS: Array<[Kind, string[]]> = [
   ['theme', ['themes', 'locales', 'catalogs']],
   ['card', ['cards']],
-  ['page', ['pages']],
+  ['page', ['pages', 'views']],
   ['card', ['editorSections', 'rowActions', 'commands', 'collections']],
   ['notify', ['webhooks', 'remote.notifyChannel', 'remote.outbox']],
   ['fx', ['remote.fxProvider']],
@@ -476,7 +476,7 @@ const KIND_KEYS: Array<[Kind, string[]]> = [
 ];
 const CATEGORY_KEYS: Record<Exclude<Category, 'all'>, string[]> = {
   appearance: ['themes', 'locales', 'catalogs'],
-  views: ['cards', 'pages', 'editorSections', 'rowActions', 'commands', 'collections'],
+  views: ['cards', 'pages', 'views', 'editorSections', 'rowActions', 'commands', 'collections'],
   notify: ['webhooks', 'remote.notifyChannel', 'remote.outbox'],
   data: ['remote.importerParser', 'remote.fxProvider', 'remote.backupStore'],
 };
@@ -491,7 +491,7 @@ function KindIcon({ kind, sum, size }: { kind: Kind; sum?: Record<string, number
   if (kind === 'notify') return <Waves size={size} />;
   if (kind === 'fx') return <Coins size={size} />;
   if (kind === 'import') return <ArrowDownToLine size={size} />;
-  return sum && !sum.cards && sum.pages ? <Layers size={size} /> : <ChartPie size={size} />;
+  return sum && !sum.cards && (sum.pages || sum.views) ? <Layers size={size} /> : <ChartPie size={size} />;
 }
 
 /** 插件图标：优先随包 SVG（只经 <img> + sandbox CSP 隔离展示），其次清单声明的内置图标白名单，最后按贡献类型兜底 */
@@ -669,7 +669,7 @@ function ConfigSheet({
           </Group>
         )}
         <Group title={t('plugins.cap.title')}>
-          <Capabilities c={p.manifest.capabilities} hasPage={!!p.manifest.contributes.pages?.length} />
+          <Capabilities c={p.manifest.capabilities} hasPage={!!p.manifest.contributes.pages?.length || !!p.manifest.contributes.views?.length} />
         </Group>
         <RemoteGroup p={p} />
         {onRollback && p.hasRollback && (
@@ -831,7 +831,7 @@ function InstalledCard({
           sum={sum}
           risk={p.risk}
           capabilities={p.manifest.capabilities}
-          hasPage={!!p.manifest.contributes.pages?.length}
+          hasPage={!!p.manifest.contributes.pages?.length || !!p.manifest.contributes.views?.length}
           state={onUpdate && p.availableUpdate && !revoked ? 'update' : 'installed'}
           onInstall={() => {
             setDetailOpen(false);
@@ -1241,7 +1241,7 @@ function MarketRow({
           sum={sum}
           risk={item.risk}
           capabilities={capabilities}
-          hasPage={!!sum.pages}
+          hasPage={!!sum.pages || !!sum.views}
           state={state}
           onInstall={() => {
             setDetailOpen(false);

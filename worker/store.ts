@@ -36,7 +36,7 @@ export class RevConflictError extends Error {
  * 乐观锁语句：只在 kv.rev 与 expectedRev 不一致时尝试插入重复主键 'rev'，触发约束错误使整批 D1/SQLite 事务回滚；
  * 版本一致时 SELECT 为空，不插入任何行、不触发触发器。
  */
-const revGuardStmt = (env: Env, expectedRev: number): D1PreparedStatement =>
+export const revGuardStmt = (env: Env, expectedRev: number): D1PreparedStatement =>
   env.DB.prepare("INSERT INTO kv (key, value, updated_at) SELECT 'rev', value, updated_at FROM kv WHERE key = 'rev' AND CAST(value AS INTEGER) != ?1").bind(
     expectedRev,
   );

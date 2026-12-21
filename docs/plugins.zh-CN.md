@@ -99,12 +99,13 @@
 | `cards`          | 8    | 卡位 `overview`、`report`、`detail`、`public.widget`                                                                                                                                        |
 | `editorSections` | 4    | 订阅编辑器里按 Schema 渲染的一节，数据存在 `plugin_entity`                                                                                                                                  |
 | `pages`          | 4    | `{ id, title, entry, icon? }`，入口是 `.html` 或 `.js` 资源。图标：`chart`、`cal`、`list`、`wallet`、`coins`、`receipt`、`file`、`folder`、`bell`、`leaf`、`globe`、`link`、`users`、`swap` |
+| `views`          | 4    | `{ id, slot, title, entry }`；卡位 `family.mode`（家庭页标签里多一个模式）或 `family.view`（合租页网格、列表旁多一个视图）；入口是 `.html` 或 `.js` 资源                                    |
 | `rowActions`     | 8    | `{ id, title, page }`，带 `?subId=` 打开你的页面                                                                                                                                            |
 | `commands`       | 8    | `{ id, title, page }`，出现在命令面板                                                                                                                                                       |
 | `collections`    | 8    | 见[集合声明](#集合声明)                                                                                                                                                                     |
 | `remote`         | 各 1 | Tier 3 端点                                                                                                                                                                                 |
 
-卡片、页面、编辑器分节、行操作与命令的 ID 须符合 `^[a-z][a-z0-9-]{0,31}$`。每个实例最多装 20 个插件。
+卡片、页面、视图、编辑器分节、行操作与命令的 ID 须符合 `^[a-z][a-z0-9-]{0,31}$`。每个实例最多装 20 个插件。
 
 ### 图标规范：卡片 Logo 与导航图标分工
 
@@ -258,17 +259,17 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 
 插件只能拿到 `maskForPlugin` 显式构造的字段。代付订阅（替别人付的）整条不出境。
 
-| 投影                    | 返回                                                                                                       | `app` | `cron` | `public` | 风险                    |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------- | ----- | ------ | -------- | ----------------------- |
-| `overview:summary`      | `overview`：本位币、今天、订阅数、`monthly`（缺汇率时为 `null`）                                           | 是    | 是     | 否       | 低                      |
-| `subscriptions:summary` | `subscriptions`：ID、名称、分类、标签、当前价格、币种、周期、状态、日期、地区、付款方式 ID、`shared`       | 是    | 是     | 否       | 中                      |
-| `subscriptions:charges` | `charges`：金额、币种、日期、是否预测、类型。默认近 365 天，最长 3 年、最多 5,000 笔（`chargesTruncated`） | 是    | 是     | 否       | 中                      |
-| `methods:summary`       | `methods`：ID、名称、类型、币种、地区                                                                      | 是    | 是     | 否       | 中                      |
-| `fx:rates`              | `fx`：基准币种、汇率、更新时间                                                                             | 是    | 是     | 否       | 低                      |
-| `public:projected`      | `public`：与公开页同一份脱敏数据                                                                           | 是    | 是     | 是       | 低                      |
-| `people:summary`        | `people`：ID、称呼、`hasAvatar`。只出现在代付里的人不出境                                                  | 是    | 否     | 否       | 高（`member-pii-read`） |
-| `share:summary`         | `shares`：订阅 ID、角色、座位数、成员数、规则币种与周期                                                    | 是    | 否     | 否       | 中                      |
-| `share:collections`     | `shareCollections`：每位成员的状态、币种、`pendingAmount`、`paidCount`（算不出时为 `null`）                | 是    | 否     | 否       | 高（`member-pii-read`） |
+| 投影                    | 返回                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `app` | `cron` | `public` | 风险                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------ | -------- | ----------------------- |
+| `overview:summary`      | `overview`：本位币、今天、订阅数、`monthly`（缺汇率时为 `null`）                                                                                                                                                                                                                                                                                                                                                                                                | 是    | 是     | 否       | 低                      |
+| `subscriptions:summary` | `subscriptions`：ID、名称、分类、标签、当前价格、币种、周期、状态、日期、地区、付款方式 ID、`shared`                                                                                                                                                                                                                                                                                                                                                            | 是    | 是     | 否       | 中                      |
+| `subscriptions:charges` | `charges`：金额、币种、日期、是否预测、类型。默认近 365 天，最长 3 年、最多 5,000 笔（`chargesTruncated`）                                                                                                                                                                                                                                                                                                                                                      | 是    | 是     | 否       | 中                      |
+| `methods:summary`       | `methods`：ID、名称、类型、币种、地区                                                                                                                                                                                                                                                                                                                                                                                                                           | 是    | 是     | 否       | 中                      |
+| `fx:rates`              | `fx`：基准币种、汇率、更新时间                                                                                                                                                                                                                                                                                                                                                                                                                                  | 是    | 是     | 否       | 低                      |
+| `public:projected`      | `public`：与公开页同一份脱敏数据                                                                                                                                                                                                                                                                                                                                                                                                                                | 是    | 是     | 是       | 低                      |
+| `people:summary`        | `people`：ID、称呼、`hasAvatar`。只出现在代付里的人不出境                                                                                                                                                                                                                                                                                                                                                                                                       | 是    | 否     | 否       | 高（`member-pii-read`） |
+| `share:summary`         | `shares`：订阅 ID、角色、座位数、成员数、规则币种与周期                                                                                                                                                                                                                                                                                                                                                                                                         | 是    | 否     | 否       | 中                      |
+| `share:collections`     | `shareCollections`：每位成员的状态、币种、`pendingAmount`、`paidCount`、`fee`、`feeCurrency`、`billEvery`、`joined`、`left`、`paidThrough`、`dueFor`，最近最多 60 条 `receipts`（`{ id, date, amount, currency, periods?, hasFile? }`）与 `receiptsTruncated`（时间窗内更早的收款没列出时为 `true`）；宿主有文件列表时 `hasFile` 为 `true` 或 `false`，没有时不给这一项；不含备注与联系方式。算不出的值为 `null`，缺收费数据的成员按 `owed`，绝不当成 `settled` | 是    | 否     | 否       | 高（`member-pii-read`） |
 
 `cron` 包括定时任务与事件投递。`public` 上下文里永远只有 `public:projected` 生效。读取任何数据的 Tier 2 或 Tier 3 插件都会标为高风险（`executable-data-read`），带页面、提案、远程钩子或 MCP 可读集合的插件同样如此。升级时新增投影、上下文、出站主机、风险原因或新的 MCP 可读集合，都会要求用户重新授权（`risk_expansion`）。
 
@@ -278,16 +279,18 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 
 ### `window.calends`
 
-| 调用                                                  | 需要                    | 返回                                                                                |
-| ----------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
-| `getContext()`                                        | 无                      | `{ pluginId, pageId, subId?, today, locale, theme, tokens }`                        |
-| `getData({ from?, to? })`                             | `capabilities.data`     | `app` 上下文下按授权生成的投影；`from`、`to`（`YYYY-MM-DD`）限定 `charges` 的时间窗 |
-| `kv.get(key)`、`kv.set(key, value)`、`kv.delete(key)` | `plugin:kv`             | 值或 `null`、`true`、`true`                                                         |
-| `records.query/get/put/delete/batch`                  | `plugin:records`        | 见[存储](#记录结构与接口)                                                           |
-| `ui.resize(height)`                                   | 无                      | 夹紧后的 `{ height }`                                                               |
-| `ui.toast(message, tone?)`                            | 无                      | `true`                                                                              |
-| `ui.navigate({ subscriptionId })`                     | `subscriptions:summary` | `{ ok: true }`                                                                      |
-| `propose(action, args)`                               | `proposal:write`        | 用户决定后返回 `{ confirmed }`                                                      |
+| 调用                                                  | 需要                                    | 返回                                                                                                                          |
+| ----------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `getContext()`                                        | 无                                      | `{ pluginId, pageId?, slot?, viewId?, subId?, today, locale, theme, tokens }`；视图拿到的是 `slot` 与 `viewId`，没有 `pageId` |
+| `getData({ from?, to? })`                             | `capabilities.data`                     | `app` 上下文下按授权生成的投影；`from`、`to`（`YYYY-MM-DD`）限定 `charges` 的时间窗                                           |
+| `kv.get(key)`、`kv.set(key, value)`、`kv.delete(key)` | `plugin:kv`                             | 值或 `null`、`true`、`true`                                                                                                   |
+| `records.query/get/put/delete/batch`                  | `plugin:records`                        | 见[存储](#记录结构与接口)                                                                                                     |
+| `ui.resize(height)`                                   | 无                                      | 夹紧后的 `{ height }`                                                                                                         |
+| `ui.toast(message, tone?)`                            | 无                                      | `true`                                                                                                                        |
+| `ui.navigate({ subscriptionId })`                     | `subscriptions:summary`                 | `{ ok: true }`                                                                                                                |
+| `propose(action, args)` 或 `propose({ steps })`       | `proposal:write`                        | 用户决定后返回 `{ confirmed, results? }`；`results` 按步列出，含新建出的 ID                                                   |
+| `proposeBatch(steps)`                                 | `proposal:write`                        | 同 `propose({ steps })`                                                                                                       |
+| `ui.attachReceiptFiles(targets)`                      | `proposal:write` 与 `share:collections` | 打开宿主的文件选择卡，把一个文件挂到最多 8 条收款 `{ subId, date, receiptId }` 上（收款日期须对得上），返回 `{ attached }`    |
 
 `kvGet` 与 `kvSet` 作为 `kv.get`、`kv.set` 的别名保留。
 
@@ -297,7 +300,8 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 - `ui.resize`：只认有限正数，夹到 `[320, 8000]` px，每帧最多生效一次，变化小于 2 px 不处理。超过 8000 px 时帧内滚动。
 - `ui.toast`：去掉控制、零宽与 Bidi 字符，最多 120 个字符，语气只有 `info`、`success`、`warning`（没有 `error`，不带操作按钮），只在页面可见时可发，每秒最多 1 次。提示前会加上插件名，并原地替换你上一条提示。
 - `ui.navigate`：每次挂载只能用一次，确认卡打开时拒绝。只会打开存在的非代付订阅，且无论 ID 是否存在都返回 `{ ok: true }`，无法用来探测 ID。详情页打开后 500 ms 内忽略点击、触摸与回车，防止时机型点击劫持。
-- `propose`：同一时间只开一张确认卡；只允许 `create_subscription`、`update_subscription`、`record_payment` 与 `record_receivable`（不含删除）；参数最多 16 KiB；每个插件每小时最多 20 个提案，每个 10 分钟后失效。确认卡只显示宿主自己 dry run 出的差异，绝不显示你的文字。创建提案的请求 15 秒超时，等待用户确认不计时。
+- `propose`：同一时间只开一张确认卡；只允许 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share` 与 `save_share_member`（不含删除）。一个批次 1 到 8 步，在同一份草稿上按顺序预演，确认时一起写入，要么全成要么全不成；请求体最多 32 KiB。除 `create_subscription` 外都要传订阅的精确 `id`；成员按 ID 或唯一的同名认，名册人员只认 ID；代付订阅不可见。`set_share` 只能把角色设为 `owner`，不能用在你只是参与的合租上，`rule_from` 不得早于今天，`seats` 不得少于在座成员加车主，`since` 与 `collect_from` 只能在还没设过时设置；`save_share_member` 不得传 `id`、`null` 或空白文字，更新已有成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 与不早于今天的 `fee_from`。`record_receivable` 只记合租收款（不许 `kind: 'proxy'`、不许 `person`），`update_subscription` 不得设 `shift_billing`。提案失败时只返回固定错误码（`invalid_proposal`、`not_found`、`action_forbidden`、`proposal_scope`、`rate_limited` 等），不带任何账本文字。每个插件每小时最多 20 个提案、30 次失败请求，每个 10 分钟后失效；预演后涉及的订阅若有改动，确认会失败。确认卡逐步显示宿主自己 dry run 出的差异，绝不显示你的文字，合租的每项改动与本批将新建的名册人员都会列出。创建提案的请求 15 秒超时，等待用户确认不计时。
+- `ui.attachReceiptFiles`：文件由用户在宿主卡片里选，插件拿不到文件内容。一起挂上的几条收款在查重时算同一张凭证，一张截图对应多位成员不会被标成重复凭证。
 
 ### 主题令牌
 

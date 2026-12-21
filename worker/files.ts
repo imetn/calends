@@ -5,6 +5,7 @@ import {
   cleanFileName,
   downloadName,
   FILE_MAX_BYTES,
+  findReceiptOwner,
   FILE_MIMES,
   FILES_LIMIT_MB,
   sniffMime,
@@ -23,7 +24,7 @@ import { t } from '../shared/i18n.ts';
 import type { Env } from './env.ts';
 import { zipStream } from './zip.ts';
 import { HttpError, readJson } from './http.ts';
-import { loadSubs } from './store.ts';
+import { loadState, loadSubs, revGuardStmt } from './store.ts';
 import { randomToken, sha256 } from './auth.ts';
 
 /** 无人引用的对象保留多久再删：恢复较早的备份后，只要内容还在，关联照常可用 */
@@ -39,6 +40,8 @@ export interface FileRow {
   kind: string | null;
   date: string | null;
   receipt_id: string | null;
+  /** 打包收款一图多绑的组 ID；单独上传的为 null */
+  receipt_group: string | null;
   orphan: string | null;
   thumb: number;
   pages: number | null;
@@ -82,6 +85,7 @@ function toMeta(r: FileRow, dupReceipt = false, sync = false): FileMeta {
     ...(r.kind ? { kind: r.kind as FileKind } : {}),
     ...(r.date ? { date: r.date } : {}),
     ...(r.receipt_id ? { receiptId: r.receipt_id } : {}),
+    ...(r.receipt_group ? { receiptGroup: r.receipt_group } : {}),
     ...(dupReceipt && r.kind === 'receipt' ? { dupReceipt: true } : {}),
     ...(orphan ? { orphan } : {}),
     ...(r.thumb ? { thumb: true } : {}),
@@ -90,31 +94,69 @@ function toMeta(r: FileRow, dupReceipt = false, sync = false): FileMeta {
   };
 }
 
-/** 同一份文件内容（sha256）挂到多笔不同的收款记录时标出重复凭证，提醒核对 */
-function dupReceiptShas(rows: readonly FileRow[]): Set<string> {
-  const bySha = new Map<string, Set<string>>();
+type ReceiptRef = Pick<FileRow, 'sub_id' | 'receipt_id' | 'receipt_group'>;
+
+/**
+ * 同一份内容的收款记录挂了几张逻辑凭证：同一笔收款（订阅 + 收款 ID）的几条算一张，同一个非空打包组连起来的也算一张（并查集）。
+ * 所以往已在打包组里的那笔收款再传一次同一个文件不算重复；挂到组外另一笔收款才算。
+ */
+function logicalReceipts(rows: readonly ReceiptRef[]): number {
+  const parent = new Map<string, string>();
+  const find = (k: string): string => {
+    let x = k;
+    while (parent.get(x) !== x) x = parent.get(x)!;
+    parent.set(k, x);
+    return x;
+  };
+  const add = (k: string) => {
+    if (!parent.has(k)) parent.set(k, k);
+  };
+  const union = (a: string, b: string) => {
+    add(a);
+    add(b);
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
   for (const r of rows) {
-    if (r.kind !== 'receipt' || !r.sub_id || !r.receipt_id) continue;
-    const set = bySha.get(r.sha256) ?? new Set<string>();
-    set.add(`${r.sub_id}:${r.receipt_id}`);
-    bySha.set(r.sha256, set);
+    const pair = `pair:${r.sub_id}\u0000${r.receipt_id}`;
+    add(pair);
+    if (r.receipt_group) union(pair, `group:${r.receipt_group}`);
+  }
+  const roots = new Set<string>();
+  for (const k of parent.keys()) if (k.startsWith('pair:')) roots.add(find(k));
+  return roots.size;
+}
+
+const isReceiptRow = (r: Pick<FileRow, 'kind' | 'sub_id' | 'receipt_id'>) => r.kind === 'receipt' && !!r.sub_id && !!r.receipt_id;
+
+/** 同一份文件内容（sha256）挂到两张及以上不同的逻辑凭证时标出重复凭证，提醒核对；打包收款一图多绑不算重复 */
+function dupReceiptShas(rows: readonly FileRow[]): Set<string> {
+  const bySha = new Map<string, FileRow[]>();
+  for (const r of rows) {
+    if (!isReceiptRow(r)) continue;
+    const list = bySha.get(r.sha256) ?? [];
+    list.push(r);
+    bySha.set(r.sha256, list);
   }
   const dups = new Set<string>();
-  for (const [sha, keys] of bySha) if (keys.size > 1) dups.add(sha);
+  for (const [sha, list] of bySha) if (logicalReceipts(list) > 1) dups.add(sha);
   return dups;
 }
 
-async function isDupReceipt(env: Env, r: Pick<FileRow, 'sha256' | 'kind' | 'sub_id' | 'receipt_id'>): Promise<boolean> {
-  if (r.kind !== 'receipt' || !r.sub_id || !r.receipt_id) return false;
-  const hit = await env.DB.prepare(
-    "SELECT 1 AS x FROM files WHERE sha256 = ?1 AND kind = 'receipt' AND sub_id IS NOT NULL AND receipt_id IS NOT NULL AND (sub_id != ?2 OR receipt_id != ?3) LIMIT 1",
-  )
-    .bind(r.sha256, r.sub_id, r.receipt_id)
-    .first();
-  return !!hit;
+async function isDupReceipt(env: Env, r: Pick<FileRow, 'sha256' | 'kind' | 'sub_id' | 'receipt_id' | 'receipt_group'>): Promise<boolean> {
+  if (!isReceiptRow(r)) return false;
+  const rows = (
+    await env.DB.prepare(
+      "SELECT sub_id, receipt_id, receipt_group FROM files WHERE sha256 = ?1 AND kind = 'receipt' AND sub_id IS NOT NULL AND receipt_id IS NOT NULL",
+    )
+      .bind(r.sha256)
+      .all<ReceiptRef>()
+  ).results;
+  return logicalReceipts(rows) > 1;
 }
 
-const SELECT = 'SELECT id, sha256, name, mime, size, sub_id, kind, date, receipt_id, orphan, thumb, pages, created_at FROM files';
+const SELECT = 'SELECT id, sha256, name, mime, size, sub_id, kind, date, receipt_id, receipt_group, orphan, thumb, pages, created_at FROM files';
 /** 与 loadState 同一个 batch 读取，元数据和账本来自同一个快照 */
 export const listFilesStmt = (env: Env) => env.DB.prepare(`${SELECT} ORDER BY created_at, id`);
 export const rowsToFiles = (rows: FileRow[], sync = false) => {
@@ -242,6 +284,7 @@ export async function storeFile(env: Env, body: Uint8Array<ArrayBuffer>, rawName
     kind: anchor.kind,
     date: anchor.kind === 'sub' ? null : anchor.date,
     receipt_id: anchor.kind === 'receipt' ? (anchor.receiptId ?? null) : null,
+    receipt_group: null,
     orphan: null,
     thumb,
     pages,
@@ -256,6 +299,148 @@ export async function storeFile(env: Env, body: Uint8Array<ArrayBuffer>, rawName
     .run();
   if (!r.meta.changes) throw new HttpError(400, t('core.file.noSub'));
   return toMeta(row, await isDupReceipt(env, row), sync);
+}
+
+/** 打包收款一次最多挂几笔收款 */
+export const BUNDLE_MAX_ANCHORS = 8;
+
+export interface BundleAnchor {
+  subId: string;
+  date: string;
+  receiptId: string;
+}
+
+/** 请求头 x-file-anchors：URL 编码的 JSON 数组 [{ subId, date, receiptId }]，1 到 8 项、不重复 */
+export function bundleAnchorsOf(raw: unknown): BundleAnchor[] {
+  let v: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      v = JSON.parse(decodeURIComponent(raw));
+    } catch {
+      throw new HttpError(400, t('core.file.badAnchor'));
+    }
+  }
+  if (!Array.isArray(v) || v.length < 1 || v.length > BUNDLE_MAX_ANCHORS) throw new HttpError(400, t('core.file.badAnchor'));
+  const seen = new Set<string>();
+  return v.map((x) => {
+    const a = x as Partial<BundleAnchor> | null;
+    if (!a || typeof a !== 'object' || typeof a.subId !== 'string' || typeof a.date !== 'string' || typeof a.receiptId !== 'string')
+      throw new HttpError(400, t('core.file.badAnchor'));
+    const key = `${a.subId}\u0000${a.receiptId}`;
+    if (seen.has(key)) throw new HttpError(400, t('core.file.badAnchor'));
+    seen.add(key);
+    return { subId: a.subId, date: a.date, receiptId: a.receiptId };
+  });
+}
+
+/**
+ * 打包收款能挂的收款：我组织的合租（非代付）里真实存在的一笔收款，不是期初结清，日期与挂法一致。
+ * 任何一项不成立都只报同一个错误，不说是哪一项。
+ */
+function checkBundleAnchors(anchors: readonly BundleAnchor[], subs: readonly Subscription[]): void {
+  for (const a of anchors) {
+    const sub = subs.find((s) => s.id === a.subId);
+    const err = anchorError({ subId: a.subId, kind: 'receipt', date: a.date, receiptId: a.receiptId }, sub ? [sub] : []);
+    const owner = sub && !sub.proxy && sub.share?.role === 'owner' ? findReceiptOwner(sub, a.receiptId) : undefined;
+    if (err || !owner || owner.scope !== 'carpool' || (owner.receipt as { opening?: boolean }).opening || owner.receipt.date !== a.date)
+      throw new HttpError(400, err ?? t('core.file.noReceipt'));
+  }
+}
+
+/** POST /api/files/bundle-receipt：一份文件挂到多笔收款，文件名在 X-File-Name、挂法在 X-File-Anchors（均 URL 编码） */
+export async function uploadBundledReceipt(req: Request, env: Env): Promise<{ receiptGroup: string | null; files: FileMeta[] }> {
+  bucket(env);
+  const anchors = bundleAnchorsOf(req.headers.get('x-file-anchors') ?? '');
+  // 先挡一次再读请求体，免得白收 10 MB；写入前在同一份快照上再核一次
+  checkBundleAnchors(anchors, await loadSubs(env));
+  const body = await readBody(req, FILE_MAX_BYTES);
+  return storeBundledReceiptFile(env, body, decodedFileHeader(req, 'x-file-name'), anchors);
+}
+
+/**
+ * 打包收款「一图多绑」：一份内容只存一次对象，每笔收款各写一条 files 记录，共享同一个 receipt_group（只挂一笔时不分组）。
+ * 只读一次账本快照，逐条核对挂法（见 checkBundleAnchors）；元数据在一个 batch 里写入，首条是账本修订号守卫：
+ * 上传对象期间账本被改过（删收款、删订阅等）则整批回滚并返回 409 write_conflict。
+ */
+export async function storeBundledReceiptFile(
+  env: Env,
+  body: Uint8Array<ArrayBuffer>,
+  rawName: string,
+  input: readonly BundleAnchor[],
+): Promise<{ receiptGroup: string | null; files: FileMeta[] }> {
+  const store = bucket(env);
+  const anchors = bundleAnchorsOf(input);
+  if (!body.byteLength) throw new HttpError(400, t('core.file.empty'));
+  if (body.byteLength > FILE_MAX_BYTES) throw new HttpError(413, t('core.file.tooLarge'), 'file_too_large');
+  const st = await loadState(env, false);
+  checkBundleAnchors(anchors, st.subscriptions);
+  const mime = sniffMime(body);
+  if (!mime) throw new HttpError(415, t('core.file.badType'), 'unsupported_media_type');
+  const sha = hex(await crypto.subtle.digest('SHA-256', body));
+  const known = await env.DB.prepare('SELECT 1 AS x FROM files WHERE sha256 = ?1 LIMIT 1').bind(sha).first();
+  if (!known && (await usedBytes(env)) + body.byteLength > limitBytes(env)) {
+    throw new HttpError(413, t('core.file.full', { mb: Math.round(limitBytes(env) / 1024 / 1024) }), 'quota_exceeded');
+  }
+  if (!known || !(await store.head(blobKey(sha)))) await store.put(blobKey(sha), body, { httpMetadata: { contentType: mime } });
+  const knownMeta = known
+    ? await env.DB.prepare('SELECT MAX(thumb) AS t, MAX(pages) AS p FROM files WHERE sha256 = ?1').bind(sha).first<{ t: number; p: number | null }>()
+    : null;
+  const thumb = knownMeta?.t ?? 0;
+  const pages = mime === 'application/pdf' ? (knownMeta?.p ?? sniffPdfPages(body) ?? null) : null;
+  const group = anchors.length > 1 ? uid() : null;
+  const name = cleanFileName(rawName);
+  const created = new Date().toISOString();
+  const rows: FileRow[] = anchors.map((a) => ({
+    id: uid(),
+    sha256: sha,
+    name,
+    mime,
+    size: body.byteLength,
+    sub_id: a.subId,
+    kind: 'receipt',
+    date: a.date,
+    receipt_id: a.receiptId,
+    receipt_group: group,
+    orphan: null,
+    thumb,
+    pages,
+    created_at: created,
+  }));
+  // 订阅不在了就插不进去：任何一条没插进去，守卫就往 kv 插两行同键，触发主键冲突让整批回滚
+  const stmts = rows.flatMap((row) => [
+    env.DB.prepare(
+      `INSERT INTO files (id, sha256, name, mime, size, sub_id, kind, date, receipt_id, receipt_group, orphan, thumb, pages, created_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL, ?11, ?12, ?13 WHERE EXISTS (SELECT 1 FROM subscriptions WHERE id = ?6)`,
+    ).bind(
+      row.id,
+      row.sha256,
+      row.name,
+      row.mime,
+      row.size,
+      row.sub_id,
+      row.kind,
+      row.date,
+      row.receipt_id,
+      row.receipt_group,
+      row.thumb,
+      row.pages,
+      row.created_at,
+    ),
+    env.DB.prepare(
+      "INSERT INTO kv (key, value, updated_at) SELECT 'file-bundle-guard', '', '' FROM (SELECT 1 UNION ALL SELECT 2) WHERE NOT EXISTS (SELECT 1 FROM files WHERE id = ?1)",
+    ).bind(row.id),
+  ]);
+  try {
+    await env.DB.batch([revGuardStmt(env, st.rev ?? 0), ...stmts]);
+  } catch (e) {
+    // 只认 kv 主键冲突（修订号守卫或缺订阅守卫）；其余错误原样抛出，不当成订阅不存在
+    if (!/kv\.key/i.test(String((e as { message?: unknown })?.message ?? e))) throw e;
+    const now = await env.DB.prepare("SELECT CAST(value AS INTEGER) AS rev FROM kv WHERE key = 'rev'").first<number>('rev');
+    if ((now ?? 0) !== (st.rev ?? 0)) throw new HttpError(409, t('server.conflict'), 'write_conflict');
+    throw new HttpError(400, t('core.file.noSub'));
+  }
+  const dups = dupReceiptShas((await listFilesStmt(env).all<FileRow>()).results.filter((r) => r.sha256 === sha));
+  return { receiptGroup: group, files: rows.map((r) => toMeta(r, dups.has(sha))) };
 }
 
 /** POST /api/files/:id/thumb[?pages=N]：浏览器生成的小图，按内容哈希共用；PDF 可顺带写入准确页数 */
@@ -357,12 +542,25 @@ export async function relinkFile(env: Env, id: string, anchor: FileAnchor, sync 
   const date = anchor.kind === 'sub' ? null : anchor.date;
   const receiptId = anchor.kind === 'receipt' ? (anchor.receiptId ?? null) : null;
   const r = await env.DB.prepare(
-    'UPDATE files SET sub_id = ?2, kind = ?3, date = ?4, receipt_id = ?5, orphan = NULL WHERE id = ?1 AND (?2 IS NULL OR EXISTS (SELECT 1 FROM subscriptions WHERE id = ?2))',
+    // 仍挂同一笔收款（只改日期等）时保留打包组；改挂到别处才离开原组
+    `UPDATE files SET sub_id = ?2, kind = ?3, date = ?4, receipt_id = ?5,
+       receipt_group = CASE WHEN ?5 IS NOT NULL AND sub_id = ?2 AND receipt_id = ?5 THEN receipt_group ELSE NULL END, orphan = NULL
+     WHERE id = ?1 AND (?2 IS NULL OR EXISTS (SELECT 1 FROM subscriptions WHERE id = ?2))`,
   )
     .bind(id, anchor.subId, anchor.kind, date, receiptId)
     .run();
   if (!r.meta.changes) throw new HttpError(400, t('core.file.noSub'));
-  const next: FileRow = { ...row, sub_id: anchor.subId, kind: anchor.kind, date, receipt_id: receiptId, orphan: null };
+  // 改挂到别处后不再属于原来的打包组
+  const sameReceipt = receiptId !== null && row.sub_id === anchor.subId && row.receipt_id === receiptId;
+  const next: FileRow = {
+    ...row,
+    sub_id: anchor.subId,
+    kind: anchor.kind,
+    date,
+    receipt_id: receiptId,
+    receipt_group: sameReceipt ? row.receipt_group : null,
+    orphan: null,
+  };
   return toMeta(next, await isDupReceipt(env, next), sync);
 }
 
@@ -406,7 +604,7 @@ export const orphanFilesStmt = (env: Env, removed: { ids: string[] } | { keep: s
            ELSE NULL
          END
        ),
-       sub_id = NULL, kind = NULL, date = NULL, receipt_id = NULL
+       sub_id = NULL, kind = NULL, date = NULL, receipt_id = NULL, receipt_group = NULL
      FROM subscriptions s
      WHERE files.sub_id = s.id AND s.id ${'ids' in removed ? 'IN' : 'NOT IN'} (SELECT value FROM json_each(?1))`,
   ).bind(JSON.stringify('ids' in removed ? removed.ids : removed.keep));
@@ -454,6 +652,8 @@ export function backupFileRows(raw: unknown, subs: readonly Pick<Subscription, '
       kind: linked ? anchor.kind : null,
       date: linked && anchor.kind !== 'sub' ? anchor.date : null,
       receipt_id: linked && anchor.kind === 'receipt' ? (anchor.receiptId ?? null) : null,
+      // 旧备份没有这一项：按未分组恢复
+      receipt_group: linked && anchor.kind === 'receipt' && typeof x.receiptGroup === 'string' && /^[\w-]{1,64}$/.test(x.receiptGroup) ? x.receiptGroup : null,
       orphan: orphan && typeof orphan === 'object' && typeof orphan.name === 'string' ? JSON.stringify(orphan) : null,
       thumb: 0,
       pages: x.mime === 'application/pdf' ? (validPages(x.pages) ?? null) : null,
@@ -468,8 +668,8 @@ export const restoreFilesStmts = (env: Env, rows: FileRow[]) => [
   env.DB.prepare('DELETE FROM files'),
   ...rows.map((r) =>
     env.DB.prepare(
-      'INSERT INTO files (id, sha256, name, mime, size, sub_id, kind, date, receipt_id, orphan, thumb, pages, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?11, ?12)',
-    ).bind(r.id, r.sha256, r.name, r.mime, r.size, r.sub_id, r.kind, r.date, r.receipt_id, r.orphan, r.pages, r.created_at),
+      'INSERT INTO files (id, sha256, name, mime, size, sub_id, kind, date, receipt_id, receipt_group, orphan, thumb, pages, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?13)',
+    ).bind(r.id, r.sha256, r.name, r.mime, r.size, r.sub_id, r.kind, r.date, r.receipt_id, r.receipt_group, r.orphan, r.pages, r.created_at),
   ),
 ];
 

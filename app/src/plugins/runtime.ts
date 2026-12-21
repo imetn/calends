@@ -12,6 +12,8 @@ import {
   type PluginEditorSection,
   type PluginPageDecl,
   type PluginRowAction,
+  type PluginViewDecl,
+  type ViewSlot,
   type PluginManifest,
   type PluginRisk,
   type ThemePack,
@@ -53,6 +55,8 @@ export interface ActiveTheme {
   pluginId: string;
   themeId: string;
 }
+
+export type PluginSnapshot = Snapshot;
 
 interface Snapshot {
   loaded: boolean;
@@ -310,3 +314,19 @@ export function commandsFor(s: Snapshot = snap): Array<{ plugin: ClientPlugin; c
     .filter(pageHost)
     .flatMap((p) => (p.manifest.contributes.commands ?? []).filter((c) => targetOk(p, c.page)).map((command) => ({ plugin: p, command })));
 }
+
+// ---------- 原生页面视图扩展槽 ----------
+
+/** 某个原生页面视图槽上已启用插件（Tier 2 以上）声明的嵌入视图；安全模式或没有时为空数组，合租页据此保持原样 */
+export function viewsFor(s: PluginSnapshot, slot: ViewSlot): Array<{ plugin: ClientPlugin; view: PluginViewDecl }> {
+  if (!s.plugins.length || safeMode()) return [];
+  return s.plugins
+    .filter((p) => enabled(p) && p.tier >= 2)
+    .flatMap((p) => (p.manifest.contributes.views ?? []).filter((v) => v.slot === slot).map((view) => ({ plugin: p, view })));
+}
+
+/** 嵌入视图在切换器里的键：plugin:<插件 ID>:<视图 ID> */
+export const pluginViewKey = (pluginId: string, viewId: string) => `plugin:${pluginId}:${viewId}`;
+
+/** 合租页 family.mode 视图的路由：family/view/<插件 ID>/<视图 ID> */
+export const familyViewPath = (pluginId: string, viewId: string) => `family/view/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;

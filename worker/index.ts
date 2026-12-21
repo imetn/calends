@@ -144,6 +144,7 @@ import {
   sweepFiles,
   uploadByTicket,
   uploadFile,
+  uploadBundledReceipt,
   uploadThumb,
   zipFiles,
   type FileRow,
@@ -448,6 +449,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   }
   // 文件中心：内容经登录会话读写；公开页拿不到，MCP 只能经上方的限时文件链接或文件工具
   if (path === '/api/files' && method === 'POST') return json(await uploadFile(req, env), 201);
+  // 打包收款一图多绑：同一份凭证挂到多笔收款（插件页经宿主原生选图弹窗触发，插件碰不到文件字节）
+  if (path === '/api/files/bundle-receipt' && method === 'POST') return json(await uploadBundledReceipt(req, env), 201);
   if (path === '/api/files/zip' && method === 'GET') {
     const ids = (new URL(req.url).searchParams.get('ids') ?? '').split(',').filter(Boolean);
     return zipFiles(env, ids);

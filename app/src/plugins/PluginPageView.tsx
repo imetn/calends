@@ -6,15 +6,21 @@
 // 每秒频控（快捷键消息同样计入）、单条参数 64 KiB，页面卸载时作废所有挂起的调用。每次调用绑定一个一次性令牌与 AbortController：
 // 超时即中止对应的请求，迟到的结果对不上令牌一律丢弃，复用的 callId 也结算不了旧调用。创建提案的请求 15 秒超时，等用户确认不计时。
 // 主题令牌按计算值推送，亮暗、主题包与涨跌配色变化时重推。10 秒握手不成功就显示重试。
+// 同一套沙箱帧（PluginSandboxFrame）也嵌在原生页面的视图槽里（如合租页的 family.view），安全机制与独立页完全相同，
+// 只是 init.context 多带 slot 与 viewId，让插件知道自己是独立页还是嵌入视图。
+// propose 支持单步 { action, args } 与原子组合 { steps }；ui.attachReceiptFiles 弹宿主原生的选图确认卡，插件拿不到文件字节。
 import { Component, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { locale, t } from '../../../shared/i18n.ts';
 import { COLLECTION_ID_RE, PLUGIN_KV_KEY_RE, PLUGIN_RECORD_ID_RE, isDay } from '../../../shared/plugin-contract.ts';
+import { findReceiptOwner } from '../../../shared/files.ts';
 import { maskForPlugin } from '../../../shared/plugin-mask.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { base } from '../base.ts';
 import { Toolbar } from '../components/ui.tsx';
 import { href, replaceRoute } from '../router.ts';
+import { currentState, refreshNow } from '../store.ts';
 import { toast } from '../toast.ts';
+import { AttachReceiptSheet, type AttachTarget } from './AttachReceiptSheet.tsx';
 import { ProposalSheet, type ProposalView } from './ProposalSheet.tsx';
 import { notePluginRev, pagesFor, usePlugins, type ClientPlugin } from './runtime.ts';
 import {
@@ -38,6 +44,28 @@ export const PAGE_HANDSHAKE_MS = 10_000;
 const randomId = () =>
   crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
+/** 交给插件的错误：只有固定的错误码，不带服务端说明（说明里可能有账本文字） */
+const SAFE_PROPOSAL_ERRORS = new Set([
+  'invalid_request',
+  'invalid_proposal',
+  'not_found',
+  'action_forbidden',
+  'proposal_scope',
+  'too_large',
+  'rate_limited',
+  'forbidden',
+  'write_conflict',
+]);
+
+class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly code: string | undefined,
+  ) {
+    super(message);
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(base(`/api/plugins${path}`), {
     ...init,
@@ -45,8 +73,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: { 'content-type': 'application/json', accept: 'application/json', ...init.headers },
   });
   notePluginRev(res.headers.get('x-calends-plugin-rev'));
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? t('ui.error.requestFailed', { status: res.status }));
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string; code?: string };
+  if (!res.ok) throw new RequestError(body.error ?? t('ui.error.requestFailed', { status: res.status }), typeof body.code === 'string' ? body.code : undefined);
   return body;
 }
 
@@ -120,19 +148,66 @@ const checkRecordId = (v: unknown): string => {
   return v;
 };
 
+/** 一图多绑最多挂几笔收款（与服务端 BUNDLE_MAX_ANCHORS 一致） */
+const ATTACH_MAX_TARGETS = 8;
+/** 提案最多几步（与服务端 MAX_PROPOSAL_STEPS 一致；宿主先挡一次，服务端再核） */
+const PROPOSAL_MAX_STEPS = 8;
+
+/** 提案请求体：单步 { action, args } 或组合 { steps }；只转发宿主认得的键 */
+function proposalBody(a: Record<string, unknown>): Record<string, unknown> {
+  if (a.steps !== undefined) {
+    if (!Array.isArray(a.steps) || a.steps.length < 1 || a.steps.length > PROPOSAL_MAX_STEPS) throw new Error('steps must be 1 to 8 items');
+    return {
+      steps: a.steps.map((x) => {
+        const st = x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {};
+        return { action: st.action, args: st.args };
+      }),
+    };
+  }
+  return { action: a.action, args: a.args };
+}
+
+/**
+ * 一图多绑的目标：只认插件 share:collections 投影里看得到的收款（非代付、我组织的合租、不是期初结清、在时间窗内），
+ * 且日期对得上；显示名由宿主从账本里取。任何一项不成立都整体拒绝，不透露是哪一项（插件不能据此探测账本）。
+ */
+function attachTargets(raw: unknown, state: AppState, grants: readonly string[], today: string): AttachTarget[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > ATTACH_MAX_TARGETS) throw new Error('targets must be 1 to 8 items');
+  const seen = new Set<string>();
+  const visible = new Set(
+    (maskForPlugin(state, grants, 'app', { today }).shareCollections ?? []).flatMap((c) => c.receipts.map((r) => `${c.subscriptionId}\u0000${r.id}`)),
+  );
+  return raw.map((x) => {
+    const o = x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {};
+    const { subId, date, receiptId } = o;
+    if (typeof subId !== 'string' || typeof receiptId !== 'string' || !isDay(date)) throw new Error('invalid target');
+    const key = `${subId}\u0000${receiptId}`;
+    if (seen.has(key)) throw new Error('invalid target');
+    seen.add(key);
+    const sub = state.subscriptions.find((s) => s.id === subId);
+    const owner = sub && !sub.proxy && sub.share?.role === 'owner' && visible.has(key) ? findReceiptOwner(sub, receiptId) : undefined;
+    if (!sub || !owner || owner.scope !== 'carpool' || (owner.receipt as { opening?: boolean }).opening || owner.receipt.date !== date)
+      throw new Error('invalid target');
+    return { subId, date, receiptId, label: `${sub.name} / ${owner.person}` };
+  });
+}
+
+type ProposalOutcome = { confirmed: true; results: unknown[] } | { confirmed: false };
+
 function Frame({
   plugin,
-  pageId,
   entry,
-  subId,
+  title,
+  context,
   state,
   today,
   onFailed,
 }: {
   plugin: ClientPlugin;
-  pageId: string;
   entry: string;
-  subId?: string;
+  title: string;
+  /** 交给插件的上下文（pageId / subId，或嵌入视图的 slot / viewId）；值都是宿主定的短字符串 */
+  context: Record<string, string>;
   state: AppState;
   today: string;
   onFailed: () => void;
@@ -140,11 +215,14 @@ function Frame({
   const frame = useRef<HTMLIFrameElement>(null);
   const [mounted, setMounted] = useState(false);
   const [height, setHeight] = useState<number | null>(null);
-  const [proposal, setProposal] = useState<{ view: ProposalView; resolve: (v: { confirmed: boolean }) => void } | null>(null);
+  const [proposal, setProposal] = useState<{ view: ProposalView; resolve: (v: ProposalOutcome) => void } | null>(null);
+  const [attach, setAttach] = useState<{ targets: AttachTarget[]; resolve: (v: { attached: number }) => void } | null>(null);
   // 处理插件调用时要读最新账本，不让消息监听器因 state 变化反复重挂
   const live = useRef({ state, today, onFailed });
   live.current = { state, today, onFailed };
   const busy = useRef(false);
+  // 读账本优先取 store 里最新的一份：提案确认后 await refreshNow() 已更新 store，props 可能还没重渲染
+  const latest = () => currentState() ?? live.current.state;
 
   useEffect(() => {
     const nonce = randomId();
@@ -186,10 +264,12 @@ function Frame({
       const api = <T,>(path: string, init: RequestInit = {}) => request<T>(path, { signal, ...init });
       switch (m.method) {
         case 'getData': {
+          // 只在 app 上下文运行的插件才读得到数据（清单校验已要求，这里再核一次）
+          if (!caps.contexts.includes('app')) throw new Error('plugin may not read data here');
           // 时间窗只认真实日期；其余由 maskForPlugin 夹到最长 3 年
           const from = isDay(a.from) ? a.from : undefined;
           const to = isDay(a.to) ? a.to : undefined;
-          return maskForPlugin(live.current.state, caps.data, 'app', { today: live.current.today, ...(from ? { from } : {}), ...(to ? { to } : {}) });
+          return maskForPlugin(latest(), caps.data, 'app', { today: live.current.today, ...(from ? { from } : {}), ...(to ? { to } : {}) });
         }
         case 'records.query': {
           needRecords();
@@ -258,7 +338,7 @@ function Frame({
           if (navigated) throw new Error('navigate already used');
           navigated = true;
           const target = typeof a.subscriptionId === 'string' ? a.subscriptionId : '';
-          const sub = live.current.state.subscriptions.find((x) => x.id === target);
+          const sub = latest().subscriptions.find((x) => x.id === target);
           // 只打开存在的非代付订阅；不论找没找到都回同样的结果，不让插件据此探测订阅是否存在
           if (sub && !sub.proxy) openSubscriptionShielded(sub.id);
           return { ok: true };
@@ -276,8 +356,9 @@ function Frame({
           return true;
         }
         case 'propose': {
-          // 同一时间只开一张确认卡：插件刷提案时后来的直接拒绝
+          // 同一时间只开一张确认卡（含选图卡）：插件刷提案时后来的直接拒绝
           if (busy.current) throw new Error('another proposal is waiting for the user');
+          const body = proposalBody(a);
           busy.current = true;
           try {
             // 创建提案的请求有 15 秒超时；之后等用户确认不计时
@@ -287,14 +368,31 @@ function Frame({
             try {
               view = await request<ProposalView>(`/${id}/proposals`, {
                 method: 'POST',
-                body: JSON.stringify({ action: m.args?.action, args: m.args?.args }),
+                body: JSON.stringify(body),
                 signal: linkedSignal(signal, timeout.signal),
               });
+            } catch (e) {
+              // 只回固定的错误码：服务端说明不交给插件
+              const code = e instanceof RequestError && e.code && SAFE_PROPOSAL_ERRORS.has(e.code) ? e.code : 'proposal_failed';
+              throw new Error(code);
             } finally {
               clearTimeout(timer);
             }
             if (signal.aborted) throw new Error('page closed');
-            return await new Promise<{ confirmed: boolean }>((resolve) => setProposal({ view, resolve }));
+            return await new Promise<ProposalOutcome>((resolve) => setProposal({ view, resolve }));
+          } finally {
+            busy.current = false;
+          }
+        }
+        case 'ui.attachReceiptFiles': {
+          // 要同时能提改账提案、能读合租收款：插件本来就能看到这些收款 ID，挂凭证不额外泄露任何东西
+          if (!caps.writes.includes('proposal:write') || !caps.data.includes('share:collections')) throw new Error('plugin may not attach receipt files');
+          if (busy.current) throw new Error('another proposal is waiting for the user');
+          const targets = attachTargets(a.targets, latest(), caps.data, live.current.today);
+          busy.current = true;
+          try {
+            if (signal.aborted) throw new Error('page closed');
+            return await new Promise<{ attached: number }>((resolve) => setAttach({ targets, resolve }));
           } finally {
             busy.current = false;
           }
@@ -318,9 +416,8 @@ function Frame({
                 nonce,
                 entry: { kind: entry.endsWith('.html') ? 'html' : 'js', source: text },
                 context: {
+                  ...context,
                   pluginId: plugin.id,
-                  pageId,
-                  ...(subId ? { subId } : {}),
                   today: live.current.today,
                   locale: locale(),
                   theme: document.documentElement.dataset.theme ?? 'light',
@@ -355,9 +452,9 @@ function Frame({
         const token = randomId();
         const ctrl = new AbortController();
         const callId = c.callId;
-        // 提案等用户确认，不设超时（同一时间只有一张卡）；其余调用 15 秒没结果就中止请求并按超时作废
+        // 提案与选图等用户确认，不设超时（同一时间只有一张卡）；其余调用 15 秒没结果就中止请求并按超时作废
         const timer =
-          c.method === 'propose'
+          c.method === 'propose' || c.method === 'ui.attachReceiptFiles'
             ? undefined
             : setTimeout(() => {
                 ctrl.abort();
@@ -418,8 +515,8 @@ function Frame({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const settle = (confirmed: boolean) => {
-    proposal?.resolve({ confirmed });
+  const settle = (outcome: ProposalOutcome) => {
+    proposal?.resolve(outcome);
     setProposal(null);
   };
   return (
@@ -432,7 +529,7 @@ function Frame({
         src={base('/api/plugins/page-boot')}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        title={plugin.manifest.contributes.pages?.find((p) => p.id === pageId)?.title ?? plugin.manifest.name}
+        title={title}
       />
       {proposal && (
         <ProposalSheet
@@ -440,16 +537,28 @@ function Frame({
           proposal={proposal.view}
           onConfirm={async () => {
             try {
-              await request(`/proposals/${proposal.view.proposalId}/confirm`, { method: 'POST', body: '{}' });
-              settle(true);
+              const res = await request<{ results?: unknown[] }>(`/proposals/${proposal.view.proposalId}/confirm`, { method: 'POST', body: '{}' });
+              // 账本刚写入：先拉到最新快照再告诉插件，插件紧接着读数据或挂凭证时不会撞上旧快照
+              await refreshNow();
+              settle({ confirmed: true, results: Array.isArray(res.results) ? res.results : [] });
             } catch (e) {
               toast(e instanceof Error ? e.message : t('ui.error.requestFailed', { status: 409 }), 'error');
-              settle(false);
+              settle({ confirmed: false });
             }
           }}
           onReject={() => {
             void request(`/proposals/${proposal.view.proposalId}/reject`, { method: 'POST', body: '{}' }).catch(() => {});
-            settle(false);
+            settle({ confirmed: false });
+          }}
+        />
+      )}
+      {attach && (
+        <AttachReceiptSheet
+          pluginName={plugin.manifest.name}
+          targets={attach.targets}
+          onDone={(attached) => {
+            attach.resolve({ attached });
+            setAttach(null);
           }}
         />
       )}
@@ -457,25 +566,84 @@ function Frame({
   );
 }
 
-export function PluginPageView({ route, state, today }: { route: string; state: AppState; today: string }) {
-  const snap = usePlugins();
-  const [, pluginId = '', wantPage] = route.split('/');
-  const subId = new URLSearchParams(location.search).get('subId') ?? undefined;
+/**
+ * 可复用的零信任沙箱帧：独立页与原生页面视图槽共用。崩溃、握手超时与加载失败都只影响这一块，显示失败与重试。
+ * contextExtra 原样并进 init.context（如 { slot: 'family.view', viewId }），让插件知道自己是独立页还是嵌入视图。
+ */
+export function PluginSandboxFrame({
+  plugin,
+  entry,
+  title,
+  frameKey,
+  context,
+  contextExtra,
+  state,
+  today,
+  showSource,
+}: {
+  plugin: ClientPlugin;
+  entry: string;
+  title: string;
+  /** 上下文变了要整个重挂（不同页面、视图或订阅） */
+  frameKey: string;
+  context?: Record<string, string>;
+  contextExtra?: Record<string, string>;
+  state: AppState;
+  today: string;
+  /** 嵌入原生页面时在帧上方标明来源插件（点开是它的设置）；独立页的标题栏已有，不用 */
+  showSource?: boolean;
+}) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
-  const pages = pagesFor(snap).filter((x) => x.plugin.id === pluginId);
-  const hit = wantPage ? pages.find((x) => x.page.id === wantPage) : pages[0];
-  useEffect(() => {
-    // 插件列表读完了仍找不到这一页（卸载、停用、安全模式）：回到概览
-    if (snap.loaded && !hit) replaceRoute('overview');
-  }, [snap.loaded, hit]);
-  useEffect(() => setFailed(false), [pluginId, wantPage, subId]);
-  if (!hit) return null;
-  const { plugin, page } = hit;
+  useEffect(() => setFailed(false), [frameKey]);
   const retry = () => {
     setFailed(false);
     setAttempt((n) => n + 1);
   };
+  const source = showSource ? (
+    <div className="plg-view-source">
+      <a className="badge" href={href(`settings/plugins?plugin=${encodeURIComponent(plugin.id)}`)}>
+        {t('plugins.card.source', { name: plugin.manifest.name })}
+      </a>
+    </div>
+  ) : null;
+  if (failed)
+    return (
+      <>
+        {source}
+        <Failed onRetry={retry} />
+      </>
+    );
+  return (
+    <PageBoundary onRetry={retry}>
+      {source}
+      <Frame
+        key={`${plugin.id}@${plugin.version}:${frameKey}:${attempt}`}
+        plugin={plugin}
+        entry={entry}
+        title={title}
+        context={{ ...context, ...contextExtra }}
+        state={state}
+        today={today}
+        onFailed={() => setFailed(true)}
+      />
+    </PageBoundary>
+  );
+}
+
+export function PluginPageView({ route, state, today }: { route: string; state: AppState; today: string }) {
+  const snap = usePlugins();
+  const [, pluginId = '', wantPage] = route.split('/');
+  const subId = new URLSearchParams(location.search).get('subId') ?? undefined;
+  const pages = pagesFor(snap).filter((x) => x.plugin.id === pluginId);
+  const hit = wantPage ? pages.find((x) => x.page.id === wantPage) : pages[0];
+  const readonly = !!state.readonly;
+  useEffect(() => {
+    // 插件列表读完了仍找不到这一页（卸载、停用、安全模式），或处在只读模式（不跑插件）：回到概览
+    if (readonly || (snap.loaded && !hit)) replaceRoute('overview');
+  }, [readonly, snap.loaded, hit]);
+  if (readonly || !hit) return null;
+  const { plugin, page } = hit;
   const readsData = plugin.manifest.capabilities.data.length > 0;
   const sameName = page.title.trim().toLowerCase() === plugin.manifest.name.trim().toLowerCase();
   return (
@@ -496,22 +664,15 @@ export function PluginPageView({ route, state, today }: { route: string; state: 
         }
       />
       <div className="page plg-page">
-        {failed ? (
-          <Failed onRetry={retry} />
-        ) : (
-          <PageBoundary onRetry={retry}>
-            <Frame
-              key={`${plugin.id}@${plugin.version}:${page.id}:${subId ?? ''}:${attempt}`}
-              plugin={plugin}
-              pageId={page.id}
-              entry={page.entry}
-              subId={subId}
-              state={state}
-              today={today}
-              onFailed={() => setFailed(true)}
-            />
-          </PageBoundary>
-        )}
+        <PluginSandboxFrame
+          plugin={plugin}
+          entry={page.entry}
+          title={page.title}
+          frameKey={`page:${page.id}:${subId ?? ''}`}
+          context={{ pageId: page.id, ...(subId ? { subId } : {}) }}
+          state={state}
+          today={today}
+        />
       </div>
     </>
   );

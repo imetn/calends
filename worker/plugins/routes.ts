@@ -11,7 +11,7 @@ import { sandboxBootCsp, sandboxPageCsp, workerHostCsp } from '../security-heade
 import { getSettings } from '../store.ts';
 import { officialBundle, officialCatalog, officialIconSvg } from './catalog.ts';
 import { clearOutbox, retryOutbox, viewOutbox } from './outbox.ts';
-import { confirmProposal, createProposal, rejectProposal } from './proposals.ts';
+import { PROPOSAL_BODY_MAX_BYTES, confirmProposal, createProposal, rejectProposal } from './proposals.ts';
 import { putPublicSnapshot, readPublicPlugins } from './public.ts';
 import { fetchCuratedRegistry, fetchOfficialRegistryBundle, fetchRegistryBundle, getOfficialRegistry, registrySource } from './registry.ts';
 import { assertNotRevoked, fetchGithubBundle, filterCommunity, getCommunity, knownRevokedIds, readAvailableUpdates, updatesFor } from './github.ts';
@@ -269,7 +269,12 @@ const PAGE_BOOT_SCRIPT = `(() => {
     resize: (height) => call('ui.resize', { height: Number(height) }),
     toast: (message, tone) => call('ui.toast', { message: str(message), ...(tone === undefined ? {} : { tone: str(tone) }) }),
     navigate: (target) => call('ui.navigate', { subscriptionId: target && typeof target === 'object' ? str(target.subscriptionId) : '' }),
+    attachReceiptFiles: (targets) =>
+      call('ui.attachReceiptFiles', {
+        targets: Array.isArray(targets) ? targets.map((x) => (x && typeof x === 'object' ? { subId: str(x.subId), date: str(x.date), receiptId: str(x.receiptId) } : {})) : [],
+      }),
   });
+  const stepsOf = (steps) => (Array.isArray(steps) ? steps.map((x) => (x && typeof x === 'object' ? { action: str(x.action), args: x.args } : {})) : []);
   const bridge = Object.freeze({
     getContext: () => Promise.resolve(context),
     getData: (opts) => call('getData', opts && typeof opts === 'object' ? { from: opts.from, to: opts.to } : {}),
@@ -278,7 +283,11 @@ const PAGE_BOOT_SCRIPT = `(() => {
     kv,
     records,
     ui,
-    propose: (action, args) => call('propose', { action: str(action), args }),
+    propose: (action, args) =>
+      action && typeof action === 'object'
+        ? call('propose', action.steps !== undefined ? { steps: stepsOf(action.steps) } : { action: str(action.action), args: action.args })
+        : call('propose', { action: str(action), args }),
+    proposeBatch: (steps) => call('propose', { steps: stepsOf(steps) }),
   });
   Object.defineProperty(window, 'calends', { value: bridge, writable: false, configurable: false });
   const mount = (entry) => {
@@ -745,7 +754,7 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     const b = await asObject(req);
     return json(await putPublicSnapshot(env, id, b));
   }
-  if (rest === 'proposals' && method === 'POST') return json(await createProposal(env, id, await asObject(req)), 201);
+  if (rest === 'proposals' && method === 'POST') return json(await createProposal(env, id, await asSmallObject(req, PROPOSAL_BODY_MAX_BYTES)), 201);
   if (rest === 'fx/sync' && method === 'POST') {
     const b = await asObject(req);
     return json(await fetchPluginFxRates(env, id, typeof b.date === 'string' ? b.date : undefined));

@@ -14,9 +14,9 @@ export const maxBodyFor = (pathname) => {
   if (/\/api\/(backup|import|(sync\/v1\/)?assistant\/chat)$/.test(pathname)) return 20 * 1024 * 1024;
   // 登录与 OAuth 未鉴权端点先读请求体，放小才挡得住并发大包
   if (/\/api\/(login$|auth\/)|\/oauth\/(register|token|revoke)$/.test(pathname)) return 64 * 1024;
-  // 文件上传、恢复时补回内容、MCP 的一次性上传链接：单个文件上限 10 MB，留一点余量
+  // 文件上传（含打包收款一图多绑）、恢复时补回内容、MCP 的一次性上传链接：单个文件上限 10 MB，留一点余量
   if (pathname.endsWith('/api/sync/v1/files')) return 11 * 1024 * 1024;
-  if (/\/api\/files(\/blob\/[a-f0-9]{64}|\/in\/[\w-]+)?$/.test(pathname)) return 11 * 1024 * 1024;
+  if (/\/api\/files(\/bundle-receipt|\/blob\/[a-f0-9]{64}|\/in\/[\w-]+)?$/.test(pathname)) return 11 * 1024 * 1024;
   // MCP 上传文件时内容按 base64 放进 JSON：10 MB 文件约 13.4 MB
   if (pathname.endsWith('/mcp')) return 15 * 1024 * 1024;
   return 4 * 1024 * 1024;

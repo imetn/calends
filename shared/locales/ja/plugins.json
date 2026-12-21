@@ -191,7 +191,9 @@
       "create_subscription": "サブスクリプションを追加",
       "update_subscription": "サブスクリプションを編集",
       "record_payment": "支払いを記録",
-      "record_receivable": "受取を記録"
+      "record_receivable": "受取を記録",
+      "set_share": "共有を設定",
+      "save_share_member": "共有メンバーを保存"
     },
     "field": {
       "name": "名前",
@@ -206,7 +208,39 @@
       "tags": "タグ",
       "url": "ウェブサイト",
       "payments": "支払い履歴",
-      "phases": "プラン履歴"
+      "phases": "プラン履歴",
+      "share": "共有"
+    },
+    "batchCount": "全 {count} ステップ",
+    "createdPeople": "名簿に追加される人",
+    "share": {
+      "role": "シェアの役割",
+      "roleOwner": "自分が主催",
+      "roleMember": "参加中",
+      "seats": "席数",
+      "since": "シェア開始日",
+      "collectFrom": "集金の基準日",
+      "rule": "プランの料金",
+      "ruleFee": "プランの料金に従う",
+      "customFee": "個別の料金",
+      "memberAdded": "新しいメンバー：{name}",
+      "memberFee": "料金の変更：{name}",
+      "memberRule": "料金ルール：{name}",
+      "receipt": "受け取り：{name}",
+      "waiver": "免除：{name}",
+      "waiverCount": "免除する期間：{count}",
+      "exempt": "席を使うが支払いなし",
+      "joined": "{date} に参加",
+      "from": "{date} から適用",
+      "date": "日付：{date}",
+      "first": {
+        "prorate": "初回は日割り",
+        "full": "初回は満額",
+        "free": "初回は無料"
+      },
+      "firstAmount": "初回：{amount}",
+      "opening": "記録開始前に精算済み：{count} 期間",
+      "periods": "対象 {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "設定画面で自分の予算額（初期値 100）を自由に調整したいとき。"
       }
     }
+  },
+  "attach": {
+    "title": "受領証憑を添付",
+    "choose": "ファイルを選択",
+    "confirm": "添付",
+    "cancel": "キャンセル",
+    "done": "証憑を添付しました"
   }
 }

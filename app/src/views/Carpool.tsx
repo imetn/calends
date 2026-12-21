@@ -6,7 +6,7 @@ import { ShareAvatars } from '../components/ShareAvatars.tsx';
 import { cycleLabel, effectiveStatus, memberDues, nextCharge, isStopped, collectCurrencyOf } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
 import { toBaseAt } from '../../../shared/fx.ts';
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { flow, cnDate, money } from '../../../shared/format.ts';
 import { locale, t } from '../../../shared/i18n.ts';
 import type { AppState, ShareMember, Subscription } from '../../../shared/types.ts';
@@ -37,6 +37,10 @@ import { CarSheet } from './carpool/CarSheet.tsx';
 import { newSub } from './editor/new-sub.ts';
 import { defaultSeats, ConvertSheet } from './carpool/ConvertSheet.tsx';
 import { CarFacts } from './carpool/CarSheet.tsx';
+import { pluginViewKey, usePlugins, viewsFor } from '../plugins/runtime.ts';
+
+// 插件贡献的 family.view 视图：只在选中时才加载沙箱帧；没装插件时整段都不会执行
+const PluginSandboxFrame = lazy(() => import('../plugins/PluginPageView.tsx').then((m) => ({ default: m.PluginSandboxFrame })));
 
 export function Carpool({ state, today, onOpen }: { state: AppState; today: string; onOpen: (s: Subscription) => void }) {
   const base = state.settings.baseCurrency;
@@ -82,6 +86,10 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
   const [savedView, setView] = usePref<CarView>('car-view', 'grid', isCarView);
   const phone = usePhone();
   const view = phone ? 'grid' : savedView;
+  // 插件视图只在本次浏览里记住；插件停用、卸载或进安全模式时自动回到卡片
+  const pluginViews = viewsFor(usePlugins(), 'family.view');
+  const [pluginPick, setPluginPick] = useState<string | null>(null);
+  const found = pluginPick ? pluginViews.find((v) => pluginViewKey(v.plugin.id, v.view.id) === pluginPick) : undefined;
   const nextBy = new Map(all.map((s) => [s.id, nextCharge(viewOf(s), today) ?? '9999-12-31']));
   const nextOf = (s: Subscription) => nextBy.get(s.id)!;
   // 待收合计（本位币）：算不出（缺汇率或缺金额）的一笔让合计为 NaN，只写「待收」，不写成少收的金额。每辆车与顶部合计同一算法
@@ -134,11 +142,17 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
   const candidates = state.subscriptions.filter((s) => !s.share && !s.proxy && live(s) && s.tags.some((tag) => /合租|拼车|家庭|family|shared/i.test(tag)));
 
   const empty = owned.length + ended.length === 0;
+  // 没有车时不叠插件视图（切换器也不显示）：回到空状态
+  const picked = empty ? undefined : found;
+  useEffect(() => {
+    if (pluginPick && !picked) setPluginPick(null);
+  }, [pluginPick, picked]);
 
   return (
     <>
       <Toolbar title={t('family.pool.title')} onAdd={add}>
-        {!empty && (
+        {/* 状态筛选只作用于原生卡片与列表：选中插件视图时收起 */}
+        {!empty && !picked && (
           <Seg
             small
             value={filter}
@@ -148,7 +162,7 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
         )}
         <FamilyTabs tab="plans" />
         {/* 卡片 / 列表切换固定在右上角最后一个；排序只在列表表头切换，对卡片同样生效 */}
-        {!empty && !phone && (
+        {!empty && !phone && !pluginViews.length && (
           <Seg
             small
             value={view}
@@ -159,9 +173,42 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
             ]}
           />
         )}
+        {/* 有插件视图时：卡片 / 列表后面接插件视图（手机只有卡片与插件视图） */}
+        {!empty && pluginViews.length > 0 && (
+          <Seg
+            small
+            value={picked ? pluginViewKey(picked.plugin.id, picked.view.id) : view}
+            onChange={(v: string) => {
+              if (v.startsWith('plugin:')) setPluginPick(v);
+              else {
+                setPluginPick(null);
+                if (isCarView(v)) setView(v);
+              }
+            }}
+            options={[
+              ['grid', t('list.view.grid')] as [string, string],
+              ...(phone ? [] : [['list', t('list.view.list')] as [string, string]]),
+              ...pluginViews.map((v) => [pluginViewKey(v.plugin.id, v.view.id), v.view.title] as [string, string]),
+            ]}
+          />
+        )}
       </Toolbar>
       <div className="page fade-in stack">
-        {!empty && (
+        {picked && (
+          <Suspense fallback={null}>
+            <PluginSandboxFrame
+              plugin={picked.plugin}
+              entry={picked.view.entry}
+              title={picked.view.title}
+              frameKey={`view:${picked.view.slot}:${picked.view.id}`}
+              contextExtra={{ slot: picked.view.slot, viewId: picked.view.id }}
+              showSource
+              state={state}
+              today={today}
+            />
+          </Suspense>
+        )}
+        {!picked && !empty && (
           <MetricCards>
             <Metric
               label={yearNet < 0 ? t('family.pool.netGain') : t('family.pool.netCost')}
@@ -202,9 +249,9 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
         {empty ? (
           <EmptyState kind="carpool" size="hero" title={t('family.pool.emptyTitle')} body={t('family.pool.emptyBody')} />
         ) : (
-          shown.length === 0 && <EmptyState kind="search" size="md" body={t('family.pool.filter.none')} />
+          !picked && shown.length === 0 && <EmptyState kind="search" size="md" body={t('family.pool.filter.none')} />
         )}
-        {view === 'list' && shown.length > 0 && (
+        {!picked && view === 'list' && shown.length > 0 && (
           <CarTable
             state={state}
             today={today}
@@ -221,7 +268,7 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
           />
         )}
         {/* 列数随宽度变化（每列至少约 340px）；各列独立：展开一张卡只撑高它所在的那一列 */}
-        {view === 'grid' && (
+        {!picked && view === 'grid' && (
           <div className="car-cols" ref={colsRef} style={{ '--car-columns': colCount } as React.CSSProperties}>
             {Array.from({ length: colCount }, (_, col) => (
               <div className="car-col" key={col}>

@@ -191,7 +191,9 @@
       "create_subscription": "Thêm gói đăng ký",
       "update_subscription": "Sửa gói đăng ký",
       "record_payment": "Ghi khoản thanh toán",
-      "record_receivable": "Ghi khoản thu"
+      "record_receivable": "Ghi khoản thu",
+      "set_share": "Thiết lập dùng chung",
+      "save_share_member": "Lưu thành viên"
     },
     "field": {
       "name": "Tên",
@@ -206,7 +208,39 @@
       "tags": "Thẻ",
       "url": "Trang web",
       "payments": "Thanh toán",
-      "phases": "Lịch sử gói"
+      "phases": "Lịch sử gói",
+      "share": "Dùng chung"
+    },
+    "batchCount": "{count} bước",
+    "createdPeople": "Người mới trong danh sách",
+    "share": {
+      "role": "Vai trò chia sẻ",
+      "roleOwner": "Tôi tổ chức",
+      "roleMember": "Tôi tham gia",
+      "seats": "Số chỗ",
+      "since": "Chia sẻ từ",
+      "collectFrom": "Ngày mốc thu tiền",
+      "rule": "Phí gói",
+      "ruleFee": "Theo phí gói",
+      "customFee": "Phí riêng",
+      "memberAdded": "Thành viên mới: {name}",
+      "memberFee": "Đổi phí: {name}",
+      "memberRule": "Quy tắc phí: {name}",
+      "receipt": "Đã thu: {name}",
+      "waiver": "Miễn: {name}",
+      "waiverCount": "Số kỳ được miễn: {count}",
+      "exempt": "Giữ chỗ, không trả tiền",
+      "joined": "Tham gia {date}",
+      "from": "Áp dụng từ {date}",
+      "date": "Ngày: {date}",
+      "first": {
+        "prorate": "Kỳ đầu tính theo ngày",
+        "full": "Kỳ đầu thu đủ",
+        "free": "Kỳ đầu miễn phí"
+      },
+      "firstAmount": "Kỳ đầu: {amount}",
+      "opening": "Đã thanh toán trước khi ghi: {count} kỳ",
+      "periods": "Gồm {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "Tùy chỉnh mức ngân sách (mặc định 100) bất cứ lúc nào trong phần cấu hình."
       }
     }
+  },
+  "attach": {
+    "title": "Đính kèm biên nhận",
+    "choose": "Chọn tệp",
+    "confirm": "Đính kèm",
+    "cancel": "Hủy",
+    "done": "Đã đính kèm biên nhận"
   }
 }

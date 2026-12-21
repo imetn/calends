@@ -191,7 +191,9 @@
       "create_subscription": "Tambah langganan",
       "update_subscription": "Ubah langganan",
       "record_payment": "Catat pembayaran",
-      "record_receivable": "Catat piutang"
+      "record_receivable": "Catat piutang",
+      "set_share": "Atur berbagi",
+      "save_share_member": "Simpan anggota"
     },
     "field": {
       "name": "Nama",
@@ -206,7 +208,39 @@
       "tags": "Tag",
       "url": "Situs web",
       "payments": "Pembayaran",
-      "phases": "Riwayat paket"
+      "phases": "Riwayat paket",
+      "share": "Berbagi"
+    },
+    "batchCount": "{count} langkah",
+    "createdPeople": "Orang baru di daftar Anda",
+    "share": {
+      "role": "Peran berbagi",
+      "roleOwner": "Saya penyelenggara",
+      "roleMember": "Saya bergabung",
+      "seats": "Kursi",
+      "since": "Berbagi sejak",
+      "collectFrom": "Tanggal acuan penagihan",
+      "rule": "Iuran paket",
+      "ruleFee": "Mengikuti iuran paket",
+      "customFee": "Iuran khusus",
+      "memberAdded": "Anggota baru: {name}",
+      "memberFee": "Perubahan iuran: {name}",
+      "memberRule": "Aturan iuran: {name}",
+      "receipt": "Penerimaan: {name}",
+      "waiver": "Pembebasan: {name}",
+      "waiverCount": "Periode dibebaskan: {count}",
+      "exempt": "Mengisi kursi, tidak membayar",
+      "joined": "Bergabung {date}",
+      "from": "Berlaku {date}",
+      "date": "Tanggal: {date}",
+      "first": {
+        "prorate": "Periode pertama prorata",
+        "full": "Periode pertama iuran penuh",
+        "free": "Periode pertama gratis"
+      },
+      "firstAmount": "Periode pertama: {amount}",
+      "opening": "Lunas sebelum pencatatan: {count} periode",
+      "periods": "Mencakup {list}"
     }
   },
   "remote": {
@@ -268,5 +302,12 @@
         "when2": "Ubah nominal anggaran (bawaan 100) kapan saja melalui menu konfigurasi."
       }
     }
+  },
+  "attach": {
+    "title": "Lampirkan bukti",
+    "choose": "Pilih berkas",
+    "confirm": "Lampirkan",
+    "cancel": "Batal",
+    "done": "Bukti dilampirkan"
   }
 }

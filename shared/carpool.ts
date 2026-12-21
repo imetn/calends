@@ -20,8 +20,8 @@ import {
   memberSince,
   memberPeriods,
   isStopped,
-  uid,
   priceAt,
+  fnv1a,
 } from './billing.ts';
 import { bundleView, resolveState } from './bundle.ts';
 import { chargeBaseOrNaN, convertOn, toBaseAt, toBaseOrNaN } from './fx.ts';
@@ -395,7 +395,9 @@ export function waiveExemptSpan(s: Subscription, m: ShareMember, from: string, t
     .periods.filter((p) => p.from < from && !isSettled(p) && p.due > 0)
     .map((p) => p.key);
   if (!keys.length) return m;
-  return { ...m, ...putRecord(m, 'waiver', { id: uid(), date: today, periods: keys }, memberPeriods(s, m, from, collectCurrency)) };
+  // 确定性 ID：同一成员、同一组期次重算（预演与确认、网页与 MCP）得到同一条免收，不靠随机数
+  const id = `w${fnv1a(`exempt:${m.id}:${keys.join(',')}`).toString(36)}`;
+  return { ...m, ...putRecord(m, 'waiver', { id, date: today, periods: keys }, memberPeriods(s, m, from, collectCurrency)) };
 }
 
 /**

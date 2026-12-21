@@ -18,7 +18,7 @@ export interface MobileItem {
 /** 当前路由属于哪个入口：分类页算订阅，成员页算合租，助手与连接算 AI */
 export function routeKey(route: string) {
   if (route.startsWith('cat/')) return 'list';
-  if (route === 'family/people') return 'family';
+  if (route === 'family/people' || route.startsWith('family/view/')) return 'family';
   if (route === 'assistant' || route === 'connect') return 'ai';
   return route;
 }

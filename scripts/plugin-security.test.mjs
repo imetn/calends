@@ -15,7 +15,7 @@ import { ensureMigrated } from '../worker/migrate.ts';
 import { loadState, putKv, upsert } from '../worker/store.ts';
 import { exportAll } from '../worker/backup.ts';
 import { canonicalJson, getPlugin, installBundle, listKv, previewBundle, readSecrets, setPluginConfig, setPluginEnabled } from '../worker/plugins/store.ts';
-import { confirmProposal, createProposal, PROPOSAL_RATE_LIMIT, PROPOSAL_TTL_MS, rejectProposal } from '../worker/plugins/proposals.ts';
+import { confirmProposal, createProposal, MAX_PROPOSAL_STEPS, PROPOSAL_RATE_LIMIT, PROPOSAL_TTL_MS, rejectProposal } from '../worker/plugins/proposals.ts';
 import { fetchPluginFxRates, remoteBackupStore, rollbackPluginFx, screenFxRates, signRemoteRequest, verifyRemoteSignature } from '../worker/plugins/remote.ts';
 import {
   OUTBOX_BACKOFF_MS,
@@ -729,6 +729,8 @@ test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer �
   assert.deepEqual([...sdk.HOST_CONFIG_KEYS], [...contract.HOST_CONFIG_KEYS]);
   assert.deepEqual(sdk.EXTENSION_POINTS, contract.EXTENSION_POINTS);
   assert.deepEqual([...sdk.PROPOSAL_ACTIONS], [...PROPOSAL_ACTIONS]);
+  assert.deepEqual([...sdk.VIEW_SLOTS], [...contract.VIEW_SLOTS]);
+  assert.equal(sdk.MAX_PROPOSAL_STEPS, MAX_PROPOSAL_STEPS);
   assert.equal(contract.isCompatiblePluginApi(sdk.CALENDS_PLUGIN_API), true);
 
   // SemVer：同一组输入，判定与排序完全一致
