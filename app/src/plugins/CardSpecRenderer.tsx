@@ -125,13 +125,15 @@ function Body({ spec }: { spec: CardSpec }) {
 
 /** 一张已算好的卡片：公开页的静态快照与应用内的沙箱结果共用 */
 export function CardView({ spec, fallbackTitle, unsupported }: { spec: CardSpec | null; fallbackTitle?: string; unsupported?: boolean }) {
+  const title = spec?.title ?? fallbackTitle ?? '';
+  const sameName = !!spec?.source && title.trim().toLowerCase() === spec.source.pluginName.trim().toLowerCase();
   return (
     <section className="card copy-card plg-card" data-copy-card>
       <div className="card-h">
-        <CardTitle>{spec?.title ?? fallbackTitle ?? ''}</CardTitle>
+        <CardTitle>{title}</CardTitle>
         {spec?.source && (
           <span className="plg-src" title={t('plugins.card.source', { name: spec.source.pluginName })}>
-            {spec.source.pluginName}
+            {sameName ? t('plugins.card.badge') : spec.source.pluginName}
           </span>
         )}
       </div>

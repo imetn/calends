@@ -477,14 +477,19 @@ export function PluginPageView({ route, state, today }: { route: string; state: 
     setAttempt((n) => n + 1);
   };
   const readsData = plugin.manifest.capabilities.data.length > 0;
+  const sameName = page.title.trim().toLowerCase() === plugin.manifest.name.trim().toLowerCase();
   return (
     <>
       <Toolbar
         title={
           <span className="plg-page-title">
             {page.title}
-            <a className="badge" href={href('settings/plugins')}>
-              {t('plugins.card.source', { name: plugin.manifest.name })}
+            <a
+              className="badge"
+              href={href(`settings/plugins?plugin=${encodeURIComponent(plugin.id)}`)}
+              title={t('plugins.card.source', { name: plugin.manifest.name })}
+            >
+              {sameName ? t('plugins.card.badge') : t('plugins.card.source', { name: plugin.manifest.name })}
             </a>
             {readsData && <span className="badge red">{t('plugins.page.readsData')}</span>}
           </span>

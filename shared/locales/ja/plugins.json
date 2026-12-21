@@ -48,7 +48,8 @@
     "notify": "通知",
     "fx": "為替",
     "import": "インポート",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "ページ"
   },
   "registry": {
     "custom": "カスタムレジストリ",
@@ -70,7 +71,8 @@
   "card": {
     "source": "{name} より",
     "failed": "このカードを計算できませんでした",
-    "unsupported": "このブラウザではプラグインカードを安全に実行できません"
+    "unsupported": "このブラウザではプラグインカードを安全に実行できません",
+    "badge": "プラグイン"
   },
   "cap": {
     "data": "読み取り",
@@ -78,13 +80,33 @@
     "contexts": "実行場所",
     "egress": "送信先",
     "none": "なし",
-    "pageNavigate": "ページが独自に遷移可能"
+    "pageNavigate": "ページが独自に遷移可能",
+    "title": "権限",
+    "scope": {
+      "overviewSummary": "概要の集計",
+      "subscriptionsSummary": "サブスク一覧",
+      "subscriptionsCharges": "請求履歴",
+      "methodsSummary": "支払い方法",
+      "fxRates": "為替レート",
+      "publicProjected": "公開ページデータ",
+      "peopleSummary": "メンバー一覧",
+      "shareSummary": "割り勘サマリー",
+      "shareCollections": "割り勘の回収明細",
+      "pluginKv": "プラグイン設定保存",
+      "pluginEntity": "サブスク拡張項目",
+      "pluginRecords": "プラグイン記録",
+      "proposalWrite": "帳簿の変更提案",
+      "app": "アプリ内",
+      "public": "公開ページ",
+      "cron": "定期実行"
+    }
   },
   "config": {
     "title": "設定",
     "saved": "設定を保存しました",
     "secretSet": "保存済み",
-    "sheetTitle": "{name} の設定"
+    "sheetTitle": "{name} の設定",
+    "enterValue": "値を入力"
   },
   "field": {
     "author": "作者",
@@ -107,7 +129,9 @@
     "done": "プラグインをインストールしました",
     "upgraded": "プラグインを更新しました",
     "sourceChanged": "ソースが変わります：イベント配信と MCP アクセスはオフになり、保存済みのシークレットは消去されます",
-    "badJson": "有効なプラグインファイルではありません"
+    "badJson": "有効なプラグインファイルではありません",
+    "sheetTitle": "プラグインをインストール",
+    "upgradeSheetTitle": "プラグインを更新"
   },
   "risk": {
     "high": "高リスク",

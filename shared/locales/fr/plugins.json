@@ -48,7 +48,8 @@
     "notify": "Alerte",
     "fx": "Devises",
     "import": "Import",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Page"
   },
   "registry": {
     "custom": "Registre personnalisé",
@@ -70,7 +71,8 @@
   "card": {
     "source": "Par {name}",
     "failed": "Impossible de calculer cette carte",
-    "unsupported": "Ce navigateur ne peut pas exécuter les cartes de plugin en toute sécurité"
+    "unsupported": "Ce navigateur ne peut pas exécuter les cartes de plugin en toute sécurité",
+    "badge": "Extension"
   },
   "cap": {
     "data": "Lit",
@@ -78,13 +80,33 @@
     "contexts": "S'exécute dans",
     "egress": "Envoie à",
     "none": "Aucun",
-    "pageNavigate": "La page peut naviguer ailleurs"
+    "pageNavigate": "La page peut naviguer ailleurs",
+    "title": "Autorisations",
+    "scope": {
+      "overviewSummary": "Synthèse générale",
+      "subscriptionsSummary": "Abonnements",
+      "subscriptionsCharges": "Historique des paiements",
+      "methodsSummary": "Moyens de paiement",
+      "fxRates": "Taux de change",
+      "publicProjected": "Données publiques",
+      "peopleSummary": "Membres",
+      "shareSummary": "Synthèse partagée",
+      "shareCollections": "Encaissements partagés",
+      "pluginKv": "Stockage clé-valeur",
+      "pluginEntity": "Champs d’abonnement",
+      "pluginRecords": "Enregistrements de l’extension",
+      "proposalWrite": "Propositions de modification",
+      "app": "Dans l’application",
+      "public": "Page publique",
+      "cron": "Tâches planifiées"
+    }
   },
   "config": {
     "title": "Configuration",
     "saved": "Configuration enregistrée",
     "secretSet": "Enregistré",
-    "sheetTitle": "Configurer {name}"
+    "sheetTitle": "Configurer {name}",
+    "enterValue": "Saisir une valeur"
   },
   "field": {
     "author": "Auteur",
@@ -107,7 +129,9 @@
     "done": "Extension installée",
     "upgraded": "Extension mise à jour",
     "sourceChanged": "La source change : la livraison d'événements et l'accès MCP sont désactivés, les secrets enregistrés sont effacés",
-    "badJson": "Ce n'est pas un fichier d'extension valide"
+    "badJson": "Ce n'est pas un fichier d'extension valide",
+    "sheetTitle": "Installer une extension",
+    "upgradeSheetTitle": "Mettre à jour l’extension"
   },
   "risk": {
     "high": "Risque élevé",

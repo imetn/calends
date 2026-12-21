@@ -48,7 +48,8 @@
     "notify": "Aviso",
     "fx": "Câmbio",
     "import": "Importar",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Página"
   },
   "registry": {
     "custom": "Registro personalizado",
@@ -70,7 +71,8 @@
   "card": {
     "source": "De {name}",
     "failed": "Não foi possível calcular este cartão",
-    "unsupported": "Este navegador não consegue executar cartões de plugin com segurança"
+    "unsupported": "Este navegador não consegue executar cartões de plugin com segurança",
+    "badge": "Plugin"
   },
   "cap": {
     "data": "Lê",
@@ -78,13 +80,33 @@
     "contexts": "Executa em",
     "egress": "Envia para",
     "none": "Nenhum",
-    "pageNavigate": "A página pode navegar para fora"
+    "pageNavigate": "A página pode navegar para fora",
+    "title": "Permissões",
+    "scope": {
+      "overviewSummary": "Resumo geral",
+      "subscriptionsSummary": "Assinaturas",
+      "subscriptionsCharges": "Histórico de cobranças",
+      "methodsSummary": "Formas de pagamento",
+      "fxRates": "Taxas de câmbio",
+      "publicProjected": "Dados da página pública",
+      "peopleSummary": "Membros",
+      "shareSummary": "Resumo compartilhado",
+      "shareCollections": "Recebimentos compartilhados",
+      "pluginKv": "Armazenamento do plugin",
+      "pluginEntity": "Campos da assinatura",
+      "pluginRecords": "Registros do plugin",
+      "proposalWrite": "Propostas de alteração",
+      "app": "No aplicativo",
+      "public": "Página pública",
+      "cron": "Tarefas agendadas"
+    }
   },
   "config": {
     "title": "Configuração",
     "saved": "Configuração salva",
     "secretSet": "Salvo",
-    "sheetTitle": "Configurar {name}"
+    "sheetTitle": "Configurar {name}",
+    "enterValue": "Inserir valor"
   },
   "field": {
     "author": "Autor",
@@ -107,7 +129,9 @@
     "done": "Plugin instalado",
     "upgraded": "Plugin atualizado",
     "sourceChanged": "A origem muda: a entrega de eventos e o acesso MCP são desligados e os segredos salvos são apagados",
-    "badJson": "Não é um arquivo de plugin válido"
+    "badJson": "Não é um arquivo de plugin válido",
+    "sheetTitle": "Instalar plugin",
+    "upgradeSheetTitle": "Atualizar plugin"
   },
   "risk": {
     "high": "Risco alto",

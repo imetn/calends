@@ -48,7 +48,8 @@
     "notify": "알림",
     "fx": "환율",
     "import": "가져오기",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "페이지"
   },
   "registry": {
     "custom": "사용자 지정 레지스트리",
@@ -70,7 +71,8 @@
   "card": {
     "source": "{name} 제공",
     "failed": "이 카드를 계산하지 못했습니다",
-    "unsupported": "이 브라우저에서는 플러그인 카드를 안전하게 실행할 수 없습니다"
+    "unsupported": "이 브라우저에서는 플러그인 카드를 안전하게 실행할 수 없습니다",
+    "badge": "플러그인"
   },
   "cap": {
     "data": "읽기",
@@ -78,13 +80,33 @@
     "contexts": "실행 위치",
     "egress": "전송 대상",
     "none": "없음",
-    "pageNavigate": "페이지가 외부로 이동 가능"
+    "pageNavigate": "페이지가 외부로 이동 가능",
+    "title": "권한",
+    "scope": {
+      "overviewSummary": "개요 요약",
+      "subscriptionsSummary": "구독 목록",
+      "subscriptionsCharges": "결제 내역",
+      "methodsSummary": "결제 수단",
+      "fxRates": "환율",
+      "publicProjected": "공개 페이지 데이터",
+      "peopleSummary": "구성원 목록",
+      "shareSummary": "공유 요약",
+      "shareCollections": "공유 정산 내역",
+      "pluginKv": "플러그인 키-값 저장소",
+      "pluginEntity": "구독 확장 필드",
+      "pluginRecords": "플러그인 레코드",
+      "proposalWrite": "장부 변경 제안",
+      "app": "앱 내",
+      "public": "공개 페이지",
+      "cron": "예약 작업"
+    }
   },
   "config": {
     "title": "구성",
     "saved": "구성을 저장했습니다",
     "secretSet": "저장됨",
-    "sheetTitle": "{name} 설정"
+    "sheetTitle": "{name} 설정",
+    "enterValue": "값 입력"
   },
   "field": {
     "author": "작성자",
@@ -107,7 +129,9 @@
     "done": "플러그인을 설치했습니다",
     "upgraded": "플러그인을 업데이트했습니다",
     "sourceChanged": "출처가 바뀝니다: 이벤트 전송과 MCP 접근이 꺼지고 저장된 비밀 값이 삭제됩니다",
-    "badJson": "올바른 플러그인 파일이 아닙니다"
+    "badJson": "올바른 플러그인 파일이 아닙니다",
+    "sheetTitle": "플러그인 설치",
+    "upgradeSheetTitle": "플러그인 업데이트"
   },
   "risk": {
     "high": "높은 위험",

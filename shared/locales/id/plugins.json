@@ -48,7 +48,8 @@
     "notify": "Notifikasi",
     "fx": "Kurs",
     "import": "Impor",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Halaman"
   },
   "registry": {
     "custom": "Registri khusus",
@@ -70,7 +71,8 @@
   "card": {
     "source": "Dari {name}",
     "failed": "Kartu ini tidak bisa dihitung",
-    "unsupported": "Browser ini tidak dapat menjalankan kartu plugin dengan aman"
+    "unsupported": "Browser ini tidak dapat menjalankan kartu plugin dengan aman",
+    "badge": "Plugin"
   },
   "cap": {
     "data": "Membaca",
@@ -78,13 +80,33 @@
     "contexts": "Berjalan di",
     "egress": "Mengirim ke",
     "none": "Tidak ada",
-    "pageNavigate": "Halaman dapat berpindah keluar"
+    "pageNavigate": "Halaman dapat berpindah keluar",
+    "title": "Izin",
+    "scope": {
+      "overviewSummary": "Ringkasan ikhtisar",
+      "subscriptionsSummary": "Langganan",
+      "subscriptionsCharges": "Riwayat tagihan",
+      "methodsSummary": "Metode pembayaran",
+      "fxRates": "Kurs mata uang",
+      "publicProjected": "Data halaman publik",
+      "peopleSummary": "Anggota",
+      "shareSummary": "Ringkasan patungan",
+      "shareCollections": "Rincian tagihan patungan",
+      "pluginKv": "Penyimpanan nilai plugin",
+      "pluginEntity": "Kolom tambahan langganan",
+      "pluginRecords": "Catatan plugin",
+      "proposalWrite": "Usulan perubahan buku",
+      "app": "Di aplikasi",
+      "public": "Halaman publik",
+      "cron": "Tugas terjadwal"
+    }
   },
   "config": {
     "title": "Konfigurasi",
     "saved": "Konfigurasi disimpan",
     "secretSet": "Tersimpan",
-    "sheetTitle": "Atur {name}"
+    "sheetTitle": "Atur {name}",
+    "enterValue": "Masukkan nilai"
   },
   "field": {
     "author": "Pembuat",
@@ -107,7 +129,9 @@
     "done": "Plugin terpasang",
     "upgraded": "Plugin diperbarui",
     "sourceChanged": "Sumber berubah: pengiriman peristiwa dan akses MCP dimatikan, rahasia tersimpan dihapus",
-    "badJson": "Bukan file plugin yang valid"
+    "badJson": "Bukan file plugin yang valid",
+    "sheetTitle": "Pasang plugin",
+    "upgradeSheetTitle": "Perbarui plugin"
   },
   "risk": {
     "high": "Risiko tinggi",

@@ -48,7 +48,8 @@
     "notify": "Notify",
     "fx": "FX",
     "import": "Import",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Page"
   },
   "registry": {
     "custom": "Custom registry",
@@ -70,7 +71,8 @@
   "card": {
     "source": "From {name}",
     "failed": "This card couldn't be computed",
-    "unsupported": "This browser can't run plugin cards safely"
+    "unsupported": "This browser can't run plugin cards safely",
+    "badge": "Plugin"
   },
   "cap": {
     "data": "Reads",
@@ -78,13 +80,33 @@
     "contexts": "Runs in",
     "egress": "Sends to",
     "none": "None",
-    "pageNavigate": "Page can navigate away"
+    "pageNavigate": "Page can navigate away",
+    "title": "Permissions",
+    "scope": {
+      "overviewSummary": "Overview summary",
+      "subscriptionsSummary": "Subscriptions",
+      "subscriptionsCharges": "Charge history",
+      "methodsSummary": "Payment methods",
+      "fxRates": "Exchange rates",
+      "publicProjected": "Public page data",
+      "peopleSummary": "Members",
+      "shareSummary": "Shared summary",
+      "shareCollections": "Shared collections",
+      "pluginKv": "Plugin key-value store",
+      "pluginEntity": "Subscription fields",
+      "pluginRecords": "Plugin records",
+      "proposalWrite": "Ledger proposals",
+      "app": "In app",
+      "public": "Public page",
+      "cron": "Scheduled jobs"
+    }
   },
   "config": {
     "title": "Configuration",
     "saved": "Configuration saved",
     "secretSet": "Saved",
-    "sheetTitle": "Configure {name}"
+    "sheetTitle": "Configure {name}",
+    "enterValue": "Enter value"
   },
   "field": {
     "author": "Author",
@@ -107,7 +129,9 @@
     "done": "Plugin installed",
     "upgraded": "Plugin updated",
     "sourceChanged": "Source changes: event delivery and MCP access turn off and saved secrets are cleared",
-    "badJson": "Not a valid plugin file"
+    "badJson": "Not a valid plugin file",
+    "sheetTitle": "Install plugin",
+    "upgradeSheetTitle": "Update plugin"
   },
   "risk": {
     "high": "High risk",

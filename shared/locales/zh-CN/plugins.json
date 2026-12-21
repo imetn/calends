@@ -48,7 +48,8 @@
     "notify": "通知",
     "fx": "汇率",
     "import": "导入",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "页面"
   },
   "registry": {
     "custom": "自定义目录源",
@@ -70,7 +71,8 @@
   "card": {
     "source": "来自 {name}",
     "failed": "这张卡片没算出来",
-    "unsupported": "当前浏览器无法安全运行插件卡片"
+    "unsupported": "当前浏览器无法安全运行插件卡片",
+    "badge": "插件"
   },
   "cap": {
     "data": "读取",
@@ -78,13 +80,33 @@
     "contexts": "运行于",
     "egress": "发往",
     "none": "无",
-    "pageNavigate": "页面可自行跳转"
+    "pageNavigate": "页面可自行跳转",
+    "title": "权限",
+    "scope": {
+      "overviewSummary": "概览统计",
+      "subscriptionsSummary": "订阅列表",
+      "subscriptionsCharges": "扣款记录",
+      "methodsSummary": "支付方式",
+      "fxRates": "汇率",
+      "publicProjected": "公开页数据",
+      "peopleSummary": "成员名册",
+      "shareSummary": "合租汇总",
+      "shareCollections": "合租收款明细",
+      "pluginKv": "插件键值存储",
+      "pluginEntity": "订阅扩展字段",
+      "pluginRecords": "插件台账记录",
+      "proposalWrite": "改账建议",
+      "app": "应用内",
+      "public": "公开页",
+      "cron": "定时任务"
+    }
   },
   "config": {
     "title": "配置",
     "saved": "已保存配置",
     "secretSet": "已保存",
-    "sheetTitle": "配置 {name}"
+    "sheetTitle": "配置 {name}",
+    "enterValue": "输入内容"
   },
   "field": {
     "author": "作者",
@@ -107,7 +129,9 @@
     "done": "已安装插件",
     "upgraded": "已更新插件",
     "sourceChanged": "来源将变更：事件投递与 MCP 授权会关闭，已存的密钥会清除",
-    "badJson": "不是有效的插件文件"
+    "badJson": "不是有效的插件文件",
+    "sheetTitle": "安装插件",
+    "upgradeSheetTitle": "更新插件"
   },
   "risk": {
     "high": "高风险",

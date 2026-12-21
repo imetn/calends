@@ -48,7 +48,8 @@
     "notify": "Aviso",
     "fx": "Divisas",
     "import": "Importar",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Página"
   },
   "registry": {
     "custom": "Registro personalizado",
@@ -70,7 +71,8 @@
   "card": {
     "source": "De {name}",
     "failed": "No se pudo calcular esta tarjeta",
-    "unsupported": "Este navegador no puede ejecutar tarjetas de plugins de forma segura"
+    "unsupported": "Este navegador no puede ejecutar tarjetas de plugins de forma segura",
+    "badge": "Complemento"
   },
   "cap": {
     "data": "Lee",
@@ -78,13 +80,33 @@
     "contexts": "Se ejecuta en",
     "egress": "Envía a",
     "none": "Ninguno",
-    "pageNavigate": "La página puede navegar fuera"
+    "pageNavigate": "La página puede navegar fuera",
+    "title": "Permisos",
+    "scope": {
+      "overviewSummary": "Resumen general",
+      "subscriptionsSummary": "Suscripciones",
+      "subscriptionsCharges": "Historial de cobros",
+      "methodsSummary": "Métodos de pago",
+      "fxRates": "Tipos de cambio",
+      "publicProjected": "Datos de página pública",
+      "peopleSummary": "Miembros",
+      "shareSummary": "Resumen compartido",
+      "shareCollections": "Cobros compartidos",
+      "pluginKv": "Almacén del complemento",
+      "pluginEntity": "Campos de suscripción",
+      "pluginRecords": "Registros del complemento",
+      "proposalWrite": "Propuestas de cambio",
+      "app": "En la app",
+      "public": "Página pública",
+      "cron": "Tareas programadas"
+    }
   },
   "config": {
     "title": "Configuración",
     "saved": "Configuración guardada",
     "secretSet": "Guardado",
-    "sheetTitle": "Configurar {name}"
+    "sheetTitle": "Configurar {name}",
+    "enterValue": "Introducir valor"
   },
   "field": {
     "author": "Autor",
@@ -107,7 +129,9 @@
     "done": "Complemento instalado",
     "upgraded": "Complemento actualizado",
     "sourceChanged": "El origen cambia: la entrega de eventos y el acceso MCP se desactivan y se borran los secretos guardados",
-    "badJson": "No es un archivo de complemento válido"
+    "badJson": "No es un archivo de complemento válido",
+    "sheetTitle": "Instalar complemento",
+    "upgradeSheetTitle": "Actualizar complemento"
   },
   "risk": {
     "high": "Riesgo alto",

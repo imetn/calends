@@ -102,6 +102,7 @@ export function SchemaField({
       <NumInput
         className="num"
         aria-label={label}
+        placeholder={schema.default !== undefined ? String(schema.default) : t('plugins.config.enterValue')}
         value={typeof value === 'number' ? value : undefined}
         onValue={(n) => onChange(type === 'integer' && n !== undefined ? Math.round(n) : n)}
       />
@@ -113,6 +114,7 @@ export function SchemaField({
       <input
         type="text"
         aria-label={label}
+        placeholder={schema.default !== undefined ? String(schema.default) : t('plugins.config.enterValue')}
         value={typeof value === 'string' ? value : ''}
         maxLength={schema.maxLength}
         autoComplete="off"

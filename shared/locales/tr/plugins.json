@@ -48,7 +48,8 @@
     "notify": "Bildirim",
     "fx": "Kur",
     "import": "İçe aktar",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Sayfa"
   },
   "registry": {
     "custom": "Özel dizin",
@@ -70,7 +71,8 @@
   "card": {
     "source": "Kaynak: {name}",
     "failed": "Bu kart hesaplanamadı",
-    "unsupported": "Bu tarayıcı eklenti kartlarını güvenli şekilde çalıştıramıyor"
+    "unsupported": "Bu tarayıcı eklenti kartlarını güvenli şekilde çalıştıramıyor",
+    "badge": "Eklenti"
   },
   "cap": {
     "data": "Okur",
@@ -78,13 +80,33 @@
     "contexts": "Çalıştığı yer",
     "egress": "Gönderdiği yer",
     "none": "Yok",
-    "pageNavigate": "Sayfa dışarı yönlenebilir"
+    "pageNavigate": "Sayfa dışarı yönlenebilir",
+    "title": "İzinler",
+    "scope": {
+      "overviewSummary": "Genel özet",
+      "subscriptionsSummary": "Abonelikler",
+      "subscriptionsCharges": "Ödeme geçmişi",
+      "methodsSummary": "Ödeme yöntemleri",
+      "fxRates": "Döviz kurları",
+      "publicProjected": "Herkese açık sayfa verisi",
+      "peopleSummary": "Üyeler",
+      "shareSummary": "Paylaşım özeti",
+      "shareCollections": "Paylaşım tahsilatları",
+      "pluginKv": "Eklenti anahtar-değer deposu",
+      "pluginEntity": "Abonelik alanları",
+      "pluginRecords": "Eklenti kayıtları",
+      "proposalWrite": "Kayıt önerileri",
+      "app": "Uygulama içinde",
+      "public": "Herkese açık sayfa",
+      "cron": "Zamanlanmış görevler"
+    }
   },
   "config": {
     "title": "Yapılandırma",
     "saved": "Yapılandırma kaydedildi",
     "secretSet": "Kaydedildi",
-    "sheetTitle": "{name} yapılandır"
+    "sheetTitle": "{name} yapılandır",
+    "enterValue": "Değer girin"
   },
   "field": {
     "author": "Yazar",
@@ -107,7 +129,9 @@
     "done": "Eklenti yüklendi",
     "upgraded": "Eklenti güncellendi",
     "sourceChanged": "Kaynak değişiyor: olay iletimi ve MCP erişimi kapanır, kayıtlı gizli değerler silinir",
-    "badJson": "Geçerli bir eklenti dosyası değil"
+    "badJson": "Geçerli bir eklenti dosyası değil",
+    "sheetTitle": "Eklenti yükle",
+    "upgradeSheetTitle": "Eklentiyi güncelle"
   },
   "risk": {
     "high": "Yüksek risk",

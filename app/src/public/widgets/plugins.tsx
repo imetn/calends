@@ -94,7 +94,7 @@ export function PublicPluginCards() {
             {c.spec.source && (
               <CardAction>
                 <Badge variant="outline" title={t('plugins.card.source', { name: c.spec.source.pluginName })}>
-                  {c.spec.source.pluginName}
+                  {c.spec.title.trim().toLowerCase() === c.spec.source.pluginName.trim().toLowerCase() ? t('plugins.card.badge') : c.spec.source.pluginName}
                 </Badge>
               </CardAction>
             )}

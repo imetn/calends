@@ -48,7 +48,8 @@
     "notify": "Hinweis",
     "fx": "Kurse",
     "import": "Import",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Seite"
   },
   "registry": {
     "custom": "Eigenes Verzeichnis",
@@ -70,7 +71,8 @@
   "card": {
     "source": "Von {name}",
     "failed": "Diese Karte konnte nicht berechnet werden",
-    "unsupported": "Dieser Browser kann Plugin-Karten nicht sicher ausführen"
+    "unsupported": "Dieser Browser kann Plugin-Karten nicht sicher ausführen",
+    "badge": "Plugin"
   },
   "cap": {
     "data": "Liest",
@@ -78,13 +80,33 @@
     "contexts": "Läuft in",
     "egress": "Sendet an",
     "none": "Keine",
-    "pageNavigate": "Seite kann wegnavigieren"
+    "pageNavigate": "Seite kann wegnavigieren",
+    "title": "Berechtigungen",
+    "scope": {
+      "overviewSummary": "Übersicht",
+      "subscriptionsSummary": "Abonnements",
+      "subscriptionsCharges": "Zahlungsverlauf",
+      "methodsSummary": "Zahlungsarten",
+      "fxRates": "Wechselkurse",
+      "publicProjected": "Öffentliche Seitendaten",
+      "peopleSummary": "Mitglieder",
+      "shareSummary": "Geteilte Übersicht",
+      "shareCollections": "Geteilte Zahlungen",
+      "pluginKv": "Plugin-Speicher",
+      "pluginEntity": "Abo-Zusatzfelder",
+      "pluginRecords": "Plugin-Einträge",
+      "proposalWrite": "Buchungsvorschläge",
+      "app": "In der App",
+      "public": "Öffentliche Seite",
+      "cron": "Geplante Aufgaben"
+    }
   },
   "config": {
     "title": "Konfiguration",
     "saved": "Konfiguration gespeichert",
     "secretSet": "Gespeichert",
-    "sheetTitle": "{name} konfigurieren"
+    "sheetTitle": "{name} konfigurieren",
+    "enterValue": "Wert eingeben"
   },
   "field": {
     "author": "Autor",
@@ -107,7 +129,9 @@
     "done": "Plugin installiert",
     "upgraded": "Plugin aktualisiert",
     "sourceChanged": "Die Quelle ändert sich: Ereigniszustellung und MCP-Zugriff werden ausgeschaltet, gespeicherte Geheimnisse gelöscht",
-    "badJson": "Keine gültige Plugin-Datei"
+    "badJson": "Keine gültige Plugin-Datei",
+    "sheetTitle": "Plugin installieren",
+    "upgradeSheetTitle": "Plugin aktualisieren"
   },
   "risk": {
     "high": "Hohes Risiko",

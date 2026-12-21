@@ -106,14 +106,39 @@ function parseBundle(text: string): Bundle {
   return { manifest: o };
 }
 
+const SCOPE_KEYS: Record<string, string> = {
+  'overview:summary': 'overviewSummary',
+  'subscriptions:summary': 'subscriptionsSummary',
+  'subscriptions:charges': 'subscriptionsCharges',
+  'methods:summary': 'methodsSummary',
+  'fx:rates': 'fxRates',
+  'public:projected': 'publicProjected',
+  'people:summary': 'peopleSummary',
+  'share:summary': 'shareSummary',
+  'share:collections': 'shareCollections',
+  'plugin:kv': 'pluginKv',
+  'plugin:entity': 'pluginEntity',
+  'plugin:records': 'pluginRecords',
+  'proposal:write': 'proposalWrite',
+  app: 'app',
+  public: 'public',
+  cron: 'cron',
+};
+
+const capLabel = (raw: string) => (Object.hasOwn(SCOPE_KEYS, raw) ? t(`plugins.cap.scope.${SCOPE_KEYS[raw]}`) : raw);
+
 function Capabilities({ m }: { m: PluginManifest }) {
   const c = m.capabilities;
   const hasPage = !!m.contributes.pages?.length;
-  const egress = c.egress.length ? c.egress : hasPage ? [t('plugins.cap.pageNavigate')] : [];
-  const rows: Array<[string, string[], boolean]> = [
-    [t('plugins.cap.data'), c.data, false],
-    [t('plugins.cap.writes'), c.writes, false],
-    [t('plugins.cap.contexts'), c.contexts, false],
+  const egress = c.egress.length
+    ? c.egress.map((u) => ({ label: u, raw: u, mono: true }))
+    : hasPage
+      ? [{ label: t('plugins.cap.pageNavigate'), mono: false }]
+      : [];
+  const rows: Array<[string, Array<{ label: string; raw?: string; mono?: boolean }>, boolean]> = [
+    [t('plugins.cap.data'), c.data.map((x) => ({ label: capLabel(x), raw: x })), false],
+    [t('plugins.cap.writes'), c.writes.map((x) => ({ label: capLabel(x), raw: x })), false],
+    [t('plugins.cap.contexts'), c.contexts.map((x) => ({ label: capLabel(x), raw: x })), false],
     [t('plugins.cap.egress'), egress, c.egress.length > 0],
   ];
   return (
@@ -123,8 +148,8 @@ function Capabilities({ m }: { m: PluginManifest }) {
           {v.length ? (
             <span className="plg-cap-list">
               {v.map((item) => (
-                <span key={item} className={`plg-cap-chip ${warn ? 'warn' : ''}`}>
-                  {item}
+                <span key={item.raw ?? item.label} className={`plg-cap-chip ${item.mono ? 'mono' : ''} ${warn ? 'warn' : ''}`} title={item.raw}>
+                  {item.label}
                 </span>
               ))}
             </span>
@@ -200,7 +225,7 @@ function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => v
   return (
     <Sheet
       narrow
-      title={preview.upgrade ? t('plugins.install.upgradeTitle', { name: m.name }) : t('plugins.install.title', { name: m.name })}
+      title={preview.upgrade ? t('plugins.install.upgradeSheetTitle') : t('plugins.install.sheetTitle')}
       onClose={onClose}
       foot={
         <>
@@ -288,67 +313,6 @@ function PasteSheet({ onPreview, onClose }: { onPreview: (text: string) => Promi
         onChange={(e) => setText(e.currentTarget.value)}
       />
     </Sheet>
-  );
-}
-
-function ConfigGroup({ p }: { p: ClientPlugin }) {
-  const schema = p.manifest.config;
-  const fields = Object.entries(schema?.properties ?? {}) as Array<[string, JsonSchema]>;
-  const webhookFields = (p.manifest.contributes.webhooks ?? []).flatMap((w) => w.fields);
-  // Tier 3 远程协议的签名密钥：用户亲手填，只写不回显
-  const remote = p.tier === 3 && !!p.manifest.contributes.remote;
-  const secretKeys = [...new Set([...webhookFields.filter((f) => f.secret).map((f) => f.key), ...(remote ? ['signingSecret'] : [])])];
-  const plainWebhook = webhookFields.filter((f) => !f.secret && !Object.hasOwn(schema?.properties ?? {}, f.key));
-  const [config, setConfig] = useState<Record<string, unknown>>(p.config);
-  const [secrets, setSecrets] = useState<Record<string, string>>({});
-  if (!fields.length && !secretKeys.length && !plainWebhook.length) return null;
-  const save = () =>
-    run(async () => {
-      const body: { config: Record<string, unknown>; secrets?: Record<string, string> } = { config };
-      if (Object.keys(secrets).length) body.secrets = secrets;
-      await call(`/${encodeURIComponent(p.id)}/config`, { method: 'PUT', body: JSON.stringify(body) });
-      setSecrets({});
-      await loadPlugins();
-    }, t('plugins.config.saved'));
-  const set = (k: string, v: unknown) =>
-    setConfig((c) => {
-      const next = { ...c };
-      if (v === undefined) delete next[k];
-      else next[k] = v;
-      return next;
-    });
-  return (
-    <Group
-      title={t('plugins.config.title')}
-      action={
-        <button type="button" className="btn" onClick={() => void save()}>
-          {t('common.save')}
-        </button>
-      }
-    >
-      {fields.map(([k, s]) => (
-        <SchemaField key={k} k={k} schema={s} value={config[k]} onChange={(v) => set(k, v)} />
-      ))}
-      {plainWebhook.map((f) => (
-        <SchemaField key={f.key} k={f.key} schema={{ type: 'string', title: f.label }} value={config[f.key]} onChange={(v) => set(f.key, v)} />
-      ))}
-      {secretKeys.map((k) => {
-        const label = k === 'signingSecret' && remote ? t('plugins.remote.signingSecret') : (webhookFields.find((f) => f.key === k)?.label ?? k);
-        const isSet = p.secrets.some((s) => s.key === k);
-        return (
-          <Cell key={k} label={label}>
-            <input
-              type="password"
-              aria-label={label}
-              autoComplete="off"
-              placeholder={isSet ? t('plugins.config.secretSet') : ''}
-              value={secrets[k] ?? ''}
-              onChange={(e) => setSecrets((s) => ({ ...s, [k]: e.currentTarget.value }))}
-            />
-          </Cell>
-        );
-      })}
-    </Group>
   );
 }
 
@@ -495,13 +459,15 @@ function summarizeContributes(c: PluginManifest['contributes'] | undefined): Rec
   return out;
 }
 
-type Kind = 'theme' | 'card' | 'notify' | 'fx' | 'import';
+type Kind = 'theme' | 'page' | 'card' | 'notify' | 'fx' | 'import';
 type Category = 'all' | 'appearance' | 'views' | 'notify' | 'data';
 
 /** 按顺序取第一个命中的类型：决定卡片兜底图标与底部标签 */
 const KIND_KEYS: Array<[Kind, string[]]> = [
   ['theme', ['themes', 'locales', 'catalogs']],
-  ['card', ['cards', 'pages', 'editorSections', 'rowActions', 'commands', 'collections']],
+  ['card', ['cards']],
+  ['page', ['pages']],
+  ['card', ['editorSections', 'rowActions', 'commands', 'collections']],
   ['notify', ['webhooks', 'remote.notifyChannel', 'remote.outbox']],
   ['fx', ['remote.fxProvider']],
   ['import', ['remote.importerParser', 'remote.backupStore']],
@@ -519,6 +485,7 @@ const inCategory = (sum: Record<string, number>, cat: Category) => cat === 'all'
 
 function KindIcon({ kind, sum, size }: { kind: Kind; sum?: Record<string, number>; size: number }) {
   if (kind === 'theme') return <Shapes size={size} />;
+  if (kind === 'page') return <Layers size={size} />;
   if (kind === 'notify') return <Waves size={size} />;
   if (kind === 'fx') return <Coins size={size} />;
   if (kind === 'import') return <ArrowDownToLine size={size} />;
@@ -567,6 +534,33 @@ function ConfigSheet({
   const mcp = !!p.manifest.contributes.collections?.some((c) => c.mcpReadable);
   const mcpRead = p.mcpReadEnabled === true;
   const mcpWrite = mcpRead && p.mcpAllowWriteToken === true;
+  const schema = p.manifest.config;
+  const fields = Object.entries(schema?.properties ?? {}) as Array<[string, JsonSchema]>;
+  const webhookFields = webhooks.flatMap((w) => w.fields);
+  const remote = p.tier === 3 && !!p.manifest.contributes.remote;
+  const secretKeys = [...new Set([...webhookFields.filter((f) => f.secret).map((f) => f.key), ...(remote ? ['signingSecret'] : [])])];
+  const plainWebhook = webhookFields.filter((f) => !f.secret && !Object.hasOwn(schema?.properties ?? {}, f.key));
+  const hasConfig = fields.length > 0 || secretKeys.length > 0 || plainWebhook.length > 0;
+  const [config, setConfig] = useState<Record<string, unknown>>(p.config);
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
+  const dirty = hasConfig && (JSON.stringify(config) !== JSON.stringify(p.config) || Object.values(secrets).some((v) => v.length > 0));
+  const setField = (k: string, v: unknown) =>
+    setConfig((c) => {
+      const next = { ...c };
+      if (v === undefined) delete next[k];
+      else next[k] = v;
+      return next;
+    });
+  const saveConfig = () =>
+    run(async () => {
+      const body: { config: Record<string, unknown>; secrets?: Record<string, string> } = { config };
+      const filled = Object.fromEntries(Object.entries(secrets).filter(([, v]) => v.length > 0));
+      if (Object.keys(filled).length) body.secrets = filled;
+      await call(`/${id}/config`, { method: 'PUT', body: JSON.stringify(body) });
+      setSecrets({});
+      await loadPlugins();
+      onClose();
+    }, t('plugins.config.saved'));
   const test = (webhookId: string) =>
     run(async () => {
       const r = await call<{ sent: boolean; reason?: string }>(`/${id}/webhook/test`, { method: 'POST', body: JSON.stringify({ webhookId }) });
@@ -586,7 +580,23 @@ function ConfigSheet({
       t(enabled ? 'plugins.outbox.on' : 'plugins.outbox.off'),
     );
   return (
-    <Sheet narrow title={t('plugins.config.sheetTitle', { name: p.manifest.name })} onClose={onClose}>
+    <Sheet
+      narrow
+      title={t('plugins.config.sheetTitle', { name: p.manifest.name })}
+      onClose={onClose}
+      foot={
+        hasConfig ? (
+          <>
+            <button type="button" className="btn" onClick={onClose}>
+              {t('common.cancel')}
+            </button>
+            <button type="button" className="btn primary" disabled={!dirty} onClick={() => void saveConfig()}>
+              {t('common.save')}
+            </button>
+          </>
+        ) : undefined
+      }
+    >
       <div className="stack">
         {themes.length > 0 && (
           <Group>
@@ -598,6 +608,32 @@ function ConfigSheet({
                 onChange={onTheme}
               />
             </Cell>
+          </Group>
+        )}
+        {hasConfig && (
+          <Group>
+            {fields.map(([k, s]) => (
+              <SchemaField key={k} k={k} schema={s} value={config[k]} onChange={(v) => setField(k, v)} />
+            ))}
+            {plainWebhook.map((f) => (
+              <SchemaField key={f.key} k={f.key} schema={{ type: 'string', title: f.label }} value={config[f.key]} onChange={(v) => setField(f.key, v)} />
+            ))}
+            {secretKeys.map((k) => {
+              const label = k === 'signingSecret' && remote ? t('plugins.remote.signingSecret') : (webhookFields.find((f) => f.key === k)?.label ?? k);
+              const isSet = p.secrets.some((s) => s.key === k);
+              return (
+                <Cell key={k} label={label}>
+                  <input
+                    type="password"
+                    aria-label={label}
+                    autoComplete="off"
+                    placeholder={isSet ? t('plugins.config.secretSet') : t('plugins.config.enterValue')}
+                    value={secrets[k] ?? ''}
+                    onChange={(e) => setSecrets((s) => ({ ...s, [k]: e.currentTarget.value }))}
+                  />
+                </Cell>
+              );
+            })}
           </Group>
         )}
         {mcp && (
@@ -630,8 +666,7 @@ function ConfigSheet({
             ))}
           </Group>
         )}
-        <ConfigGroup key={p.updatedAt} p={p} />
-        <Group>
+        <Group title={t('plugins.cap.title')}>
           <Capabilities m={p.manifest} />
         </Group>
         <RemoteGroup p={p} />
@@ -776,6 +811,7 @@ function InstalledCard({
       </div>
       {config && (
         <ConfigSheet
+          key={p.updatedAt}
           p={p}
           themeValue={themeValue}
           onTheme={onTheme}
@@ -1129,12 +1165,21 @@ function RegistrySheet({ onLoad, onClose }: { onLoad: (src: RegistrySrc) => Prom
             aria-label={t('plugins.registry.url')}
             autoComplete="off"
             spellCheck={false}
+            autoFocus
+            placeholder="registry.example.com/plugins.json"
             value={url}
             onChange={(e) => setUrl(e.currentTarget.value)}
           />
         </Cell>
         <Cell label={t('plugins.registry.key')}>
-          <input aria-label={t('plugins.registry.key')} autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.currentTarget.value)} />
+          <input
+            aria-label={t('plugins.registry.key')}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Ed25519 base64"
+            value={key}
+            onChange={(e) => setKey(e.currentTarget.value)}
+          />
         </Cell>
       </Group>
     </Sheet>
@@ -1163,8 +1208,14 @@ const focusParam = () => {
 export function PluginsSettings() {
   const snap = usePlugins();
   const file = useRef<HTMLInputElement>(null);
-  const [focus] = useState(focusParam);
+  const [focus, setFocus] = useState(focusParam);
   const [tab, setTab] = useState<Tab>(() => (focusParam() ? 'installed' : 'browse'));
+  useEffect(() => {
+    if (!focus) return;
+    if (location.search.includes('plugin=')) history.replaceState(null, '', location.pathname);
+    const timer = setTimeout(() => setFocus(''), 2400);
+    return () => clearTimeout(timer);
+  }, [focus]);
   const [category, setCategory] = useState<Category>('all');
   const [paste, setPaste] = useState(false);
   const [customSrc, setCustomSrc] = useState(false);

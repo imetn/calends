@@ -48,7 +48,8 @@
     "notify": "Thông báo",
     "fx": "Tỷ giá",
     "import": "Nhập",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "Trang"
   },
   "registry": {
     "custom": "Danh mục tùy chỉnh",
@@ -70,7 +71,8 @@
   "card": {
     "source": "Từ {name}",
     "failed": "Không tính được thẻ này",
-    "unsupported": "Trình duyệt này không thể chạy thẻ plugin một cách an toàn"
+    "unsupported": "Trình duyệt này không thể chạy thẻ plugin một cách an toàn",
+    "badge": "Tiện ích"
   },
   "cap": {
     "data": "Đọc",
@@ -78,13 +80,33 @@
     "contexts": "Chạy trong",
     "egress": "Gửi tới",
     "none": "Không có",
-    "pageNavigate": "Trang có thể tự chuyển hướng"
+    "pageNavigate": "Trang có thể tự chuyển hướng",
+    "title": "Quyền hạn",
+    "scope": {
+      "overviewSummary": "Tổng quan",
+      "subscriptionsSummary": "Gói đăng ký",
+      "subscriptionsCharges": "Lịch sử thanh toán",
+      "methodsSummary": "Phương thức thanh toán",
+      "fxRates": "Tỷ giá",
+      "publicProjected": "Dữ liệu trang công khai",
+      "peopleSummary": "Thành viên",
+      "shareSummary": "Tóm tắt dùng chung",
+      "shareCollections": "Thu hộ dùng chung",
+      "pluginKv": "Lưu trữ cấu hình tiện ích",
+      "pluginEntity": "Trường mở rộng gói đăng ký",
+      "pluginRecords": "Bản ghi tiện ích",
+      "proposalWrite": "Đề xuất chỉnh sửa",
+      "app": "Trong ứng dụng",
+      "public": "Trang công khai",
+      "cron": "Tác vụ định kỳ"
+    }
   },
   "config": {
     "title": "Cấu hình",
     "saved": "Đã lưu cấu hình",
     "secretSet": "Đã lưu",
-    "sheetTitle": "Cấu hình {name}"
+    "sheetTitle": "Cấu hình {name}",
+    "enterValue": "Nhập giá trị"
   },
   "field": {
     "author": "Tác giả",
@@ -107,7 +129,9 @@
     "done": "Đã cài tiện ích",
     "upgraded": "Đã cập nhật tiện ích",
     "sourceChanged": "Nguồn thay đổi: gửi sự kiện và quyền MCP sẽ tắt, các khóa bí mật đã lưu sẽ bị xóa",
-    "badJson": "Không phải tệp tiện ích hợp lệ"
+    "badJson": "Không phải tệp tiện ích hợp lệ",
+    "sheetTitle": "Cài đặt tiện ích",
+    "upgradeSheetTitle": "Cập nhật tiện ích"
   },
   "risk": {
     "high": "Rủi ro cao",

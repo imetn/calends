@@ -48,7 +48,8 @@
     "notify": "通知",
     "fx": "匯率",
     "import": "匯入",
-    "github": "GitHub"
+    "github": "GitHub",
+    "page": "頁面"
   },
   "registry": {
     "custom": "自訂目錄來源",
@@ -70,7 +71,8 @@
   "card": {
     "source": "來自 {name}",
     "failed": "這張卡片沒算出來",
-    "unsupported": "目前瀏覽器無法安全執行外掛卡片"
+    "unsupported": "目前瀏覽器無法安全執行外掛卡片",
+    "badge": "外掛"
   },
   "cap": {
     "data": "讀取",
@@ -78,13 +80,33 @@
     "contexts": "執行於",
     "egress": "傳送至",
     "none": "無",
-    "pageNavigate": "頁面可自行跳轉"
+    "pageNavigate": "頁面可自行跳轉",
+    "title": "權限",
+    "scope": {
+      "overviewSummary": "概覽統計",
+      "subscriptionsSummary": "訂閱清單",
+      "subscriptionsCharges": "扣款紀錄",
+      "methodsSummary": "付款方式",
+      "fxRates": "匯率",
+      "publicProjected": "公開頁資料",
+      "peopleSummary": "成員名冊",
+      "shareSummary": "合租彙總",
+      "shareCollections": "合租收款明細",
+      "pluginKv": "外掛鍵值儲存",
+      "pluginEntity": "訂閱擴充欄位",
+      "pluginRecords": "外掛台帳紀錄",
+      "proposalWrite": "改帳建議",
+      "app": "應用內",
+      "public": "公開頁",
+      "cron": "排程任務"
+    }
   },
   "config": {
     "title": "設定",
     "saved": "已儲存設定",
     "secretSet": "已儲存",
-    "sheetTitle": "設定 {name}"
+    "sheetTitle": "設定 {name}",
+    "enterValue": "輸入內容"
   },
   "field": {
     "author": "作者",
@@ -107,7 +129,9 @@
     "done": "已安裝外掛",
     "upgraded": "已更新外掛",
     "sourceChanged": "來源將變更：事件投遞與 MCP 授權會關閉，已存的密鑰會清除",
-    "badJson": "不是有效的外掛檔案"
+    "badJson": "不是有效的外掛檔案",
+    "sheetTitle": "安裝外掛",
+    "upgradeSheetTitle": "更新外掛"
   },
   "risk": {
     "high": "高風險",

@@ -121,27 +121,17 @@
 .plg-note {
   margin-top: 10px;
 }
-.plg-form {
-  display: grid;
-  gap: 10px;
-}
 .plg-field-error {
   font-size: var(--fs-1);
-  color: var(--loss);
+  color: var(--red);
 }
 .plg-ed {
   margin-top: 18px;
-}
-.plg-field-error {
-  color: var(--red);
 }
 .plg-title {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.plg-item {
-  gap: 12px;
 }
 .plg-review-head {
   display: flex;
@@ -249,10 +239,12 @@
   border-radius: var(--radius-pill);
   background: var(--fill);
   color: var(--label);
-  font-family: var(--mono);
   font-size: var(--fs-1);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+.plg-cap-chip.mono {
+  font-family: var(--mono);
 }
 .plg-cap-chip.warn {
   background: var(--red-3);
@@ -339,32 +331,6 @@
 .plg-actions {
   display: inline-flex;
   gap: 8px;
-}
-/* 插件市场：窄屏下允许徽标折行，避免插件名被截断 */
-.plg-market-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-.plg-badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-.plg-market-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.plg-focus .group-body {
-  box-shadow: inset 0 0 0 var(--hairline) var(--accent);
 }
 .plg-empty {
   display: grid;
@@ -656,9 +622,10 @@
 }
 .plg-mcard-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   margin-top: auto;
   padding-top: 2px;
   font-size: var(--fs-1);
@@ -691,6 +658,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  margin-left: auto;
 }
 .plg-icard-btn {
   display: inline-flex;
@@ -767,6 +735,11 @@
   color: var(--accent);
 }
 @media (max-width: 860px) {
+  .plg-title > .icon-btn {
+    position: absolute;
+    left: 14px;
+    top: calc(8px + var(--safe-t));
+  }
   .plg-market-shell {
     padding-bottom: calc(96px + var(--safe-b));
   }
