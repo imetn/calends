@@ -7,6 +7,7 @@
     "tier": 1,
     "description": "Arctic, north-bluish theme in light and dark.",
     "author": "Calends examples",
+    "icon": "shapes",
     "contributes": {
       "themes": [
         {

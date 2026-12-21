@@ -1,7 +1,7 @@
 // 官方插件目录：随宿主一起打包的 5 个官方插件（examples/plugins/*/bundle.json），用静态 JSON 导入，
 // Cloudflare Workers 与 Docker 运行时都不读文件系统。安装仍走 previewBundle / installBundle 的全部清单、哈希与风险扩大检查，
 // 只是来源由服务端标成 official；客户端请求体里写的来源一律不采信。
-import { assessPluginRisk, validatePluginManifest, type PluginManifest, type PluginRisk } from '../../shared/plugin-contract.ts';
+import { assessPluginRisk, isPluginSvgIcon, validatePluginManifest, type PluginManifest, type PluginRisk } from '../../shared/plugin-contract.ts';
 import bankCsvImporter from '../../examples/plugins/bank-csv-importer/bundle.json' with { type: 'json' };
 import barkWebhook from '../../examples/plugins/bark-webhook/bundle.json' with { type: 'json' };
 import fxProviderAdapter from '../../examples/plugins/fx-provider-adapter/bundle.json' with { type: 'json' };
@@ -17,6 +17,7 @@ export interface OfficialCatalogItem {
   tier: 1 | 2 | 3;
   description?: string;
   author?: string;
+  icon?: string;
   origin: 'official';
   capabilities: PluginManifest['capabilities'];
   /** 贡献点摘要：每类贡献的条目数，只列非空的 */
@@ -66,6 +67,7 @@ function entries(): Map<string, OfficialEntry> {
         tier: manifest.tier,
         ...(manifest.description ? { description: manifest.description } : {}),
         ...(manifest.author ? { author: manifest.author } : {}),
+        ...(manifest.icon ? { icon: manifest.icon } : {}),
         origin: 'official',
         capabilities: manifest.capabilities,
         contributes: summarize(manifest),
@@ -83,6 +85,16 @@ export const officialCatalog = (): OfficialCatalogItem[] => [...entries().values
 export function officialBundle(id: string): PluginBundle | undefined {
   const e = entries().get(id);
   return e ? (JSON.parse(JSON.stringify(e.bundle)) as PluginBundle) : undefined;
+}
+
+/** 官方内置包的随包 SVG 图标（供市场安装前隔离展示；只有 manifest.icon 指向 .svg 资源时返回） */
+export function officialIconSvg(id: string): { content: string; sha256: string } | undefined {
+  const e = entries().get(id);
+  const icon = e?.manifest.icon;
+  if (!e || !isPluginSvgIcon(icon)) return undefined;
+  const sha256 = e.manifest.assets?.[icon];
+  const content = e.bundle.assets && typeof e.bundle.assets === 'object' ? (e.bundle.assets as Record<string, unknown>)[icon] : undefined;
+  return sha256 && typeof content === 'string' ? { content, sha256 } : undefined;
 }
 
 /** 已装插件的清单是否与某个官方包逐字节一致（规范 JSON）：只有一致时才认作官方 */

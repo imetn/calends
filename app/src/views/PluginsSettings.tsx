@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import {
   compareSemverLoose,
+  isPluginBuiltinIcon,
+  isPluginSvgIcon,
   pluginSourceOriginKey,
   type JsonSchema,
   type PluginManifest,
@@ -32,7 +34,7 @@ import {
   Settings2,
   Shapes,
   Waves,
-  Wrench,
+  X,
 } from '../components/ui-icons.tsx';
 import { Cell, Group, IconButton, Toolbar } from '../components/ui.tsx';
 import { SchemaField } from '../plugins/EditorSchemaSection.tsx';
@@ -441,11 +443,11 @@ function summarizeContributes(c: PluginManifest['contributes'] | undefined): Rec
   return out;
 }
 
-type Kind = 'theme' | 'card' | 'notify' | 'fx' | 'import' | 'github';
+type Kind = 'theme' | 'card' | 'notify' | 'fx' | 'import';
 type Category = 'all' | 'appearance' | 'views' | 'notify' | 'data';
 
-/** 按顺序取第一个命中的类型：决定卡片图标、色调与底部标签 */
-const KIND_KEYS: Array<[Exclude<Kind, 'github'>, string[]]> = [
+/** 按顺序取第一个命中的类型：决定卡片兜底图标与底部标签 */
+const KIND_KEYS: Array<[Kind, string[]]> = [
   ['theme', ['themes', 'locales', 'catalogs']],
   ['card', ['cards', 'pages', 'editorSections', 'rowActions', 'commands', 'collections']],
   ['notify', ['webhooks', 'remote.notifyChannel', 'remote.outbox']],
@@ -460,25 +462,34 @@ const CATEGORY_KEYS: Record<Exclude<Category, 'all'>, string[]> = {
 };
 const CATEGORIES: Category[] = ['all', 'appearance', 'views', 'notify', 'data'];
 
-const kindOf = (sum: Record<string, number>): Exclude<Kind, 'github'> => KIND_KEYS.find(([, keys]) => keys.some((k) => sum[k]))?.[0] ?? 'card';
+const kindOf = (sum: Record<string, number>): Kind => KIND_KEYS.find(([, keys]) => keys.some((k) => sum[k]))?.[0] ?? 'card';
 const inCategory = (sum: Record<string, number>, cat: Category) => cat === 'all' || CATEGORY_KEYS[cat].some((k) => sum[k]);
-
-const KIND_TINT: Record<Kind, string> = { theme: 'indigo', card: 'green', notify: 'amber', fx: 'purple', import: 'purple', github: 'slate' };
 
 function KindIcon({ kind, sum, size }: { kind: Kind; sum?: Record<string, number>; size: number }) {
   if (kind === 'theme') return <Shapes size={size} />;
   if (kind === 'notify') return <Waves size={size} />;
   if (kind === 'fx') return <Coins size={size} />;
   if (kind === 'import') return <ArrowDownToLine size={size} />;
-  if (kind === 'github') return <Wrench size={size} />;
   return sum && !sum.cards && sum.pages ? <Layers size={size} /> : <ChartPie size={size} />;
 }
 
-const IconTile = ({ kind, sum }: { kind: Kind; sum?: Record<string, number> }) => (
-  <span className={`plg-mcard-icon plg-tint-${KIND_TINT[kind]}`} aria-hidden="true">
-    <KindIcon kind={kind} sum={sum} size={20} />
-  </span>
-);
+/** 插件图标：优先随包 SVG（只经 <img> + sandbox CSP 隔离展示），其次清单声明的内置图标白名单，最后按贡献类型兜底 */
+function IconTile({ icon, iconSrc, kind, sum }: { icon?: string; iconSrc?: string; kind: Kind; sum?: Record<string, number> }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [iconSrc]);
+  const showSvg = !!iconSrc && !broken;
+  return (
+    <span className="plg-mcard-icon" aria-hidden="true">
+      {showSvg ? (
+        <img className="plg-mcard-svg" src={iconSrc} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+      ) : isPluginBuiltinIcon(icon) ? (
+        <Icon name={icon} size={20} />
+      ) : (
+        <KindIcon kind={kind} sum={sum} size={20} />
+      )}
+    </span>
+  );
+}
 
 // ---------- 已安装 ----------
 
@@ -624,7 +635,9 @@ function InstalledCard({
   }, [focused]);
   const id = encodeURIComponent(p.id);
   const sum = summarizeContributes(p.manifest.contributes);
-  const kind: Kind = p.sourceType === 'github' && !Object.keys(sum).length ? 'github' : kindOf(sum);
+  const kind: Kind = kindOf(sum);
+  const icon = p.manifest.icon;
+  const iconSrc = p.status !== 'missing_assets' && isPluginSvgIcon(icon) ? base(`/api/plugins/${id}/assets/${icon}`) : undefined;
   const on = p.status === 'enabled';
   const [rollback, setRollback] = useState<RollbackPreview | null>(null);
   const [config, setConfig] = useState(false);
@@ -649,7 +662,7 @@ function InstalledCard({
   return (
     <article ref={ref} className={`plg-mcard plg-icard ${focused ? 'plg-focus' : ''}`}>
       <div className="plg-mcard-head">
-        <IconTile kind={kind} sum={sum} />
+        <IconTile icon={icon} iconSrc={iconSrc} kind={kind} sum={sum} />
         <div className="plg-mcard-meta">
           <div className="plg-mcard-title" title={p.manifest.name}>
             {p.manifest.name}
@@ -715,6 +728,7 @@ interface CatalogItem {
   tier: 1 | 2 | 3;
   description?: string;
   author?: string;
+  icon?: string;
   /** 官方目录给出的贡献点摘要；签名目录条目从 manifest 现算 */
   contributes?: Record<string, number>;
   manifest?: PluginManifest;
@@ -726,15 +740,6 @@ interface RegistryEntry extends CatalogItem {
 /** 合并后的官方条目：同一 ID 取版本更高的那份，并记下从哪里装（内置包或官方签名目录） */
 interface OfficialItem extends CatalogItem {
   via: 'builtin' | 'registry';
-}
-interface CommunityItem {
-  origin: 'github';
-  unreviewed: true;
-  repo: string;
-  author: string;
-  stars: number;
-  description?: string;
-  latestTag?: string;
 }
 interface Catalog {
   official: CatalogItem[];
@@ -749,7 +754,6 @@ interface RegistrySrc {
   official?: true;
 }
 type Tab = 'browse' | 'installed';
-type Source = 'all' | 'official' | 'thirdParty';
 
 /** 官方插件的本地化简介；目录里没有对应文案的插件回落到清单自带的说明 */
 const OFFICIAL_DESC: Record<string, string> = {
@@ -840,6 +844,8 @@ function CardButton({ state, onInstall, onUninstall }: { state: CardState; onIns
 }
 
 function MarketCard({
+  icon,
+  iconSrc,
   kind,
   sum,
   title,
@@ -848,6 +854,8 @@ function MarketCard({
   foot,
   button,
 }: {
+  icon?: string;
+  iconSrc?: string;
   kind: Kind;
   sum?: Record<string, number>;
   title: string;
@@ -859,7 +867,7 @@ function MarketCard({
   return (
     <article className="plg-mcard">
       <div className="plg-mcard-head">
-        <IconTile kind={kind} sum={sum} />
+        <IconTile icon={icon} iconSrc={iconSrc} kind={kind} sum={sum} />
         <div className="plg-mcard-meta">
           <div className="plg-mcard-title" title={title}>
             {title}
@@ -880,6 +888,7 @@ function MarketCard({
 function MarketRow({
   item,
   official,
+  builtinIcon,
   originKey,
   installed,
   onInstall,
@@ -887,6 +896,8 @@ function MarketRow({
 }: {
   item: CatalogItem;
   official: boolean;
+  /** 官方内置包可走同源 /catalog/:id/icon 隔离读取随包 SVG；第三方未安装前绝不发外链请求 */
+  builtinIcon?: boolean;
   /** 这个列表的来源归属（与服务端 sourceOriginKey 同一套规则） */
   originKey: string;
   installed: ClientPlugin | undefined;
@@ -896,8 +907,18 @@ function MarketRow({
   const sameOrigin = !!installed && pluginSourceOriginKey(installed.sourceType, installed.sourceRef) === originKey;
   const update = sameOrigin && newerVersion(item.version, installed.version);
   const sum = contribOf(item);
+  const icon = item.icon ?? item.manifest?.icon;
+  const iconSrc = isPluginSvgIcon(icon)
+    ? sameOrigin && installed.status !== 'missing_assets' && isPluginSvgIcon(installed.manifest.icon)
+      ? base(`/api/plugins/${encodeURIComponent(installed.id)}/assets/${installed.manifest.icon}`)
+      : builtinIcon
+        ? base(`/api/plugins/catalog/${encodeURIComponent(item.id)}/icon`)
+        : undefined
+    : undefined;
   return (
     <MarketCard
+      icon={icon}
+      iconSrc={iconSrc}
       kind={kindOf(sum)}
       sum={sum}
       title={item.name}
@@ -920,7 +941,6 @@ function MarketRow({
 
 /** GitHub 固定 Tag：[github:]owner/repo@v1.2.3（与服务端 parsePinnedRef 一致）；分支、提交号与 latest 都不收 */
 const GITHUB_REF_RE = /^(?:github:)?[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}@v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/i;
-const stripV = (tag: string) => (/^v\d/.test(tag) ? tag.slice(1) : tag);
 
 function GithubSheet({
   initial,
@@ -999,40 +1019,6 @@ function GithubSheet({
   );
 }
 
-function CommunityRow({
-  item,
-  installed,
-  onInstall,
-  onUninstall,
-}: {
-  item: CommunityItem;
-  installed: ClientPlugin | undefined;
-  onInstall: () => void;
-  onUninstall: () => void;
-}) {
-  const update = !!installed && !!item.latestTag && newerVersion(stripV(item.latestTag), installed.version);
-  return (
-    <MarketCard
-      kind="github"
-      title={item.repo}
-      desc={item.description}
-      sub={
-        <>
-          <span className="plg-author">{item.author}</span>
-          <span className="plg-pill plg-pill-warn">{t('plugins.market.unreviewed')}</span>
-        </>
-      }
-      foot={
-        <>
-          {item.latestTag && <span className="plg-ver">{item.latestTag}</span>}
-          <span className="plg-ver">{t('plugins.market.stars', { count: item.stars })}</span>
-        </>
-      }
-      button={<CardButton state={update ? 'update' : installed ? 'installed' : 'install'} onInstall={onInstall} onUninstall={onUninstall} />}
-    />
-  );
-}
-
 function RegistrySheet({ onLoad, onClose }: { onLoad: (src: RegistrySrc) => Promise<void>; onClose: () => void }) {
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
@@ -1095,7 +1081,6 @@ export function PluginsSettings() {
   const file = useRef<HTMLInputElement>(null);
   const [focus] = useState(focusParam);
   const [tab, setTab] = useState<Tab>(() => (focusParam() ? 'installed' : 'browse'));
-  const [source, setSource] = useState<Source>('all');
   const [category, setCategory] = useState<Category>('all');
   const [paste, setPaste] = useState(false);
   const [customSrc, setCustomSrc] = useState(false);
@@ -1104,29 +1089,12 @@ export function PluginsSettings() {
   const [registry, setRegistry] = useState<{ src: RegistrySrc; name: string; url: string; entries: RegistryEntry[] } | null>(null);
   const [github, setGithub] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [community, setCommunity] = useState<{ items: CommunityItem[]; stale: boolean } | null>(null);
   const safe = safeMode();
   useEffect(() => {
     void call<Catalog>('/catalog').then(setCatalog, () =>
       setCatalog({ official: [], registryConfigured: false, officialRegistry: null, revokedInstalled: [] }),
     );
   }, []);
-  // 社区列表来自服务端缓存（索引或限频的搜索），关键词只在缓存里筛；停顿 300 ms 再查
-  useEffect(() => {
-    if (tab !== 'browse' || source === 'official') return;
-    let dead = false;
-    const timer = setTimeout(() => {
-      const q = query.trim();
-      void call<{ items: CommunityItem[]; stale: boolean }>(`/github/discover${q ? `?q=${encodeURIComponent(q)}` : ''}`).then(
-        (r) => !dead && setCommunity({ items: r.items, stale: r.stale }),
-        () => !dead && setCommunity({ items: [], stale: true }),
-      );
-    }, 300);
-    return () => {
-      dead = true;
-      clearTimeout(timer);
-    };
-  }, [tab, source, query]);
   const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error');
   const post = (path: string, body: unknown) => call<Preview>(path, { method: 'POST', body: JSON.stringify(body) });
   const previewLocal = async (text: string) => {
@@ -1235,24 +1203,20 @@ export function PluginsSettings() {
     if (u.source === 'github' && u.tag && repo) return () => void previewGithub(`${repo}@${u.tag}`);
     return undefined;
   };
-  const githubInstalled = (repo: string) => snap.plugins.find((p) => p.sourceType === 'github' && p.sourceRef?.startsWith(`github:${repo.toLowerCase()}@`));
-
-  // 本地筛选：搜索词与来源先筛，分类计数按筛完的结果算；GitHub 社区没有贡献点摘要，只出现在「全部」
+  const builtinIds = new Set((catalog?.official ?? []).map((b) => b.id));
+  // 本地筛选：市场默认只展示官方精选；用户主动通过「+ 安装 -> 自定义目录源」加载第三方目录时一并展示
   const q = query.trim().toLowerCase();
   const searchOk = (item: CatalogItem, isOfficial: boolean) => matches(q, item.name, item.id, item.author, descOf(item, isOfficial));
-  const officialPool = source === 'thirdParty' ? [] : official.filter((i) => searchOk(i, true));
-  const registryPool = source === 'official' ? [] : (registry?.entries ?? []).filter((i) => searchOk(i, false));
-  const communityPool = source === 'official' ? [] : (community?.items ?? []);
-  const counts = Object.fromEntries(
-    CATEGORIES.map((c) => [c, [...officialPool, ...registryPool].filter((i) => inCategory(contribOf(i), c)).length + (c === 'all' ? communityPool.length : 0)]),
-  ) as Record<Category, number>;
+  const officialPool = official.filter((i) => searchOk(i, true));
+  const registryPool = (registry?.entries ?? []).filter((i) => searchOk(i, false));
+  const counts = Object.fromEntries(CATEGORIES.map((c) => [c, [...officialPool, ...registryPool].filter((i) => inCategory(contribOf(i), c)).length])) as Record<
+    Category,
+    number
+  >;
   const officialShown = officialPool.filter((i) => inCategory(contribOf(i), category));
   const registryShown = registryPool.filter((i) => inCategory(contribOf(i), category));
-  const communityShown = category === 'all' ? communityPool : [];
-  const showRegistry =
-    source !== 'official' && (registry ? registryShown.length > 0 || (!q && category === 'all') : !!catalog?.registryConfigured && category === 'all');
-  const showCommunity = source !== 'official' && category === 'all' && (communityShown.length > 0 || !!q);
-  const nothing = !officialShown.length && !showRegistry && !communityShown.length;
+  const showRegistry = !!registry && (registryShown.length > 0 || (!q && category === 'all'));
+  const nothing = !officialShown.length && !showRegistry;
 
   return (
     <>
@@ -1328,16 +1292,6 @@ export function PluginsSettings() {
                   </button>
                 ))}
               </div>
-              <Seg<Source>
-                small
-                value={source}
-                onChange={setSource}
-                options={[
-                  ['all', t('plugins.market.all')],
-                  ['official', t('plugins.origin.official')],
-                  ['thirdParty', t('plugins.origin.thirdParty')],
-                ]}
-              />
             </div>
             {officialShown.length > 0 && (
               <section className="plg-section">
@@ -1348,6 +1302,7 @@ export function PluginsSettings() {
                       key={item.id}
                       item={item}
                       official
+                      builtinIcon={builtinIds.has(item.id)}
                       originKey="official"
                       installed={byId(item.id)}
                       onInstall={() => void installOfficial(item)}
@@ -1357,59 +1312,36 @@ export function PluginsSettings() {
                 </div>
               </section>
             )}
-            {showRegistry && (
+            {showRegistry && registry && (
               <section className="plg-section">
                 <SectionHead
                   title={t('plugins.market.registry')}
-                  count={registry ? registryShown.length : undefined}
-                  extra={registry?.name ? <span className="plg-section-note">{registry.name}</span> : undefined}
+                  count={registryShown.length}
+                  extra={
+                    <>
+                      {registry.name && <span className="plg-section-note">{registry.name}</span>}
+                      <button type="button" className="plg-icard-btn" aria-label={t('common.clear')} onClick={() => setRegistry(null)}>
+                        <X size={13} />
+                      </button>
+                    </>
+                  }
                 />
-                {registry ? (
-                  registryShown.length ? (
-                    <div className="plg-grid">
-                      {registryShown.map((item) => (
-                        <MarketRow
-                          key={item.id}
-                          item={item}
-                          official={false}
-                          originKey={pluginSourceOriginKey('registry', registry.url)}
-                          installed={byId(item.id)}
-                          onInstall={() => void previewRegistry(registry.src, item.id)}
-                          onUninstall={() => void uninstallPlugin(item.id)}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="plg-section-empty">{t('plugins.registry.empty')}</p>
-                  )
-                ) : (
-                  <button type="button" className="plg-load" onClick={() => void loadRegistry({})}>
-                    <Layers size={16} />
-                    {t('plugins.registry.community')}
-                  </button>
-                )}
-              </section>
-            )}
-            {showCommunity && (
-              <section className="plg-section">
-                <SectionHead title={t('plugins.market.github')} count={communityShown.length} stale={community?.stale} />
-                {communityShown.length ? (
+                {registryShown.length ? (
                   <div className="plg-grid">
-                    {communityShown.map((item) => (
-                      <CommunityRow
-                        key={item.repo}
+                    {registryShown.map((item) => (
+                      <MarketRow
+                        key={item.id}
                         item={item}
-                        installed={githubInstalled(item.repo)}
-                        onInstall={() => (item.latestTag ? void previewGithub(`${item.repo}@${item.latestTag}`) : setGithub(`${item.repo}@`))}
-                        onUninstall={() => {
-                          const p = githubInstalled(item.repo);
-                          if (p) void uninstallPlugin(p.id);
-                        }}
+                        official={false}
+                        originKey={pluginSourceOriginKey('registry', registry.url)}
+                        installed={byId(item.id)}
+                        onInstall={() => void previewRegistry(registry.src, item.id)}
+                        onUninstall={() => void uninstallPlugin(item.id)}
                       />
                     ))}
                   </div>
                 ) : (
-                  <p className="plg-section-empty">{t('plugins.market.empty')}</p>
+                  <p className="plg-section-empty">{t('plugins.registry.empty')}</p>
                 )}
               </section>
             )}

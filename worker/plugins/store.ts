@@ -4,11 +4,14 @@
 // 核心存储层（worker/store.ts）不导入这里：需要与账本同事务提交的语句，由调用方作为 extraStmts 传给它。
 import {
   HOST_CONFIG_KEYS,
+  PLUGIN_ICON_MAX_BYTES,
   pluginSourceOriginKey,
   PLUGIN_KV_KEY_RE,
   assessPluginRisk,
   compareSemverLoose,
   indexKindOf,
+  isPluginSvgIcon,
+  isSafeSvgIcon,
   normalizeAssetPath,
   validateJsonSchema,
   validatePluginManifest,
@@ -278,6 +281,10 @@ export const PluginAssetStore = {
       if (!Object.hasOwn(declared, p)) throw bad(`asset not declared in manifest: ${p}`, 'undeclared_asset');
       const size = bytesOf(content);
       if (size > fileMax) throw bad(`asset too large: ${p}`, 'asset_too_large', 413);
+      if (isPluginSvgIcon(manifest.icon) && p === manifest.icon) {
+        if (size > PLUGIN_ICON_MAX_BYTES) throw bad(`plugin icon too large: ${p}`, 'icon_too_large', 413);
+        if (!isSafeSvgIcon(content)) throw bad(`invalid plugin svg icon: ${p}`, 'invalid_icon');
+      }
       total += size;
       const sha256 = await sha256Hex(content);
       if (sha256 !== declared[p]) throw bad(`asset hash mismatch: ${p}`, 'asset_hash_mismatch');

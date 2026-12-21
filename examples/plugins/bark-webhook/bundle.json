@@ -7,6 +7,7 @@
     "tier": 1,
     "description": "Sends Calends reminders to the Bark iOS app.",
     "author": "Calends examples",
+    "icon": "bell",
     "contributes": {
       "webhooks": [
         {

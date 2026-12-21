@@ -132,10 +132,61 @@ test('示例插件都能通过清单校验、预览与安装，且资源与源�
     const p = await installBundle(env, bundle);
     assert.equal(p.id, bundle.manifest.id);
     for (const f of readdirSync(new URL(`${n}/`, root))) {
-      if (!/\.(md|json|js|mjs|html)$/.test(f)) continue;
+      if (!/\.(md|json|js|mjs|html|svg)$/.test(f)) continue;
       assert.doesNotMatch(readFileSync(new URL(`${n}/${f}`, root), 'utf8'), /\u00b7|\u2728/u, `${n}/${f} has no middle dot or sparkles`);
     }
   }
+  // 官方随包 SVG 图标接口：返回 image/svg+xml + sandbox CSP + nosniff，且拒绝 document 直开
+  const iconRes = await pluginRoutes(
+    new Request('http://local/api/plugins/catalog/monthly-budget-card/icon'),
+    env,
+    '/api/plugins/catalog/monthly-budget-card/icon',
+  );
+  assert.equal(iconRes.status, 200);
+  assert.equal(iconRes.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(iconRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(iconRes.headers.get('content-security-policy') ?? '', /\bsandbox\b/);
+  const blockedIcon = await pluginRoutes(
+    new Request('http://local/api/plugins/catalog/monthly-budget-card/icon', { headers: { 'sec-fetch-dest': 'document' } }),
+    env,
+    '/api/plugins/catalog/monthly-budget-card/icon',
+  );
+  assert.equal(blockedIcon.status, 403);
+  // 随包 SVG 图标：安装时拒绝含脚本或超过 16 KiB 的 SVG
+  const badSvg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+  await rejects(
+    installBundle(env, {
+      manifest: {
+        id: 'dev.fictional.bad-svg',
+        name: 'Bad SVG',
+        version: '1.0.0',
+        api: '^1.0',
+        tier: 1,
+        icon: 'icon.svg',
+        contributes: { locales: [{ locale: 'en', messages: { 'a.b': 'ok' } }] },
+        assets: { 'icon.svg': sha(badSvg) },
+      },
+      assets: { 'icon.svg': badSvg },
+    }),
+    400,
+  );
+  const bigSvg = `<svg xmlns="http://www.w3.org/2000/svg">${' '.repeat(17 * 1024)}</svg>`;
+  await rejects(
+    installBundle(env, {
+      manifest: {
+        id: 'dev.fictional.big-svg',
+        name: 'Big SVG',
+        version: '1.0.0',
+        api: '^1.0',
+        tier: 1,
+        icon: 'icon.svg',
+        contributes: { locales: [{ locale: 'en', messages: { 'a.b': 'ok' } }] },
+        assets: { 'icon.svg': sha(bigSvg) },
+      },
+      assets: { 'icon.svg': bigSvg },
+    }),
+    413,
+  );
 });
 
 test('原型污染：清单、配置、页面与提案参数里的 __proto__ 一律无效', async () => {
@@ -672,6 +723,8 @@ test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer �
   assert.deepEqual([...sdk.WRITE_SCOPES], [...contract.WRITE_SCOPES]);
   assert.deepEqual([...sdk.PLUGIN_CONTEXTS], [...contract.PLUGIN_CONTEXTS]);
   assert.deepEqual([...sdk.PAGE_ICONS], [...contract.PLUGIN_PAGE_ICONS]);
+  assert.deepEqual([...sdk.PLUGIN_ICONS], [...contract.PLUGIN_ICONS]);
+  assert.equal(sdk.PLUGIN_ICON_MAX_BYTES, contract.PLUGIN_ICON_MAX_BYTES);
   assert.deepEqual([...sdk.PAGE_THEME_TOKENS], [...contract.PAGE_THEME_TOKENS]);
   assert.deepEqual([...sdk.HOST_CONFIG_KEYS], [...contract.HOST_CONFIG_KEYS]);
   assert.deepEqual(sdk.EXTENSION_POINTS, contract.EXTENSION_POINTS);

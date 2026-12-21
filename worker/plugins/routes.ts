@@ -9,7 +9,7 @@ import { HttpError, readJson } from '../http.ts';
 import type { Digest } from '../notify.ts';
 import { sandboxBootCsp, sandboxPageCsp, workerHostCsp } from '../security-headers.ts';
 import { getSettings } from '../store.ts';
-import { officialBundle, officialCatalog } from './catalog.ts';
+import { officialBundle, officialCatalog, officialIconSvg } from './catalog.ts';
 import { clearOutbox, retryOutbox, viewOutbox } from './outbox.ts';
 import { confirmProposal, createProposal, rejectProposal } from './proposals.ts';
 import { putPublicSnapshot, readPublicPlugins } from './public.ts';
@@ -590,6 +590,24 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
       source: c.source,
       stale: c.stale,
       ...(c.cachedAt ? { cachedAt: c.cachedAt } : {}),
+    });
+  }
+  const officialIcon = /^\/catalog\/([a-z0-9][a-z0-9.-]{1,62}[a-z0-9])\/icon$/.exec(sub);
+  if (officialIcon && method === 'GET') {
+    const dest = req.headers.get('sec-fetch-dest')?.toLowerCase();
+    if (dest && FORBIDDEN_ASSET_DEST.has(dest)) return json({ error: 'forbidden' }, 403);
+    await assertNotRevoked(env, officialIcon[1]);
+    const svg = officialIconSvg(officialIcon[1]);
+    if (!svg) return json({ error: 'not found' }, 404);
+    return new Response(svg.content, {
+      headers: {
+        'content-type': 'image/svg+xml',
+        'x-content-type-options': 'nosniff',
+        'cross-origin-resource-policy': 'same-origin',
+        'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        'cache-control': 'private, max-age=3600',
+        etag: `"${svg.sha256}"`,
+      },
     });
   }
   const official = /^\/catalog\/([a-z0-9][a-z0-9.-]{1,62}[a-z0-9])\/(preview|install)$/.exec(sub);

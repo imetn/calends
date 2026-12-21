@@ -7,6 +7,7 @@
     "tier": 3,
     "description": "Adds daily exchange rates from your own rate service.",
     "author": "Calends examples",
+    "icon": "coins",
     "capabilities": {
       "egress": ["https://fx.example.com"]
     },

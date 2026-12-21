@@ -32,6 +32,10 @@ export type PluginTier = 1 | 2 | 3;
 export type CardSlot = 'overview' | 'report' | 'detail' | 'public.widget';
 export const PAGE_ICONS = ['chart', 'cal', 'list', 'wallet', 'coins', 'receipt', 'file', 'folder', 'bell', 'leaf', 'globe', 'link', 'users', 'swap'] as const;
 export type PageIcon = (typeof PAGE_ICONS)[number];
+/** Built-in icon names allowed in manifest.icon; plugins may also ship a bundled .svg asset (<= 16 KiB) */
+export const PLUGIN_ICONS = [...PAGE_ICONS, 'shapes', 'chart-pie', 'waves', 'import', 'layers', 'sliders', 'tag', 'wrench'] as const;
+export type PluginIcon = (typeof PLUGIN_ICONS)[number];
+export const PLUGIN_ICON_MAX_BYTES = 16 * 1024;
 
 /** stable: kept compatible across 1.x. experimental: may change in a minor host release */
 export const EXTENSION_POINTS = {
@@ -156,6 +160,8 @@ export interface PluginManifest {
   description?: string;
   author?: string;
   homepage?: string;
+  /** Optional plugin logo: a built-in name from PLUGIN_ICONS or a bundled .svg asset path listed in assets (<= 16 KiB) */
+  icon?: PluginIcon | string;
   capabilities?: PluginCapabilities;
   contributes: PluginContributes;
   main?: string;

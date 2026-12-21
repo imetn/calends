@@ -744,3 +744,28 @@ test('回归：配置 Schema 声明宿主开关一律 reserved-key；kv 键拒�
   assert.equal(pluginSourceOriginKey('local', 'anything'), 'local');
   assert.deepEqual(withoutHostConfig({ a: 1, outboxEnabled: true, mcpReadEnabled: true, mcpAllowWriteToken: true }), { a: 1 });
 });
+
+test('插件图标：白名单图标与随包 SVG 校验，拒绝外链 URL、未声明资源与危险 SVG', async () => {
+  const { isSafeSvgIcon, PLUGIN_ICON_MAX_BYTES, PLUGIN_ICONS } = await import('./plugin-contract.ts');
+  const base = {
+    id: 'dev.fictional.icon',
+    name: 'Icon Test',
+    version: '1.0.0',
+    api: '^1.0',
+    tier: 1 as const,
+    contributes: { locales: [{ locale: 'en', messages: { 'a.b': 'ok' } }] },
+  };
+  for (const name of PLUGIN_ICONS) assert.equal(validatePluginManifest({ ...base, icon: name }).ok, true, name);
+  const sha = 'a'.repeat(64);
+  assert.equal(validatePluginManifest({ ...base, icon: 'icon.svg', assets: { 'icon.svg': sha } }).ok, true);
+  assert.ok(codes(validatePluginManifest({ ...base, icon: 'icon.svg' })).includes('icon-not-in-assets'));
+  for (const bad of ['https://evil.example/a.svg', 'data:image/svg+xml,<svg/>', 'icon.png', '../icon.svg', 'sparkles', '']) {
+    assert.ok(codes(validatePluginManifest({ ...base, icon: bad })).includes('invalid-icon'), bad);
+  }
+  assert.equal(isSafeSvgIcon('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="16"/></svg>'), true);
+  assert.equal(isSafeSvgIcon('<svg><script>alert(1)</script></svg>'), false);
+  assert.equal(isSafeSvgIcon('<svg><foreignObject><div/></foreignObject></svg>'), false);
+  assert.equal(isSafeSvgIcon('<svg onload="alert(1)"/>'), false);
+  assert.equal(isSafeSvgIcon('<svg><a href="javascript:alert(1)"/></svg>'), false);
+  assert.equal(isSafeSvgIcon(`<svg>${'a'.repeat(PLUGIN_ICON_MAX_BYTES)}</svg>`), false);
+});

@@ -7,6 +7,7 @@
     "tier": 2,
     "description": "Tracks shared plans, servers and member entries next to your subscriptions, stored in plugin records.",
     "author": "Calends examples",
+    "icon": "wallet",
     "capabilities": {
       "data": ["subscriptions:summary", "people:summary", "fx:rates"],
       "writes": ["plugin:records", "proposal:write"],

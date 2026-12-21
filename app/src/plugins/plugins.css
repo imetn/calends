@@ -410,20 +410,11 @@
   box-shadow: inset 0 0 0 var(--hairline) var(--sep);
   color: var(--label);
 }
-.plg-tint-indigo,
-.plg-tint-green,
-.plg-tint-amber,
-.plg-tint-purple,
-.plg-tint-slate {
-  background: var(--fill);
-  color: var(--label);
-}
-.plg-ink-indigo,
-.plg-ink-green,
-.plg-ink-amber,
-.plg-ink-purple,
-.plg-ink-slate {
-  color: var(--label-2);
+.plg-mcard-svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
 }
 .plg-mcard-meta {
   flex: 1;
@@ -601,25 +592,6 @@
 .plg-kind {
   color: var(--label-2);
   font-weight: 500;
-}
-.plg-load {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 18px 16px;
-  border: var(--hairline) dashed var(--line);
-  border-radius: 14px;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--fs-2);
-  font-weight: 500;
-  cursor: pointer;
-}
-.plg-load:hover {
-  background: var(--fill);
 }
 .plg-icard {
   scroll-margin-top: 72px;

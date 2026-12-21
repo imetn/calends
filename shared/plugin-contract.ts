@@ -1191,6 +1191,24 @@ export const PLUGIN_PAGE_ICONS = [
 ] as const;
 export type PluginPageIcon = (typeof PLUGIN_PAGE_ICONS)[number];
 
+/** 插件卡片可选的宿主内置图标白名单（绝不含星星类图标）；自定义品牌标识可用随包 .svg 资源（≤ 16 KiB，<img> + sandbox CSP 隔离展示） */
+export const PLUGIN_ICONS = [...PLUGIN_PAGE_ICONS, 'shapes', 'chart-pie', 'waves', 'import', 'layers', 'sliders', 'tag', 'wrench'] as const;
+export type PluginIcon = (typeof PLUGIN_ICONS)[number];
+export const PLUGIN_ICON_MAX_BYTES = 16 * 1024;
+export const isPluginBuiltinIcon = (v: unknown): v is PluginIcon => typeof v === 'string' && (PLUGIN_ICONS as readonly string[]).includes(v);
+export const isPluginSvgIcon = (v: unknown): v is string => typeof v === 'string' && v.toLowerCase().endsWith('.svg') && !!normalizeAssetPath(v);
+
+/** 随包 SVG 图标的基础静态检查（纵深防御；前端仍只经 <img> + sandbox CSP 隔离加载，绝不内联 DOM） */
+export function isSafeSvgIcon(content: string): boolean {
+  const trimmed = content.trimStart();
+  if (!trimmed || new TextEncoder().encode(content).byteLength > PLUGIN_ICON_MAX_BYTES) return false;
+  if (!/^(?:<\?xml[\s\S]*?\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(trimmed)) return false;
+  if (/<\s*(?:script|foreignobject|iframe|object|embed)\b/i.test(trimmed)) return false;
+  if (/\bon[a-z]+\s*=/i.test(trimmed)) return false;
+  if (/javascript:|vbscript:|data\s*:\s*text\/html/i.test(trimmed)) return false;
+  return true;
+}
+
 export type PluginTier = 1 | 2 | 3;
 export type CardSlot = 'overview' | 'report' | 'detail' | 'public.widget';
 export interface PluginCardDecl {
@@ -1275,6 +1293,8 @@ export interface PluginManifest {
   description?: string;
   author?: string;
   homepage?: string;
+  /** 可选图标：宿主内置图标名（PLUGIN_ICONS）或随包 .svg 资源路径（assets 中声明，≤ 16 KiB） */
+  icon?: string;
   capabilities: PluginCapabilities;
   contributes: PluginContributes;
   /** 可执行插件的入口脚本（assets 里的一个 .js 路径）；Tier 2 声明卡片时必填 */
@@ -1607,7 +1627,22 @@ export function validateRemote(raw: unknown, path = 'remote'): Checked<PluginRem
 export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boolean } = {}): Checked<PluginManifest & { risk: PluginRisk }> {
   if (!isObject(raw)) return fail([{ path: '$', code: 'not-object' }]);
   const issues: Issue[] = [];
-  const allowedKeys = ['id', 'name', 'version', 'api', 'tier', 'description', 'author', 'homepage', 'capabilities', 'contributes', 'main', 'assets', 'config'];
+  const allowedKeys = [
+    'id',
+    'name',
+    'version',
+    'api',
+    'tier',
+    'description',
+    'author',
+    'homepage',
+    'icon',
+    'capabilities',
+    'contributes',
+    'main',
+    'assets',
+    'config',
+  ];
   for (const k of Object.keys(raw)) if (!allowedKeys.includes(k)) issues.push({ path: k, code: 'unknown-key' });
 
   let id = '';
@@ -1751,6 +1786,14 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
       }
     }
   }
+  let icon: string | undefined;
+  if (raw.icon !== undefined) {
+    if (isPluginBuiltinIcon(raw.icon)) icon = raw.icon;
+    else if (isPluginSvgIcon(raw.icon)) {
+      if (assets && Object.hasOwn(assets, raw.icon)) icon = raw.icon;
+      else issues.push({ path: 'icon', code: 'icon-not-in-assets' });
+    } else issues.push({ path: 'icon', code: 'invalid-icon' });
+  }
   let main: string | undefined;
   if (raw.main !== undefined) {
     if (typeof raw.main !== 'string' || !raw.main.endsWith('.js') || !assets || !Object.hasOwn(assets, raw.main))
@@ -1782,6 +1825,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     ...(description !== undefined ? { description } : {}),
     ...(author !== undefined ? { author } : {}),
     ...(homepage !== undefined ? { homepage } : {}),
+    ...(icon !== undefined ? { icon } : {}),
     capabilities,
     contributes,
     ...(main !== undefined ? { main } : {}),
