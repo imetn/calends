@@ -607,12 +607,12 @@
   align-items: center;
   gap: 4px;
   height: 26px;
-  padding: 0 9px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--red-3);
+  background: transparent;
   box-shadow: none;
-  color: var(--red);
+  color: var(--red-10);
   font: inherit;
   font-size: var(--fs-1);
   font-weight: 500;
@@ -623,7 +623,7 @@
     color var(--duration) var(--ease);
 }
 .plg-icard-del:hover {
-  background: var(--red-4);
+  background: var(--red-3);
   color: var(--red);
 }
 .plg-icard-del.armed {
