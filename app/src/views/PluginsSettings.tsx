@@ -110,17 +110,27 @@ function Capabilities({ m }: { m: PluginManifest }) {
   const c = m.capabilities;
   const hasPage = !!m.contributes.pages?.length;
   const egress = c.egress.length ? c.egress : hasPage ? [t('plugins.cap.pageNavigate')] : [];
-  const rows: Array<[string, string[]]> = [
-    [t('plugins.cap.data'), c.data],
-    [t('plugins.cap.writes'), c.writes],
-    [t('plugins.cap.contexts'), c.contexts],
-    [t('plugins.cap.egress'), egress],
+  const rows: Array<[string, string[], boolean]> = [
+    [t('plugins.cap.data'), c.data, false],
+    [t('plugins.cap.writes'), c.writes, false],
+    [t('plugins.cap.contexts'), c.contexts, false],
+    [t('plugins.cap.egress'), egress, c.egress.length > 0],
   ];
   return (
     <>
-      {rows.map(([label, v]) => (
+      {rows.map(([label, v, warn]) => (
         <Cell key={label} label={label}>
-          {v.length ? v.join(', ') : t('plugins.cap.none')}
+          {v.length ? (
+            <span className="plg-cap-list">
+              {v.map((item) => (
+                <span key={item} className={`plg-cap-chip ${warn ? 'warn' : ''}`}>
+                  {item}
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="soft">{t('plugins.cap.none')}</span>
+          )}
         </Cell>
       ))}
     </>
@@ -131,15 +141,21 @@ function RiskCard({ risk, added }: { risk: PluginRisk; added?: Preview['upgrade'
   const reasons = added?.expanded ? added.added.reasons : risk.reasons;
   return (
     <div className={`plg-risk ${risk.highRisk ? 'high' : ''}`} role={risk.highRisk ? 'alert' : undefined}>
-      <strong>{risk.highRisk ? t('plugins.risk.high') : t('plugins.risk.low')}</strong>
-      {reasons.length > 0 && (
-        <ul>
-          {reasons.map((r) => (
-            <li key={r}>{t(`plugins.risk.reason.${r}`)}</li>
-          ))}
-        </ul>
-      )}
-      {added?.expanded && <p>{t('plugins.upgrade.expanded', { from: added.from })}</p>}
+      <span className="plg-risk-ico" aria-hidden="true">
+        {risk.highRisk ? <CircleAlert size={15} /> : <Check size={14} />}
+      </span>
+      <div className="plg-risk-body">
+        <strong>{risk.highRisk ? t('plugins.risk.high') : t('plugins.risk.low')}</strong>
+        {reasons.length === 1 && <p>{t(`plugins.risk.reason.${reasons[0]}`)}</p>}
+        {reasons.length > 1 && (
+          <ul className="plg-risk-list">
+            {reasons.map((r) => (
+              <li key={r}>{t(`plugins.risk.reason.${r}`)}</li>
+            ))}
+          </ul>
+        )}
+        {added?.expanded && <p>{t('plugins.upgrade.expanded', { from: added.from })}</p>}
+      </div>
     </div>
   );
 }
@@ -148,6 +164,9 @@ function RiskCard({ risk, added }: { risk: PluginRisk; added?: Preview['upgrade'
 interface Pending {
   preview: Preview;
   install: (flags: InstallFlags) => Promise<unknown>;
+  /** 官方内置包：安装卡显示官方认证标识与内置 SVG 图标 */
+  official?: boolean;
+  builtinIcon?: boolean;
   /** 本地包：同版本或更低版本时允许显式重装（开发调试） */
   local?: boolean;
   /** GitHub 直装：固定引用 owner/repo@tag，安装卡上标「未审核」 */
@@ -157,6 +176,10 @@ interface Pending {
 function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => void }) {
   const { preview } = pending;
   const m = preview.manifest;
+  const sum = summarizeContributes(m.contributes);
+  const kind = kindOf(sum);
+  const iconSrc = pending.builtinIcon && isPluginSvgIcon(m.icon) ? base(`/api/plugins/catalog/${encodeURIComponent(m.id)}/icon`) : undefined;
+  const desc = pending.official && OFFICIAL_DESC[m.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[m.id]}`) : m.description;
   const expanded = !!preview.upgrade?.expanded;
   const conflict = !!preview.sourceConflict;
   const flags: InstallFlags = {
@@ -191,25 +214,46 @@ function InstallSheet({ pending, onClose }: { pending: Pending; onClose: () => v
       }
     >
       <div className="stack">
+        <div className="plg-review-head">
+          <IconTile icon={m.icon} iconSrc={iconSrc} kind={kind} sum={sum} />
+          <div className="plg-review-meta">
+            <div className="plg-review-title">
+              <span>{m.name}</span>
+              <span className="plg-ver">{preview.upgrade ? `v${preview.upgrade.from} → v${m.version}` : `v${m.version}`}</span>
+            </div>
+            <div className="plg-mcard-sub">
+              {pending.official ? (
+                <OfficialBadge />
+              ) : pending.github ? (
+                <>
+                  <UnreviewedBadge />
+                  <span className="plg-author">{pending.github}</span>
+                </>
+              ) : (
+                <>
+                  {m.author && <span className="plg-author">{m.author}</span>}
+                  <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
+                </>
+              )}
+            </div>
+            {desc && <p className="plg-review-desc">{desc}</p>}
+          </div>
+        </div>
         <RiskCard risk={preview.risk} added={preview.upgrade} />
         {conflict && (
           <div className="plg-risk high" role="alert">
-            <strong>{t('plugins.install.sourceChanged')}</strong>
+            <span className="plg-risk-ico" aria-hidden="true">
+              <CircleAlert size={15} />
+            </span>
+            <div className="plg-risk-body">
+              <strong>{t('plugins.install.sourceChanged')}</strong>
+            </div>
           </div>
         )}
         <Group>
-          {pending.github && (
-            <Cell label={t('plugins.field.source')}>
-              <span className="plg-badges">
-                <UnreviewedBadge />
-                <span>{pending.github}</span>
-              </span>
-            </Cell>
-          )}
-          <Cell label={t('plugins.field.version')}>{preview.upgrade ? `${preview.upgrade.from} → ${m.version}` : m.version}</Cell>
-          <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
-          {m.author && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
           <Capabilities m={m} />
+          <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
+          {m.author && !pending.official && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
         </Group>
       </div>
     </Sheet>
@@ -1143,7 +1187,7 @@ export function PluginsSettings() {
     try {
       const path = `/catalog/${encodeURIComponent(id)}`;
       const preview = await post(`${path}/preview`, {});
-      setPending({ preview, install: (flags) => post(`${path}/install`, flagBody(flags)) });
+      setPending({ preview, official: true, builtinIcon: true, install: (flags) => post(`${path}/install`, flagBody(flags)) });
     } catch (e) {
       fail(e);
     }
@@ -1154,6 +1198,8 @@ export function PluginsSettings() {
       const expectedBundleSha256 = preview.bundleSha256;
       setPending({
         preview,
+        official: !!src.official,
+        builtinIcon: !!src.official && builtinIds.has(id),
         install: (flags) => post('/registry/install', { ...src, id, expectedBundleSha256, ...flagBody(flags) }),
       });
     } catch (e) {

@@ -143,24 +143,120 @@
 .plg-item {
   gap: 12px;
 }
+.plg-review-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 2px 2px 4px;
+}
+.plg-review-meta {
+  flex: 1;
+  min-width: 0;
+}
+.plg-review-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  color: var(--label);
+}
+.plg-review-title .plg-ver {
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--label-3);
+}
+.plg-review-desc {
+  margin: 6px 0 0;
+  font-size: var(--fs-1);
+  line-height: 1.5;
+  color: var(--label-2);
+}
 .plg-risk {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--fill);
+  box-shadow: inset 0 0 0 var(--hairline) var(--sep);
   color: var(--label);
   font-size: var(--fs-2);
-  line-height: 1.6;
+  line-height: 1.55;
 }
 .plg-risk.high {
-  background: var(--red-3);
+  background: var(--red-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--red-6);
   color: var(--red);
 }
-.plg-risk ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
+.plg-risk-ico {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 var(--hairline) var(--line);
+  color: var(--label-2);
 }
-.plg-risk p {
-  margin: 6px 0 0;
+.plg-risk.high .plg-risk-ico {
+  background: var(--red-3);
+  box-shadow: none;
+  color: var(--red);
+}
+.plg-risk-body {
+  flex: 1;
+  min-width: 0;
+}
+.plg-risk-body strong {
+  display: block;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.plg-risk-body p {
+  margin: 3px 0 0;
+  font-size: var(--fs-1);
+  line-height: 1.5;
+  color: var(--label-2);
+}
+.plg-risk.high .plg-risk-body p {
+  color: var(--red-11);
+}
+.plg-risk-list {
+  display: grid;
+  gap: 4px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-1);
+  line-height: 1.5;
+  color: var(--red-11);
+}
+.plg-cap-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.plg-cap-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--label);
+  font-family: var(--mono);
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.plg-cap-chip.warn {
+  background: var(--red-3);
+  color: var(--red);
 }
 .plg-paste {
   width: 100%;
