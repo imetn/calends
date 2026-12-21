@@ -28,7 +28,27 @@
     "search": "Suchen",
     "stale": "Offline-Kopie",
     "revoked": "Widerrufen",
-    "updateTo": "Update auf {version}"
+    "updateTo": "Update auf {version}",
+    "officialBy": "Calends offiziell",
+    "registry": "Drittanbieter-Verzeichnis",
+    "quickPrompt": "Schon etwas im Blick?",
+    "empty": "Keine passenden Plugins",
+    "stars": "{count} Sterne",
+    "category": "Kategorie"
+  },
+  "cat": {
+    "appearance": "Darstellung",
+    "views": "Karten & Seiten",
+    "notify": "Benachrichtigungen",
+    "data": "Import & Kurse"
+  },
+  "kind": {
+    "theme": "Design",
+    "card": "Karte",
+    "notify": "Hinweis",
+    "fx": "Kurse",
+    "import": "Import",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Eigenes Verzeichnis",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Konfiguration",
     "saved": "Konfiguration gespeichert",
-    "secretSet": "Gespeichert"
+    "secretSet": "Gespeichert",
+    "sheetTitle": "{name} konfigurieren"
   },
   "field": {
     "author": "Autor",

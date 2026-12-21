@@ -36,7 +36,11 @@ function summarize(m: PluginManifest): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(m.contributes)) {
     if (Array.isArray(v) && v.length) out[k] = v.length;
-    else if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = 1;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      out[k] = 1;
+      // 远程钩子再按子项细分（remote.fxProvider 等），市场据此分类
+      for (const [rk, rv] of Object.entries(v)) if (rv) out[`${k}.${rk}`] = 1;
+    }
   }
   return out;
 }

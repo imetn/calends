@@ -28,7 +28,27 @@
     "search": "Search",
     "stale": "Offline copy",
     "revoked": "Revoked",
-    "updateTo": "Update {version}"
+    "updateTo": "Update {version}",
+    "officialBy": "Calends Official",
+    "registry": "Third-party registry",
+    "quickPrompt": "Know what you want?",
+    "empty": "No matching plugins",
+    "stars": "{count} stars",
+    "category": "Category"
+  },
+  "cat": {
+    "appearance": "Appearance",
+    "views": "Cards & pages",
+    "notify": "Notifications",
+    "data": "Import & FX"
+  },
+  "kind": {
+    "theme": "Theme",
+    "card": "Card",
+    "notify": "Notify",
+    "fx": "FX",
+    "import": "Import",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Custom registry",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Configuration",
     "saved": "Configuration saved",
-    "secretSet": "Saved"
+    "secretSet": "Saved",
+    "sheetTitle": "Configure {name}"
   },
   "field": {
     "author": "Author",

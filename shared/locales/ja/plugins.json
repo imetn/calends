@@ -28,7 +28,27 @@
     "search": "検索",
     "stale": "オフラインのコピー",
     "revoked": "取り消し済み",
-    "updateTo": "{version} に更新可能"
+    "updateTo": "{version} に更新可能",
+    "officialBy": "Calends 公式",
+    "registry": "サードパーティカタログ",
+    "quickPrompt": "入れたいものが決まっている？",
+    "empty": "一致するプラグインはありません",
+    "stars": "スター {count}",
+    "category": "カテゴリ"
+  },
+  "cat": {
+    "appearance": "外観とテーマ",
+    "views": "カードとページ",
+    "notify": "通知",
+    "data": "インポートと為替"
+  },
+  "kind": {
+    "theme": "テーマ",
+    "card": "カード",
+    "notify": "通知",
+    "fx": "為替",
+    "import": "インポート",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "カスタムレジストリ",
@@ -63,7 +83,8 @@
   "config": {
     "title": "設定",
     "saved": "設定を保存しました",
-    "secretSet": "保存済み"
+    "secretSet": "保存済み",
+    "sheetTitle": "{name} の設定"
   },
   "field": {
     "author": "作者",

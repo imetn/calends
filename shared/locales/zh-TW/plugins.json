@@ -28,7 +28,27 @@
     "search": "搜尋",
     "stale": "離線副本",
     "revoked": "已撤銷",
-    "updateTo": "可更新至 {version}"
+    "updateTo": "可更新至 {version}",
+    "officialBy": "Calends 官方",
+    "registry": "第三方目錄",
+    "quickPrompt": "已有想裝的？",
+    "empty": "沒有符合的外掛",
+    "stars": "{count} 星標",
+    "category": "分類"
+  },
+  "cat": {
+    "appearance": "外觀與主題",
+    "views": "卡片與頁面",
+    "notify": "通知推送",
+    "data": "匯入與匯率"
+  },
+  "kind": {
+    "theme": "主題",
+    "card": "卡片",
+    "notify": "通知",
+    "fx": "匯率",
+    "import": "匯入",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "自訂目錄來源",
@@ -63,7 +83,8 @@
   "config": {
     "title": "設定",
     "saved": "已儲存設定",
-    "secretSet": "已儲存"
+    "secretSet": "已儲存",
+    "sheetTitle": "設定 {name}"
   },
   "field": {
     "author": "作者",

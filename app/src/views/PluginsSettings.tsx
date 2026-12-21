@@ -2,7 +2,7 @@
 // GitHub 社区插件（未审核，只装固定 Tag）与本地安装包，安装前都先看权限与风险；
 // 「已安装」里启停、配置、写入密钥、测试 Webhook、选主题、MCP 只读授权、回滚、卸载。
 // 从设置页点某个插件进来时（?plugin=<id>）直接打开「已安装」并定位到它。页面本身按需加载。
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import {
   compareSemverLoose,
@@ -17,8 +17,27 @@ import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Seg, Toggle } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Picker } from '../components/Picker.tsx';
-import { ArrowLeft } from '../components/ui-icons.tsx';
-import { Cell, Group, Toolbar } from '../components/ui.tsx';
+import { Icon } from '../components/icons.tsx';
+import {
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowUp,
+  ArrowUpFromLine,
+  ChartPie,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Coins,
+  Copy,
+  Layers,
+  Pause,
+  RotateCcw,
+  Settings2,
+  Shapes,
+  Waves,
+  Wrench,
+} from '../components/ui-icons.tsx';
+import { Cell, Group, IconButton, Toolbar } from '../components/ui.tsx';
 import { SchemaField } from '../plugins/EditorSchemaSection.tsx';
 import { exitSafeMode, loadPlugins, notePluginRev, safeMode, usePlugins, type ClientPlugin } from '../plugins/runtime.ts';
 import { resetSandbox } from '../plugins/sandbox.ts';
@@ -282,7 +301,7 @@ function ConfigGroup({ p }: { p: ClientPlugin }) {
   );
 }
 
-/** Tier 3 远程钩子：汇率同步与撤回、事件投递开关与死信 */
+/** Tier 3 远程钩子（配置弹窗里）：汇率同步与撤回、投递死信；事件投递开关在卡片上 */
 function RemoteGroup({ p }: { p: ClientPlugin }) {
   const r = p.tier === 3 ? p.manifest.contributes.remote : undefined;
   const id = encodeURIComponent(p.id);
@@ -292,7 +311,8 @@ function RemoteGroup({ p }: { p: ClientPlugin }) {
     if (r?.outbox) loadOutbox();
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [p.id, p.updatedAt]);
-  if (!r || (!r.fxProvider && !r.outbox)) return null;
+  const dead = r?.outbox ? (outbox?.dead ?? 0) : 0;
+  if (!r || (!r.fxProvider && !dead)) return null;
   const on = p.status === 'enabled';
   const fx = (op: 'sync' | 'rollback') =>
     run(
@@ -302,15 +322,7 @@ function RemoteGroup({ p }: { p: ClientPlugin }) {
       },
       t(op === 'sync' ? 'plugins.remote.fxSynced' : 'plugins.remote.fxRolledBack'),
     );
-  const setDelivery = (enabled: boolean) =>
-    run(
-      async () => {
-        await call(`/${id}/outbox/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
-        await loadPlugins();
-      },
-      t(enabled ? 'plugins.outbox.on' : 'plugins.outbox.off'),
-    );
-  const dead = (op: 'retry' | 'clear') =>
+  const deadOp = (op: 'retry' | 'clear') =>
     run(
       async () => {
         await call(`/${id}/outbox${op === 'retry' ? '/retry' : ''}`, { method: op === 'retry' ? 'POST' : 'DELETE', body: op === 'retry' ? '{}' : undefined });
@@ -332,18 +344,13 @@ function RemoteGroup({ p }: { p: ClientPlugin }) {
           </span>
         </Cell>
       )}
-      {r.outbox && (
-        <Cell label={t('plugins.outbox.title')}>
-          <Toggle label={t('plugins.outbox.title')} checked={!!outbox?.enabled} disabled={!on} onChange={(v) => void setDelivery(v)} />
-        </Cell>
-      )}
-      {r.outbox && !!outbox?.dead && (
-        <Cell label={t('plugins.outbox.dead', { count: outbox.dead })}>
+      {!!dead && (
+        <Cell label={t('plugins.outbox.dead', { count: dead })}>
           <span className="plg-actions">
-            <button type="button" className="btn" onClick={() => void dead('retry')}>
+            <button type="button" className="btn" onClick={() => void deadOp('retry')}>
               {t('plugins.outbox.retry')}
             </button>
-            <button type="button" className="btn" onClick={() => void dead('clear')}>
+            <button type="button" className="btn" onClick={() => void deadOp('clear')}>
               {t('plugins.outbox.clear')}
             </button>
           </span>
@@ -353,9 +360,6 @@ function RemoteGroup({ p }: { p: ClientPlugin }) {
   );
 }
 
-const OriginBadge = ({ official }: { official: boolean }) => (
-  <span className="badge">{official ? t('plugins.origin.official') : t('plugins.origin.thirdParty')}</span>
-);
 const UnreviewedBadge = () => <span className="badge orange">{t('plugins.market.unreviewed')}</span>;
 
 /** 官方：只认服务端写入的来源（内置官方包与官方签名目录都写成 official），绝不按地址字符串比对 */
@@ -424,32 +428,79 @@ function RollbackSheet({ p, preview, onClose }: { p: ClientPlugin; preview: Roll
   );
 }
 
-/** MCP 只读授权：插件声明了 mcpReadable 集合才出现；写权限令牌要另开一次 */
-function McpGroup({ p }: { p: ClientPlugin }) {
-  if (!p.manifest.contributes.collections?.some((c) => c.mcpReadable)) return null;
-  const read = p.mcpReadEnabled === true;
-  const write = read && p.mcpAllowWriteToken === true;
-  const save = (readEnabled: boolean, allowWriteToken: boolean) =>
-    run(async () => {
-      await call(`/${encodeURIComponent(p.id)}/mcp`, { method: 'PUT', body: JSON.stringify({ readEnabled, allowWriteToken }) });
-      await loadPlugins();
-    }, t('plugins.config.saved'));
+// ---------- 分类与图标 ----------
+
+/** 贡献点摘要：每类贡献的条目数，远程钩子再按子项细分（与服务端官方目录的摘要同一套键） */
+function summarizeContributes(c: PluginManifest['contributes'] | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(c ?? {})) {
+    if (Array.isArray(v)) {
+      if (v.length) out[k] = v.length;
+    } else if (v && typeof v === 'object') {
+      out[k] = 1;
+      for (const [rk, rv] of Object.entries(v as Record<string, unknown>)) if (rv) out[`${k}.${rk}`] = 1;
+    }
+  }
+  return out;
+}
+
+type Kind = 'theme' | 'card' | 'notify' | 'fx' | 'import' | 'github';
+type Category = 'all' | 'appearance' | 'views' | 'notify' | 'data';
+
+/** 按顺序取第一个命中的类型：决定卡片图标、色调与底部标签 */
+const KIND_KEYS: Array<[Exclude<Kind, 'github'>, string[]]> = [
+  ['theme', ['themes', 'locales', 'catalogs']],
+  ['card', ['cards', 'pages', 'editorSections', 'rowActions', 'commands', 'collections']],
+  ['notify', ['webhooks', 'remote.notifyChannel', 'remote.outbox']],
+  ['fx', ['remote.fxProvider']],
+  ['import', ['remote.importerParser', 'remote.backupStore']],
+];
+const CATEGORY_KEYS: Record<Exclude<Category, 'all'>, string[]> = {
+  appearance: ['themes', 'locales', 'catalogs'],
+  views: ['cards', 'pages', 'editorSections', 'rowActions', 'commands', 'collections'],
+  notify: ['webhooks', 'remote.notifyChannel', 'remote.outbox'],
+  data: ['remote.importerParser', 'remote.fxProvider', 'remote.backupStore'],
+};
+const CATEGORIES: Category[] = ['all', 'appearance', 'views', 'notify', 'data'];
+
+const kindOf = (sum: Record<string, number>): Exclude<Kind, 'github'> => KIND_KEYS.find(([, keys]) => keys.some((k) => sum[k]))?.[0] ?? 'card';
+const inCategory = (sum: Record<string, number>, cat: Category) => cat === 'all' || CATEGORY_KEYS[cat].some((k) => sum[k]);
+
+const KIND_TINT: Record<Kind, string> = { theme: 'indigo', card: 'green', notify: 'amber', fx: 'purple', import: 'purple', github: 'slate' };
+
+function KindIcon({ kind, sum, size }: { kind: Kind; sum?: Record<string, number>; size: number }) {
+  if (kind === 'theme') return <Shapes size={size} />;
+  if (kind === 'notify') return <Waves size={size} />;
+  if (kind === 'fx') return <Coins size={size} />;
+  if (kind === 'import') return <ArrowDownToLine size={size} />;
+  if (kind === 'github') return <Wrench size={size} />;
+  return sum && !sum.cards && sum.pages ? <Layers size={size} /> : <ChartPie size={size} />;
+}
+
+const IconTile = ({ kind, sum }: { kind: Kind; sum?: Record<string, number> }) => (
+  <span className={`plg-mcard-icon plg-tint-${KIND_TINT[kind]}`} aria-hidden="true">
+    <KindIcon kind={kind} sum={sum} size={20} />
+  </span>
+);
+
+// ---------- 已安装 ----------
+
+/** 配置弹窗：插件配置与密钥、权限与远程钩子；卡片上只留常用开关 */
+function ConfigSheet({ p, onClose }: { p: ClientPlugin; onClose: () => void }) {
   return (
-    <Group title={t('plugins.mcp.title')}>
-      <Cell label={t('plugins.mcp.read')}>
-        <Toggle label={t('plugins.mcp.read')} checked={read} onChange={(v) => void save(v, v && write)} />
-      </Cell>
-      {read && (
-        <Cell label={t('plugins.mcp.writeToken')}>
-          <Toggle label={t('plugins.mcp.writeToken')} checked={write} onChange={(v) => void save(true, v)} />
-        </Cell>
-      )}
-    </Group>
+    <Sheet narrow title={t('plugins.config.sheetTitle', { name: p.manifest.name })} onClose={onClose}>
+      <div className="stack">
+        <ConfigGroup key={p.updatedAt} p={p} />
+        <Group>
+          <Capabilities m={p.manifest} />
+        </Group>
+        <RemoteGroup p={p} />
+      </div>
+    </Sheet>
   );
 }
-const TierBadge = ({ tier }: { tier: number }) => <span className="badge">{t('plugins.tier', { tier })}</span>;
 
-function PluginItem({
+function InstalledCard({
   p,
   themeValue,
   onTheme,
@@ -467,15 +518,22 @@ function PluginItem({
   /** 有可用更新且知道从哪里装时给出：一键打开更新确认卡 */
   onUpdate?: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [focused]);
   const id = encodeURIComponent(p.id);
+  const sum = summarizeContributes(p.manifest.contributes);
+  const kind: Kind = p.sourceType === 'github' && !Object.keys(sum).length ? 'github' : kindOf(sum);
   const webhooks = p.manifest.contributes.webhooks ?? [];
   const themes = p.manifest.contributes.themes ?? [];
-  const status = p.status === 'enabled' ? undefined : t(`plugins.status.${p.status}`);
+  const on = p.status === 'enabled';
+  const outbox = p.tier === 3 && !!p.manifest.contributes.remote?.outbox;
+  const mcp = !!p.manifest.contributes.collections?.some((c) => c.mcpReadable);
+  const mcpRead = p.mcpReadEnabled === true;
+  const mcpWrite = mcpRead && p.mcpAllowWriteToken === true;
   const [rollback, setRollback] = useState<RollbackPreview | null>(null);
+  const [config, setConfig] = useState(false);
   const previewRollback = () =>
     void call<RollbackPreview>(`/${id}/rollback/preview`).then(setRollback, (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
   const toggle = (enabled: boolean) =>
@@ -492,54 +550,104 @@ function PluginItem({
       const r = await call<{ sent: boolean; reason?: string }>(`/${id}/webhook/test`, { method: 'POST', body: JSON.stringify({ webhookId }) });
       if (!r.sent) throw new Error(r.reason ?? t('plugins.webhook.failed'));
     }, t('plugins.webhook.sent'));
+  const saveMcp = (readEnabled: boolean, allowWriteToken: boolean) =>
+    run(async () => {
+      await call(`/${id}/mcp`, { method: 'PUT', body: JSON.stringify({ readEnabled, allowWriteToken }) });
+      await loadPlugins();
+    }, t('plugins.config.saved'));
+  const setDelivery = (enabled: boolean) =>
+    run(
+      async () => {
+        await call(`/${id}/outbox/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+        await loadPlugins();
+      },
+      t(enabled ? 'plugins.outbox.on' : 'plugins.outbox.off'),
+    );
   const uninstall = () =>
     run(async () => {
       await call(`/${id}`, { method: 'DELETE' });
       resetSandbox(p.id);
       await loadPlugins();
     }, t('plugins.uninstalled'));
+  // 状态条只在有动态状态时出现：停用、出错、文件缺失、已吊销或有新版本
+  const alert = revoked ? t('plugins.market.revoked') : p.status === 'error' || p.status === 'missing_assets' ? t(`plugins.status.${p.status}`) : undefined;
+  const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
+  const paused = !alert && p.status === 'disabled' ? t('plugins.status.disabled') : undefined;
+  const hasControls = themes.length > 0 || mcp || outbox || webhooks.length > 0;
   return (
-    <div ref={ref} className={`stack plg-item ${focused ? 'plg-focus' : ''}`}>
-      <Group
-        title={p.manifest.name}
-        action={
-          <span className="plg-badges">
-            <OriginBadge official={official} />
-            {p.sourceType === 'github' && <UnreviewedBadge />}
-            <span className={`badge ${p.risk.highRisk ? 'red' : ''}`}>{t('plugins.tier', { tier: p.tier })}</span>
-            {revoked && <span className="badge red">{t('plugins.market.revoked')}</span>}
-          </span>
-        }
-      >
-        <Cell label={t('plugins.field.enabled')} sub={status}>
-          <Toggle label={t('plugins.field.enabled')} checked={p.status === 'enabled'} onChange={(v) => void toggle(v)} />
-        </Cell>
-        <Cell label={t('plugins.field.version')} sub={p.availableUpdate ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined}>
-          {p.version}
-        </Cell>
-        <Capabilities m={p.manifest} />
-        {themes.length > 0 && (
-          <Cell label={t('plugins.theme.title')}>
-            <Picker
-              value={themeValue.startsWith(`${p.id}\n`) ? themeValue : ''}
-              ariaLabel={t('plugins.theme.title')}
-              options={[{ value: '', label: t('plugins.theme.default') }, ...themes.map((x) => ({ value: `${p.id}\n${x.id}`, label: x.name }))]}
-              onChange={onTheme}
-            />
-          </Cell>
-        )}
-        {webhooks.map((w) => (
-          <Cell key={w.id} label={w.name}>
-            <button type="button" className="btn" disabled={p.status !== 'enabled'} onClick={() => void test(w.id)}>
-              {t('plugins.webhook.test')}
-            </button>
-          </Cell>
-        ))}
-      </Group>
-      <ConfigGroup key={p.updatedAt} p={p} />
-      <McpGroup p={p} />
-      <RemoteGroup p={p} />
-      <div className="plg-actions">
+    <article ref={ref} className={`plg-icard ${focused ? 'plg-focus' : ''}`}>
+      <div className="plg-mcard-head">
+        <IconTile kind={kind} sum={sum} />
+        <div className="plg-mcard-meta">
+          <div className="plg-mcard-title">{p.manifest.name}</div>
+          <div className="plg-mcard-sub">
+            {official ? (
+              <span className="plg-official">
+                <CircleCheck size={13} />
+                {t('plugins.market.officialBy')}
+              </span>
+            ) : (
+              <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
+            )}
+            {p.sourceType === 'github' && <span className="plg-pill plg-pill-warn">{t('plugins.market.unreviewed')}</span>}
+            <span className={`plg-pill ${p.risk.highRisk ? 'plg-pill-risk' : ''}`}>{t('plugins.tier', { tier: p.tier })}</span>
+            <span className="plg-ver">v{p.version}</span>
+          </div>
+        </div>
+        <Toggle label={t('plugins.field.enabled')} checked={on} onChange={(v) => void toggle(v)} />
+      </div>
+      {(alert || update || paused) && (
+        <div className={`plg-strip ${alert ? 'plg-strip-alert' : update ? 'plg-strip-update' : ''}`}>
+          {alert ? <CircleAlert size={14} /> : update ? <ArrowUp size={14} /> : <Pause size={14} />}
+          <span>{alert ?? update ?? paused}</span>
+        </div>
+      )}
+      {hasControls && (
+        <div className="plg-controls">
+          {themes.length > 0 && (
+            <div className="plg-ctl">
+              <span>{t('plugins.theme.title')}</span>
+              <Picker
+                value={themeValue.startsWith(`${p.id}\n`) ? themeValue : ''}
+                ariaLabel={t('plugins.theme.title')}
+                options={[{ value: '', label: t('plugins.theme.default') }, ...themes.map((x) => ({ value: `${p.id}\n${x.id}`, label: x.name }))]}
+                onChange={onTheme}
+              />
+            </div>
+          )}
+          {mcp && (
+            <div className="plg-ctl">
+              <span>{t('plugins.mcp.read')}</span>
+              <Toggle label={t('plugins.mcp.read')} checked={mcpRead} onChange={(v) => void saveMcp(v, v && mcpWrite)} />
+            </div>
+          )}
+          {mcp && mcpRead && (
+            <div className="plg-ctl">
+              <span>{t('plugins.mcp.writeToken')}</span>
+              <Toggle label={t('plugins.mcp.writeToken')} checked={mcpWrite} onChange={(v) => void saveMcp(true, v)} />
+            </div>
+          )}
+          {outbox && (
+            <div className="plg-ctl">
+              <span>{t('plugins.outbox.title')}</span>
+              <Toggle label={t('plugins.outbox.title')} checked={p.outboxEnabled === true} disabled={!on} onChange={(v) => void setDelivery(v)} />
+            </div>
+          )}
+          {webhooks.map((w) => (
+            <div key={w.id} className="plg-ctl">
+              <span>{w.name}</span>
+              <button type="button" className="btn" disabled={!on} onClick={() => void test(w.id)}>
+                {t('plugins.webhook.test')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="plg-icard-foot">
+        <button type="button" className="btn" onClick={() => setConfig(true)}>
+          <Settings2 size={15} />
+          {t('plugins.config.title')}
+        </button>
         {onUpdate && p.availableUpdate && !revoked && (
           <button type="button" className="btn primary" onClick={onUpdate}>
             {t('plugins.install.upgrade')}
@@ -547,15 +655,18 @@ function PluginItem({
         )}
         {p.hasRollback && (
           <button type="button" className="btn" onClick={previewRollback}>
+            <RotateCcw size={15} />
             {t('plugins.rollback.to', { version: p.rollbackVersion ?? '' })}
           </button>
         )}
+        <span className="plg-spacer" />
         <ConfirmButton confirmLabel={t('plugins.uninstallConfirm')} onConfirm={uninstall}>
           {t('plugins.uninstall')}
         </ConfirmButton>
       </div>
+      {config && <ConfigSheet p={p} onClose={() => setConfig(false)} />}
       {rollback && <RollbackSheet p={p} preview={rollback} onClose={() => setRollback(null)} />}
-    </div>
+    </article>
   );
 }
 
@@ -567,6 +678,10 @@ interface CatalogItem {
   version: string;
   tier: 1 | 2 | 3;
   description?: string;
+  author?: string;
+  /** 官方目录给出的贡献点摘要；签名目录条目从 manifest 现算 */
+  contributes?: Record<string, number>;
+  manifest?: PluginManifest;
   risk: PluginRisk;
 }
 interface RegistryEntry extends CatalogItem {
@@ -612,6 +727,70 @@ const OFFICIAL_DESC: Record<string, string> = {
 /** 目录版本比已装的高才提示更新（与服务端每日检查同一套语义化版本比较） */
 const newerVersion = (next: string, cur: string): boolean => compareSemverLoose(next, cur) > 0;
 
+const contribOf = (item: CatalogItem) => item.contributes ?? summarizeContributes(item.manifest?.contributes);
+const descOf = (item: CatalogItem, official: boolean) =>
+  official && OFFICIAL_DESC[item.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[item.id]}`) : item.description;
+const matches = (q: string, ...fields: Array<string | undefined>) => !q || fields.some((f) => f?.toLowerCase().includes(q));
+
+type CardState = 'install' | 'update' | 'installed';
+
+function CardButton({ state, onInstall, onOpen }: { state: CardState; onInstall: () => void; onOpen: () => void }) {
+  if (state === 'installed')
+    return (
+      <button type="button" className="plg-mcard-btn plg-mcard-btn-done" onClick={onOpen}>
+        <Check size={13} />
+        {t('plugins.market.installed')}
+      </button>
+    );
+  return (
+    <button type="button" className={`plg-mcard-btn ${state === 'update' ? 'plg-mcard-btn-update' : ''}`} onClick={onInstall}>
+      {state === 'update' ? <ArrowUp size={13} /> : <ArrowDownToLine size={13} />}
+      {state === 'update' ? t('plugins.install.upgrade') : t('plugins.install.confirm')}
+    </button>
+  );
+}
+
+function MarketCard({
+  kind,
+  sum,
+  title,
+  sub,
+  desc,
+  foot,
+  button,
+}: {
+  kind: Kind;
+  sum?: Record<string, number>;
+  title: string;
+  sub: ReactNode;
+  desc?: string;
+  foot: ReactNode;
+  button: ReactNode;
+}) {
+  return (
+    <article className="plg-mcard">
+      <div className="plg-mcard-head">
+        <IconTile kind={kind} sum={sum} />
+        <div className="plg-mcard-meta">
+          <div className="plg-mcard-title" title={title}>
+            {title}
+          </div>
+          <div className="plg-mcard-sub">{sub}</div>
+        </div>
+        {button}
+      </div>
+      <p className="plg-mcard-desc">{desc}</p>
+      <div className="plg-mcard-foot">
+        <span className={`plg-kind plg-ink-${KIND_TINT[kind]}`}>
+          <KindIcon kind={kind} sum={sum} size={13} />
+          {t(`plugins.kind.${kind}`)}
+        </span>
+        {foot}
+      </div>
+    </article>
+  );
+}
+
 function MarketRow({
   item,
   official,
@@ -630,29 +809,35 @@ function MarketRow({
 }) {
   const sameOrigin = !!installed && pluginSourceOriginKey(installed.sourceType, installed.sourceRef) === originKey;
   const update = sameOrigin && newerVersion(item.version, installed.version);
-  const desc = official && OFFICIAL_DESC[item.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[item.id]}`) : item.description;
+  const sum = contribOf(item);
   return (
-    <Cell
-      label={
-        <span className="plg-market-name">
-          <span className="plg-market-label">{item.name}</span>
-          <OriginBadge official={official} />
-          <TierBadge tier={item.tier} />
-          {item.risk.highRisk && <span className="badge red">{t('plugins.risk.high')}</span>}
-        </span>
+    <MarketCard
+      kind={kindOf(sum)}
+      sum={sum}
+      title={item.name}
+      desc={descOf(item, official)}
+      sub={
+        official ? (
+          <span className="plg-official">
+            <CircleCheck size={13} />
+            {t('plugins.market.officialBy')}
+          </span>
+        ) : (
+          <>
+            {item.author && <span className="plg-author">{item.author}</span>}
+            <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>
+          </>
+        )
       }
-      sub={desc}
-    >
-      {!sameOrigin || update ? (
-        <button type="button" className="btn primary" onClick={onInstall}>
-          {update ? t('plugins.install.upgrade') : t('plugins.install.confirm')}
-        </button>
-      ) : (
-        <button type="button" className="btn" onClick={onOpen}>
-          {t('plugins.market.installed')}
-        </button>
-      )}
-    </Cell>
+      foot={
+        <>
+          <span className="plg-ver">v{item.version}</span>
+          <span className="plg-pill">{t('plugins.tier', { tier: item.tier })}</span>
+          {item.risk.highRisk && <span className="plg-pill plg-pill-risk">{t('plugins.risk.high')}</span>}
+        </>
+      }
+      button={<CardButton state={!sameOrigin ? 'install' : update ? 'update' : 'installed'} onInstall={onInstall} onOpen={onOpen} />}
+    />
   );
 }
 
@@ -703,29 +888,24 @@ function CommunityRow({
 }) {
   const update = !!installed && !!item.latestTag && newerVersion(stripV(item.latestTag), installed.version);
   return (
-    <Cell
-      label={
-        <span className="plg-market-name">
-          <span className="plg-market-label">{item.repo}</span>
-          <UnreviewedBadge />
-          {item.latestTag && <span className="badge">{item.latestTag}</span>}
-        </span>
+    <MarketCard
+      kind="github"
+      title={item.repo}
+      desc={item.description}
+      sub={
+        <>
+          <span className="plg-author">{item.author}</span>
+          <span className="plg-pill plg-pill-warn">{t('plugins.market.unreviewed')}</span>
+        </>
       }
-    >
-      {update ? (
-        <button type="button" className="btn primary" onClick={onInstall}>
-          {t('plugins.install.upgrade')}
-        </button>
-      ) : installed ? (
-        <button type="button" className="btn" onClick={onOpen}>
-          {t('plugins.market.installed')}
-        </button>
-      ) : (
-        <button type="button" className="btn primary" onClick={onInstall}>
-          {t('plugins.install.confirm')}
-        </button>
-      )}
-    </Cell>
+      foot={
+        <>
+          {item.latestTag && <span className="plg-ver">{item.latestTag}</span>}
+          <span className="plg-ver">{t('plugins.market.stars', { count: item.stars })}</span>
+        </>
+      }
+      button={<CardButton state={update ? 'update' : installed ? 'installed' : 'install'} onInstall={onInstall} onOpen={onOpen} />}
+    />
   );
 }
 
@@ -767,6 +947,17 @@ function RegistrySheet({ onLoad, onClose }: { onLoad: (src: RegistrySrc) => Prom
   );
 }
 
+function SectionHead({ title, count, stale, extra }: { title: string; count?: number; stale?: boolean; extra?: ReactNode }) {
+  return (
+    <div className="plg-section-head">
+      <h2>{title}</h2>
+      {count !== undefined && <span className="plg-count">{count}</span>}
+      {stale && <span className="plg-pill">{t('plugins.market.stale')}</span>}
+      {extra}
+    </div>
+  );
+}
+
 const focusParam = () => {
   try {
     return new URLSearchParams(location.search).get('plugin') ?? '';
@@ -781,6 +972,7 @@ export function PluginsSettings() {
   const [focus, setFocus] = useState(focusParam);
   const [tab, setTab] = useState<Tab>(() => (focusParam() ? 'installed' : 'browse'));
   const [source, setSource] = useState<Source>('all');
+  const [category, setCategory] = useState<Category>('all');
   const [paste, setPaste] = useState(false);
   const [customSrc, setCustomSrc] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -788,6 +980,7 @@ export function PluginsSettings() {
   const [registry, setRegistry] = useState<{ src: RegistrySrc; name: string; url: string; entries: RegistryEntry[] } | null>(null);
   const [github, setGithub] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [quickRef, setQuickRef] = useState('');
   const [community, setCommunity] = useState<{ items: CommunityItem[]; stale: boolean } | null>(null);
   const safe = safeMode();
   useEffect(() => {
@@ -917,6 +1110,26 @@ export function PluginsSettings() {
     if (u.source === 'github' && u.tag && repo) return () => void previewGithub(`${repo}@${u.tag}`);
     return undefined;
   };
+  const githubInstalled = (repo: string) => snap.plugins.find((p) => p.sourceType === 'github' && p.sourceRef?.startsWith(`github:${repo.toLowerCase()}@`));
+
+  // 本地筛选：搜索词与来源先筛，分类计数按筛完的结果算；GitHub 社区没有贡献点摘要，只出现在「全部」
+  const q = query.trim().toLowerCase();
+  const searchOk = (item: CatalogItem, isOfficial: boolean) => matches(q, item.name, item.id, item.author, descOf(item, isOfficial));
+  const officialPool = source === 'thirdParty' ? [] : official.filter((i) => searchOk(i, true));
+  const registryPool = source === 'official' ? [] : (registry?.entries ?? []).filter((i) => searchOk(i, false));
+  const communityPool = source === 'official' ? [] : (community?.items ?? []);
+  const counts = Object.fromEntries(
+    CATEGORIES.map((c) => [c, [...officialPool, ...registryPool].filter((i) => inCategory(contribOf(i), c)).length + (c === 'all' ? communityPool.length : 0)]),
+  ) as Record<Category, number>;
+  const officialShown = officialPool.filter((i) => inCategory(contribOf(i), category));
+  const registryShown = registryPool.filter((i) => inCategory(contribOf(i), category));
+  const communityShown = category === 'all' ? communityPool : [];
+  const showRegistry =
+    source !== 'official' && (registry ? registryShown.length > 0 || (!q && category === 'all') : !!catalog?.registryConfigured && category === 'all');
+  const showCommunity = source !== 'official' && category === 'all' && (communityShown.length > 0 || !!q);
+  const nothing = !officialShown.length && !showRegistry && !communityShown.length;
+  const quickOk = GITHUB_REF_RE.test(quickRef.trim());
+
   return (
     <>
       <Toolbar
@@ -929,6 +1142,32 @@ export function PluginsSettings() {
           </span>
         }
       >
+        {tab === 'browse' && (
+          <label className="tb-search plg-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              aria-label={t('plugins.market.search')}
+              placeholder={t('plugins.market.search')}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={64}
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              onKeyDown={(e) => e.key === 'Escape' && query && (e.stopPropagation(), setQuery(''))}
+            />
+            {query && (
+              <IconButton type="button" className="tb-search-x" onClick={() => setQuery('')} aria-label={t('common.clear')}>
+                <Icon name="x" size={15} />
+              </IconButton>
+            )}
+          </label>
+        )}
+        {tab === 'browse' && (
+          <IconButton type="button" onClick={() => setCustomSrc(true)} aria-label={t('plugins.registry.custom')} title={t('plugins.registry.custom')}>
+            <Settings2 size={16} />
+          </IconButton>
+        )}
         <Seg<Tab>
           value={tab}
           onChange={setTab}
@@ -938,7 +1177,7 @@ export function PluginsSettings() {
           ]}
         />
       </Toolbar>
-      <div className="page fade-in stack" style={{ maxWidth: 720, gap: 26, margin: '0 auto' }}>
+      <div className="page fade-in plg-market-shell">
         {safe && (
           <Group>
             <Cell label={t('plugins.safe.on')}>
@@ -950,7 +1189,21 @@ export function PluginsSettings() {
         )}
         {tab === 'browse' ? (
           <>
-            <div>
+            <div className="plg-filter-bar">
+              <div className="plg-cats" role="group" aria-label={t('plugins.market.category')}>
+                {CATEGORIES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`plg-cat ${category === c ? 'on' : ''}`}
+                    aria-pressed={category === c}
+                    onClick={() => setCategory(c)}
+                  >
+                    {c === 'all' ? t('plugins.market.all') : t(`plugins.cat.${c}`)}
+                    <span className="plg-cat-n">{counts[c]}</span>
+                  </button>
+                ))}
+              </div>
               <Seg<Source>
                 small
                 value={source}
@@ -962,90 +1215,123 @@ export function PluginsSettings() {
                 ]}
               />
             </div>
-            {source !== 'thirdParty' && official.length > 0 && (
-              <Group
-                title={t('plugins.market.official')}
-                action={catalog?.officialRegistry?.stale ? <span className="badge">{t('plugins.market.stale')}</span> : undefined}
-              >
-                {official.map((item) => (
-                  <MarketRow
-                    key={item.id}
-                    item={item}
-                    official
-                    originKey="official"
-                    installed={byId(item.id)}
-                    onInstall={() => void installOfficial(item)}
-                    onOpen={() => openInstalled(item.id)}
-                  />
-                ))}
-              </Group>
-            )}
-            {source !== 'official' && (
-              <>
-                <Group title={t('plugins.market.thirdParty')}>
-                  {registry?.entries.map((item) => (
+            {officialShown.length > 0 && (
+              <section className="plg-section">
+                <SectionHead title={t('plugins.market.official')} count={officialShown.length} stale={catalog?.officialRegistry?.stale} />
+                <div className="plg-grid">
+                  {officialShown.map((item) => (
                     <MarketRow
                       key={item.id}
                       item={item}
-                      official={false}
-                      originKey={pluginSourceOriginKey('registry', registry.url)}
+                      official
+                      originKey="official"
                       installed={byId(item.id)}
-                      onInstall={() => void previewRegistry(registry.src, item.id)}
+                      onInstall={() => void installOfficial(item)}
                       onOpen={() => openInstalled(item.id)}
                     />
                   ))}
-                  {registry && !registry.entries.length && <Cell label={t('plugins.registry.empty')} />}
-                  {!registry && catalog?.registryConfigured && (
-                    <Cell label={<span style={{ color: 'var(--accent)' }}>{t('plugins.registry.community')}</span>} onClick={() => void loadRegistry({})} />
-                  )}
-                  <Cell label={t('plugins.registry.custom')} onClick={() => setCustomSrc(true)} />
-                </Group>
-                <Group title={t('plugins.market.github')} action={community?.stale ? <span className="badge">{t('plugins.market.stale')}</span> : undefined}>
-                  <Cell label={t('plugins.market.search')}>
-                    <input
-                      type="search"
-                      aria-label={t('plugins.market.search')}
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={64}
-                      value={query}
-                      onChange={(e) => setQuery(e.currentTarget.value)}
-                    />
-                  </Cell>
-                  {community?.items.map((item) => (
-                    <CommunityRow
-                      key={item.repo}
-                      item={item}
-                      installed={snap.plugins.find((p) => p.sourceType === 'github' && p.sourceRef?.startsWith(`github:${item.repo.toLowerCase()}@`))}
-                      onInstall={() => (item.latestTag ? void previewGithub(`${item.repo}@${item.latestTag}`) : setGithub(`${item.repo}@`))}
-                      onOpen={() => {
-                        const p = snap.plugins.find((x) => x.sourceRef?.startsWith(`github:${item.repo.toLowerCase()}@`));
-                        if (p) openInstalled(p.id);
-                      }}
-                    />
-                  ))}
-                  <Cell label={t('plugins.github.install')} onClick={() => setGithub('')} />
-                </Group>
-                <Group title={t('plugins.install.section')}>
-                  <Cell label={t('plugins.install.file')} onClick={() => file.current?.click()} />
-                  <Cell label={t('plugins.install.paste')} onClick={() => setPaste(true)} />
-                </Group>
-              </>
+                </div>
+              </section>
             )}
+            {showRegistry && (
+              <section className="plg-section">
+                <SectionHead
+                  title={t('plugins.market.registry')}
+                  count={registry ? registryShown.length : undefined}
+                  extra={registry?.name ? <span className="plg-section-note">{registry.name}</span> : undefined}
+                />
+                {registry ? (
+                  registryShown.length ? (
+                    <div className="plg-grid">
+                      {registryShown.map((item) => (
+                        <MarketRow
+                          key={item.id}
+                          item={item}
+                          official={false}
+                          originKey={pluginSourceOriginKey('registry', registry.url)}
+                          installed={byId(item.id)}
+                          onInstall={() => void previewRegistry(registry.src, item.id)}
+                          onOpen={() => openInstalled(item.id)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="plg-section-empty">{t('plugins.registry.empty')}</p>
+                  )
+                ) : (
+                  <button type="button" className="plg-load" onClick={() => void loadRegistry({})}>
+                    <Layers size={16} />
+                    {t('plugins.registry.community')}
+                  </button>
+                )}
+              </section>
+            )}
+            {showCommunity && (
+              <section className="plg-section">
+                <SectionHead title={t('plugins.market.github')} count={communityShown.length} stale={community?.stale} />
+                {communityShown.length ? (
+                  <div className="plg-grid">
+                    {communityShown.map((item) => (
+                      <CommunityRow
+                        key={item.repo}
+                        item={item}
+                        installed={githubInstalled(item.repo)}
+                        onInstall={() => (item.latestTag ? void previewGithub(`${item.repo}@${item.latestTag}`) : setGithub(`${item.repo}@`))}
+                        onOpen={() => {
+                          const p = githubInstalled(item.repo);
+                          if (p) openInstalled(p.id);
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="plg-section-empty">{t('plugins.market.empty')}</p>
+                )}
+              </section>
+            )}
+            {nothing && catalog && <p className="plg-section-empty">{t('plugins.market.empty')}</p>}
+            <div className="plg-quickbar">
+              <span className="plg-quick-prompt">{t('plugins.market.quickPrompt')}</span>
+              <input
+                className="plg-quick-input"
+                aria-label={t('plugins.github.ref')}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="github:owner/repo@v1.2.3"
+                value={quickRef}
+                onChange={(e) => setQuickRef(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && quickOk) void previewGithub(quickRef.trim());
+                }}
+              />
+              <span className="plg-quick-actions">
+                <IconButton type="button" onClick={() => file.current?.click()} aria-label={t('plugins.install.file')} title={t('plugins.install.file')}>
+                  <ArrowUpFromLine size={16} />
+                </IconButton>
+                <IconButton type="button" onClick={() => setPaste(true)} aria-label={t('plugins.install.paste')} title={t('plugins.install.paste')}>
+                  <Copy size={16} />
+                </IconButton>
+                <button type="button" className="btn primary" disabled={!quickOk} onClick={() => void previewGithub(quickRef.trim())}>
+                  {t('plugins.install.confirm')}
+                </button>
+              </span>
+            </div>
           </>
         ) : snap.plugins.length ? (
-          snap.plugins.map((p) => (
-            <PluginItem
-              key={p.id}
-              p={p}
-              focused={p.id === focus}
-              themeValue={theme}
-              onTheme={(v) => void setTheme(v)}
-              official={isOfficialPlugin(p)}
-              revoked={p.revoked === true || revoked.has(p.id)}
-              onUpdate={updateFor(p)}
-            />
-          ))
+          <div className="plg-installed-grid">
+            {snap.plugins.map((p) => (
+              <InstalledCard
+                key={p.id}
+                p={p}
+                focused={p.id === focus}
+                themeValue={theme}
+                onTheme={(v) => void setTheme(v)}
+                official={isOfficialPlugin(p)}
+                revoked={p.revoked === true || revoked.has(p.id)}
+                onUpdate={updateFor(p)}
+              />
+            ))}
+          </div>
         ) : (
           <div className="plg-empty">
             <p>{t('plugins.installed.empty')}</p>

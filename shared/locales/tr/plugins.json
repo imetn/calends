@@ -28,7 +28,27 @@
     "search": "Ara",
     "stale": "Çevrimdışı kopya",
     "revoked": "İptal edildi",
-    "updateTo": "{version} sürümüne güncelle"
+    "updateTo": "{version} sürümüne güncelle",
+    "officialBy": "Calends resmi",
+    "registry": "Üçüncü taraf katalog",
+    "quickPrompt": "Ne kuracağınızı biliyor musunuz?",
+    "empty": "Eşleşen eklenti yok",
+    "stars": "{count} yıldız",
+    "category": "Kategori"
+  },
+  "cat": {
+    "appearance": "Görünüm",
+    "views": "Kartlar ve sayfalar",
+    "notify": "Bildirimler",
+    "data": "İçe aktarma ve kur"
+  },
+  "kind": {
+    "theme": "Tema",
+    "card": "Kart",
+    "notify": "Bildirim",
+    "fx": "Kur",
+    "import": "İçe aktar",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Özel dizin",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Yapılandırma",
     "saved": "Yapılandırma kaydedildi",
-    "secretSet": "Kaydedildi"
+    "secretSet": "Kaydedildi",
+    "sheetTitle": "{name} yapılandır"
   },
   "field": {
     "author": "Yazar",

@@ -28,7 +28,27 @@
     "search": "搜索",
     "stale": "离线副本",
     "revoked": "已撤销",
-    "updateTo": "可更新到 {version}"
+    "updateTo": "可更新到 {version}",
+    "officialBy": "Calends 官方",
+    "registry": "第三方目录",
+    "quickPrompt": "已有想装的？",
+    "empty": "没有匹配的插件",
+    "stars": "{count} 星标",
+    "category": "分类"
+  },
+  "cat": {
+    "appearance": "外观与主题",
+    "views": "卡片与页面",
+    "notify": "通知推送",
+    "data": "导入与汇率"
+  },
+  "kind": {
+    "theme": "主题",
+    "card": "卡片",
+    "notify": "通知",
+    "fx": "汇率",
+    "import": "导入",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "自定义目录源",
@@ -63,7 +83,8 @@
   "config": {
     "title": "配置",
     "saved": "已保存配置",
-    "secretSet": "已保存"
+    "secretSet": "已保存",
+    "sheetTitle": "配置 {name}"
   },
   "field": {
     "author": "作者",

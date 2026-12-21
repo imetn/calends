@@ -28,7 +28,27 @@
     "search": "Rechercher",
     "stale": "Copie hors ligne",
     "revoked": "Révoqué",
-    "updateTo": "Mise à jour vers {version}"
+    "updateTo": "Mise à jour vers {version}",
+    "officialBy": "Officiel Calends",
+    "registry": "Catalogue tiers",
+    "quickPrompt": "Vous savez déjà lequel ?",
+    "empty": "Aucun plugin correspondant",
+    "stars": "{count} étoiles",
+    "category": "Catégorie"
+  },
+  "cat": {
+    "appearance": "Apparence",
+    "views": "Cartes et pages",
+    "notify": "Notifications",
+    "data": "Import et devises"
+  },
+  "kind": {
+    "theme": "Thème",
+    "card": "Carte",
+    "notify": "Alerte",
+    "fx": "Devises",
+    "import": "Import",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Registre personnalisé",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Configuration",
     "saved": "Configuration enregistrée",
-    "secretSet": "Enregistré"
+    "secretSet": "Enregistré",
+    "sheetTitle": "Configurer {name}"
   },
   "field": {
     "author": "Auteur",

@@ -28,7 +28,27 @@
     "search": "Поиск",
     "stale": "Офлайн-копия",
     "revoked": "Отозван",
-    "updateTo": "Обновить до {version}"
+    "updateTo": "Обновить до {version}",
+    "officialBy": "Официально от Calends",
+    "registry": "Сторонний каталог",
+    "quickPrompt": "Уже знаете, что установить?",
+    "empty": "Подходящих плагинов нет",
+    "stars": "Звёзд: {count}",
+    "category": "Категория"
+  },
+  "cat": {
+    "appearance": "Оформление",
+    "views": "Карточки и страницы",
+    "notify": "Уведомления",
+    "data": "Импорт и курсы"
+  },
+  "kind": {
+    "theme": "Тема",
+    "card": "Карточка",
+    "notify": "Уведомление",
+    "fx": "Курсы",
+    "import": "Импорт",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Свой каталог",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Настройки",
     "saved": "Настройки сохранены",
-    "secretSet": "Сохранено"
+    "secretSet": "Сохранено",
+    "sheetTitle": "Настройка {name}"
   },
   "field": {
     "author": "Автор",

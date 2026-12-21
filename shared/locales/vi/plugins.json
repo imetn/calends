@@ -28,7 +28,27 @@
     "search": "Tìm kiếm",
     "stale": "Bản sao ngoại tuyến",
     "revoked": "Đã thu hồi",
-    "updateTo": "Cập nhật lên {version}"
+    "updateTo": "Cập nhật lên {version}",
+    "officialBy": "Chính thức từ Calends",
+    "registry": "Danh mục bên thứ ba",
+    "quickPrompt": "Đã biết muốn cài gì?",
+    "empty": "Không có plugin phù hợp",
+    "stars": "{count} sao",
+    "category": "Danh mục"
+  },
+  "cat": {
+    "appearance": "Giao diện",
+    "views": "Thẻ và trang",
+    "notify": "Thông báo",
+    "data": "Nhập và tỷ giá"
+  },
+  "kind": {
+    "theme": "Chủ đề",
+    "card": "Thẻ",
+    "notify": "Thông báo",
+    "fx": "Tỷ giá",
+    "import": "Nhập",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Danh mục tùy chỉnh",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Cấu hình",
     "saved": "Đã lưu cấu hình",
-    "secretSet": "Đã lưu"
+    "secretSet": "Đã lưu",
+    "sheetTitle": "Cấu hình {name}"
   },
   "field": {
     "author": "Tác giả",

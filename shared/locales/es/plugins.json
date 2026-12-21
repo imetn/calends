@@ -28,7 +28,27 @@
     "search": "Buscar",
     "stale": "Copia sin conexión",
     "revoked": "Revocado",
-    "updateTo": "Actualizar a {version}"
+    "updateTo": "Actualizar a {version}",
+    "officialBy": "Oficial de Calends",
+    "registry": "Catálogo de terceros",
+    "quickPrompt": "¿Ya sabes cuál quieres?",
+    "empty": "No hay plugins que coincidan",
+    "stars": "{count} estrellas",
+    "category": "Categoría"
+  },
+  "cat": {
+    "appearance": "Apariencia",
+    "views": "Tarjetas y páginas",
+    "notify": "Notificaciones",
+    "data": "Importación y divisas"
+  },
+  "kind": {
+    "theme": "Tema",
+    "card": "Tarjeta",
+    "notify": "Aviso",
+    "fx": "Divisas",
+    "import": "Importar",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Registro personalizado",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Configuración",
     "saved": "Configuración guardada",
-    "secretSet": "Guardado"
+    "secretSet": "Guardado",
+    "sheetTitle": "Configurar {name}"
   },
   "field": {
     "author": "Autor",

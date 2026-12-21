@@ -28,7 +28,27 @@
     "search": "Cari",
     "stale": "Salinan offline",
     "revoked": "Dicabut",
-    "updateTo": "Perbarui ke {version}"
+    "updateTo": "Perbarui ke {version}",
+    "officialBy": "Resmi Calends",
+    "registry": "Katalog pihak ketiga",
+    "quickPrompt": "Sudah tahu yang mau dipasang?",
+    "empty": "Tidak ada plugin yang cocok",
+    "stars": "{count} bintang",
+    "category": "Kategori"
+  },
+  "cat": {
+    "appearance": "Tampilan",
+    "views": "Kartu & halaman",
+    "notify": "Notifikasi",
+    "data": "Impor & kurs"
+  },
+  "kind": {
+    "theme": "Tema",
+    "card": "Kartu",
+    "notify": "Notifikasi",
+    "fx": "Kurs",
+    "import": "Impor",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "Registri khusus",
@@ -63,7 +83,8 @@
   "config": {
     "title": "Konfigurasi",
     "saved": "Konfigurasi disimpan",
-    "secretSet": "Tersimpan"
+    "secretSet": "Tersimpan",
+    "sheetTitle": "Atur {name}"
   },
   "field": {
     "author": "Pembuat",

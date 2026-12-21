@@ -28,7 +28,27 @@
     "search": "검색",
     "stale": "오프라인 사본",
     "revoked": "철회됨",
-    "updateTo": "{version}(으)로 업데이트 가능"
+    "updateTo": "{version}(으)로 업데이트 가능",
+    "officialBy": "Calends 공식",
+    "registry": "서드파티 카탈로그",
+    "quickPrompt": "설치할 게 있나요?",
+    "empty": "일치하는 플러그인이 없습니다",
+    "stars": "스타 {count}",
+    "category": "카테고리"
+  },
+  "cat": {
+    "appearance": "외관과 테마",
+    "views": "카드와 페이지",
+    "notify": "알림",
+    "data": "가져오기와 환율"
+  },
+  "kind": {
+    "theme": "테마",
+    "card": "카드",
+    "notify": "알림",
+    "fx": "환율",
+    "import": "가져오기",
+    "github": "GitHub"
   },
   "registry": {
     "custom": "사용자 지정 레지스트리",
@@ -63,7 +83,8 @@
   "config": {
     "title": "구성",
     "saved": "구성을 저장했습니다",
-    "secretSet": "저장됨"
+    "secretSet": "저장됨",
+    "sheetTitle": "{name} 설정"
   },
   "field": {
     "author": "작성자",
