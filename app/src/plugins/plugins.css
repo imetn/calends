@@ -533,15 +533,41 @@
   box-shadow: none;
 }
 .plg-mcard-btn-done {
-  padding: 0 6px;
+  padding: 0 8px;
   background: transparent;
   box-shadow: none;
   color: var(--label-2);
 }
-.plg-mcard-btn-done:hover {
-  background: var(--fill);
+.plg-done-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.plg-done-hover {
+  display: none;
+}
+.plg-mcard-btn-done:hover,
+.plg-mcard-btn-done:focus-visible {
+  background: var(--red-3);
   box-shadow: none;
-  color: var(--label);
+  color: var(--red);
+}
+.plg-mcard-btn-done:hover .plg-done-idle,
+.plg-mcard-btn-done:focus-visible .plg-done-idle {
+  display: none;
+}
+.plg-mcard-btn-done:hover .plg-done-hover,
+.plg-mcard-btn-done:focus-visible .plg-done-hover {
+  display: inline;
+}
+.plg-mcard-btn-confirm {
+  background: var(--red);
+  box-shadow: none;
+  color: var(--white-a12);
+}
+.plg-mcard-btn-confirm:hover {
+  background: var(--red);
+  box-shadow: none;
 }
 .plg-mcard-desc {
   display: -webkit-box;
@@ -595,18 +621,78 @@
 .plg-load:hover {
   background: var(--fill);
 }
-.plg-installed-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-  align-items: start;
-  gap: 14px;
-}
 .plg-icard {
   scroll-margin-top: 72px;
 }
 .plg-icard.plg-focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow:
+    0 0 0 var(--hairline) var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+.plg-icard-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.plg-icard-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.plg-icard-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--label-2);
+  font: inherit;
+  font-size: var(--fs-1);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.plg-icard-btn:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+.plg-icard-del {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--label-3);
+  font: inherit;
+  font-size: var(--fs-1);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.plg-icard-del:hover {
+  background: var(--red-3);
+  color: var(--red);
+}
+.plg-icard-del.armed {
+  background: var(--red);
+  color: var(--white-a12);
+}
+.plg-icard-del.armed:hover {
+  background: var(--red);
+  color: var(--white-a12);
 }
 .plg-strip {
   display: flex;
@@ -625,36 +711,6 @@
 .plg-strip-update {
   background: var(--accent-soft);
   color: var(--accent);
-}
-.plg-controls {
-  display: flex;
-  flex-direction: column;
-  border-top: var(--hairline) solid var(--sep);
-}
-.plg-ctl {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-  border-bottom: var(--hairline) solid var(--sep);
-  font-size: var(--fs-2);
-  color: var(--label);
-}
-.plg-ctl > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.plg-icard-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.plg-spacer {
-  flex: 1;
 }
 @media (max-width: 860px) {
   .plg-market-shell {

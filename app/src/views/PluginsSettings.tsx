@@ -13,7 +13,7 @@ import {
   type RiskReason,
 } from '../../../shared/plugin-contract.ts';
 import { base } from '../base.ts';
-import { ConfirmButton } from '../components/ConfirmButton.tsx';
+import { useArmed } from '../components/ConfirmButton.tsx';
 import { Seg, Toggle } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Picker } from '../components/Picker.tsx';
@@ -28,7 +28,6 @@ import {
   Coins,
   Layers,
   Pause,
-  Plus,
   RotateCcw,
   Settings2,
   Shapes,
@@ -483,16 +482,103 @@ const IconTile = ({ kind, sum }: { kind: Kind; sum?: Record<string, number> }) =
 
 // ---------- 已安装 ----------
 
-/** 配置弹窗：插件配置与密钥、权限与远程钩子；卡片上只留常用开关 */
-function ConfigSheet({ p, onClose }: { p: ClientPlugin; onClose: () => void }) {
+/** 配置弹窗：主题选择、MCP 与事件投递授权、插件配置与密钥、权限、远程钩子与回滚 */
+function ConfigSheet({
+  p,
+  themeValue,
+  onTheme,
+  onRollback,
+  onClose,
+}: {
+  p: ClientPlugin;
+  themeValue: string;
+  onTheme: (v: string) => void;
+  onRollback?: () => void;
+  onClose: () => void;
+}) {
+  const id = encodeURIComponent(p.id);
+  const on = p.status === 'enabled';
+  const themes = p.manifest.contributes.themes ?? [];
+  const webhooks = p.manifest.contributes.webhooks ?? [];
+  const outbox = p.tier === 3 && !!p.manifest.contributes.remote?.outbox;
+  const mcp = !!p.manifest.contributes.collections?.some((c) => c.mcpReadable);
+  const mcpRead = p.mcpReadEnabled === true;
+  const mcpWrite = mcpRead && p.mcpAllowWriteToken === true;
+  const test = (webhookId: string) =>
+    run(async () => {
+      const r = await call<{ sent: boolean; reason?: string }>(`/${id}/webhook/test`, { method: 'POST', body: JSON.stringify({ webhookId }) });
+      if (!r.sent) throw new Error(r.reason ?? t('plugins.webhook.failed'));
+    }, t('plugins.webhook.sent'));
+  const saveMcp = (readEnabled: boolean, allowWriteToken: boolean) =>
+    run(async () => {
+      await call(`/${id}/mcp`, { method: 'PUT', body: JSON.stringify({ readEnabled, allowWriteToken }) });
+      await loadPlugins();
+    }, t('plugins.config.saved'));
+  const setDelivery = (enabled: boolean) =>
+    run(
+      async () => {
+        await call(`/${id}/outbox/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+        await loadPlugins();
+      },
+      t(enabled ? 'plugins.outbox.on' : 'plugins.outbox.off'),
+    );
   return (
     <Sheet narrow title={t('plugins.config.sheetTitle', { name: p.manifest.name })} onClose={onClose}>
       <div className="stack">
+        {themes.length > 0 && (
+          <Group>
+            <Cell label={t('plugins.theme.title')}>
+              <Picker
+                value={themeValue.startsWith(`${p.id}\n`) ? themeValue : ''}
+                ariaLabel={t('plugins.theme.title')}
+                options={[{ value: '', label: t('plugins.theme.default') }, ...themes.map((x) => ({ value: `${p.id}\n${x.id}`, label: x.name }))]}
+                onChange={onTheme}
+              />
+            </Cell>
+          </Group>
+        )}
+        {mcp && (
+          <Group title={t('plugins.mcp.title')}>
+            <Cell label={t('plugins.mcp.read')}>
+              <Toggle label={t('plugins.mcp.read')} checked={mcpRead} onChange={(v) => void saveMcp(v, v && mcpWrite)} />
+            </Cell>
+            {mcpRead && (
+              <Cell label={t('plugins.mcp.writeToken')}>
+                <Toggle label={t('plugins.mcp.writeToken')} checked={mcpWrite} onChange={(v) => void saveMcp(true, v)} />
+              </Cell>
+            )}
+          </Group>
+        )}
+        {outbox && (
+          <Group>
+            <Cell label={t('plugins.outbox.title')}>
+              <Toggle label={t('plugins.outbox.title')} checked={p.outboxEnabled === true} disabled={!on} onChange={(v) => void setDelivery(v)} />
+            </Cell>
+          </Group>
+        )}
+        {webhooks.length > 0 && (
+          <Group>
+            {webhooks.map((w) => (
+              <Cell key={w.id} label={w.name}>
+                <button type="button" className="btn" disabled={!on} onClick={() => void test(w.id)}>
+                  {t('plugins.webhook.test')}
+                </button>
+              </Cell>
+            ))}
+          </Group>
+        )}
         <ConfigGroup key={p.updatedAt} p={p} />
         <Group>
           <Capabilities m={p.manifest} />
         </Group>
         <RemoteGroup p={p} />
+        {onRollback && p.hasRollback && (
+          <Group>
+            <Cell label={t('plugins.rollback.to', { version: p.rollbackVersion ?? '' })} onClick={onRollback}>
+              <RotateCcw size={15} />
+            </Cell>
+          </Group>
+        )}
       </div>
     </Sheet>
   );
@@ -520,6 +606,7 @@ function InstalledCard({
   official,
   revoked,
   onUpdate,
+  onUninstall,
 }: {
   p: ClientPlugin;
   themeValue: string;
@@ -529,6 +616,7 @@ function InstalledCard({
   revoked: boolean;
   /** 有可用更新且知道从哪里装时给出：一键打开更新确认卡 */
   onUpdate?: () => void;
+  onUninstall: () => Promise<void>;
 }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -537,17 +625,13 @@ function InstalledCard({
   const id = encodeURIComponent(p.id);
   const sum = summarizeContributes(p.manifest.contributes);
   const kind: Kind = p.sourceType === 'github' && !Object.keys(sum).length ? 'github' : kindOf(sum);
-  const webhooks = p.manifest.contributes.webhooks ?? [];
-  const themes = p.manifest.contributes.themes ?? [];
   const on = p.status === 'enabled';
-  const outbox = p.tier === 3 && !!p.manifest.contributes.remote?.outbox;
-  const mcp = !!p.manifest.contributes.collections?.some((c) => c.mcpReadable);
-  const mcpRead = p.mcpReadEnabled === true;
-  const mcpWrite = mcpRead && p.mcpAllowWriteToken === true;
   const [rollback, setRollback] = useState<RollbackPreview | null>(null);
   const [config, setConfig] = useState(false);
-  const previewRollback = () =>
+  const previewRollback = () => {
+    setConfig(false);
     void call<RollbackPreview>(`/${id}/rollback/preview`).then(setRollback, (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'));
+  };
   const toggle = (enabled: boolean) =>
     run(
       async () => {
@@ -557,118 +641,66 @@ function InstalledCard({
       },
       t(enabled ? 'plugins.enabled' : 'plugins.disabled'),
     );
-  const test = (webhookId: string) =>
-    run(async () => {
-      const r = await call<{ sent: boolean; reason?: string }>(`/${id}/webhook/test`, { method: 'POST', body: JSON.stringify({ webhookId }) });
-      if (!r.sent) throw new Error(r.reason ?? t('plugins.webhook.failed'));
-    }, t('plugins.webhook.sent'));
-  const saveMcp = (readEnabled: boolean, allowWriteToken: boolean) =>
-    run(async () => {
-      await call(`/${id}/mcp`, { method: 'PUT', body: JSON.stringify({ readEnabled, allowWriteToken }) });
-      await loadPlugins();
-    }, t('plugins.config.saved'));
-  const setDelivery = (enabled: boolean) =>
-    run(
-      async () => {
-        await call(`/${id}/outbox/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
-        await loadPlugins();
-      },
-      t(enabled ? 'plugins.outbox.on' : 'plugins.outbox.off'),
-    );
-  const uninstall = () =>
-    run(async () => {
-      await call(`/${id}`, { method: 'DELETE' });
-      resetSandbox(p.id);
-      await loadPlugins();
-    }, t('plugins.uninstalled'));
   // 状态条只在有动态状态时出现：停用、出错、文件缺失、已吊销或有新版本
   const alert = revoked ? t('plugins.market.revoked') : p.status === 'error' || p.status === 'missing_assets' ? t(`plugins.status.${p.status}`) : undefined;
   const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
   const paused = !alert && p.status === 'disabled' ? t('plugins.status.disabled') : undefined;
-  const hasControls = themes.length > 0 || mcp || outbox || webhooks.length > 0;
+  const desc = official && OFFICIAL_DESC[p.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[p.id]}`) : p.manifest.description;
   return (
-    <article ref={ref} className={`plg-icard ${focused ? 'plg-focus' : ''}`}>
+    <article ref={ref} className={`plg-mcard plg-icard ${focused ? 'plg-focus' : ''}`}>
       <div className="plg-mcard-head">
         <IconTile kind={kind} sum={sum} />
         <div className="plg-mcard-meta">
-          <div className="plg-mcard-title">{p.manifest.name}</div>
+          <div className="plg-mcard-title" title={p.manifest.name}>
+            {p.manifest.name}
+          </div>
           <div className="plg-mcard-sub">
             {official ? <OfficialBadge /> : <span className="plg-pill">{t('plugins.origin.thirdParty')}</span>}
             {p.sourceType === 'github' && <span className="plg-pill plg-pill-warn">{t('plugins.market.unreviewed')}</span>}
-            <span className="plg-ver">v{p.version}</span>
           </div>
         </div>
         <Toggle label={t('plugins.field.enabled')} checked={on} onChange={(v) => void toggle(v)} />
       </div>
+      <p className="plg-mcard-desc">{desc}</p>
       {(alert || update || paused) && (
         <div className={`plg-strip ${alert ? 'plg-strip-alert' : update ? 'plg-strip-update' : ''}`}>
           {alert ? <CircleAlert size={14} /> : update ? <ArrowUp size={14} /> : <Pause size={14} />}
           <span>{alert ?? update ?? paused}</span>
         </div>
       )}
-      {hasControls && (
-        <div className="plg-controls">
-          {themes.length > 0 && (
-            <div className="plg-ctl">
-              <span>{t('plugins.theme.title')}</span>
-              <Picker
-                value={themeValue.startsWith(`${p.id}\n`) ? themeValue : ''}
-                ariaLabel={t('plugins.theme.title')}
-                options={[{ value: '', label: t('plugins.theme.default') }, ...themes.map((x) => ({ value: `${p.id}\n${x.id}`, label: x.name }))]}
-                onChange={onTheme}
-              />
-            </div>
+      <div className="plg-mcard-foot">
+        <span className="plg-icard-meta">
+          <span className="plg-kind">{t(`plugins.kind.${kind}`)}</span>
+          <span className="plg-ver">v{p.version}</span>
+        </span>
+        <span className="plg-icard-actions">
+          {onUpdate && p.availableUpdate && !revoked && (
+            <button type="button" className="plg-mcard-btn plg-mcard-btn-update" onClick={onUpdate}>
+              {t('plugins.install.upgrade')}
+            </button>
           )}
-          {mcp && (
-            <div className="plg-ctl">
-              <span>{t('plugins.mcp.read')}</span>
-              <Toggle label={t('plugins.mcp.read')} checked={mcpRead} onChange={(v) => void saveMcp(v, v && mcpWrite)} />
-            </div>
-          )}
-          {mcp && mcpRead && (
-            <div className="plg-ctl">
-              <span>{t('plugins.mcp.writeToken')}</span>
-              <Toggle label={t('plugins.mcp.writeToken')} checked={mcpWrite} onChange={(v) => void saveMcp(true, v)} />
-            </div>
-          )}
-          {outbox && (
-            <div className="plg-ctl">
-              <span>{t('plugins.outbox.title')}</span>
-              <Toggle label={t('plugins.outbox.title')} checked={p.outboxEnabled === true} disabled={!on} onChange={(v) => void setDelivery(v)} />
-            </div>
-          )}
-          {webhooks.map((w) => (
-            <div key={w.id} className="plg-ctl">
-              <span>{w.name}</span>
-              <button type="button" className="btn" disabled={!on} onClick={() => void test(w.id)}>
-                {t('plugins.webhook.test')}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="plg-icard-foot">
-        <button type="button" className="btn" onClick={() => setConfig(true)}>
-          <Settings2 size={15} />
-          {t('plugins.config.title')}
-        </button>
-        {onUpdate && p.availableUpdate && !revoked && (
-          <button type="button" className="btn primary" onClick={onUpdate}>
-            {t('plugins.install.upgrade')}
+          <button
+            type="button"
+            className="plg-icard-btn"
+            onClick={() => setConfig(true)}
+            aria-label={t('plugins.config.title')}
+            title={t('plugins.config.title')}
+          >
+            <Settings2 size={13} />
+            {t('plugins.config.title')}
           </button>
-        )}
-        {p.hasRollback && (
-          <button type="button" className="btn" onClick={previewRollback}>
-            <RotateCcw size={15} />
-            {t('plugins.rollback.to', { version: p.rollbackVersion ?? '' })}
-          </button>
-        )}
-        <span className="plg-spacer" />
-        <ConfirmButton confirmLabel={t('plugins.uninstallConfirm')} onConfirm={uninstall}>
-          {t('plugins.uninstall')}
-        </ConfirmButton>
+          <QuietUninstall onUninstall={onUninstall} />
+        </span>
       </div>
-      {config && <ConfigSheet p={p} onClose={() => setConfig(false)} />}
+      {config && (
+        <ConfigSheet
+          p={p}
+          themeValue={themeValue}
+          onTheme={onTheme}
+          onRollback={p.hasRollback ? previewRollback : undefined}
+          onClose={() => setConfig(false)}
+        />
+      )}
       {rollback && <RollbackSheet p={p} preview={rollback} onClose={() => setRollback(null)} />}
     </article>
   );
@@ -738,14 +770,67 @@ const matches = (q: string, ...fields: Array<string | undefined>) => !q || field
 
 type CardState = 'install' | 'update' | 'installed';
 
-function CardButton({ state, onInstall, onOpen }: { state: CardState; onInstall: () => void; onOpen: () => void }) {
-  if (state === 'installed')
+/** 已安装卡片底部的轻量化两步卸载按钮：先点一次进入确认态，防双击误触 */
+function QuietUninstall({ onUninstall }: { onUninstall: () => Promise<void> }) {
+  const { armed, arm, disarm, ready } = useArmed();
+  return (
+    <button
+      type="button"
+      className={`plg-icard-del ${armed ? 'armed' : ''}`}
+      onBlur={disarm}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && armed) {
+          e.stopPropagation();
+          disarm();
+        }
+      }}
+      onClick={() => {
+        if (!armed) return arm();
+        if (!ready()) return;
+        disarm();
+        void onUninstall();
+      }}
+    >
+      {armed ? t('plugins.uninstallConfirm') : t('plugins.uninstall')}
+    </button>
+  );
+}
+
+function CardButton({ state, onInstall, onUninstall }: { state: CardState; onInstall: () => void; onUninstall?: () => void }) {
+  const { armed, arm, disarm, ready } = useArmed();
+  if (state === 'installed') {
+    if (armed && onUninstall) {
+      return (
+        <button
+          type="button"
+          className="plg-mcard-btn plg-mcard-btn-confirm"
+          onBlur={disarm}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              disarm();
+            }
+          }}
+          onClick={() => {
+            if (!ready()) return;
+            disarm();
+            onUninstall();
+          }}
+        >
+          {t('plugins.uninstallConfirm')}
+        </button>
+      );
+    }
     return (
-      <button type="button" className="plg-mcard-btn plg-mcard-btn-done" onClick={onOpen}>
-        <Check size={13} />
-        {t('plugins.market.installed')}
+      <button type="button" className="plg-mcard-btn plg-mcard-btn-done" onClick={() => onUninstall && arm()}>
+        <span className="plg-done-idle">
+          <Check size={13} />
+          {t('plugins.market.installed')}
+        </span>
+        <span className="plg-done-hover">{t('plugins.uninstall')}</span>
       </button>
     );
+  }
   return (
     <button type="button" className={`plg-mcard-btn ${state === 'update' ? 'plg-mcard-btn-update' : ''}`} onClick={onInstall}>
       {state === 'update' ? <ArrowUp size={13} /> : <ArrowDownToLine size={13} />}
@@ -798,7 +883,7 @@ function MarketRow({
   originKey,
   installed,
   onInstall,
-  onOpen,
+  onUninstall,
 }: {
   item: CatalogItem;
   official: boolean;
@@ -806,7 +891,7 @@ function MarketRow({
   originKey: string;
   installed: ClientPlugin | undefined;
   onInstall: () => void;
-  onOpen: () => void;
+  onUninstall: () => void;
 }) {
   const sameOrigin = !!installed && pluginSourceOriginKey(installed.sourceType, installed.sourceRef) === originKey;
   const update = sameOrigin && newerVersion(item.version, installed.version);
@@ -828,7 +913,7 @@ function MarketRow({
         )
       }
       foot={<span className="plg-ver">v{item.version}</span>}
-      button={<CardButton state={!sameOrigin ? 'install' : update ? 'update' : 'installed'} onInstall={onInstall} onOpen={onOpen} />}
+      button={<CardButton state={!sameOrigin ? 'install' : update ? 'update' : 'installed'} onInstall={onInstall} onUninstall={onUninstall} />}
     />
   );
 }
@@ -842,12 +927,14 @@ function GithubSheet({
   onPreview,
   onFile,
   onPaste,
+  onRegistry,
   onClose,
 }: {
   initial: string;
   onPreview: (ref: string) => Promise<void>;
   onFile?: () => void;
   onPaste?: () => void;
+  onRegistry?: () => void;
   onClose: () => void;
 }) {
   const [ref, setRef] = useState(initial);
@@ -896,6 +983,15 @@ function GithubSheet({
                 onPaste();
               }}
             />
+            {onRegistry && (
+              <Cell
+                label={t('plugins.registry.custom')}
+                onClick={() => {
+                  onClose();
+                  onRegistry();
+                }}
+              />
+            )}
           </Group>
         )}
       </div>
@@ -907,12 +1003,12 @@ function CommunityRow({
   item,
   installed,
   onInstall,
-  onOpen,
+  onUninstall,
 }: {
   item: CommunityItem;
   installed: ClientPlugin | undefined;
   onInstall: () => void;
-  onOpen: () => void;
+  onUninstall: () => void;
 }) {
   const update = !!installed && !!item.latestTag && newerVersion(stripV(item.latestTag), installed.version);
   return (
@@ -932,7 +1028,7 @@ function CommunityRow({
           <span className="plg-ver">{t('plugins.market.stars', { count: item.stars })}</span>
         </>
       }
-      button={<CardButton state={update ? 'update' : installed ? 'installed' : 'install'} onInstall={onInstall} onOpen={onOpen} />}
+      button={<CardButton state={update ? 'update' : installed ? 'installed' : 'install'} onInstall={onInstall} onUninstall={onUninstall} />}
     />
   );
 }
@@ -997,7 +1093,7 @@ const focusParam = () => {
 export function PluginsSettings() {
   const snap = usePlugins();
   const file = useRef<HTMLInputElement>(null);
-  const [focus, setFocus] = useState(focusParam);
+  const [focus] = useState(focusParam);
   const [tab, setTab] = useState<Tab>(() => (focusParam() ? 'installed' : 'browse'));
   const [source, setSource] = useState<Source>('all');
   const [category, setCategory] = useState<Category>('all');
@@ -1102,10 +1198,12 @@ export function PluginsSettings() {
       fail(e);
     }
   };
-  const openInstalled = (id: string) => {
-    setFocus(id);
-    setTab('installed');
-  };
+  const uninstallPlugin = (pluginId: string) =>
+    run(async () => {
+      await call(`/${encodeURIComponent(pluginId)}`, { method: 'DELETE' });
+      resetSandbox(pluginId);
+      await loadPlugins();
+    }, t('plugins.uninstalled'));
   const theme = snap.activeTheme ? `${snap.activeTheme.pluginId}\n${snap.activeTheme.themeId}` : '';
   const setTheme = (v: string) =>
     run(async () => {
@@ -1167,6 +1265,8 @@ export function PluginsSettings() {
             {t('plugins.title')}
           </span>
         }
+        onAdd={() => setGithub('')}
+        addLabel={t('plugins.install.section')}
       >
         {tab === 'browse' && (
           <label className="tb-search plg-search">
@@ -1189,16 +1289,6 @@ export function PluginsSettings() {
             )}
           </label>
         )}
-        {tab === 'browse' && (
-          <>
-            <IconButton type="button" onClick={() => setGithub('')} aria-label={t('plugins.install.section')} title={t('plugins.install.section')}>
-              <Plus size={16} />
-            </IconButton>
-            <IconButton type="button" onClick={() => setCustomSrc(true)} aria-label={t('plugins.registry.custom')} title={t('plugins.registry.custom')}>
-              <Settings2 size={16} />
-            </IconButton>
-          </>
-        )}
         <Seg<Tab>
           value={tab}
           onChange={setTab}
@@ -1207,6 +1297,9 @@ export function PluginsSettings() {
             ['installed', snap.plugins.length ? t('plugins.tab.installedCount', { count: snap.plugins.length }) : t('plugins.tab.installed')],
           ]}
         />
+        <button type="button" className="btn primary d-only" onClick={() => setGithub('')}>
+          <Icon name="plus" /> {t('plugins.install.section')}
+        </button>
       </Toolbar>
       <div className="page fade-in plg-market-shell">
         {safe && (
@@ -1258,7 +1351,7 @@ export function PluginsSettings() {
                       originKey="official"
                       installed={byId(item.id)}
                       onInstall={() => void installOfficial(item)}
-                      onOpen={() => openInstalled(item.id)}
+                      onUninstall={() => void uninstallPlugin(item.id)}
                     />
                   ))}
                 </div>
@@ -1282,7 +1375,7 @@ export function PluginsSettings() {
                           originKey={pluginSourceOriginKey('registry', registry.url)}
                           installed={byId(item.id)}
                           onInstall={() => void previewRegistry(registry.src, item.id)}
-                          onOpen={() => openInstalled(item.id)}
+                          onUninstall={() => void uninstallPlugin(item.id)}
                         />
                       ))}
                     </div>
@@ -1308,9 +1401,9 @@ export function PluginsSettings() {
                         item={item}
                         installed={githubInstalled(item.repo)}
                         onInstall={() => (item.latestTag ? void previewGithub(`${item.repo}@${item.latestTag}`) : setGithub(`${item.repo}@`))}
-                        onOpen={() => {
+                        onUninstall={() => {
                           const p = githubInstalled(item.repo);
-                          if (p) openInstalled(p.id);
+                          if (p) void uninstallPlugin(p.id);
                         }}
                       />
                     ))}
@@ -1323,7 +1416,7 @@ export function PluginsSettings() {
             {nothing && catalog && <p className="plg-section-empty">{t('plugins.market.empty')}</p>}
           </>
         ) : snap.plugins.length ? (
-          <div className="plg-installed-grid">
+          <div className="plg-grid">
             {snap.plugins.map((p) => (
               <InstalledCard
                 key={p.id}
@@ -1334,6 +1427,7 @@ export function PluginsSettings() {
                 official={isOfficialPlugin(p)}
                 revoked={p.revoked === true || revoked.has(p.id)}
                 onUpdate={updateFor(p)}
+                onUninstall={() => uninstallPlugin(p.id)}
               />
             ))}
           </div>
@@ -1365,6 +1459,7 @@ export function PluginsSettings() {
           onPreview={previewGithub}
           onFile={() => file.current?.click()}
           onPaste={() => setPaste(true)}
+          onRegistry={() => setCustomSrc(true)}
           onClose={() => setGithub(null)}
         />
       )}
