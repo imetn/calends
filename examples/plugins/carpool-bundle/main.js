@@ -255,7 +255,7 @@ const ZERO_DECIMALS = ['JPY', 'KRW', 'VND', 'IDR', 'CLP', 'HUF', 'TWD', 'PYG', '
 const decimals = (cur) => (ZERO_DECIMALS.includes(cur) ? 0 : 2);
 const toUnits = (n, cur) => Math.round(n * 10 ** decimals(cur));
 /** No more decimals than the currency has: what is checked is exactly what is stored */
-const exact = (n, cur) => n >= 0 && Math.abs(n * 10 ** decimals(cur) - toUnits(n, cur)) < 1e-6;
+const exact = (n, cur) => n >= 0 && toUnits(n, cur) / 10 ** decimals(cur) === n;
 /** Splits a total by weight in the currency's smallest unit; the remainder goes to the largest fractions so parts always add up */
 const split = (total, ids, weights, cur) => {
   const factor = 10 ** decimals(cur);
@@ -1229,11 +1229,12 @@ const addMember = async ({ values }, api, m, rec) => {
       if (existing) {
         // They keep paying what they pay there, so the record says that and not the bundle's share
         const free = existing.status === 'exempt' || existing.fee === 0;
-        if (
-          !free &&
-          !(existing.fee > 0 && (existing.feeCurrency || existing.currency) === currency && existing.billEvery === b.billEvery && exact(existing.fee, currency))
-        ) {
+        if (!free && !(existing.fee > 0 && (existing.feeCurrency || existing.currency) === currency && existing.billEvery === b.billEvery)) {
           errors._ = t0('error.terms', { s: (m.subs.get(id) || {}).name || id });
+          break;
+        }
+        if (!free && !exact(existing.fee, currency)) {
+          errors._ = t0('error.decimals', { s: (m.subs.get(id) || {}).name || id, c: currency });
           break;
         }
         parts[id] = free ? 0 : toUnits(existing.fee, currency) / 10 ** decimals(currency);

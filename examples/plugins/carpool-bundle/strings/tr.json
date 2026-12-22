@@ -127,6 +127,7 @@
   "error.unfinished": "Önce tamamlanmamış eklemeyi kontrol edin",
   "error.seatFull": "{s} içinde boş yer yok",
   "error.terms": "{s} için zaten farklı ücretlendiriliyor",
+  "error.decimals": "{s} tutarında {c} için izin verilenden fazla ondalık basamak var",
   "error.kept": "Mevcut paylar toplamı {v}",
   "error.steps": "Tek onay için çok fazla plan var",
   "error.date": "Tarih seçin",

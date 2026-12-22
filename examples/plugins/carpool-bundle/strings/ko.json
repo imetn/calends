@@ -127,6 +127,7 @@
   "error.unfinished": "먼저 미완료 추가를 확인하세요",
   "error.seatFull": "{s}에 빈자리가 없습니다",
   "error.terms": "{s}에서 이미 다른 조건으로 청구 중입니다",
+  "error.decimals": "{s}의 금액이 {c}에서 허용하는 소수 자릿수를 넘습니다",
   "error.kept": "현재 분담금 합계는 {v}입니다",
   "error.steps": "플랜이 너무 많아 한 번에 확인할 수 없습니다",
   "error.date": "날짜를 선택하세요",

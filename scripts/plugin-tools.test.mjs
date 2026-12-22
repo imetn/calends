@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { splitByCost, splitByWeight } from '../shared/split.ts';
+import { memberRate } from '../shared/billing.ts';
+import { fitsCurrency, splitByCost, splitByWeight } from '../shared/split.ts';
 import { evalExpr, TOOL_LEDGER_ACTIONS } from '../shared/plugin-tools.ts';
 import { validatePluginManifest } from '../shared/plugin-contract.ts';
 import { remainingFailures } from '../shared/assistant-result.ts';
@@ -906,8 +907,18 @@ test('沿用成员的收费比币种最小单位还细：AI 与网页都停下�
   await denied(env, { tool: 'add-member', dry_run: true, input: { bundle: 'Yen', member: 'Fictional Ann', price: 9 } }, /pays 6\.4 JPY on Fictional ja/);
   const web = await L.open('member', { bundleId: done.records[0].id });
   await web.submit('member', { name: 'Fictional Ann' });
-  assert.ok(web.state.errors._);
+  assert.match(web.state.errors._, /decimals than JPY/);
   assert.equal((await L.records('memberships')).length, 0);
+
+  // 账本收费本来就按两位小数算：存成 6.0000001 的，实际每期收 6，记录与它一致
+  await call(env, 'save_share_member', { subscription: 'ja', name: 'Fictional Bo', fee: 6.0000001, fee_currency: 'JPY', bill_every: 1 });
+  const { pv } = await save(env, 'add-member', { bundle: 'Yen', member: 'Fictional Bo' });
+  const plan = (await loadState(env, false)).subscriptions.find((x) => x.id === 'ja');
+  const billed = memberRate(plan, plan.share.members.at(-1), today, 'JPY').amount;
+  assert.equal(billed, 6);
+  assert.equal(pv.records[0].data.splits.find((x) => x.subscriptionId === 'ja').amount, billed);
+  for (const n of [0.29, 1.1, 4.35, 19.99, 1.15, 8.2, 999999.99, 0]) assert.ok(fitsCurrency(n, 'USD'), String(n));
+  for (const n of [1.005, 0.0000001, 1e15]) assert.ok(!fitsCurrency(n, 'USD'), String(n));
 });
 
 const thirdParty = async (env, x) => {
@@ -946,7 +957,9 @@ test('第三方直接用 join、sum：金额同样按币种核对，重复的订
   };
   await thirdParty(env, { id: 'raw', input, steps: [join(['sa', 'sb'], [at('sa'), at('sb')], { total: 10 })] });
   await denied(env, { tool: 'raw', dry_run: true, input: { amount: 5.4, currency: 'JPY' } }, /amounts 5\.4 has more decimals than JPY/, OTHER);
-  assert.equal((await ok(env, { tool: 'raw', dry_run: true, input: { amount: 5, currency: 'JPY' } }, OTHER)).steps.length, 4);
+  await denied(env, { tool: 'raw', dry_run: true, input: { amount: 5.4, currency: ' jpy' } }, /amounts 5\.4 has more decimals than JPY/, OTHER);
+  await denied(env, { tool: 'raw', dry_run: true, input: { amount: 5, currency: 'nope' } }, /unknown currency "NOPE"/, OTHER);
+  assert.equal((await ok(env, { tool: 'raw', dry_run: true, input: { amount: 5, currency: 'jpy' } }, OTHER)).steps.length, 4);
   await uninstallPlugin(env, OTHER);
   await thirdParty(env, { id: 'twice', input, steps: [join(['sa', 'sa'], [at('sa')])] });
   await denied(env, { tool: 'twice', dry_run: true, input: { amount: 5, currency: 'USD' } }, /names a subscription twice/, OTHER);
@@ -959,7 +972,7 @@ test('第三方直接用 join、sum：金额同样按币种核对，重复的订
       { use: 'put', collection: 'notes', data: { sub: 'sa' } },
     ],
   });
-  await denied(env, { tool: 'both', dry_run: true, input: { amount: 5.4, currency: 'JPY' } }, /more decimals than JPY/, OTHER);
+  for (const currency of ['JPY', 'jpy']) await denied(env, { tool: 'both', dry_run: true, input: { amount: 5.4, currency } }, /more decimals than JPY/, OTHER);
 });
 
 test('价格对不上的提示不承诺省略价格后的数字', async () => {
@@ -1058,12 +1071,17 @@ test('输出预算：摘要限长，放不下的预览不给计划；查询先�
 
 test('失败判定：原来要做全部，重试只做其中一条不算做成；报错点名缺列表时补上才算', () => {
   const args = (input) => ({ plugin_id: PID, tool: 'add-member', input });
-  const left = (error, failed, retry) =>
-    remainingFailures([{ id: '1', name: 'run_plugin_tool', args: args(failed), error }], 'run_plugin_tool', args(retry), {}).length;
+  const left = (error, failed, retry, missing) =>
+    remainingFailures([{ id: '1', name: 'run_plugin_tool', args: args(failed), error, missing }], 'run_plugin_tool', args(retry), {}).length;
   const all = { bundle: 'b', member: 'A', price: 9.005 };
   assert.equal(left('total 9.005 has more decimals', all, { ...all, price: 6, subscriptions: ['sa'] }), 1);
   assert.equal(left('total 9.005 has more decimals', all, { ...all, price: 9 }), 0);
-  assert.equal(left('invalid input: subscriptions required', { name: 'b' }, { name: 'b', subscriptions: ['sa'] }), 0);
+  assert.equal(left('invalid input: subscriptions required', { name: 'b' }, { name: 'b', subscriptions: ['sa'] }, ['subscriptions']), 0);
+  // 订阅名里碰巧有这个词、嵌套里多出列表，都不算
+  assert.equal(left('Fictional subscriptions has no free seat', all, { ...all, subscriptions: ['sa'] }), 1);
+  assert.equal(left('x', { scope: { name: 'b' } }, { scope: { name: 'b', only: ['sa'] } }), 1);
+  assert.equal(left('x', { scope: { name: 'b' } }, { scope: { name: 'b', only: ['sa'] } }, ['scope.only']), 0);
+  assert.equal(left('x', { rows: [{ n: 'b' }] }, { rows: [{ n: 'b', only: ['sa'] }] }, ['rows[0].only']), 0);
 });
 
 test('两个吊销来源各自限量：官方名单满了，社区吊销的照样看不见也用不了', async () => {
@@ -1092,4 +1110,44 @@ test('步骤报错统一标明可能含插件文字；只读连接不指引去�
   assert.match(await note('read'), /read-only/);
   assert.doesNotMatch(await note('read'), /run_plugin_tool/);
   assert.match(await note('write'), /run_plugin_tool/);
+});
+
+test('输入缺字段时，错误带上缺的是哪几项', async () => {
+  const { env } = await setup();
+  const access = { client: 'assistant', scope: 'write' };
+  const { run } = (await pluginMcpTools(env, access)).find((x) => x.name === 'run_plugin_tool');
+  const args = { plugin_id: PID, tool: 'create-bundle', dry_run: true, input: { name: 'b', seats: 4, price: 9 } };
+  await assert.rejects(run(args, { env, access }), (e) => /subscriptions required/.test(e.message) && e.missing.join() === 'subscriptions');
+});
+
+test('查询预算逐字节守住：正好放满时也不多一个字节', async () => {
+  const { env } = await setup();
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true, mcpAllowWriteToken: true, mcpToolsEnabled: true } });
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'One' });
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'Two' });
+  const access = { client: 'assistant', scope: 'write' };
+  const query = (await pluginMcpTools(env, access)).find((x) => x.name === 'query_plugin_records');
+  const pluginRecords = new Map([[`${PID}/bundles`, new Map([['d', { name: 'x'.repeat(1900) }]])]]);
+  const size = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
+  const ask = () => query.run({ plugin_id: PID, collection: 'bundles', limit: 1 }, { env, access, overlay: new Map(), pluginRecords });
+  // 直接改库把第一条撑到预算边缘，逐字节越过去
+  const id = (await ask()).records[0].id;
+  const pad = async (n) => {
+    const notes = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`k${i}`, 'x'.repeat(Math.floor((n + i) / 10))]));
+    await env.DB.prepare("UPDATE plugin_data SET data = ?2 WHERE plugin_id = ?1 AND kind = 'record' AND record_id = ?3")
+      .bind(PID, JSON.stringify(notes), id)
+      .run();
+  };
+  await pad(18000);
+  const first = await ask();
+  assert.equal(first.records.length, 1);
+  const base = 18000 + 20 * 1024 - size({ ...first, unsavedDrafts: [], unsavedDraftsOmitted: 1 });
+  let full = 0;
+  for (let n = base - 4; n <= base + 4; n++) {
+    await pad(n);
+    const seen = await ask();
+    assert.ok(size(seen) <= 20 * 1024, `${n}: ${size(seen)}`);
+    full = Math.max(full, seen.records.length ? size(seen) : 0);
+  }
+  assert.ok(full >= 20 * 1024 - 2, String(full));
 });

@@ -12,6 +12,8 @@ export interface ToolFailure {
    * Omitted for failures raised by the tool itself.
    */
   kind?: 'protocol' | 'input';
+  /** Plugin input fields the schema reported as missing, as paths into `args.input`. */
+  missing?: string[];
   /** Model round in which the call failed. */
   round?: number;
 }
@@ -74,12 +76,21 @@ function sameText(a: unknown, b: unknown): boolean {
   return true;
 }
 
+/** 重试比原来多出的列表各在哪个字段（含嵌套），路径写法与输入校验一致 */
+function addedLists(a: unknown, b: unknown, path = ''): string[] {
+  if (a === undefined && Array.isArray(b)) return [path];
+  if (!b || typeof b !== 'object') return [];
+  return Object.entries(b).flatMap(([k, v]) =>
+    addedLists((a as Record<string, unknown> | undefined)?.[k], v, Array.isArray(b) ? `${path}[${k}]` : path ? `${path}.${k}` : k),
+  );
+}
+
 function samePluginCall(f: ToolFailure, retry: Record<string, unknown>): boolean {
   if (f.args.plugin_id !== retry.plugin_id || f.args.tool !== retry.tool) return false;
   const failed = f.args.input as Record<string, unknown>;
   const input = (retry.input ?? {}) as Record<string, unknown>;
-  // 不写列表通常表示「全部」，重试时补上列表可能只做了其中一部分；报错点名缺这一项时才算改正
-  if (Object.entries(input).some(([k, v]) => Array.isArray(v) && failed[k] === undefined && !f.error.includes(k))) return false;
+  // 不写列表通常表示「全部」，重试时补上列表可能只做了其中一部分；输入校验指明缺这一项时才算改正
+  if (addedLists(failed, input).some((path) => !f.missing?.includes(path))) return false;
   return sameText(failed, input);
 }
 

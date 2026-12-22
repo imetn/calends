@@ -127,6 +127,7 @@
   "error.unfinished": "Verifique antes a adição incompleta",
   "error.seatFull": "{s} não tem vaga livre",
   "error.terms": "Já é cobrado de outra forma em {s}",
+  "error.decimals": "O valor em {s} tem mais casas decimais do que {c} permite",
   "error.kept": "As cotas atuais somam {v}",
   "error.steps": "Planos demais para uma só confirmação",
   "error.date": "Escolha uma data",

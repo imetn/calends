@@ -356,7 +356,16 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
             const message = e instanceof Error ? e.message : String(e);
             const kind = failureKind(!!tool, !!parseError, e);
             failures = failures.filter((f) => f.id !== call.id);
-            failures.push({ id: call.id, name: call.function.name, args, error: message, round, ...(kind ? { kind } : {}) });
+            const { missing } = (e ?? {}) as { missing?: string[] };
+            failures.push({
+              id: call.id,
+              name: call.function.name,
+              args,
+              error: message,
+              round,
+              ...(kind ? { kind } : {}),
+              ...(missing?.length ? { missing } : {}),
+            });
             emit({ type: 'tool', id: call.id, name: call.function.name, args, status: 'error', error: message });
             const deletedNow = [...ctx.overlay.values()].some((v) => v === null);
             content = JSON.stringify({

@@ -127,6 +127,7 @@
   "error.unfinished": "Check the unfinished addition first",
   "error.seatFull": "{s} has no free seat",
   "error.terms": "Already billed differently on {s}",
+  "error.decimals": "The amount on {s} has more decimals than {c} allows",
   "error.kept": "Current shares add up to {v}",
   "error.steps": "Too many plans for one confirmation",
   "error.date": "Pick a date",

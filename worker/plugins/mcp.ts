@@ -192,7 +192,7 @@ export const query_plugin_records: Tool = {
         ...(hit.cut ? { stringsTruncated: true } : {}),
       };
       envelope.records.push(item);
-      if (bytes(serialize({ ...envelope, ...reserved, nextCursor: placeholder, truncated: true }, caller)) > max) {
+      if (bytes(serialize({ ...envelope, ...reserved, nextCursor: placeholder, truncated: false }, caller)) > max) {
         envelope.records.pop();
         envelope.truncated = true;
         // 第一条就放不下：跳过它，从它之后接着读，免得调用方原地打转

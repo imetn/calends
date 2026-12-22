@@ -127,6 +127,7 @@
   "error.unfinished": "请先核对未完成的添加",
   "error.seatFull": "{s} 已无空位",
   "error.terms": "在 {s} 里已按其他币种或周期收费",
+  "error.decimals": "在 {s} 里的收费小数位超出 {c} 的精度",
   "error.kept": "现有份额合计 {v}",
   "error.steps": "订阅太多，一次确认放不下",
   "error.date": "请选择日期",

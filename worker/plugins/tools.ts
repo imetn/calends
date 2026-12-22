@@ -232,6 +232,13 @@ async function execute(ctx: ToolCtx, plugin: InstalledPlugin, tool: PluginToolDe
   };
   const need = (args: Obj, k: string, step: ToolStep) =>
     args[k] === undefined || args[k] === null ? fail(`${step.use}: ${k} is required for this input`) : args[k];
+  /** 所有步骤用同一个规范币种代码：核对精度与入账必须是同一种币 */
+  const codeOf = (args: Obj, k: string, step: ToolStep): string => {
+    const code = String(need(args, k, step))
+      .trim()
+      .toUpperCase();
+    return CURRENCIES.includes(code) || (/^[A-Z]{3}$/.test(code) && Object.hasOwn(st.fx.rates, code)) ? code : fail(`unknown currency "${code.slice(0, 12)}"`);
+  };
   const amountOf = (v: unknown, what: string, currency: string): number => {
     const n = typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fail(`${what} must be zero or more`);
     // 不四舍五入：存下来的每一份都要与核对时的一致
@@ -310,16 +317,9 @@ async function execute(ctx: ToolCtx, plugin: InstalledPlugin, tool: PluginToolDe
       const name = (hits[0]?.name ?? ref).trim().slice(0, 60);
       return hits[0] ? { id: hits[0].id, name, key: `p:${hits[0].id}` } : { name, key: `n:${name.toLowerCase()}` };
     },
-    currency(a, step) {
-      const code = String(need(a, 'value', step))
-        .trim()
-        .toUpperCase();
-      return CURRENCIES.includes(code) || (/^[A-Z]{3}$/.test(code) && Object.hasOwn(st.fx.rates, code))
-        ? { code }
-        : fail(`unknown currency "${code.slice(0, 12)}"`);
-    },
+    currency: (a, step) => ({ code: codeOf(a, 'value', step) }),
     split(a, step) {
-      const currency = String(need(a, 'currency', step));
+      const currency = codeOf(a, 'currency', step);
       const total = amountOf(need(a, 'total', step), 'total', currency);
       const over = strings(need(a, 'over', step), 'over');
       if (Array.isArray(a.manual)) {
@@ -352,7 +352,7 @@ async function execute(ctx: ToolCtx, plugin: InstalledPlugin, tool: PluginToolDe
       return { total, parts: splitByCost(total, over, new Map((data.subscriptions ?? []).map((s) => [s.id, s])), currency, data.fx) };
     },
     sum(a, step) {
-      const currency = String(need(a, 'currency', step));
+      const currency = codeOf(a, 'currency', step);
       const only = a.only === undefined ? undefined : strings(a.only, 'only');
       const units = parts(a.of, 'of', currency)
         .filter((x) => !only || only.includes(x.subscriptionId))
@@ -362,7 +362,7 @@ async function execute(ctx: ToolCtx, plugin: InstalledPlugin, tool: PluginToolDe
     async join(a, step) {
       if (!isObj(a.person) || typeof a.person.name !== 'string') fail('join: person is required');
       const billEvery = Number(need(a, 'billEvery', step));
-      const currency = String(need(a, 'currency', step));
+      const currency = codeOf(a, 'currency', step);
       const subscriptions = strings(a.subscriptions, 'subscriptions');
       if (new Set(subscriptions).size !== subscriptions.length) fail('join names a subscription twice');
       const { kept: carried, ...out } = await joinShares(
@@ -576,13 +576,14 @@ export const run_plugin_tool: Tool = {
     const raw = ticket?.input ?? args.input ?? {};
     if (new TextEncoder().encode(JSON.stringify(raw)).length > INPUT_MAX_BYTES) fail('input too large');
     const checked = validateJsonSchema(tool.input, raw);
-    if (!checked.ok)
-      return fail(
-        `invalid input: ${checked.issues
-          .slice(0, 10)
-          .map((x) => `${x.path.replace(/^\$\.?/, '') || 'input'} ${x.code}`)
-          .join('; ')}`,
-      );
+    if (!checked.ok) {
+      const issues = checked.issues.map((x) => ({ path: x.path.replace(/^\$\.?/, ''), code: x.code }));
+      const text = issues
+        .slice(0, 10)
+        .map((x) => `${x.path || 'input'} ${x.code}`)
+        .join('; ');
+      throw Object.assign(new Error(`invalid input: ${text}`), { missing: issues.filter((x) => x.code === 'required').map((x) => x.path) });
+    }
     // 版本号先读：之后到达的写入会让守卫失败，不会被漏看
     const dataRev = await getPluginDataRev(env);
     const { st, today } = await state(ctx);

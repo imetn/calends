@@ -127,6 +127,7 @@
   "error.unfinished": "先に未完了の追加を照合してください",
   "error.seatFull": "{s}に空席がありません",
   "error.terms": "{s}ではすでに別の条件で請求中です",
+  "error.decimals": "{s}の金額は{c}で使える小数桁数を超えています",
   "error.kept": "現在の負担額の合計は{v}です",
   "error.steps": "プランが多すぎて一度で確認できません",
   "error.date": "日付を選んでください",

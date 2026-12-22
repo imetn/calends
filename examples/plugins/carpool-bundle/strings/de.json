@@ -127,6 +127,7 @@
   "error.unfinished": "Prüfe zuerst die unvollständige Aufnahme",
   "error.seatFull": "{s} hat keinen freien Platz",
   "error.terms": "Wird bei {s} bereits anders abgerechnet",
+  "error.decimals": "Der Betrag bei {s} hat mehr Nachkommastellen, als {c} erlaubt",
   "error.kept": "Die bestehenden Anteile ergeben {v}",
   "error.steps": "Zu viele Abos für eine Bestätigung",
   "error.date": "Wähle ein Datum",

@@ -127,6 +127,7 @@
   "error.unfinished": "Periksa dulu penambahan yang belum selesai",
   "error.seatFull": "{s} tidak punya kursi kosong",
   "error.terms": "Sudah ditagih dengan cara lain di {s}",
+  "error.decimals": "Jumlah di {s} memiliki lebih banyak desimal daripada yang diizinkan {c}",
   "error.kept": "Total bagian saat ini {v}",
   "error.steps": "Terlalu banyak paket untuk satu konfirmasi",
   "error.date": "Pilih tanggal",
