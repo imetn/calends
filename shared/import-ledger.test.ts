@@ -133,6 +133,22 @@ test('offline ZIP/SQLite reads only business fields, preserves ownership/currenc
   assert.equal(readImportBackup(backup(), (bytes) => new SQL.Database(bytes)).rows.length, 2);
 });
 
+test('Wallos 存库时的 HTML 转义在导入时还原一层，名字、分类、支付方式和网址都不带 &amp;', () => {
+  const db = new SQL.Database(backup());
+  db.run(`UPDATE subscriptions SET name='Fict &amp; &lt;b&gt; &quot;Q&quot; &#039;s&#039; &amp;amp;', notes='A &amp; B', url='https://example.test/?a=1&amp;b=2' WHERE id=10;
+UPDATE categories SET name='Food &amp; Drinks' WHERE id=1; UPDATE payment_methods SET name='Card &amp; Co' WHERE id=1; UPDATE household SET name='Ann &amp; Bo' WHERE id=1;`);
+  const row = readImportBackup(db.export(), (bytes) => new SQL.Database(bytes)).rows[0];
+  db.close();
+  assert.equal(row.name, `Fict & <b> "Q" 's' &amp;`);
+  assert.equal(row.url, 'https://example.test/?a=1&b=2');
+  assert.equal(row.category, 'Food & Drinks');
+  assert.equal(row.method, 'Card & Co');
+  assert.match(row.notes!, /^A & B\n.*Ann & Bo/);
+  const csv = 'Name,Payment Cycle,Next Payment,Price,Category,URL\nA &amp; B,Monthly,2026-12-01,USD 5,X &amp; Y,https://example.test/?a=1&amp;b=2';
+  const fromCsv = readImportCsv(csv, [], today).rows[0];
+  assert.deepEqual([fromCsv.name, fromCsv.category, fromCsv.url], ['A & B', 'X & Y', 'https://example.test/?a=1&b=2']);
+});
+
 test('imported records do not reconstruct payments before import, but retain explicit payments and future forecasts', () => {
   const source = readImportBackup(backup(), (bytes) => new SQL.Database(bytes));
   const sub = prepareImport(source, [], today, {}, '1').subscriptions[0];

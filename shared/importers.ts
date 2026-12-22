@@ -29,6 +29,9 @@ export interface ImporterAdapter<I> {
 }
 
 const text = (x: unknown) => (x == null ? '' : String(x).trim());
+/** Wallos 存库前用 htmlspecialchars 转义文字（名字里的 & 存成 &amp;），导入时只还原一层 */
+const HTML_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#039;': "'", '&#39;': "'" };
+const wallosText = (x: unknown) => text(x).replace(/&(?:amp|lt|gt|quot|#0?39);/g, (entity) => HTML_ENTITY[entity]);
 // Preserve malformed source dates so preview validation blocks them instead of inventing a schedule.
 const day = (x: unknown) => text(x) || undefined;
 const webUrl = (x: unknown) => {
@@ -92,7 +95,7 @@ export const wallosCsvImporter: ImporterAdapter<CsvImportInput> = {
   format: 'csv',
   detect: (input) => input.headers.includes('payment cycle'),
   read({ headers, rows }) {
-    const col = (r: string[], key: string) => text(r[headers.indexOf(key)]);
+    const col = (r: string[], key: string) => wallosText(r[headers.indexOf(key)]);
     return {
       users: [],
       rows: rows
@@ -136,8 +139,8 @@ export const wallosTablesImporter: ImporterAdapter<TableImportInput> = {
   format: 'tables',
   detect: (tables) => !!tables.subscriptions && !!tables.currencies,
   read(tables) {
-    const lookup = (table: string, id: unknown, column = 'name') => text(tables[table]?.find((r) => text(r.id) === text(id))?.[column]);
-    const users = (tables.user ?? []).map((u) => ({ id: text(u.id), name: text(u.username) || text(u.id) }));
+    const lookup = (table: string, id: unknown, column = 'name') => wallosText(tables[table]?.find((r) => text(r.id) === text(id))?.[column]);
+    const users = (tables.user ?? []).map((u) => ({ id: text(u.id), name: wallosText(u.username) || text(u.id) }));
     const rows = tables.subscriptions.map((r): ImportRow => {
       const code = lookup('currencies', r.currency_id, 'code').toUpperCase();
       const categoryIds = (tables.subscription_categories ?? []).filter((c) => c.subscription_id === r.id).map((c) => c.category_id);
@@ -145,7 +148,7 @@ export const wallosTablesImporter: ImporterAdapter<TableImportInput> = {
       const payers = (tables.subscription_payers ?? []).filter((p) => p.subscription_id === r.id).map((p) => p.payer_id);
       const payerNames = (payers.length ? payers : [r.payer_user_id]).map((id) => lookup('household', id)).filter(Boolean);
       const notes = [
-        text(r.notes),
+        wallosText(r.notes),
         payerNames.length ? `${t('core.import.payers')}: ${payerNames.join(', ')}` : '',
         text(r.cancellation_date) ? `${t('core.renewal.cancelBy')}: ${text(r.cancellation_date)}` : '',
       ]
@@ -155,7 +158,7 @@ export const wallosTablesImporter: ImporterAdapter<TableImportInput> = {
       return {
         key: text(r.id),
         user: text(r.user_id) || users[0]?.id,
-        name: text(r.name),
+        name: wallosText(r.name),
         price: r.price == null || text(r.price) === '' ? NaN : Number(r.price),
         currency: code || undefined,
         cycle: unit ? { unit, every: unit === 'lifetime' ? 1 : Number(r.frequency ?? 1) } : undefined,
@@ -167,7 +170,7 @@ export const wallosTablesImporter: ImporterAdapter<TableImportInput> = {
         tags: categoryNames.slice(1),
         method: lookup('payment_methods', r.payment_method_id) || undefined,
         notes: notes || undefined,
-        url: webUrl(r.url),
+        url: webUrl(wallosText(r.url)),
         remindDays: Number(r.notify) === 0 ? -1 : Number(r.notify_days_before) >= 0 ? Number(r.notify_days_before) : undefined,
       };
     });
