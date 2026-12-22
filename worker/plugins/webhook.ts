@@ -2,9 +2,8 @@
 // 插件渠道不写进 settings.channels：通知分派时由这里另外列出，没有启用的插件渠道时什么都不做。
 import { validateWebhookTemplate, type WebhookChannelTemplate } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
-import { EgressCircuitBreaker, egressPlugin, type PluginEgressOptions } from '../egress.ts';
+import { EgressCircuitBreaker, egressPlugin, isPluginUrl, type PluginEgressOptions } from '../egress.ts';
 import type { Digest } from '../notify.ts';
-import { isPublicHttpsUrl } from '../url-guard.ts';
 import { digestFields, remotePluginChannels } from './remote.ts';
 import { effectiveConfig, listPlugins, readSecrets, type InstalledPlugin } from './store.ts';
 import { knownRevokedIds } from './github.ts';
@@ -48,7 +47,7 @@ export function buildRequest(
 ): { url: string; init: PluginEgressOptions } {
   const ref = /^\{\{\s*config\.([a-zA-Z0-9]+)\s*\}\}$/.exec(w.url);
   const url = ref ? (config[ref[1]] ?? '').trim() : w.url;
-  if (!url || !isPublicHttpsUrl(url)) throw new Error('webhook address must be a public https URL');
+  if (!url || !isPluginUrl(url)) throw new Error('webhook address must be a public https URL');
   // 用户亲手填的地址就是用户授权的目的地；写死的地址必须在清单的出站白名单里（安装时已校验）
   const allowedHosts = ref ? [new URL(url).hostname.toLowerCase(), ...p.grantedCaps.egress] : [...p.grantedCaps.egress];
   const headers: Record<string, string> = { 'content-type': w.contentType === 'text/plain' ? 'text/plain; charset=utf-8' : 'application/json' };

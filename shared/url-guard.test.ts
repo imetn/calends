@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isPluginUrl } from '../worker/egress.ts';
 import { fetchPublic, isPublicHttpsUrl } from '../worker/url-guard.ts';
 
 test('图片中转只允许公网 https 地址：回环、私网、链路本地、云元数据和各种 IP 写法都拦住', () => {
@@ -70,4 +71,13 @@ test('跟随跳转时每一跳都重新检查：跳到内网或 http 地址直�
   assert.equal(await fetchPublic('https://127.0.0.1/x'), undefined);
   // 内网地址一次都没真正请求
   assert.ok(!calls.some((u) => u.includes('169.254') || u.includes('127.0.0.1')));
+});
+
+test('家用网络后缀的 https 图标照旧能取；插件与插件源的地址不许用这些后缀', () => {
+  for (const u of ['https://nas.lan/icon.png', 'https://nas.home/icon.png', 'https://nas.home.arpa/icon.png', 'https://nas.lan./icon.png']) {
+    assert.equal(isPublicHttpsUrl(u), true, u);
+    assert.equal(isPluginUrl(u), false, u);
+  }
+  assert.equal(isPluginUrl('https://example.com/icon.png'), true);
+  assert.equal(isPluginUrl('https://192.168.1.1/icon.png'), false);
 });

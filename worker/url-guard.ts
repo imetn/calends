@@ -2,7 +2,7 @@
 // 避免 /api/img 这类按用户给的地址去取东西的接口变成探测内网的跳板（Docker 自托管时尤其要紧）。
 // 地址检查改编自 PR #5（@iamvicliu）；域名解析到内网的情况由运行时网络层兜底，这里挡住的是直接写 IP、写 localhost 这类写法。
 
-const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.internal|.*\.local|.*\.lan|.*\.home|.*\.arpa|metadata\.google\.internal)$/i;
+const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.internal|.*\.local|metadata\.google\.internal)$/i;
 
 /** IPv4 是否属于私有 / 保留网段 */
 function privateV4(a: number, b: number): boolean {

@@ -3,9 +3,8 @@
 // 目录与插件包的下载都经插件严格档出站；每个条目的清单按宿主规则重新校验，风险由宿主重新评估，目录里写的任何风险标记都不采信。
 import { PLUGIN_ID_RE, SHA256_RE, assessPluginRisk, validatePluginManifest, type PluginManifest, type PluginRisk } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
-import { egressPlugin } from '../egress.ts';
+import { egressPlugin, isPluginUrl } from '../egress.ts';
 import { HttpError } from '../http.ts';
-import { isPublicHttpsUrl } from '../url-guard.ts';
 import { metaKey } from './schema.ts';
 import { canonicalJson, sha256Hex } from './store.ts';
 
@@ -133,13 +132,7 @@ export function parseRegistryPayload(payload: unknown, url: string, now = Date.n
   const entries: RegistryEntry[] = [];
   let skippedCount = 0;
   for (const x of payload.plugins) {
-    if (
-      !isObj(x) ||
-      typeof x.bundleUrl !== 'string' ||
-      !isPublicHttpsUrl(x.bundleUrl) ||
-      typeof x.bundleSha256 !== 'string' ||
-      !SHA256_RE.test(x.bundleSha256)
-    ) {
+    if (!isObj(x) || typeof x.bundleUrl !== 'string' || !isPluginUrl(x.bundleUrl) || typeof x.bundleSha256 !== 'string' || !SHA256_RE.test(x.bundleSha256)) {
       skippedCount++;
       continue;
     }
@@ -182,7 +175,7 @@ export function registrySource(env: Env, body: Record<string, unknown>): { url: 
     const url = env.PLUGIN_OFFICIAL_REGISTRY_URL;
     const key = env.PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY;
     if (!url || !key) throw bad('official registry is not configured', 'registry_untrusted');
-    if (!isPublicHttpsUrl(url)) throw bad('registry address must be a public https URL', 'invalid_request');
+    if (!isPluginUrl(url)) throw bad('registry address must be a public https URL', 'invalid_request');
     return { url, keys: [key] };
   }
   const url = typeof body.registryUrl === 'string' ? body.registryUrl : env.PLUGIN_REGISTRY_URL;
@@ -195,7 +188,7 @@ export function registrySource(env: Env, body: Record<string, unknown>): { url: 
         : env.PLUGIN_REGISTRY_PUBLIC_KEY
           ? [env.PLUGIN_REGISTRY_PUBLIC_KEY]
           : [];
-  if (!url || !isPublicHttpsUrl(url)) throw bad('registry address must be a public https URL', 'invalid_request');
+  if (!url || !isPluginUrl(url)) throw bad('registry address must be a public https URL', 'invalid_request');
   if (!keys.length) throw bad('a trusted public key is required', 'registry_untrusted');
   return { url, keys };
 }
@@ -203,7 +196,7 @@ export function registrySource(env: Env, body: Record<string, unknown>): { url: 
 /** 拉取并验签精选目录 */
 export async function fetchCuratedRegistry(env: Env, registryUrl: string, trustedPublicKeys: readonly string[]): Promise<Registry> {
   void env;
-  if (!isPublicHttpsUrl(registryUrl)) throw bad('registry address must be a public https URL', 'invalid_request');
+  if (!isPluginUrl(registryUrl)) throw bad('registry address must be a public https URL', 'invalid_request');
   if (!trustedPublicKeys.length) throw bad('a trusted public key is required', 'registry_untrusted');
   const host = new URL(registryUrl).hostname.toLowerCase();
   const res = await egressPlugin(registryUrl, { allowedHosts: [host], maxBytes: REGISTRY_MAX_BYTES, headers: { accept: 'application/json' } });
@@ -306,7 +299,7 @@ export interface OfficialRegistryState {
 const officialSource = (env: Env) => {
   const url = env.PLUGIN_OFFICIAL_REGISTRY_URL;
   const key = env.PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY;
-  return url && key && isPublicHttpsUrl(url) ? { url, key } : undefined;
+  return url && key && isPluginUrl(url) ? { url, key } : undefined;
 };
 
 /** 过期按读取时刻重新计算：缓存里存的 expired 不采信 */

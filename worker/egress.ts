@@ -7,6 +7,10 @@
 // Cloudflare Workers 依赖平台本身不能访问私网。
 import { isPublicHttpsUrl } from './url-guard.ts';
 
+/** 插件与插件源的地址比核心更严：家用网络常见后缀也不许。核心的图标代理照旧放行，自托管用户可能把图标放在 .lan 上 */
+const HOME_NETWORK = /\.(lan|home|arpa)$/i;
+export const isPluginUrl = (raw: string) => isPublicHttpsUrl(raw) && !HOME_NETWORK.test(new URL(raw).hostname.replace(/\.+$/, ''));
+
 export type EgressErrorCode =
   | 'blocked-url'
   | 'host-not-allowed'
@@ -191,7 +195,7 @@ const hostOf = (entry: string) => {
 
 /** 这一跳是否允许：公网 https、默认端口、不带账号密码、主机在白名单里 */
 function checkHop(raw: string, allowed: ReadonlySet<string>): URL {
-  if (!isPublicHttpsUrl(raw)) throw new EgressError('blocked-url', 'only public https destinations are allowed');
+  if (!isPluginUrl(raw)) throw new EgressError('blocked-url', 'only public https destinations are allowed');
   const u = new URL(raw);
   if (u.port || u.username || u.password) throw new EgressError('blocked-url', 'custom ports and credentials in URLs are not allowed');
   const host = u.hostname.replace(/\.+$/, '').toLowerCase();

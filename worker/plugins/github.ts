@@ -10,9 +10,8 @@
 import { compareSemver, compareSemverLoose, hasControlChar, isStrictSemver, normalizeAssetPath, PLUGIN_ID_RE } from '../../shared/plugin-contract.ts';
 import { fnv1a } from '../../shared/billing.ts';
 import type { Env } from '../env.ts';
-import { EgressError, egressPlugin } from '../egress.ts';
+import { EgressError, egressPlugin, isPluginUrl } from '../egress.ts';
 import { HttpError } from '../http.ts';
-import { isPublicHttpsUrl } from '../url-guard.ts';
 import { officialCatalog } from './catalog.ts';
 import {
   OFFICIAL_REGISTRY_KEY,
@@ -263,7 +262,7 @@ export function filterCommunity(items: readonly CommunityItem[], q: unknown): Co
 const liveSearchAllowed = (env: Env) => !!env.GITHUB_TOKEN || !!env.RUNTIME;
 /** 社区索引的可信公钥：专用公钥优先，缺省用官方目录公钥；两者都没有时不用索引 */
 const communityIndexKey = (env: Env) => env.PLUGIN_COMMUNITY_INDEX_PUBLIC_KEY || env.PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY || '';
-const indexConfigured = (env: Env) => !!env.PLUGIN_COMMUNITY_INDEX_URL && isPublicHttpsUrl(env.PLUGIN_COMMUNITY_INDEX_URL) && !!communityIndexKey(env);
+const indexConfigured = (env: Env) => !!env.PLUGIN_COMMUNITY_INDEX_URL && isPluginUrl(env.PLUGIN_COMMUNITY_INDEX_URL) && !!communityIndexKey(env);
 
 /** 刷新锁：同一时间只有一个请求去拉，另一个直接用缓存；锁 2 分钟自动过期 */
 async function takeLock(env: Env, now: number): Promise<boolean> {
