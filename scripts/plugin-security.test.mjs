@@ -489,6 +489,12 @@ test('回归：换来源、关投递、读取失败与两个定时任务并发�
   assert.equal(await rows(b.env), 0);
   await setPluginConfig(b.env, b.p.id, { grants: { outboxEnabled: true } });
   assert.equal(await scheduledPluginEvents(b.env), 1);
+  // 读完投递名单之后另一个插件刚打开投递：游标不能替它往前走，下一轮两个都排到
+  const n = await armed('outbox-newcomer');
+  const second = await installRemote(n.env, outbox, { id: 'dev.fictional.second' });
+  const joining = before(n.env, () => setPluginConfig(n.env, second.id, { grants: { outboxEnabled: true } }));
+  assert.equal(await scheduledPluginEvents(joining), 0);
+  assert.equal(await scheduledPluginEvents(n.env), 2);
   // 两个定时任务同时跑：同一次改动只排一条
   const c = await armed('outbox-twice');
   assert.equal(await scheduledPluginEvents(before(c.env, () => scheduledPluginEvents(c.env))), 0);

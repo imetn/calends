@@ -21,15 +21,25 @@ export interface EntityFieldError {
 /** 每个插件一条：读到的版本（行级乐观锁）与各分区的值 */
 export type PluginEntityDraft = Record<string, { version: number; data: Record<string, Record<string, unknown>> }>;
 
+/** 只挑出改过的分区，带上读到的行版本 */
+export function entityPayload(draft: PluginEntityDraft, touched: Record<string, string[]>): PluginEntityDraft {
+  return Object.fromEntries(
+    Object.entries(touched)
+      .filter(([id]) => draft[id])
+      .map(([id, sections]) => [id, { version: draft[id].version, data: Object.fromEntries(sections.map((s) => [s, draft[id].data[s]])) }]),
+  );
+}
+
 /**
- * 编辑页插件数据的状态：有分区时才读取已有数据；只有改过的插件才随保存提交（没改过时请求体与原来完全相同）。
+ * 编辑页插件数据的状态：有分区时才读取已有数据；只提交改过的分区，其余由服务端原样保留（没改过时请求体与原来完全相同）。
  * 读取失败的插件不提交，免得用空白覆盖别处的数据。
  */
 export function usePluginEntities(snap: ReturnType<typeof usePlugins>, subId: string, isNew: boolean) {
   const sections = editorSections(snap);
   const active = sections.length > 0;
   const [draft, setDraft] = useState<PluginEntityDraft | null>(isNew ? {} : null);
-  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  /** 改过的分区：插件 ID → 分区 ID */
+  const [touched, setTouched] = useState<Record<string, string[]>>({});
   const [errors, setErrors] = useState<EntityFieldError[]>([]);
   useEffect(() => {
     if (!active || isNew) return;
@@ -52,14 +62,13 @@ export function usePluginEntities(snap: ReturnType<typeof usePlugins>, subId: st
       const cur = d?.[pluginId] ?? { version: 0, data: {} };
       return { ...d, [pluginId]: { version: cur.version, data: { ...cur.data, [section]: value } } };
     });
-    setTouched((s) => new Set(s).add(pluginId));
+    setTouched((s) => (s[pluginId]?.includes(section) ? s : { ...s, [pluginId]: [...(s[pluginId] ?? []), section] }));
     setErrors((e) => e.filter((x) => x.pluginId !== pluginId || x.section !== section));
   };
   /** 保存请求里要带的 pluginEntities；没有改动时为 undefined */
   const payload = (): Record<string, { version: number; data: Record<string, unknown> }> | undefined => {
-    if (!active || !draft || !touched.size) return undefined;
-    const out: Record<string, { version: number; data: Record<string, unknown> }> = {};
-    for (const id of touched) if (draft[id]) out[id] = { version: draft[id].version, data: draft[id].data };
+    if (!active || !draft) return undefined;
+    const out = entityPayload(draft, touched);
     return Object.keys(out).length ? out : undefined;
   };
   return { sections, ready: !!draft, draft, set, payload, errors, setErrors };

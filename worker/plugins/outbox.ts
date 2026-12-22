@@ -12,8 +12,8 @@ import { HttpError } from '../http.ts';
 import { loadState } from '../store.ts';
 import { knownRevokedIds } from './github.ts';
 import { callRemote, hasRemoteHook } from './remote.ts';
-import { OUTBOX_REV_KEY } from './schema.ts';
-import { guardFailure, guardStmt, listPlugins, pluginGuardStmt, type InstalledPlugin } from './store.ts';
+import { OUTBOX_REV_KEY, REV_KEY } from './schema.ts';
+import { guardFailure, guardStmt, listPlugins, type InstalledPlugin } from './store.ts';
 
 /** 每轮定时任务最多投递几次：每次投递是一个子请求，免费版每次调用总共只有 50 个 */
 export const OUTBOX_BUDGET = 10;
@@ -29,11 +29,12 @@ const enc = new TextEncoder();
 export const outboxEnabled = (p: InstalledPlugin) => hasRemoteHook(p, 'outbox') && p.userConfig.outboxEnabled === true;
 
 /** 打开了投递且未被吊销的插件；读库或读吊销名单失败时抛出，本轮不投也不推进游标 */
-async function optedIn(env: Env): Promise<InstalledPlugin[]> {
-  const on = (await listPlugins(env)).plugins.filter(outboxEnabled);
-  if (!on.length) return [];
+async function optedIn(env: Env): Promise<{ rev: number; plugins: InstalledPlugin[] }> {
+  const { rev, plugins } = await listPlugins(env);
+  const on = plugins.filter(outboxEnabled);
+  if (!on.length) return { rev, plugins: [] };
   const revoked = await knownRevokedIds(env);
-  return on.filter((p) => !revoked.has(p.id));
+  return { rev, plugins: on.filter((p) => !revoked.has(p.id)) };
 }
 
 /** 把一个事件排进订阅了它的插件的队列。数据按各插件授权投影（cron 上下文）；超过 256 KiB 时只发事件本身。每个插件一组语句。
@@ -49,7 +50,6 @@ function eventStmts(env: Env, plugins: InstalledPlugin[], eventType: OutboxEvent
       let payload = JSON.stringify({ event: eventType, at, data, detail });
       if (enc.encode(payload).byteLength > PAYLOAD_MAX_BYTES) payload = JSON.stringify({ event: eventType, at, truncated: true });
       return [
-        pluginGuardStmt(env, p),
         env.DB.prepare(
           `DELETE FROM plugin_outbox WHERE id IN (SELECT id FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending' ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?2)`,
         ).bind(p.id, OUTBOX_MAX_PENDING - 1),
@@ -63,11 +63,12 @@ function eventStmts(env: Env, plugins: InstalledPlugin[], eventType: OutboxEvent
 
 /**
  * 定时任务：账本自上次投递以来有改动时排一条 ledger.changed；没有打开投递的插件时什么都不做。返回排进几条。
- * 投递游标与入队同一个事务，并核对两件事：每个插件的版本戳没变（换来源、关投递之后，旧授权算出的数据不得再入队），
+ * 投递游标与入队同一个事务，并核对两件事：插件改动版本没变（换来源、关投递之后，旧授权算出的数据不得再入队；
+ * 刚打开投递的插件也不在这份名单里，游标不能替它往前走），
  * 游标没变（两个定时任务同时跑只排一次；游标先于账本读取，所以只会往前走）。任一不符整批不写，留给下一轮。游标是运行状态，不推进 plugin_rev，也不进备份。
  */
 export async function scheduledPluginEvents(env: Env, now = Date.now()): Promise<number> {
-  const plugins = await optedIn(env);
+  const { rev, plugins } = await optedIn(env);
   if (!plugins.length) return 0;
   const cursor = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind(OUTBOX_REV_KEY).first<{ value: string }>();
   const state = await loadState(env, false);
@@ -76,6 +77,7 @@ export async function scheduledPluginEvents(env: Env, now = Date.now()): Promise
   try {
     await env.DB.batch([
       guardStmt(env, 'cas', '(SELECT value FROM kv WHERE key = ?1) IS NOT ?2', OUTBOX_REV_KEY, cursor?.value ?? null),
+      guardStmt(env, 'live', '(SELECT CAST(value AS INTEGER) FROM kv WHERE key = ?1) IS NOT ?2', REV_KEY, rev),
       ...events.flat(),
       env.DB.prepare(
         "INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
@@ -113,7 +115,7 @@ export const backoffMs = (attempts: number) => OUTBOX_BACKOFF_MS[Math.min(Math.m
  */
 export async function flushPluginOutbox(env: Env, now = Date.now()): Promise<FlushResult> {
   const result: FlushResult = { delivered: 0, retried: 0, dead: 0, deferred: 0 };
-  const plugins = await optedIn(env);
+  const { plugins } = await optedIn(env);
   if (!plugins.length) return result;
   const byId = new Map(plugins.map((p) => [p.id, p]));
   const nowIso = new Date(now).toISOString();

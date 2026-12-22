@@ -1464,7 +1464,7 @@ function checkCollection(x: Record<string, unknown>, p: string, is: Issue[]): Pl
   for (const k of Object.keys(x))
     if (!['id', 'schemaVer', 'schema', 'indexes', 'refs', 'mcpReadable'].includes(k)) is.push({ path: `${p}.${k}`, code: 'unknown-key' });
   let id = '';
-  if (typeof x.id !== 'string' || !COLLECTION_ID_RE.test(x.id)) is.push({ path: `${p}.id`, code: 'invalid-id' });
+  if (typeof x.id !== 'string' || !COLLECTION_ID_RE.test(x.id) || FORBIDDEN_KEYS.has(x.id)) is.push({ path: `${p}.id`, code: 'invalid-id' });
   else if (RESERVED_COLLECTION_IDS.has(x.id)) is.push({ path: `${p}.id`, code: 'reserved-id' });
   else id = x.id;
   let schemaVer = 1;
@@ -1521,6 +1521,8 @@ function checkCollection(x: Record<string, unknown>, p: string, is: Issue[]): Pl
   return out;
 }
 const LOCAL_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+/** 清单里各项的 ID。它们会当对象键用（分区 ID 是扩展数据的键），原型相关的名字一律不收 */
+export const isLocalId = (raw: unknown): raw is string => typeof raw === 'string' && LOCAL_ID_RE.test(raw) && !FORBIDDEN_KEYS.has(raw);
 /** Tier 1 只能贡献的声明式扩展 */
 const DECLARATIVE: ReadonlySet<keyof PluginContributes> = new Set(['themes', 'locales', 'catalogs', 'webhooks']);
 
@@ -1545,8 +1547,7 @@ function declList<T extends { id: string }>(raw: unknown, path: string, issues: 
   return out;
 }
 
-const localId = (raw: unknown, path: string, issues: Issue[]) =>
-  typeof raw === 'string' && LOCAL_ID_RE.test(raw) ? raw : (issues.push({ path, code: 'invalid-id' }), '');
+const localId = (raw: unknown, path: string, issues: Issue[]) => (isLocalId(raw) ? raw : (issues.push({ path, code: 'invalid-id' }), ''));
 
 function packList<T>(raw: unknown, path: string, issues: Issue[], max: number, check: (x: unknown, p: string) => Checked<T>): T[] | undefined {
   if (raw === undefined) return undefined;

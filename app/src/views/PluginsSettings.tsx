@@ -86,7 +86,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   notePluginRev(res.headers.get('x-calends-plugin-rev'));
   const body = (await res.json().catch(() => ({}))) as T & { error?: string; code?: string };
   // 页面上的插件已经过时：重读一次，用户看到现状后再决定
-  if (res.status === 409 && body.code === 'write_conflict') await loadPlugins();
+  if (res.status === 409 && (body.code === 'write_conflict' || body.code === 'install_conflict')) await loadPlugins();
   if (!res.ok) throw new Error(body.error ?? t('ui.error.requestFailed', { status: res.status }));
   return body;
 }
@@ -632,7 +632,11 @@ function ConfigSheet({
                     autoComplete="off"
                     placeholder={isSet ? t('plugins.config.secretSet') : t('plugins.config.enterValue')}
                     value={secrets[k] ?? ''}
-                    onChange={(e) => setSecrets((s) => ({ ...s, [k]: e.currentTarget.value }))}
+                    onChange={(e) => {
+                      // 更新函数可能延后执行，那时 currentTarget 已清空：先取值
+                      const { value } = e.currentTarget;
+                      setSecrets((s) => ({ ...s, [k]: value }));
+                    }}
                   />
                 </Cell>
               );

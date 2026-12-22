@@ -36,6 +36,7 @@ before(async () => {
         export { NativeSurface } from './app/src/plugins/NativeRenderer.tsx';
         export { pluginEntities, resolveEntity } from './app/src/plugins/entities.ts';
         export { pickSections, sectionCandidates } from './app/src/plugins/runtime.ts';
+        export { entityPayload } from './app/src/plugins/EditorSchemaSection.tsx';
         export { createElement } from 'react';
         export { renderToStaticMarkup } from 'react-dom/server';
         export { flatten, setLocale, setLocaleOverlay } from './shared/i18n.ts';
@@ -516,4 +517,12 @@ test('安全审查回归：文案模板里同一个变量最多写两次，小�
   const tree = (n) => validateUITree({ type: 'Text', text: { template: '{a}'.repeat(n), vars } });
   assert.ok(tree(2).ok);
   assert.equal(tree(3).ok, false);
+});
+
+test('编辑页只提交改过的分区：升级后留下的旧分区不随保存送出', () => {
+  const draft = { 'dev.fictional.fields': { version: 3, data: { old: { a: 1 }, current: { a: 2 }, other: { a: 3 } } } };
+  assert.deepEqual(app.entityPayload(draft, { 'dev.fictional.fields': ['current'], 'dev.fictional.gone': ['x'] }), {
+    'dev.fictional.fields': { version: 3, data: { current: { a: 2 } } },
+  });
+  assert.deepEqual(app.entityPayload(draft, {}), {});
 });

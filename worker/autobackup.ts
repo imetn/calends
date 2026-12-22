@@ -327,19 +327,20 @@ export async function scheduledAutoBackup(env: Env, now: number): Promise<void> 
   try {
     const c = await getConfig(env);
     if (!c?.enabled) return;
-    const status = await getStatus(env);
-    let due: boolean;
-    try {
-      due = backupDue(c, status, await getRev(env), now, await getPluginChangeRev(env));
-    } catch (e) {
-      // 判断不了有没有改动：这次不备份，记成失败并按失败退避
-      await putKv(env, STATUS_KEY, { ...status, lastTryAt: now, failures: (status.failures ?? 0) + 1, lastError: e instanceof Error ? e.message : String(e) });
-      throw e;
-    }
-    if (due) await runAutoBackup(env, { now });
+    if (backupDue(c, await getStatus(env), await getRev(env), now, await getPluginChangeRev(env))) await runAutoBackup(env, { now });
   } catch (e) {
     console.error('[autobackup]', e);
+    await noteFailure(env, now, e).catch((x) => console.error('[autobackup] status', x));
   }
+}
+
+/** 备份开始之前就读不到配置、状态或改动时补记一次失败，按失败退避；重读不到就只留日志，不拿空状态盖掉原来的 */
+async function noteFailure(env: Env, now: number, e: unknown): Promise<void> {
+  if (!(await getConfig(env))?.enabled) return;
+  const status = await getStatus(env);
+  // 备份过程中的失败 runAutoBackup 自己记过了
+  if (status.lastTryAt === now) return;
+  await putKv(env, STATUS_KEY, { ...status, lastTryAt: now, failures: (status.failures ?? 0) + 1, lastError: e instanceof Error ? e.message : String(e) });
 }
 
 /** 整体替换账本之前调用：开着自动备份就先备份一份，失败返回错误文案（调用方据此放弃替换） */

@@ -113,7 +113,7 @@
 | `catalogs`       | 4    | 每包最多 500 个服务                                                                                                                                                                 |
 | `webhooks`       | 4    | `POST` 或 `PUT`，最多 8 个字段、16 个请求头、8,192 字符的请求体。占位符：`{{digest.*}}`、`{{config.<字段>}}`、`{{secret.<字段>}}`                                                   |
 | `cards`          | 8    | 卡位 `overview`、`report`、`public.widget`                                                                                                                                          |
-| `editorSections` | 4    | 订阅编辑器里按 Schema 画的一节，存为插件的实体数据                                                                                                                                  |
+| `editorSections` | 4    | 订阅编辑器里按 Schema 画的一节，存为插件的实体数据；不再声明的分区数据保留，只是不再显示                                                                                            |
 | `surfaces`       | 12   | 见[界面与操作](#界面与操作)                                                                                                                                                         |
 | `actions`        | 8    | `{ id, on, title, icon?, opens }`                                                                                                                                                   |
 | `collections`    | 8    | 见[集合声明](#集合声明)                                                                                                                                                             |

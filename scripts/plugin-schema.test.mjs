@@ -525,7 +525,7 @@ const put = async (env, path, body) => {
     env,
     full,
   );
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: await res.json(), rev: res.headers.get('x-calends-plugin-rev') };
 };
 
 test('回归：打开授权或升级改了分区结构之后，备份仍能恢复；存得进去的配置一定恢复得回来', async () => {
@@ -675,4 +675,91 @@ test('回归：备份冲突回 409；自动备份判断不了改动时记失败�
     (await env.DB.prepare("SELECT value FROM kv WHERE key LIKE 'autobackup%' AND value LIKE '%fictional read failure%'").first()).value,
   );
   assert.equal(status.failures, 1);
+});
+
+test('回归：能存进去的扩展数据一定恢复得回来；升级后不再声明的旧分区不挡住保存，也不丢', async () => {
+  const id = 'dev.fictional.page';
+  const nest = (n, leaf) => (n ? { type: 'object', properties: { a: nest(n - 1, leaf) } } : leaf);
+  const value = (n) => (n ? { a: value(n - 1) } : 1);
+  const withSections = (version, sections) =>
+    bundle({
+      version,
+      capabilities: { data: [], writes: ['plugin:entity'], contexts: ['app'], egress: [] },
+      contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }], editorSections: sections.map((x) => ({ title: 'Fictional', ...x })) },
+    });
+  const env = await freshEnv('sections');
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  // 分区 ID 是扩展数据的键：原型相关的名字安装时就拒绝
+  for (const bad of ['constructor', 'prototype'])
+    await assert.rejects(installBundle(env, withSections('1.0.0', [{ id: bad, schema: nest(1, { type: 'integer' }) }])), (e) => e.status === 400, bad);
+  // Schema 允许的最深一层
+  await installBundle(env, withSections('1.0.0', [{ id: 'old', schema: nest(7, { type: 'integer' }) }]));
+  const save = (body, name = 'Fictional s1') =>
+    worker.fetch(
+      new Request('http://localhost/api/subscriptions/s1', {
+        method: 'PUT',
+        body: JSON.stringify({ ...sub('s1'), name, pluginEntities: { [id]: body } }),
+        headers: { 'content-type': 'application/json' },
+      }),
+      { ...env, DEV_BYPASS_AUTH: '1' },
+      { waitUntil() {}, passThroughOnException() {} },
+    );
+  assert.equal((await save({ version: 0, data: { old: value(7) } })).status, 200);
+  await installBundle(env, withSections('2.0.0', [{ id: 'current', schema: nest(1, { type: 'integer' }) }]));
+  await restoreAll(env, parseBackup(JSON.parse(JSON.stringify(await exportAll(env)))));
+  const { version, data } = (await readEntities(env, 'subscription', 's1'))[id];
+  assert.deepEqual(data, { old: value(7) });
+  assert.equal((await save({ version, data: { current: { a: 5 } } }, 'Fictional renamed')).status, 200);
+  assert.deepEqual((await readEntities(env, 'subscription', 's1'))[id].data, { old: value(7), current: { a: 5 } });
+  assert.equal((await loadState(env, false)).subscriptions[0].name, 'Fictional renamed');
+  // 旧页面拿旧版本号来存：照样冲突，不会合并进别处刚改的数据
+  assert.equal((await save({ version, data: { current: { a: 6 } } })).status, 409);
+  // 直接改不再声明的分区仍然拒绝
+  assert.equal((await save({ version: version + 1, data: { old: value(7) } })).status, 400);
+});
+
+test('回归：配置不全时点启用失败，接着填好配置能一次存上', async () => {
+  const id = 'dev.fictional.page';
+  const env = await freshEnv('enable-invalid');
+  const required = { config: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] } };
+  await installBundle(env, bundle(required));
+  const shown = await getPlugin(env, id);
+  assert.deepEqual([shown.status, shown.lastError], ['disabled', 'invalid_config']);
+  const failed = await put(env, `${id}/enabled`, { etag: shown.etag, enabled: true });
+  assert.deepEqual([failed.status, failed.body.code], [400, 'invalid_config']);
+  assert.equal(failed.rev, String(await getPluginRev(env)));
+  assert.equal((await put(env, `${id}/config`, { etag: shown.etag, config: { key: 'fictional' } })).status, 200);
+  assert.equal((await put(env, `${id}/enabled`, { etag: (await getPlugin(env, id)).etag, enabled: true })).status, 200);
+});
+
+test('回归：自动备份读配置、读上次状态失败时也记一次失败；一直读不到就不动原状态', async () => {
+  const { scheduledAutoBackup } = await import('../worker/autobackup.ts');
+  for (const [key, times, failures] of [
+    ['autobackup', 1, 1],
+    ['autobackupStatus', 1, 1],
+    ['autobackupStatus', 9, 0],
+  ]) {
+    const env = await freshEnv('autobackup-preflight');
+    await putKv(env, 'autobackup', { enabled: true, kind: 's3', keep: 3 });
+    await putKv(env, 'autobackupStatus', { lastAt: 1, failures: 0 });
+    let left = times;
+    const flaky = {
+      ...env,
+      DB: {
+        batch: (st) => env.DB.batch(st),
+        prepare: (sql) => {
+          const st = env.DB.prepare(sql);
+          return {
+            bind: (...a) => {
+              if (sql.startsWith('SELECT value') && a[0] === key && left-- > 0) throw new Error('fictional read failure');
+              return st.bind(...a);
+            },
+          };
+        },
+      },
+    };
+    await scheduledAutoBackup(flaky, Date.now());
+    const status = JSON.parse((await env.DB.prepare("SELECT value FROM kv WHERE key = 'autobackupStatus'").first()).value);
+    assert.deepEqual([status.failures, status.lastAt], [failures, 1], `${key} x${times}`);
+  }
 });

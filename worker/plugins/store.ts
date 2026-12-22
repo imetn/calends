@@ -2,6 +2,7 @@
 // 数据在按需建的插件表里（见 schema.ts，从没装过插件的库没有这些表）；不碰账本数据、不推进账本 kv.rev。
 // 插件元数据改动推进 plugin_rev，kv、扩展数据与集合记录推进独立的 plugin_data_rev（都存核心 kv 的 plugins:* 键）。
 // 核心存储层（worker/store.ts）不导入这里：需要与账本同事务提交的语句，由调用方作为 extraStmts 传给它。
+import { t } from '../../shared/i18n.ts';
 import {
   HOST_CONFIG_KEYS,
   PLUGIN_ICON_MAX_BYTES,
@@ -155,7 +156,7 @@ export const pluginLiveGuardStmt = (env: Env, p: Pick<InstalledPlugin, 'id' | 'e
 
 const newEtag = () => crypto.randomUUID();
 /** 插件在读取之后被改过：整批没写 */
-const pluginChanged = () => bad('plugin changed elsewhere', 'write_conflict', 409);
+const pluginChanged = () => bad(t('server.writeConflict'), 'write_conflict', 409);
 
 /** 守卫失败的类型；其他错误返回 undefined */
 export function guardFailure(e: unknown): GuardKind | undefined {
@@ -729,7 +730,7 @@ async function installOnce(env: Env, b: PluginBundle, source: InstallSource, opt
     await commit(env, stmts);
   } catch (e) {
     const kind = guardFailure(e);
-    if (kind === 'cas' || kind === 'live') throw bad('plugin changed elsewhere', 'install_conflict', 409);
+    if (kind === 'cas' || kind === 'live') throw bad(t('server.writeConflict'), 'install_conflict', 409);
     if (kind === 'quota') throw bad(`at most ${MAX_PLUGINS} plugins`, 'too_many_plugins', 409);
     throw e;
   }
@@ -874,7 +875,8 @@ export async function setPluginEnabled(env: Env, id: string, enabled: boolean, e
     if (p.status === 'missing_assets' && !(await PluginAssetStore.complete(env, p.manifest))) throw bad('plugin assets are missing', 'missing_assets', 409);
     const cfg = effectiveConfig(p);
     if (!cfg.ok) {
-      await write('disabled', 'invalid_config');
+      // 已经是这个状态就不重写：换了版本戳，用户接着保存正确配置会被当成旧页面
+      if (p.status !== 'disabled' || p.lastError !== 'invalid_config') await write('disabled', 'invalid_config');
       throw issuesError('invalid_config', cfg.issues);
     }
   }
@@ -1112,6 +1114,7 @@ export interface EntityFieldError {
 
 /**
  * 编辑页插件分区的数据：逐个插件按它声明的 editorSections Schema 校验并重建，全部通过才返回写入语句（含 plugin_data_rev 推进）。
+ * 只需带改过的分区：没带的（包括升级后不再声明、编辑页已经画不出来的旧分区）按库里的原样保留，不重新校验，免得旧数据挡住整次保存。
  * 未启用、已撤销、没声明分区或带了未声明分区的插件一律拒绝；任何一处不合格都返回字段错误，不写入任何东西。
  */
 export async function prepareEntityWrites(
@@ -1127,6 +1130,7 @@ export async function prepareEntityWrites(
   const [{ plugins }, revoked] = await Promise.all([listPlugins(env), knownRevokedIds(env)]);
   const errors: EntityFieldError[] = [];
   const stmts: D1PreparedStatement[] = [];
+  const stored = await readEntities(env, entityType, entityId);
   for (const [pluginId, entry] of Object.entries(raw as EntityInput)) {
     const p = plugins.find((x) => x.id === pluginId);
     const sections = p?.manifest.contributes.editorSections ?? [];
@@ -1140,7 +1144,8 @@ export async function prepareEntityWrites(
       errors.push({ pluginId, path: '$', code: 'invalid-entry' });
       continue;
     }
-    const clean: Record<string, unknown> = {};
+    // 版本对不上时整批会被行级守卫回滚，所以这里合并进去的一定是调用方看到的那一版
+    const clean: Record<string, unknown> = { ...stored[pluginId]?.data };
     for (const [sectionId, value] of Object.entries(data)) {
       const section = sections.find((s) => s.id === sectionId);
       if (!section) {
@@ -1168,7 +1173,7 @@ export async function saveEntities(env: Env, entityType: string, entityId: strin
     try {
       await env.DB.batch(r.stmts);
     } catch (e) {
-      if (isEntityConflict(e)) throw bad('plugin data changed elsewhere', 'write_conflict', 409);
+      if (isEntityConflict(e)) throw bad(t('server.writeConflict'), 'write_conflict', 409);
       throw e;
     }
   }

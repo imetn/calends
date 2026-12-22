@@ -346,13 +346,19 @@ export async function pluginRoutes(req: Request, env: Env, path: string): Promis
   try {
     const res = await route(req, env, path);
     if (res.headers.has('x-calends-plugin-rev') || !res.headers.get('content-type')?.includes('json')) return res;
-    const headers = new Headers(res.headers);
-    headers.set('x-calends-plugin-rev', String(await getPluginRev(env)));
-    return new Response(res.body, { status: res.status, headers });
+    return withRev(res, await getPluginRev(env));
   } catch (e) {
-    if (e instanceof HttpError) return errorResponse(e);
-    throw e;
+    if (!(e instanceof HttpError)) throw e;
+    // 失败也可能改了插件状态（配置不合格而停用）：带上版本让页面重读；版本读不到时照样回原来的错误
+    const rev = await getPluginRev(env).catch(() => undefined);
+    return rev === undefined ? errorResponse(e) : withRev(errorResponse(e), rev);
   }
+}
+
+function withRev(res: Response, rev: number): Response {
+  const headers = new Headers(res.headers);
+  headers.set('x-calends-plugin-rev', String(rev));
+  return new Response(res.body, { status: res.status, headers });
 }
 
 async function route(req: Request, env: Env, path: string): Promise<Response> {

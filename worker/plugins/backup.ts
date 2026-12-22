@@ -5,6 +5,7 @@ import {
   COLLECTION_ID_RE,
   PLUGIN_ID_RE,
   PLUGIN_RECORD_ID_RE,
+  isLocalId,
   sanitizeValue,
   validateCapabilities,
   validateCollections,
@@ -282,8 +283,13 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
     if (enc.encode(serialized).byteLength > ENTITY_MAX_BYTES) return fail();
     // 升级可能改过分区的 Schema，旧数据留在库里：对得上的按 Schema 重建，对不上的原样带回，不因此拒收整本账
     const issues: Issue[] = [];
-    const data = sanitizeValue(x.data, '$', 1, issues) as Record<string, unknown>;
-    if (issues.length || !isObj(data)) return fail();
+    // 与保存时同一套规则：每个分区的值各自从第 1 层量深度，外面这层分区映射不算
+    const data: Record<string, unknown> = {};
+    for (const [section, value] of Object.entries(x.data)) {
+      if (!isLocalId(section)) return fail();
+      data[section] = sanitizeValue(value, '$', 1, issues);
+    }
+    if (issues.length) return fail();
     for (const section of byId.get(x.pluginId)?.manifest.contributes.editorSections ?? []) {
       const checked = Object.hasOwn(data, section.id) ? validateJsonSchema(section.schema, data[section.id]) : undefined;
       if (checked?.ok) data[section.id] = checked.value;
