@@ -32,6 +32,16 @@ async function fixture(t) {
 
 const b64url = (bytes) => Buffer.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
+test('/assets/ 下找不到的文件回 404，不把首页当脚本返回；页面路由照常回首页', async (t) => {
+  const { call } = await fixture(t);
+  const missing = await call('/assets/index-gone.js');
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('cache-control'), 'no-store');
+  assert.equal((await call('/list')).status, 200);
+  const js = { fetch: async () => new Response('ok()', { headers: { 'content-type': 'text/javascript' } }) };
+  assert.equal((await call('/assets/index-here.js', {}, { ASSETS: js })).status, 200);
+});
+
 test('同步令牌经助手 apply 不能改公开页、通知渠道和偏好', async (t) => {
   const { env, call } = await fixture(t);
   const { token } = await createSyncToken(env, 'Fictional phone');

@@ -1163,6 +1163,10 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
       });
     }
     const asset = await env.ASSETS.fetch(new Request(url, req));
+    // 找不到的文件会回落成首页；/assets/ 下只有脚本和样式，回 200 的 HTML 会被离线缓存记成空白页，如实回 404
+    if (url.pathname.startsWith('/assets/') && asset.headers.get('content-type')?.includes('text/html')) {
+      return new Response('not found', { status: 404, headers: { 'cache-control': 'no-store' } });
+    }
     // Assets 对 index.html 等的规范化重定向也必须留在当前安装前缀下。
     const location = asset.headers.get('location');
     if (prefix && asset.status >= 300 && asset.status < 400 && location) {

@@ -38,6 +38,33 @@
                 document.documentElement.style.setProperty(k, v[k]);
         }
       } catch (e) {}
+      // 刚部署完的几分钟里，新脚本可能还没同步到就近节点：画面出来前有任何一块没加载成功，就隔几秒重载，最多 5 次，不停在空白页（画面出来后由 main.tsx 清零）
+      var retrying = false;
+      function retryBoot() {
+        if (retrying) return;
+        try {
+          var app = document.getElementById('app');
+          if (app && app.childElementCount) return;
+          var n = Number(sessionStorage.getItem('ledger:boot-retry')) || 0;
+          if (n >= 5 || !navigator.onLine) return;
+          sessionStorage.setItem('ledger:boot-retry', n + 1);
+          retrying = true;
+          setTimeout(
+            function () {
+              location.reload();
+            },
+            1000 * (n + 1),
+          );
+        } catch (e) {}
+      }
+      addEventListener(
+        'error',
+        function (e) {
+          if (e.target && e.target.tagName === 'SCRIPT') retryBoot();
+        },
+        true,
+      );
+      addEventListener('unhandledrejection', retryBoot);
     </script>
   </head>
   <body>

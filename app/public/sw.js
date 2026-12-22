@@ -7,6 +7,8 @@ const SHELL = `${PREFIX}shell-${VERSION}`;
 const DATA = `${PREFIX}data-${VERSION}`;
 // 与 app/src/app.tsx 的路由一致
 const PAGES = /^(|login|public|overview|list|calendar|report|wallet|family|family\/people|behalf|assistant|connect|settings|settings\/(public|plugins)|plugins\/[^/]+|cat\/[^/]+)\/?$/;
+// 静态文件拿到 HTML，说明部署刚换版、文件还没同步到就近节点（回落成了首页）：不缓存，旧缓存里有也不用，否则会一直空白
+const isPage = (res) => /text\/html/.test(res.headers.get('content-type') || '');
 const match = async (name, request) => (await caches.open(name)).match(request);
 
 self.addEventListener('install', (e) => {
@@ -60,8 +62,8 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com|icons\.duckduckgo\.com/.test(url.host)) {
     e.respondWith(
-      match(SHELL, req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok || res.type === 'opaque') {
+      match(SHELL, req).then((hit) => hit && !isPage(hit) ? hit : fetch(req).then((res) => {
+        if (res.type === 'opaque' || (res.ok && !isPage(res))) {
           const copy = res.clone();
           e.waitUntil(caches.open(SHELL).then((c) => c.put(req, copy)));
         }

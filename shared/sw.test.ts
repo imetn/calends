@@ -91,3 +91,55 @@ test('子路径 SW 的预缓存、旧缓存清理和 API 请求不跨安装作�
   worker.request('/claude/settings/plugins', 'navigate');
   assert.ok(worker.getResponse());
 });
+
+test('静态文件拿到首页 HTML 时不缓存，缓存里已有的坏内容也不用', async () => {
+  const store = new Map<string, Response>();
+  const listeners: Record<string, (event: unknown) => void> = {};
+  let online: () => Response = () => new Response('');
+  runInNewContext(readFileSync(new URL('../app/public/sw.js', import.meta.url), 'utf8'), {
+    URL,
+    Response,
+    location: { origin: 'https://demo.example' },
+    self: {
+      registration: { scope: 'https://demo.example/' },
+      addEventListener: (key: string, handler: (event: unknown) => void) => {
+        listeners[key] = handler;
+      },
+    },
+    caches: {
+      open: async () => ({
+        match: async (req: { url: string }) => store.get(req.url)?.clone(),
+        put: async (req: { url: string }, res: Response) => void store.set(req.url, res),
+      }),
+    },
+    fetch: async () => online(),
+  });
+  const url = 'https://demo.example/assets/index-fict.js';
+  const get = async () => {
+    const pending: Promise<unknown>[] = [];
+    let out: Promise<Response> | undefined;
+    listeners.fetch({
+      request: { url, method: 'GET', mode: 'cors' },
+      waitUntil: (p: Promise<unknown>) => pending.push(p),
+      respondWith: (p: Promise<Response>) => {
+        out = p;
+      },
+    });
+    const text = await (await out!).text();
+    await Promise.all(pending);
+    return text;
+  };
+  const page = () => new Response('<html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  const script = () => new Response('ok()', { headers: { 'content-type': 'text/javascript' } });
+  online = page;
+  await get();
+  assert.equal(store.size, 0);
+  store.set(url, page());
+  online = script;
+  assert.equal(await get(), 'ok()');
+  // 好内容进了缓存，之后断网也能用
+  online = () => {
+    throw new Error('offline');
+  };
+  assert.equal(await get(), 'ok()');
+});
