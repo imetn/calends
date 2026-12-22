@@ -338,6 +338,9 @@ const manifestIdOf = (b: Record<string, unknown>): unknown =>
 const REVOKED_BLOCKED =
   /^(?:assets\/|rollback(?:\/preview)?$|proposals$|kv(?:\/|$)|records(?:\/|$)|refs$|fx\/sync$|import\/parse$|webhook\/test$|public-snapshot$)/;
 
+/** 页面上看到的那一份插件的版本戳：改配置、密钥、授权与启用时核对，旧页面不会改到换了来源的插件 */
+const etagOf = (b: Record<string, unknown>) => (typeof b.etag === 'string' ? b.etag : undefined);
+
 /** 已登录的插件接口；调用前已通过登录、同源与写守卫 */
 export async function pluginRoutes(req: Request, env: Env, path: string): Promise<Response> {
   try {
@@ -557,12 +560,12 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid enabled', 'invalid_request');
     // 已吊销的插件只能停用，不能重新启用
     if (b.enabled) await assertNotRevoked(env, id);
-    return json({ plugin: await view(env, await setPluginEnabled(env, id, b.enabled)) });
+    return json({ plugin: await view(env, await setPluginEnabled(env, id, b.enabled, etagOf(b))) });
   }
   if (rest === 'config' && method === 'PUT') {
     const b = await asObject(req);
     // 通用配置接口：请求里的宿主开关被丢弃，已有的原样保留（只有 /outbox/enabled 与 /mcp 能改）
-    return json({ plugin: await view(env, await setPluginConfig(env, id, { config: b.config, secrets: b.secrets })) });
+    return json({ plugin: await view(env, await setPluginConfig(env, id, { config: b.config, secrets: b.secrets }, { expected: etagOf(b) })) });
   }
   if (rest.startsWith('assets/') && method === 'GET') return assetResponse(req, env, id, rest.slice('assets/'.length));
   if (rest === 'kv' && method === 'GET') return json({ kv: await listKv(env, id) });
@@ -604,7 +607,7 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
       if (b.enabled) await assertNotRevoked(env, id);
       // 关闭投递时在同一个事务里清掉尚未发出的待投递快照，防止日后重新打开时把旧数据发出去
       const also = b.enabled ? [] : [env.DB.prepare("DELETE FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(id)];
-      const updated = await setPluginConfig(env, id, { grants: { outboxEnabled: b.enabled } }, also);
+      const updated = await setPluginConfig(env, id, { grants: { outboxEnabled: b.enabled } }, { expected: etagOf(b) ?? p.etag, also });
       return json({ plugin: await view(env, updated) });
     }
   }
@@ -620,7 +623,7 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     if (b.readEnabled) await assertNotRevoked(env, id);
     // 关掉只读授权时写令牌放行一并关掉；没带写令牌选项时保持现值
     const grants = { mcpReadEnabled: b.readEnabled, mcpAllowWriteToken: b.readEnabled ? b.allowWriteToken : false };
-    return json({ plugin: await view(env, await setPluginConfig(env, id, { grants })) });
+    return json({ plugin: await view(env, await setPluginConfig(env, id, { grants }, { expected: etagOf(b) ?? p.etag })) });
   }
   if (rest === 'webhook/test' && method === 'POST') {
     const b = await asObject(req);

@@ -368,13 +368,17 @@ test('备份 v6：插件、扩展数据、KV 与主题往返；没有资源的�
   const tampered = JSON.parse(JSON.stringify(b));
   tampered.plugins.installed[0].manifest.tier = 9;
   assert.throws(() => parseBackup(tampered));
-  // 备份里的 KV 超限或扩展数据违反 Schema：整份恢复拒绝，原账本不变
+  // 备份里的 KV 或扩展数据超限：整份恢复拒绝，原账本不变
   const badKv = JSON.parse(JSON.stringify(b));
   badKv.plugins.kv.push({ pluginId: 'dev.fictional.fields', key: 'huge', value: 'x'.repeat(70 * 1024), updatedAt: '2026-01-01T00:00:00Z' });
   assert.throws(() => parseBackup(badKv));
+  const hugeEntity = JSON.parse(JSON.stringify(b));
+  hugeEntity.plugins.entities[0].data = { warranty: { note: 'x'.repeat(40 * 1024) } };
+  assert.throws(() => parseBackup(hugeEntity));
   const badEntity = JSON.parse(JSON.stringify(b));
   badEntity.plugins.entities[0].data = { warranty: { months: 'not-a-number' } };
-  assert.throws(() => parseBackup(badEntity));
+  // 只是对不上当前 Schema（升级后留下的旧数据就是这样）：原样带回，不拖累整本账
+  assert.deepEqual(parseBackup(badEntity).plugins.entities[0].data, { warranty: { months: 'not-a-number' } });
   // 恢复明文备份会清掉目标库残留的旧密钥（整库替换语义）
   await setPluginConfig(dst, 'dev.fictional.hook', { secrets: { token: 'stale-secret' } });
   assert.deepEqual(await readSecrets(dst, 'dev.fictional.hook'), { token: 'stale-secret' });

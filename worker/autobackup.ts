@@ -324,11 +324,19 @@ export async function runAutoBackup(env: Env, o: { force?: boolean; reason?: 'be
 
 /** 定时任务入口：到点才备份，失败只记日志与状态，不影响提醒和汇率 */
 export async function scheduledAutoBackup(env: Env, now: number): Promise<void> {
-  const c = await getConfig(env);
-  if (!c?.enabled) return;
-  if (!backupDue(c, await getStatus(env), await getRev(env), now, await getPluginChangeRev(env))) return;
   try {
-    await runAutoBackup(env, { now });
+    const c = await getConfig(env);
+    if (!c?.enabled) return;
+    const status = await getStatus(env);
+    let due: boolean;
+    try {
+      due = backupDue(c, status, await getRev(env), now, await getPluginChangeRev(env));
+    } catch (e) {
+      // 判断不了有没有改动：这次不备份，记成失败并按失败退避
+      await putKv(env, STATUS_KEY, { ...status, lastTryAt: now, failures: (status.failures ?? 0) + 1, lastError: e instanceof Error ? e.message : String(e) });
+      throw e;
+    }
+    if (due) await runAutoBackup(env, { now });
   } catch (e) {
     console.error('[autobackup]', e);
   }

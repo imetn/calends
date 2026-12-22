@@ -924,22 +924,21 @@ test('回归：跨来源覆盖与跨来源回滚都关掉 outboxEnabled 与 MCP 
   assert.equal((await previewRollback(env, PID)).sourceChanged, false);
 });
 
-test('回归：回滚绑定版本号与快照时间；并发改的用户配置不被覆盖；主题在同批清掉', async () => {
+test('回归：回滚与并发改动撞上时整批不写；重试后保留刚改的用户配置；主题在同批清掉', async () => {
   const env = await freshEnv('rollback-cas');
   const themed = (version, themes) => ledgerManifest({ version, contributes: { ...ledgerManifest().contributes, themes } });
   const theme = { id: 'night', name: 'Night', targets: ['app'], light: { accent: '#1d4ed8' } };
   await installBundle(env, { manifest: themed('1.0.0', []) });
   await installBundle(env, { manifest: themed('1.1.0', [theme]) });
-  // 回滚槽位在读取后被换掉（另一路升级写了新快照）：整批回滚
-  const swap = hooked(env, /UPDATE plugins SET version/, () =>
-    env.DB.prepare("UPDATE plugins SET previous = json_set(previous, '$.savedAt', 'swapped') WHERE id = ?1").bind(PID).run(),
-  );
+  // 读取后插件被别处改过（另一路升级、回滚或改配置都会换版本戳）：整批回滚
+  const swap = hooked(env, /UPDATE plugins SET version/, () => setPluginConfig(env, PID, { config: {} }));
   await rejects(rollbackPlugin(swap, PID, { expectedCurrentVersion: '1.1.0' }), 409, 'version_mismatch');
   assert.equal((await getPlugin(env, PID)).version, '1.1.0');
   // 并发改配置：同源回滚保留新配置
   await setActiveTheme(env, { pluginId: PID, themeId: 'night' });
   const cfg = hooked(env, /UPDATE plugins SET version/, () => setPluginConfig(env, PID, { config: { keep: 'concurrent' } }));
-  const back = await rollbackPlugin(cfg, PID, { expectedCurrentVersion: '1.1.0' });
+  await rejects(rollbackPlugin(cfg, PID, { expectedCurrentVersion: '1.1.0' }), 409, 'version_mismatch');
+  const back = await rollbackPlugin(env, PID, { expectedCurrentVersion: '1.1.0' });
   assert.equal(back.version, '1.0.0');
   assert.deepEqual(back.userConfig, { keep: 'concurrent' });
   assert.equal(await env.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:active_theme'").first(), null);

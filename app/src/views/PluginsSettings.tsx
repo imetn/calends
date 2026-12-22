@@ -84,7 +84,9 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: { 'content-type': 'application/json', accept: 'application/json', ...init.headers },
   });
   notePluginRev(res.headers.get('x-calends-plugin-rev'));
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string; code?: string };
+  // 页面上的插件已经过时：重读一次，用户看到现状后再决定
+  if (res.status === 409 && body.code === 'write_conflict') await loadPlugins();
   if (!res.ok) throw new Error(body.error ?? t('ui.error.requestFailed', { status: res.status }));
   return body;
 }
@@ -554,7 +556,7 @@ function ConfigSheet({
     });
   const saveConfig = () =>
     run(async () => {
-      const body: { config: Record<string, unknown>; secrets?: Record<string, string> } = { config };
+      const body: { etag: string; config: Record<string, unknown>; secrets?: Record<string, string> } = { etag: p.etag, config };
       const filled = Object.fromEntries(Object.entries(secrets).filter(([, v]) => v.length > 0));
       if (Object.keys(filled).length) body.secrets = filled;
       await call(`/${id}/config`, { method: 'PUT', body: JSON.stringify(body) });
@@ -569,13 +571,13 @@ function ConfigSheet({
     }, t('plugins.webhook.sent'));
   const saveMcp = (readEnabled: boolean, allowWriteToken: boolean) =>
     run(async () => {
-      await call(`/${id}/mcp`, { method: 'PUT', body: JSON.stringify({ readEnabled, allowWriteToken }) });
+      await call(`/${id}/mcp`, { method: 'PUT', body: JSON.stringify({ etag: p.etag, readEnabled, allowWriteToken }) });
       await loadPlugins();
     }, t('plugins.config.saved'));
   const setDelivery = (enabled: boolean) =>
     run(
       async () => {
-        await call(`/${id}/outbox/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+        await call(`/${id}/outbox/enabled`, { method: 'PUT', body: JSON.stringify({ etag: p.etag, enabled }) });
         await loadPlugins();
       },
       t(enabled ? 'plugins.outbox.on' : 'plugins.outbox.off'),
@@ -747,7 +749,7 @@ function InstalledCard({
   const toggle = (enabled: boolean) =>
     run(
       async () => {
-        await call(`/${id}/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+        await call(`/${id}/enabled`, { method: 'PUT', body: JSON.stringify({ etag: p.etag, enabled }) });
         if (!enabled) resetSandbox(p.id);
         await loadPlugins();
       },

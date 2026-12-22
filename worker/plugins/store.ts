@@ -21,6 +21,7 @@ import {
   type PluginManifest,
   type PluginRisk,
   type RiskReason,
+  sanitizeValue,
 } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
@@ -42,8 +43,8 @@ export const asSourceType = (v: unknown): PluginSourceType => (PLUGIN_SOURCE_TYP
 
 export interface InstalledPlugin {
   id: string;
-  /** 安装实例号：只在服务端用，不给浏览器、不进备份 */
-  instance: string;
+  /** 版本戳：这一行的安装、清单、启停、配置或授权每改一次就换新；浏览器改配置时带回来核对，不进备份 */
+  etag: string;
   version: string;
   tier: 1 | 2 | 3;
   status: PluginStatus;
@@ -142,15 +143,19 @@ export const guardStmt = (env: Env, kind: GuardKind, failWhen: string, ...binds:
   ).bind(...binds);
 
 /**
- * 插件仍是读到的那次安装且已启用：放进插件数据写入的同一个 batch，与卸载、停用、卸载后重装并发时整批回滚，不留孤儿行。
- * 实例号在同来源升级与回滚时不变，卸载重装、换来源与恢复备份都会换新。
+ * 插件仍是读到的那一份（版本戳没变）：凡是先读插件再写库的操作都放进同一个 batch。
+ * 与卸载、重装、升级、停用、改授权、恢复备份并发时整批回滚；用量计数、集合记录等数据写入不换版本戳，互不冲突。
  */
-export const pluginLiveGuardStmt = (env: Env, p: Pick<InstalledPlugin, 'id' | 'instance'>): D1PreparedStatement =>
-  guardStmt(env, 'live', "(SELECT instance FROM plugins WHERE id = ?1 AND status = 'enabled') IS NOT ?2", p.id, p.instance);
+export const pluginGuardStmt = (env: Env, p: Pick<InstalledPlugin, 'id' | 'etag'>): D1PreparedStatement =>
+  guardStmt(env, 'live', '(SELECT etag FROM plugins WHERE id = ?1) IS NOT ?2', p.id, p.etag);
 
-/** 插件元数据自读取以来没有任何改动（安装、升级、授权、启停、恢复都会推进它）；配置保存与事件入队据此避免盖掉或绕过刚做的改动 */
-export const pluginRevGuardStmt = (env: Env, rev: number): D1PreparedStatement =>
-  guardStmt(env, 'cas', `(SELECT CAST(value AS INTEGER) FROM kv WHERE key = '${REV_KEY}') IS NOT ?1`, rev);
+/** 数据写入用：除版本戳外还要求插件已启用 */
+export const pluginLiveGuardStmt = (env: Env, p: Pick<InstalledPlugin, 'id' | 'etag'>): D1PreparedStatement =>
+  guardStmt(env, 'live', "(SELECT etag FROM plugins WHERE id = ?1 AND status = 'enabled') IS NOT ?2", p.id, p.etag);
+
+const newEtag = () => crypto.randomUUID();
+/** 插件在读取之后被改过：整批没写 */
+const pluginChanged = () => bad('plugin changed elsewhere', 'write_conflict', 409);
 
 /** 守卫失败的类型；其他错误返回 undefined */
 export function guardFailure(e: unknown): GuardKind | undefined {
@@ -163,7 +168,7 @@ const registry = new WeakMap<D1Database, { rev: number; plugins: InstalledPlugin
 
 interface PluginRow {
   id: string;
-  instance: string;
+  etag: string;
   version: string;
   tier: number;
   status: string;
@@ -198,7 +203,7 @@ function fromRow(r: PluginRow): InstalledPlugin {
   const lastError = valid ? r.last_error : 'invalid_manifest';
   return {
     id: r.id,
-    instance: r.instance,
+    etag: r.etag,
     version: r.version,
     tier: (r.tier === 2 || r.tier === 3 ? r.tier : 1) as 1 | 2 | 3,
     // 停用的保持停用，升级到新版后不会被顺带打开
@@ -217,7 +222,7 @@ function fromRow(r: PluginRow): InstalledPlugin {
 
 export const pluginRowsStmt = (env: Env) =>
   env.DB.prepare(
-    `SELECT id, instance, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error
+    `SELECT id, etag, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error
      FROM plugins ORDER BY installed_at, id`,
   );
 
@@ -431,7 +436,12 @@ function cleanConfig(raw: unknown, path: string): Record<string, unknown> {
   if (typeof raw !== 'object' || Array.isArray(raw)) throw bad(`${path} must be an object`, 'invalid_config');
   const s = JSON.stringify(raw);
   if (bytesOf(s) > 16 * 1024) throw bad(`${path} too large`, 'invalid_config', 413);
-  return JSON.parse(s, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v));
+  const value = JSON.parse(s, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v));
+  // 与恢复备份同一套键名、深度与数值规则：存得进去的配置一定恢复得回来
+  const issues: Issue[] = [];
+  sanitizeValue(value, path, 1, issues);
+  if (issues.length) throw issuesError('invalid_config', issues);
+  return value;
 }
 
 /** 密钥值：字符串、不超过 4096 字符、不含换行与 NUL（备份恢复用同一条规则） */
@@ -681,23 +691,14 @@ async function installOnce(env: Env, b: PluginBundle, source: InstallSource, opt
   const now = new Date().toISOString();
   const stmts = [
     ...(first ? pluginSchemaStmts(env) : []),
-    // 与读取之间有并发安装 / 升级：新装时行已出现、升级时版本或安装实例变了，整批回滚
-    prev
-      ? guardStmt(
-          env,
-          'cas',
-          '(SELECT version FROM plugins WHERE id = ?1) IS NOT ?2 OR (SELECT instance FROM plugins WHERE id = ?1) IS NOT ?3',
-          prev.id,
-          prev.version,
-          prev.instance,
-        )
-      : guardStmt(env, 'cas', '(SELECT id FROM plugins WHERE id = ?1) IS NOT NULL', manifest.id),
+    // 与读取之间有并发安装 / 升级：新装时行已出现、升级时插件有任何改动（含刚被停用），整批回滚
+    prev ? pluginGuardStmt(env, prev) : guardStmt(env, 'cas', '(SELECT id FROM plugins WHERE id = ?1) IS NOT NULL', manifest.id),
     ...(prev && upgrade?.versionChanged ? [snapshotStmt(env, prev.id, now)] : []),
     ...(await PluginAssetStore.writeStmts(env, items, { repair })),
     env.DB.prepare(
-      `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error, instance)
+      `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error, etag)
        VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?12, ?6, ?7, ?8, ?9, ?9, ?10, ?14)
-       ON CONFLICT(id) DO UPDATE SET instance = excluded.instance, version = excluded.version, tier = excluded.tier, status = excluded.status, manifest = excluded.manifest,
+       ON CONFLICT(id) DO UPDATE SET etag = excluded.etag, version = excluded.version, tier = excluded.tier, status = excluded.status, manifest = excluded.manifest,
          source_type = excluded.source_type, source_ref = excluded.source_ref,
          user_config = CASE WHEN ?13 = 1 THEN ${stripHostGrantsSql('plugins.user_config')} ELSE plugins.user_config END,
          source_config = excluded.source_config, granted_caps = excluded.granted_caps, updated_at = excluded.updated_at, last_error = excluded.last_error`,
@@ -715,7 +716,7 @@ async function installOnce(env: Env, b: PluginBundle, source: InstallSource, opt
       sourceType,
       sourceRef,
       sourceChanged ? 1 : 0,
-      prev && !sourceChanged ? prev.instance : crypto.randomUUID(),
+      newEtag(),
     ),
     // 并发新装把总数推过上限时整批回滚
     guardStmt(env, 'quota', '(SELECT COUNT(*) FROM plugins) > ?1', MAX_PLUGINS),
@@ -728,7 +729,7 @@ async function installOnce(env: Env, b: PluginBundle, source: InstallSource, opt
     await commit(env, stmts);
   } catch (e) {
     const kind = guardFailure(e);
-    if (kind === 'cas') throw bad('plugin changed elsewhere', 'install_conflict', 409);
+    if (kind === 'cas' || kind === 'live') throw bad('plugin changed elsewhere', 'install_conflict', 409);
     if (kind === 'quota') throw bad(`at most ${MAX_PLUGINS} plugins`, 'too_many_plugins', 409);
     throw e;
   }
@@ -820,21 +821,13 @@ export async function rollbackPlugin(env: Env, id: string, b: { expectedCurrentV
   const now = new Date().toISOString();
   try {
     await commit(env, [
-      // 与读取之间有并发升级或回滚槽位被换掉：版本号或快照时间对不上整批回滚
-      guardStmt(
-        env,
-        'cas',
-        "(SELECT version FROM plugins WHERE id = ?1) IS NOT ?2 OR (SELECT json_extract(previous, '$.savedAt') FROM plugins WHERE id = ?1) IS NOT ?3 OR (SELECT instance FROM plugins WHERE id = ?1) IS NOT ?4",
-        id,
-        current.version,
-        rev.savedAt,
-        current.instance,
-      ),
+      // 回滚槽位与插件行一起改，版本戳没变即槽位也没变
+      pluginGuardStmt(env, current),
       env.DB.prepare(
         // 用户配置留在 SQL 里处理：并发改的配置不被读取时的快照覆盖，换来源时只去掉宿主授权
         `UPDATE plugins SET version = ?2, tier = ?3, manifest = ?4, source_type = ?5, source_ref = ?6, source_config = ?7, granted_caps = ?8,
            user_config = CASE WHEN ?9 = 1 THEN ${stripHostGrantsSql('user_config')} ELSE user_config END, status = ?10, last_error = ?11, updated_at = ?12,
-           instance = ?13, previous = NULL WHERE id = ?1`,
+           etag = ?13, previous = NULL WHERE id = ?1`,
       ).bind(
         id,
         rev.version,
@@ -848,42 +841,44 @@ export async function rollbackPlugin(env: Env, id: string, b: { expectedCurrentV
         status,
         cfg.ok ? null : 'invalid_config',
         now,
-        sourceChanged ? crypto.randomUUID() : current.instance,
+        newEtag(),
       ),
       env.DB.prepare('DELETE FROM plugin_public_snapshots WHERE plugin_id = ?1').bind(id),
       dropMissingThemeStmt(env, id, rev.manifest),
       ...(sourceChanged ? sourceChangeStmts(env, id) : []),
     ]);
   } catch (e) {
-    if (guardFailure(e) === 'cas') throw bad('plugin version changed', 'version_mismatch', 409);
+    if (guardFailure(e) === 'live') throw bad('plugin version changed', 'version_mismatch', 409);
     throw e;
   }
   return mustGet(env, id);
 }
 
-export async function setPluginEnabled(env: Env, id: string, enabled: boolean): Promise<InstalledPlugin> {
+/** 启停。启用要求插件仍是读到（或页面上看到，expected）的那一份；停用总是生效 */
+export async function setPluginEnabled(env: Env, id: string, enabled: boolean, expected?: string): Promise<InstalledPlugin> {
   const p = await mustGet(env, id);
+  const now = new Date().toISOString();
+  const write = async (status: PluginStatus, lastError: string | null) => {
+    try {
+      await commit(env, [
+        ...(enabled ? [pluginGuardStmt(env, p)] : []),
+        env.DB.prepare('UPDATE plugins SET status = ?2, last_error = ?3, updated_at = ?4, etag = ?5 WHERE id = ?1').bind(id, status, lastError, now, newEtag()),
+      ]);
+    } catch (e) {
+      throw guardFailure(e) === 'live' ? pluginChanged() : e;
+    }
+  };
   if (enabled) {
+    if (expected !== undefined && expected !== p.etag) throw pluginChanged();
     if (!manifestValid(p.manifest)) throw bad('this version is no longer supported', 'invalid_manifest', 409);
     if (p.status === 'missing_assets' && !(await PluginAssetStore.complete(env, p.manifest))) throw bad('plugin assets are missing', 'missing_assets', 409);
     const cfg = effectiveConfig(p);
     if (!cfg.ok) {
-      await commit(env, [
-        env.DB.prepare("UPDATE plugins SET status = 'disabled', last_error = 'invalid_config', updated_at = ?2 WHERE id = ?1").bind(
-          id,
-          new Date().toISOString(),
-        ),
-      ]);
+      await write('disabled', 'invalid_config');
       throw issuesError('invalid_config', cfg.issues);
     }
   }
-  await commit(env, [
-    env.DB.prepare('UPDATE plugins SET status = ?2, last_error = NULL, updated_at = ?3 WHERE id = ?1').bind(
-      id,
-      enabled ? 'enabled' : 'disabled',
-      new Date().toISOString(),
-    ),
-  ]);
+  await write(enabled ? 'enabled' : 'disabled', null);
   return mustGet(env, id);
 }
 
@@ -893,18 +888,17 @@ export type HostGrants = Partial<Record<(typeof HOST_CONFIG_KEYS)[number], boole
 /**
  * 改用户配置与密钥；新配置不合格时插件停用并记下原因（fail-closed）。
  * config 整体替换插件自己的配置，其中的宿主开关一律丢弃；宿主开关只经 grants 逐项改，其余保持库里的现值。
- * 读取之后插件元数据有任何改动（卸载、重装、换来源、恢复、别处改了授权）都整批不写，由用户重试：
- * 密钥不能留给另一份安装，刚关掉的授权也不能被旧请求写回来。also：同一事务里的附带语句。
+ * expected 是用户在页面上看到的那一份的版本戳：对不上，或读取之后插件又有改动，都整批不写，由用户重试：
+ * 密钥与授权不能交给另一份安装或另一个来源，刚关掉的授权也不能被旧请求写回来。also：同一事务里的附带语句。
  */
 export async function setPluginConfig(
   env: Env,
   id: string,
   b: { config?: unknown; secrets?: unknown; grants?: HostGrants },
-  also: D1PreparedStatement[] = [],
+  o: { expected?: string; also?: D1PreparedStatement[] } = {},
 ): Promise<InstalledPlugin> {
-  const { rev, plugins } = await listPlugins(env);
-  const p = plugins.find((x) => x.id === id);
-  if (!p) throw bad('plugin not found', 'not_found', 404);
+  const p = await mustGet(env, id);
+  if (o.expected !== undefined && o.expected !== p.etag) throw pluginChanged();
   const userConfig: Record<string, unknown> =
     b.config === undefined ? { ...p.userConfig } : { ...withoutHostGrants(cleanConfig(b.config, 'config')), ...hostGrantsOf(p.userConfig) };
   for (const [k, on] of Object.entries(b.grants ?? {})) {
@@ -914,24 +908,22 @@ export async function setPluginConfig(
   const cfg = effectiveConfig({ ...p, userConfig });
   const now = new Date().toISOString();
   const stmts = [
-    pluginRevGuardStmt(env, rev),
+    pluginGuardStmt(env, p),
     cfg.ok
       ? env.DB.prepare(
-          "UPDATE plugins SET user_config = ?2, updated_at = ?3, last_error = CASE WHEN last_error = 'invalid_config' THEN NULL ELSE last_error END WHERE id = ?1",
-        ).bind(id, JSON.stringify(userConfig), now)
-      : env.DB.prepare("UPDATE plugins SET user_config = ?2, updated_at = ?3, status = 'disabled', last_error = 'invalid_config' WHERE id = ?1").bind(
-          id,
-          JSON.stringify(userConfig),
-          now,
-        ),
+          "UPDATE plugins SET user_config = ?2, updated_at = ?3, etag = ?4, last_error = CASE WHEN last_error = 'invalid_config' THEN NULL ELSE last_error END WHERE id = ?1",
+        ).bind(id, JSON.stringify(userConfig), now, newEtag())
+      : env.DB.prepare(
+          "UPDATE plugins SET user_config = ?2, updated_at = ?3, etag = ?4, status = 'disabled', last_error = 'invalid_config' WHERE id = ?1",
+        ).bind(id, JSON.stringify(userConfig), now, newEtag()),
     ...secretStmts(env, id, b.secrets),
-    ...also,
+    ...(o.also ?? []),
   ];
   try {
     await commit(env, stmts);
   } catch (e) {
     const kind = guardFailure(e);
-    if (kind === 'cas') throw bad('plugin changed elsewhere', 'write_conflict', 409);
+    if (kind === 'live') throw pluginChanged();
     if (kind === 'quota') throw bad('too many secrets', 'invalid_secrets');
     throw e;
   }
@@ -943,12 +935,15 @@ export const OWNED_TABLES = ['plugin_data', 'plugin_secrets', 'plugin_outbox', '
 
 /** 卸载：插件自己的一切数据（含集合记录、用量与回滚槽位）一并删除；按哈希存的资源内容由定时清扫按引用回收 */
 export async function uninstallPlugin(env: Env, id: string): Promise<void> {
-  await mustGet(env, id);
+  const p = await mustGet(env, id);
   await commit(env, [
+    pluginGuardStmt(env, p),
     env.DB.prepare('DELETE FROM plugins WHERE id = ?1').bind(id),
     ...OWNED_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE plugin_id = ?1`).bind(id)),
     env.DB.prepare(`DELETE FROM kv WHERE key = '${THEME_KEY}' AND (NOT json_valid(value) OR json_extract(value, '$.pluginId') = ?1)`).bind(id),
-  ]);
+  ]).catch((e) => {
+    throw guardFailure(e) === 'live' ? pluginChanged() : e;
+  });
 }
 
 // ---------- 当前主题（存 kv 的 plugins:active_theme，绝不进核心设置） ----------
@@ -977,10 +972,13 @@ export async function setActiveTheme(env: Env, v: ActiveTheme | null): Promise<A
   const p = await mustGet(env, v.pluginId);
   if (!p.manifest.contributes.themes?.some((x) => x.id === v.themeId)) throw bad('theme not found', 'not_found', 404);
   await commit(env, [
+    pluginGuardStmt(env, p),
     env.DB.prepare(
       `INSERT INTO kv (key, value, updated_at) VALUES ('${THEME_KEY}', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     ).bind(JSON.stringify({ pluginId: v.pluginId, themeId: v.themeId })),
-  ]);
+  ]).catch((e) => {
+    throw guardFailure(e) === 'live' ? pluginChanged() : e;
+  });
   return { pluginId: v.pluginId, themeId: v.themeId };
 }
 
@@ -1259,6 +1257,7 @@ export async function pluginView(env: Env, p: InstalledPlugin, revoked: Readonly
     .first<{ version: string | null }>();
   return {
     id: p.id,
+    etag: p.etag,
     version: p.version,
     tier: p.tier,
     status: p.status,

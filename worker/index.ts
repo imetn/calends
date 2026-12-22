@@ -1178,6 +1178,7 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
   } catch (e) {
     if (e instanceof HttpError) return bad(e.message, e.status);
     if (e instanceof RevConflictError) return bad(e.message, 409);
+    if (e instanceof WriteConflict) return json({ error: e.message, code: e.code }, 409);
     console.error(e);
     return bad('server error', 500);
   }

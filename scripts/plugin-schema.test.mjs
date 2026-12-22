@@ -25,6 +25,7 @@ import { getPluginRev, upgradePluginSchema } from '../worker/plugins/schema.ts';
 import {
   PluginAssetStore,
   SECRET_MAX,
+  getActiveTheme,
   getPlugin,
   installBundle,
   isEntityConflict,
@@ -34,8 +35,10 @@ import {
   previewBundle,
   readEntities,
   readSecrets,
+  rollbackPlugin,
   setActiveTheme,
   setPluginConfig,
+  setPluginEnabled,
   sweepPluginOrphans,
   uninstallPlugin,
 } from '../worker/plugins/store.ts';
@@ -417,7 +420,7 @@ test('回归：旧请求不能把刚关掉的授权写回来，也不能把密�
   assert.deepEqual((await getPlugin(env, id)).userConfig, { a: 3, mcpReadEnabled: true });
 
   const b = parseBackup(JSON.parse(JSON.stringify(await exportAll(env))));
-  assert.equal(JSON.stringify(b).includes('instance'), false);
+  assert.equal(JSON.stringify(b).includes('etag'), false);
   const restoring = hooked(env, /INSERT INTO plugin_secrets/, () => restoreAll(env, b));
   await rejects(setPluginConfig(restoring, id, { secrets: { token: 'fictional-secret' } }), 409, 'write_conflict');
   assert.deepEqual(await readSecrets(env, id), {});
@@ -512,4 +515,164 @@ test('回归：两个冷启动同时升级插件结构，同一条数据迁移�
   const race = hooked(env, /record_rows = record_rows \+ 1/, () => upgradePluginSchema(env, next));
   await upgradePluginSchema(race, next);
   assert.equal((await env.DB.prepare('SELECT record_rows AS n FROM plugins').first()).n, 1);
+});
+
+/** 登录后的插件接口 */
+const put = async (env, path, body) => {
+  const full = `/api/plugins/${path}`;
+  const res = await pluginRoutes(
+    new Request(`https://ledger.example${full}`, { method: 'PUT', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+    env,
+    full,
+  );
+  return { status: res.status, body: await res.json() };
+};
+
+test('回归：打开授权或升级改了分区结构之后，备份仍能恢复；存得进去的配置一定恢复得回来', async () => {
+  const id = 'dev.fictional.page';
+  const reparse = async (env) => parseBackup(JSON.parse(JSON.stringify(await exportAll(env))));
+  const env = await freshEnv('restorable');
+  await installBundle(env, bundle());
+  // 正好顶到配置上限，再打开授权
+  const pad = 16 * 1024 - JSON.stringify({ note: '' }).length;
+  await setPluginConfig(env, id, { config: { note: 'x'.repeat(pad) } });
+  await setPluginConfig(env, id, { grants: { outboxEnabled: true, mcpReadEnabled: true } });
+  assert.equal((await reparse(env)).plugins.installed[0].userConfig.note.length, pad);
+  let deep = 1;
+  for (let i = 0; i < 40; i++) deep = { a: deep };
+  await rejects(setPluginConfig(env, id, { config: { deep } }), 400, 'invalid_config');
+
+  const section = (type) => ({
+    capabilities: { data: [], writes: ['plugin:entity'], contexts: ['app'], egress: [] },
+    contributes: {
+      surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }],
+      editorSections: [{ id: 'warranty', title: 'Warranty', schema: { type: 'object', properties: { months: { type } }, additionalProperties: false } }],
+    },
+  });
+  const e2 = await freshEnv('restorable-entity');
+  await upsert(e2, 'subscriptions', 's1', sub('s1'));
+  await installBundle(e2, bundle(section('integer')));
+  const write = async (months) => (await prepareEntityWrites(e2, 'subscription', 's1', { [id]: { data: { warranty: { months } } } })).stmts;
+  await e2.DB.batch(await write(3));
+  const stale = await write(4);
+  await installBundle(e2, bundle({ ...section('string'), version: '2.0.0' }));
+  // 按旧清单准备的写入不得在升级后落库
+  await assert.rejects(e2.DB.batch(stale), isEntityConflict);
+  const b = await reparse(e2);
+  const dst = await freshEnv('restorable-dst');
+  await restoreAll(dst, b);
+  assert.deepEqual((await readEntities(dst, 'subscription', 's1'))[id].data, { warranty: { months: 3 } });
+});
+
+test('回归：旧页面的配置、密钥与授权不会交给换了来源的插件', async () => {
+  const id = 'dev.fictional.page';
+  const env = await freshEnv('stale-page');
+  const read = {
+    collections: [{ id: 'items', schema: { type: 'object', properties: { title: { type: 'string' } } }, schemaVer: 1, indexes: [], mcpReadable: true }],
+  };
+  const withRecords = (version) =>
+    bundle({
+      version,
+      capabilities: { data: [], writes: ['plugin:records'], contexts: ['app'], egress: [] },
+      contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }], ...read },
+    });
+  await installBundle(env, withRecords('1.0.0'));
+  const seen = (await getPlugin(env, id)).etag;
+  const swap = () =>
+    installBundle(env, withRecords('2.0.0'), { sourceType: 'github', sourceRef: 'github:fictional/page@v2.0.0' }, { acceptSourceChange: true });
+  await swap();
+  for (const [path, body] of [
+    ['config', { config: {}, secrets: { token: 'fictional-secret' } }],
+    ['mcp', { readEnabled: true }],
+    ['enabled', { enabled: true }],
+  ]) {
+    const res = await put(env, `${id}/${path}`, { ...body, etag: seen });
+    assert.deepEqual([res.status, res.body.code], [409, 'write_conflict'], path);
+  }
+  assert.deepEqual(await readSecrets(env, id), {});
+  assert.deepEqual((await getPlugin(env, id)).userConfig, {});
+  // 带着现在的版本戳就能改；停用不受版本戳限制
+  const now = (await getPlugin(env, id)).etag;
+  const ok = await put(env, `${id}/mcp`, { readEnabled: true, etag: now });
+  assert.equal(ok.status, 200);
+  assert.notEqual(ok.body.plugin.etag, now);
+  assert.equal((await put(env, `${id}/enabled`, { enabled: false, etag: seen })).status, 200);
+});
+
+test('回归：升级、回滚、卸载与选主题不会盖掉刚做的停用、恢复与卸载', async () => {
+  const id = 'dev.fictional.page';
+  const env = await freshEnv('lifecycle');
+  await installBundle(env, bundle());
+  const off = () => setPluginEnabled(env, id, false);
+  await rejects(installBundle(hooked(env, /INSERT INTO plugins/, off), bundle({ version: '1.1.0' })), 409, 'install_conflict');
+  assert.equal((await getPlugin(env, id)).status, 'disabled');
+  assert.equal((await installBundle(env, bundle({ version: '1.1.0' }))).status, 'disabled');
+  await setPluginEnabled(env, id, true);
+  await rejects(rollbackPlugin(hooked(env, /UPDATE plugins SET version/, off), id, { expectedCurrentVersion: '1.1.0' }), 409, 'version_mismatch');
+  assert.equal((await getPlugin(env, id)).status, 'disabled');
+  // 卸载途中整本恢复：恢复出来的那份不被删掉
+  const b = parseBackup(JSON.parse(JSON.stringify(await exportAll(env))));
+  await rejects(
+    uninstallPlugin(
+      hooked(env, /DELETE FROM plugins/, () => restoreAll(env, b)),
+      id,
+    ),
+    409,
+    'write_conflict',
+  );
+  assert.equal((await listPlugins(env)).plugins.length, 1);
+  // 选主题途中卸载：不留下指向已卸载插件的主题
+  const theme = { id: 'night', name: 'Night', targets: ['app'], light: { accent: '#1d4ed8' } };
+  const themed = {
+    id: 'dev.fictional.theme',
+    name: 'Fictional Theme',
+    version: '1.0.0',
+    api: '^1.0',
+    tier: 1,
+    capabilities: { data: [], writes: [], contexts: ['app'], egress: [] },
+    contributes: { themes: [theme] },
+  };
+  await installBundle(env, { manifest: themed });
+  const race = hooked(env, /plugins:active_theme/, () => uninstallPlugin(env, themed.id));
+  await rejects(setActiveTheme(race, { pluginId: themed.id, themeId: 'night' }), 409, 'write_conflict');
+  assert.equal(await getActiveTheme(env), undefined);
+});
+
+test('回归：备份冲突回 409；自动备份判断不了改动时记失败，不中断其余定时任务', async () => {
+  const env = await freshEnv('backup-http', { r2: true });
+  let n = 0;
+  const busy = {
+    ...env,
+    DB: {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: async (st) => {
+        const out = await env.DB.batch(st);
+        if (st.some((q) => /SELECT data FROM subscriptions/.test(q.sql))) await upsert(env, 'methods', 'm', { id: 'm', name: `Fictional ${n++}` });
+        return out;
+      },
+    },
+    DEV_BYPASS_AUTH: '1',
+  };
+  for (const path of ['/api/backup', '/api/backup?files=1']) {
+    const res = await worker.fetch(new Request(`http://localhost${path}`), busy, { waitUntil() {}, passThroughOnException() {} });
+    assert.deepEqual([res.status, (await res.json()).code], [409, 'write_conflict'], path);
+  }
+
+  const { scheduledAutoBackup } = await import('../worker/autobackup.ts');
+  await putKv(env, 'autobackup', { enabled: true, kind: 's3', keep: 3 });
+  const unreadable = {
+    ...env,
+    DB: {
+      batch: (st) => env.DB.batch(st),
+      prepare: (sql) => {
+        if (/plugins:rev/.test(sql)) throw new Error('fictional read failure');
+        return env.DB.prepare(sql);
+      },
+    },
+  };
+  await scheduledAutoBackup(unreadable, Date.now());
+  const status = JSON.parse(
+    (await env.DB.prepare("SELECT value FROM kv WHERE key LIKE 'autobackup%' AND value LIKE '%fictional read failure%'").first()).value,
+  );
+  assert.equal(status.failures, 1);
 });

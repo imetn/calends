@@ -16,7 +16,17 @@ import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 import { RevConflictError, loadState, saveLedgerEdit } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
-import { canonicalJson, getPluginRev, guardFailure, guardStmt, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
+import {
+  canonicalJson,
+  getPluginRev,
+  guardFailure,
+  guardStmt,
+  listPlugins,
+  pluginLiveGuardStmt,
+  pluginUnavailable,
+  sha256Hex,
+  type InstalledPlugin,
+} from './store.ts';
 import { assertNotRevoked } from './github.ts';
 
 /** 开放的动作：都只新增或修改，不删除任何东西 */
@@ -790,7 +800,7 @@ export async function confirmProposal(
   now = Date.now(),
 ): Promise<{ confirmed: true; proposalId: string; results: ProposalResult[] }> {
   const row = await liveProposal(env, proposalId, now);
-  await proposer(env, row.plugin_id);
+  const plugin = await proposer(env, row.plugin_id);
   const payload = JSON.parse(row.payload) as {
     steps?: Array<{ action: string; args: Record<string, unknown> }>;
     targetVersions?: Record<string, string | null>;
@@ -819,9 +829,10 @@ export async function confirmProposal(
   // 存储层会给订阅记 updatedAt：写副本
   const patch: Partial<AppState> = { subscriptions: pv.changed.map((s) => ({ ...s })), ...(pv.people ? { people: pv.people } : {}) };
   try {
-    await saveLedgerEdit(env, patch, [], [], st.rev, [...ticketStmts(env, row.id, nowIso), keep]);
+    await saveLedgerEdit(env, patch, [], [], st.rev, [pluginLiveGuardStmt(env, plugin), ...ticketStmts(env, row.id, nowIso), keep]);
   } catch (e) {
     if (guardFailure(e) === 'cas') throw bad('proposal already used', 'proposal_used', 409);
+    if (guardFailure(e) === 'live') throw pluginUnavailable();
     if (e instanceof RevConflictError || e instanceof WriteConflict) throw bad('the ledger changed, try again', 'write_conflict', 409);
     if (e instanceof HttpError) throw e;
     // 其余异常说不清写没写（提交后回应丢了也会走到这里）：先按票据查；查不到就回 5xx，绝不说成「没写」，否则用户重提会重复入账

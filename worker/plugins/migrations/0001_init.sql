@@ -3,10 +3,10 @@
 -- 不改核心表、不加触发器；版本号、当前主题与市场缓存存核心 kv 的 plugins:* 键。
 
 -- 已装插件：配置、授权、上一版本快照（一键回滚）与集合记录的用量账本，一个插件一行。
--- instance 是随机的安装实例号：安装、换来源、恢复备份时换新，同来源升级与回滚不变；写入时据此认出「还是不是读到的那一份」
+-- etag 是随机版本戳：安装、升级、回滚、启停、改配置或授权、恢复备份都换新；凡是先读后写的操作都在同一事务里核对它没变
 CREATE TABLE plugins (
   id TEXT PRIMARY KEY NOT NULL,
-  instance TEXT NOT NULL,
+  etag TEXT NOT NULL,
   version TEXT NOT NULL,
   tier INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'enabled',

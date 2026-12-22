@@ -509,6 +509,101 @@ test('回归：换来源、关投递、读取失败与两个定时任务并发�
   assert.equal(await scheduledPluginEvents(d.env), 1);
 });
 
+test('回归：关投递后本轮剩下的不再发；游标只往前走；队列满时丢最早的，不丢最新的', async () => {
+  const outbox = { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } };
+  const armed = async (name) => {
+    const env = await freshEnv(name);
+    const p = await installRemote(env, outbox);
+    await setPluginConfig(env, p.id, { grants: { outboxEnabled: true } });
+    return { env, p };
+  };
+  const revs = async (env) =>
+    (await env.DB.prepare("SELECT json_extract(payload, '$.detail.rev') AS rev FROM plugin_outbox ORDER BY rowid").all()).results.map((x) => x.rev);
+  // 第一条在途时经正式接口关掉投递
+  const a = await armed('outbox-midway');
+  await editAndEnqueue(a.env);
+  await editAndEnqueue(a.env);
+  let sent = 0;
+  mockRemote(async () => {
+    sent++;
+    const path = `/api/plugins/${a.p.id}/outbox/enabled`;
+    const off = new Request(`https://ledger.example${path}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal((await pluginRoutes(off, a.env, path)).status, 200);
+    return jsonRes({ ok: true });
+  });
+  assert.equal((await flushPluginOutbox(a.env, Date.now() + 1000)).delivered, 1);
+  assert.equal(sent, 1);
+  // 读账本与读游标之间，另一个定时任务排完了更新的版本
+  const b = await armed('outbox-back');
+  await scheduledPluginEvents(b.env);
+  await upsert(b.env, 'methods', 'm1', { id: 'm1', name: 'Fictional A' });
+  for (const at of [/plugins:outbox_rev|WHERE key = \?1/, /FROM subscriptions/]) {
+    let fired = false;
+    const slow = {
+      ...b.env,
+      DB: {
+        prepare: (sql) => b.env.DB.prepare(sql),
+        batch: async (st) => {
+          const out = await b.env.DB.batch(st);
+          if (!fired && st.some((q) => at.test(q.sql))) {
+            fired = true;
+            await editAndEnqueue(b.env);
+          }
+          return out;
+        },
+      },
+    };
+    await scheduledPluginEvents(slow);
+    await scheduledPluginEvents(b.env);
+    const got = await revs(b.env);
+    assert.deepEqual(
+      got,
+      [...new Set(got)].sort((x, y) => x - y),
+    );
+  }
+  // 队列满
+  const c = await armed('outbox-full');
+  await editAndEnqueue(c.env);
+  await c.env.DB.prepare(
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 499)
+     INSERT INTO plugin_outbox (id, plugin_id, event_type, payload, status, attempts, next_at, created_at, updated_at)
+     SELECT 'old-' || i, ?1, 'ledger.changed', '{}', 'pending', 0, 'n', '2000-01-01T00:00:00Z', 'u' FROM n`,
+  )
+    .bind(c.p.id)
+    .run();
+  assert.equal(await editAndEnqueue(c.env), 1);
+  assert.equal((await c.env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n, 500);
+  assert.equal((await revs(c.env)).at(-1), (await loadState(c.env, false)).rev);
+});
+
+test('回归：确认提案途中插件被停用，账本不写入', async () => {
+  const env = await proposalEnv('proposal-disabled');
+  const p = { id: 'dev.fictional.proposer' };
+  const notes = (await loadState(env, false)).subscriptions.find((x) => x.id === 's1').notes;
+  const made = await createProposal(env, p.id, { action: 'update_subscription', args: { subscription: 's1', set: { notes: 'Fictional note' } } });
+  let fired = false;
+  const race = {
+    ...env,
+    DB: {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: async (st) => {
+        if (!fired && st.some((q) => /UPDATE plugin_proposals SET used_at/.test(q.sql))) {
+          fired = true;
+          await setPluginEnabled(env, p.id, false);
+        }
+        return env.DB.batch(st);
+      },
+    },
+  };
+  await rejects(confirmProposal(race, made.proposalId), 409, 'plugin_unavailable');
+  assert.equal(fired, true);
+  assert.equal((await loadState(env, false)).subscriptions.find((x) => x.id === 's1').notes, notes);
+});
+
 // ---------- 注册表签名 ----------
 test('注册表：Ed25519 签名正确才通过，篡改内容或换钥都失败', async () => {
   const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);

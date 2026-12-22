@@ -47,6 +47,8 @@ export interface ClientPlugin {
   config: Record<string, unknown>;
   configValid: boolean;
   secrets: Array<{ key: string; set: true }>;
+  /** 版本戳：改配置、密钥、授权与启用时带回服务端核对 */
+  etag: string;
   installedAt: string;
   updatedAt: string;
   lastError?: string;

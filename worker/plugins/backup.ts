@@ -53,7 +53,7 @@ import {
 } from './store.ts';
 
 export interface BackupPlugins {
-  installed: Array<Omit<InstalledPlugin, 'sourceType' | 'instance'> & { sourceType: string }>;
+  installed: Array<Omit<InstalledPlugin, 'sourceType' | 'etag'> & { sourceType: string }>;
   entities: Array<{
     pluginId: string;
     entityType: string;
@@ -132,7 +132,7 @@ export function exportPluginSection(env: Env, rev: number): { stmts: D1PreparedS
       }
       return {
         installed: p.results.map((r) => {
-          const { instance: _instance, ...x } = pluginFromRow(r);
+          const { etag: _etag, ...x } = pluginFromRow(r);
           return x;
         }),
         entities: e.results.map((r) => ({
@@ -176,16 +176,16 @@ const fail = (): never => {
 };
 const CONFIG_MAX_BYTES = 16 * 1024;
 
-/** 备份里的配置对象：与安装时同样的值规则（键名、深度、数值）与 16 KiB 上限，再去掉不得随备份带回的键；不合格整份拒收 */
+/** 备份里的配置对象：先去掉不得随备份带回的键（宿主开关不占配置额度），再按安装时同样的值规则（键名、深度、数值）与 16 KiB 上限核对；不合格整份拒收 */
 function backupConfig(raw: unknown, strip: Iterable<string>): Record<string, unknown> {
   if (raw === undefined || raw === null) return {};
   if (!isObj(raw)) return fail();
+  const kept = { ...raw };
+  for (const k of strip) delete kept[k];
   const issues: Issue[] = [];
-  const clean = sanitizeValue(raw, '$', 1, issues);
+  const clean = sanitizeValue(kept, '$', 1, issues);
   if (issues.length || !isObj(clean) || enc.encode(JSON.stringify(clean)).byteLength > CONFIG_MAX_BYTES) return fail();
-  const out = { ...clean };
-  for (const k of strip) delete out[k];
-  return out;
+  return clean;
 }
 
 /**
@@ -280,19 +280,13 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
       return fail();
     const serialized = JSON.stringify(x.data);
     if (enc.encode(serialized).byteLength > ENTITY_MAX_BYTES) return fail();
-    const owner = byId.get(x.pluginId);
-    const sections = owner?.manifest.contributes.editorSections ?? [];
-    let data = x.data;
-    if (sections.length) {
-      const clean: Record<string, unknown> = {};
-      for (const [sectionId, value] of Object.entries(x.data)) {
-        const section = sections.find((s) => s.id === sectionId);
-        if (!section) return fail();
-        const checked = validateJsonSchema(section.schema, value);
-        if (!checked.ok) return fail();
-        clean[sectionId] = checked.value;
-      }
-      data = clean;
+    // 升级可能改过分区的 Schema，旧数据留在库里：对得上的按 Schema 重建，对不上的原样带回，不因此拒收整本账
+    const issues: Issue[] = [];
+    const data = sanitizeValue(x.data, '$', 1, issues) as Record<string, unknown>;
+    if (issues.length || !isObj(data)) return fail();
+    for (const section of byId.get(x.pluginId)?.manifest.contributes.editorSections ?? []) {
+      const checked = Object.hasOwn(data, section.id) ? validateJsonSchema(section.schema, data[section.id]) : undefined;
+      if (checked?.ok) data[section.id] = checked.value;
     }
     return {
       pluginId: x.pluginId,
@@ -452,7 +446,7 @@ export async function pluginRestoreStmts(
     const restoredSource = asSourceType(p.sourceType) === 'official' && !complete ? 'local' : asSourceType(p.sourceType);
     stmts.push(
       env.DB.prepare(
-        `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error, instance)
+        `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error, etag)
          VALUES (?1, ?2, ?3, ?4, ?5, ?12, ?13, ?6, ?7, ?8, ?9, ?10, ?11, ?14)`,
       ).bind(
         p.id,
