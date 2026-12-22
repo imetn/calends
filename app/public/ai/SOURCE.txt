@@ -1,3 +1,5 @@
 Icons from @lobehub/icons-static-svg 1.95.1 (MIT), https://github.com/lobehub/lobe-icons
 
 antigravity.svg and codex.svg from @lobehub/icons-static-svg 1.107.0 (MIT)
+
+ideogram.svg from Ideogram official brand assets (https://ideogram.ai/branding/). Brand artwork and trademarks belong to Ideogram; no open-source license is claimed.
