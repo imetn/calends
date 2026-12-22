@@ -74,9 +74,13 @@ function sameText(a: unknown, b: unknown): boolean {
   return true;
 }
 
-function samePluginCall(failed: Record<string, unknown>, retry: Record<string, unknown>): boolean {
-  if (failed.plugin_id !== retry.plugin_id || failed.tool !== retry.tool) return false;
-  return sameText(failed.input, retry.input ?? {});
+function samePluginCall(f: ToolFailure, retry: Record<string, unknown>): boolean {
+  if (f.args.plugin_id !== retry.plugin_id || f.args.tool !== retry.tool) return false;
+  const failed = f.args.input as Record<string, unknown>;
+  const input = (retry.input ?? {}) as Record<string, unknown>;
+  // 不写列表通常表示「全部」，重试时补上列表可能只做了其中一部分；报错点名缺这一项时才算改正
+  if (Object.entries(input).some(([k, v]) => Array.isArray(v) && failed[k] === undefined && !f.error.includes(k))) return false;
+  return sameText(failed, input);
 }
 
 /** Recover a failed operation only when the same tool, target and dated operation succeeds. */
@@ -105,7 +109,7 @@ export function remainingFailures(failures: ToolFailure[], name: string, args: R
   return failures.filter((f) => {
     if (f.name !== name) return true;
     // 插件操作的目标在各自的 input 里，宿主不认识字段含义：文字项都相同才算同一件事做成了，否则如实留着未完成
-    if (name === 'run_plugin_tool' && f.args.input) return !samePluginCall(f.args, args);
+    if (name === 'run_plugin_tool' && f.args.input) return !samePluginCall(f, args);
     // Malformed JSON has no recoverable target/selector. A valid retry of that tool resolves it.
     if (!Object.keys(f.args).length) return false;
     // A schema violation is corrected by adding or moving fields: the retry must keep every selector the

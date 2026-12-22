@@ -13,6 +13,7 @@ import { apply, ApplyUncertainError, confirmationArgs } from '../worker/ai/assis
 import { getRev, loadState, putKv, upsert } from '../worker/store.ts';
 import { pluginMcpTools } from '../worker/plugins/mcp.ts';
 import { PROPOSAL_ACTIONS, confirmProposal } from '../worker/plugins/proposals.ts';
+import { COMMUNITY_INDEX_KEY } from '../worker/plugins/github.ts';
 import { putRecord } from '../worker/plugins/records.ts';
 import { writeMetaJson } from '../worker/plugins/registry.ts';
 import { getPlugin, installBundle, setPluginConfig, setPluginEnabled, riskExpansion, uninstallPlugin } from '../worker/plugins/store.ts';
@@ -893,4 +894,202 @@ test('网页与 AI 一致：沿用的人按实际收费入账；手填价格对�
   const yen = await L.open('edit');
   await yen.submit('bundle', { name: 'Yen', subs: ['sa', 'sb'], seats: 4, every: '1', fee: 10, currency: 'JPY', manual: true, split: { sa: 5.4, sb: 5.4 } });
   assert.ok(yen.state.errors._);
+});
+
+test('沿用成员的收费比币种最小单位还细：AI 与网页都停下，不取整', async () => {
+  const L = await setup({ subs: [sub('ja', { price: 600, currency: 'JPY' }), sub('jb', { price: 300, currency: 'JPY' })] });
+  const { env } = L;
+  await call(env, 'set_share', { subscription: 'ja', role: 'owner', seats: 4 });
+  await call(env, 'save_share_member', { subscription: 'ja', name: 'Fictional Ann', fee: 6.4, fee_currency: 'JPY', bill_every: 1 });
+  assert.equal((await shareOf(env, 'ja')).members[0].fee, 6.4);
+  const { done } = await save(env, 'create-bundle', { name: 'Yen', subscriptions: ['ja', 'jb'], seats: 4, price: 9, currency: 'JPY' });
+  await denied(env, { tool: 'add-member', dry_run: true, input: { bundle: 'Yen', member: 'Fictional Ann', price: 9 } }, /pays 6\.4 JPY on Fictional ja/);
+  const web = await L.open('member', { bundleId: done.records[0].id });
+  await web.submit('member', { name: 'Fictional Ann' });
+  assert.ok(web.state.errors._);
+  assert.equal((await L.records('memberships')).length, 0);
+});
+
+const thirdParty = async (env, x) => {
+  await installBundle(env, {
+    manifest: manifest([tool(x)], {
+      capabilities: {
+        data: ['subscriptions:summary', 'people:summary', 'share:summary', 'share:collections', 'fx:rates'],
+        writes: ['plugin:records', 'proposal:write'],
+        contexts: ['app'],
+        egress: [],
+      },
+    }),
+  });
+  await setPluginConfig(env, OTHER, { grants: { mcpToolsEnabled: true } });
+};
+
+test('第三方直接用 join、sum：金额同样按币种核对，重复的订阅拒绝', async () => {
+  const { env } = await setup();
+  const at = (subscriptionId) => ({ subscriptionId, amount: { $: 'input.amount' } });
+  const join = (subscriptions, amounts, extra = {}) => ({
+    use: 'join',
+    as: 'joined',
+    subscriptions,
+    person: { name: 'Fictional Ann' },
+    amounts,
+    currency: { $: 'input.currency' },
+    billEvery: 1,
+    seats: 4,
+    ...extra,
+  });
+  const input = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['amount', 'currency'],
+    properties: { amount: { type: 'number' }, currency: { type: 'string' } },
+  };
+  await thirdParty(env, { id: 'raw', input, steps: [join(['sa', 'sb'], [at('sa'), at('sb')], { total: 10 })] });
+  await denied(env, { tool: 'raw', dry_run: true, input: { amount: 5.4, currency: 'JPY' } }, /amounts 5\.4 has more decimals than JPY/, OTHER);
+  assert.equal((await ok(env, { tool: 'raw', dry_run: true, input: { amount: 5, currency: 'JPY' } }, OTHER)).steps.length, 4);
+  await uninstallPlugin(env, OTHER);
+  await thirdParty(env, { id: 'twice', input, steps: [join(['sa', 'sa'], [at('sa')])] });
+  await denied(env, { tool: 'twice', dry_run: true, input: { amount: 5, currency: 'USD' } }, /names a subscription twice/, OTHER);
+  await uninstallPlugin(env, OTHER);
+  await thirdParty(env, {
+    id: 'both',
+    input,
+    steps: [
+      { use: 'sum', as: 'all', of: [at('sa'), at('sb')], currency: { $: 'input.currency' } },
+      { use: 'put', collection: 'notes', data: { sub: 'sa' } },
+    ],
+  });
+  await denied(env, { tool: 'both', dry_run: true, input: { amount: 5.4, currency: 'JPY' } }, /more decimals than JPY/, OTHER);
+});
+
+test('价格对不上的提示不承诺省略价格后的数字', async () => {
+  const { env } = await setup();
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'First' });
+  await save(env, 'add-member', { bundle: 'First', member: 'Fictional Ann' });
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'Wider', subscriptions: ['sa', 'sb', 'sc'], price: 30 });
+  const input = { bundle: 'Wider', member: 'Fictional Ann', price: 40 };
+  await denied(env, { tool: 'add-member', dry_run: true, input }, /leave the price out and preview again/);
+});
+
+test('回应丢失后重试：写成过但没有核对，就不说已核对；当场读得到票据时照常回读', async () => {
+  const L = await setup();
+  const { env } = L;
+  const { batch, prepare } = env.DB;
+  const draft = async (name) => {
+    const args = { plugin_id: PID, tool: 'create-bundle', input: { ...BUNDLE, name } };
+    return confirmationArgs('run_plugin_tool', args, await ok(env, { tool: args.tool, input: args.input, dry_run: true }));
+  };
+  const lose = (plan, ticketToo, after) => {
+    let lost = false;
+    env.DB.batch = async function (stmts) {
+      const res = await batch.call(this, stmts);
+      const row = await prepare.call(env.DB, 'SELECT used_at FROM plugin_proposals WHERE id = ?1').bind(plan).first();
+      if (!row.used_at || lost) return res;
+      lost = true;
+      await after?.();
+      throw new Error('connection lost');
+    };
+    env.DB.prepare = function (sql) {
+      if (lost && ticketToo && /FROM plugin_proposals WHERE id/.test(sql)) throw new Error('database unavailable');
+      return prepare.call(this, sql);
+    };
+  };
+  const reprice = async (name) => {
+    const rec = (await L.records('bundles')).find((r) => r.data.name === name);
+    await putRecord(env, PID, 'bundles', rec.id, { data: { ...rec.data, defaultFee: 100 }, expectedVersion: rec.version });
+  };
+  const a = await draft('A');
+  lose(a.plan, true);
+  await assert.rejects(apply(env, { tool: 'run_plugin_tool', args: a, key: 'card-a' }), ApplyUncertainError);
+  Object.assign(env.DB, { batch, prepare });
+  await reprice('A');
+  const again = await apply(env, { tool: 'run_plugin_tool', args: a, key: 'card-a' });
+  assert.equal(again.replayed, true);
+  assert.equal(again.verification.status, 'unverified');
+  assert.equal((await apply(env, { tool: 'run_plugin_tool', args: a })).verification.status, 'unverified');
+
+  // 只丢了回应：写入函数自己从票据取回结果，再照常核对
+  const b = await draft('B');
+  lose(b.plan, false);
+  assert.equal((await apply(env, { tool: 'run_plugin_tool', args: b })).verification.status, 'verified');
+  Object.assign(env.DB, { batch, prepare });
+  const c = await draft('C');
+  lose(c.plan, false, () => reprice('C'));
+  assert.equal((await apply(env, { tool: 'run_plugin_tool', args: c })).verification.status, 'unverified');
+  Object.assign(env.DB, { batch, prepare });
+});
+
+test('输出预算：摘要限长，放不下的预览不给计划；查询先放正式记录，草稿放不下就说明少了几条', async () => {
+  const L = await setup();
+  const { env } = L;
+  const text = { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string' } } };
+  const put = { use: 'put', collection: 'notes', data: { sub: 'sa' } };
+  await thirdParty(env, {
+    id: 'wordy',
+    input: text,
+    steps: [put],
+    summary: Array.from({ length: 12 }, () => ({ label: 'L', value: { $: 'input.text' } })),
+  });
+  const pv = await ok(env, { tool: 'wordy', dry_run: true, input: { text: '字'.repeat(5000) } }, OTHER);
+  assert.equal(pv.summary[0].value.length, 300);
+  assert.ok(new TextEncoder().encode(JSON.stringify(pv, null, 1)).length <= 40 * 1024);
+  await uninstallPlugin(env, OTHER);
+  const list = { ...text, properties: { text: { type: 'array', items: { type: 'string' } } } };
+  await thirdParty(env, {
+    id: 'huge',
+    input: list,
+    steps: [put],
+    summary: Array.from({ length: 12 }, () => ({ label: 'L', value: { $: 'input.text' } })),
+  });
+  await denied(env, { tool: 'huge', dry_run: true, input: { text: Array(50).fill('字'.repeat(100)) } }, /too large to show in full/, OTHER);
+  const tickets = await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_proposals WHERE plugin_id = ?1').bind(OTHER).first();
+  assert.equal(tickets.n, 0, '放不下就不留票据');
+
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'Saved' });
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true, mcpAllowWriteToken: true, mcpToolsEnabled: true } });
+  const access = { client: 'assistant', scope: 'write' };
+  const query = (await pluginMcpTools(env, access)).find((x) => x.name === 'query_plugin_records');
+  const pluginRecords = new Map([[`${PID}/bundles`, new Map(Array.from({ length: 5 }, (_, i) => [`d${i}`, { name: '字'.repeat(1900) }]))]]);
+  const seen = await query.run({ plugin_id: PID, collection: 'bundles' }, { env, access, overlay: new Map(), pluginRecords });
+  assert.equal(seen.records[0].data.name, 'Saved');
+  assert.ok(new TextEncoder().encode(JSON.stringify(seen)).length <= 20 * 1024);
+  assert.ok(seen.unsavedDraftsOmitted > 0 && seen.unsavedDrafts.length + seen.unsavedDraftsOmitted === 5);
+});
+
+test('失败判定：原来要做全部，重试只做其中一条不算做成；报错点名缺列表时补上才算', () => {
+  const args = (input) => ({ plugin_id: PID, tool: 'add-member', input });
+  const left = (error, failed, retry) =>
+    remainingFailures([{ id: '1', name: 'run_plugin_tool', args: args(failed), error }], 'run_plugin_tool', args(retry), {}).length;
+  const all = { bundle: 'b', member: 'A', price: 9.005 };
+  assert.equal(left('total 9.005 has more decimals', all, { ...all, price: 6, subscriptions: ['sa'] }), 1);
+  assert.equal(left('total 9.005 has more decimals', all, { ...all, price: 9 }), 0);
+  assert.equal(left('invalid input: subscriptions required', { name: 'b' }, { name: 'b', subscriptions: ['sa'] }), 0);
+});
+
+test('两个吊销来源各自限量：官方名单满了，社区吊销的照样看不见也用不了', async () => {
+  const { env } = await setup();
+  env.PLUGIN_OFFICIAL_REGISTRY_URL = 'https://registry.example.test/index.json';
+  const revokedIds = Array.from({ length: 500 }, (_, i) => `dev.fictional.r${i}`);
+  await writeMetaJson(env, 'official_registry', { cachedAt: Date.now(), registry: { url: env.PLUGIN_OFFICIAL_REGISTRY_URL, entries: [], revokedIds } });
+  assert.equal((await names(env, 'write')).length, TOOLS.length + 3);
+  await writeMetaJson(env, COMMUNITY_INDEX_KEY, { source: 'index', signed: true, revokedIds: [PID] });
+  assert.equal((await names(env, 'write')).length, TOOLS.length);
+  assert.equal((await call(env, 'get_settings')).structuredContent.plugins[0].revoked, true);
+});
+
+test('步骤报错统一标明可能含插件文字；只读连接不指引去用看不到的操作', async () => {
+  const { env } = await setup();
+  await thirdParty(env, {
+    id: 'quote',
+    input: { type: 'object', additionalProperties: false, properties: {} },
+    steps: [
+      { use: 'subscriptions', refs: ['Fictional plugin text'] },
+      { use: 'put', collection: 'notes', data: { sub: 'x' } },
+    ],
+  });
+  await denied(env, { tool: 'quote', dry_run: true, input: {} }, /Fictional plugin text.*may quote plugin data/, OTHER);
+  const note = async (scope) => (await call(env, 'get_settings', {}, scope)).structuredContent.plugins_note;
+  assert.match(await note('read'), /read-only/);
+  assert.doesNotMatch(await note('read'), /run_plugin_tool/);
+  assert.match(await note('write'), /run_plugin_tool/);
 });

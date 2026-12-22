@@ -35,6 +35,8 @@ export async function installedForAi(ctx: ToolCtx): Promise<Record<string, unkno
   return {
     plugins,
     plugins_note:
-      'ai_tools=true: use list_plugin_tools, describe_plugin_tool, then run_plugin_tool. ai_tools=false: the user can allow it for that plugin in Settings > Plugins; you cannot install plugins or switch this on.',
+      ctx.access?.scope === 'read'
+        ? 'this connection is read-only, so plugin actions are not available here.'
+        : 'enabled and ai_tools=true: use list_plugin_tools, describe_plugin_tool, then run_plugin_tool. ai_tools=false: the user can allow it for that plugin in Settings > Plugins; you cannot install plugins or switch this on.',
   };
 }

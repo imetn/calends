@@ -469,7 +469,7 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
       if (prior?.state === 'done' && prior.tool === tool.name && prior.result) return { ...prior.result, replayed: true };
       // 插件操作按计划落了票据：上次没等到结果时，票据说已写就是已写
       const saved = tool.name === 'run_plugin_tool' ? await savedPluginRun(env, b.args ?? {}).catch(() => undefined) : undefined;
-      if (saved) return { ...saved, verification: VERIFIED, replayed: true };
+      if (saved) return { ...saved, verification: UNVERIFIED, replayed: true };
       // Same card still saving, or a previous attempt ended without a known outcome.
       throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
     }
@@ -489,14 +489,15 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
   return committed;
 }
 
-const VERIFIED: WriteVerification = { status: 'verified', fields: [] };
+/** 票据只证明写成过，不证明现在仍与预览一致 */
+const UNVERIFIED: WriteVerification = { status: 'unverified', fields: [] };
 
 /** Preview, write, then read back. Errors thrown before the commit propagate; after it, the result is unverified instead. */
 async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const byPlugin = tool.name === 'run_plugin_tool';
   // 上次其实写成了（回应丢了）：直接交回当时的结果，不再预览
   const done = byPlugin ? await savedPluginRun(env, input) : undefined;
-  if (done) return { ...done, verification: VERIFIED };
+  if (done) return { ...done, verification: UNVERIFIED };
   const before = await loadState(env, false);
   const ctx: ToolCtx = { env, overlay: new Map(), pluginRecords: new Map(), access: { client: 'assistant', scope: 'write' } };
   const preview = await tool.run({ ...input, dry_run: true }, ctx);
@@ -514,18 +515,20 @@ async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Pro
       const saved = await savedPluginRun(env, args).catch(() => {
         throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
       });
-      if (saved) return { ...saved, verification: VERIFIED };
-      throw e;
+      if (!saved) throw e;
+      // 写成了只是回应丢了：照常往下回读核对
+      result = saved;
+    } else {
+      // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
+      const rev = await getRev(env).catch(() => undefined);
+      if (rev === revBefore) throw e;
+      // A moved revision may be a concurrent writer (FX job, sync, MCP). Report success only when the intended
+      // change is provably in the ledger; otherwise the outcome is unknown.
+      const now = rev === undefined ? undefined : await loadState(env, false).catch(() => undefined);
+      const intended = writeMismatches(before, expected, before);
+      if (!now || !intended.length || writeMismatches(before, expected, now).length) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+      return { verification: { status: 'verified', fields: [] } satisfies WriteVerification };
     }
-    // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
-    const rev = await getRev(env).catch(() => undefined);
-    if (rev === revBefore) throw e;
-    // A moved revision may be a concurrent writer (FX job, sync, MCP). Report success only when the intended
-    // change is provably in the ledger; otherwise the outcome is unknown.
-    const now = rev === undefined ? undefined : await loadState(env, false).catch(() => undefined);
-    const intended = writeMismatches(before, expected, before);
-    if (!now || !intended.length || writeMismatches(before, expected, now).length) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
-    return { verification: { status: 'verified', fields: [] } satisfies WriteVerification };
   }
   // The write has committed: a failed read-back must never invite blind retries.
   let verification: WriteVerification;

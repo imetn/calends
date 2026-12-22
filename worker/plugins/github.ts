@@ -113,6 +113,7 @@ export function pointerBundlePath(raw: unknown): string {
 /**
  * 已知的吊销名单：只读缓存，不为此发请求。只采信验过签的来源：官方签名目录（地址与当前配置一致）与验签通过的社区索引；
  * 未签名的社区数据（旧版缓存、实时搜索）里的吊销名单一概不用。
+ * 两个来源各自限量再合并：合在一起截断会漏掉排在后面的。
  * 没有缓存时是空集；数据库读失败照常抛出，由调用方停下，不能当成「没有吊销」。
  */
 export async function knownRevokedIds(env: Env): Promise<Set<string>> {
@@ -122,7 +123,7 @@ export async function knownRevokedIds(env: Env): Promise<Set<string>> {
   ]);
   const officialIds = official?.registry && official.registry.url === env.PLUGIN_OFFICIAL_REGISTRY_URL ? (official.registry.revokedIds ?? []) : [];
   const communityIds = community?.source === 'index' && community.signed === true ? (community.revokedIds ?? []) : [];
-  return new Set(parseRevokedIds([...officialIds, ...communityIds]));
+  return new Set([...parseRevokedIds(officialIds), ...parseRevokedIds(communityIds)]);
 }
 
 /** 提交那一刻仍没被吊销：名单与 knownRevokedIds 同一口径，放进写入的同一个 batch */

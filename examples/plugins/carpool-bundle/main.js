@@ -1229,7 +1229,10 @@ const addMember = async ({ values }, api, m, rec) => {
       if (existing) {
         // They keep paying what they pay there, so the record says that and not the bundle's share
         const free = existing.status === 'exempt' || existing.fee === 0;
-        if (!free && !(existing.fee > 0 && (existing.feeCurrency || existing.currency) === currency && existing.billEvery === b.billEvery)) {
+        if (
+          !free &&
+          !(existing.fee > 0 && (existing.feeCurrency || existing.currency) === currency && existing.billEvery === b.billEvery && exact(existing.fee, currency))
+        ) {
           errors._ = t0('error.terms', { s: (m.subs.get(id) || {}).name || id });
           break;
         }

@@ -155,7 +155,7 @@ Name a result with `as` and refer to it later. There are four expressions and no
 - `{ "$each": <list>, "value": <expr> }`, with `item` inside. It cannot be nested, and a list over 50 items stops the run.
 - `{ "$id": "s" }` makes an ID with that prefix.
 
-Amounts must fit the currency's smallest unit, and a manual split needs one amount per subscription. `join` never changes what someone already on a subscription pays: `links`, `parts` and `total` report the real amounts, and it stops if their currency or billing period differs. Pass the price the user gave as `total` and it also stops when the real total is not that price.
+In `split`, `sum` and `join`, amounts must fit the currency's smallest unit, and a manual split needs one amount per subscription. `join` never changes what someone already on a subscription pays: `links`, `parts` and `total` report the real amounts, and it stops if their currency or billing period differs. Pass the price the user gave as `total` and it also stops when the real total is not that price.
 
 Each step needs the capability it uses: `plugin:records` for your records, `proposal:write` for `join` and `ledger`, and the matching data scopes. A tool whose capabilities were not granted is not offered. Declaring tools adds the risk reason `mcp-tools`; a new tool, or a ledger action an existing tool did not use before, asks the user to approve again on upgrade. [`carpool-bundle`](../examples/plugins/carpool-bundle/bundle.json) declares three.
 

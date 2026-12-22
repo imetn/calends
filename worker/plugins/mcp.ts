@@ -174,7 +174,7 @@ export const query_plugin_records: Tool = {
     };
     // 助手同一轮里还没确认的草稿：单独列出并标明未保存，只在第一页给
     const drafts = q.cursor ? [] : [...(ctx.pluginRecords?.get(`${pluginId}/${collection}`) ?? [])];
-    if (drafts.length) Object.assign(envelope, { unsavedDrafts: drafts.slice(0, 5).map(([id, data]) => ({ id, data: clip(data, { cut: false }) })) });
+    const reserved = drafts.length ? { unsavedDrafts: [], unsavedDraftsOmitted: drafts.length } : {};
     // 按整条装入：按调用方真实的序列化方式（含缩进）计算整个封套，超出上限时这一条及之后的都不放，
     // 游标停在最后放进去的那条之后，绝不截出半截 JSON；测量时游标按本页最长的那个占位
     const max = budgetOf(caller, 'query');
@@ -192,7 +192,7 @@ export const query_plugin_records: Tool = {
         ...(hit.cut ? { stringsTruncated: true } : {}),
       };
       envelope.records.push(item);
-      if (bytes(serialize({ ...envelope, nextCursor: placeholder, truncated: true }, caller)) > max) {
+      if (bytes(serialize({ ...envelope, ...reserved, nextCursor: placeholder, truncated: true }, caller)) > max) {
         envelope.records.pop();
         envelope.truncated = true;
         // 第一条就放不下：跳过它，从它之后接着读，免得调用方原地打转
@@ -200,7 +200,18 @@ export const query_plugin_records: Tool = {
         break;
       }
     }
-    return envelope;
+    // 正式记录先放，剩下的地方才给草稿
+    if (!drafts.length) return envelope;
+    const out = { ...envelope, unsavedDrafts: [] as unknown[], unsavedDraftsOmitted: drafts.length };
+    for (const [id, data] of drafts) {
+      out.unsavedDrafts.push({ id, data: clip(data, { cut: false }) });
+      if (!fits(out, caller, max)) {
+        out.unsavedDrafts.pop();
+        break;
+      }
+      out.unsavedDraftsOmitted--;
+    }
+    return out;
   },
 };
 
