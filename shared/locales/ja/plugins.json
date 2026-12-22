@@ -82,6 +82,7 @@
     "contexts": "実行場所",
     "egress": "送信先",
     "none": "なし",
+    "ownAddress": "入力したアドレス",
     "title": "権限",
     "scope": {
       "overviewSummary": "概要の集計",

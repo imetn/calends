@@ -82,6 +82,7 @@
     "contexts": "Runs in",
     "egress": "Sends to",
     "none": "None",
+    "ownAddress": "The address you enter",
     "title": "Permissions",
     "scope": {
       "overviewSummary": "Overview summary",

@@ -82,6 +82,7 @@
     "contexts": "Çalıştığı yer",
     "egress": "Gönderdiği yer",
     "none": "Yok",
+    "ownAddress": "Girdiğiniz adres",
     "title": "İzinler",
     "scope": {
       "overviewSummary": "Genel özet",

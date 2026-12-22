@@ -82,6 +82,7 @@
     "contexts": "Berjalan di",
     "egress": "Mengirim ke",
     "none": "Tidak ada",
+    "ownAddress": "Alamat yang Anda masukkan",
     "title": "Izin",
     "scope": {
       "overviewSummary": "Ringkasan ikhtisar",

@@ -82,6 +82,7 @@
     "contexts": "S'exécute dans",
     "egress": "Envoie à",
     "none": "Aucun",
+    "ownAddress": "L'adresse que vous saisissez",
     "title": "Autorisations",
     "scope": {
       "overviewSummary": "Synthèse générale",

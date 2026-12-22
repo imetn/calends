@@ -82,6 +82,7 @@
     "contexts": "Работает в",
     "egress": "Отправляет в",
     "none": "Нет",
+    "ownAddress": "Указанный вами адрес",
     "title": "Разрешения",
     "scope": {
       "overviewSummary": "Сводка обзора",

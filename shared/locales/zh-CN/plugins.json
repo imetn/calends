@@ -82,6 +82,7 @@
     "contexts": "运行于",
     "egress": "发往",
     "none": "无",
+    "ownAddress": "你填写的地址",
     "title": "权限",
     "scope": {
       "overviewSummary": "概览统计",

@@ -14,6 +14,7 @@ import {
   type PluginRisk,
   type RiskReason,
 } from '../../../shared/plugin-contract.ts';
+import { sendDestinations } from '../plugins/destinations.ts';
 import { base } from '../base.ts';
 import { useArmed } from '../components/ConfirmButton.tsx';
 import { Seg, Toggle } from '../components/inputs.tsx';
@@ -131,13 +132,21 @@ const SCOPE_KEYS: Record<string, string> = {
 
 const capLabel = (raw: string) => (Object.hasOwn(SCOPE_KEYS, raw) ? t(`plugins.cap.scope.${SCOPE_KEYS[raw]}`) : raw);
 
-function Capabilities({ c }: { c: PluginManifest['capabilities'] }) {
-  const egress = c.egress.map((u) => ({ label: u, raw: u, mono: true }));
+function Capabilities({
+  c,
+  webhooks,
+  config,
+}: {
+  c: PluginManifest['capabilities'];
+  webhooks?: PluginManifest['contributes']['webhooks'];
+  config?: Record<string, unknown>;
+}) {
+  const egress = sendDestinations(c.egress, webhooks, config).map((u) => (u ? { label: u, raw: u, mono: true } : { label: t('plugins.cap.ownAddress') }));
   const rows: Array<[string, Array<{ label: string; raw?: string; mono?: boolean }>, boolean]> = [
     [t('plugins.cap.data'), c.data.map((x) => ({ label: capLabel(x), raw: x })), false],
     [t('plugins.cap.writes'), c.writes.map((x) => ({ label: capLabel(x), raw: x })), false],
     [t('plugins.cap.contexts'), c.contexts.map((x) => ({ label: capLabel(x), raw: x })), false],
-    [t('plugins.cap.egress'), egress, c.egress.length > 0],
+    [t('plugins.cap.egress'), egress, egress.length > 0],
   ];
   return (
     <>
@@ -279,7 +288,7 @@ function InstallSheet({ pending, hasActiveTheme, onClose }: { pending: Pending; 
           </div>
         )}
         <Group>
-          <Capabilities c={m.capabilities} />
+          <Capabilities c={m.capabilities} webhooks={m.contributes.webhooks} />
           <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
           {m.author && !pending.official && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
         </Group>
@@ -674,7 +683,7 @@ function ConfigSheet({
           </Group>
         )}
         <Group title={t('plugins.cap.title')}>
-          <Capabilities c={p.manifest.capabilities} />
+          <Capabilities c={p.manifest.capabilities} webhooks={webhooks} config={p.config} />
         </Group>
         <RemoteGroup p={p} />
         {onRollback && p.hasRollback && (
@@ -841,6 +850,8 @@ function InstalledCard({
           sum={sum}
           risk={p.risk}
           capabilities={p.manifest.capabilities}
+          webhooks={p.manifest.contributes.webhooks}
+          config={p.config}
           state={onUpdate && p.availableUpdate && !revoked ? 'update' : 'installed'}
           onInstall={() => {
             setDetailOpen(false);
@@ -933,6 +944,8 @@ function PluginDetailSheet({
   sum,
   risk,
   capabilities,
+  webhooks,
+  config,
   state,
   onInstall,
   onUninstall,
@@ -953,6 +966,8 @@ function PluginDetailSheet({
   sum: Record<string, number>;
   risk: PluginRisk;
   capabilities?: PluginManifest['capabilities'];
+  webhooks?: PluginManifest['contributes']['webhooks'];
+  config?: Record<string, unknown>;
   state: CardState;
   onInstall: () => void;
   onUninstall: () => void;
@@ -1036,7 +1051,7 @@ function PluginDetailSheet({
         {risk.highRisk && <RiskCard risk={risk} />}
         {capabilities && (
           <Group title={t('plugins.cap.title')}>
-            <Capabilities c={capabilities} />
+            <Capabilities c={capabilities} webhooks={webhooks} config={config} />
           </Group>
         )}
         <p className="plg-detail-note">{t(official ? 'plugins.detail.officialNote' : 'plugins.detail.thirdPartyNote')}</p>
@@ -1250,6 +1265,8 @@ function MarketRow({
           sum={sum}
           risk={item.risk}
           capabilities={capabilities}
+          webhooks={(item.manifest ?? installed?.manifest)?.contributes.webhooks}
+          config={installed?.config}
           state={state}
           onInstall={() => {
             setDetailOpen(false);

@@ -82,6 +82,7 @@
     "contexts": "Läuft in",
     "egress": "Sendet an",
     "none": "Keine",
+    "ownAddress": "Von dir eingegebene Adresse",
     "title": "Berechtigungen",
     "scope": {
       "overviewSummary": "Übersicht",

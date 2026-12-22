@@ -82,6 +82,7 @@
     "contexts": "실행 위치",
     "egress": "전송 대상",
     "none": "없음",
+    "ownAddress": "직접 입력한 주소",
     "title": "권한",
     "scope": {
       "overviewSummary": "개요 요약",

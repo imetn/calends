@@ -82,6 +82,7 @@
     "contexts": "Chạy trong",
     "egress": "Gửi tới",
     "none": "Không có",
+    "ownAddress": "Địa chỉ bạn nhập",
     "title": "Quyền hạn",
     "scope": {
       "overviewSummary": "Tổng quan",

@@ -82,6 +82,7 @@
     "contexts": "Se ejecuta en",
     "egress": "Envía a",
     "none": "Ninguno",
+    "ownAddress": "La dirección que introduzcas",
     "title": "Permisos",
     "scope": {
       "overviewSummary": "Resumen general",
