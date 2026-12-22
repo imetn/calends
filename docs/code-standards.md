@@ -15,7 +15,7 @@ These rules apply to human and AI-authored changes. They describe what an author
 ## Data and privacy
 
 - Financial rules belong in `shared/`, with one implementation used by UI and Worker. Retain original amounts and currencies, phase boundaries and payment records; do not rewrite history just to simplify a display.
-- Add schema changes as new files in `worker/migrations/`. Update serialization and backup compatibility when persisted fields change. Existing JSON records and older supported backups must still load.
+- Add schema changes as new files in `worker/migrations/`, or in `worker/plugins/migrations/` for plugin tables, which must not exist in a ledger that never installed a plugin. Update serialization and backup compatibility when persisted fields change. Existing JSON records and older supported backups must still load.
 - Treat public exposure as a server contract. Check the response produced by `shared/mask.ts`, including nested phases, payment methods, settings and identifying text. Do not rely on CSS, omitted components or a client-side filter.
 - Check authorization on the actual request path. Include unauthenticated requests and read-only MCP tokens when they are affected.
 - A tool preview must not persist the proposed ledger mutation. Read/write MCP permission does not imply mandatory server-side confirmation; the built-in assistant separately forces drafts and confirms them in its apply endpoint.

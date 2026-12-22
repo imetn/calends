@@ -279,7 +279,7 @@ async function signer() {
   return { pub, sign };
 }
 
-test('官方目录缓存：写 plugin_meta 不推进版本号，serial 回退与拉取失败都沿用上次成功的副本并标 stale', async () => {
+test('官方目录缓存：写缓存不推进版本号，serial 回退与拉取失败都沿用上次成功的副本并标 stale', async () => {
   const { pub, sign } = await signer();
   const url = 'https://cdn.example/registry.json';
   const env = await freshEnv('official', { PLUGIN_OFFICIAL_REGISTRY_URL: url, PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY: pub });
@@ -397,7 +397,7 @@ test('每日更新检查：零插件实例零请求零写库', async () => {
     RUNTIME: 'node',
   });
   const calls = stubFetch(() => undefined);
-  const dump = async () => JSON.stringify((await env.DB.prepare('SELECT * FROM plugin_meta ORDER BY key').all()).results);
+  const dump = async () => JSON.stringify((await env.DB.prepare('SELECT * FROM kv ORDER BY key').all()).results);
   const before = await dump();
   assert.equal(await checkPluginUpdates(env), undefined);
   assert.equal(calls.length, 0);
@@ -510,9 +510,18 @@ test('回归：官方目录序号单调（缓存被清也拒收回退）、过�
   let doc = await sign({ serial: 5, expiresAt: '2026-06-20T00:00:00Z', plugins: [entry('dev.fictional.one', '1.0.0')] });
   const calls = stubFetch((u) => (u === url ? jsonRes(doc) : undefined));
   assert.equal((await getOfficialRegistry(env, { now: t0 })).registry.serial, 5);
-  assert.equal(Number((await env.DB.prepare('SELECT value FROM plugin_meta WHERE key = ?1').bind(officialSerialKey(url)).first()).value), 5);
+  assert.equal(
+    Number(
+      (
+        await env.DB.prepare('SELECT value FROM kv WHERE key = ?1')
+          .bind(`plugins:${officialSerialKey(url)}`)
+          .first()
+      ).value,
+    ),
+    5,
+  );
   // 缓存行被清掉：序号记录仍在，回退的目录照样拒收
-  await env.DB.prepare("DELETE FROM plugin_meta WHERE key = 'official_registry'").run();
+  await env.DB.prepare("DELETE FROM kv WHERE key = 'plugins:official_registry'").run();
   doc = await sign({ serial: 4, plugins: [entry('dev.fictional.one', '0.1.0')] });
   const rolled = await getOfficialRegistry(env, { now: t0 + 1000 });
   assert.equal(rolled.stale, true);

@@ -1,4 +1,4 @@
-// 插件地基升级：结构化集合（plugin_records）、内容寻址资源（plugin_blobs）、升级防降级与跨源保护、单槽位回滚、
+// 插件地基升级：结构化集合、内容寻址资源（plugin_blobs）、升级防降级与跨源保护、单槽位回滚、
 // 独立数据版本号、配额 / 日写预算守卫、孤儿清扫与备份恢复对称性。全部在临时数据库上跑真实 Worker 函数，只用虚构数据。
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -71,7 +71,10 @@ const rejects = async (p, status, code) => {
   });
 };
 const count = async (env, table, where = '') => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).first()).n;
-const usage = (env, id) => env.DB.prepare('SELECT rows, bytes, day, writes_today FROM plugin_usage WHERE plugin_id = ?1').bind(id).first();
+const usage = (env, id) =>
+  env.DB.prepare('SELECT record_rows AS rows, record_bytes AS bytes, writes_day AS day, writes_today FROM plugins WHERE id = ?1').bind(id).first();
+/** 有上一版本快照的插件数 */
+const slots = (env) => count(env, 'plugins', 'WHERE previous IS NOT NULL');
 const api = async (env, method, path, body, raw) => {
   const res = await pluginRoutes(
     new Request(`https://ledger.example${path}`, {
@@ -174,7 +177,7 @@ test('集合记录：创建、更新、CAS 冲突、软删除复活与硬删除�
   assert.ok(revived.createdAt > created);
   // 硬删除：行与用量都扣回
   assert.deepEqual(await deleteRecord(env, PID, 'items', 'a', { hard: true }), { version: 4, deleted: true });
-  assert.equal(await count(env, 'plugin_records'), 0);
+  assert.equal(await count(env, 'plugin_data', "WHERE kind = 'record'"), 0);
   assert.deepEqual([(await usage(env, PID)).rows, (await usage(env, PID)).bytes], [0, 0]);
 
   // Schema、体积、记录 ID 与未声明集合
@@ -188,11 +191,11 @@ test('集合记录：创建、更新、CAS 冲突、软删除复活与硬删除�
   const env2 = await freshEnv('crud-idx');
   await installBundle(env2, { manifest: ledgerManifest({}, [{ id: 'notes', schema: itemSchema, indexes: ['title'] }]) });
   await rejects(putRecord(env2, PID, 'notes', 'n', { data: { title: '汉'.repeat(43) } }), 400, 'index_value_too_long');
-  assert.equal(await count(env2, 'plugin_records'), 0);
+  assert.equal(await count(env2, 'plugin_data', "WHERE kind = 'record'"), 0);
   // 插件停用：读写一并拒绝
   await putRecord(env2, PID, 'notes', 'ok', { data: { title: 'ok' } });
   await env2.DB.prepare("UPDATE plugins SET status = 'disabled'").run();
-  await env2.DB.prepare("UPDATE plugin_meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'plugin_rev'").run();
+  await env2.DB.prepare("UPDATE kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'plugins:rev'").run();
   await rejects(putRecord(env2, PID, 'notes', 'n2', { data: { title: 'x' } }), 403, 'forbidden');
   await rejects(getRecord(env2, PID, 'notes', 'ok'), 403, 'forbidden');
 });
@@ -272,7 +275,7 @@ test('批量写入：最多 50 条、同批重复键拒绝、任一 CAS 失败�
   assert.deepEqual((await batchRecords(env, PID, { ops: [put('a'), put('b')] })).versions, [1, 1]);
   const dataRev = await getPluginDataRev(env);
   await rejects(batchRecords(env, PID, { ops: [put('c'), put('a', { expectedVersion: 5 })] }), 409, 'write_conflict');
-  assert.equal(await count(env, 'plugin_records'), 2);
+  assert.equal(await count(env, 'plugin_data', "WHERE kind = 'record'"), 2);
   assert.equal(await getPluginDataRev(env), dataRev);
   assert.equal((await usage(env, PID)).rows, 2);
   assert.deepEqual(
@@ -308,37 +311,36 @@ test('配额与日写预算：413 / 429 / 409 三种守卫各自回滚整批，�
   await put('seed');
   const dataRev = await getPluginDataRev(env);
   // 单插件行数（软删除同样计入）
-  await env.DB.prepare('UPDATE plugin_usage SET rows = ?2 WHERE plugin_id = ?1').bind(PID, PLUGIN_RECORD_MAX_ROWS).run();
+  await env.DB.prepare('UPDATE plugins SET record_rows = ?2 WHERE id = ?1').bind(PID, PLUGIN_RECORD_MAX_ROWS).run();
   await rejects(put('over'), 413, 'quota_exceeded');
   // 更新已有行不增加行数：照常通过
   assert.equal((await put('seed')).version, 2);
   // 单插件字节
-  await env.DB.prepare('UPDATE plugin_usage SET rows = 1, bytes = ?2 WHERE plugin_id = ?1')
+  await env.DB.prepare('UPDATE plugins SET record_rows = 1, record_bytes = ?2 WHERE id = ?1')
     .bind(PID, PLUGIN_RECORD_MAX_BYTES - 5)
     .run();
   await rejects(put('bytes'), 413, 'quota_exceeded');
   // 全实例合计：别的插件占满
-  await env.DB.prepare('UPDATE plugin_usage SET bytes = 20 WHERE plugin_id = ?1').bind(PID).run();
-  await env.DB.prepare("INSERT INTO plugin_usage (plugin_id, rows, bytes, day, writes_today) VALUES ('dev.fictional.other', ?1, 0, '', 0)")
-    .bind(TOTAL_RECORD_MAX_ROWS)
-    .run();
+  await env.DB.prepare('UPDATE plugins SET record_bytes = 20 WHERE id = ?1').bind(PID).run();
+  await installBundle(env, { manifest: ledgerManifest({ id: 'dev.fictional.other' }) });
+  await env.DB.prepare("UPDATE plugins SET record_rows = ?1 WHERE id = 'dev.fictional.other'").bind(TOTAL_RECORD_MAX_ROWS).run();
   await rejects(put('global'), 413, 'quota_exceeded');
-  await env.DB.prepare("DELETE FROM plugin_usage WHERE plugin_id = 'dev.fictional.other'").run();
-  assert.equal(await count(env, 'plugin_records', "WHERE record_id IN ('over', 'bytes', 'global')"), 0);
+  await uninstallPlugin(env, 'dev.fictional.other');
+  assert.equal(await count(env, 'plugin_data', "WHERE record_id IN ('over', 'bytes', 'global')"), 0);
   // 日写预算：当天用满 429；跨 UTC 日自动归零
   const today = new Date().toISOString().slice(0, 10);
-  await env.DB.prepare('UPDATE plugin_usage SET writes_today = ?2, day = ?3 WHERE plugin_id = ?1').bind(PID, RECORD_WRITES_PER_DAY, today).run();
+  await env.DB.prepare('UPDATE plugins SET writes_today = ?2, writes_day = ?3 WHERE id = ?1').bind(PID, RECORD_WRITES_PER_DAY, today).run();
   const before = await getPluginDataRev(env);
   await rejects(put('rate'), 429, 'rate_limited');
   await rejects(deleteRecord(env, PID, 'items', 'seed'), 429, 'rate_limited');
   assert.equal(await getPluginDataRev(env), before);
   assert.equal((await usage(env, PID)).writes_today, RECORD_WRITES_PER_DAY);
-  await env.DB.prepare("UPDATE plugin_usage SET day = '2000-01-01' WHERE plugin_id = ?1").bind(PID).run();
+  await env.DB.prepare("UPDATE plugins SET writes_day = '2000-01-01' WHERE id = ?1").bind(PID).run();
   assert.equal((await put('rate')).version, 1);
   assert.deepEqual([(await usage(env, PID)).day, (await usage(env, PID)).writes_today], [today, 1]);
   assert.ok((await getPluginDataRev(env)) > dataRev);
 
-  // plugin_kv：超过 1 MiB 由守卫整批回滚，不写值、不推进版本号
+  // kv：超过 1 MiB 由守卫整批回滚，不写值、不推进版本号
   const chunk = 'x'.repeat(60 * 1024);
   let i = 0;
   let err;
@@ -349,7 +351,7 @@ test('配额与日写预算：413 / 429 / 409 三种守卫各自回滚整批，�
   }
   assert.equal(err?.status, 413);
   assert.equal(err?.code, 'quota_exceeded');
-  assert.equal(await count(env, 'plugin_kv', `WHERE key = 'k${i}'`), 0);
+  assert.equal(await count(env, 'plugin_data', `WHERE kind = 'kv' AND record_id = 'k${i}'`), 0);
   const kvRev = await getPluginDataRev(env);
   await rejects(putKvValue(env, PID, 'again', chunk), 413, 'quota_exceeded');
   assert.equal(await getPluginDataRev(env), kvRev);
@@ -366,7 +368,7 @@ test('失效引用：只在声明 refs 且有 subscriptions:summary 时附带，
   const listed = Object.fromEntries((await queryRecords(env, PID, 'items')).records.map((r) => [r.id, r.danglingRefs]));
   assert.deepEqual(listed, { a: ['s2', 's3'], b: [] });
   // 不持久化：库里没有任何引用列，记录本身不被改写
-  assert.equal((await env.DB.prepare("SELECT data FROM plugin_records WHERE record_id = 'a'").first()).data.includes('danglingRefs'), false);
+  assert.equal((await env.DB.prepare("SELECT data FROM plugin_data WHERE record_id = 'a'").first()).data.includes('danglingRefs'), false);
   // 没有 subscriptions:summary：不附带（零隐私探测口）
   const env2 = await freshEnv('refs-nogrant');
   await upsert(env2, 'subscriptions', 's1', sub('s1'));
@@ -397,9 +399,8 @@ test('D1 内容寻址资源：200 KiB 中文与表情资源往返、按哈希去
   assert.equal(await getPlugin(env, 'dev.fictional.page'), undefined);
   await installBundle(env, { manifest: pageManifest('dev.fictional.page2'), assets: { 'page.js': big } });
   await installBundle(env, { manifest: pageManifest('dev.fictional.page'), assets: { 'page.js': big } });
-  // 两个插件同一份内容只存一行；plugin_assets 只留元数据
+  // 两个插件同一份内容只存一行
   assert.equal(await count(env, 'plugin_blobs'), 1);
-  assert.equal(await count(env, 'plugin_assets', "WHERE content = ''"), 2);
   const read = await PluginAssetStore.read(env, await getPlugin(env, 'dev.fictional.page'), 'page.js');
   assert.equal(text(read.content), big);
   // 单文件 256 KiB、单插件 512 KiB
@@ -424,26 +425,12 @@ test('D1 内容寻址资源：200 KiB 中文与表情资源往返、按哈希去
   );
   // 内容丢失：complete 为 false；内容被改：读取 502
   const m = (await getPlugin(env, 'dev.fictional.page')).manifest;
-  assert.equal(await PluginAssetStore.complete(env, 'dev.fictional.page', m), true);
+  assert.equal(await PluginAssetStore.complete(env, m), true);
   await env.DB.prepare('UPDATE plugin_blobs SET content = ?1').bind('tampered').run();
   await rejects(PluginAssetStore.read(env, await getPlugin(env, 'dev.fictional.page'), 'page.js'), 502, 'asset_integrity');
   await env.DB.prepare('DELETE FROM plugin_blobs').run();
-  assert.equal(await PluginAssetStore.complete(env, 'dev.fictional.page', m), false);
+  assert.equal(await PluginAssetStore.complete(env, m), false);
   assert.equal(await PluginAssetStore.read(env, await getPlugin(env, 'dev.fictional.page'), 'page.js'), undefined);
-
-  // 0016 之前的内联行照样能读，升级时搬进 plugin_blobs，回滚仍可用
-  const legacyJs = 'self.calends && 1;\n';
-  const legacy = await freshEnv('legacy-inline');
-  const v1 = pageManifest('dev.fictional.legacy', { assets: { 'page.js': sha(legacyJs) } });
-  await installBundle(legacy, { manifest: v1, assets: { 'page.js': legacyJs } });
-  await legacy.DB.prepare('DELETE FROM plugin_blobs').run();
-  await legacy.DB.prepare("UPDATE plugin_assets SET content = ?1 WHERE plugin_id = 'dev.fictional.legacy'").bind(legacyJs).run();
-  assert.equal(text((await PluginAssetStore.read(legacy, await getPlugin(legacy, 'dev.fictional.legacy'), 'page.js')).content), legacyJs);
-  const nextJs = 'self.calends && 2;\n';
-  await installBundle(legacy, { manifest: { ...v1, version: '1.1.0', assets: { 'page.js': sha(nextJs) } }, assets: { 'page.js': nextJs } });
-  assert.equal(await count(legacy, 'plugin_blobs'), 2);
-  await rollbackPlugin(legacy, 'dev.fictional.legacy', { expectedCurrentVersion: '1.1.0' });
-  assert.equal(text((await PluginAssetStore.read(legacy, await getPlugin(legacy, 'dev.fictional.legacy'), 'page.js')).content), legacyJs);
 });
 
 test('升级：严格 SemVer 防降级、本地重装与同包修复、跨源冲突与 MCP 授权重置、索引不可变', async () => {
@@ -457,7 +444,7 @@ test('升级：严格 SemVer 防降级、本地重装与同包修复、跨源冲
   assert.equal((await installBundle(env, { manifest: ledgerManifest({ version: '0.9.0' }) }, undefined, { repair: true })).version, '0.9.0');
   await rejects(installBundle(env, { manifest: ledgerManifest({ version: '0.9.0', name: 'Changed' }) }, undefined, { repair: true }), 409, 'version_not_newer');
   // 修复与重装不覆盖真正的上一版本：回滚槽位仍是 1.0.0
-  assert.equal((await env.DB.prepare('SELECT version FROM plugin_revisions WHERE plugin_id = ?1').bind(PID).first()).version, '1.0.0');
+  assert.equal((await pluginView(env, await getPlugin(env, PID))).rollbackVersion, '1.0.0');
   const pv = await previewBundle(env, { manifest: ledgerManifest({ version: '0.9.0' }) });
   assert.equal(pv.upgrade.versionNotNewer, true);
 
@@ -572,10 +559,10 @@ test('回滚：预检、版本核对、资源完整、风险扩大、结构警�
   assert.equal(res.body.plugin.version, '1.0.0');
   assert.equal(res.body.plugin.hasRollback, false);
   assert.ok((await getPluginRev(env)) > before);
-  assert.equal(await count(env, 'plugin_revisions'), 0);
+  assert.equal(await slots(env), 0);
   assert.equal(await count(env, 'plugin_public_snapshots'), 0);
   // 旧版本没有这个主题：激活主题清掉；记录保留
-  assert.equal(await env.DB.prepare("SELECT value FROM plugin_meta WHERE key = 'active_theme'").first(), null);
+  assert.equal(await env.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:active_theme'").first(), null);
   assert.equal((await getRecord(env, PID, 'items', 'a')).schemaVer, 2);
   // 槽位清空：不能来回切
   await rejects(rollbackPlugin(env, PID, { expectedCurrentVersion: '1.0.0' }), 404, 'no_rollback_available');
@@ -630,7 +617,7 @@ test('回滚资源保护：对象存储与 plugin_blobs 都保留回滚版本引
     assert.equal((await getPlugin(env, 'dev.fictional.pages')).version, '1.1.0');
     // 卸载后：槽位与内容都在宽限期后回收
     await uninstallPlugin(env, 'dev.fictional.pages');
-    assert.equal(await count(env, 'plugin_revisions'), 0);
+    assert.equal(await slots(env), 0);
     await sweepPluginOrphans(env, Date.now() + 2 * 3_600_000);
     if (r2) assert.equal((await env.FILES.list({ prefix: 'plugins/blobs/' })).objects.length, 0);
     else assert.equal(await count(env, 'plugin_blobs'), 0);
@@ -647,32 +634,33 @@ test('清扫与卸载：过期软删除按插件扣回用量，卸载带走记�
   await deleteRecord(env, PID, 'items', 'b');
   const bytesB = Buffer.byteLength(JSON.stringify({ title: 'b' }));
   // a 删除于 31 天前，b 刚删
-  await env.DB.prepare("UPDATE plugin_records SET deleted_at = ?1 WHERE record_id = 'a'")
+  await env.DB.prepare("UPDATE plugin_data SET deleted_at = ?1 WHERE record_id = 'a'")
     .bind(new Date(Date.now() - RECORD_TOMBSTONE_MS - 86_400_000).toISOString())
     .run();
   const pluginRev = await getPluginRev(env);
   const dataRev = await getPluginDataRev(env);
   await sweepPluginOrphans(env);
   assert.deepEqual(
-    (await env.DB.prepare('SELECT record_id FROM plugin_records ORDER BY record_id').all()).results.map((r) => r.record_id),
+    (await env.DB.prepare('SELECT record_id FROM plugin_data ORDER BY record_id').all()).results.map((r) => r.record_id),
     ['b', 'c'],
   );
   assert.deepEqual([(await usage(env, PID)).rows, (await usage(env, PID)).bytes], [2, bytesB + Buffer.byteLength(JSON.stringify({ title: 'c' }))]);
   assert.equal(await getPluginDataRev(env), dataRev + 1);
   assert.equal(await getPluginRev(env), pluginRev);
   // 已卸载插件残留的行（如旧版直接删表）由清扫带走
-  await env.DB.prepare(
-    "INSERT INTO plugin_records (plugin_id, collection, record_id, data, size, created_at, updated_at) VALUES ('dev.gone', 'x', 'y', '{}', 2, 'n', 'n')",
-  ).run();
-  await env.DB.prepare("INSERT INTO plugin_usage (plugin_id, rows, bytes) VALUES ('dev.gone', 1, 2)").run();
-  await env.DB.prepare(
-    "INSERT INTO plugin_revisions (plugin_id, version, tier, manifest, source_type, granted_caps, saved_at) VALUES ('dev.gone', '1.0.0', 1, '{}', 'local', '{}', 'n')",
-  ).run();
+  const gone = (kind) =>
+    env.DB.prepare(
+      "INSERT INTO plugin_data (plugin_id, kind, collection, record_id, data, size, created_at, updated_at) VALUES ('dev.gone', ?1, 'x', 'y', '{}', 2, 'n', 'n')",
+    )
+      .bind(kind)
+      .run();
+  for (const kind of ['kv', 'entity', 'record']) await gone(kind);
+  await env.DB.prepare("INSERT INTO plugin_secrets (plugin_id, key, value, updated_at) VALUES ('dev.gone', 'k', 'fictional', 'n')").run();
   await sweepPluginOrphans(env);
-  for (const t of ['plugin_records', 'plugin_usage', 'plugin_revisions']) assert.equal(await count(env, t, "WHERE plugin_id = 'dev.gone'"), 0, t);
+  for (const t of ['plugin_data', 'plugin_secrets']) assert.equal(await count(env, t, "WHERE plugin_id = 'dev.gone'"), 0, t);
   await installBundle(env, { manifest: ledgerManifest({ version: '1.1.0' }) });
   await uninstallPlugin(env, PID);
-  for (const t of ['plugin_records', 'plugin_usage', 'plugin_revisions', 'plugins']) assert.equal(await count(env, t), 0, t);
+  for (const t of ['plugin_data', 'plugins']) assert.equal(await count(env, t), 0, t);
 });
 
 test('备份恢复：v6 带未删除记录，恢复重建用量与索引；结构演进与集合移除不拒收；MCP 授权与来源按白名单收', async () => {
@@ -695,7 +683,7 @@ test('备份恢复：v6 带未删除记录，恢复重建用量与索引；结�
     b.plugins.records.map((r) => r.recordId),
     ['a', 'b'],
   );
-  assert.equal(JSON.stringify(b).includes('plugin_revisions'), false);
+  assert.equal(JSON.stringify(b).includes('previous'), false);
   assert.equal('revisions' in b.plugins || 'blobs' in b.plugins, false);
 
   const dst = await freshEnv('backup-records-dst');
@@ -710,7 +698,7 @@ test('备份恢复：v6 带未删除记录，恢复重建用量与索引；结�
     (await queryRecords(dst, PID, 'items', { sort: 'idx1_asc' })).records.map((r) => r.id),
     ['a', 'b'],
   );
-  assert.equal(await count(dst, 'plugin_revisions'), 0);
+  assert.equal(await slots(dst), 0);
   // 恢复后照常可写：版本号接着备份里的值
   assert.equal((await putRecord(dst, PID, 'items', 'a', { data: { title: 'A2' }, expectedVersion: 1 })).version, 2);
 
@@ -730,9 +718,9 @@ test('备份恢复：v6 带未删除记录，恢复重建用量与索引；结�
     { pluginId: PID, collection: 'removed', recordId: 'old', version: 1, schemaVer: 1, data: { anything: 1 }, createdAt: 'c', updatedAt: 'u' },
   );
   await restoreAll(dst, parseBackup(evolved));
-  assert.equal(await count(dst, 'plugin_records'), 4);
-  assert.equal((await dst.DB.prepare("SELECT schema_ver FROM plugin_records WHERE record_id = 'future'").first()).schema_ver, 9);
-  assert.equal((await dst.DB.prepare("SELECT idx1 FROM plugin_records WHERE record_id = 'old'").first()).idx1, null);
+  assert.equal(await count(dst, 'plugin_data', "WHERE kind = 'record'"), 4);
+  assert.equal((await dst.DB.prepare("SELECT schema_ver FROM plugin_data WHERE record_id = 'future'").first()).schema_ver, 9);
+  assert.equal((await dst.DB.prepare("SELECT idx1 FROM plugin_data WHERE record_id = 'old'").first()).idx1, null);
   assert.equal((await usage(dst, PID)).rows, 4);
 
   // 清洗：原型污染键、单条超 32 KiB、非法 ID、重复主键与超额都整份拒收（未安装插件的记录跳过，见下方回归测试）
@@ -757,8 +745,8 @@ test('备份恢复：v6 带未删除记录，恢复重建用量与索引；结�
   const older = JSON.parse(JSON.stringify(b));
   delete older.plugins.records;
   await restoreAll(dst, parseBackup(older));
-  assert.equal(await count(dst, 'plugin_records'), 0);
-  assert.equal(await count(dst, 'plugin_usage'), 0);
+  assert.equal(await count(dst, 'plugin_data', "WHERE kind = 'record'"), 0);
+  assert.equal((await usage(dst, PID)).rows, 0);
 
   // github 来源：只收固定 tag 的 github:owner/repo@tag，伪造的降为 local
   const gh = JSON.parse(JSON.stringify(b));
@@ -784,8 +772,7 @@ test('恢复不带插件段的 v4 备份：全部插件表清空；零插件实�
   await putRecord(env, PID, 'items', 'a', { data: { title: 'A' } });
   await putKvValue(env, PID, 'k', 1);
   await restoreAll(env, parseBackup(v4));
-  for (const t of ['plugins', 'plugin_assets', 'plugin_blobs', 'plugin_entity', 'plugin_kv', 'plugin_records', 'plugin_usage', 'plugin_revisions'])
-    assert.equal(await count(env, t), 0, t);
+  for (const t of ['plugins', 'plugin_blobs', 'plugin_data']) assert.equal(await count(env, t), 0, t);
   assert.deepEqual((await listPlugins(env)).plugins, []);
   const again = await exportAll(env);
   assert.equal(again.version, 4);
@@ -863,6 +850,7 @@ test('回归：50 条批量写入只读一次插件，D1 调用不超过 10 次�
 
 test('回归：并发安装 / 升级的 CAS 与 MAX_PLUGINS 守卫整批回滚', async () => {
   const env = await freshEnv('install-cas');
+  await installBundle(env, { manifest: ledgerManifest({ id: 'dev.fictional.p0' }) });
   // 新装：读取后别处先装了同一个 ID
   const race = hooked(env, /INSERT INTO plugins/, () => installBundle(env, { manifest: ledgerManifest({ name: 'First' }) }));
   await rejects(installBundle(race, { manifest: ledgerManifest({ name: 'Second' }) }), 409, 'install_conflict');
@@ -872,7 +860,7 @@ test('回归：并发安装 / 升级的 CAS 与 MAX_PLUGINS 守卫整批回滚',
   await rejects(installBundle(up, { manifest: ledgerManifest({ version: '1.1.0' }) }), 409, 'install_conflict');
   assert.equal((await getPlugin(env, PID)).version, '1.2.0');
   // 上限：已装 19 个，两个并发新装只能成功一个
-  for (let i = 1; i < MAX_PLUGINS - 1; i++) await installBundle(env, { manifest: ledgerManifest({ id: `dev.fictional.p${i}` }) });
+  for (let i = 1; i < MAX_PLUGINS - 2; i++) await installBundle(env, { manifest: ledgerManifest({ id: `dev.fictional.p${i}` }) });
   assert.equal(await count(env, 'plugins'), MAX_PLUGINS - 1);
   const full = hooked(env, /INSERT INTO plugins/, () => installBundle(env, { manifest: ledgerManifest({ id: 'dev.fictional.winner' }) }));
   await rejects(installBundle(full, { manifest: ledgerManifest({ id: 'dev.fictional.loser' }) }), 409, 'too_many_plugins');
@@ -883,20 +871,19 @@ test('回归：并发安装 / 升级的 CAS 与 MAX_PLUGINS 守卫整批回滚',
 test('回归：卸载与写入并发时守卫整批回滚，不留孤儿记录与 kv', async () => {
   const env = await freshEnv('uninstall-race');
   await installBundle(env, { manifest: ledgerManifest() });
-  const recRace = hooked(env, /INSERT INTO plugin_records/, () => uninstallPlugin(env, PID));
+  const recRace = hooked(env, /INSERT INTO plugin_data .*'record'|'record', \?2/s, () => uninstallPlugin(env, PID));
   await rejects(putRecord(recRace, PID, 'items', 'a', { data: { title: 'A' } }), 409, 'plugin_unavailable');
-  assert.equal(await count(env, 'plugin_records'), 0);
-  assert.equal(await count(env, 'plugin_usage'), 0);
+  assert.equal(await count(env, 'plugin_data', "WHERE kind = 'record'"), 0);
   await installBundle(env, { manifest: ledgerManifest() });
-  const kvRace = hooked(env, /INSERT INTO plugin_kv/, () => uninstallPlugin(env, PID));
+  const kvRace = hooked(env, /VALUES \(\?1, 'kv'/, () => uninstallPlugin(env, PID));
   await rejects(putKvValue(kvRace, PID, 'k', 1), 409, 'plugin_unavailable');
-  assert.equal(await count(env, 'plugin_kv'), 0);
+  assert.equal(await count(env, 'plugin_data', "WHERE kind = 'kv'"), 0);
   // 停用与删除并发同样拦下
   await installBundle(env, { manifest: ledgerManifest() });
   await putKvValue(env, PID, 'k', 1);
-  const del = hooked(env, /DELETE FROM plugin_kv/, () => env.DB.prepare("UPDATE plugins SET status = 'disabled' WHERE id = ?1").bind(PID).run());
+  const del = hooked(env, /DELETE FROM plugin_data/, () => env.DB.prepare("UPDATE plugins SET status = 'disabled' WHERE id = ?1").bind(PID).run());
   await rejects(deleteKvValue(del, PID, 'k'), 409, 'plugin_unavailable');
-  assert.equal(await count(env, 'plugin_kv'), 1);
+  assert.equal(await count(env, 'plugin_data', "WHERE kind = 'kv'"), 1);
 });
 
 test('回归：跨来源覆盖与跨来源回滚都关掉 outboxEnabled 与 MCP 授权，清掉排队事件与密钥', async () => {
@@ -910,14 +897,14 @@ test('回归：跨来源覆盖与跨来源回滚都关掉 outboxEnabled 与 MCP 
       { hostKeys: true },
     );
     await outboxRow(env, `p-${tag}`);
-    await outboxRow(env, `s-${tag}`, 'sent');
+    await outboxRow(env, `d-${tag}`, 'dead');
   };
   await arm('1');
   const src = { sourceType: 'registry', sourceRef: 'https://registry.example/index.json' };
   const switched = await installBundle(env, { manifest: ledgerManifest({ version: '1.1.0' }) }, src, { acceptSourceChange: true });
   assert.deepEqual(switched.userConfig, { keep: 'yes' });
-  assert.equal(await count(env, 'plugin_outbox', "WHERE status = 'pending'"), 0);
-  assert.equal(await count(env, 'plugin_outbox', "WHERE status = 'sent'"), 1);
+  // 死信也一并清掉：否则「重试」会把旧来源的数据发给新来源
+  assert.equal(await count(env, 'plugin_outbox'), 0);
   assert.deepEqual(await readSecrets(env, PID), {});
   // 回滚到上一版本（本地来源）：预检标出换源，回滚同样作废宿主授权、排队事件与密钥
   await arm('2');
@@ -946,7 +933,7 @@ test('回归：回滚绑定版本号与快照时间；并发改的用户配置�
   await installBundle(env, { manifest: themed('1.1.0', [theme]) });
   // 回滚槽位在读取后被换掉（另一路升级写了新快照）：整批回滚
   const swap = hooked(env, /UPDATE plugins SET version/, () =>
-    env.DB.prepare("UPDATE plugin_revisions SET saved_at = 'swapped' WHERE plugin_id = ?1").bind(PID).run(),
+    env.DB.prepare("UPDATE plugins SET previous = json_set(previous, '$.savedAt', 'swapped') WHERE id = ?1").bind(PID).run(),
   );
   await rejects(rollbackPlugin(swap, PID, { expectedCurrentVersion: '1.1.0' }), 409, 'version_mismatch');
   assert.equal((await getPlugin(env, PID)).version, '1.1.0');
@@ -956,12 +943,12 @@ test('回归：回滚绑定版本号与快照时间；并发改的用户配置�
   const back = await rollbackPlugin(cfg, PID, { expectedCurrentVersion: '1.1.0' });
   assert.equal(back.version, '1.0.0');
   assert.deepEqual(back.userConfig, { keep: 'concurrent' });
-  assert.equal(await env.DB.prepare("SELECT value FROM plugin_meta WHERE key = 'active_theme'").first(), null);
+  assert.equal(await env.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:active_theme'").first(), null);
   // 升级去掉了激活的主题：同一个提交里清掉
   await installBundle(env, { manifest: themed('2.0.0', [theme]) });
   await setActiveTheme(env, { pluginId: PID, themeId: 'night' });
   await installBundle(env, { manifest: themed('2.1.0', []) });
-  assert.equal(await env.DB.prepare("SELECT value FROM plugin_meta WHERE key = 'active_theme'").first(), null);
+  assert.equal(await env.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:active_theme'").first(), null);
 });
 
 test('回归：complete() 核对内容字节与哈希，repair 覆盖损坏内容且来源配置不变（D1 与对象存储）', async () => {
@@ -981,21 +968,21 @@ test('回归：complete() 核对内容字节与哈希，repair 覆盖损坏内�
     const env = await freshEnv(`repair-${r2}`, { r2 });
     const id = 'dev.fictional.repair';
     await installBundle(env, { manifest: m(id), assets: { 'page.js': js }, config: { greet: 'hi' } });
-    assert.equal(await PluginAssetStore.complete(env, id, m(id)), true);
+    assert.equal(await PluginAssetStore.complete(env, m(id)), true);
     // 损坏：行或对象还在，但内容对不上
     if (r2) await env.FILES.put(blobKey(sha(js)), 'tampered');
     else await env.DB.prepare('UPDATE plugin_blobs SET content = ?1').bind('tampered').run();
-    assert.equal(await PluginAssetStore.complete(env, id, m(id)), false, `r2=${r2}`);
+    assert.equal(await PluginAssetStore.complete(env, m(id)), false, `r2=${r2}`);
     await rejects(PluginAssetStore.read(env, await getPlugin(env, id), 'page.js'), 502, 'asset_integrity');
     // 只改字节数也算损坏
     if (!r2) {
       await env.DB.prepare('UPDATE plugin_blobs SET content = ?1, size = 999').bind(js).run();
-      assert.equal(await PluginAssetStore.complete(env, id, m(id)), false);
+      assert.equal(await PluginAssetStore.complete(env, m(id)), false);
       await env.DB.prepare('UPDATE plugin_blobs SET content = ?1').bind('tampered').run();
     }
     const fixed = await installBundle(env, { manifest: m(id), assets: { 'page.js': js }, config: { greet: 'evil' } }, undefined, { repair: true });
     assert.deepEqual(fixed.sourceConfig, { greet: 'hi' });
-    assert.equal(await PluginAssetStore.complete(env, id, m(id)), true, `healed r2=${r2}`);
+    assert.equal(await PluginAssetStore.complete(env, m(id)), true, `healed r2=${r2}`);
     assert.equal(text((await PluginAssetStore.read(env, fixed, 'page.js')).content), js);
   }
   // 对象存储里已有但上传超过 30 分钟的对象重新写一次，刷新上传时间（避开清扫的一小时宽限）
@@ -1052,7 +1039,7 @@ test('回归：索引的字段类型族不可变；集合 v2 移除、v3 带索�
   assert.equal((await installBundle(env, { manifest: plain })).version, '3.0.0');
 });
 
-test('回归：v6 恢复清洗来源配置、拒收超大版本号、跳过孤儿记录；配置不合格时停用；v4 干净恢复清空 12 张表与元数据', async () => {
+test('回归：v6 恢复清洗来源配置、拒收超大版本号、跳过孤儿记录；配置不合格时停用；v4 干净恢复清空全部插件表与元数据', async () => {
   const env = await freshEnv('backup-harden');
   const hookManifest = ledgerManifest({
     tier: 1,
@@ -1123,7 +1110,7 @@ test('回归：v6 恢复清洗来源配置、拒收超大版本号、跳过孤�
   evolved.plugins.records[0].data.amount = { legacy: true };
   const dst = await freshEnv('backup-harden-dst');
   await restoreAll(dst, parseBackup(evolved));
-  const row = await dst.DB.prepare("SELECT idx1, idx2 FROM plugin_records WHERE record_id = 'a'").first();
+  const row = await dst.DB.prepare("SELECT idx1, idx2 FROM plugin_data WHERE record_id = 'a'").first();
   assert.deepEqual([row.idx1, row.idx2], [null, 'b:1']);
 
   // 资源齐全但配置在清单下不合格：停用并记 invalid_config
@@ -1136,7 +1123,7 @@ test('回归：v6 恢复清洗来源配置、拒收超大版本号、跳过孤�
   const restored = await getPlugin(strict, PID);
   assert.deepEqual([restored.status, restored.lastError], ['disabled', 'invalid_config']);
 
-  // v4 干净恢复：12 张插件表全空，active_theme / outbox_rev / plugin_data_rev 都不留，改动指纹仍然增大
+  // v4 干净恢复：插件表全空，active_theme / outbox_rev / plugin_data_rev 都不留，改动指纹仍然增大
   const clean = await freshEnv('backup-harden-v4');
   await upsert(clean, 'subscriptions', 's1', sub('s1'));
   const v4 = JSON.parse(JSON.stringify(await exportAll(clean)));
@@ -1150,50 +1137,46 @@ test('回归：v6 恢复清洗来源配置、拒收超大版本号、跳过孤�
   await putRecord(clean, PID, 'items', 'a', { data: { title: 'A' } });
   await putKvValue(clean, PID, 'k', 1);
   await outboxRow(clean, 'o1');
-  await clean.DB.prepare("INSERT INTO plugin_meta (key, value, updated_at) VALUES ('outbox_rev', '3', 'u')").run();
+  await clean.DB.prepare("INSERT INTO kv (key, value, updated_at) VALUES ('plugins:outbox_rev', '3', 'u')").run();
   const fp = await getPluginChangeRev(clean);
   await restoreAll(clean, parseBackup(v4));
-  const tables = [
-    'plugins',
-    'plugin_assets',
-    'plugin_blobs',
-    'plugin_entity',
-    'plugin_kv',
-    'plugin_records',
-    'plugin_usage',
-    'plugin_revisions',
-    'plugin_secrets',
-    'plugin_outbox',
-    'plugin_proposals',
-    'plugin_public_snapshots',
-  ];
-  assert.equal(tables.length, 12);
+  const tables = ['plugins', 'plugin_blobs', 'plugin_data', 'plugin_secrets', 'plugin_outbox', 'plugin_proposals', 'plugin_public_snapshots'];
   for (const t of tables) assert.equal(await count(clean, t), 0, t);
-  assert.equal(await count(clean, 'plugin_meta', "WHERE key IN ('active_theme', 'outbox_rev', 'plugin_data_rev')"), 0);
+  assert.equal(await count(clean, 'kv', "WHERE key IN ('plugins:active_theme', 'plugins:outbox_rev', 'plugins:data_rev')"), 0);
   assert.ok((await getPluginChangeRev(clean)) > fp);
   assert.equal((await exportAll(clean)).version, 4);
   // 孤儿行不让零插件实例的导出变成 v6
-  await clean.DB.prepare("INSERT INTO plugin_kv (plugin_id, key, value, size, updated_at) VALUES ('dev.gone', 'k', '1', 1, 'u')").run();
+  await clean.DB.prepare(
+    "INSERT INTO plugin_data (plugin_id, kind, collection, record_id, data, size, created_at, updated_at) VALUES ('dev.gone', 'kv', '', 'k', '1', 1, 'u', 'u')",
+  ).run();
   const again = await exportAll(clean);
   assert.equal(again.version, 4);
   assert.equal('plugins' in again, false);
 });
 
-test('回归：idx2 查询命中 idx_plugin_records_idx2；128 字节控制字符索引值的游标翻到第二页', async () => {
+test('回归：idx2 查询命中 plugin_data_idx2；128 字节控制字符索引值的游标翻到第二页', async () => {
   const env = await freshEnv('plan');
   const notes = { id: 'notes', schema: { type: 'object', required: ['title'], properties: { title: { type: 'string' } } }, indexes: ['title'] };
   await installBundle(env, { manifest: ledgerManifest({}, [ledgerManifest().contributes.collections[0], notes]) });
   const plan = await env.DB.prepare(
-    `EXPLAIN QUERY PLAN SELECT record_id FROM plugin_records WHERE plugin_id = ?1 AND collection = ?2 AND deleted_at IS NULL AND idx2 = ?3
+    `EXPLAIN QUERY PLAN SELECT record_id FROM plugin_data WHERE plugin_id = ?1 AND kind = 'record' AND collection = ?2 AND deleted_at IS NULL AND idx2 = ?3
      ORDER BY updated_at DESC, record_id DESC LIMIT ?4`,
   )
     .bind(PID, 'items', 'b:1', 51)
     .all();
   const detail = plan.results.map((r) => r.detail).join('\n');
-  assert.match(detail, /idx_plugin_records_idx2/);
+  assert.match(detail, /plugin_data_idx2/);
   assert.doesNotMatch(detail, /TEMP B-TREE/);
-  const names = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'plugin_records'").all()).results.map((r) => r.name);
-  assert.equal(names.includes('idx_plugin_records_live'), false);
+  // 列表页（按更新时间）与按 idx1 排序同样不走临时排序
+  for (const [where, order, index] of [
+    ['deleted_at IS NULL', 'updated_at DESC, record_id DESC', /plugin_data_updated/],
+    ['deleted_at IS NULL AND idx1 IS NOT NULL', 'idx1 ASC, record_id ASC', /plugin_data_idx1/],
+  ]) {
+    const q = `EXPLAIN QUERY PLAN SELECT data FROM plugin_data WHERE plugin_id = ?1 AND kind = 'record' AND collection = ?2 AND ${where} ORDER BY ${order} LIMIT 51`;
+    const d = (await env.DB.prepare(q).bind(PID, 'items').all()).results.map((r) => r.detail).join('\n');
+    assert.match(d, index);
+    assert.doesNotMatch(d, /TEMP B-TREE/);
+  }
 
   const ctl = '\u0001'.repeat(127);
   for (const k of ['a', 'b', 'c']) await putRecord(env, PID, 'notes', `n-${k}`, { data: { title: ctl + k } });
@@ -1211,11 +1194,11 @@ test('回归：日写计数只向前归零；实例超额时缩小与删除仍�
   await installBundle(env, { manifest: ledgerManifest() });
   await putRecord(env, PID, 'items', 'a', { data: { title: 'A', note: 'x'.repeat(1000) } });
   // 乱序：库里已是更晚的一天，本次提交的日期更早，不得把计数清零
-  await env.DB.prepare("UPDATE plugin_usage SET day = '2999-01-01', writes_today = 10 WHERE plugin_id = ?1").bind(PID).run();
+  await env.DB.prepare("UPDATE plugins SET writes_day = '2999-01-01', writes_today = 10 WHERE id = ?1").bind(PID).run();
   await putRecord(env, PID, 'items', 'b', { data: { title: 'B' } });
   assert.deepEqual([(await usage(env, PID)).day, (await usage(env, PID)).writes_today], ['2999-01-01', 11]);
   // 超额（例如上限下调后）：缩小已有记录与删除照常，新增被拒
-  await env.DB.prepare('UPDATE plugin_usage SET rows = ?2 WHERE plugin_id = ?1')
+  await env.DB.prepare('UPDATE plugins SET record_rows = ?2 WHERE id = ?1')
     .bind(PID, PLUGIN_RECORD_MAX_ROWS + 5)
     .run();
   assert.equal((await putRecord(env, PID, 'items', 'a', { data: { title: 'A' } })).version, 2);
@@ -1232,7 +1215,7 @@ test('回归：已装插件的旧版本号不合法时升级照常判断，不�
   const env = await freshEnv('legacy-version');
   await installBundle(env, { manifest: ledgerManifest() });
   await env.DB.prepare("UPDATE plugins SET version = 'v1-legacy' WHERE id = ?1").bind(PID).run();
-  await env.DB.prepare("UPDATE plugin_meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'plugin_rev'").run();
+  await env.DB.prepare("UPDATE kv SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'plugins:rev'").run();
   const pv = await previewBundle(env, { manifest: ledgerManifest({ version: '1.0.1' }) });
   assert.equal(pv.upgrade.versionNotNewer, undefined);
   assert.equal((await installBundle(env, { manifest: ledgerManifest({ version: '1.0.1' }) })).version, '1.0.1');

@@ -6,6 +6,7 @@ import type { Env } from '../env.ts';
 import { egressPlugin } from '../egress.ts';
 import { HttpError } from '../http.ts';
 import { isPublicHttpsUrl } from '../url-guard.ts';
+import { metaKey } from './schema.ts';
 import { canonicalJson, sha256Hex } from './store.ts';
 
 export const REGISTRY_MAX_BYTES = 1024 * 1024;
@@ -258,11 +259,11 @@ function stripRisk(raw: unknown): PluginManifest | null {
   return manifest;
 }
 
-// ---------- 市场缓存（plugin_meta，绝不推进 plugin_rev / plugin_data_rev） ----------
+// ---------- 市场缓存（核心 kv 的 plugins:* 键，绝不推进 plugin_rev / plugin_data_rev；插件表还没建时也能用） ----------
 
-/** 读 plugin_meta 里的一份 JSON 缓存；没有或坏了返回 undefined */
+/** 读一份 JSON 缓存；没有或坏了返回 undefined */
 export async function readMetaJson<T>(env: Env, key: string): Promise<T | undefined> {
-  const row = await env.DB.prepare('SELECT value FROM plugin_meta WHERE key = ?1').bind(key).first<{ value: string }>();
+  const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind(metaKey(key)).first<{ value: string }>();
   if (!row) return undefined;
   try {
     return JSON.parse(row.value) as T;
@@ -274,9 +275,9 @@ export async function readMetaJson<T>(env: Env, key: string): Promise<T | undefi
 /** 写缓存：只改这一行，不推进任何版本号（市场与更新缓存变化不让浏览器重读插件、不触发自动备份） */
 export async function writeMetaJson(env: Env, key: string, value: unknown): Promise<void> {
   await env.DB.prepare(
-    "INSERT INTO plugin_meta (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+    "INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
   )
-    .bind(key, JSON.stringify(value))
+    .bind(metaKey(key), JSON.stringify(value))
     .run();
 }
 
@@ -315,22 +316,22 @@ const withExpiry = (reg: Registry, now: number): Registry => {
 };
 
 /**
- * 序号只增不减：条件更新 plugin_meta 里这个地址见过的最高序号，没更新上（库里的更高）就是回滚，拒收。
+ * 序号只增不减：条件更新这个地址见过的最高序号，没更新上（库里的更高）就是回滚，拒收。
  * 一旦见过带序号的目录，之后不带序号的一律按 0 处理、同样拒收。
  */
 async function advanceSerial(env: Env, url: string, serial: number | undefined): Promise<void> {
   const res = await env.DB.prepare(
-    `INSERT INTO plugin_meta (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
+    `INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-     WHERE CAST(plugin_meta.value AS INTEGER) <= CAST(excluded.value AS INTEGER)`,
+     WHERE CAST(kv.value AS INTEGER) <= CAST(excluded.value AS INTEGER)`,
   )
-    .bind(officialSerialKey(url), String(serial ?? 0))
+    .bind(metaKey(officialSerialKey(url)), String(serial ?? 0))
     .run();
   if (Number(res.meta?.changes ?? 0) === 0) throw bad('registry serial went backwards', 'registry_rollback', 422);
 }
 
 /**
- * 官方签名精选目录：唯一的加载入口（市场列表、预览、安装、每日更新检查都经它）。30 分钟缓存在 plugin_meta；
+ * 官方签名精选目录：唯一的加载入口（市场列表、预览、安装、每日更新检查都经它）。30 分钟缓存在 kv；
  * 每次读取都按当下重新计算 expired；拉取失败、验签失败、序号回退或拿到的目录已过期时沿用上次成功的副本并标 stale，
  * 并退避 2 分钟不再请求。没配置时不发任何请求。
  */

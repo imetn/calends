@@ -1,6 +1,6 @@
-// 插件结构化集合（plugin_records）：按清单声明的集合 Schema 校验写入，类型保序索引、键集游标分页、行级 CAS、
-// 软删除复活、O(1) 用量账本（plugin_usage）与日写预算。所有写入是一个零触发器的 DB.batch：
-// plugin_guard 的 CHECK 约束失败让整批回滚（cas_ok / quota_ok / rate_ok 分别映射 409 / 413 / 429），
+// 插件结构化集合（plugin_data 里 kind = 'record' 的行）：按清单声明的集合 Schema 校验写入，类型保序索引、键集游标分页、行级 CAS、
+// 软删除复活、O(1) 用量账本（plugins.record_*）与日写预算。所有写入是一个零触发器的 DB.batch：
+// 守卫约束失败让整批回滚（cas / quota / rate 分别映射 409 / 413 / 429），
 // 成功时只推进 plugin_data_rev，不推进 plugin_rev 与账本 kv.rev。
 import {
   PLUGIN_RECORD_ID_RE,
@@ -193,7 +193,7 @@ export async function referencedIds(env: Env, pluginId: string, collections: str
       }
     };
     if (c.refs && (liveSubs.size || livePeople.size)) {
-      const rows = await env.DB.prepare('SELECT data FROM plugin_records WHERE plugin_id = ?1 AND collection = ?2 AND deleted_at IS NULL')
+      const rows = await env.DB.prepare("SELECT data FROM plugin_data WHERE plugin_id = ?1 AND kind = 'record' AND collection = ?2 AND deleted_at IS NULL")
         .bind(pluginId, c.id)
         .all<{ data: string }>();
       for (const row of rows.results) {
@@ -304,7 +304,7 @@ export async function queryRecords(
   const byIdx = sort.startsWith('idx1');
   if (byIdx && !collection.indexes.length) throw bad('collection has no idx1', 'unknown_index');
   const includeDeleted = !byIdx && (q.includeDeleted === '1' || q.includeDeleted === true || q.includeDeleted === 'true');
-  const where = ['plugin_id = ?1', 'collection = ?2'];
+  const where = ['plugin_id = ?1', "kind = 'record'", 'collection = ?2'];
   const binds: unknown[] = [pluginId, collectionId];
   const add = (cond: (n: string) => string, v: unknown) => {
     binds.push(v);
@@ -329,7 +329,7 @@ export async function queryRecords(
   binds.push(limit + 1);
   const dir = desc ? 'DESC' : 'ASC';
   const rows = await env.DB.prepare(
-    `SELECT record_id, version, schema_ver, data, idx1, deleted_at, created_at, updated_at FROM plugin_records
+    `SELECT record_id, version, schema_ver, data, idx1, deleted_at, created_at, updated_at FROM plugin_data
      WHERE ${where.join(' AND ')} ORDER BY ${col} ${dir}, record_id ${dir} LIMIT ?${binds.length}`,
   )
     .bind(...binds)
@@ -348,7 +348,7 @@ export async function getRecord(env: Env, pluginId: string, collectionId: string
   const { plugin, collection } = await access(env, pluginId, collectionId);
   checkRecordId(recordId);
   const row = await env.DB.prepare(
-    'SELECT record_id, version, schema_ver, data, idx1, deleted_at, created_at, updated_at FROM plugin_records WHERE plugin_id = ?1 AND collection = ?2 AND record_id = ?3 AND deleted_at IS NULL',
+    `SELECT record_id, version, schema_ver, data, idx1, deleted_at, created_at, updated_at FROM plugin_data WHERE ${ROW_KEY} AND deleted_at IS NULL`,
   )
     .bind(pluginId, collectionId, recordId)
     .first<RecordRow>();
@@ -385,7 +385,7 @@ export function parseRecordOp(raw: unknown): RecordOp {
   throw bad('invalid op', 'invalid_request');
 }
 
-const ROW_KEY = 'plugin_id = ?1 AND collection = ?2 AND record_id = ?3';
+const ROW_KEY = "plugin_id = ?1 AND kind = 'record' AND collection = ?2 AND record_id = ?3";
 
 /**
  * 原子执行一批写入（单条写入也走这里）：插件只读一次，每条带 CAS 守卫、用量增量与写入语句，
@@ -412,10 +412,9 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
   const now = new Date().toISOString();
   const day = now.slice(0, 10);
   const stmts: D1PreparedStatement[] = [
-    pluginLiveGuardStmt(env, pluginId),
-    env.DB.prepare('INSERT OR IGNORE INTO plugin_usage (plugin_id, rows, bytes, day, writes_today) VALUES (?1, 0, 0, ?2, 0)').bind(pluginId, day),
+    pluginLiveGuardStmt(env, plugin),
     // 跨 UTC 日自动归零；只向前推进，乱序到达的前一天提交不会把今天的计数清零
-    env.DB.prepare('UPDATE plugin_usage SET day = ?2, writes_today = 0 WHERE plugin_id = ?1 AND day < ?2').bind(pluginId, day),
+    env.DB.prepare('UPDATE plugins SET writes_day = ?2, writes_today = 0 WHERE id = ?1 AND writes_day < ?2').bind(pluginId, day),
   ];
   const returning: number[] = [];
   for (const { o, collection, put } of prepared) {
@@ -425,7 +424,7 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
         guardStmt(
           env,
           'cas',
-          `(SELECT version FROM plugin_records WHERE ${ROW_KEY} AND deleted_at IS NULL) IS NOT ?4`,
+          `(SELECT version FROM plugin_data WHERE ${ROW_KEY} AND deleted_at IS NULL) IS NOT ?4`,
           ...key,
           o.expectedVersion === 0 ? null : o.expectedVersion,
         ),
@@ -435,22 +434,22 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
       // 用量增量先于写入：按旧行（含软删除行）算行数与字节差
       stmts.push(
         env.DB.prepare(
-          `UPDATE plugin_usage SET
-             rows = rows + (CASE WHEN EXISTS (SELECT 1 FROM plugin_records WHERE ${ROW_KEY}) THEN 0 ELSE 1 END),
-             bytes = MAX(0, bytes - COALESCE((SELECT size FROM plugin_records WHERE ${ROW_KEY}), 0) + ?4),
+          `UPDATE plugins SET
+             record_rows = record_rows + (CASE WHEN EXISTS (SELECT 1 FROM plugin_data WHERE ${ROW_KEY}) THEN 0 ELSE 1 END),
+             record_bytes = MAX(0, record_bytes - COALESCE((SELECT size FROM plugin_data WHERE ${ROW_KEY}), 0) + ?4),
              writes_today = writes_today + 1
-           WHERE plugin_id = ?1`,
+           WHERE id = ?1`,
         ).bind(...key, size),
       );
       returning.push(stmts.length);
       stmts.push(
         env.DB.prepare(
-          `INSERT INTO plugin_records (plugin_id, collection, record_id, version, schema_ver, data, size, idx1, idx2, idx3, deleted_at, created_at, updated_at)
-           VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?10)
-           ON CONFLICT(plugin_id, collection, record_id) DO UPDATE SET
-             version = plugin_records.version + 1, schema_ver = excluded.schema_ver, data = excluded.data, size = excluded.size,
+          `INSERT INTO plugin_data (plugin_id, kind, collection, record_id, version, schema_ver, data, size, idx1, idx2, idx3, deleted_at, created_at, updated_at)
+           VALUES (?1, 'record', ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?10)
+           ON CONFLICT(plugin_id, kind, collection, record_id) DO UPDATE SET
+             version = plugin_data.version + 1, schema_ver = excluded.schema_ver, data = excluded.data, size = excluded.size,
              idx1 = excluded.idx1, idx2 = excluded.idx2, idx3 = excluded.idx3,
-             created_at = CASE WHEN plugin_records.deleted_at IS NOT NULL THEN excluded.created_at ELSE plugin_records.created_at END,
+             created_at = CASE WHEN plugin_data.deleted_at IS NOT NULL THEN excluded.created_at ELSE plugin_data.created_at END,
              deleted_at = NULL, updated_at = excluded.updated_at
            RETURNING version`,
         ).bind(...key, collection.schemaVer, text, size, idx[0], idx[1], idx[2], now),
@@ -458,22 +457,22 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
     } else if (o.op === 'delete' && o.hard) {
       stmts.push(
         env.DB.prepare(
-          `UPDATE plugin_usage SET
-             rows = MAX(0, rows - (SELECT COUNT(*) FROM plugin_records WHERE ${ROW_KEY})),
-             bytes = MAX(0, bytes - COALESCE((SELECT size FROM plugin_records WHERE ${ROW_KEY}), 0)),
+          `UPDATE plugins SET
+             record_rows = MAX(0, record_rows - (SELECT COUNT(*) FROM plugin_data WHERE ${ROW_KEY})),
+             record_bytes = MAX(0, record_bytes - COALESCE((SELECT size FROM plugin_data WHERE ${ROW_KEY}), 0)),
              writes_today = writes_today + 1
-           WHERE plugin_id = ?1`,
+           WHERE id = ?1`,
         ).bind(...key),
       );
       returning.push(stmts.length);
-      stmts.push(env.DB.prepare(`DELETE FROM plugin_records WHERE ${ROW_KEY} RETURNING version`).bind(...key));
+      stmts.push(env.DB.prepare(`DELETE FROM plugin_data WHERE ${ROW_KEY} RETURNING version`).bind(...key));
     } else {
       // 软删除仍计入配额（行数与字节不变），只记一次写入
-      stmts.push(env.DB.prepare('UPDATE plugin_usage SET writes_today = writes_today + 1 WHERE plugin_id = ?1').bind(pluginId));
+      stmts.push(env.DB.prepare('UPDATE plugins SET writes_today = writes_today + 1 WHERE id = ?1').bind(pluginId));
       returning.push(stmts.length);
       stmts.push(
         env.DB.prepare(
-          `UPDATE plugin_records SET deleted_at = ?4, version = version + 1, updated_at = ?4 WHERE ${ROW_KEY} AND deleted_at IS NULL RETURNING version`,
+          `UPDATE plugin_data SET deleted_at = ?4, version = version + 1, updated_at = ?4 WHERE ${ROW_KEY} AND deleted_at IS NULL RETURNING version`,
         ).bind(...key, now),
       );
     }
@@ -481,8 +480,8 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
   if (prepared.some((x) => x.put)) {
     // 写入前的用量（一次查询）：超额且比写入前更大才拒绝，缩小与删除照常通过
     const pre = await env.DB.prepare(
-      `SELECT COALESCE((SELECT rows FROM plugin_usage WHERE plugin_id = ?1), 0) AS rows, COALESCE((SELECT bytes FROM plugin_usage WHERE plugin_id = ?1), 0) AS bytes,
-         (SELECT COALESCE(SUM(rows), 0) FROM plugin_usage) AS total_rows, (SELECT COALESCE(SUM(bytes), 0) FROM plugin_usage) AS total_bytes`,
+      `SELECT COALESCE((SELECT record_rows FROM plugins WHERE id = ?1), 0) AS rows, COALESCE((SELECT record_bytes FROM plugins WHERE id = ?1), 0) AS bytes,
+         (SELECT COALESCE(SUM(record_rows), 0) FROM plugins) AS total_rows, (SELECT COALESCE(SUM(record_bytes), 0) FROM plugins) AS total_bytes`,
     )
       .bind(pluginId)
       .first<{ rows: number; bytes: number; total_rows: number; total_bytes: number }>();
@@ -490,10 +489,10 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
       guardStmt(
         env,
         'quota',
-        `((SELECT rows FROM plugin_usage WHERE plugin_id = ?1) > ?2 AND (SELECT rows FROM plugin_usage WHERE plugin_id = ?1) > ?6)
-         OR ((SELECT bytes FROM plugin_usage WHERE plugin_id = ?1) > ?3 AND (SELECT bytes FROM plugin_usage WHERE plugin_id = ?1) > ?7)
-         OR ((SELECT SUM(rows) FROM plugin_usage) > ?4 AND (SELECT SUM(rows) FROM plugin_usage) > ?8)
-         OR ((SELECT SUM(bytes) FROM plugin_usage) > ?5 AND (SELECT SUM(bytes) FROM plugin_usage) > ?9)`,
+        `((SELECT record_rows FROM plugins WHERE id = ?1) > ?2 AND (SELECT record_rows FROM plugins WHERE id = ?1) > ?6)
+         OR ((SELECT record_bytes FROM plugins WHERE id = ?1) > ?3 AND (SELECT record_bytes FROM plugins WHERE id = ?1) > ?7)
+         OR ((SELECT SUM(record_rows) FROM plugins) > ?4 AND (SELECT SUM(record_rows) FROM plugins) > ?8)
+         OR ((SELECT SUM(record_bytes) FROM plugins) > ?5 AND (SELECT SUM(record_bytes) FROM plugins) > ?9)`,
         pluginId,
         PLUGIN_RECORD_MAX_ROWS,
         PLUGIN_RECORD_MAX_BYTES,
@@ -506,7 +505,7 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
       ),
     );
   }
-  stmts.push(guardStmt(env, 'rate', '(SELECT writes_today FROM plugin_usage WHERE plugin_id = ?1) > ?2', pluginId, RECORD_WRITES_PER_DAY));
+  stmts.push(guardStmt(env, 'rate', '(SELECT writes_today FROM plugins WHERE id = ?1) > ?2', pluginId, RECORD_WRITES_PER_DAY));
   stmts.push(bumpPluginDataRevStmt(env));
   let res: D1Result[];
   try {

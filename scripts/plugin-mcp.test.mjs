@@ -142,7 +142,7 @@ test('快速短路：最小 Mock 库只查一次 plugin_rev，绝不调用 batch
   };
   assert.deepEqual(await pluginMcpTools(env, { client: 'mcp', scope: 'read' }), []);
   assert.equal(seen.length, 1);
-  assert.match(seen[0], /plugin_rev/);
+  assert.match(seen[0], /plugins:rev/);
   // 读 plugin_rev 本身失败也当作没有插件
   const broken = { DB: { prepare: () => ({ first: async () => Promise.reject(new Error('no table')) }) } };
   assert.deepEqual(await pluginMcpTools(broken, { client: 'mcp', scope: 'write' }), []);

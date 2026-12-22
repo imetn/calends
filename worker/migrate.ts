@@ -4,6 +4,7 @@
 // 会触发隔离错误，且首个请求被客户端取消（outcome=canceled）时会留下失效 Promise 导致整个 isolate 持续 500。
 import type { Env } from './env.ts';
 import { MIGRATIONS } from './migrations.gen.ts';
+import { upgradePluginSchema } from './plugins/schema.ts';
 import { reconcileSync } from './sync-mode.ts';
 
 const migrated = new WeakSet<object>();
@@ -33,6 +34,8 @@ async function run(env: Env): Promise<void> {
     }
     console.log('[migrate]', m.name);
   }
+  // 插件表按需建：这里只给已经有插件表的库补后续结构变更
+  await upgradePluginSchema(env);
   // App 同步默认休眠：mode 与触发器不一致时修正（旧版 0009 装过触发器、又没有令牌的库在这里卸掉）
   await reconcileSync(env);
 }

@@ -25,11 +25,13 @@ import {
   indexValuesLenient,
   isRecordVersion,
 } from './records.ts';
+import { DATA_REV_KEY, OUTBOX_REV_KEY, REV_KEY, THEME_KEY, getPluginRev, pluginSchemaStmts, stillWithoutSchemaStmt } from './schema.ts';
 import {
   ENTITY_MAX_BYTES,
   HOST_CONFIG_KEYS,
   KV_PLUGIN_MAX_BYTES,
   KV_VALUE_MAX_BYTES,
+  OWNED_TABLES,
   PluginAssetStore,
   SECRET_KEY_RE,
   SECRET_MAX,
@@ -92,19 +94,29 @@ export interface BackupPluginSecret {
   value: string;
 }
 
-/** 与账本同一个 batch 读插件数据的语句，以及把结果整理成备份段（全部为空时返回 undefined） */
-export function exportPluginSection(env: Env): { stmts: D1PreparedStatement[]; read(rows: D1Result[]): BackupPlugins | undefined } {
+/**
+ * 与账本同一个 batch 读插件数据的语句，以及把结果整理成备份段（没有插件时返回 undefined）。
+ * 插件表还没建时只在快照里复核这一点：准备之后恰好有首次安装提交，返回 stale，调用方重新导出。
+ */
+export async function exportPluginSection(env: Env): Promise<{ stmts: D1PreparedStatement[]; read(rows: D1Result[]): BackupPlugins | undefined | 'stale' }> {
+  if ((await getPluginRev(env)) === 0)
+    return {
+      stmts: [env.DB.prepare(`SELECT 1 AS x FROM kv WHERE key = '${REV_KEY}'`)],
+      read: ([row]) => (row.results.length ? 'stale' : undefined),
+    };
   return {
     stmts: [
       pluginRowsStmt(env),
       // 只导出已装插件的数据：万一有孤儿行，零插件实例照样逐字节保持 v4
       env.DB.prepare(
-        'SELECT plugin_id, entity_type, entity_id, version, schema_ver, data, updated_at FROM plugin_entity WHERE plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, entity_type, entity_id',
+        "SELECT plugin_id, collection AS entity_type, record_id AS entity_id, version, schema_ver, data, updated_at FROM plugin_data WHERE kind = 'entity' AND plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, collection, record_id",
       ),
-      env.DB.prepare('SELECT plugin_id, key, value, updated_at FROM plugin_kv WHERE plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, key'),
-      env.DB.prepare("SELECT value FROM plugin_meta WHERE key = 'active_theme'"),
       env.DB.prepare(
-        'SELECT plugin_id, collection, record_id, version, schema_ver, data, created_at, updated_at FROM plugin_records WHERE deleted_at IS NULL AND plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, collection, record_id',
+        "SELECT plugin_id, record_id AS key, data AS value, updated_at FROM plugin_data WHERE kind = 'kv' AND plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, record_id",
+      ),
+      env.DB.prepare(`SELECT value FROM kv WHERE key = '${THEME_KEY}'`),
+      env.DB.prepare(
+        "SELECT plugin_id, collection, record_id, version, schema_ver, data, created_at, updated_at FROM plugin_data WHERE kind = 'record' AND deleted_at IS NULL AND plugin_id IN (SELECT id FROM plugins) ORDER BY plugin_id, collection, record_id",
       ),
     ],
     read(rows) {
@@ -386,23 +398,26 @@ function restoredIndexes(owner: BackupPlugins['installed'][number] | undefined, 
 
 /**
  * 恢复用的语句（交给 restoreLedger 与账本同事务提交）。资源内容事先核对：缺的插件写成 missing_assets 并停用。
+ * rev 为 0 表示插件表还没建：备份带插件时在同一个事务里先建表，不带时一张表也不建，只守住「提交时仍没有」。
  */
 export async function pluginRestoreStmts(
   env: Env,
   plugins: BackupPlugins | undefined,
   secrets: BackupPluginSecret[] | undefined,
+  rev: number,
 ): Promise<{ stmts: D1PreparedStatement[]; restored: number; missingAssets: number; done(): void }> {
   const done = () => forgetRegistry(env);
-  if (!plugins) {
+  if (!plugins?.installed.length) {
+    if (rev === 0) return { stmts: [stillWithoutSchemaStmt(env)], restored: 0, missingAssets: 0, done };
     // 不带插件段的备份（如 v4）：恢复后与备份一致，即没有任何插件与插件数据，也不新建 plugin_data_rev 行。
     // 删掉的数据版本号先并进 plugin_rev，两者之和（自动备份的改动指纹）仍严格增大
     return {
       stmts: [
         ...ALL_PLUGIN_TABLES.map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
         env.DB.prepare(
-          "UPDATE plugin_meta SET value = CAST(CAST(value AS INTEGER) + 1 + COALESCE((SELECT CAST(value AS INTEGER) FROM plugin_meta WHERE key = 'plugin_data_rev'), 0) AS TEXT), updated_at = datetime('now') WHERE key = 'plugin_rev'",
+          `UPDATE kv SET value = CAST(CAST(value AS INTEGER) + 1 + COALESCE((SELECT CAST(value AS INTEGER) FROM kv WHERE key = '${DATA_REV_KEY}'), 0) AS TEXT), updated_at = datetime('now') WHERE key = '${REV_KEY}'`,
         ),
-        env.DB.prepare("DELETE FROM plugin_meta WHERE key IN ('active_theme', 'outbox_rev', 'plugin_data_rev')"),
+        env.DB.prepare(`DELETE FROM kv WHERE key IN ('${THEME_KEY}', '${OUTBOX_REV_KEY}', '${DATA_REV_KEY}')`),
       ],
       restored: 0,
       missingAssets: 0,
@@ -410,33 +425,21 @@ export async function pluginRestoreStmts(
     };
   }
   const ids = plugins.installed.map((p) => p.id);
-  const keep = JSON.stringify(ids);
   let missingAssets = 0;
   // 整库替换语义：先清空全部 plugin_secrets 再写入备份携带的密钥（明文备份不含密钥时绝不残留旧实例密钥）
   const stmts: D1PreparedStatement[] = [
-    ...[
-      'plugins',
-      'plugin_entity',
-      'plugin_kv',
-      'plugin_secrets',
-      'plugin_public_snapshots',
-      'plugin_outbox',
-      'plugin_proposals',
-      'plugin_records',
-      'plugin_usage',
-      'plugin_revisions',
-    ].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
-    env.DB.prepare('DELETE FROM plugin_assets WHERE plugin_id NOT IN (SELECT value FROM json_each(?1))').bind(keep),
-    env.DB.prepare("DELETE FROM plugin_meta WHERE key = 'active_theme'"),
+    ...(rev === 0 ? pluginSchemaStmts(env) : []),
+    ...['plugins', ...OWNED_TABLES].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+    env.DB.prepare(`DELETE FROM kv WHERE key = '${THEME_KEY}'`),
   ];
   for (const p of plugins.installed) {
-    let complete = await PluginAssetStore.complete(env, p.id, p.manifest);
+    let complete = await PluginAssetStore.complete(env, p.manifest, rev !== 0);
     // 随宿主静态打包的内置官方插件：清单与内置包逐字节一致且目标库缺资源时，直接补回内置资源，恢复到新部署后立即可用
     if (!complete && asSourceType(p.sourceType) === 'official' && isOfficialBundle(p.id, p.manifest)) {
       const builtin = officialBundle(p.id);
       if (builtin?.assets) {
         const checked = await PluginAssetStore.check(env, p.manifest, builtin.assets);
-        stmts.push(...(await PluginAssetStore.writeStmts(env, p.id, p.manifest, checked)));
+        stmts.push(...(await PluginAssetStore.writeStmts(env, checked)));
         complete = true;
       }
     }
@@ -471,29 +474,26 @@ export async function pluginRestoreStmts(
   }
   for (const e of plugins.entities) {
     if (!ids.includes(e.pluginId)) continue;
+    const text = JSON.stringify(e.data);
     stmts.push(
       env.DB.prepare(
-        'INSERT INTO plugin_entity (plugin_id, entity_type, entity_id, version, schema_ver, data, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)',
-      ).bind(e.pluginId, e.entityType, e.entityId, e.version, e.schemaVer, JSON.stringify(e.data), e.updatedAt),
+        "INSERT INTO plugin_data (plugin_id, kind, collection, record_id, version, schema_ver, data, size, created_at, updated_at) VALUES (?1, 'entity', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+      ).bind(e.pluginId, e.entityType, e.entityId, e.version, e.schemaVer, text, enc.encode(text).byteLength, e.updatedAt),
     );
   }
   for (const k of plugins.kv) {
     if (!ids.includes(k.pluginId)) continue;
     const text = JSON.stringify(k.value);
     stmts.push(
-      env.DB.prepare('INSERT INTO plugin_kv (plugin_id, key, value, size, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(
-        k.pluginId,
-        k.key,
-        text,
-        new TextEncoder().encode(text).byteLength,
-        k.updatedAt,
-      ),
+      env.DB.prepare(
+        "INSERT INTO plugin_data (plugin_id, kind, collection, record_id, data, size, created_at, updated_at) VALUES (?1, 'kv', '', ?2, ?3, ?4, ?5, ?5)",
+      ).bind(k.pluginId, k.key, text, enc.encode(text).byteLength, k.updatedAt),
     );
   }
   stmts.push(...recordRestoreStmts(env, plugins, ids));
   const theme = plugins.activeTheme;
   if (theme && ids.includes(theme.pluginId))
-    stmts.push(env.DB.prepare("INSERT INTO plugin_meta (key, value, updated_at) VALUES ('active_theme', ?1, datetime('now'))").bind(JSON.stringify(theme)));
+    stmts.push(env.DB.prepare(`INSERT INTO kv (key, value, updated_at) VALUES ('${THEME_KEY}', ?1, datetime('now'))`).bind(JSON.stringify(theme)));
   for (const s of secrets ?? []) {
     if (!ids.includes(s.pluginId)) continue;
     stmts.push(
@@ -507,20 +507,7 @@ export async function pluginRestoreStmts(
 }
 
 /** 全部插件表：恢复不带插件段的备份时整体清空（资源内容按哈希存在 plugin_blobs，同样清掉） */
-const ALL_PLUGIN_TABLES = [
-  'plugins',
-  'plugin_assets',
-  'plugin_blobs',
-  'plugin_entity',
-  'plugin_kv',
-  'plugin_records',
-  'plugin_usage',
-  'plugin_revisions',
-  'plugin_secrets',
-  'plugin_outbox',
-  'plugin_proposals',
-  'plugin_public_snapshots',
-];
+const ALL_PLUGIN_TABLES = ['plugins', 'plugin_blobs', ...OWNED_TABLES];
 
 /** 每条 INSERT 最多 5 行（每行 12 个参数，共 60 个，低于 D1 单条 100 个参数的上限） */
 const RECORD_ROWS_PER_INSERT = 5;
@@ -545,17 +532,17 @@ function recordRestoreStmts(env: Env, plugins: BackupPlugins, ids: string[]): D1
       const base = binds.length;
       binds.push(r.pluginId, r.collection, r.recordId, r.version, r.schemaVer, text, size, i1, i2, i3, r.createdAt, r.updatedAt);
       const n = (k: number) => `?${base + k}`;
-      return `(${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n).join(', ')}, NULL, ${n(11)}, ${n(12)})`;
+      return `(${n(1)}, 'record', ${[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n).join(', ')}, NULL, ${n(11)}, ${n(12)})`;
     });
     out.push(
       env.DB.prepare(
-        `INSERT INTO plugin_records (plugin_id, collection, record_id, version, schema_ver, data, size, idx1, idx2, idx3, deleted_at, created_at, updated_at) VALUES ${values.join(', ')}`,
+        `INSERT INTO plugin_data (plugin_id, kind, collection, record_id, version, schema_ver, data, size, idx1, idx2, idx3, deleted_at, created_at, updated_at) VALUES ${values.join(', ')}`,
       ).bind(...binds),
     );
   }
   for (const [pluginId, u] of usage)
     out.push(
-      env.DB.prepare('INSERT INTO plugin_usage (plugin_id, rows, bytes, day, writes_today) VALUES (?1, ?2, ?3, ?4, 0)').bind(
+      env.DB.prepare('UPDATE plugins SET record_rows = ?2, record_bytes = ?3, writes_day = ?4 WHERE id = ?1').bind(
         pluginId,
         u.rows,
         u.bytes,
@@ -567,6 +554,7 @@ function recordRestoreStmts(env: Env, plugins: BackupPlugins, ids: string[]): D1
 
 /** 加密自动备份可选携带的插件密钥 */
 export async function exportPluginSecrets(env: Env): Promise<BackupPluginSecret[]> {
+  if ((await getPluginRev(env)) === 0) return [];
   const rows = await env.DB.prepare('SELECT plugin_id, key, value FROM plugin_secrets ORDER BY plugin_id, key').all<{
     plugin_id: string;
     key: string;

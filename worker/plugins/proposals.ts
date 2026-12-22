@@ -16,7 +16,7 @@ import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 import { RevConflictError, loadState, saveLedgerEdit } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
-import { canonicalJson, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
+import { canonicalJson, getPluginRev, guardFailure, guardStmt, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
 import { assertNotRevoked } from './github.ts';
 
 /** 开放的动作：都只新增或修改，不删除任何东西 */
@@ -681,10 +681,9 @@ async function previewBatch(env: Env, input: Array<{ action: ProposalAction; arg
   };
 }
 
-/** 票据哈希：覆盖每步的动作、冻住的参数、差异与新建的人；单步旧票据沿用旧公式 */
+/** 票据哈希：覆盖每步的动作、冻住的参数、差异与新建的人 */
 const batchHash = (pv: BatchPreview) =>
   sha256Hex(canonicalJson({ v: 2, steps: pv.steps.map((s) => ({ action: s.action, args: s.args, diff: s.view.diff })), people: pv.createdPeople }));
-const legacyHash = (action: string, args: unknown, diff: unknown) => sha256Hex(canonicalJson({ action, args, diff }));
 
 /** 提一个提案：校验、限流、跑 dry_run，存下票据；返回的一切文字都由宿主生成 */
 export async function createProposal(env: Env, pluginId: string, body: unknown, now = Date.now()): Promise<ProposalView> {
@@ -704,8 +703,8 @@ export async function createProposal(env: Env, pluginId: string, body: unknown, 
   } catch (e) {
     // 失败也记一条已作废的记录：反复试探账本的插件很快会被限流
     await env.DB.prepare(
-      `INSERT INTO plugin_proposals (id, plugin_id, action, target_id, target_updated_at, payload_hash, payload, expires_at, used_at, created_at)
-       VALUES (?1, ?2, ?3, NULL, NULL, '', '{}', ?4, ?5, ?5)`,
+      `INSERT INTO plugin_proposals (id, plugin_id, action, payload_hash, payload, expires_at, used_at, created_at)
+       VALUES (?1, ?2, ?3, '', '{}', ?4, ?5, ?5)`,
     )
       .bind(crypto.randomUUID(), p.id, FAILED_ACTION, new Date(now + 3_600_000).toISOString(), new Date(now).toISOString())
       .run()
@@ -724,16 +723,14 @@ export async function createProposal(env: Env, pluginId: string, body: unknown, 
   };
   // 限流与写入同一条语句：并发提交也数得准
   const res = await env.DB.prepare(
-    `INSERT INTO plugin_proposals (id, plugin_id, action, target_id, target_updated_at, payload_hash, payload, expires_at, used_at, created_at)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9
-     WHERE (SELECT COUNT(*) FROM plugin_proposals WHERE plugin_id = ?2 AND action <> ?12 AND created_at > ?10) < ?11`,
+    `INSERT INTO plugin_proposals (id, plugin_id, action, payload_hash, payload, expires_at, used_at, created_at)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7
+     WHERE (SELECT COUNT(*) FROM plugin_proposals WHERE plugin_id = ?2 AND action <> ?10 AND created_at > ?8) < ?9`,
   )
     .bind(
       id,
       p.id,
       pv.steps.length === 1 ? first.action : 'batch',
-      first.view.summary.subscriptionId,
-      pv.targetVersions[first.view.summary.subscriptionId],
       hash,
       JSON.stringify(payload),
       expiresAt,
@@ -761,8 +758,6 @@ interface ProposalRow {
   id: string;
   plugin_id: string;
   action: string;
-  target_id: string | null;
-  target_updated_at: string | null;
   payload_hash: string;
   payload: string;
   expires_at: string;
@@ -771,6 +766,7 @@ interface ProposalRow {
 
 async function liveProposal(env: Env, proposalId: string, now: number): Promise<ProposalRow> {
   if (!/^[0-9a-f-]{36}$/.test(proposalId)) throw bad('proposal not found', 'not_found', 404);
+  if ((await getPluginRev(env)) === 0) throw bad('proposal not found', 'not_found', 404);
   const row = await env.DB.prepare('SELECT * FROM plugin_proposals WHERE id = ?1').bind(proposalId).first<ProposalRow>();
   if (!row) throw bad('proposal not found', 'not_found', 404);
   if (row.used_at) throw bad('proposal already used', 'proposal_used', 409);
@@ -778,15 +774,11 @@ async function liveProposal(env: Env, proposalId: string, now: number): Promise<
   return row;
 }
 
-/** 同一 batch 里的票据守卫：已用或过期时插入重复主键让整批（含账本写入）回滚，然后标记已用 */
+/** 同一 batch 里的票据守卫：已用或过期时让整批（含账本写入）回滚，然后标记已用 */
 const ticketStmts = (env: Env, id: string, nowIso: string): D1PreparedStatement[] => [
-  env.DB.prepare(
-    "INSERT INTO plugin_meta (key, value, updated_at) SELECT 'plugin_rev', '0', '' WHERE NOT EXISTS (SELECT 1 FROM plugin_proposals WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2)",
-  ).bind(id, nowIso),
+  guardStmt(env, 'cas', 'NOT EXISTS (SELECT 1 FROM plugin_proposals WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2)', id, nowIso),
   env.DB.prepare("UPDATE plugin_proposals SET used_at = datetime('now') WHERE id = ?1 AND used_at IS NULL").bind(id),
 ];
-
-const isUsedConflict = (e: unknown) => /plugin_meta\.key/.test(String((e as { message?: unknown })?.message ?? e));
 
 /**
  * 用户确认：插件仍启用且有 proposal:write、票据未用未过期、所有涉及订阅的 updatedAt 都没变、重算的差异哈希与票据一致，
@@ -800,18 +792,16 @@ export async function confirmProposal(
   const row = await liveProposal(env, proposalId, now);
   await proposer(env, row.plugin_id);
   const payload = JSON.parse(row.payload) as {
-    v?: number;
-    args?: Record<string, unknown>;
     steps?: Array<{ action: string; args: Record<string, unknown> }>;
     targetVersions?: Record<string, string | null>;
   };
-  const legacy = !Array.isArray(payload.steps);
-  const input = (legacy ? [{ action: row.action, args: payload.args ?? {} }] : payload.steps!).map((x) => ({
+  if (!Array.isArray(payload.steps) || !isObj(payload.targetVersions)) throw bad('invalid proposal', 'invalid_proposal');
+  const input = payload.steps.map((x) => ({
     action: toolOf(x.action).name as ProposalAction,
     args: isObj(x.args) ? x.args : {},
   }));
   if (input.length < 1 || input.length > MAX_PROPOSAL_STEPS) throw bad('invalid proposal', 'invalid_proposal');
-  const versions = legacy || !isObj(payload.targetVersions) ? { [row.target_id ?? '']: row.target_updated_at } : payload.targetVersions!;
+  const versions = payload.targetVersions;
   const st = await loadState(env, false);
   for (const [subId, ver] of Object.entries(versions)) {
     const cur = st.subscriptions.find((s) => s.id === subId);
@@ -821,8 +811,7 @@ export async function confirmProposal(
   // 重算后涉及的订阅必须与票据记下的完全一致：不许确认时多改一条
   const sameTargets =
     Object.keys(pv.targetVersions).length === Object.keys(versions).length && Object.keys(pv.targetVersions).every((k) => Object.hasOwn(versions, k));
-  const hash = legacy ? await legacyHash(row.action, pv.steps[0].args, pv.steps[0].view.diff) : await batchHash(pv);
-  if (!sameTargets || hash !== row.payload_hash) throw bad('the proposal no longer matches the ledger', 'write_conflict', 409);
+  if (!sameTargets || (await batchHash(pv)) !== row.payload_hash) throw bad('the proposal no longer matches the ledger', 'write_conflict', 409);
   const nowIso = new Date(now).toISOString();
   const results = pv.steps.map((s) => s.result);
   // 结果和账本同一个 batch 落库：确认的回应丢了，也能凭提案号查回来
@@ -832,7 +821,7 @@ export async function confirmProposal(
   try {
     await saveLedgerEdit(env, patch, [], [], st.rev, [...ticketStmts(env, row.id, nowIso), keep]);
   } catch (e) {
-    if (isUsedConflict(e)) throw bad('proposal already used', 'proposal_used', 409);
+    if (guardFailure(e) === 'cas') throw bad('proposal already used', 'proposal_used', 409);
     if (e instanceof RevConflictError || e instanceof WriteConflict) throw bad('the ledger changed, try again', 'write_conflict', 409);
     if (e instanceof HttpError) throw e;
     // 其余异常说不清写没写（提交后回应丢了也会走到这里）：先按票据查；查不到就回 5xx，绝不说成「没写」，否则用户重提会重复入账
@@ -847,6 +836,7 @@ export async function confirmProposal(
  * 确认请求可能仍在途中，调用方不能当作没写。结果随票据在过期一小时后清掉。
  */
 export async function proposalResult(env: Env, proposalId: string): Promise<{ confirmed: boolean; proposalId: string; results?: ProposalResult[] }> {
+  if ((await getPluginRev(env)) === 0) throw bad('proposal not found', 'not_found', 404);
   const row = await env.DB.prepare('SELECT payload FROM plugin_proposals WHERE id = ?1').bind(proposalId).first<{ payload: string }>();
   if (!row) throw bad('proposal not found', 'not_found', 404);
   const { results } = JSON.parse(row.payload) as { results?: ProposalResult[] };
@@ -856,6 +846,7 @@ export async function proposalResult(env: Env, proposalId: string): Promise<{ co
 /** 用户拒绝：票据作废，不写账本 */
 export async function rejectProposal(env: Env, proposalId: string): Promise<{ confirmed: false; proposalId: string }> {
   if (!/^[0-9a-f-]{36}$/.test(proposalId)) throw bad('proposal not found', 'not_found', 404);
-  await env.DB.prepare("UPDATE plugin_proposals SET used_at = datetime('now') WHERE id = ?1 AND used_at IS NULL").bind(proposalId).run();
+  if ((await getPluginRev(env)) !== 0)
+    await env.DB.prepare("UPDATE plugin_proposals SET used_at = datetime('now') WHERE id = ?1 AND used_at IS NULL").bind(proposalId).run();
   return { confirmed: false, proposalId };
 }

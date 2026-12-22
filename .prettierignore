@@ -14,3 +14,4 @@ shared/locales/categories.gen.ts
 shared/locales/catalog-aliases.gen.ts
 # Prettier has no SQL parser; migrations are verified by SQLite and Wrangler.
 worker/migrations/*.sql
+worker/plugins/migrations/*.sql

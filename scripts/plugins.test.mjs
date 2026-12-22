@@ -52,20 +52,7 @@ import { deriveBackupKey, openBackup } from '../shared/backup-crypto.ts';
 import { createServer } from 'node:http';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
-const PLUGIN_TABLES = [
-  'plugins',
-  'plugin_assets',
-  'plugin_blobs',
-  'plugin_entity',
-  'plugin_kv',
-  'plugin_records',
-  'plugin_usage',
-  'plugin_revisions',
-  'plugin_secrets',
-  'plugin_outbox',
-  'plugin_proposals',
-  'plugin_public_snapshots',
-];
+const PLUGIN_TABLES = ['plugins', 'plugin_blobs', 'plugin_data', 'plugin_secrets', 'plugin_outbox', 'plugin_proposals', 'plugin_public_snapshots'];
 const text = (b) => (typeof b === 'string' ? b : new TextDecoder().decode(b));
 const dirs = [];
 const tmp = (name) => {
@@ -211,7 +198,7 @@ test('安装、启停、配置与卸载；密钥只写不回显', async () => {
   await uninstallPlugin(env, p.id);
   assert.ok((await getPluginRev(env)) > before);
   assert.equal(await getPlugin(env, p.id), undefined);
-  for (const table of ['plugins', 'plugin_secrets', 'plugin_assets', 'plugin_entity', 'plugin_kv', 'plugin_public_snapshots'])
+  for (const table of ['plugins', 'plugin_secrets', 'plugin_data', 'plugin_public_snapshots'])
     assert.equal((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n, 0, table);
 });
 
@@ -401,7 +388,7 @@ test('备份 v6：插件、扩展数据、KV 与主题往返；没有资源的�
   assert.equal((await listPlugins(dst)).plugins.length, 0);
   assert.deepEqual(await readEntities(dst, 'subscription', 's1'), {});
   for (const table of PLUGIN_TABLES) assert.equal((await dst.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n, 0, table);
-  assert.equal(await dst.DB.prepare("SELECT value FROM plugin_meta WHERE key = 'active_theme'").first(), null);
+  assert.equal(await dst.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:active_theme'").first(), null);
   const after = await exportAll(dst);
   assert.equal(after.version, 4);
   assert.equal('plugins' in after, false);

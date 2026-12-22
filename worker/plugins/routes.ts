@@ -603,9 +603,9 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
       if (b.enabled && !p.manifest.contributes.remote?.outbox) throw new HttpError(409, 'plugin does not provide outbox', 'hook_unavailable');
       if (b.enabled) await assertNotRevoked(env, id);
       const { outboxEnabled: _prev, ...rest } = p.userConfig;
-      const updated = await setPluginConfig(env, id, { config: b.enabled ? { ...rest, outboxEnabled: true } : rest }, { hostKeys: true });
-      // 关闭投递时清掉尚未发出的待投递快照，防止日后重新打开时把旧数据发出去
-      if (!b.enabled) await env.DB.prepare("DELETE FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(id).run();
+      // 关闭投递时在同一个事务里清掉尚未发出的待投递快照，防止日后重新打开时把旧数据发出去
+      const also = b.enabled ? [] : [env.DB.prepare("DELETE FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(id)];
+      const updated = await setPluginConfig(env, id, { config: b.enabled ? { ...rest, outboxEnabled: true } : rest }, { hostKeys: true, also });
       return json({ plugin: await view(env, updated) });
     }
   }

@@ -7,14 +7,20 @@ import { unstable_splitSqlQuery as splitSql } from 'wrangler';
 export { splitSql };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const dir = new URL('../worker/migrations/', import.meta.url);
-  const files = readdirSync(dir)
-    .filter((f) => f.endsWith('.sql'))
-    .sort();
-  const items = files.map((name) => ({ name, statements: splitSql(readFileSync(new URL(name, dir), 'utf8')) }));
+  const load = (path) => {
+    const dir = new URL(path, import.meta.url);
+    return readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+      .map((name) => ({ name, statements: splitSql(readFileSync(new URL(name, dir), 'utf8')) }));
+  };
+  const core = load('../worker/migrations/');
+  // 插件表按需建（worker/plugins/schema.ts），不进 wrangler 的迁移目录
+  const plugins = load('../worker/plugins/migrations/');
+  const decl = (name, items) => `export const ${name}: Array<{ name: string; statements: string[] }> = ${JSON.stringify(items, null, 2)};\n`;
   writeFileSync(
     new URL('../worker/migrations.gen.ts', import.meta.url),
-    `// 由 scripts/migrations.mjs 生成，请勿手改\nexport const MIGRATIONS: Array<{ name: string; statements: string[] }> = ${JSON.stringify(items, null, 2)};\n`,
+    `// 由 scripts/migrations.mjs 生成，请勿手改\n${decl('MIGRATIONS', core)}${decl('PLUGIN_MIGRATIONS', plugins)}`,
   );
-  console.log(`migrations: ${files.length}`);
+  console.log(`migrations: ${core.length} + ${plugins.length}`);
 }

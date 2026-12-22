@@ -8,7 +8,18 @@ import type { AppState } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 import { loadState } from '../store.ts';
-import { bumpPluginRevStmt, canonicalJson, getActiveTheme, getPlugin, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
+import {
+  bumpPluginRevStmt,
+  canonicalJson,
+  getActiveTheme,
+  getPlugin,
+  guardFailure,
+  listPlugins,
+  pluginLiveGuardStmt,
+  pluginUnavailable,
+  sha256Hex,
+  type InstalledPlugin,
+} from './store.ts';
 import { knownRevokedIds } from './github.ts';
 
 export interface PublicHashes {
@@ -53,14 +64,20 @@ export async function putPublicSnapshot(
   const checked = validateCardSpec(raw, { publicMode: true });
   if (!checked.ok) throw Object.assign(new HttpError(400, 'invalid card', 'invalid_card'), { issues: checked.issues });
   const h = await publicHashes(state);
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO plugin_public_snapshots (plugin_id, card_id, mask_hash, page_hash, manifest_hash, owner_day, spec, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-       ON CONFLICT(plugin_id, card_id) DO UPDATE SET mask_hash = excluded.mask_hash, page_hash = excluded.page_hash, manifest_hash = excluded.manifest_hash,
-         owner_day = excluded.owner_day, spec = excluded.spec, updated_at = excluded.updated_at`,
-    ).bind(p.id, cardId, h.mask, h.page, await manifestHash(p), h.day, JSON.stringify(checked.value), new Date().toISOString()),
-    bumpPluginRevStmt(env),
-  ]);
+  try {
+    await env.DB.batch([
+      pluginLiveGuardStmt(env, p),
+      env.DB.prepare(
+        `INSERT INTO plugin_public_snapshots (plugin_id, card_id, mask_hash, page_hash, manifest_hash, owner_day, spec, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(plugin_id, card_id) DO UPDATE SET mask_hash = excluded.mask_hash, page_hash = excluded.page_hash, manifest_hash = excluded.manifest_hash,
+           owner_day = excluded.owner_day, spec = excluded.spec, updated_at = excluded.updated_at`,
+      ).bind(p.id, cardId, h.mask, h.page, await manifestHash(p), h.day, JSON.stringify(checked.value), new Date().toISOString()),
+      bumpPluginRevStmt(env),
+    ]);
+  } catch (e) {
+    if (guardFailure(e) === 'live') throw pluginUnavailable();
+    throw e;
+  }
   return { cardId, spec: checked.value };
 }
 

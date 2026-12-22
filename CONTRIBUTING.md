@@ -79,7 +79,7 @@ wrapping and bottom spacing without changing the table's edge-to-edge layout.
 
 - **Domain logic lives in `shared/`** and must run in both the browser and the Worker (no DOM or Node APIs). Add unit tests in `shared/*.test.ts` for billing, phase or metric changes.
 - **Every user-visible string goes through `t()`** (`shared/i18n.ts`). Never call `t()` at module top level. Add new keys to `en` and `zh-CN` at least; `npm run i18n:check` lists missing keys in other locales — machine-drafted translations are fine, native-speaker review is even better.
-- **Stored data is forever.** Keep old records working; schema changes go in a new file under `worker/migrations/`; backups (`worker/backup.ts`) must round-trip new data.
+- **Stored data is forever.** Keep old records working; schema changes go in a new file under `worker/migrations/` (plugin tables: `worker/plugins/migrations/`); backups (`worker/backup.ts`) must round-trip new data.
 - **Privacy**: anything that could identify a person or account must stay out of the public page (`shared/mask.ts` allow-lists what's shared).
 - Keep the UI consistent with existing components (`app/src/components/ui.tsx`, `Picker.tsx`) and check mobile (390px), desktop, light and dark.
 

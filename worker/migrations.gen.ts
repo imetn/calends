@@ -157,40 +157,30 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
     ]
   },
   {
-    "name": "0015_plugins.sql",
+    "name": "0015_file_receipt_group.sql",
     "statements": [
-      "-- 插件运行时（ARCHITECTURE.md「插件」）：全部是独立的新表，不改核心表结构，也不在任何表上加触发器。\n-- 插件改动不推进账本 kv.rev，另记 plugin_meta.plugin_rev；回滚到不认识这些表的旧版时，旧版照常运行。\nCREATE TABLE plugin_meta (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)",
-      "INSERT INTO plugin_meta (key, value, updated_at) VALUES ('plugin_rev', '0', datetime('now'))",
-      "CREATE TABLE plugins (\n  id TEXT PRIMARY KEY,\n  version TEXT NOT NULL,\n  tier INTEGER NOT NULL,\n  status TEXT NOT NULL DEFAULT 'enabled',\n  manifest TEXT NOT NULL,\n  source_type TEXT NOT NULL,\n  source_ref TEXT,\n  source_config TEXT,\n  user_config TEXT,\n  granted_caps TEXT NOT NULL,\n  installed_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  last_error TEXT\n)",
-      "-- 没有对象存储时的资源兜底：纯文本，单个文件不超过 64 KiB，每个插件合计不超过 256 KiB\nCREATE TABLE plugin_assets (\n  plugin_id TEXT NOT NULL,\n  path TEXT NOT NULL,\n  content_type TEXT NOT NULL,\n  sha256 TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  content TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, path)\n)",
-      "-- 插件挂在核心记录上的扩展数据：行级版本号做乐观锁，不与账本 rev 联动\nCREATE TABLE plugin_entity (\n  plugin_id TEXT NOT NULL,\n  entity_type TEXT NOT NULL,\n  entity_id TEXT NOT NULL,\n  version INTEGER NOT NULL DEFAULT 1,\n  schema_ver INTEGER NOT NULL DEFAULT 1,\n  data TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, entity_type, entity_id)\n)",
-      "CREATE INDEX plugin_entity_target ON plugin_entity (entity_type, entity_id)",
-      "CREATE TABLE plugin_kv (\n  plugin_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  value TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, key)\n)",
-      "-- 只写不回显：接口只返回「已设置」，明文备份不含这张表\nCREATE TABLE plugin_secrets (\n  plugin_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  value TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, key)\n)",
-      "CREATE TABLE plugin_outbox (\n  id TEXT PRIMARY KEY,\n  plugin_id TEXT NOT NULL,\n  event_type TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending',\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_at TEXT NOT NULL,\n  last_error TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)",
-      "CREATE TABLE plugin_proposals (\n  id TEXT PRIMARY KEY,\n  plugin_id TEXT NOT NULL,\n  action TEXT NOT NULL,\n  target_id TEXT,\n  target_updated_at TEXT,\n  payload_hash TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  used_at TEXT,\n  created_at TEXT NOT NULL\n)",
+      "-- 打包收款「一图多绑」：同一次上传挂到多笔收款的几条 files 行共享一个 receipt_group，重复凭证提示把它们算作同一个逻辑凭证。\n-- 只加一列，不加索引（查询按 sha256 找行）与触发器；旧版不认识这一列时照常读写（新列缺省为 NULL）。\nALTER TABLE files ADD COLUMN receipt_group TEXT;\n"
+    ]
+  }
+];
+export const PLUGIN_MIGRATIONS: Array<{ name: string; statements: string[] }> = [
+  {
+    "name": "0001_init.sql",
+    "statements": [
+      "-- 插件表（ARCHITECTURE.md「插件」）：不在 worker/migrations 里，wrangler 与启动迁移都不建；第一次安装插件（或恢复带插件的备份）时\n-- 由 worker/plugins/schema.ts 与那次写入同一个事务建好。从没装过插件的库里一张插件表都没有。\n-- 不改核心表、不加触发器；版本号、当前主题与市场缓存存核心 kv 的 plugins:* 键。\n\n-- 已装插件：配置、授权、上一版本快照（一键回滚）与集合记录的用量账本，一个插件一行\nCREATE TABLE plugins (\n  id TEXT PRIMARY KEY NOT NULL,\n  version TEXT NOT NULL,\n  tier INTEGER NOT NULL,\n  status TEXT NOT NULL DEFAULT 'enabled',\n  manifest TEXT NOT NULL,\n  source_type TEXT NOT NULL,\n  source_ref TEXT,\n  source_config TEXT,\n  user_config TEXT,\n  granted_caps TEXT NOT NULL,\n  installed_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  last_error TEXT,\n  previous TEXT,\n  record_rows INTEGER NOT NULL DEFAULT 0 CHECK (record_rows >= 0),\n  record_bytes INTEGER NOT NULL DEFAULT 0 CHECK (record_bytes >= 0),\n  writes_day TEXT NOT NULL DEFAULT '',\n  writes_today INTEGER NOT NULL DEFAULT 0 CHECK (writes_today >= 0)\n)",
+      "-- 插件自己的数据。kind：kv（collection 为空串，record_id 是键）、entity（挂在核心记录上，collection 是实体类型）、record（集合记录）。\n-- plugin_guard_* 是整批回滚的守卫：条件不成立时向这里插入一行 kind = '!…'，具名约束失败让同一事务的写入全部撤销，这种行永远存不下来。\nCREATE TABLE plugin_data (\n  plugin_id TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  collection TEXT NOT NULL,\n  record_id TEXT NOT NULL,\n  version INTEGER NOT NULL DEFAULT 1,\n  schema_ver INTEGER NOT NULL DEFAULT 1,\n  data TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  idx1 TEXT,\n  idx2 TEXT,\n  idx3 TEXT,\n  deleted_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, kind, collection, record_id),\n  CONSTRAINT plugin_guard_cas CHECK (kind <> '!cas'),\n  CONSTRAINT plugin_guard_quota CHECK (kind <> '!quota'),\n  CONSTRAINT plugin_guard_rate CHECK (kind <> '!rate'),\n  CONSTRAINT plugin_guard_live CHECK (kind <> '!live'),\n  CHECK (kind IN ('kv', 'entity', 'record')),\n  CHECK (version >= 1 AND schema_ver >= 1 AND size BETWEEN 0 AND 65536)\n)",
+      "CREATE INDEX plugin_data_updated ON plugin_data(plugin_id, collection, updated_at DESC, record_id DESC) WHERE kind = 'record'",
+      "CREATE INDEX plugin_data_idx1 ON plugin_data(plugin_id, collection, idx1, record_id) WHERE deleted_at IS NULL AND idx1 IS NOT NULL",
+      "CREATE INDEX plugin_data_idx2 ON plugin_data(plugin_id, collection, idx2, updated_at DESC, record_id DESC) WHERE deleted_at IS NULL AND idx2 IS NOT NULL",
+      "CREATE INDEX plugin_data_idx3 ON plugin_data(plugin_id, collection, idx3, updated_at DESC, record_id DESC) WHERE deleted_at IS NULL AND idx3 IS NOT NULL",
+      "CREATE INDEX plugin_data_entity ON plugin_data(collection, record_id) WHERE kind = 'entity'",
+      "CREATE INDEX plugin_data_deleted ON plugin_data(deleted_at) WHERE deleted_at IS NOT NULL",
+      "-- 只写不回显：接口只返回「已设置」，明文备份不含这张表，所以不与其他数据合表\nCREATE TABLE plugin_secrets (\n  plugin_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  value TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, key)\n)",
+      "-- 没有对象存储时的资源内容，按哈希寻址；路径与哈希在清单里\nCREATE TABLE plugin_blobs (\n  sha256 TEXT PRIMARY KEY NOT NULL,\n  content TEXT NOT NULL,\n  size INTEGER NOT NULL CHECK (size >= 0),\n  created_at TEXT NOT NULL\n)",
+      "-- 提案票据：一次性，用过或过期即作废\nCREATE TABLE plugin_proposals (\n  id TEXT PRIMARY KEY NOT NULL,\n  plugin_id TEXT NOT NULL,\n  action TEXT NOT NULL,\n  payload_hash TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  used_at TEXT,\n  created_at TEXT NOT NULL\n)",
+      "-- 待投递给 Tier 3 远端的事件：失败重试，投递成功即删\nCREATE TABLE plugin_outbox (\n  id TEXT PRIMARY KEY NOT NULL,\n  plugin_id TEXT NOT NULL,\n  event_type TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending',\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_at TEXT NOT NULL,\n  last_error TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)",
+      "CREATE INDEX plugin_outbox_due ON plugin_outbox(plugin_id, status, next_at)",
       "-- 公开页插件卡片的静态快照：绑定脱敏数据、公开页配置、插件清单的哈希与所有者当天日期，任一变化即不再下发\nCREATE TABLE plugin_public_snapshots (\n  plugin_id TEXT NOT NULL,\n  card_id TEXT NOT NULL,\n  mask_hash TEXT NOT NULL,\n  page_hash TEXT NOT NULL,\n  manifest_hash TEXT NOT NULL,\n  owner_day TEXT NOT NULL,\n  spec TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, card_id)\n)"
-    ]
-  },
-  {
-    "name": "0016_plugin_records.sql",
-    "statements": [
-      "-- 插件结构化集合、O(1) 配额账本、零触发器回滚守卫、内容寻址资源与单槽位回滚快照（ARCHITECTURE.md「插件」）。\n-- 同 0015：全部是独立新表，不改核心表结构，不加任何触发器；回滚到不认识这些表的旧版时，旧版照常运行。\n\n-- 1. 插件结构化集合记录（不设 refs 冗余列，不加触发器）\nCREATE TABLE plugin_records (\n  plugin_id TEXT NOT NULL,\n  collection TEXT NOT NULL CHECK (length(collection) BETWEEN 1 AND 32),\n  record_id TEXT NOT NULL CHECK (length(record_id) BETWEEN 1 AND 64),\n  version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),\n  schema_ver INTEGER NOT NULL DEFAULT 1 CHECK (schema_ver >= 1),\n  data TEXT NOT NULL,\n  size INTEGER NOT NULL CHECK (size >= 0 AND size <= 32768),\n  idx1 TEXT,\n  idx2 TEXT,\n  idx3 TEXT,\n  deleted_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (plugin_id, collection, record_id)\n)",
-      "CREATE INDEX idx_plugin_records_all ON plugin_records(plugin_id, collection, updated_at DESC, record_id DESC)",
-      "CREATE INDEX idx_plugin_records_idx1 ON plugin_records(plugin_id, collection, idx1, record_id) WHERE deleted_at IS NULL AND idx1 IS NOT NULL",
-      "CREATE INDEX idx_plugin_records_idx2 ON plugin_records(plugin_id, collection, idx2, updated_at DESC, record_id DESC) WHERE deleted_at IS NULL AND idx2 IS NOT NULL",
-      "CREATE INDEX idx_plugin_records_idx3 ON plugin_records(plugin_id, collection, idx3, updated_at DESC, record_id DESC) WHERE deleted_at IS NULL AND idx3 IS NOT NULL",
-      "-- 2. O(1) 配额与日写预算账本（避免每次写入全表 SUM 扫描）\nCREATE TABLE plugin_usage (\n  plugin_id TEXT PRIMARY KEY,\n  rows INTEGER NOT NULL DEFAULT 0 CHECK (rows >= 0),\n  bytes INTEGER NOT NULL DEFAULT 0 CHECK (bytes >= 0),\n  day TEXT NOT NULL DEFAULT '',\n  writes_today INTEGER NOT NULL DEFAULT 0 CHECK (writes_today >= 0)\n)",
-      "-- 3. 零触发器原子回滚守卫表（永不真正插入行；靠具名 CHECK 约束区分 409 / 413 / 429，live_ok 表示插件已卸载或停用）\nCREATE TABLE plugin_guard (\n  kind TEXT PRIMARY KEY,\n  cas_ok INTEGER NOT NULL CHECK (cas_ok = 1),\n  quota_ok INTEGER NOT NULL CHECK (quota_ok = 1),\n  rate_ok INTEGER NOT NULL CHECK (rate_ok = 1),\n  live_ok INTEGER NOT NULL CHECK (live_ok = 1)\n)",
-      "-- 4. 内容寻址 D1 资源表（没有对象存储时使用）\nCREATE TABLE plugin_blobs (\n  sha256 TEXT PRIMARY KEY,\n  content TEXT NOT NULL,\n  size INTEGER NOT NULL CHECK (size >= 0),\n  created_at TEXT NOT NULL\n)",
-      "-- 5. 单槽位上一版本元数据快照（零大字段，资源复用内容寻址存储）\nCREATE TABLE plugin_revisions (\n  plugin_id TEXT PRIMARY KEY,\n  version TEXT NOT NULL,\n  tier INTEGER NOT NULL,\n  manifest TEXT NOT NULL,\n  source_type TEXT NOT NULL,\n  source_ref TEXT,\n  source_config TEXT,\n  bundle_sha256 TEXT,\n  granted_caps TEXT NOT NULL,\n  saved_at TEXT NOT NULL\n)"
-    ]
-  },
-  {
-    "name": "0017_file_receipt_group.sql",
-    "statements": [
-      "-- 打包收款「一图多绑」：同一次上传挂到多笔收款的几条 files 行共享一个 receipt_group，重复凭证提示把它们算作同一个逻辑凭证。\n-- 只加一列与索引，不加触发器；旧版不认识这一列时照常读写（新列缺省为 NULL）。\nALTER TABLE files ADD COLUMN receipt_group TEXT",
-      "CREATE INDEX idx_files_receipt_group ON files(receipt_group)"
     ]
   }
 ];

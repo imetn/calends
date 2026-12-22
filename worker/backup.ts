@@ -10,6 +10,7 @@ import { t } from '../shared/i18n.ts';
 import { restorablePublicPage } from '../shared/public-layout.ts';
 import { backupFileRows, exportFiles, type BackupFile } from './files.ts';
 import { getFx, getPeople, getSettings, restoreLedger } from './store.ts';
+import { retryIfSchemaAppeared } from './plugins/schema.ts';
 import { exportPluginSection, parsePluginSection, pluginRestoreStmts, type BackupPlugins, type BackupPluginSecret } from './plugins/backup.ts';
 
 const BACKUP_FORMAT = 'calends-backup';
@@ -39,7 +40,7 @@ export interface Backup {
 
 export async function exportAll(env: Env): Promise<Backup> {
   // 账本与插件数据在同一个 D1 batch 快照里读出，含插件数据时两边不会对不上
-  const plugin = exportPluginSection(env);
+  const plugin = await exportPluginSection(env);
   const [subs, methods, fxDaily, ...pluginRows] = (await env.DB.batch([
     env.DB.prepare('SELECT data FROM subscriptions ORDER BY id'),
     env.DB.prepare('SELECT data FROM methods ORDER BY id'),
@@ -47,6 +48,8 @@ export async function exportAll(env: Env): Promise<Backup> {
     ...plugin.stmts,
   ])) as [D1Result<{ data: string }>, D1Result<{ data: string }>, D1Result<{ date: string; rates: string; source: string }>, ...D1Result[]];
   const plugins = plugin.read(pluginRows);
+  // 准备与读取之间恰好第一次安装了插件：重新导出，绝不产出缺插件数据的备份
+  if (plugins === 'stale') return exportAll(env);
   return {
     format: BACKUP_FORMAT,
     // 没有插件数据：与 v1.101.0 逐字节相同的 v4（自动备份的内容指纹不变，回滚旧版也能导入）
@@ -113,23 +116,27 @@ export async function restoreAll(
   pluginsMissingAssets?: number;
 }> {
   const files = backupFileRows(b.files, b.subscriptions);
-  // 插件段：整体替换已装插件与插件数据；旧备份（v4）没有插件段时清空全部插件表与 active_theme / outbox_rev / plugin_data_rev，恢复后与备份一致
-  const plugin = await pluginRestoreStmts(env, b.plugins, b.pluginSecrets);
-  await restoreLedger(
-    env,
-    {
-      subscriptions: b.subscriptions,
-      methods: b.methods,
-      // 名册整体替换；没有名册的旧备份清空后，下次读取时按成员、代付的称呼重新建档
-      people: b.people,
-      // 设置整体替换（备份里没有的项回到默认值），不和当前设置混在一起
-      settings: b.settings && Object.keys(b.settings).length ? { ...DEFAULT_SETTINGS, ...b.settings } : undefined,
-      fx: b.fx?.rates ? b.fx : undefined,
-      fxDaily: b.fxDaily,
-      files,
-    },
-    plugin.stmts,
-  );
+  // 插件段：整体替换已装插件与插件数据；旧备份（v4）没有插件段时清空全部插件数据，恢复后与备份一致。
+  // 从没装过插件的库恢复不带插件的备份时不建插件表；恢复期间恰好有首次安装时重新准备一次
+  const plugin = await retryIfSchemaAppeared(env, async (rev) => {
+    const p = await pluginRestoreStmts(env, b.plugins, b.pluginSecrets, rev);
+    await restoreLedger(
+      env,
+      {
+        subscriptions: b.subscriptions,
+        methods: b.methods,
+        // 名册整体替换；没有名册的旧备份清空后，下次读取时按成员、代付的称呼重新建档
+        people: b.people,
+        // 设置整体替换（备份里没有的项回到默认值），不和当前设置混在一起
+        settings: b.settings && Object.keys(b.settings).length ? { ...DEFAULT_SETTINGS, ...b.settings } : undefined,
+        fx: b.fx?.rates ? b.fx : undefined,
+        fxDaily: b.fxDaily,
+        files,
+      },
+      p.stmts,
+    );
+    return p;
+  });
   plugin.done();
   return {
     subscriptions: b.subscriptions.length,

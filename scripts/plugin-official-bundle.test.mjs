@@ -399,7 +399,7 @@ test('结果未知或回填失败后不能再提交同一笔；已退出的成�
   const { upsert } = await import('../worker/store.ts');
   const realPut = L.env.DB.prepare.bind(L.env.DB);
   L.env.DB.prepare = (sql) => {
-    if (/plugin_records/.test(sql) && /^\s*(insert|update)/i.test(sql) && add.log.proposals.length) throw new Error('fictional failure');
+    if (/plugin_data/.test(sql) && !/'!/.test(sql) && /^\s*(insert|update)/i.test(sql) && add.log.proposals.length) throw new Error('fictional failure');
     return realPut(sql);
   };
   await add.submit('member', { name: 'Fictional Bob' });

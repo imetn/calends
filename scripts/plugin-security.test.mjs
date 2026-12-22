@@ -403,6 +403,20 @@ test('事件投递：每轮最多 10 次，失败退避，5 次后转死信，�
   const env = await freshEnv('outbox');
   const p = await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
   await setPluginConfig(env, p.id, { config: { outboxEnabled: true } }, { hostKeys: true });
+  // 游标与入队同一个事务：提交失败时两样都不留，下一轮照常补排且只排一次
+  const broken = {
+    ...env,
+    DB: {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: (st) =>
+        env.DB.batch(
+          st.some((q) => /plugins:outbox_rev|INSERT INTO plugin_outbox/.test(q.sql)) ? [...st, env.DB.prepare('INSERT INTO no_such_table VALUES (1)')] : st,
+        ),
+    },
+  };
+  await assert.rejects(scheduledPluginEvents(broken), /no_such_table/);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n, 0);
+  assert.equal(await env.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:outbox_rev'").first(), null);
   const st = await loadState(env, false);
   for (let i = 0; i < 12; i++) assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i }), 1);
   let t0 = Date.now() + 1000;
@@ -614,7 +628,6 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
     blobs,
     files.map((f) => ({ sha256: sha(file(f)), size: Buffer.byteLength(file(f)) })).sort((x, y) => x.sha256.localeCompare(y.sha256)),
   );
-  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM plugin_assets WHERE plugin_id = ?1 AND content <> ''").bind(PID).first()).n, 0);
   const api = (path, init = {}) =>
     pluginRoutes(
       new Request(`https://ledger.example/api/plugins/${path}`, { headers: { 'content-type': 'application/json' }, ...init }),
@@ -650,7 +663,7 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
   const again = await api(`${PID}/records/batch`, { method: 'POST', body: JSON.stringify({ ops: seed }) });
   assert.equal(again.status, 409);
   assert.equal((await again.json()).code, 'write_conflict');
-  assert.equal((await env.DB.prepare('SELECT rows FROM plugin_usage WHERE plugin_id = ?1').bind(PID).first()).rows, 6);
+  assert.equal((await env.DB.prepare('SELECT record_rows AS rows FROM plugins WHERE id = ?1').bind(PID).first()).rows, 6);
   // 缺失金额不被写成 0
   const unknown = await api(`${PID}/records/entries/demo-e-3`);
   assert.equal(Object.hasOwn((await unknown.json()).record.data, 'amount'), false);
@@ -695,7 +708,7 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
   // 硬删除释放配额
   const hard = await api(`${PID}/records/entries/demo-e-4?expectedVersion=1&hard=1`, { method: 'DELETE' });
   assert.deepEqual(await hard.json(), { version: 1, deleted: true });
-  assert.equal((await env.DB.prepare('SELECT rows FROM plugin_usage WHERE plugin_id = ?1').bind(PID).first()).rows, 5);
+  assert.equal((await env.DB.prepare('SELECT record_rows AS rows FROM plugins WHERE id = ?1').bind(PID).first()).rows, 5);
 
   // MCP：默认关闭；打开只读授权后两个元工具出现，写令牌仍看不到
   const reader = { env, access: { client: 'mcp', scope: 'read' } };

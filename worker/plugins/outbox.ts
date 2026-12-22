@@ -12,6 +12,7 @@ import { HttpError } from '../http.ts';
 import { getRev, loadState } from '../store.ts';
 import { knownRevokedIds } from './github.ts';
 import { callRemote, hasRemoteHook } from './remote.ts';
+import { OUTBOX_REV_KEY } from './schema.ts';
 import { listPlugins, type InstalledPlugin } from './store.ts';
 
 /** 每轮定时任务最多投递几次：每次投递是一个子请求，免费版每次调用总共只有 50 个 */
@@ -21,7 +22,6 @@ export const OUTBOX_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 3_600_000, 6 
 /** 每个插件排队中的事件上限：远端长期不可用时不让表无限增长 */
 export const OUTBOX_MAX_PENDING = 500;
 const PAYLOAD_MAX_BYTES = 256 * 1024;
-const OUTBOX_REV_KEY = 'outbox_rev';
 
 const enc = new TextEncoder();
 
@@ -50,9 +50,14 @@ export async function enqueuePluginEvent(
   state: AppState,
   detail?: Record<string, unknown>,
   now = Date.now(),
+  /** 与入队同一个事务提交的语句（投递游标） */
+  also: D1PreparedStatement[] = [],
 ): Promise<number> {
   const targets = (await optedIn(env)).filter((p) => p.manifest.contributes.remote!.outbox!.events.includes(eventType));
-  if (!targets.length) return 0;
+  if (!targets.length) {
+    if (also.length) await env.DB.batch(also);
+    return 0;
+  }
   const at = new Date(now).toISOString();
   const today = todayIn(state.settings.timezone);
   const stmts: D1PreparedStatement[] = [];
@@ -65,28 +70,26 @@ export async function enqueuePluginEvent(
       env.DB.prepare(
         `INSERT INTO plugin_outbox (id, plugin_id, event_type, payload, status, attempts, next_at, created_at, updated_at)
          SELECT ?1, ?2, ?3, ?4, 'pending', 0, ?5, ?5, ?5
-         WHERE (SELECT COUNT(*) FROM plugin_outbox WHERE plugin_id = ?2 AND status = 'pending') < ?6`,
+         WHERE (SELECT COUNT(*) FROM plugin_outbox WHERE plugin_id = ?2 AND status = 'pending') < ?6
+           AND EXISTS (SELECT 1 FROM plugins WHERE id = ?2)`,
       ).bind(crypto.randomUUID(), p.id, eventType, payload, at, OUTBOX_MAX_PENDING),
     );
   }
-  const res = await env.DB.batch(stmts);
-  return res.reduce((n, r) => n + Number(r.meta?.changes ?? 0), 0);
+  const res = await env.DB.batch([...stmts, ...also]);
+  return res.slice(0, stmts.length).reduce((n, r) => n + Number(r.meta?.changes ?? 0), 0);
 }
 
 /** 定时任务：账本自上次投递以来有改动时排一条 ledger.changed；没有打开投递的插件时什么都不做 */
 export async function scheduledPluginEvents(env: Env, now = Date.now()): Promise<number> {
   if (!(await optedIn(env)).length) return 0;
   const rev = await getRev(env);
-  const row = await env.DB.prepare('SELECT value FROM plugin_meta WHERE key = ?1').bind(OUTBOX_REV_KEY).first<{ value: string }>();
+  const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind(OUTBOX_REV_KEY).first<{ value: string }>();
   if (row && Number(row.value) === rev) return 0;
-  const n = await enqueuePluginEvent(env, 'ledger.changed', await loadState(env, false), { rev }, now);
-  // 投递游标不推进 plugin_rev：它是运行状态，不进备份
-  await env.DB.prepare(
-    "INSERT INTO plugin_meta (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-  )
-    .bind(OUTBOX_REV_KEY, String(rev))
-    .run();
-  return n;
+  // 投递游标与入队同一个事务：中途失败不会重复排同一次改动。它是运行状态，不推进 plugin_rev，也不进备份
+  const cursor = env.DB.prepare(
+    "INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+  ).bind(OUTBOX_REV_KEY, String(rev));
+  return enqueuePluginEvent(env, 'ledger.changed', await loadState(env, false), { rev }, now, [cursor]);
 }
 
 export interface FlushResult {

@@ -1,0 +1,339 @@
+// 插件表按需建：不用插件的库一张插件表都没有；首次安装与恢复在同一个事务里建表，失败、并发都不留半套；
+// 以及评审里复现的三个并发 / 上限问题的回归。全部虚构数据。
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { registerHooks } from 'node:module';
+import { after, before, test } from 'node:test';
+import { openD1 } from '../docker/d1.mjs';
+import { openR2 } from '../docker/r2.mjs';
+import { flatten, setLocale } from '../shared/i18n.ts';
+import core from '../shared/locales/en/core.json' with { type: 'json' };
+import server from '../shared/locales/en/server.json' with { type: 'json' };
+import { exportAll, parseBackup, restoreAll } from '../worker/backup.ts';
+import { ensureMigrated } from '../worker/migrate.ts';
+import { PLUGIN_MIGRATIONS } from '../worker/migrations.gen.ts';
+import { exportPluginSecrets } from '../worker/plugins/backup.ts';
+import { pluginMcpTools } from '../worker/plugins/mcp.ts';
+import { retryOutbox } from '../worker/plugins/outbox.ts';
+import { readPublicPlugins } from '../worker/plugins/public.ts';
+import { writeMetaJson } from '../worker/plugins/registry.ts';
+import { pluginRoutes } from '../worker/plugins/routes.ts';
+import { getPluginRev, upgradePluginSchema } from '../worker/plugins/schema.ts';
+import {
+  PluginAssetStore,
+  SECRET_MAX,
+  getPlugin,
+  installBundle,
+  listPlugins,
+  pluginsDormant,
+  previewBundle,
+  readEntities,
+  readSecrets,
+  setActiveTheme,
+  setPluginConfig,
+  sweepPluginOrphans,
+  uninstallPlugin,
+} from '../worker/plugins/store.ts';
+import { pluginChannels } from '../worker/plugins/webhook.ts';
+import { getRev, loadState, upsert } from '../worker/store.ts';
+
+const hook = registerHooks({
+  load(url, ctx, next) {
+    if (url.endsWith('.json') && !ctx.importAttributes?.type)
+      return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')}`, shortCircuit: true };
+    return next(url, ctx);
+  },
+});
+const { default: worker } = await import('../worker/index.ts');
+hook.deregister();
+
+const dirs = [];
+const freshEnv = async (name, { r2 = false } = {}) => {
+  const d = mkdtempSync(join(tmpdir(), `calends-schema-${name}-`));
+  dirs.push(d);
+  const env = { DB: openD1(join(d, 'test.sqlite')), ...(r2 ? { FILES: openR2(join(d, 'r2')) } : {}) };
+  await ensureMigrated(env);
+  return env;
+};
+before(() => setLocale('en', [flatten('core', core), flatten('server', server)]));
+after(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+const js = 'self.calends && "fictional";\n';
+const manifest = (patch = {}) => ({
+  id: 'dev.fictional.page',
+  name: 'Fictional Page',
+  version: '1.0.0',
+  api: '^1.0',
+  tier: 2,
+  capabilities: { data: [], writes: ['plugin:kv'], contexts: ['app'], egress: [] },
+  contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }] },
+  main: 'page.js',
+  assets: { 'page.js': sha(js) },
+  ...patch,
+});
+const bundle = (patch) => ({ manifest: manifest(patch), assets: { 'page.js': js } });
+const sub = (id) => ({
+  id,
+  name: `Fictional ${id}`,
+  category: 'Software',
+  tags: [],
+  price: 9,
+  currency: 'USD',
+  cycle: { unit: 'month', every: 1 },
+  start: '2026-01-01',
+  status: 'active',
+});
+/** 库里的插件表、索引与 plugins:* 键（排除市场缓存等运行时键时由调用方过滤） */
+const traces = async (env) => {
+  const objects = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%plugin%' ORDER BY name").all()).results;
+  const keys = (await env.DB.prepare("SELECT key FROM kv WHERE key LIKE 'plugins:%' ORDER BY key").all()).results;
+  return [...objects.map((r) => r.name), ...keys.map((r) => r.key)];
+};
+const tables = async (env) =>
+  (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'plugin%' ORDER BY name").all()).results.map((r) => r.name);
+/** 在匹配的那一个 batch 提交前先跑 hook */
+const hooked = (env, match, hook) => {
+  let fired = false;
+  return {
+    ...env,
+    DB: {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: async (stmts) => {
+        if (!fired && stmts.some((st) => match.test(st.sql))) {
+          fired = true;
+          await hook(stmts);
+        }
+        return env.DB.batch(stmts);
+      },
+    },
+  };
+};
+const rejects = (p, status, code) =>
+  assert.rejects(p, (e) => {
+    assert.deepEqual([e.status, e.code], [status, code], e.message);
+    return true;
+  });
+
+test('不用插件：读写账本、每个插件接口、备份、恢复、定时任务之后仍没有任何插件表、索引与键', async () => {
+  const env = await freshEnv('zero', { r2: true });
+  await upsert(env, 'subscriptions', 's1', sub('s1'));
+  assert.deepEqual(await listPlugins(env), { rev: 0, plugins: [] });
+  assert.equal(await pluginsDormant(env), true);
+  assert.deepEqual(await readPublicPlugins(env), { cards: [] });
+  assert.deepEqual(await pluginChannels(env), []);
+  assert.deepEqual(await pluginMcpTools(env, { client: 'mcp', scope: 'write' }), []);
+  assert.deepEqual(await exportPluginSecrets(env), []);
+  assert.deepEqual(await readEntities(env, 'subscription', 's1'), {});
+  assert.equal(await sweepPluginOrphans(env), 0);
+  assert.equal(await setActiveTheme(env, null), undefined);
+  assert.equal((await previewBundle(env, bundle())).manifest.id, 'dev.fictional.page');
+
+  // 每个登录后的插件接口都给正常的 4xx / 200，绝不因为缺表抛 500
+  const id = 'dev.fictional.page';
+  const ticket = '00000000-0000-4000-8000-000000000000';
+  const call = async (method, path, body) => {
+    const full = `/api/plugins${path}`;
+    const res = await pluginRoutes(
+      new Request(`https://ledger.example${full}`, {
+        method,
+        ...(body ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } } : {}),
+      }),
+      env,
+      full.split('?')[0],
+    );
+    return res.status;
+  };
+  for (const [method, path, body, want] of [
+    ['GET', '', undefined, 200],
+    ['GET', '/rev', undefined, 200],
+    ['GET', '/catalog', undefined, 200],
+    ['PUT', '/active-theme', { pluginId: null }, 200],
+    ['PUT', '/active-theme', { pluginId: id, themeId: 'x' }, 404],
+    ['GET', '/entity/subscription/s1', undefined, 200],
+    ['PUT', '/entity/subscription/s1', { pluginEntities: {} }, 200],
+    ['PUT', '/entity/subscription/s1', { pluginEntities: { [id]: { data: { a: {} } } } }, 400],
+    ['GET', `/proposals/${ticket}`, undefined, 404],
+    ['POST', `/proposals/${ticket}/confirm`, undefined, 404],
+    ['POST', `/proposals/${ticket}/reject`, undefined, 200],
+    ['DELETE', `/${id}`, undefined, 404],
+    ['GET', `/${id}/rollback/preview`, undefined, 404],
+    ['POST', `/${id}/rollback`, { expectedCurrentVersion: '1.0.0' }, 404],
+    ['GET', `/${id}/refs?collections=a`, undefined, 404],
+    ['GET', `/${id}/records/items`, undefined, 404],
+    ['PUT', `/${id}/records/items/a`, { data: {} }, 404],
+    ['POST', `/${id}/records/batch`, { ops: [{ op: 'put', collection: 'items', recordId: 'a', data: {} }] }, 404],
+    ['PUT', `/${id}/enabled`, { enabled: true }, 404],
+    ['PUT', `/${id}/config`, { config: {}, secrets: { token: 'fictional' } }, 404],
+    ['GET', `/${id}/assets/page.js`, undefined, 404],
+    ['GET', `/${id}/kv`, undefined, 404],
+    ['PUT', `/${id}/kv/k`, { value: 1 }, 404],
+    ['DELETE', `/${id}/kv/k`, undefined, 404],
+    ['PUT', `/${id}/public-snapshot`, { cardId: 'c' }, 404],
+    ['POST', `/${id}/proposals`, { action: 'update_subscription', args: {} }, 403],
+    ['POST', `/${id}/fx/rollback`, undefined, 200],
+    ['GET', `/${id}/outbox`, undefined, 404],
+    ['PUT', `/${id}/mcp`, { readEnabled: true }, 404],
+    ['POST', `/${id}/webhook/test`, {}, 404],
+  ])
+    assert.equal(await call(method, path, body), want, `${method} ${path}`);
+
+  // 导出仍是 v4；恢复不带插件的备份不建表、不把库标成「装过插件」
+  const b = JSON.parse(JSON.stringify(await exportAll(env)));
+  assert.equal(b.version, 4);
+  assert.equal('plugins' in b, false);
+  await restoreAll(env, parseBackup(b));
+  assert.equal(await getPluginRev(env), 0);
+
+  const jobs = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('offline');
+  };
+  try {
+    await worker.scheduled({ scheduledTime: Date.parse('2026-06-15T05:00:00Z'), cron: '0 * * * *' }, env, { waitUntil: (p) => jobs.push(p) });
+    await Promise.allSettled(jobs);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(await traces(env), []);
+
+  // 市场缓存存核心 kv：逛过市场也不建表，不算装过插件
+  await writeMetaJson(env, 'community_index', { cachedAt: 'x' });
+  assert.deepEqual(await traces(env), ['plugins:community_index']);
+  assert.equal(await pluginsDormant(env), true);
+});
+
+test('首次安装：同一个事务里建 7 张表；中途失败什么都不留；不动账本 rev', async () => {
+  const env = await freshEnv('first');
+  const rev = await getRev(env);
+  const failing = hooked(env, /INSERT INTO plugins/, (stmts) => void stmts.push(env.DB.prepare('INSERT INTO no_such_table VALUES (1)')));
+  await assert.rejects(installBundle(failing, bundle()), /no_such_table/);
+  assert.deepEqual(await traces(env), []);
+  assert.equal((await installBundle(env, bundle())).status, 'enabled');
+  assert.deepEqual(await tables(env), [
+    'plugin_blobs',
+    'plugin_data',
+    'plugin_outbox',
+    'plugin_proposals',
+    'plugin_public_snapshots',
+    'plugin_secrets',
+    'plugins',
+  ]);
+  assert.ok((await getPluginRev(env)) > 0);
+  assert.equal(await getRev(env), rev);
+  // 全部卸载：数据清掉，表留着，再装照常
+  await uninstallPlugin(env, 'dev.fictional.page');
+  assert.equal((await tables(env)).length, 7);
+  assert.equal(await pluginsDormant(env), false);
+  assert.equal((await installBundle(env, bundle())).status, 'enabled');
+});
+
+test('首次安装并发：不同插件都装上；同一插件后到的按已安装处理', async () => {
+  const env = await freshEnv('race');
+  const other = { ...bundle({ id: 'dev.fictional.other', name: 'Fictional Other' }) };
+  const race = hooked(env, /CREATE TABLE plugins/, () => installBundle(env, other));
+  assert.equal((await installBundle(race, bundle())).id, 'dev.fictional.page');
+  assert.deepEqual((await listPlugins(env)).plugins.map((p) => p.id).sort(), ['dev.fictional.other', 'dev.fictional.page']);
+
+  const same = await freshEnv('race-same');
+  const dup = hooked(same, /CREATE TABLE plugins/, () => installBundle(same, bundle({ name: 'First' })));
+  await rejects(installBundle(dup, bundle({ name: 'Second' })), 409, 'version_not_newer');
+  assert.equal((await getPlugin(same, 'dev.fictional.page')).manifest.name, 'First');
+});
+
+test('备份：带插件的备份恢复到从没装过插件的库（有无对象存储）；与首次安装并发时不丢、不混', async () => {
+  const src = await freshEnv('backup-src');
+  await upsert(src, 'subscriptions', 's1', sub('s1'));
+  await installBundle(src, bundle());
+  const v6 = JSON.parse(JSON.stringify(await exportAll(src)));
+  assert.equal(v6.version, 6);
+  for (const r2 of [false, true]) {
+    const dst = await freshEnv(`backup-dst-${r2}`, { r2 });
+    const out = await restoreAll(dst, parseBackup(JSON.parse(JSON.stringify(v6))));
+    assert.deepEqual([out.pluginsRestored, out.pluginsMissingAssets], [1, 1]);
+    assert.equal((await getPlugin(dst, 'dev.fictional.page')).status, 'missing_assets');
+    assert.equal((await tables(dst)).length, 7);
+    // 补装同一个包即恢复可用
+    assert.equal((await installBundle(dst, bundle())).status, 'enabled');
+    assert.equal(await PluginAssetStore.complete(dst, manifest()), true);
+  }
+  // 插件段是空的：等同没有插件，不建表
+  const empty = await freshEnv('backup-empty');
+  await restoreAll(empty, parseBackup({ ...v6, plugins: { installed: [], entities: [], kv: [], activeTheme: null } }));
+  assert.deepEqual(await traces(empty), []);
+
+  // 恢复 v4 途中别处首次安装：恢复后与备份一致，不留下新装的插件
+  const v4 = { ...v6, version: 4 };
+  delete v4.plugins;
+  const env = await freshEnv('backup-race');
+  const race = hooked(env, /DELETE FROM subscriptions/, () => installBundle(env, bundle()));
+  await restoreAll(race, parseBackup(v4));
+  assert.deepEqual((await listPlugins(env)).plugins, []);
+  assert.equal((await loadState(env, false)).subscriptions.length, 1);
+  // 导出途中别处首次安装：重新导出，不产出缺插件的备份
+  const exp = await freshEnv('export-race');
+  const during = hooked(exp, /SELECT data FROM subscriptions/, () => installBundle(exp, bundle()));
+  assert.equal((await exportAll(during)).plugins.installed.length, 1);
+});
+
+test('结构升级：没有插件表的库跳过；有的按顺序补，失败不推进版本', async () => {
+  const next = [...PLUGIN_MIGRATIONS, { name: '9998_fictional.sql', statements: ['ALTER TABLE plugin_blobs ADD COLUMN fictional TEXT'] }];
+  const none = await freshEnv('upgrade-none');
+  await upgradePluginSchema(none, next);
+  assert.deepEqual(await traces(none), []);
+  const env = await freshEnv('upgrade');
+  await installBundle(env, bundle());
+  const version = async () => Number((await env.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:schema'").first()).value);
+  await assert.rejects(upgradePluginSchema(env, [...next, { name: '9999_broken.sql', statements: ['ALTER TABLE missing ADD COLUMN x TEXT'] }]));
+  assert.equal(await version(), next.length);
+  await upgradePluginSchema(env, next);
+  assert.equal(await version(), next.length);
+  assert.equal((await env.DB.prepare('SELECT fictional FROM plugin_blobs').all()).results.length, 1);
+});
+
+test('回归：保存密钥途中插件被卸载（或又重装）时整批不写，同一 ID 的新安装读不到旧密钥', async () => {
+  const id = 'dev.fictional.page';
+  for (const again of [false, true]) {
+    const env = await freshEnv(`secret-race-${again}`);
+    await installBundle(env, bundle());
+    const race = hooked(env, /INSERT INTO plugin_secrets/, async () => {
+      await uninstallPlugin(env, id);
+      await new Promise((r) => setTimeout(r, 5));
+      if (again) await installBundle(env, bundle());
+    });
+    await rejects(setPluginConfig(race, id, { secrets: { token: 'fictional-secret' } }), 409, 'write_conflict');
+    if (!again) await installBundle(env, bundle());
+    assert.deepEqual(await readSecrets(env, id), {});
+  }
+});
+
+test('回归：分多次写入的密钥也不能超过上限，超出的整批回滚', async () => {
+  const id = 'dev.fictional.page';
+  const env = await freshEnv('secret-cap');
+  await installBundle(env, bundle());
+  for (let i = 0; i < SECRET_MAX; i++) await setPluginConfig(env, id, { secrets: { [`k${i}`]: 'fictional' } });
+  await rejects(setPluginConfig(env, id, { secrets: { extra: 'fictional' } }), 400, 'invalid_secrets');
+  // 改已有的、删一个再加一个都可以
+  await setPluginConfig(env, id, { secrets: { k0: 'fictional-2' } });
+  await setPluginConfig(env, id, { secrets: { k1: null, extra: 'fictional' } });
+  assert.equal((await exportPluginSecrets(env)).length, SECRET_MAX);
+});
+
+test('回归：换来源后旧死信不能再被重试', async () => {
+  const id = 'dev.fictional.page';
+  const env = await freshEnv('dead-letter');
+  await installBundle(env, bundle());
+  await env.DB.prepare(
+    "INSERT INTO plugin_outbox (id, plugin_id, event_type, payload, status, attempts, next_at, created_at, updated_at) VALUES ('o1', ?1, 'ledger.changed', '{}', 'dead', 5, 'n', 'c', 'u')",
+  )
+    .bind(id)
+    .run();
+  await installBundle(env, bundle({ version: '1.1.0' }), { sourceType: 'github', sourceRef: 'github:fictional/page@v1.1.0' }, { acceptSourceChange: true });
+  assert.equal(await retryOutbox(env, id), 0);
+});

@@ -20,7 +20,8 @@ export class WriteConflict extends Error {
   }
 }
 
-export const isConflictError = (e: unknown) => e instanceof Error && /CHECK constraint failed/i.test(e.message);
+/** 随账本同事务提交的插件语句有自己的具名守卫（plugin_guard_*），不算账本冲突，原样抛给调用方 */
+export const isConflictError = (e: unknown) => e instanceof Error && /CHECK constraint failed/i.test(e.message) && !e.message.includes('plugin_guard_');
 
 /** mutate 用：当前作用域的守卫（没有 = 不守卫） */
 export const currentGuard = (): Guard | undefined => scope.getStore();

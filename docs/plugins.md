@@ -113,7 +113,7 @@ Tier rules: Tier 1 may not declare `data` or `writes`, and may only declare `egr
 | `catalogs`       | 4      | Up to 500 services each                                                                                                                                                                                                                             |
 | `webhooks`       | 4      | `POST` or `PUT`, up to 8 fields, 16 headers, 8,192 character body. Placeholders: `{{digest.*}}`, `{{config.<field>}}`, `{{secret.<field>}}`                                                                                                         |
 | `cards`          | 8      | Slots `overview`, `report`, `public.widget`                                                                                                                                                                                                         |
-| `editorSections` | 4      | A schema rendered inside the subscription editor, stored in `plugin_entity`                                                                                                                                                                         |
+| `editorSections` | 4      | A schema rendered inside the subscription editor, stored as the plugin's entity data                                                                                                                                                                |
 | `surfaces`       | 12     | See [surfaces and actions](#surfaces-and-actions)                                                                                                                                                                                                   |
 | `actions`        | 8      | `{ id, on, title, icon?, opens }`                                                                                                                                                                                                                   |
 | `collections`    | 8      | See [collections](#collections-declaration)                                                                                                                                                                                                         |
@@ -186,13 +186,13 @@ Schema subset: `type` (`boolean`, `integer`, `number`, `string`, `date`, `object
 
 ### Picking a store
 
-| Store            | Scope            | Shape                                                             | Limits                                  | Use it for                                       |
-| ---------------- | ---------------- | ----------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------ |
-| `plugin_kv`      | `plugin:kv`      | Key to JSON value; keys `^[A-Za-z0-9_.:-]{1,128}$`, not only dots | 64 KiB per value, 1 MiB per plugin      | Settings, cursors, small caches                  |
-| `plugin_entity`  | `plugin:entity`  | One JSON object per plugin per core subscription                  | 32 KiB per object                       | Extra fields shown in an `editor.section`        |
-| `plugin_records` | `plugin:records` | Typed collections with schema, 3 indexes, CAS and batches         | See [hard limits](#records-and-storage) | Domain data: packages, servers, members, entries |
+| Store       | Scope            | Shape                                                             | Limits                                  | Use it for                                       |
+| ----------- | ---------------- | ----------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------ |
+| Key-value   | `plugin:kv`      | Key to JSON value; keys `^[A-Za-z0-9_.:-]{1,128}$`, not only dots | 64 KiB per value, 1 MiB per plugin      | Settings, cursors, small caches                  |
+| Entity data | `plugin:entity`  | One JSON object per plugin per core subscription                  | 32 KiB per object                       | Extra fields shown in an `editor.section`        |
+| Records     | `plugin:records` | Typed collections with schema, 3 indexes, CAS and batches         | See [hard limits](#records-and-storage) | Domain data: packages, servers, members, entries |
 
-None of these writes advance the core ledger revision. Plugin data has its own `plugin_data_rev`.
+None of these writes advance the core ledger revision. Plugin data has its own revision.
 
 ### Record shape and API
 

@@ -5,7 +5,7 @@
 //   缺省用 PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY）都配了才用，未签名或验签失败的索引一律拒收，吊销名单只采信验签过的索引。
 //   可选的实时 GitHub 搜索只在没配索引、且配了 GITHUB_TOKEN 或独立出口 IP 的 Node 运行时由用户打开市场时触发
 //   （刷新锁 + 1 小时缓存 + ETag），定时任务绝不调用；用户输入的 ?q= 只在内存里过滤缓存结果，绝不发给 GitHub。
-// - 每日更新检查只写 plugin_meta.available_updates（不推进 plugin_rev），从不自动升级；零插件实例零请求零写库；
+// - 每日更新检查只写 available_updates 缓存（不推进 plugin_rev），从不自动升级；零插件实例零请求零写库；
 //   直装且不在索引里的仓库走 Git Smart HTTP 读 Tag 列表（每天最多 5 个，按实例错峰），全程不调 api.github.com。
 import { compareSemver, compareSemverLoose, hasControlChar, isStrictSemver, normalizeAssetPath, PLUGIN_ID_RE } from '../../shared/plugin-contract.ts';
 import { fnv1a } from '../../shared/billing.ts';
@@ -23,6 +23,7 @@ import {
   writeMetaJson,
   type CachedRegistry,
 } from './registry.ts';
+import { metaKey } from './schema.ts';
 import { getPluginRev, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
 
 export const GITHUB_USER_AGENT = 'Calends-Plugin-Platform/1.0';
@@ -252,10 +253,10 @@ const indexConfigured = (env: Env) => !!env.PLUGIN_COMMUNITY_INDEX_URL && isPubl
 async function takeLock(env: Env, now: number): Promise<boolean> {
   const until = new Date(now + 120_000).toISOString();
   const res = await env.DB.prepare(
-    `INSERT INTO plugin_meta (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE plugin_meta.value < ?3`,
+    `INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE kv.value < ?3`,
   )
-    .bind(COMMUNITY_LOCK_KEY, until, new Date(now).toISOString())
+    .bind(metaKey(COMMUNITY_LOCK_KEY), until, new Date(now).toISOString())
     .run();
   return Number(res.meta?.changes ?? 0) > 0;
 }
@@ -307,7 +308,7 @@ export interface CommunityState {
 }
 
 /**
- * 社区目录：签名索引优先，可选实时搜索兜底；1 小时缓存在 plugin_meta（不推进 plugin_rev），失败沿用上次成功的副本。
+ * 社区目录：签名索引优先，可选实时搜索兜底；1 小时缓存在 kv（不推进 plugin_rev），失败沿用上次成功的副本。
  * indexOnly（定时任务）只读签名索引：即使配了 GITHUB_TOKEN 或运行在 Node 上，也绝不调用 GitHub 搜索。
  */
 export async function getCommunity(env: Env, o: { force?: boolean; now?: number; indexOnly?: boolean } = {}): Promise<CommunityState> {
@@ -392,7 +393,7 @@ export const updateCheckHour = (env: Env) => fnv1a(env.SITE_URL || env.PLUGIN_OF
 
 /**
  * 每日更新检查（定时任务）：没装插件时零请求零写库；同一实例每天一次（错峰整点，或距上次超过 20 小时）。
- * 结果只写 plugin_meta.available_updates，不推进 plugin_rev / plugin_data_rev，也从不自动升级。
+ * 结果只写 available_updates 缓存，不推进 plugin_rev / plugin_data_rev，也从不自动升级。
  */
 export async function checkPluginUpdates(env: Env, now = Date.now()): Promise<AvailableUpdates | undefined> {
   if ((await getPluginRev(env).catch(() => 0)) === 0) return undefined;

@@ -1267,7 +1267,7 @@ export interface PluginRemote {
   importerParser?: RemoteEndpoint;
   outbox?: RemoteEndpoint & { events: OutboxEvent[] };
 }
-/** 结构化集合：插件自己的记录表（plugin_records），按 Schema 校验、最多 3 个类型保序索引 */
+/** 结构化集合：插件自己的记录，按 Schema 校验、最多 3 个类型保序索引 */
 export interface PluginCollectionDecl {
   id: string;
   /** 记录结构版本：正整数，默认 1；写入的记录带上它，回滚与恢复据此提示结构差异 */
