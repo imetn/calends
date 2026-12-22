@@ -182,7 +182,6 @@
     "confirm": "Bestätigen",
     "target": "Abo",
     "new": "Neu",
-    "added": "Hinzugefügt: {count}",
     "removed": "Entfernt: {count}",
     "settledPast": "Mitgespeicherte frühere Zahlungen",
     "action": {

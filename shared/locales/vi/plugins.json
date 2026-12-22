@@ -182,7 +182,6 @@
     "confirm": "Xác nhận",
     "target": "Gói đăng ký",
     "new": "Mới",
-    "added": "Đã thêm: {count}",
     "removed": "Đã xoá: {count}",
     "settledPast": "Khoản trừ trước đây được ghi lại",
     "action": {

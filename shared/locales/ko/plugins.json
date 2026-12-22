@@ -182,7 +182,6 @@
     "confirm": "확인",
     "target": "구독",
     "new": "새 항목",
-    "added": "추가 {count}건",
     "removed": "삭제 {count}건",
     "settledPast": "함께 기록되는 지난 결제",
     "action": {

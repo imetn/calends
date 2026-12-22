@@ -343,7 +343,7 @@ calends.surface('main', {
 - `Money` 给 `value` 加 `currency`，或给 `parts` 让宿主折算到本位币。`value: null` 画短横线，绝不当作 `0`。
 - 实体节点只收 ID，只画已授权数据范围内的对象；其余（含代付订阅）画中性占位。
 - 文案可以是 `{ template, vars }`，`vars` 用 `Money`、`Date`、`SubName`、`PersonName` 节点，各语言保有自己的语序。
-- `Timeline` 行给 `segments`，或只给 `subscriptionId` 让宿主按扣款画（需要 `subscriptions:charges`，前后各三年）。
+- `Timeline` 行给 `segments`，或只给 `subscriptionId` 让宿主按扣款画（需要 `subscriptions:charges`，前后各三年）。`window` 最长 3,660 天。
 
 ### 表单
 
@@ -372,7 +372,7 @@ calends.surface('main', {
 
 `propose` 的结果是 `{ status: 'confirmed', results, synced }`、`{ status: 'cancelled' }` 或 `{ status: 'unknown', proposalId }`。`unknown` 时表单锁住：不要自行再提交同一笔写入。`open` 在弹层关闭时返回。
 
-`propose` 只接受 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share`、`save_share_member`（没有删除），1 到 8 步一起写入或都不写。代付订阅对它不可见。确认卡展示宿主自己算出的差异，不展示你的文字，按钮在前 500 ms 不可点。`set_share` 只能把并非仅参与的订阅设为 `owner`，`rule_from` 不早于今天，`seats` 不少于在车成员加车主；更新成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 和不早于今天的 `fee_from`。`record_receivable` 只记合租收款，`update_subscription` 不可设 `shift_billing`。
+`propose` 只接受 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share`、`save_share_member`（没有删除），1 到 8 步一起写入或都不写。代付订阅对它不可见。确认卡展示宿主自己算出的差异，不展示你的文字，按钮在前 500 ms 不可点。`set_share` 只能把并非仅参与的订阅设为 `owner`，`rule_from` 不早于今天，`seats` 不少于在车成员加车主；更新成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 和不早于今天的 `fee_from`。新增成员不能带 `left`、`leave_refund`、`fee_from`；`record_payment` 不能带 `replace`、`allow_duplicate`；什么都不改的提案被拒绝。`record_receivable` 只记合租收款，`update_subscription` 不可设 `shift_billing`。
 
 ### 语言
 
@@ -485,7 +485,7 @@ calends.surface('main', {
 
 ### 吊销、防降级、换来源与回滚
 
-- **吊销**：官方签名目录与签名社区索引都带 `revokedIds`。被吊销的插件不能安装、预览、升级、回滚或重新启用，资源不再下发，不能提交提案、同步汇率、解析导入或发布公开快照，也不能打开 MCP 读取与事件投递（`403 plugin_revoked`）；它的 MCP 工具与事件投递立即停止。
+- **吊销**：官方签名目录与签名社区索引都带 `revokedIds`。被吊销的插件不能安装、预览、升级、回滚或重新启用，资源不再下发，不能提交提案、同步汇率、解析导入或发布公开快照，也不能打开 MCP 读取与事件投递（`403 plugin_revoked`）；它的 MCP 工具、事件投递、提醒渠道、远端备份、公开页卡片与公开主题立即停止。
 - **防降级**：升级必须严格更高（`409 version_not_newer`）。
 - **换来源**：来源键为 `official`、`local`、`github:<owner>/<repo>`（小写，忽略 Tag）或 `registry:<origin><path>`。用另一来源的包替换已装插件需要显式同意（`409 source_conflict`），之后会清掉宿主授权（`mcpReadEnabled`、`mcpAllowWriteToken`、`outboxEnabled`）、已存密钥与待发事件。
 - **回滚**：每次版本变化都把上一版本的元数据存进单个槽位。`GET /api/plugins/:id/rollback/preview` 报告风险、缺失资源与库里更新的 `schemaVer`；`POST /api/plugins/:id/rollback` 带 `{ expectedCurrentVersion, acceptRiskExpansion? }` 原子切回并清空槽位。资源缺失时返回 `409 rollback_assets_missing`。

@@ -182,7 +182,6 @@
     "confirm": "确认",
     "target": "订阅",
     "new": "新建",
-    "added": "新增 {count} 条",
     "removed": "删除 {count} 条",
     "settledPast": "一并记下的过往扣款",
     "action": {

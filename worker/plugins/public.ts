@@ -9,6 +9,7 @@ import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 import { loadState } from '../store.ts';
 import { bumpPluginRevStmt, canonicalJson, getActiveTheme, getPlugin, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
+import { knownRevokedIds } from './github.ts';
 
 export interface PublicHashes {
   mask: string;
@@ -70,9 +71,12 @@ export interface PublicPluginView {
 
 /** 访客读取：只回四重哈希全部吻合、且再次通过公开模式校验的快照，以及面向公开页的主题令牌 */
 export async function readPublicPlugins(env: Env, getState: () => Promise<AppState> = () => loadState(env, false)): Promise<PublicPluginView> {
-  const { plugins } = await listPlugins(env);
+  const installed = (await listPlugins(env)).plugins;
   const out: PublicPluginView = { cards: [] };
-  if (!plugins.length) return out;
+  if (!installed.length) return out;
+  // 已吊销的插件不再出现在公开页：卡片与公开主题一并撤下
+  const revoked = await knownRevokedIds(env);
+  const plugins = installed.filter((p) => !revoked.has(p.id));
   const rows = (
     await env.DB.prepare(
       'SELECT plugin_id, card_id, mask_hash, page_hash, manifest_hash, owner_day, spec FROM plugin_public_snapshots ORDER BY plugin_id, card_id',

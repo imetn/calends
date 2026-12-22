@@ -500,6 +500,14 @@ test('Webhook：模板按 JSON 转义，地址只发往用户填的主机，密�
   await setPluginConfig(env, 'dev.fictional.hook', { config: { url: 'https://127.0.0.1/in' } });
   const [blocked] = await pluginChannels(env);
   await assert.rejects(blocked.send({ key: 'k', kind: 'test', subject: 's', intro: '', sections: [], date: '2026-01-01' }));
+  // 已吊销但没手动停用：提醒不再发往对方
+  const url = 'https://registry.example/r.json';
+  const revokedEnv = { ...env, PLUGIN_OFFICIAL_REGISTRY_URL: url };
+  await writeMetaJson(env, 'official_registry', {
+    cachedAt: new Date().toISOString(),
+    registry: { url, entries: [], skippedCount: 0, revokedIds: ['dev.fictional.hook'] },
+  });
+  assert.deepEqual(await pluginChannels(revokedEnv), []);
   // 停用后不再出现在提醒渠道里
   await setPluginEnabled(env, 'dev.fictional.hook', false);
   assert.deepEqual(await pluginChannels(env), []);
@@ -531,6 +539,11 @@ test('公开页快照：绑定账本版本、公开脱敏、公开页配置与�
   const curFx = (await loadState(env, false)).fx;
   await putKv(env, 'fx', { ...curFx, fetchedAt: '2026-06-01T12:00:00Z' });
   assert.equal((await readPublicPlugins(env)).cards.length, 1);
+
+  // 已吊销的插件：卡片从公开页撤下
+  const url = 'https://registry.example/r.json';
+  await writeMetaJson(env, 'official_registry', { cachedAt: new Date().toISOString(), registry: { url, entries: [], skippedCount: 0, revokedIds: [p.id] } });
+  assert.deepEqual((await readPublicPlugins({ ...env, PLUGIN_OFFICIAL_REGISTRY_URL: url })).cards, []);
 
   // 公开内容变了（订阅改价）：旧快照不再展示
   await upsert(env, 'subscriptions', 's1', sub('s1', { price: 20 }));

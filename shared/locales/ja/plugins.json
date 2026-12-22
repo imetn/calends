@@ -182,7 +182,6 @@
     "confirm": "確定",
     "target": "サブスクリプション",
     "new": "新規",
-    "added": "追加 {count} 件",
     "removed": "削除 {count} 件",
     "settledPast": "あわせて記録する過去の支払い",
     "action": {

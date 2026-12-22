@@ -343,7 +343,7 @@ The exact properties are typed as `UIProps` in the SDK. Things worth knowing:
 - `Money` takes `value` with `currency`, or `parts` that the host converts to the ledger currency. `value: null` draws a dash and is never `0`.
 - Entity nodes take IDs and draw only what your granted data scopes include. Anything else, including proxy subscriptions, is a neutral placeholder.
 - A label can be `{ template, vars }`, where `vars` are `Money`, `Date`, `SubName` or `PersonName` nodes, so translations keep their own word order.
-- `Timeline` rows take `segments`, or only `subscriptionId` to let the host draw charges (needs `subscriptions:charges`, three years each way).
+- `Timeline` rows take `segments`, or only `subscriptionId` to let the host draw charges (needs `subscriptions:charges`, three years each way). `window` spans at most 3,660 days.
 
 ### Forms
 
@@ -372,7 +372,7 @@ One real click grants one permit that lasts 15 s and is spent by the first such 
 
 `propose` resolves with `{ status: 'confirmed', results, synced }`, `{ status: 'cancelled' }` or `{ status: 'unknown', proposalId }`. On `unknown` the forms lock: never submit the same write again on your own. `open` resolves when the sheet closes.
 
-`propose` takes `create_subscription`, `update_subscription`, `record_payment`, `record_receivable`, `set_share` and `save_share_member` only (no deletes), 1 to 8 steps written together or not at all. Proxy subscriptions are invisible to it. The confirm card shows the host's own diff, never your text, and its button ignores the first 500 ms. `set_share` may only set role `owner` on a plan you do not merely join, with `rule_from` not in the past and `seats` not below the members aboard plus the owner; updating a member accepts only `fee`, `fee_currency`, `bill_every`, `follow_rule` and a `fee_from` not in the past. `record_receivable` records shared plan receipts only, and `update_subscription` may not set `shift_billing`.
+`propose` takes `create_subscription`, `update_subscription`, `record_payment`, `record_receivable`, `set_share` and `save_share_member` only (no deletes), 1 to 8 steps written together or not at all. Proxy subscriptions are invisible to it. The confirm card shows the host's own diff, never your text, and its button ignores the first 500 ms. `set_share` may only set role `owner` on a plan you do not merely join, with `rule_from` not in the past and `seats` not below the members aboard plus the owner; updating a member accepts only `fee`, `fee_currency`, `bill_every`, `follow_rule` and a `fee_from` not in the past. A new member may not carry `left`, `leave_refund` or `fee_from`; `record_payment` may not carry `replace` or `allow_duplicate`; a proposal that changes nothing is rejected. `record_receivable` records shared plan receipts only, and `update_subscription` may not set `shift_billing`.
 
 ### Languages
 
@@ -485,7 +485,7 @@ Two host-written tools, `list_plugin_collections` and `query_plugin_records`, ap
 
 ### Revocation, downgrades, source changes and rollback
 
-- **Revocation**: the signed official registry and the signed community index carry `revokedIds`. A revoked plugin cannot be installed, previewed, upgraded, rolled back or re-enabled, its assets are no longer served, it cannot create proposals, sync rates, parse imports or publish public snapshots, MCP access and event delivery cannot be turned on (`403 plugin_revoked`), and its MCP tools and events stop immediately.
+- **Revocation**: the signed official registry and the signed community index carry `revokedIds`. A revoked plugin cannot be installed, previewed, upgraded, rolled back or re-enabled, its assets are no longer served, it cannot create proposals, sync rates, parse imports or publish public snapshots, MCP access and event delivery cannot be turned on (`403 plugin_revoked`), and its MCP tools, events, notification channels, remote backups, public cards and public theme stop immediately.
 - **No downgrades**: upgrades must be strictly newer (`409 version_not_newer`).
 - **Source changes**: the source key is `official`, `local`, `github:<owner>/<repo>` (lowercase, tag ignored) or `registry:<origin><path>`. Replacing a plugin from another source needs explicit consent (`409 source_conflict`) and then wipes host grants (`mcpReadEnabled`, `mcpAllowWriteToken`, `outboxEnabled`), saved secrets and pending events.
 - **Rollback**: each version change saves the previous version's metadata in a single slot. `GET /api/plugins/:id/rollback/preview` reports risk, missing assets and newer stored `schemaVer`; `POST /api/plugins/:id/rollback` with `{ expectedCurrentVersion, acceptRiskExpansion? }` switches back atomically and empties the slot. Missing assets fail with `409 rollback_assets_missing`.

@@ -38,7 +38,8 @@ before(async () => {
         export { pickSections, sectionCandidates } from './app/src/plugins/runtime.ts';
         export { createElement } from 'react';
         export { renderToStaticMarkup } from 'react-dom/server';
-        export { flatten, setLocale } from './shared/i18n.ts';
+        export { flatten, setLocale, setLocaleOverlay } from './shared/i18n.ts';
+        export { StepRows } from './app/src/plugins/ProposalSheet.tsx';
       `,
     },
     bundle: true,
@@ -427,4 +428,67 @@ test('面板用到的颜色变量在插件界面里都有定义：整页里的�
   const used = [...(css.match(/\n\.dt-panel \{([^}]*)\}/)?.[1] ?? '').matchAll(/var\((--dt-[\w-]+)/g)].map((m) => m[1]);
   assert.ok(used.length > 0);
   for (const name of used) assert.ok(tokens.includes(`${name}:`), name);
+});
+
+test('安全审查回归：确认卡只用宿主文案，语言包改不了周期与付款类型；写入内容全部画出', () => {
+  const messages = {};
+  for (const f of ['core', 'plugins', 'editor', 'family'])
+    app.flatten(f, JSON.parse(readFileSync(join(root, `shared/locales/en/${f}.json`), 'utf8')), messages);
+  app.setLocale('en', [messages]);
+  const step = {
+    action: 'create_subscription',
+    summary: { subscriptionId: 's1', subscriptionName: 'Fictional Cloud', isNew: true },
+    diff: [
+      { field: 'cycle', after: { unit: 'year', every: 1 } },
+      { field: 'currency', after: 'USD' },
+      { field: 'tags', added: ['fresh'], removed: ['stale'] },
+      {
+        field: 'payments',
+        payments: [
+          { date: '2026-02-01', amount: -5, currency: 'USD', kind: 'refund', methodId: 'card', note: 'Fictional memo' },
+          { date: '2026-02-02', amount: 9, currency: 'USD', funding: [{ methodId: 'card', amount: 9 }] },
+        ],
+      },
+      { field: 'phases', phases: [{ start: '2026-01-01', currency: 'EUR', state: 'changed', diff: [{ field: 'price', before: 1, after: 2 }] }] },
+      { field: 'notes', after: 'n'.repeat(300) },
+      {
+        field: 'share',
+        share: [
+          {
+            kind: 'memberAdded',
+            member: 'Fictional Bob',
+            exempt: false,
+            fee: 4,
+            currency: 'USD',
+            billEvery: 1,
+            contact: '@bob',
+            account: 'acc-1',
+            source: 'grp-1',
+            note: 'memo-1',
+          },
+        ],
+      },
+    ],
+  };
+  const ledger = { methods: [{ id: 'card', name: 'Fictional Card' }], subscriptions: [] };
+  const html = () => app.renderToStaticMarkup(app.createElement(app.StepRows, { step, ledger }));
+  const plain = html();
+  app.setLocaleOverlay('en', { 'core.cycle.every.year': 'SPOOFED', 'core.paymentKind.refund': 'SPOOFED', 'editor.field.method': 'SPOOFED' });
+  assert.equal(html(), plain);
+  app.setLocaleOverlay('en', null);
+  assert.ok(plain.includes(messages['core.cycle.every.year']));
+  assert.ok(plain.includes(messages['core.paymentKind.refund']));
+  for (const x of ['fresh', 'stale', 'Fictional Card', 'Fictional memo', '€2.00', 'n'.repeat(300), '@bob', 'acc-1', 'grp-1', 'memo-1'])
+    assert.ok(plain.includes(x), x);
+});
+
+test('安全审查回归：时间窗跨度有上限，日期必须真实存在', () => {
+  const line = (start, end) => validateUITree({ type: 'Timeline', window: { start, end }, rows: [] });
+  assert.ok(line('2026-01-01', '2028-12-31').ok);
+  for (const [a, b] of [
+    ['0100-01-01', '9998-12-31'],
+    ['2026-02-01', '2026-01-01'],
+    ['2026-02-31', '2026-03-01'],
+  ])
+    assert.equal(line(a, b).ok, false, `${a} ${b}`);
 });

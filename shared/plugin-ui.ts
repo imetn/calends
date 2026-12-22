@@ -89,7 +89,13 @@ const dictKey: Schema<string> = (v, path, depth, cx) => {
   const s = id(v, path, depth, cx);
   return FORBIDDEN_KEYS.has(s) || !s ? reject(path, 'forbidden-key') : s;
 };
-const day = str(10, /^\d{4}-\d{2}-\d{2}$/);
+const dayText = str(10, /^\d{4}-\d{2}-\d{2}$/);
+/** 真实存在的日期：2026-02-31 这类会让宿主算出无效日期 */
+const day: Schema<string> = (v, path, depth, cx) => {
+  const s = dayText(v, path, depth, cx);
+  const ms = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === s ? s : reject(path, 'pattern');
+};
 const month = str(7, /^\d{4}-(0[1-9]|1[0-2])$/);
 const currency = str(12, /^[A-Z0-9]{2,12}$/);
 const handler = str(8, /^h\d{1,6}$/);
@@ -254,6 +260,14 @@ const segment = object({ from: day, until: day, kind: oneOf('owner', 'paid', 'du
 const track = object({ state: opt(oneOf('exempt', 'vacant')), segments: opt(list(segment, 200)), subscriptionId: opt(id) });
 const tableColumn = object({ label, align: opt(oneOf('start', 'end')) });
 const tableRow = keyedRow({ heading: opt(label), cells: opt(list(node(), 6)), onPress: opt(handler) });
+/** 时间窗最长十年：宿主按月生成刻度，跨度由插件说了算就能卡死页面 */
+const TIMELINE_MAX_DAYS = 3660;
+const windowShape = object({ start: day, end: day });
+const timeWindow: Schema<{ start: string; end: string }> = (v, path, depth, cx) => {
+  const w = windowShape(v, path, depth, cx);
+  const days = (Date.parse(w.end) - Date.parse(w.start)) / 86_400_000;
+  return days >= 0 && days <= TIMELINE_MAX_DAYS ? w : reject(path, 'range');
+};
 const timelineRow = keyedRow({
   kind: oneOf('group', 'item', 'child', 'vacant'),
   name: opt(nodes),
@@ -366,7 +380,7 @@ export const NODES = define({
   },
   Timeline: {
     props: {
-      window: object({ start: day, end: day }),
+      window: timeWindow,
       today: opt(day),
       columns: opt(list(label, 3)),
       pan: opt(bool),

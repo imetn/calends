@@ -11,7 +11,7 @@ import { confirmationArgs } from '../ai/assistant.ts';
 import { allPayments, type Tool, type ToolCtx } from '../ai/tool-kit.ts';
 import { cashChargesBetween, memberAboard, memberFeePoint, todayIn } from '../../shared/billing.ts';
 import { proxyOnlyPeople } from '../../shared/plugin-mask.ts';
-import type { AppState, Person, ShareMember, Subscription } from '../../shared/types.ts';
+import type { AppState, Person, Phase, ShareMember, Subscription } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 import { RevConflictError, loadState, saveLedgerEdit } from '../store.ts';
@@ -47,9 +47,12 @@ export interface DiffEntry {
   field: string;
   before?: unknown;
   after?: unknown;
-  /** 数组字段（阶段、价格历程等）只列新增与删除的条目数 */
-  added?: number;
-  removed?: number;
+  /** 数组字段（标签、价格历程、权益等）：新增与删除的条目原样列出，由确认卡写给用户看 */
+  added?: unknown[];
+  /** 付款被删时只有笔数（正常提案不会出现） */
+  removed?: unknown[] | number;
+  /** field 为 phases 时：按阶段起始日对比，列出每段改了什么；与顶层镜像相同的不重复列 */
+  phases?: PhaseChange[];
   /** field 为 payments 时：逐笔列出新记的付款（不截断任何金额），取代 added */
   payments?: PaymentChange[];
   /** field 为 payments 时：原本按周期推算、这次一并落成记录的过往扣款笔数 */
@@ -65,6 +68,18 @@ export interface PaymentChange {
   currency: string;
   kind?: 'refund' | 'adjust' | 'failed';
   settled?: { amount: number; currency: string };
+  methodId?: string;
+  funding?: Array<{ methodId: string; amount: number }>;
+  periods?: string[];
+  note?: string;
+}
+
+export interface PhaseChange {
+  start: string;
+  /** 这一段的币种，可能与订阅当前币种不同 */
+  currency: string;
+  state: 'added' | 'changed' | 'removed';
+  diff: DiffEntry[];
 }
 
 /**
@@ -88,11 +103,18 @@ export type ShareChange =
       firstAmount?: number;
       /** 期初已结清的期数（paid_until） */
       openingPeriods?: number;
+      /** 从加入日起收：不跟车的收款日 */
+      ownDay?: boolean;
+      contactVia?: string;
+      contact?: string;
+      account?: string;
+      source?: string;
+      note?: string;
     }
   | { kind: 'memberFee'; member: string; fee: number; currency: string; billEvery: number; from?: string }
   | { kind: 'memberRule'; member: string; custom: boolean }
-  | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[] }
-  | { kind: 'waiver'; member: string; date: string; periods: string[] };
+  | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[]; note?: string }
+  | { kind: 'waiver'; member: string; date: string; periods: string[]; note?: string };
 
 export interface ShareRuleView {
   fee: number;
@@ -160,6 +182,27 @@ const isBlank = (v: unknown) => typeof v === 'string' && !v.trim();
 
 /** 更新已有成员时只放行这些键：调价与改跟随规则；其余（退出、退款、期初结清、加入日、换绑名册、联系方式、备注）一律拒绝 */
 const MEMBER_UPDATE_KEYS = new Set(['subscription', 'member', 'fee', 'fee_currency', 'bill_every', 'follow_rule', 'fee_from']);
+/** 新增成员时只放行这些键：凭空记一笔退出与退款会改掉合租净额，不在其中 */
+const MEMBER_CREATE_KEYS = new Set([
+  'subscription',
+  'person',
+  'name',
+  'fee',
+  'fee_currency',
+  'bill_every',
+  'follow_rule',
+  'first_period',
+  'first_amount',
+  'collect_day',
+  'exempt',
+  'paid_until',
+  'joined',
+  'source',
+  'contact_via',
+  'contact',
+  'account',
+  'note',
+]);
 const MEMBER_TEXT_KEYS = ['contact', 'contact_via', 'account', 'note', 'source', 'name'];
 
 /** 按动作收紧参数：去掉 dry_run，不许改写或删除既有记录 */
@@ -169,7 +212,10 @@ function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown
   if (new TextEncoder().encode(text).byteLength > ARGS_MAX_BYTES) throw bad('args too large', 'too_large', 413);
   const args = JSON.parse(text, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v)) as Record<string, unknown>;
   delete args.dry_run;
-  if (action === 'record_payment' && args.replace !== undefined) throw forbid('replacing a payment is not allowed');
+  if (action === 'record_payment') {
+    if (args.replace !== undefined) throw forbid('replacing a payment is not allowed');
+    if (args.allow_duplicate !== undefined) throw forbid('duplicate payments are not allowed');
+  }
   if (action === 'update_subscription') {
     if (args.shift_billing !== undefined && args.shift_billing !== false) throw forbid('shifting billing anchor is not allowed');
     if (isObj(args.set)) {
@@ -197,10 +243,9 @@ function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown
     // 不许用 null 抹掉任何东西（期初结清、加入日、退出、退款、首期金额、名册关联），也不许用空白串清空联系方式与备注
     for (const [k, v] of Object.entries(args)) if (v === null) throw forbid(`clearing ${k} is not allowed`);
     for (const k of MEMBER_TEXT_KEYS) if (isBlank(args[k])) throw forbid(`clearing ${k} is not allowed`);
-    if (args.member !== undefined) {
-      // 更新已有成员：严格白名单
-      for (const k of Object.keys(args)) if (!MEMBER_UPDATE_KEYS.has(k)) throw forbid(`changing ${k} of an existing member is not allowed`);
-    }
+    const updating = args.member !== undefined;
+    const allowed = updating ? MEMBER_UPDATE_KEYS : MEMBER_CREATE_KEYS;
+    for (const k of Object.keys(args)) if (!allowed.has(k)) throw forbid(`setting ${k} of ${updating ? 'an existing' : 'a new'} member is not allowed`);
   }
   return args;
 }
@@ -226,13 +271,20 @@ function parseSteps(body: unknown): Array<{ action: ProposalAction; args: Record
   });
 }
 
-/** 数组字段的差异：按规范 JSON 比较条目 */
+/** 两个列表的差异：按规范 JSON 比较，逐个抵消，内容相同的多出一条也算新增 */
+function listDiff<T>(before: readonly T[], after: readonly T[]): { added: T[]; removed: T[] } {
+  const rest = new Map<string, T[]>();
+  for (const x of before) {
+    const key = canonicalJson(x);
+    rest.set(key, [...(rest.get(key) ?? []), x]);
+  }
+  const added = after.filter((x) => !rest.get(canonicalJson(x))?.pop());
+  return { added, removed: [...rest.values()].flat() };
+}
+
 function arrayDiff(before: unknown[], after: unknown[]): Pick<DiffEntry, 'added' | 'removed'> {
-  const b = new Set(before.map(canonicalJson));
-  const a = new Set(after.map(canonicalJson));
-  const added = [...a].filter((x) => !b.has(x)).length;
-  const removed = [...b].filter((x) => !a.has(x)).length;
-  return { ...(added ? { added } : {}), ...(removed ? { removed } : {}) };
+  const { added, removed } = listDiff(before, after);
+  return { ...(added.length ? { added } : {}), ...(removed.length ? { removed } : {}) };
 }
 
 /**
@@ -240,16 +292,25 @@ function arrayDiff(before: unknown[], after: unknown[]): Pick<DiffEntry, 'added'
  * 提案自己记的这一笔（named）和其他新付款逐笔列出日期与金额，用户确认前看得到写的是什么。
  */
 function diffPayments(before: Subscription | undefined, after: Subscription, today: string, named?: { date: string; amount: number }): DiffEntry | undefined {
-  const old = new Set((before ? allPayments(before) : []).map(canonicalJson));
-  const next = allPayments(after);
-  const kept = new Set(next.map(canonicalJson));
-  const fresh = next.filter((p) => !old.has(canonicalJson(p)));
-  const removed = [...old].filter((x) => !kept.has(x)).length;
+  const { added: fresh, removed: gone } = listDiff(before ? allPayments(before) : [], allPayments(after));
+  const removed = gone.length;
   if (!fresh.length && !removed) return undefined;
   const same = (p: { date: string; amount: number }, q: { date: string; amount: number }) => p.date === q.date && Math.abs(p.amount - q.amount) < 0.005;
-  const inferred = before ? cashChargesBetween(before, before.start, today, today).filter((c) => !c.projected) : [];
+  // 只有「此前按周期推算、还没记成流水」的扣款才算顺带落成：已记过的不算，每笔推算也只抵一次
+  const recorded = before ? [...allPayments(before)] : [];
+  const inferred = (before ? cashChargesBetween(before, before.start, today, today) : []).filter((c) => {
+    if (c.projected) return false;
+    const i = recorded.findIndex((p) => same(c, p));
+    if (i >= 0) recorded.splice(i, 1);
+    return i < 0;
+  });
   const target = named && fresh.findLast((p) => p.date === named.date && Math.abs(Math.abs(p.amount) - named.amount) < 0.005);
-  const listed = fresh.filter((p) => p === target || p.kind || p.settled || !inferred.some((c) => same(c, p)));
+  const listed = fresh.filter((p) => {
+    if (p === target || p.kind || p.settled || p.methodId || p.funding?.length || p.periods?.length || p.note) return true;
+    const i = inferred.findIndex((c) => same(c, p));
+    if (i >= 0) inferred.splice(i, 1);
+    return i < 0;
+  });
   const past = fresh.length - listed.length;
   return {
     field: 'payments',
@@ -259,31 +320,52 @@ function diffPayments(before: Subscription | undefined, after: Subscription, tod
       currency: p.currency ?? (after.phases?.find((x) => x.payments?.includes(p)) ?? after).currency,
       ...(p.kind ? { kind: p.kind } : {}),
       ...(p.settled ? { settled: p.settled } : {}),
+      ...(p.methodId ? { methodId: p.methodId } : {}),
+      ...(p.funding?.length ? { funding: p.funding } : {}),
+      ...(p.periods?.length ? { periods: p.periods } : {}),
+      ...(p.note ? { note: p.note } : {}),
     })),
     ...(past ? { settledPast: past } : {}),
     ...(removed ? { removed } : {}),
   };
 }
-const withoutPayments = (list: unknown): unknown[] => (Array.isArray(list) ? list.map((p) => ({ ...(p as object), payments: undefined })) : []);
+
+/** 逐个字段对比：数组列出增减的条目，其余给前后原值 */
+function diffFields(b: Record<string, unknown>, a: Record<string, unknown>, skip: ReadonlySet<string>): DiffEntry[] {
+  const out: DiffEntry[] = [];
+  for (const k of [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((x) => !skip.has(x)).sort()) {
+    if (canonicalJson(b[k]) === canonicalJson(a[k])) continue;
+    if (Array.isArray(b[k]) || Array.isArray(a[k])) out.push({ field: k, ...arrayDiff((b[k] as unknown[]) ?? [], (a[k] as unknown[]) ?? []) });
+    else out.push({ field: k, ...(b[k] !== undefined ? { before: b[k] } : {}), ...(a[k] !== undefined ? { after: a[k] } : {}) });
+  }
+  return out;
+}
+
+const PHASE_SKIP = new Set(['start', 'payments']);
+/** 阶段按起始日配对；最后一段会镜像到订阅顶层，顶层已经列出的同一处改动不再列一遍 */
+function diffPhases(before: readonly Phase[], after: readonly Phase[], top: readonly DiffEntry[]): PhaseChange[] {
+  const shown = new Set(top.map(canonicalJson));
+  const rest = [...before];
+  const out: PhaseChange[] = [];
+  const fields = (b: Phase | undefined, a: Phase | undefined) => diffFields({ ...b }, { ...a }, PHASE_SKIP).filter((d) => !shown.has(canonicalJson(d)));
+  for (const p of after) {
+    const i = rest.findIndex((x) => x.start === p.start);
+    const old = i < 0 ? undefined : rest.splice(i, 1)[0];
+    const diff = fields(old, p);
+    if (!old || diff.length) out.push({ start: p.start, currency: p.currency, state: old ? 'changed' : 'added', diff });
+  }
+  for (const p of rest) out.push({ start: p.start, currency: p.currency, state: 'removed', diff: [] });
+  return out;
+}
+const TOP_SKIP = new Set(['updatedAt', 'createdAt', 'payments', 'share', 'phases']);
 
 /** 订阅前后的字段差异（宿主生成）；updatedAt / createdAt 不算，避免跨午夜确认误报冲突 */
 export function diffSubscription(before: Subscription | undefined, after: Subscription, today: string, named?: { date: string; amount: number }): DiffEntry[] {
-  const b = (before ?? {}) as Record<string, unknown>;
-  const a = after as unknown as Record<string, unknown>;
-  const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => k !== 'updatedAt' && k !== 'createdAt').sort();
-  const out: DiffEntry[] = [];
-  for (const k of keys) {
-    if (k === 'payments' || canonicalJson(b[k]) === canonicalJson(a[k])) continue;
-    if (k === 'share') {
-      out.push({ field: 'share', share: diffShare(before?.share, after.share) });
-      continue;
-    }
-    if (k === 'phases') {
-      const d = arrayDiff(withoutPayments(b[k]), withoutPayments(a[k]));
-      if (d.added || d.removed) out.push({ field: k, ...d });
-    } else if (Array.isArray(b[k]) || Array.isArray(a[k])) out.push({ field: k, ...arrayDiff((b[k] as unknown[]) ?? [], (a[k] as unknown[]) ?? []) });
-    else out.push({ field: k, ...(b[k] !== undefined ? { before: b[k] } : {}), ...(a[k] !== undefined ? { after: a[k] } : {}) });
-  }
+  const out = diffFields({ ...before }, { ...after }, TOP_SKIP);
+  const phases = diffPhases(before?.phases ?? [], after.phases ?? [], out);
+  if (phases.length) out.push({ field: 'phases', phases });
+  const share = diffShare(before?.share, after.share);
+  if (share.length) out.push({ field: 'share', share });
   const payments = diffPayments(before, after, today, named);
   if (payments) out.unshift(payments);
   return out;
@@ -418,6 +500,12 @@ export function diffShare(before: Subscription['share'], after: Subscription['sh
         ...(m.firstPeriod ? { firstPeriod: m.firstPeriod } : {}),
         ...(m.firstAmount != null ? { firstAmount: m.firstAmount } : {}),
         ...(opening ? { openingPeriods: opening } : {}),
+        ...(m.anchor ? { ownDay: true } : {}),
+        ...(m.contactVia ? { contactVia: m.contactVia } : {}),
+        ...(m.contact ? { contact: m.contact } : {}),
+        ...(m.account ? { account: m.account } : {}),
+        ...(m.source ? { source: m.source } : {}),
+        ...(m.note ? { note: m.note } : {}),
       });
     } else {
       // 调价：新加或改过的收费点逐条列出；没有收费历史的旧成员看当前收费三项
@@ -439,8 +527,17 @@ export function diffShare(before: Subscription['share'], after: Subscription['sh
     const seen = new Set([...(p?.receipts ?? []), ...(p?.waivers ?? [])].map((r) => r.id));
     for (const r of m.receipts ?? [])
       if (!seen.has(r.id) && !r.opening)
-        out.push({ kind: 'receipt', member: m.name, amount: r.amount, currency: r.currency, date: r.date, periods: [...r.periods] });
-    for (const w of m.waivers ?? []) if (!seen.has(w.id)) out.push({ kind: 'waiver', member: m.name, date: w.date, periods: [...w.periods] });
+        out.push({
+          kind: 'receipt',
+          member: m.name,
+          amount: r.amount,
+          currency: r.currency,
+          date: r.date,
+          periods: [...r.periods],
+          ...(r.note ? { note: r.note } : {}),
+        });
+    for (const w of m.waivers ?? [])
+      if (!seen.has(w.id)) out.push({ kind: 'waiver', member: m.name, date: w.date, periods: [...w.periods], ...(w.note ? { note: w.note } : {}) });
   }
   return out;
 }
@@ -577,6 +674,8 @@ export async function createProposal(env: Env, pluginId: string, body: unknown, 
     const input = parseSteps(body);
     const st = await loadState(env, false);
     pv = await previewBatch(env, input, st);
+    // 什么都不会变的提案没有可确认的内容：不弹空卡
+    if (pv.steps.every((x) => !x.view.diff.length) && !pv.createdPeople.length) throw bad('the proposal changes nothing', 'invalid_proposal');
   } catch (e) {
     // 失败也记一条已作废的记录：反复试探账本的插件很快会被限流
     await env.DB.prepare(

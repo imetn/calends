@@ -25,6 +25,7 @@ import {
   assertPreserved,
   confirmProposal,
   createProposal,
+  diffSubscription,
 } from '../worker/plugins/proposals.ts';
 import { relinkFile, storeBundledReceiptFile, storeFile, uploadBundledReceipt } from '../worker/files.ts';
 import { todayIn } from '../shared/billing.ts';
@@ -706,4 +707,113 @@ test('查重与改挂：往打包组里的同一笔收款再传同一文件不�
   assert.equal(row.date, '2026-01-06');
   const away = await relinkFile(env, res.files[1].id, { subId: fb.subId, kind: 'receipt', date: fb.date, receiptId: fb.receiptId });
   assert.equal(away.receiptGroup, undefined);
+});
+
+const PAY = { subscription: 'sa', date: '2026-02-01', amount: 500 };
+const subOf = async (env, id) => (await loadState(env, false)).subscriptions.find((s) => s.id === id);
+
+test('安全审查回归：付款不许带重复标志；同批里内容相同的付款也不能藏进空差异', async () => {
+  const env = await batchEnv('dup-pay');
+  await rejects(createProposal(env, PLUGIN, step('record_payment', { ...PAY, allow_duplicate: true })), 403, 'action_forbidden');
+  await rejects(createProposal(env, PLUGIN, { steps: [step('record_payment', PAY), step('record_payment', PAY)] }), 400, 'invalid_proposal');
+  // 差异按出现次数算：账本里已有一笔一模一样的，再多一笔仍要列出
+  const one = { date: '2026-02-01', amount: 500 };
+  const d = diffSubscription(sub('sa', { payments: [one] }), sub('sa', { payments: [one, { ...one }] }), '2026-03-01');
+  assert.equal(d.find((x) => x.field === 'payments').payments.length, 1);
+});
+
+test('安全审查回归：付款的支付方式、拆分、对应账单与备注都列在差异里', async () => {
+  const env = await batchEnv('pay-fields');
+  for (const [id, name] of [
+    ['card', 'Fictional Card'],
+    ['wallet', 'Fictional Wallet'],
+  ])
+    await upsert(env, 'methods', id, { id, name, kind: 'credit', currency: 'USD' });
+  const paid = async (args) =>
+    (await createProposal(env, PLUGIN, step('record_payment', { ...PAY, ...args }))).diff.find((x) => x.field === 'payments').payments.at(-1);
+  const p = await paid({ method: 'card', note: 'Fictional memo' });
+  assert.equal(p.methodId, 'card');
+  assert.equal(p.note, 'Fictional memo');
+  const split = await paid({
+    funding: [
+      { method: 'card', amount: 300 },
+      { method: 'wallet', amount: 200 },
+    ],
+  });
+  assert.deepEqual(split.funding, [
+    { methodId: 'card', amount: 300 },
+    { methodId: 'wallet', amount: 200 },
+  ]);
+});
+
+test('安全审查回归：新成员不能夹带退出与退款；写入的联系方式、账号、来源与备注全部列出', async () => {
+  const env = await batchEnv('member-new');
+  await confirmProposal(env, (await createProposal(env, PLUGIN, ownerShare('sa'))).proposalId);
+  const add = (extra) =>
+    createProposal(
+      env,
+      PLUGIN,
+      step('save_share_member', { subscription: 'sa', name: 'Fictional Alice', fee: 4, fee_currency: 'USD', bill_every: 1, joined: '2026-01-10', ...extra }),
+    );
+  for (const extra of [{ left: '2026-03-01' }, { left: '2026-03-01', leave_refund: { amount: 999 } }, { fee_from: '2026-01-01' }, { unknown_key: 1 }])
+    await rejects(add(extra), 403, 'action_forbidden');
+  const shown = { contactVia: 'Telegram', contact: '@fictional', account: 'a@example.test', source: 'Fictional group', note: 'Fictional memo' };
+  const v = await add({
+    contact_via: 'Telegram',
+    contact: '@fictional',
+    account: 'a@example.test',
+    source: 'Fictional group',
+    note: 'Fictional memo',
+    collect_day: 'joined',
+  });
+  const c = v.diff.find((x) => x.field === 'share').share.find((x) => x.kind === 'memberAdded');
+  for (const [k, want] of Object.entries(shown)) assert.equal(c[k], want, k);
+  assert.equal(c.ownDay, true);
+  await confirmProposal(env, v.proposalId);
+  const m = (await subOf(env, 'sa')).share.members[0];
+  // 写进账本的每个字段都有对应的显示；新增字段时这里会失败，提醒把它也列上卡
+  const covered = new Set([
+    'id',
+    'personId',
+    'share',
+    'custom',
+    'feeHistory',
+    'name',
+    'fee',
+    'feeCurrency',
+    'billEvery',
+    'joined',
+    'anchor',
+    ...Object.keys(shown),
+  ]);
+  assert.deepEqual(
+    Object.keys(m).filter((k) => m[k] !== undefined && !covered.has(k)),
+    [],
+  );
+});
+
+test('安全审查回归：标签、权益与阶段列出具体内容；什么都不改的提案直接拒绝', async () => {
+  const env = await batchEnv('detail-diff');
+  await upsert(env, 'subscriptions', 'sa', sub('sa', { tags: ['old'] }));
+  await rejects(createProposal(env, PLUGIN, step('update_subscription', { subscription: 'sa', set: { tags: ['old'] } })), 400, 'invalid_proposal');
+  const v = await createProposal(
+    env,
+    PLUGIN,
+    step('update_subscription', { subscription: 'sa', set: { tags: ['new'], perks: [{ name: 'Fictional perk', note: 'x' }] } }),
+  );
+  const field = (k) => v.diff.find((x) => x.field === k);
+  assert.deepEqual([field('tags').added, field('tags').removed], [['new'], ['old']]);
+  assert.equal(field('perks').added[0].name, 'Fictional perk');
+  const phase = (start, patch) => ({ start, price: 10, currency: 'USD', cycle: { unit: 'month', every: 1 }, ...patch });
+  const base = sub('sa', { phases: [phase('2026-01-01', { end: '2026-01-31' }), phase('2026-02-01', { currency: 'EUR' })] });
+  const next = { ...base, phases: [{ ...base.phases[0], methodId: 'm2' }, base.phases[1]] };
+  assert.deepEqual(diffSubscription(base, next, '2026-03-01'), [
+    { field: 'phases', phases: [{ start: '2026-01-01', currency: 'USD', state: 'changed', diff: [{ field: 'methodId', after: 'm2' }] }] },
+  ]);
+  // 最后一段镜像到顶层：同一处改动只列一次
+  const mirrored = { ...base, price: 20, phases: [base.phases[0], { ...base.phases[1], price: 20 }] };
+  assert.deepEqual(
+    diffSubscription({ ...base, price: 10 }, mirrored, '2026-03-01').map((x) => x.field),
+    ['price'],
+  );
 });

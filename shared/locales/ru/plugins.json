@@ -182,7 +182,6 @@
     "confirm": "Подтвердить",
     "target": "Подписка",
     "new": "Новая",
-    "added": "Добавлено: {count}",
     "removed": "Удалено: {count}",
     "settledPast": "Прошлые списания в записи",
     "action": {

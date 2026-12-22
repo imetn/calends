@@ -131,6 +131,17 @@ export function setLocaleOverlay(lang: string, messages: Record<string, string> 
   overlay = Object.keys(safe).length ? { lang, messages: safe } : null;
 }
 
+/** 只用宿主自带的文案执行 fn：确认卡这类要用户据此授权的地方，插件语言包一个字都改不了 */
+export function withoutOverlay<T>(fn: () => T): T {
+  const saved = overlay;
+  overlay = null;
+  try {
+    return fn();
+  } finally {
+    overlay = saved;
+  }
+}
+
 /** 取文案并填入参数；找不到时返回键名，方便发现漏翻 */
 export function t(key: string, params?: Params): string {
   let v: string | Record<string, string> | undefined;

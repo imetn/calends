@@ -182,7 +182,6 @@
     "confirm": "Confirmar",
     "target": "Assinatura",
     "new": "Nova",
-    "added": "Adicionados: {count}",
     "removed": "Removidos: {count}",
     "settledPast": "Cobranças anteriores registradas",
     "action": {

@@ -14,6 +14,7 @@ import type { BackupStore } from '../integrations/backup.ts';
 import { toMarkdown, toText } from '../integrations/channels.ts';
 import type { Digest } from '../notify.ts';
 import { getFx, getSettings } from '../store.ts';
+import { assertNotRevoked } from './github.ts';
 import { canonicalJson, listPlugins, readSecrets, type InstalledPlugin } from './store.ts';
 import type { PluginChannel } from './webhook.ts';
 
@@ -84,6 +85,7 @@ async function remotePlugin(env: Env, pluginId: string, hook: RemoteHook): Promi
   const p = (await listPlugins(env)).plugins.find((x) => x.id === pluginId);
   if (!p) throw bad('plugin not found', 'not_found', 404);
   if (!hasRemoteHook(p, hook)) throw bad(`plugin does not provide ${hook}`, 'hook_unavailable', 409);
+  await assertNotRevoked(env, pluginId);
   return p;
 }
 

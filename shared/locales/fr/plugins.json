@@ -182,7 +182,6 @@
     "confirm": "Confirmer",
     "target": "Abonnement",
     "new": "Nouveau",
-    "added": "Ajoutés : {count}",
     "removed": "Supprimés : {count}",
     "settledPast": "Paiements passés enregistrés",
     "action": {

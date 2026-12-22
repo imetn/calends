@@ -3,13 +3,17 @@
 // 打开后 500 ms 内确认按钮不可点（防点击劫持：插件页诱导用户连点时，确认卡刚弹出那下点不中）。
 // 合租的改动逐项列出（角色、座位、起始日、收款基准、收费规则、每位成员的新增与调价、每笔收款与免收），金额与期次不截断；
 // 本批会新建的名册人员单列一行。确认请求在途时关不掉（Esc、点遮罩都不算拒绝），免得前后端状态撕裂。
-import { useEffect, useState } from 'react';
-import { cycleLabel, LIFETIME_BILL_MONTHS } from '../../../shared/billing.ts';
+import { Fragment, useEffect, useState } from 'react';
+import { cycleLabel as cycleText, LIFETIME_BILL_MONTHS } from '../../../shared/billing.ts';
 import { cnDateFull, money } from '../../../shared/format.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t as text, withoutOverlay, type Params } from '../../../shared/i18n.ts';
 import type { AppState, Cycle } from '../../../shared/types.ts';
 import { Sheet } from '../components/overlays.tsx';
 import { Cell, Group } from '../components/ui.tsx';
+
+/** 确认卡上的每个字都取宿主自带文案：插件语言包能改写 core.、editor. 等键，不能让它把「每年」写成「每月」 */
+const t = (key: string, params?: Params) => withoutOverlay(() => text(key, params));
+const cycleLabel = (c: Cycle) => withoutOverlay(() => cycleText(c));
 
 export const CONFIRM_COOLDOWN_MS = 500;
 
@@ -56,11 +60,17 @@ export type ShareChange =
       firstPeriod?: 'prorate' | 'full' | 'free';
       firstAmount?: number;
       openingPeriods?: number;
+      ownDay?: boolean;
+      contactVia?: string;
+      contact?: string;
+      account?: string;
+      source?: string;
+      note?: string;
     }
   | { kind: 'memberFee'; member: string; fee: number; currency: string; billEvery: number; from?: string }
   | { kind: 'memberRule'; member: string; custom: boolean }
-  | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[] }
-  | { kind: 'waiver'; member: string; date: string; periods: string[] };
+  | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[]; note?: string }
+  | { kind: 'waiver'; member: string; date: string; periods: string[]; note?: string };
 
 /** 与服务端 PaymentChange 同形：新记的一笔付款 */
 export interface PaymentChange {
@@ -69,14 +79,26 @@ export interface PaymentChange {
   currency: string;
   kind?: 'refund' | 'adjust' | 'failed';
   settled?: { amount: number; currency: string };
+  methodId?: string;
+  funding?: Array<{ methodId: string; amount: number }>;
+  periods?: string[];
+  note?: string;
+}
+
+export interface PhaseChange {
+  start: string;
+  currency: string;
+  state: 'added' | 'changed' | 'removed';
+  diff: ProposalDiff[];
 }
 
 export interface ProposalDiff {
   field: string;
   before?: unknown;
   after?: unknown;
-  added?: number;
-  removed?: number;
+  added?: unknown[];
+  removed?: unknown[] | number;
+  phases?: PhaseChange[];
   payments?: PaymentChange[];
   settledPast?: number;
   share?: ShareChange[];
@@ -157,6 +179,27 @@ const actionLabel = (a: string) => ((ACTIONS as readonly string[]).includes(a) ?
 
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+const methodName = (id: unknown, ledger?: ProposalLedger) => ledger?.methods.find((m) => m.id === id)?.name ?? String(id);
+const labelled = (key: string, value: string | undefined) => value && `${t(key)} ${value}`;
+
+/** 没有专门写法的值：逐项写出内容，不截断；只有内嵌图片缩短 */
+function describe(v: unknown, cx: ShowContext): string {
+  if (isDate(v)) return cnDateFull(v);
+  if (typeof v === 'string') return v.startsWith('data:') ? `${v.slice(0, 40)}…` : v;
+  if (Array.isArray(v)) return v.map((x) => describe(x, cx)).join(', ');
+  if (!v || typeof v !== 'object') return String(v);
+  return Object.entries(v)
+    .filter(([k, x]) => k !== 'id' && x !== undefined)
+    .map(([k, x]) => {
+      if (k === 'cycle' || k === 'term') return cycleLabel(x as Cycle);
+      if ((k === 'amount' || k === 'price') && typeof x === 'number' && cx.currency) return money(x, cx.currency);
+      if (typeof x === 'boolean') return `${k}: ${t(x ? 'plugins.proposal.on' : 'plugins.proposal.off')}`;
+      if (typeof x === 'number') return `${k}: ${x}`;
+      return describe(x, cx);
+    })
+    .join(' / ');
+}
+
 interface ShowContext {
   ledger?: ProposalLedger;
   /** 这一步改动前 / 后的币种 */
@@ -173,20 +216,18 @@ function show(v: unknown, field: string, cx: ShowContext): string {
   if (field === 'billing') return t(`editor.billing.${v === 'postpaid' ? 'postpaid' : 'prepaid'}`);
   if (field === 'settlement') return t('editor.settlement.separate');
   if (field === 'renewal') return t(`editor.renewal.${v === 'manual' ? 'manual' : 'auto'}`);
-  if (field === 'methodId') return cx.ledger?.methods.find((m) => m.id === v)?.name ?? String(v);
+  if (field === 'methodId') return methodName(v, cx.ledger);
   if (field === 'remindDays' && typeof v === 'number')
     return v < 0 ? t('editor.remind.never') : v === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: v });
   if (typeof v === 'boolean') return t(v ? 'plugins.proposal.on' : 'plugins.proposal.off');
-  if (typeof v === 'string' || typeof v === 'number') return String(v);
+  if (typeof v === 'string' || typeof v === 'number') return describe(v, cx);
   const o = v as Record<string, unknown>;
   if (field === 'intro' && typeof o.price === 'number' && isDate(o.until))
     return `${cx.currency ? money(o.price, cx.currency) : o.price} / ${cnDateFull(o.until)}`;
   if (field === 'bonus' && isDate(o.from) && isDate(o.until)) return `${cnDateFull(o.from)} – ${cnDateFull(o.until)}`;
-  if (field === 'bundle' && typeof o.parentId === 'string') return cx.ledger?.subscriptions.find((x) => x.id === o.parentId)?.name ?? o.parentId;
-  if (field === 'contract' && isDate(o.start)) return `${cnDateFull(o.start)} / ${cycleLabel(o.term as Cycle)}`;
-  if (field === 'stop' && isDate(o.date)) return cnDateFull(o.date);
-  const s = JSON.stringify(v);
-  return s.length > 120 ? `${s.slice(0, 119)}…` : s;
+  if (field === 'bundle' && typeof o.parentId === 'string')
+    return describe({ ...o, parentId: cx.ledger?.subscriptions.find((x) => x.id === o.parentId)?.name ?? o.parentId }, cx);
+  return describe(v, cx);
 }
 
 const day = (d: string | undefined) => (d ? cnDateFull(d) : t('plugins.cap.none'));
@@ -254,6 +295,11 @@ function ShareRow({ c }: { c: ShareChange }) {
               c.firstPeriod && L(`first.${c.firstPeriod}`),
               c.firstAmount != null && c.currency && L('firstAmount', { amount: money(c.firstAmount, c.currency) }),
               !!c.openingPeriods && L('opening', { count: c.openingPeriods }),
+              c.ownDay && `${t('family.member.collectDay')} ${t('family.member.collectDayOwn')}`,
+              labelled('family.member.contact', [c.contactVia, c.contact].filter(Boolean).join(' ')),
+              labelled('family.member.accountHere', c.account),
+              labelled('family.member.source', c.source),
+              labelled('family.member.note', c.note),
             ]}
           />
         </Cell>
@@ -273,13 +319,27 @@ function ShareRow({ c }: { c: ShareChange }) {
     case 'receipt':
       return (
         <Cell label={L('receipt', { name: c.member })}>
-          <Lines lines={[money(c.amount, c.currency), L('date', { date: day(c.date) }), c.periods.length > 0 && periods(c.periods)]} />
+          <Lines
+            lines={[
+              money(c.amount, c.currency),
+              L('date', { date: day(c.date) }),
+              c.periods.length > 0 && periods(c.periods),
+              labelled('family.member.note', c.note),
+            ]}
+          />
         </Cell>
       );
     case 'waiver':
       return (
         <Cell label={L('waiver', { name: c.member })}>
-          <Lines lines={[L('waiverCount', { count: c.periods.length }), L('date', { date: day(c.date) }), c.periods.length > 0 && periods(c.periods)]} />
+          <Lines
+            lines={[
+              L('waiverCount', { count: c.periods.length }),
+              L('date', { date: day(c.date) }),
+              c.periods.length > 0 && periods(c.periods),
+              labelled('family.member.note', c.note),
+            ]}
+          />
         </Cell>
       );
   }
@@ -288,24 +348,47 @@ function ShareRow({ c }: { c: ShareChange }) {
 function DiffRow({ d, before, after }: { d: ProposalDiff; before: ShowContext; after: ShowContext }) {
   if (d.share) return d.share.length ? d.share.map((c, i) => <ShareRow key={`${c.kind}:${i}`} c={c} />) : null;
   const label = fieldLabel(d.field);
+  if (d.phases)
+    return d.phases.map((p, i) => (
+      <Fragment key={`${p.start}:${i}`}>
+        <Cell label={label}>
+          <span className="plg-diff">{p.state === 'removed' ? <s>{cnDateFull(p.start)}</s> : <strong>{cnDateFull(p.start)}</strong>}</span>
+        </Cell>
+        {p.diff.map((x) => (
+          <DiffRow key={x.field} d={x} before={{ ...before, currency: p.currency }} after={{ ...after, currency: p.currency }} />
+        ))}
+      </Fragment>
+    ));
   if (d.payments)
     return (
       <>
         {d.payments.map((p, i) => (
           <Cell key={i} label={p.kind ? t(`core.paymentKind.${p.kind}`) : label}>
-            <Lines lines={[money(p.amount, p.currency), cnDateFull(p.date), p.settled && money(p.settled.amount, p.settled.currency)]} />
+            <Lines
+              lines={[
+                money(p.amount, p.currency),
+                cnDateFull(p.date),
+                p.settled && money(p.settled.amount, p.settled.currency),
+                p.methodId && labelled('editor.field.method', methodName(p.methodId, after.ledger)),
+                p.funding && p.funding.map((x) => `${methodName(x.methodId, after.ledger)} ${money(x.amount, p.currency)}`).join(' + '),
+                p.periods && periods(p.periods),
+                labelled('family.member.note', p.note),
+              ]}
+            />
           </Cell>
         ))}
         {!!d.settledPast && <Cell label={t('plugins.proposal.settledPast')}>{d.settledPast}</Cell>}
-        {!!d.removed && <Cell label={label}>{t('plugins.proposal.removed', { count: d.removed })}</Cell>}
+        {!!d.removed && <Cell label={label}>{t('plugins.proposal.removed', { count: Number(d.removed) })}</Cell>}
       </>
     );
   if (d.added !== undefined || d.removed !== undefined) {
     return (
       <Cell label={label}>
-        <span className="plg-diff">
-          {d.added ? t('plugins.proposal.added', { count: d.added }) : null}
-          {d.removed ? ` ${t('plugins.proposal.removed', { count: d.removed })}` : null}
+        <span className="plg-diff plg-diff-lines">
+          {Array.isArray(d.removed) && d.removed.map((x, i) => <s key={`r${i}`}>{describe(x, before)}</s>)}
+          {d.added?.map((x, i) => (
+            <strong key={`a${i}`}>{describe(x, after)}</strong>
+          ))}
         </span>
       </Cell>
     );
@@ -321,7 +404,7 @@ function DiffRow({ d, before, after }: { d: ProposalDiff; before: ShowContext; a
   );
 }
 
-function StepRows({ step, ledger }: { step: ProposalStep; ledger?: ProposalLedger }) {
+export function StepRows({ step, ledger }: { step: ProposalStep; ledger?: ProposalLedger }) {
   // 币种没改时差异里没有它：取账本里这条订阅的
   const own = ledger?.subscriptions.find((x) => x.id === step.summary.subscriptionId)?.currency;
   const currency = step.diff.find((d) => d.field === 'currency');

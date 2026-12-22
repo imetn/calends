@@ -7,6 +7,7 @@ import type { Digest } from '../notify.ts';
 import { isPublicHttpsUrl } from '../url-guard.ts';
 import { digestFields, remotePluginChannels } from './remote.ts';
 import { effectiveConfig, listPlugins, readSecrets, type InstalledPlugin } from './store.ts';
+import { knownRevokedIds } from './github.ts';
 
 export { digestFields };
 
@@ -96,14 +97,16 @@ async function channelOf(env: Env, p: InstalledPlugin, raw: WebhookChannelTempla
  */
 export async function pluginChannels(env: Env, only?: string): Promise<PluginChannel[]> {
   let plugins: InstalledPlugin[];
+  let revoked: ReadonlySet<string>;
   try {
     plugins = (await listPlugins(env)).plugins;
+    revoked = plugins.length ? await knownRevokedIds(env) : new Set();
   } catch {
     return [];
   }
   const out: PluginChannel[] = [];
   for (const p of plugins) {
-    if (p.status !== 'enabled' || p.tier !== 1 || !p.manifest.contributes.webhooks?.length) continue;
+    if (revoked.has(p.id) || p.status !== 'enabled' || p.tier !== 1 || !p.manifest.contributes.webhooks?.length) continue;
     for (const w of p.manifest.contributes.webhooks) {
       if (only && only !== `plugin:${p.id}:${w.id}`) continue;
       const c = await channelOf(env, p, w);
@@ -111,5 +114,11 @@ export async function pluginChannels(env: Env, only?: string): Promise<PluginCha
     }
   }
   // Tier 3 远程提醒渠道：同样只在启用且用户填了签名密钥时出现
-  return out.concat(await remotePluginChannels(env, plugins, only).catch(() => []));
+  return out.concat(
+    await remotePluginChannels(
+      env,
+      plugins.filter((p) => !revoked.has(p.id)),
+      only,
+    ).catch(() => []),
+  );
 }

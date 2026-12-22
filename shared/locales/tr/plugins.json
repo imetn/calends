@@ -182,7 +182,6 @@
     "confirm": "Onayla",
     "target": "Abonelik",
     "new": "Yeni",
-    "added": "Eklenen: {count}",
     "removed": "Kaldırılan: {count}",
     "settledPast": "Kaydedilen geçmiş ödemeler",
     "action": {

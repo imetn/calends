@@ -182,7 +182,6 @@
     "confirm": "Konfirmasi",
     "target": "Langganan",
     "new": "Baru",
-    "added": "Ditambahkan: {count}",
     "removed": "Dihapus: {count}",
     "settledPast": "Tagihan lama yang ikut dicatat",
     "action": {

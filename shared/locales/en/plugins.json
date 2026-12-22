@@ -182,7 +182,6 @@
     "confirm": "Confirm",
     "target": "Subscription",
     "new": "New",
-    "added": "Added: {count}",
     "removed": "Removed: {count}",
     "settledPast": "Past charges saved as records",
     "action": {

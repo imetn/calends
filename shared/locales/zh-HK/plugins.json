@@ -182,7 +182,6 @@
     "confirm": "確認",
     "target": "訂閱",
     "new": "新增",
-    "added": "新增 {count} 筆",
     "removed": "刪除 {count} 筆",
     "settledPast": "一併記下的過往扣款",
     "action": {
