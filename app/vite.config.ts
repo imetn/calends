@@ -121,6 +121,9 @@ function pdfjsAssets(): Plugin {
   };
 }
 
+/** 只有登录后的应用用到、公开页不加载的样式 */
+const APP_STYLES = /\/app\/src\/(heroui|styles|views\/(detail|people-list|mobile-app-showcase|public-page-editor|public-subs)|components\/person-avatar)\.css$/;
+
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 export default defineConfig({
@@ -148,5 +151,13 @@ export default defineConfig({
       ]),
     ),
   },
-  build: { outDir: DIST, emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
+  build: {
+    outDir: DIST,
+    emptyOutDir: true,
+    target: 'es2022',
+    assetsInlineLimit: 0,
+    // 基础样式与同优先级覆盖它的视图样式必须在同一个文件里、按源码顺序排：视图被按需模块共用时会拆出单独的分包，
+    // 它的样式就排到 styles.css 前面，`.people-list` 之类的覆盖全部失效
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'app-styles', test: APP_STYLES }] } } },
+  },
 });
