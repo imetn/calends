@@ -145,7 +145,8 @@
       "proposal-write": "Pode propor alterações no registro, e cada uma precisa da sua confirmação",
       "remote-hooks": "Envia dados para o servidor próprio do plugin",
       "member-pii-read": "Pode ler nomes de membros e status de cobranças",
-      "mcp-records-read": "Permite que assistentes de IA leiam os registros salvos"
+      "mcp-records-read": "Permite que assistentes de IA leiam os registros salvos",
+      "mcp-tools": "Se você permitir, assistentes de IA podem alterar seu registro com as ações dele"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "Acesso de leitura MCP",
-    "writeToken": "Permitir tokens de escrita"
+    "writeToken": "Permitir tokens de escrita",
+    "tools": "Permitir que a IA execute ações"
   },
   "detail": {
     "what": "O que faz",

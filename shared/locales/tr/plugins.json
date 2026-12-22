@@ -145,7 +145,8 @@
       "proposal-write": "Deftere değişiklik önerebilir, her biri onayınızı gerektirir",
       "remote-hooks": "Verileri eklentinin kendi sunucusuna gönderir",
       "member-pii-read": "Üye adlarını ve tahsilat durumunu okuyabilir",
-      "mcp-records-read": "Yapay zekâ asistanlarının kayıtlarını okumasına izin verir"
+      "mcp-records-read": "Yapay zekâ asistanlarının kayıtlarını okumasına izin verir",
+      "mcp-tools": "İzin verirseniz yapay zekâ asistanları işlemleriyle defterinizi değiştirebilir"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "MCP okuma erişimi",
-    "writeToken": "Yazma tokenlarına izin ver"
+    "writeToken": "Yazma tokenlarına izin ver",
+    "tools": "Yapay zekânın işlem yapmasına izin ver"
   },
   "detail": {
     "what": "Ne yapar",

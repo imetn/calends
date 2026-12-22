@@ -312,7 +312,7 @@ test('补齐：套餐里覆盖但账本缺的订阅', async () => {
 
 test('旧版记录（无 pending、无 personId、无 links）照常读取；界面版本递增且 bundles 结构未变', async () => {
   const L = await setup();
-  assert.equal(L.manifest.version, '1.2.0');
+  assert.equal(L.manifest.version, '1.3.0');
   await L.put('bundles', 'b1', bundle({ services: [{ serviceId: 's1', label: 'x', subscriptionId: 'sa', from: '2026-01-01' }] }), 0);
   await L.put(
     'memberships',

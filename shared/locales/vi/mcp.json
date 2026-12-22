@@ -135,6 +135,9 @@
     "update_file": "Sửa tệp",
     "record_resale": "Ghi nhận thu nhập bán lại",
     "list_plugin_collections": "Bộ sưu tập plugin",
-    "query_plugin_records": "Bản ghi plugin"
+    "query_plugin_records": "Bản ghi plugin",
+    "list_plugin_tools": "Thao tác của plugin",
+    "describe_plugin_tool": "Chi tiết thao tác",
+    "run_plugin_tool": "Chạy thao tác của plugin"
   }
 }

@@ -145,7 +145,8 @@
       "proposal-write": "台帳の変更を提案できます。毎回あなたの確認が必要です",
       "remote-hooks": "データをプラグイン独自のサーバーに送信します",
       "member-pii-read": "メンバー名と集金状況を読み取れます",
-      "mcp-records-read": "AI アシスタントが保存済みレコードを読み取れます"
+      "mcp-records-read": "AI アシスタントが保存済みレコードを読み取れます",
+      "mcp-tools": "許可すると、AI アシスタントがこの操作で台帳を変更できます"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "MCP 読み取りアクセス",
-    "writeToken": "書き込みトークンを許可"
+    "writeToken": "書き込みトークンを許可",
+    "tools": "AI による操作の実行を許可"
   },
   "detail": {
     "what": "できること",

@@ -13,6 +13,7 @@ Official Tier 2 plugin. It bundles several shared plans I organize into one pric
   - `bundles`: `name`, `status`, `subscriptionIds`, `seats`, `currency`, `billEvery`, `defaultFee`, `splitMode`, optional `manualSplits` and `services` (service slot history; replacing the subscription of a slot closes the old binding with `until` and opens a new one).
   - `memberships`: `bundleId`, `personKey`, optional `personId`, `name`, `coveredSubIds`, `fee`, `currency`, `billEvery`, `splitMode`, `splits`, `links` (the member ID in each subscription) and `status` (`pending`, `active`, `left`). `pending` is written before the proposal that adds the member; it becomes `active` once confirmed, is deleted when cancelled, and otherwise waits for a manual check that matches the same person on the covered plans.
   - Per-subscription amounts are arrays of `{ subscriptionId, amount }` rather than maps keyed by subscription ID, so every property name stays a valid MCP field name.
+- Three [tools for AI clients](../../../docs/plugins.md#tools-for-ai-clients), off until the user allows them: `create-bundle`, `add-member` (also joins the shared plan of every covered subscription, or links the person if they are already on it) and `update-bundle`. They write the same records as the sheets. Replacing a subscription in a bundle, collecting payments and removing members stay in the app.
 
 ## Rebuilding
 

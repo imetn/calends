@@ -135,6 +135,9 @@
     "update_file": "Dosyayı düzenle",
     "record_resale": "Yeniden satış geliri kaydet",
     "list_plugin_collections": "Eklenti koleksiyonları",
-    "query_plugin_records": "Eklenti kayıtları"
+    "query_plugin_records": "Eklenti kayıtları",
+    "list_plugin_tools": "Eklenti işlemleri",
+    "describe_plugin_tool": "Eklenti işlemi ayrıntıları",
+    "run_plugin_tool": "Eklenti işlemini çalıştır"
   }
 }

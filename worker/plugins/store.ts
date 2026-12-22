@@ -27,6 +27,7 @@ import {
 import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
 import { knownRevokedIds } from './github.ts';
+import { toolLedgerActions } from '../../shared/plugin-tools.ts';
 import { DATA_REV_KEY, REV_KEY, THEME_KEY, getPluginRev, pluginSchemaStmts, retryIfSchemaAppeared } from './schema.ts';
 
 export { getPluginRev };
@@ -530,6 +531,9 @@ function validated(raw: unknown): PluginManifest & { risk: PluginRisk } {
 /** mcpReadable 的集合 ID */
 const mcpCollections = (m: PluginManifest) => (m.contributes.collections ?? []).filter((c) => c.mcpReadable).map((c) => c.id);
 
+/** AI 操作的指纹：操作 ID，以及「ID:改账动作」 */
+const mcpTools = (m: PluginManifest) => (m.contributes.tools ?? []).flatMap((x) => [x.id, ...toolLedgerActions(x.steps).map((a) => `${x.id}:${a}`)]);
+
 /** 升级时新增的能力与风险：任何一项非空即算风险扩大，必须用户显式同意 */
 export function riskExpansion(prev: Pick<InstalledPlugin, 'grantedCaps' | 'manifest'>, next: PluginManifest) {
   const diff = (a: readonly string[], b: readonly string[]) => b.filter((x) => !a.includes(x));
@@ -542,6 +546,8 @@ export function riskExpansion(prev: Pick<InstalledPlugin, 'grantedCaps' | 'manif
     reasons: diff(before, assessPluginRisk(next).reasons) as RiskReason[],
     // 新标成 mcpReadable 的集合（含已有集合改成可读）：即使原因码早已存在也算扩大
     mcpCollections: diff(mcpCollections(prev.manifest), mcpCollections(next)),
+    // 新增的 AI 操作，或已有操作新用到的改账动作
+    mcpTools: diff(mcpTools(prev.manifest), mcpTools(next)),
   };
   const expanded = Object.values(added).some((x) => x.length > 0) || (next.tier > prev.manifest.tier && next.tier >= 2);
   return { expanded, added };
@@ -1275,6 +1281,7 @@ export async function pluginView(env: Env, p: InstalledPlugin, revoked: Readonly
     outboxEnabled: p.userConfig.outboxEnabled === true,
     mcpReadEnabled: p.userConfig.mcpReadEnabled === true,
     mcpAllowWriteToken: p.userConfig.mcpAllowWriteToken === true,
+    mcpToolsEnabled: p.userConfig.mcpToolsEnabled === true,
     ...(revoked.has(p.id) ? { revoked: true as const } : {}),
     secrets: await listSecretKeys(env, p.id),
     installedAt: p.installedAt,

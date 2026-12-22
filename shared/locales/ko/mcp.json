@@ -135,6 +135,9 @@
     "update_file": "파일 수정",
     "record_resale": "재판매 수익 기록",
     "list_plugin_collections": "플러그인 컬렉션",
-    "query_plugin_records": "플러그인 레코드"
+    "query_plugin_records": "플러그인 레코드",
+    "list_plugin_tools": "플러그인 작업",
+    "describe_plugin_tool": "플러그인 작업 정보",
+    "run_plugin_tool": "플러그인 작업 실행"
   }
 }

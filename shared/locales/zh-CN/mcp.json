@@ -135,6 +135,9 @@
     "update_file": "修改文件",
     "record_resale": "记录转卖收入",
     "list_plugin_collections": "插件集合",
-    "query_plugin_records": "插件记录"
+    "query_plugin_records": "插件记录",
+    "list_plugin_tools": "插件操作",
+    "describe_plugin_tool": "插件操作说明",
+    "run_plugin_tool": "执行插件操作"
   }
 }

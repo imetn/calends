@@ -145,7 +145,8 @@
       "proposal-write": "Có thể đề xuất thay đổi sổ, mỗi thay đổi cần bạn xác nhận",
       "remote-hooks": "Gửi dữ liệu đến máy chủ riêng của tiện ích",
       "member-pii-read": "Có thể đọc tên thành viên và trạng thái thu tiền",
-      "mcp-records-read": "Cho phép trợ lý AI đọc các bản ghi đã lưu"
+      "mcp-records-read": "Cho phép trợ lý AI đọc các bản ghi đã lưu",
+      "mcp-tools": "Khi bạn cho phép, trợ lý AI có thể thay đổi sổ bằng các thao tác của plugin"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "Quyền đọc MCP",
-    "writeToken": "Cho phép token ghi"
+    "writeToken": "Cho phép token ghi",
+    "tools": "Cho phép AI chạy thao tác"
   },
   "detail": {
     "what": "Tính năng chính",

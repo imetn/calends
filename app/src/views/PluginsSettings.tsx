@@ -544,6 +544,7 @@ function ConfigSheet({
   const webhooks = p.manifest.contributes.webhooks ?? [];
   const outbox = p.tier === 3 && !!p.manifest.contributes.remote?.outbox;
   const mcp = !!p.manifest.contributes.collections?.some((c) => c.mcpReadable);
+  const mcpTools = !!p.manifest.contributes.tools?.length;
   const mcpRead = p.mcpReadEnabled === true;
   const mcpWrite = mcpRead && p.mcpAllowWriteToken === true;
   const schema = p.manifest.config;
@@ -581,6 +582,11 @@ function ConfigSheet({
   const saveMcp = (readEnabled: boolean, allowWriteToken: boolean) =>
     run(async () => {
       await call(`/${id}/mcp`, { method: 'PUT', body: JSON.stringify({ etag: p.etag, readEnabled, allowWriteToken }) });
+      await loadPlugins();
+    }, t('plugins.config.saved'));
+  const saveMcpTools = (enabled: boolean) =>
+    run(async () => {
+      await call(`/${id}/mcp/tools`, { method: 'PUT', body: JSON.stringify({ etag: p.etag, enabled }) });
       await loadPlugins();
     }, t('plugins.config.saved'));
   const setDelivery = (enabled: boolean) =>
@@ -652,11 +658,18 @@ function ConfigSheet({
             })}
           </Group>
         )}
-        {mcp && (
+        {(mcp || mcpTools) && (
           <Group title={t('plugins.mcp.title')}>
-            <Cell label={t('plugins.mcp.read')}>
-              <Toggle label={t('plugins.mcp.read')} checked={mcpRead} onChange={(v) => void saveMcp(v, v && mcpWrite)} />
-            </Cell>
+            {mcpTools && (
+              <Cell label={t('plugins.mcp.tools')}>
+                <Toggle label={t('plugins.mcp.tools')} checked={p.mcpToolsEnabled === true} onChange={(v) => void saveMcpTools(v)} />
+              </Cell>
+            )}
+            {mcp && (
+              <Cell label={t('plugins.mcp.read')}>
+                <Toggle label={t('plugins.mcp.read')} checked={mcpRead} onChange={(v) => void saveMcp(v, v && mcpWrite)} />
+              </Cell>
+            )}
             {mcpRead && (
               <Cell label={t('plugins.mcp.writeToken')}>
                 <Toggle label={t('plugins.mcp.writeToken')} checked={mcpWrite} onChange={(v) => void saveMcp(true, v)} />

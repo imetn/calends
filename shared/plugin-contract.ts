@@ -2,6 +2,8 @@
 // 只做纯数据校验：不依赖浏览器或服务端 API，不用 new Function / eval（Cloudflare Workers 禁止动态求值）。
 // 校验通过的结果都按白名单逐字段重建，插件包里多带的字段一律丢弃，不会顺带进入宿主。
 
+import { checkExpr, checkSteps, MAX_TOOL_SUMMARY, MAX_TOOLS, TOOL_DESCRIPTION_MAX, TOOL_MAX_BYTES, toolNeeds, type ToolStep } from './plugin-tools.ts';
+
 /** 宿主提供的插件 API 版本；插件清单的 api 字段用 caret 范围声明兼容（如 ^1、^1.0） */
 export const CALENDS_PLUGIN_API = '1.0';
 
@@ -200,7 +202,9 @@ export type RiskReason =
   /** 读取成员名册或合租收款明细（people:summary / share:collections） */
   | 'member-pii-read'
   /** 声明了可供 MCP 读取的集合：插件写入的记录可能被 AI 助手读到 */
-  | 'mcp-records-read';
+  | 'mcp-records-read'
+  /** 声明了供 AI 执行的操作：用户打开后，AI 助手与读写令牌可以用它们改记录与账本 */
+  | 'mcp-tools';
 
 export interface PluginRisk {
   highRisk: boolean;
@@ -217,6 +221,7 @@ export function assessPluginRisk(manifest: Pick<PluginManifest, 'tier' | 'capabi
   if (manifest.contributes.remote && Object.keys(manifest.contributes.remote).length) reasons.push('remote-hooks');
   if (data.includes('people:summary') || data.includes('share:collections')) reasons.push('member-pii-read');
   if (manifest.contributes.collections?.some((c) => c.mcpReadable)) reasons.push('mcp-records-read');
+  if (manifest.contributes.tools?.length) reasons.push('mcp-tools');
   return { highRisk: reasons.length > 0, reasons };
 }
 
@@ -1105,7 +1110,7 @@ export const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/;
  * 宿主自己的开关（事件投递、MCP 只读授权与写令牌放行）：只能经各自的专用接口改，安装包、插件配置 Schema、
  * 通用配置接口与插件运行时拿到的 config 里都不得出现。
  */
-export const HOST_CONFIG_KEYS: readonly string[] = ['outboxEnabled', 'mcpReadEnabled', 'mcpAllowWriteToken'];
+export const HOST_CONFIG_KEYS: readonly string[] = ['outboxEnabled', 'mcpReadEnabled', 'mcpAllowWriteToken', 'mcpToolsEnabled'];
 
 /**
  * 规范的来源归属：升级时据此判断是否换了来源（服务端与设置页共用）。github 去掉 @tag 并转小写（正常升级不误报），
@@ -1281,6 +1286,31 @@ export interface PluginCollectionDecl {
   /** 允许 MCP 只读元工具读取（还需用户在插件设置里打开） */
   mcpReadable?: boolean;
 }
+/** 供 AI 执行的操作：清单只写声明，宿主逐步执行（步骤语言见 plugin-tools.ts） */
+export interface PluginToolDecl {
+  id: string;
+  title: LocalizedTitle;
+  /** 给 AI 看的一句话说明，也是列表里唯一的说明 */
+  description: string;
+  /** 顶层是不收多余字段的 object */
+  input: JsonSchema;
+  steps: ToolStep[];
+  /** 确认卡与预览里的几行内容；账本改动由宿主另外列出，不靠它 */
+  summary?: PluginToolSummary[];
+}
+export interface PluginToolSummary {
+  label: LocalizedTitle;
+  /** 表达式；算不出来的一行不显示 */
+  value?: unknown;
+  /** 固定文字，与 value 二选一 */
+  text?: LocalizedTitle;
+  /** 表达式：币种，有它时按金额显示 */
+  currency?: unknown;
+  /** 表达式：每期几个月，与金额一起显示 */
+  months?: unknown;
+  /** 表达式：有值才显示这一行 */
+  when?: unknown;
+}
 export interface PluginContributes {
   themes?: ThemePack[];
   locales?: LocalePack[];
@@ -1292,6 +1322,7 @@ export interface PluginContributes {
   actions?: PluginActionDecl[];
   remote?: PluginRemote;
   collections?: PluginCollectionDecl[];
+  tools?: PluginToolDecl[];
 }
 export interface PluginManifest {
   id: string;
@@ -1602,6 +1633,53 @@ export function validateRemote(raw: unknown, path = 'remote'): Checked<PluginRem
   return issues.length ? fail(issues) : pass(out);
 }
 
+function checkTool(x: Record<string, unknown>, p: string, is: Issue[]): PluginToolDecl {
+  onlyKeys(x, ['id', 'title', 'description', 'input', 'steps', 'summary'], p, is);
+  let bytes = Infinity;
+  try {
+    bytes = new TextEncoder().encode(JSON.stringify(x)).length;
+  } catch {
+    /* handled below */
+  }
+  if (bytes > TOOL_MAX_BYTES) is.push({ path: p, code: 'too-large' });
+  const def = validateSchemaDefinition(x.input, `${p}.input`);
+  const input: JsonSchema = def.ok ? def.value : {};
+  if (!def.ok) is.push(...def.issues);
+  else if (input.type !== 'object') is.push({ path: `${p}.input.type`, code: 'expected-object' });
+  else if (input.additionalProperties !== false) is.push({ path: `${p}.input.additionalProperties`, code: 'required' });
+  mcpFieldNames(input, `${p}.input`, is);
+  const { steps, known } = checkSteps(x.steps, `${p}.steps`, is, Object.keys(input.properties ?? {}));
+  const out: PluginToolDecl = {
+    id: localId(x.id, `${p}.id`, is),
+    title: checkTitle(x.title, `${p}.title`, is),
+    description: checkName(x.description, `${p}.description`, is, TOOL_DESCRIPTION_MAX),
+    input,
+    // 步骤逐项校验过；深拷贝断开与原始包的引用
+    steps: is.length ? [] : (JSON.parse(JSON.stringify(steps)) as ToolStep[]),
+  };
+  if (x.summary !== undefined) {
+    if (!Array.isArray(x.summary) || x.summary.length > MAX_TOOL_SUMMARY) is.push({ path: `${p}.summary`, code: 'invalid-summary' });
+    else
+      out.summary = x.summary.map((raw: unknown, i: number): PluginToolSummary => {
+        const at = `${p}.summary[${i}]`;
+        if (!isObject(raw)) return (is.push({ path: at, code: 'not-object' }), { label: '' });
+        onlyKeys(raw, ['label', 'value', 'text', 'currency', 'months', 'when'], at, is);
+        if ((raw.value === undefined) === (raw.text === undefined)) is.push({ path: at, code: 'value-or-text' });
+        for (const k of ['value', 'currency', 'months', 'when']) if (raw[k] !== undefined) checkExpr(raw[k], `${at}.${k}`, is, known);
+        const copy = (k: string) => (raw[k] === undefined || is.length ? {} : { [k]: JSON.parse(JSON.stringify(raw[k])) as unknown });
+        return {
+          label: checkTitle(raw.label, `${at}.label`, is),
+          ...copy('value'),
+          ...(raw.text !== undefined ? { text: checkTitle(raw.text, `${at}.text`, is) } : {}),
+          ...copy('currency'),
+          ...copy('months'),
+          ...copy('when'),
+        };
+      });
+  }
+  return out;
+}
+
 /** 只校验集合声明：旧清单整体无效时，记录与索引仍按它恢复 */
 export function validateCollections(raw: unknown, path = 'contributes.collections'): Checked<PluginCollectionDecl[]> {
   const issues: Issue[] = [];
@@ -1719,7 +1797,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   const contributes: PluginContributes = {};
   if (!isObject(c)) issues.push({ path: 'contributes', code: 'not-object' });
   else {
-    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'surfaces', 'actions', 'remote', 'collections'];
+    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'surfaces', 'actions', 'remote', 'collections', 'tools'];
     for (const k of Object.keys(c)) if (!known.includes(k)) issues.push({ path: `contributes.${k}`, code: 'unknown-key' });
     const set = <K extends keyof PluginContributes>(k: K, v: PluginContributes[K] | undefined) => {
       if (v !== undefined) contributes[k] = v;
@@ -1751,6 +1829,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
       if (a.opens && !openable.has(a.opens)) issues.push({ path: `contributes.actions[${i}].opens`, code: 'unknown-surface' });
     });
     set('collections', declList(c.collections, 'contributes.collections', issues, MAX_COLLECTIONS, checkCollection));
+    set('tools', declList(c.tools, 'contributes.tools', issues, MAX_TOOLS, checkTool));
     if (c.remote !== undefined) {
       const r = validateRemote(c.remote, 'contributes.remote');
       if (r.ok) contributes.remote = r.value;
@@ -1792,6 +1871,26 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     issues.push({ path: 'capabilities.data', code: 'subscriptions-read-required' });
   if (contributes.collections?.length && !capabilities.writes.includes('plugin:records'))
     issues.push({ path: 'capabilities.writes', code: 'records-write-required' });
+  // 操作的每一步要用的权限都得在能力里写明，集合必须是自己声明的
+  (contributes.tools ?? []).forEach((x, i) => {
+    const p = `contributes.tools[${i}]`;
+    const needs = toolNeeds(x.steps);
+    for (const k of needs.data) if (!(capabilities.data as string[]).includes(k)) issues.push({ path: 'capabilities.data', code: `tool-needs:${k}` });
+    for (const k of needs.writes) if (!(capabilities.writes as string[]).includes(k)) issues.push({ path: 'capabilities.writes', code: `tool-needs:${k}` });
+    x.steps.forEach((s, j) => {
+      if (typeof s.collection !== 'string') return;
+      const props = contributes.collections?.find((k) => k.id === s.collection)?.schema.properties;
+      if (!props) return void issues.push({ path: `${p}.steps[${j}].collection`, code: 'unknown-collection' });
+      const fields = [
+        ...(typeof s.by === 'string' ? [s.by] : []),
+        ...Object.keys((s.where as object | undefined) ?? {}),
+        ...Object.keys((s.not as object | undefined) ?? {}),
+        ...(Array.isArray(s.same) ? s.same.map((k) => (k as { field: string }).field) : []),
+        ...(s.use === 'put' ? Object.keys(s.data as object) : []),
+      ];
+      for (const f of fields) if (!Object.hasOwn(props, f)) issues.push({ path: `${p}.steps[${j}]`, code: `unknown-field:${f}` });
+    });
+  });
   if (contributes.cards?.some((x) => x.slot === 'public.widget') && !capabilities.contexts.includes('public'))
     issues.push({ path: 'capabilities.contexts', code: 'public-context-required' });
   // when.refs 指向本插件的集合，且该集合声明了对应对象的引用字段
@@ -1804,7 +1903,10 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   // 界面、应用内卡片与编辑器分区都跑在 app 上下文：没声明 app 的插件拿不到数据，也不该挂这些入口
   if (
     !capabilities.contexts.includes('app') &&
-    (contributes.surfaces?.length || contributes.editorSections?.length || contributes.cards?.some((x) => x.slot !== 'public.widget'))
+    (contributes.tools?.length ||
+      contributes.surfaces?.length ||
+      contributes.editorSections?.length ||
+      contributes.cards?.some((x) => x.slot !== 'public.widget'))
   )
     issues.push({ path: 'capabilities.contexts', code: 'app-context-required' });
   if (!declared.length) issues.push({ path: 'contributes', code: 'empty' });

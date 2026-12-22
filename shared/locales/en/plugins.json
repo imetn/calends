@@ -145,7 +145,8 @@
       "proposal-write": "Can propose ledger changes, each one needs your confirmation",
       "remote-hooks": "Sends data to the plugin's own server",
       "member-pii-read": "Can read member names and collection status",
-      "mcp-records-read": "Lets AI assistants read its stored records"
+      "mcp-records-read": "Lets AI assistants read its stored records",
+      "mcp-tools": "Lets AI assistants use its actions to change your ledger, once you allow it"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "MCP read access",
-    "writeToken": "Allow write tokens"
+    "writeToken": "Allow write tokens",
+    "tools": "Let AI run plugin actions"
   },
   "detail": {
     "what": "What it does",

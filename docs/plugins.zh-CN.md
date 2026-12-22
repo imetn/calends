@@ -117,9 +117,45 @@
 | `surfaces`       | 12   | 见[界面与操作](#界面与操作)                                                                                                                                                         |
 | `actions`        | 8    | `{ id, on, title, icon?, opens }`                                                                                                                                                   |
 | `collections`    | 8    | 见[集合声明](#集合声明)                                                                                                                                                             |
+| `tools`          | 8    | 见[给 AI 用的操作](#给-ai-用的操作)                                                                                                                                                 |
 | `remote`         | 各 1 | Tier 3 端点                                                                                                                                                                         |
 
 贡献项 ID（卡片、编辑器分区、界面、操作）匹配 `^[a-z][a-z0-9-]{0,31}$`。一个实例最多装 20 个插件。
+
+### 给 AI 用的操作
+
+`contributes.tools` 让 MCP 客户端与内置助手也能做界面上能做的事。插件代码不在服务端运行，所以操作是一份声明：宿主逐步执行、先预览，再把账本与插件记录一起保存。限 Tier 2 与 Tier 3 且声明了 `app` 上下文，最多 8 个，每个不超过 16 KiB。
+
+| 字段          | 说明                                                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `id`          | 与其他贡献项 ID 规则相同                                                                                              |
+| `title`       | 显示在确认卡上，可多语言                                                                                              |
+| `description` | 一句话，280 字符以内。AI 读取输入格式前只看得到这一句，写清做什么、不动什么                                           |
+| `input`       | 对象 Schema，须有 `additionalProperties: false`，字段名须是标识符                                                     |
+| `steps`       | 1 到 16 步，按顺序执行，至少有一步是 `put`、`join` 或 `ledger`                                                        |
+| `summary`     | 卡片上最多 12 行：`{ label, value 或 text, currency?, months?, when? }`。账本改动一律由宿主另行列出，与摘要怎么写无关 |
+
+| 步骤（`use`）   | 作用                                                      | 参数                                                                   | 结果                                      |
+| --------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------- |
+| `find`          | 按 ID 或唯一名称找自己的一条记录                          | `collection`、`ref`、`by`、`where?`                                    | `id`、`data`                              |
+| `absent`        | 已有同类记录就停下                                        | `collection`、`same: [{ field, value }]`、`where?`、`not?`             |                                           |
+| `put`           | 新建记录，或合并进 `id` 那条；值为 `null` 表示去掉该字段  | `collection`、`data`、`id?`                                            | `id`、`data`                              |
+| `subscriptions` | 把名称或 ID 解析成订阅                                    | `refs?`、`within?`、`shareable?`、`min?`                               | `ids`、`names`、`items`                   |
+| `person`        | 名册里的人，或一个新称呼                                  | `ref`                                                                  | `id`、`name`、`key`                       |
+| `currency`      | 校验币种代码                                              | `value`                                                                | `code`                                    |
+| `split`         | 按最小货币单位拆账：按月成本、按 `weights`，或照 `manual` | `total`、`currency`、`over`、`weights?`、`manual?`                     | `total`、`parts`、`manual`                |
+| `sum`           | 把拆账的几份加起来                                        | `of`、`currency`、`only?`                                              | `total`                                   |
+| `join`          | 把一个人加进每条订阅的合租，没开合租的先开                | `subscriptions`、`person`、`amounts`、`currency`、`billEvery`、`seats` | `links`、`person`                         |
+| `ledger`        | 六个提案动作之一                                          | `action`、`args`                                                       | `subscriptionId`、`memberId`、`receiptId` |
+
+用 `as` 给结果起名，后面就能引用。表达式只有四种，没有运算：
+
+- `{ "$": "bundle.data.seats", "or": 2 }`：读 `input`、`today`、`base`（本位币）或前面某步的结果。
+- `{ "$if": <表达式>, "is": <表达式>, "then": <表达式>, "else": <表达式> }`：不写 `is` 时看有没有值。
+- `{ "$each": <列表>, "value": <表达式> }`：里面用 `item`，不可嵌套。
+- `{ "$id": "s" }`：生成带该前缀的 ID。
+
+每一步都要有对应能力：动自己的记录要 `plugin:records`，`join` 与 `ledger` 要 `proposal:write`，读数据要对应投影；没授予的操作不会提供给 AI。声明操作会记一条风险原因 `mcp-tools`；升级时新增操作，或已有操作新用到某个改账动作，都要用户重新同意。[`carpool-bundle`](../examples/plugins/carpool-bundle/bundle.json) 里有三个现成例子。
 
 ### 图标规范：卡片 Logo 与导航图标分工
 
@@ -180,7 +216,7 @@ Schema 子集：`type`（`boolean`、`integer`、`number`、`string`、`date`、
 
 ### 宿主保留键
 
-`outboxEnabled`、`mcpReadEnabled` 与 `mcpAllowWriteToken` 属于宿主。插件包不得预设（`host_preset_forbidden`），`config` Schema 不得声明（`reserved-key`），通用配置接口会忽略它们，插件代码也永远读不到。它们只能经各自的设置开关修改，恢复备份与更换来源时一律重置为关闭。
+`outboxEnabled`、`mcpReadEnabled`、`mcpAllowWriteToken` 与 `mcpToolsEnabled` 属于宿主。插件包不得预设（`host_preset_forbidden`），`config` Schema 不得声明（`reserved-key`），通用配置接口会忽略它们，插件代码也永远读不到。它们只能经各自的设置开关修改，恢复备份与更换来源时一律重置为关闭。
 
 ## 3. 存储与数据访问
 
@@ -483,11 +519,21 @@ calends.surface('main', {
 - 持有 `write` 作用域的外部 MCP 令牌默认看不到这两个工具，除非用户为该插件另外打开 **允许写权限令牌**。
 - 已吊销的插件永不暴露。没装插件时，工具列表与以前完全一致。
 
+### MCP 插件操作
+
+不管装了多少插件，AI 客户端最多只多三个工具，细节用到才读：`list_plugin_tools`（ID 与一句话说明）、`describe_plugin_tool`（某一个的输入格式）与 `run_plugin_tool`。只有已启用插件声明了[操作](#给-ai-用的操作)，**并且**用户为它打开了 **允许 AI 执行操作** 时才出现。新装、恢复备份与更换来源后都是关闭的，与读取权限互不影响。
+
+- 只有读写令牌与内置助手看得到。助手每次保存前仍要用户在卡片上确认。
+- `run_plugin_tool` 带 `dry_run: true` 时返回账本差异、要写的记录与一个 `plan`。保存必须带这个 `plan`；宿主会重算一遍，与预览有任何不同就拒绝。
+- 账本、插件记录与已用的 `plan` 在同一批里保存，要么全写要么全不写。同一个 `plan` 重复提交，返回第一次的结果并带 `already_saved: true`。
+- `plan` 有效 24 小时；每个插件每小时最多预览 120 次，一次最多改 32 项账本内容。
+- 装了插件时 `get_settings` 会多一项 `plugins`（ID、版本、是否启用、`ai_read`、`ai_tools`），客户端据此告诉用户去打开什么。安装与授权只能在应用里做。
+
 ### 吊销、防降级、换来源与回滚
 
 - **吊销**：官方签名目录与签名社区索引都带 `revokedIds`。被吊销的插件不能安装、预览、升级、回滚或重新启用，资源不再下发，不能提交提案、同步汇率、解析导入或发布公开快照，也不能打开 MCP 读取与事件投递（`403 plugin_revoked`）；它的 MCP 工具、事件投递、提醒渠道、远端备份、公开页卡片与公开主题立即停止。
 - **防降级**：升级必须严格更高（`409 version_not_newer`）。
-- **换来源**：来源键为 `official`、`local`、`github:<owner>/<repo>`（小写，忽略 Tag）或 `registry:<origin><path>`。用另一来源的包替换已装插件需要显式同意（`409 source_conflict`），之后会清掉宿主授权（`mcpReadEnabled`、`mcpAllowWriteToken`、`outboxEnabled`）、已存密钥与待发事件。
+- **换来源**：来源键为 `official`、`local`、`github:<owner>/<repo>`（小写，忽略 Tag）或 `registry:<origin><path>`。用另一来源的包替换已装插件需要显式同意（`409 source_conflict`），之后会清掉宿主授权（`mcpReadEnabled`、`mcpAllowWriteToken`、`mcpToolsEnabled`、`outboxEnabled`）、已存密钥与待发事件。
 - **回滚**：每次版本变化都把上一版本的元数据存进单个槽位。`GET /api/plugins/:id/rollback/preview` 报告风险、缺失资源与库里更新的 `schemaVer`；`POST /api/plugins/:id/rollback` 带 `{ expectedCurrentVersion, acceptRiskExpansion? }` 原子切回并清空槽位。资源缺失时返回 `409 rollback_assets_missing`。
 
 ## 7. 最佳实践与反模式

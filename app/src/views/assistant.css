@@ -521,6 +521,11 @@
 .as-card-perk > .dt-perk-ico {
   flex-shrink: 0;
 }
+.as-card-steps {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
 .as-card-next {
   margin-top: 12px;
   padding: 10px 12px;

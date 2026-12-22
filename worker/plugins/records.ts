@@ -396,6 +396,29 @@ const ROW_KEY = "plugin_id = ?1 AND kind = 'record' AND collection = ?2 AND reco
  */
 export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]): Promise<Array<number | null>> {
   if (!ops.length) return [];
+  const { stmts, returning } = await recordWriteStmts(env, await accessPlugin(env, pluginId), ops);
+  let res: D1Result[];
+  try {
+    res = await env.DB.batch(stmts);
+  } catch (e) {
+    throw recordWriteError(e) ?? e;
+  }
+  return returning.map((i) => (res[i] as D1Result<{ version: number }>).results?.[0]?.version ?? null);
+}
+
+/** 守卫失败换成对应的接口错误；其他错误返回 undefined */
+export function recordWriteError(e: unknown): HttpError | undefined {
+  const kind = guardFailure(e);
+  if (kind === 'live') return pluginUnavailable();
+  if (kind === 'cas') return bad('record changed elsewhere', 'write_conflict', 409);
+  if (kind === 'quota') return bad('plugin record quota exceeded', 'quota_exceeded', 413);
+  if (kind === 'rate') return bad('daily record write budget exceeded', 'rate_limited', 429);
+  return undefined;
+}
+
+/** 只生成语句不执行：插件操作把它们和账本改动放进同一个 batch。returning 是各条写入在 stmts 里的位置 */
+export async function recordWriteStmts(env: Env, plugin: InstalledPlugin, ops: RecordOp[]): Promise<{ stmts: D1PreparedStatement[]; returning: number[] }> {
+  const pluginId = plugin.id;
   if (ops.length > BATCH_MAX_OPS) throw bad(`at most ${BATCH_MAX_OPS} operations`, 'too_many_operations');
   const seen = new Set<string>();
   for (const o of ops) {
@@ -403,7 +426,6 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
     if (seen.has(k)) throw bad('duplicate record in batch', 'duplicate_batch_key');
     seen.add(k);
   }
-  const plugin = await accessPlugin(env, pluginId);
   // 先在内存里校验整批，任何一条不合格都不碰库
   const prepared = ops.map((o) => {
     const collection = collectionOf(plugin, o.collection);
@@ -507,18 +529,29 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
   }
   stmts.push(guardStmt(env, 'rate', '(SELECT writes_today FROM plugins WHERE id = ?1) > ?2', pluginId, RECORD_WRITES_PER_DAY));
   stmts.push(bumpPluginDataRevStmt(env));
-  let res: D1Result[];
+  return { stmts, returning };
+}
+
+/** 一个集合里全部未删除的记录（插件操作按名称查找与查重用）；总量受插件配额限制 */
+export async function allRecords(env: Env, pluginId: string, collectionId: string): Promise<PluginRecord[]> {
+  const rows = await env.DB.prepare(
+    `SELECT record_id, version, schema_ver, data, idx1, deleted_at, created_at, updated_at FROM plugin_data
+     WHERE plugin_id = ?1 AND kind = 'record' AND collection = ?2 AND deleted_at IS NULL ORDER BY created_at, record_id`,
+  )
+    .bind(pluginId, collectionId)
+    .all<RecordRow>();
+  return rows.results.map(toRecord);
+}
+
+/** 按集合 Schema 校验并返回规范化后的内容；不合格时抛出带字段路径的说明 */
+export function checkRecordData(plugin: InstalledPlugin, collectionId: string, raw: unknown): Record<string, unknown> {
   try {
-    res = await env.DB.batch(stmts);
+    return JSON.parse(prepareData(collectionOf(plugin, collectionId), raw).text) as Record<string, unknown>;
   } catch (e) {
-    const kind = guardFailure(e);
-    if (kind === 'live') throw pluginUnavailable();
-    if (kind === 'cas') throw bad('record changed elsewhere', 'write_conflict', 409);
-    if (kind === 'quota') throw bad('plugin record quota exceeded', 'quota_exceeded', 413);
-    if (kind === 'rate') throw bad('daily record write budget exceeded', 'rate_limited', 429);
-    throw e;
+    const issues = (e as { issues?: Array<{ path: string; code: string }> }).issues;
+    if (!issues) throw e;
+    throw bad(`invalid values: ${issues.map((x) => `${x.path.replace(/^\$\.?/, '')} ${x.code}`).join('; ')}`, 'invalid_record');
   }
-  return returning.map((i) => (res[i] as D1Result<{ version: number }>).results?.[0]?.version ?? null);
 }
 
 export async function putRecord(env: Env, pluginId: string, collectionId: string, recordId: string, body: { data?: unknown; expectedVersion?: unknown }) {

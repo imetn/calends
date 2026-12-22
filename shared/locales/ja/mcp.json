@@ -135,6 +135,9 @@
     "update_file": "ファイルを編集",
     "record_resale": "転売収入を記録",
     "list_plugin_collections": "プラグインのコレクション",
-    "query_plugin_records": "プラグインのレコード"
+    "query_plugin_records": "プラグインのレコード",
+    "list_plugin_tools": "プラグインの操作",
+    "describe_plugin_tool": "プラグイン操作の詳細",
+    "run_plugin_tool": "プラグイン操作の実行"
   }
 }

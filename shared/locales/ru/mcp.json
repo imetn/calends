@@ -140,6 +140,9 @@
     "update_file": "Изменить файл",
     "record_resale": "Записать доход от перепродажи",
     "list_plugin_collections": "Коллекции плагинов",
-    "query_plugin_records": "Записи плагинов"
+    "query_plugin_records": "Записи плагинов",
+    "list_plugin_tools": "Действия плагинов",
+    "describe_plugin_tool": "Описание действия",
+    "run_plugin_tool": "Выполнить действие плагина"
   }
 }

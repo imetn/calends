@@ -145,7 +145,8 @@
       "proposal-write": "可提出改账建议，每一笔都要你确认",
       "remote-hooks": "会把数据发往插件自己的服务器",
       "member-pii-read": "可读取成员名字与收款状态",
-      "mcp-records-read": "允许 AI 助手读取它保存的记录"
+      "mcp-records-read": "允许 AI 助手读取它保存的记录",
+      "mcp-tools": "你允许后，AI 助手可以用它的操作修改账本"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "MCP 只读访问",
-    "writeToken": "允许写权限令牌"
+    "writeToken": "允许写权限令牌",
+    "tools": "允许 AI 执行操作"
   },
   "detail": {
     "what": "功能介绍",

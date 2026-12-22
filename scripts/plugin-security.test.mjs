@@ -932,6 +932,7 @@ test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer �
   assert.deepEqual([...sdk.PLUGIN_ICONS], [...contract.PLUGIN_ICONS]);
   assert.equal(sdk.PLUGIN_ICON_MAX_BYTES, contract.PLUGIN_ICON_MAX_BYTES);
   assert.deepEqual([...sdk.HOST_CONFIG_KEYS], [...contract.HOST_CONFIG_KEYS]);
+  assert.deepEqual([...sdk.TOOL_STEP_USES], Object.keys((await import('../shared/plugin-tools.ts')).TOOL_STEPS));
   assert.deepEqual(sdk.EXTENSION_POINTS, contract.EXTENSION_POINTS);
   assert.deepEqual([...sdk.PROPOSAL_ACTIONS], [...PROPOSAL_ACTIONS]);
   assert.deepEqual([...sdk.SURFACE_SLOTS], [...contract.SURFACE_SLOTS]);

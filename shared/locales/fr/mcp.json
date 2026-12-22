@@ -138,6 +138,9 @@
     "update_file": "Modifier un fichier",
     "record_resale": "Enregistrer une revente",
     "list_plugin_collections": "Collections de plugins",
-    "query_plugin_records": "Enregistrements de plugins"
+    "query_plugin_records": "Enregistrements de plugins",
+    "list_plugin_tools": "Actions de plugins",
+    "describe_plugin_tool": "Détails de l’action",
+    "run_plugin_tool": "Exécuter une action de plugin"
   }
 }

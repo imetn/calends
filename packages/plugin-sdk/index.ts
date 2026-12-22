@@ -68,7 +68,7 @@ export const EXTENSION_POINTS = {
 export type ExtensionPoint = keyof typeof EXTENSION_POINTS;
 
 /** Host switches that bundles, config schemas and the generic config API can never set */
-export const HOST_CONFIG_KEYS = ['outboxEnabled', 'mcpReadEnabled', 'mcpAllowWriteToken'] as const;
+export const HOST_CONFIG_KEYS = ['outboxEnabled', 'mcpReadEnabled', 'mcpAllowWriteToken', 'mcpToolsEnabled'] as const;
 
 export interface PluginCapabilities {
   data?: DataScope[];
@@ -140,6 +140,25 @@ export interface PluginActionDecl {
   opens: string;
 }
 
+/**
+ * An operation AI clients can run on the user's behalf. It is data, not code: the host runs the steps,
+ * previews them, and saves ledger and record changes together. The user has to switch it on per plugin.
+ */
+export interface PluginToolDecl {
+  id: string;
+  title: LocalizedTitle;
+  /** One line, up to 280 characters: the only text an AI client sees before it asks for the schema */
+  description: string;
+  /** Object schema with additionalProperties: false; property names must be identifiers */
+  input: JsonSchema;
+  /** 1 to 16 steps, see docs/plugins.md */
+  steps: Array<{ use: ToolStepUse; as?: string; [arg: string]: unknown }>;
+  /** Up to 12 rows shown on the confirmation card; ledger changes are always listed by the host */
+  summary?: Array<{ label: LocalizedTitle; value?: unknown; text?: LocalizedTitle; currency?: unknown; months?: unknown; when?: unknown }>;
+}
+export const TOOL_STEP_USES = ['find', 'absent', 'put', 'subscriptions', 'person', 'currency', 'split', 'sum', 'join', 'ledger'] as const;
+export type ToolStepUse = (typeof TOOL_STEP_USES)[number];
+
 export interface PluginContributes {
   themes?: Array<{ id: string; name: string; targets?: Array<'app' | 'public'>; light?: Record<string, string>; dark?: Record<string, string> }>;
   locales?: Array<{ locale: string; messages: Record<string, string> }>;
@@ -174,6 +193,8 @@ export interface PluginContributes {
   };
   /** Max 8 */
   collections?: PluginCollectionDecl[];
+  /** Tier 2 / 3 only, max 8 */
+  tools?: PluginToolDecl[];
 }
 
 export interface PluginManifest {

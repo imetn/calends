@@ -145,7 +145,8 @@
       "proposal-write": "可提出帳務變更建議，每一筆都需要你確認",
       "remote-hooks": "會把資料傳送到外掛自己的伺服器",
       "member-pii-read": "可讀取成員名字與收款狀態",
-      "mcp-records-read": "允許 AI 助手讀取它儲存的記錄"
+      "mcp-records-read": "允許 AI 助手讀取它儲存的記錄",
+      "mcp-tools": "你允許後，AI 助手可以用它的操作修改帳本"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "MCP 唯讀存取",
-    "writeToken": "允許寫入權限權杖"
+    "writeToken": "允許寫入權限權杖",
+    "tools": "允許 AI 執行操作"
   },
   "detail": {
     "what": "功能介紹",

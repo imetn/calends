@@ -117,9 +117,45 @@ Tier rules: Tier 1 may not declare `data` or `writes`, and may only declare `egr
 | `surfaces`       | 12     | See [surfaces and actions](#surfaces-and-actions)                                                                                                                                                                                                   |
 | `actions`        | 8      | `{ id, on, title, icon?, opens }`                                                                                                                                                                                                                   |
 | `collections`    | 8      | See [collections](#collections-declaration)                                                                                                                                                                                                         |
+| `tools`          | 8      | See [tools for AI clients](#tools-for-ai-clients)                                                                                                                                                                                                   |
 | `remote`         | 1 each | Tier 3 endpoints                                                                                                                                                                                                                                    |
 
 Contribution IDs (cards, sections, surfaces, actions) match `^[a-z][a-z0-9-]{0,31}$`. An instance holds at most 20 plugins.
+
+### Tools for AI clients
+
+`contributes.tools` lets MCP clients and the built-in assistant do what your interface does. Plugin code never runs on the server, so a tool is data: the host runs its steps, previews them and saves the ledger and your records together. Tier 2 or 3 with the `app` context, at most 8 tools of 16 KiB each.
+
+| Field         | Notes                                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | Same pattern as other contribution IDs                                                                                                                     |
+| `title`       | Shown on the confirmation card, translatable                                                                                                               |
+| `description` | One line, up to 280 characters. It is all an AI client sees before it asks for the schema, so say what the tool does and what it leaves alone              |
+| `input`       | Object schema with `additionalProperties: false` and identifier property names                                                                             |
+| `steps`       | 1 to 16 steps, run in order. At least one must be `put`, `join` or `ledger`                                                                                |
+| `summary`     | Up to 12 rows for the card: `{ label, value or text, currency?, months?, when? }`. Ledger changes are always listed by the host, whatever the summary says |
+
+| Step (`use`)    | What it does                                                                            | Arguments                                                              | Result                                    |
+| --------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------- |
+| `find`          | One of your records, by ID or by a unique name                                          | `collection`, `ref`, `by`, `where?`                                    | `id`, `data`                              |
+| `absent`        | Stops when a matching record exists                                                     | `collection`, `same: [{ field, value }]`, `where?`, `not?`             |                                           |
+| `put`           | Creates a record, or merges into `id`. `null` removes a field                           | `collection`, `data`, `id?`                                            | `id`, `data`                              |
+| `subscriptions` | Resolves names or IDs                                                                   | `refs?`, `within?`, `shareable?`, `min?`                               | `ids`, `names`, `items`                   |
+| `person`        | A roster person, or a new name                                                          | `ref`                                                                  | `id`, `name`, `key`                       |
+| `currency`      | Checks a currency code                                                                  | `value`                                                                | `code`                                    |
+| `split`         | Splits an amount in minor units, by monthly cost, by `weights`, or as given in `manual` | `total`, `currency`, `over`, `weights?`, `manual?`                     | `total`, `parts`, `manual`                |
+| `sum`           | Adds up split parts                                                                     | `of`, `currency`, `only?`                                              | `total`                                   |
+| `join`          | Adds a person to the shared plan of each subscription, starting one where needed        | `subscriptions`, `person`, `amounts`, `currency`, `billEvery`, `seats` | `links`, `person`                         |
+| `ledger`        | One of the six proposal actions                                                         | `action`, `args`                                                       | `subscriptionId`, `memberId`, `receiptId` |
+
+Name a result with `as` and refer to it later. There are four expressions and no arithmetic:
+
+- `{ "$": "bundle.data.seats", "or": 2 }` reads `input`, `today`, `base` (base currency) or an earlier result.
+- `{ "$if": <expr>, "is": <expr>, "then": <expr>, "else": <expr> }`. Without `is` it tests for a value.
+- `{ "$each": <list>, "value": <expr> }`, with `item` inside. It cannot be nested.
+- `{ "$id": "s" }` makes an ID with that prefix.
+
+Each step needs the capability it uses: `plugin:records` for your records, `proposal:write` for `join` and `ledger`, and the matching data scopes. A tool whose capabilities were not granted is not offered. Declaring tools adds the risk reason `mcp-tools`; a new tool, or a ledger action an existing tool did not use before, asks the user to approve again on upgrade. [`carpool-bundle`](../examples/plugins/carpool-bundle/bundle.json) declares three.
 
 ### Icons: card logo vs navigation icon
 
@@ -180,7 +216,7 @@ Schema subset: `type` (`boolean`, `integer`, `number`, `string`, `date`, `object
 
 ### Reserved host keys
 
-`outboxEnabled`, `mcpReadEnabled` and `mcpAllowWriteToken` belong to the host. A bundle may not preset them (`host_preset_forbidden`), a `config` schema may not declare them (`reserved-key`), the generic config API ignores them and plugin code never sees them. They change only through their own settings switches, and are reset to off on restore and on a source change.
+`outboxEnabled`, `mcpReadEnabled`, `mcpAllowWriteToken` and `mcpToolsEnabled` belong to the host. A bundle may not preset them (`host_preset_forbidden`), a `config` schema may not declare them (`reserved-key`), the generic config API ignores them and plugin code never sees them. They change only through their own settings switches, and are reset to off on restore and on a source change.
 
 ## 3. Storage and data access
 
@@ -483,11 +519,21 @@ Two host-written tools, `list_plugin_collections` and `query_plugin_records`, ap
 - External MCP tokens with `write` scope do not see these tools unless the user also turns on **Allow write tokens** for that plugin.
 - Revoked plugins are never exposed. With zero plugins installed, the tool list stays exactly as before.
 
+### MCP plugin tools
+
+However many plugins are installed, AI clients get at most three extra tools, and details are read only when needed: `list_plugin_tools` (IDs and one line each), `describe_plugin_tool` (one input schema) and `run_plugin_tool`. They appear only when an enabled plugin declares [tools](#tools-for-ai-clients) **and** the user turned on **Let AI run plugin actions** for it. It is off after an install, a restore and a source change, and independent of read access.
+
+- Only `write` tokens and the built-in assistant see them. The assistant still asks for confirmation on a card before each save.
+- `run_plugin_tool` with `dry_run: true` returns the ledger differences, the records and a `plan`. Saving needs that `plan`; the host runs the steps again and refuses if anything differs from the preview.
+- Ledger changes, records and the used plan are saved in one batch or not at all. Sending the same plan again returns the first result with `already_saved: true`.
+- A plan lasts 24 hours. A plugin gets 120 previews an hour, and one run changes at most 32 ledger items.
+- `get_settings` adds `plugins` (ID, version, whether it is on, `ai_read`, `ai_tools`) when any are installed, so a client can tell the user what to switch on. Installing and granting access stay in the app.
+
 ### Revocation, downgrades, source changes and rollback
 
 - **Revocation**: the signed official registry and the signed community index carry `revokedIds`. A revoked plugin cannot be installed, previewed, upgraded, rolled back or re-enabled, its assets are no longer served, it cannot create proposals, sync rates, parse imports or publish public snapshots, MCP access and event delivery cannot be turned on (`403 plugin_revoked`), and its MCP tools, events, notification channels, remote backups, public cards and public theme stop immediately.
 - **No downgrades**: upgrades must be strictly newer (`409 version_not_newer`).
-- **Source changes**: the source key is `official`, `local`, `github:<owner>/<repo>` (lowercase, tag ignored) or `registry:<origin><path>`. Replacing a plugin from another source needs explicit consent (`409 source_conflict`) and then wipes host grants (`mcpReadEnabled`, `mcpAllowWriteToken`, `outboxEnabled`), saved secrets and pending events.
+- **Source changes**: the source key is `official`, `local`, `github:<owner>/<repo>` (lowercase, tag ignored) or `registry:<origin><path>`. Replacing a plugin from another source needs explicit consent (`409 source_conflict`) and then wipes host grants (`mcpReadEnabled`, `mcpAllowWriteToken`, `mcpToolsEnabled`, `outboxEnabled`), saved secrets and pending events.
 - **Rollback**: each version change saves the previous version's metadata in a single slot. `GET /api/plugins/:id/rollback/preview` reports risk, missing assets and newer stored `schemaVer`; `POST /api/plugins/:id/rollback` with `{ expectedCurrentVersion, acceptRiskExpansion? }` switches back atomically and empties the slot. Missing assets fail with `409 rollback_assets_missing`.
 
 ## 7. Best practices and anti-patterns

@@ -2,7 +2,7 @@
   "manifest": {
     "id": "carpool-bundle",
     "name": "Carpool Bundles",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "api": "^1.0",
     "tier": 2,
     "description": "Bundle several shared plans into one price, split it across them and collect in one go.",
@@ -413,6 +413,1117 @@
               }
             }
           }
+        }
+      ],
+      "tools": [
+        {
+          "id": "create-bundle",
+          "title": {
+            "default": "New bundle",
+            "de": "Neues Paket",
+            "es": "Nuevo paquete",
+            "fr": "Nouveau forfait",
+            "id": "Bundel baru",
+            "ja": "新しいセット",
+            "ko": "새 묶음",
+            "pt-BR": "Novo pacote",
+            "ru": "Новый пакет",
+            "tr": "Yeni paket",
+            "vi": "Gói gộp mới",
+            "zh-CN": "新建套餐",
+            "zh-HK": "新增套餐",
+            "zh-TW": "新增套餐"
+          },
+          "description": "Create a bundle that sells several subscriptions the user owns as one shared plan at a single price. Does not add members or change the ledger.",
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "subscriptions", "seats", "price"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "description": "Bundle name."
+              },
+              "subscriptions": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": "Ids or names of at least two subscriptions being billed."
+              },
+              "seats": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 50,
+                "description": "Total seats including the owner."
+              },
+              "price": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "Default price per member per billing period, covering all subscriptions."
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3,
+                "description": "ISO 4217 code; defaults to the base currency."
+              },
+              "bill_every": {
+                "type": "integer",
+                "enum": [1, 3, 6, 12],
+                "description": "Billing period in months; defaults to 1."
+              },
+              "splits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "description": "Manual split per billing period. Amounts must add up to the price. Leave out to split automatically by monthly cost.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscription", "amount"],
+                  "properties": {
+                    "subscription": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Subscription id or name."
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "steps": [
+            {
+              "use": "absent",
+              "collection": "bundles",
+              "not": {
+                "status": "archived"
+              },
+              "same": [
+                {
+                  "field": "name",
+                  "value": {
+                    "$": "input.name"
+                  }
+                }
+              ]
+            },
+            {
+              "use": "subscriptions",
+              "as": "subs",
+              "refs": {
+                "$": "input.subscriptions"
+              },
+              "shareable": true,
+              "min": 2
+            },
+            {
+              "use": "currency",
+              "as": "currency",
+              "value": {
+                "$": "input.currency",
+                "or": {
+                  "$": "base"
+                }
+              }
+            },
+            {
+              "use": "split",
+              "as": "split",
+              "total": {
+                "$": "input.price"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "over": {
+                "$": "subs.ids"
+              },
+              "manual": {
+                "$": "input.splits"
+              }
+            },
+            {
+              "use": "put",
+              "as": "saved",
+              "collection": "bundles",
+              "data": {
+                "name": {
+                  "$": "input.name"
+                },
+                "status": "active",
+                "subscriptionIds": {
+                  "$": "subs.ids"
+                },
+                "seats": {
+                  "$": "input.seats"
+                },
+                "currency": {
+                  "$": "currency.code"
+                },
+                "billEvery": {
+                  "$": "input.bill_every",
+                  "or": 1
+                },
+                "defaultFee": {
+                  "$": "input.price"
+                },
+                "splitMode": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": "manual",
+                  "else": "auto"
+                },
+                "manualSplits": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": {
+                    "$": "split.parts"
+                  }
+                },
+                "services": {
+                  "$each": {
+                    "$": "subs.items"
+                  },
+                  "value": {
+                    "serviceId": {
+                      "$id": "s"
+                    },
+                    "label": {
+                      "$": "item.name"
+                    },
+                    "subscriptionId": {
+                      "$": "item.id"
+                    },
+                    "from": {
+                      "$": "today"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "summary": [
+            {
+              "label": {
+                "default": "Name",
+                "es": "Nombre",
+                "fr": "Nom",
+                "id": "Nama",
+                "ja": "名前",
+                "ko": "이름",
+                "pt-BR": "Nome",
+                "ru": "Имя",
+                "tr": "Ad",
+                "vi": "Tên",
+                "zh-CN": "名称",
+                "zh-HK": "名稱",
+                "zh-TW": "名稱"
+              },
+              "value": {
+                "$": "saved.data.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Plans covered",
+                "de": "Abgedeckte Abos",
+                "es": "Planes incluidos",
+                "fr": "Abonnements couverts",
+                "id": "Paket yang dicakup",
+                "ja": "対象プラン",
+                "ko": "포함 플랜",
+                "pt-BR": "Planos cobertos",
+                "ru": "Подписки участника",
+                "tr": "Kapsanan planlar",
+                "vi": "Gói được bao gồm",
+                "zh-CN": "覆盖的订阅",
+                "zh-HK": "涵蓋的訂閱",
+                "zh-TW": "涵蓋的訂閱"
+              },
+              "value": {
+                "$": "subs.names"
+              }
+            },
+            {
+              "label": {
+                "default": "Seats (including me)",
+                "de": "Plätze gesamt (inkl. dir)",
+                "es": "Plazas totales (incluyéndote)",
+                "fr": "Places au total (vous compris)",
+                "id": "Total kursi (termasuk Anda)",
+                "ja": "総人数（自分を含む）",
+                "ko": "총 인원(본인 포함)",
+                "pt-BR": "Total de vagas (incluindo você)",
+                "ru": "Всего мест (включая вас)",
+                "tr": "Toplam kişi (siz dahil)",
+                "vi": "Tổng số suất (gồm cả bạn)",
+                "zh-CN": "总座位数（含我）",
+                "zh-HK": "總座位數（含我）",
+                "zh-TW": "總座位數（含我）"
+              },
+              "value": {
+                "$": "saved.data.seats"
+              }
+            },
+            {
+              "label": {
+                "default": "Price",
+                "de": "Gebühr",
+                "es": "Cuota",
+                "fr": "Tarif",
+                "id": "Biaya",
+                "ja": "料金",
+                "ko": "요금",
+                "pt-BR": "Cobrança",
+                "ru": "Плата",
+                "tr": "Ücret",
+                "vi": "Phí",
+                "zh-CN": "价格",
+                "zh-HK": "價格",
+                "zh-TW": "價格"
+              },
+              "value": {
+                "$": "saved.data.defaultFee"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "months": {
+                "$": "saved.data.billEvery"
+              }
+            },
+            {
+              "label": {
+                "default": "Split",
+                "de": "Aufteilung",
+                "es": "Reparto",
+                "fr": "Répartition",
+                "id": "Pembagian",
+                "ja": "割り勘",
+                "ko": "분담",
+                "pt-BR": "Divisão",
+                "ru": "Деление",
+                "tr": "Paylaşım",
+                "vi": "Chia tiền",
+                "zh-CN": "拆账",
+                "zh-HK": "拆帳",
+                "zh-TW": "拆帳"
+              },
+              "text": {
+                "default": "Split by hand",
+                "de": "Manuell aufteilen",
+                "es": "Repartir a mano",
+                "fr": "Répartir à la main",
+                "id": "Bagi manual",
+                "ja": "手動で分ける",
+                "ko": "직접 나누기",
+                "pt-BR": "Dividir manualmente",
+                "ru": "Разделить вручную",
+                "tr": "Elle paylaştır",
+                "vi": "Chia thủ công",
+                "zh-CN": "手动拆账",
+                "zh-HK": "手動拆帳",
+                "zh-TW": "手動拆帳"
+              },
+              "when": {
+                "$": "split.manual"
+              }
+            }
+          ]
+        },
+        {
+          "id": "add-member",
+          "title": {
+            "default": "Add member",
+            "de": "Mitglied hinzufügen",
+            "es": "Añadir miembro",
+            "fr": "Ajouter un membre",
+            "id": "Tambah anggota",
+            "ja": "メンバーを追加",
+            "ko": "멤버 추가",
+            "pt-BR": "Adicionar membro",
+            "ru": "Добавить участника",
+            "tr": "Üye ekle",
+            "vi": "Thêm thành viên",
+            "zh-CN": "添加成员",
+            "zh-HK": "新增成員",
+            "zh-TW": "新增成員"
+          },
+          "description": "Add one person to a bundle and to the shared plan of every subscription they cover, splitting the price across them. People already on a subscription are linked, not added twice.",
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["bundle", "member"],
+            "properties": {
+              "bundle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Bundle id or name."
+              },
+              "member": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Roster person id or exact name. An unknown name adds a new person."
+              },
+              "price": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "Price per billing period of the bundle; defaults to the bundle price for the covered subscriptions."
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3,
+                "description": "ISO 4217 code; defaults to the bundle currency. A price is required when it differs."
+              },
+              "subscriptions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": "Only these subscriptions of the bundle; defaults to all."
+              },
+              "splits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "description": "Manual split per billing period. Amounts must add up to the price. Leave out to split automatically by monthly cost.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscription", "amount"],
+                  "properties": {
+                    "subscription": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Subscription id or name."
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "steps": [
+            {
+              "use": "find",
+              "as": "bundle",
+              "collection": "bundles",
+              "ref": {
+                "$": "input.bundle"
+              },
+              "by": "name",
+              "where": {
+                "status": "active"
+              }
+            },
+            {
+              "use": "person",
+              "as": "who",
+              "ref": {
+                "$": "input.member"
+              }
+            },
+            {
+              "use": "absent",
+              "collection": "memberships",
+              "where": {
+                "bundleId": {
+                  "$": "bundle.id"
+                }
+              },
+              "not": {
+                "status": "left"
+              },
+              "same": [
+                {
+                  "field": "personId",
+                  "value": {
+                    "$": "who.id"
+                  }
+                },
+                {
+                  "field": "name",
+                  "value": {
+                    "$": "who.name"
+                  }
+                }
+              ]
+            },
+            {
+              "use": "subscriptions",
+              "as": "covered",
+              "refs": {
+                "$": "input.subscriptions"
+              },
+              "within": {
+                "$": "bundle.data.subscriptionIds"
+              }
+            },
+            {
+              "use": "currency",
+              "as": "currency",
+              "value": {
+                "$": "input.currency",
+                "or": {
+                  "$": "bundle.data.currency"
+                }
+              }
+            },
+            {
+              "use": "split",
+              "as": "whole",
+              "total": {
+                "$": "bundle.data.defaultFee"
+              },
+              "currency": {
+                "$": "bundle.data.currency"
+              },
+              "over": {
+                "$": "bundle.data.subscriptionIds"
+              },
+              "manual": {
+                "$": "bundle.data.manualSplits"
+              }
+            },
+            {
+              "use": "sum",
+              "as": "usual",
+              "of": {
+                "$": "whole.parts"
+              },
+              "only": {
+                "$": "covered.ids"
+              },
+              "currency": {
+                "$": "bundle.data.currency"
+              }
+            },
+            {
+              "use": "split",
+              "as": "split",
+              "total": {
+                "$": "input.price",
+                "or": {
+                  "$if": {
+                    "$": "currency.code"
+                  },
+                  "is": {
+                    "$": "bundle.data.currency"
+                  },
+                  "then": {
+                    "$": "usual.total"
+                  }
+                }
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "over": {
+                "$": "covered.ids"
+              },
+              "weights": {
+                "$if": {
+                  "$": "currency.code"
+                },
+                "is": {
+                  "$": "bundle.data.currency"
+                },
+                "then": {
+                  "$": "whole.parts"
+                }
+              },
+              "manual": {
+                "$": "input.splits"
+              }
+            },
+            {
+              "use": "join",
+              "as": "joined",
+              "subscriptions": {
+                "$": "covered.ids"
+              },
+              "person": {
+                "$": "who"
+              },
+              "amounts": {
+                "$": "split.parts"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "billEvery": {
+                "$": "bundle.data.billEvery"
+              },
+              "seats": {
+                "$": "bundle.data.seats"
+              }
+            },
+            {
+              "use": "put",
+              "collection": "memberships",
+              "data": {
+                "bundleId": {
+                  "$": "bundle.id"
+                },
+                "personKey": {
+                  "$": "joined.person.key"
+                },
+                "personId": {
+                  "$": "joined.person.id"
+                },
+                "name": {
+                  "$": "joined.person.name"
+                },
+                "coveredSubIds": {
+                  "$": "covered.ids"
+                },
+                "fee": {
+                  "$": "split.total"
+                },
+                "currency": {
+                  "$": "currency.code"
+                },
+                "billEvery": {
+                  "$": "bundle.data.billEvery"
+                },
+                "splitMode": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": "manual",
+                  "else": {
+                    "$": "bundle.data.splitMode"
+                  }
+                },
+                "splits": {
+                  "$": "split.parts"
+                },
+                "links": {
+                  "$": "joined.links"
+                },
+                "status": "active"
+              }
+            }
+          ],
+          "summary": [
+            {
+              "label": {
+                "default": "Bundles",
+                "de": "Pakete",
+                "es": "Paquetes",
+                "fr": "Forfaits",
+                "id": "Bundel",
+                "ja": "セット",
+                "ko": "묶음",
+                "pt-BR": "Pacotes",
+                "ru": "Пакеты",
+                "tr": "Paketler",
+                "vi": "Gói gộp",
+                "zh-CN": "套餐",
+                "zh-HK": "套餐",
+                "zh-TW": "套餐"
+              },
+              "value": {
+                "$": "bundle.data.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Member",
+                "de": "Mitglied",
+                "es": "Miembro",
+                "fr": "Membre",
+                "id": "Anggota",
+                "ja": "メンバー",
+                "ko": "멤버",
+                "pt-BR": "Membro",
+                "ru": "Участник",
+                "tr": "Üye",
+                "vi": "Thành viên",
+                "zh-CN": "成员",
+                "zh-HK": "成員",
+                "zh-TW": "成員"
+              },
+              "value": {
+                "$": "who.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Plans covered",
+                "de": "Abgedeckte Abos",
+                "es": "Planes incluidos",
+                "fr": "Abonnements couverts",
+                "id": "Paket yang dicakup",
+                "ja": "対象プラン",
+                "ko": "포함 플랜",
+                "pt-BR": "Planos cobertos",
+                "ru": "Подписки участника",
+                "tr": "Kapsanan planlar",
+                "vi": "Gói được bao gồm",
+                "zh-CN": "覆盖的订阅",
+                "zh-HK": "涵蓋的訂閱",
+                "zh-TW": "涵蓋的訂閱"
+              },
+              "value": {
+                "$": "covered.names"
+              }
+            },
+            {
+              "label": {
+                "default": "Price",
+                "de": "Gebühr",
+                "es": "Cuota",
+                "fr": "Tarif",
+                "id": "Biaya",
+                "ja": "料金",
+                "ko": "요금",
+                "pt-BR": "Cobrança",
+                "ru": "Плата",
+                "tr": "Ücret",
+                "vi": "Phí",
+                "zh-CN": "价格",
+                "zh-HK": "價格",
+                "zh-TW": "價格"
+              },
+              "value": {
+                "$": "split.total"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "months": {
+                "$": "bundle.data.billEvery"
+              }
+            }
+          ]
+        },
+        {
+          "id": "update-bundle",
+          "title": {
+            "default": "Edit bundle",
+            "de": "Paket bearbeiten",
+            "es": "Editar paquete",
+            "fr": "Modifier le forfait",
+            "id": "Edit bundel",
+            "ja": "セットを編集",
+            "ko": "묶음 편집",
+            "pt-BR": "Editar pacote",
+            "ru": "Изменить пакет",
+            "tr": "Paketi düzenle",
+            "vi": "Sửa gói gộp",
+            "zh-CN": "编辑套餐",
+            "zh-HK": "編輯套餐",
+            "zh-TW": "編輯套餐"
+          },
+          "description": "Rename a bundle, change its seats, default price, currency, billing period or split, or archive and restore it. Current members keep their prices. Swapping the subscriptions in a bundle is only possible in the app.",
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["bundle"],
+            "properties": {
+              "bundle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Bundle id or name."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "description": "New name."
+              },
+              "seats": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 50,
+                "description": "Total seats including the owner."
+              },
+              "price": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "New default price per billing period."
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3,
+                "description": "ISO 4217 code."
+              },
+              "bill_every": {
+                "type": "integer",
+                "enum": [1, 3, 6, 12],
+                "description": "Billing period in months."
+              },
+              "split": {
+                "type": "string",
+                "enum": ["auto"],
+                "description": "auto drops a manual split and goes back to splitting by monthly cost."
+              },
+              "splits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "description": "Manual split per billing period. Amounts must add up to the price. Leave out to split automatically by monthly cost.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscription", "amount"],
+                  "properties": {
+                    "subscription": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Subscription id or name."
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              },
+              "status": {
+                "type": "string",
+                "enum": ["active", "archived"]
+              }
+            }
+          },
+          "steps": [
+            {
+              "use": "find",
+              "as": "bundle",
+              "collection": "bundles",
+              "ref": {
+                "$": "input.bundle"
+              },
+              "by": "name"
+            },
+            {
+              "use": "currency",
+              "as": "currency",
+              "value": {
+                "$": "input.currency",
+                "or": {
+                  "$": "bundle.data.currency"
+                }
+              }
+            },
+            {
+              "use": "split",
+              "as": "split",
+              "total": {
+                "$": "input.price",
+                "or": {
+                  "$": "bundle.data.defaultFee"
+                }
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "over": {
+                "$": "bundle.data.subscriptionIds"
+              },
+              "manual": {
+                "$": "input.splits",
+                "or": {
+                  "$if": {
+                    "$": "input.split"
+                  },
+                  "else": {
+                    "$": "bundle.data.manualSplits"
+                  }
+                }
+              }
+            },
+            {
+              "use": "put",
+              "as": "saved",
+              "collection": "bundles",
+              "id": {
+                "$": "bundle.id"
+              },
+              "data": {
+                "name": {
+                  "$": "input.name"
+                },
+                "seats": {
+                  "$": "input.seats"
+                },
+                "status": {
+                  "$": "input.status"
+                },
+                "currency": {
+                  "$": "currency.code"
+                },
+                "billEvery": {
+                  "$": "input.bill_every"
+                },
+                "defaultFee": {
+                  "$": "input.price"
+                },
+                "splitMode": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": "manual",
+                  "else": "auto"
+                },
+                "manualSplits": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": {
+                    "$": "split.parts"
+                  },
+                  "else": null
+                }
+              }
+            }
+          ],
+          "summary": [
+            {
+              "label": {
+                "default": "Bundles",
+                "de": "Pakete",
+                "es": "Paquetes",
+                "fr": "Forfaits",
+                "id": "Bundel",
+                "ja": "セット",
+                "ko": "묶음",
+                "pt-BR": "Pacotes",
+                "ru": "Пакеты",
+                "tr": "Paketler",
+                "vi": "Gói gộp",
+                "zh-CN": "套餐",
+                "zh-HK": "套餐",
+                "zh-TW": "套餐"
+              },
+              "value": {
+                "$": "bundle.data.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Name",
+                "es": "Nombre",
+                "fr": "Nom",
+                "id": "Nama",
+                "ja": "名前",
+                "ko": "이름",
+                "pt-BR": "Nome",
+                "ru": "Имя",
+                "tr": "Ad",
+                "vi": "Tên",
+                "zh-CN": "名称",
+                "zh-HK": "名稱",
+                "zh-TW": "名稱"
+              },
+              "value": {
+                "$": "input.name"
+              },
+              "when": {
+                "$": "input.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Seats (including me)",
+                "de": "Plätze gesamt (inkl. dir)",
+                "es": "Plazas totales (incluyéndote)",
+                "fr": "Places au total (vous compris)",
+                "id": "Total kursi (termasuk Anda)",
+                "ja": "総人数（自分を含む）",
+                "ko": "총 인원(본인 포함)",
+                "pt-BR": "Total de vagas (incluindo você)",
+                "ru": "Всего мест (включая вас)",
+                "tr": "Toplam kişi (siz dahil)",
+                "vi": "Tổng số suất (gồm cả bạn)",
+                "zh-CN": "总座位数（含我）",
+                "zh-HK": "總座位數（含我）",
+                "zh-TW": "總座位數（含我）"
+              },
+              "value": {
+                "$": "input.seats"
+              },
+              "when": {
+                "$": "input.seats"
+              }
+            },
+            {
+              "label": {
+                "default": "Price",
+                "de": "Gebühr",
+                "es": "Cuota",
+                "fr": "Tarif",
+                "id": "Biaya",
+                "ja": "料金",
+                "ko": "요금",
+                "pt-BR": "Cobrança",
+                "ru": "Плата",
+                "tr": "Ücret",
+                "vi": "Phí",
+                "zh-CN": "价格",
+                "zh-HK": "價格",
+                "zh-TW": "價格"
+              },
+              "value": {
+                "$": "saved.data.defaultFee"
+              },
+              "currency": {
+                "$": "saved.data.currency"
+              },
+              "months": {
+                "$": "saved.data.billEvery"
+              }
+            },
+            {
+              "label": {
+                "default": "Split",
+                "de": "Aufteilung",
+                "es": "Reparto",
+                "fr": "Répartition",
+                "id": "Pembagian",
+                "ja": "割り勘",
+                "ko": "분담",
+                "pt-BR": "Divisão",
+                "ru": "Деление",
+                "tr": "Paylaşım",
+                "vi": "Chia tiền",
+                "zh-CN": "拆账",
+                "zh-HK": "拆帳",
+                "zh-TW": "拆帳"
+              },
+              "text": {
+                "default": "Split by hand",
+                "de": "Manuell aufteilen",
+                "es": "Repartir a mano",
+                "fr": "Répartir à la main",
+                "id": "Bagi manual",
+                "ja": "手動で分ける",
+                "ko": "직접 나누기",
+                "pt-BR": "Dividir manualmente",
+                "ru": "Разделить вручную",
+                "tr": "Elle paylaştır",
+                "vi": "Chia thủ công",
+                "zh-CN": "手动拆账",
+                "zh-HK": "手動拆帳",
+                "zh-TW": "手動拆帳"
+              },
+              "when": {
+                "$": "split.manual"
+              }
+            },
+            {
+              "label": {
+                "default": "Status",
+                "es": "Estado",
+                "fr": "Statut",
+                "ja": "状態",
+                "ko": "상태",
+                "ru": "Статус",
+                "tr": "Durum",
+                "vi": "Trạng thái",
+                "zh-CN": "状态",
+                "zh-HK": "狀態",
+                "zh-TW": "狀態"
+              },
+              "text": {
+                "default": "Archive",
+                "de": "Archivieren",
+                "es": "Archivar",
+                "fr": "Archiver",
+                "id": "Arsipkan",
+                "ja": "アーカイブ",
+                "ko": "보관",
+                "pt-BR": "Arquivar",
+                "ru": "В архив",
+                "tr": "Arşivle",
+                "vi": "Lưu trữ",
+                "zh-CN": "归档",
+                "zh-HK": "封存",
+                "zh-TW": "封存"
+              },
+              "when": {
+                "$if": {
+                  "$": "input.status"
+                },
+                "is": "archived",
+                "then": true
+              }
+            },
+            {
+              "label": {
+                "default": "Status",
+                "es": "Estado",
+                "fr": "Statut",
+                "ja": "状態",
+                "ko": "상태",
+                "ru": "Статус",
+                "tr": "Durum",
+                "vi": "Trạng thái",
+                "zh-CN": "状态",
+                "zh-HK": "狀態",
+                "zh-TW": "狀態"
+              },
+              "text": {
+                "default": "Restore",
+                "de": "Wiederherstellen",
+                "es": "Restaurar",
+                "fr": "Restaurer",
+                "id": "Pulihkan",
+                "ja": "復元",
+                "ko": "복원",
+                "pt-BR": "Restaurar",
+                "ru": "Восстановить",
+                "tr": "Geri yükle",
+                "vi": "Khôi phục",
+                "zh-CN": "恢复",
+                "zh-HK": "還原",
+                "zh-TW": "還原"
+              },
+              "when": {
+                "$if": {
+                  "$": "input.status"
+                },
+                "is": "active",
+                "then": true
+              }
+            }
+          ]
         }
       ]
     },

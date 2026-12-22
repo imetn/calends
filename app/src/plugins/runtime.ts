@@ -43,6 +43,7 @@ export interface ClientPlugin {
   outboxEnabled?: boolean;
   mcpReadEnabled?: boolean;
   mcpAllowWriteToken?: boolean;
+  mcpToolsEnabled?: boolean;
   risk: PluginRisk;
   config: Record<string, unknown>;
   configValid: boolean;

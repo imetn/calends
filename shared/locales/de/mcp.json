@@ -138,6 +138,9 @@
     "update_file": "Datei bearbeiten",
     "record_resale": "Weiterverkaufserlös erfassen",
     "list_plugin_collections": "Plugin-Sammlungen",
-    "query_plugin_records": "Plugin-Datensätze"
+    "query_plugin_records": "Plugin-Datensätze",
+    "list_plugin_tools": "Plugin-Aktionen",
+    "describe_plugin_tool": "Details zur Plugin-Aktion",
+    "run_plugin_tool": "Plugin-Aktion ausführen"
   }
 }

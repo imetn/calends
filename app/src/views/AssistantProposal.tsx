@@ -5,15 +5,18 @@ import { CircleX, Check, CircleAlert, Eye, Loader2, Pencil, ReceiptText } from '
 import { currentPhase, cycleLabel, collectCurrencyOf, todayIn } from '../../../shared/billing.ts';
 import { FILE_EXT } from '../../../shared/files.ts';
 import { flow, billLabel, cnDate, money, numericDate } from '../../../shared/format.ts';
-import { t } from '../../../shared/i18n.ts';
+import { intlLocale, t } from '../../../shared/i18n.ts';
 import type { AppState, Perk, Subscription } from '../../../shared/types.ts';
 import { FileThumb } from '../components/FileSheet.tsx';
 import { PayBadge, PerkIcon, SubIcon } from '../components/marks.tsx';
 import { sizeLabel } from '../files.ts';
 import { catColor } from '../derive.ts';
+import { StepRows, type ProposalStep } from '../plugins/ProposalSheet.tsx';
+import { Group } from '../components/ui.tsx';
+import '../plugins/plugins.css';
 import { draftMoney, isDateField, proposalDay } from './assistant-fields.ts';
 import './assistant.css';
-import type { Part } from './assistant-chat.ts';
+import type { Part, Preview } from './assistant-chat.ts';
 
 type PerkDraft = Pick<Perk, 'name' | 'icon'> & { id?: string };
 
@@ -123,6 +126,24 @@ export function summaryRows(
     return `${found} (${t(b.follow === false ? 'detail.bundle.modeIndependent' : 'detail.bundle.modeFollow')})`;
   };
   switch (tool) {
+    case 'run_plugin_tool':
+      for (const x of (preview?.summary as Preview['summary']) ?? []) {
+        const v = x.value;
+        const price = typeof v === 'number' && x.currency ? money(v, x.currency) : undefined;
+        add(
+          x.label,
+          price
+            ? x.months
+              ? `${price} / ${cycleLabel({ unit: 'month', every: x.months })}`
+              : price
+            : Array.isArray(v)
+              ? new Intl.ListFormat(intlLocale()).format(v.map(String))
+              : typeof v === 'string' || typeof v === 'number'
+                ? String(v)
+                : undefined,
+        );
+      }
+      break;
     case 'record_receivable': {
       // 预览里带着写入后的那一笔：抵扣哪几期、金额（没写金额时按应收算出来的）
       const r = preview?.after as { periods?: string[]; amount?: number; currency?: string; date?: string } | null | undefined;
@@ -474,6 +495,19 @@ export function summaryRows(
   return rows;
 }
 
+/** 同一条订阅相邻的合租改动并成一组：先开合租再加成员，用户看到的是一件事 */
+export function mergeShareSteps(steps: ProposalStep[]): ProposalStep[] {
+  const out: ProposalStep[] = [];
+  for (const s of steps) {
+    const prev = out.at(-1);
+    const onlyShare = (x: ProposalStep) => x.diff.length === 1 && !!x.diff[0].share;
+    if (prev && prev.summary.subscriptionId === s.summary.subscriptionId && onlyShare(prev) && onlyShare(s))
+      out[out.length - 1] = { ...prev, diff: [{ ...prev.diff[0], share: [...prev.diff[0].share!, ...s.diff[0].share!] }] };
+    else out.push(s);
+  }
+  return out;
+}
+
 export function Proposal(props: {
   disabled: boolean;
   siblings: Array<{ tool: string; args: Record<string, unknown> }>;
@@ -492,8 +526,9 @@ export function Proposal(props: {
   const sub = part.preview.subscription;
   const { amount: subPrice, currency: subCcy } = previewSubPrice(sub);
   const filePreviewTitle = part.tool === 'update_file' ? ((part.preview.before as { title?: string } | undefined)?.title ?? fileMeta?.name) : undefined;
+  const byPlugin = part.tool === 'run_plugin_tool';
   const name = String(
-    filePreviewTitle ??
+    (byPlugin ? part.preview.title : filePreviewTitle) ??
       a.name ??
       sub?.name ??
       (a.set as { name?: string } | undefined)?.name ??
@@ -613,9 +648,14 @@ export function Proposal(props: {
       ]
     : summaryRows(part.tool, a, state, subCcy, part.preview as Record<string, unknown>);
   return (
-    <div className={`as-card ${part.state}`} style={{ '--tint': catColor(icon.category) } as Record<string, string>}>
+    <div className={`as-card ${part.state}`} style={{ '--tint': byPlugin ? 'transparent' : catColor(icon.category) } as Record<string, string>}>
       <div className="as-card-tag">
-        <ReceiptText size={12} /> {create ? t('assistant.card.draft') : t(`mcp.tool.${part.tool}`)}
+        <ReceiptText size={12} />{' '}
+        {create
+          ? t('assistant.card.draft')
+          : byPlugin && part.preview.plugin
+            ? t('plugins.card.source', { name: part.preview.plugin })
+            : t(`mcp.tool.${part.tool}`)}
       </div>
       <div className="as-card-head row">
         {fileMeta ? (
@@ -629,7 +669,8 @@ export function Proposal(props: {
             <FileThumb f={fileMeta} />
           </button>
         ) : (
-          <SubIcon sub={icon} size={44} />
+          // 插件操作不是某一条订阅：不拿字母图标冒充
+          !byPlugin && <SubIcon sub={icon} size={44} />
         )}
         <div className="as-card-id">
           <b className="text-ellipsis">{name}</b>
@@ -647,13 +688,27 @@ export function Proposal(props: {
         </div>
       </div>
       <dl className="as-card-rows">
-        {rows.map(([k, v]) => (
-          <Fragment key={k}>
+        {rows.map(([k, v], i) => (
+          <Fragment key={`${k}-${i}`}>
             <dt>{k}</dt>
             <dd>{copyParts(v)}</dd>
           </Fragment>
         ))}
       </dl>
+      {byPlugin && !!part.preview.steps?.length && (
+        <div className="as-card-steps">
+          {mergeShareSteps(part.preview.steps).map((step, i) => (
+            <Group key={i}>
+              <StepRows step={step} ledger={state} />
+            </Group>
+          ))}
+        </div>
+      )}
+      {part.preview.created_people?.map((person) => (
+        <div key={person} className="as-card-next">
+          {t('mcp.label.createPerson', { name: person })}
+        </div>
+      ))}
       {part.preview.created_category && <div className="as-card-next">{t('mcp.label.createCategory', { name: part.preview.created_category.name })}</div>}
       {part.preview.created_person && <div className="as-card-next">{t('mcp.label.createPerson', { name: part.preview.created_person.name })}</div>}
       {!create && part.preview.before !== undefined && (

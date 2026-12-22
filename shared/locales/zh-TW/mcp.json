@@ -135,6 +135,9 @@
     "update_file": "修改檔案",
     "record_resale": "記錄轉賣收入",
     "list_plugin_collections": "外掛集合",
-    "query_plugin_records": "外掛記錄"
+    "query_plugin_records": "外掛記錄",
+    "list_plugin_tools": "外掛操作",
+    "describe_plugin_tool": "外掛操作說明",
+    "run_plugin_tool": "執行外掛操作"
   }
 }

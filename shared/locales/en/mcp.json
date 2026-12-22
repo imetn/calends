@@ -138,6 +138,9 @@
     "update_file": "Update file",
     "record_resale": "Record resale proceeds",
     "list_plugin_collections": "Plugin collections",
-    "query_plugin_records": "Plugin records"
+    "query_plugin_records": "Plugin records",
+    "list_plugin_tools": "Plugin actions",
+    "describe_plugin_tool": "Plugin action details",
+    "run_plugin_tool": "Run plugin action"
   }
 }

@@ -5,6 +5,7 @@ import type { ApiMessage, ErrorKind } from '../../../shared/deepseek.ts';
 import { dropOldImages } from '../../../shared/deepseek.ts';
 import { ASSISTANT_KEY } from '../store.ts';
 import { settleTurns } from './assistant-fields.ts';
+import type { ProposalStep } from '../plugins/ProposalSheet.tsx';
 
 // ---------- 会话数据 ----------
 export type ToolStatus = 'running' | 'done' | 'error';
@@ -33,6 +34,12 @@ export interface Preview {
   references?: unknown;
   created_category?: { name: string };
   created_person?: { name: string };
+  /** run_plugin_tool：插件名、操作名、插件声明的摘要，以及宿主算出的账本改动 */
+  plugin?: string;
+  title?: string;
+  summary?: Array<{ label: string; value: unknown; currency?: string; months?: number }>;
+  steps?: ProposalStep[];
+  created_people?: string[];
   subscription?: {
     id: string;
     name: string;

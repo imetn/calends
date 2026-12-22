@@ -85,7 +85,7 @@ test('两款官方合租插件：清单合法、资源与磁盘一致且哈希�
     const v = validatePluginManifest(bundle.manifest);
     assert.equal(v.ok, true, `${dir}: ${JSON.stringify(v.issues)}`);
     assert.equal(v.value.id, dir);
-    assert.equal(v.value.version, '1.2.0');
+    assert.equal(v.value.version, dir.endsWith('carpool-bundle') ? '1.3.0' : '1.2.0');
     assert.equal(v.value.api, '^1.0');
     assert.equal(v.value.tier, 2);
     assert.equal(v.value.author, 'Calends');

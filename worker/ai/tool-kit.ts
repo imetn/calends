@@ -32,7 +32,9 @@ export interface ToolCtx {
   today?: string;
   /** 批量执行（同步）：读写走同一份内存快照，整批最后一次提交；不传直接读写库 */
   store?: LedgerStore;
-  /** 本次请求额外可见的插件只读元工具（worker/plugins/mcp.ts）；连接信息里的工具清单据此列出 */
+  /** 助手同一轮里先出的插件记录草稿：键为「插件/集合」，值按记录 ID；与 overlay 配套 */
+  pluginRecords?: Map<string, Map<string, Record<string, unknown>>>;
+  /** 本次请求额外可见的插件元工具（worker/plugins/mcp.ts）；连接信息里的工具清单据此列出 */
   pluginTools?: readonly Tool[];
 }
 

@@ -45,6 +45,8 @@ export const PROPOSAL_RATE_LIMIT = 20;
 export const PROPOSAL_FAILURE_LIMIT = 30;
 /** 失败记录的动作名：不是真实动作，toolOf 认不出，确认不了 */
 const FAILED_ACTION = 'failed';
+/** AI 操作的票据与提案同表，动作名不同：不占插件页面的提案限额，也确认不了（worker/plugins/tools.ts） */
+export const TOOL_ACTION = 'tool';
 export const MAX_PROPOSAL_STEPS = 8;
 /** 整份提案请求体的上限（路由按它限长读取） */
 export const PROPOSAL_BODY_MAX_BYTES = 32 * 1024;
@@ -219,7 +221,7 @@ const MEMBER_CREATE_KEYS = new Set([
 const MEMBER_TEXT_KEYS = ['contact', 'contact_via', 'account', 'note', 'source', 'name'];
 
 /** 按动作收紧参数：去掉 dry_run，不许改写或删除既有记录 */
-function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown> {
+export function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown> {
   if (!isObj(raw)) throw bad('args must be an object', 'invalid_request');
   const text = JSON.stringify(raw);
   if (new TextEncoder().encode(text).byteLength > ARGS_MAX_BYTES) throw bad('args too large', 'too_large', 413);
@@ -392,7 +394,7 @@ export function diffSubscription(before: Subscription | undefined, after: Subscr
   return out;
 }
 
-interface BatchStep {
+export interface BatchStep {
   action: ProposalAction;
   /** 冻住的参数：生成的 ID、默认值与模糊引用都钉死，确认重算时得到同一份差异 */
   args: Record<string, unknown>;
@@ -400,7 +402,7 @@ interface BatchStep {
   result: ProposalResult;
 }
 
-interface BatchPreview {
+export interface BatchPreview {
   steps: BatchStep[];
   /** 本批改动的订阅（按 ID 去重，取最后一步之后的样子） */
   changed: Subscription[];
@@ -582,7 +584,13 @@ export function diffShare(before: Subscription['share'], after: Subscription['sh
  * 唯一允许的附带改动是 save_share_member 在名册末尾追加全新的人（不许删改已有的人，不许碰设置、支付方式与分类）。
  * 每步的结果并回工作快照，供下一步读取。
  */
-async function previewBatch(env: Env, input: Array<{ action: ProposalAction; args: Record<string, unknown> }>, st: AppState): Promise<BatchPreview> {
+export async function previewBatch(
+  env: Env,
+  input: Array<{ action: ProposalAction; args: Record<string, unknown> }>,
+  st: AppState,
+  /** 调用方是持有写权限的 AI 而不是插件代码时，把工具的原始报错交给它改正 */
+  o: { explain?: boolean } = {},
+): Promise<BatchPreview> {
   let working: AppState = st;
   const original = new Map(st.subscriptions.map((s) => [s.id, s]));
   const targetVersions: Record<string, string | null> = {};
@@ -606,7 +614,8 @@ async function previewBatch(env: Env, input: Array<{ action: ProposalAction; arg
     let result: unknown;
     try {
       result = await tool.run({ ...args, dry_run: true }, ctx);
-    } catch {
+    } catch (e) {
+      if (o.explain) throw e;
       // 工具的错误可能带订阅、成员与名册里的名字或候选列表：一律换成固定说明，不透传原文
       throw bad('the proposal cannot be applied to the ledger', 'invalid_proposal');
     }
@@ -735,7 +744,7 @@ export async function createProposal(env: Env, pluginId: string, body: unknown, 
   const res = await env.DB.prepare(
     `INSERT INTO plugin_proposals (id, plugin_id, action, payload_hash, payload, expires_at, used_at, created_at)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7
-     WHERE (SELECT COUNT(*) FROM plugin_proposals WHERE plugin_id = ?2 AND action <> ?10 AND created_at > ?8) < ?9`,
+     WHERE (SELECT COUNT(*) FROM plugin_proposals WHERE plugin_id = ?2 AND action NOT IN (?10, '${TOOL_ACTION}') AND created_at > ?8) < ?9`,
   )
     .bind(
       id,
@@ -785,7 +794,7 @@ async function liveProposal(env: Env, proposalId: string, now: number): Promise<
 }
 
 /** 同一 batch 里的票据守卫：已用或过期时让整批（含账本写入）回滚，然后标记已用 */
-const ticketStmts = (env: Env, id: string, nowIso: string): D1PreparedStatement[] => [
+export const ticketStmts = (env: Env, id: string, nowIso: string): D1PreparedStatement[] => [
   guardStmt(env, 'cas', 'NOT EXISTS (SELECT 1 FROM plugin_proposals WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2)', id, nowIso),
   env.DB.prepare("UPDATE plugin_proposals SET used_at = datetime('now') WHERE id = ?1 AND used_at IS NULL").bind(id),
 ];

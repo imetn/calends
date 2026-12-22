@@ -145,7 +145,8 @@
       "proposal-write": "Dapat mengusulkan perubahan buku besar, setiap usulan perlu konfirmasi Anda",
       "remote-hooks": "Mengirim data ke server milik plugin",
       "member-pii-read": "Dapat membaca nama anggota dan status penagihan",
-      "mcp-records-read": "Mengizinkan asisten AI membaca catatan yang disimpannya"
+      "mcp-records-read": "Mengizinkan asisten AI membaca catatan yang disimpannya",
+      "mcp-tools": "Jika diizinkan, asisten AI dapat mengubah buku catatan Anda lewat tindakannya"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "Akses baca MCP",
-    "writeToken": "Izinkan token tulis"
+    "writeToken": "Izinkan token tulis",
+    "tools": "Izinkan AI menjalankan tindakan"
   },
   "detail": {
     "what": "Fungsi utama",

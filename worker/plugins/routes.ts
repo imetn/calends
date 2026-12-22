@@ -631,6 +631,16 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     const grants = { mcpReadEnabled: b.readEnabled, mcpAllowWriteToken: b.readEnabled ? b.allowWriteToken : false };
     return json({ plugin: await view(env, await setPluginConfig(env, id, { grants }, { expected: etagOf(b) ?? p.etag })) });
   }
+  // AI 操作授权：与上面的记录读取互不相干，缺省关闭
+  if (rest === 'mcp/tools' && method === 'PUT') {
+    const p = await getPlugin(env, id);
+    if (!p) throw new HttpError(404, 'plugin not found', 'not_found');
+    const b = await asObject(req);
+    if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid enabled', 'invalid_request');
+    if (b.enabled && !p.manifest.contributes.tools?.length) throw new HttpError(409, 'plugin has no AI actions', 'hook_unavailable');
+    if (b.enabled) await assertNotRevoked(env, id);
+    return json({ plugin: await view(env, await setPluginConfig(env, id, { grants: { mcpToolsEnabled: b.enabled } }, { expected: etagOf(b) ?? p.etag })) });
+  }
   if (rest === 'webhook/test' && method === 'POST') {
     const b = await asObject(req);
     const p = await getPlugin(env, id);

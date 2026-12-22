@@ -145,7 +145,8 @@
       "proposal-write": "Kann Änderungen am Kontobuch vorschlagen, jede braucht deine Bestätigung",
       "remote-hooks": "Sendet Daten an den eigenen Server des Plugins",
       "member-pii-read": "Kann Mitgliedernamen und Zahlungsstatus lesen",
-      "mcp-records-read": "Lässt KI-Assistenten seine gespeicherten Einträge lesen"
+      "mcp-records-read": "Lässt KI-Assistenten seine gespeicherten Einträge lesen",
+      "mcp-tools": "Lässt KI-Assistenten nach deiner Freigabe mit seinen Aktionen dein Buch ändern"
     }
   },
   "upgrade": {
@@ -282,7 +283,8 @@
   "mcp": {
     "title": "MCP",
     "read": "MCP-Lesezugriff",
-    "writeToken": "Schreib-Tokens erlauben"
+    "writeToken": "Schreib-Tokens erlauben",
+    "tools": "KI darf Aktionen ausführen"
   },
   "detail": {
     "what": "Funktionen",
