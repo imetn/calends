@@ -207,7 +207,9 @@
       "url": "Web sitesi",
       "payments": "Ödemeler",
       "phases": "Plan geçmişi",
-      "share": "Paylaşım"
+      "share": "Paylaşım",
+      "billingStart": "Ücretlendirme başlangıcı",
+      "settledBefore": "Öncesi ödenmiş"
     },
     "batchCount": "{count} adım",
     "createdPeople": "Listenize eklenecek kişiler",
@@ -239,7 +241,9 @@
       "firstAmount": "İlk dönem: {amount}",
       "opening": "Kayıttan önce ödenmiş: {count} dönem",
       "periods": "Kapsar: {list}"
-    }
+    },
+    "on": "Açık",
+    "off": "Kapalı"
   },
   "remote": {
     "title": "Uzak",

@@ -207,7 +207,9 @@
       "url": "웹사이트",
       "payments": "결제 내역",
       "phases": "요금제 기록",
-      "share": "공유"
+      "share": "공유",
+      "billingStart": "청구 시작일",
+      "settledBefore": "이전 납부 완료일"
     },
     "batchCount": "총 {count}단계",
     "createdPeople": "명단에 추가될 사람",
@@ -239,7 +241,9 @@
       "firstAmount": "첫 기간: {amount}",
       "opening": "기록 전 정산: {count}개 기간",
       "periods": "대상 {list}"
-    }
+    },
+    "on": "켬",
+    "off": "끔"
   },
   "remote": {
     "title": "원격",

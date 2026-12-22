@@ -365,7 +365,7 @@ test('投影外与代付对象画中性占位，选择器与人名开关不带�
   assert.doesNotMatch(render({ tree: { type: 'Text', text: 'x' } }), /aria-pressed/);
 });
 
-test('陈列示例：四个界面都通过节点表校验且没有告警，覆盖全部节点，并能用真实渲染器画出', async () => {
+test('陈列示例：每个界面都通过节点表校验且没有告警，覆盖全部节点，并能用真实渲染器画出', async () => {
   const source = readFileSync(join(root, 'examples/plugins/component-gallery/main.js'), 'utf8');
   const surfaces = {};
   const calends = {
@@ -388,6 +388,11 @@ test('陈列示例：四个界面都通过节点表校验且没有告警，覆�
   };
   for (const [id, def] of Object.entries(surfaces)) {
     const params = id === 'person' ? { personId: 'p1' } : { subscriptionId: 'live' };
+    // broken 是故意抛错的界面，用来看宿主的出错与重试
+    if (id === 'broken') {
+      await assert.rejects(def.load({ params, today }), /sample load failure/);
+      continue;
+    }
     const data = await def.load({ params, today });
     const tree = def.render({ data, state: {}, form: () => ({ values: {} }), ctx: { today, params }, t: (k) => k });
     let handle = 0;
@@ -398,11 +403,22 @@ test('陈列示例：四个界面都通过节点表校验且没有告警，覆�
     collect(checked.tree);
     const html = render({ tree: checked.tree }, 'page');
     assert.ok(html.length > 100, id);
+    // 页面的分页默认只画第一页：其余页单独画一遍
+    for (const tab of checked.tree.children?.find((n) => n.type === 'Tabs')?.tabs ?? [])
+      assert.ok(render({ tree: { type: 'Stack', children: tab.children } }, 'page').length > 100, `${id}.${tab.value}`);
   }
   assert.deepEqual(
     NODE_TYPES.filter((type) => !seen.has(type)),
     [],
   );
+});
+
+test('陈列的基础页写的字号与圆角和宿主变量一致', () => {
+  const source = readFileSync(join(root, 'examples/plugins/component-gallery/main.js'), 'utf8');
+  const css = readFileSync(join(root, 'app/src/design-tokens.css'), 'utf8');
+  const listed = [...source.matchAll(/'(--(?:fs|radius)-[a-z0-9]+)': (\d+),/g)];
+  assert.equal(listed.length, 8);
+  for (const [, name, px] of listed) assert.match(css, new RegExp(`${name}: ${px}px;`), name);
 });
 
 test('面板用到的颜色变量在插件界面里都有定义：整页里的面板不会没有底色和边框', () => {

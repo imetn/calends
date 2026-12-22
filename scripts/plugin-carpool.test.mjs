@@ -26,7 +26,7 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const root = new URL('../examples/plugins/', import.meta.url);
 const read = (dir, file) => readFileSync(new URL(`${dir}/${file}`, root), 'utf8');
 const bundleOf = (dir) => JSON.parse(read(dir, 'bundle.json'));
-const STRINGS = ['strings/en.json', 'strings/zh-CN.json'];
+const STRINGS = 'en de es fr id ja ko pt-BR ru tr vi zh-CN zh-HK zh-TW'.split(' ').map((l) => `strings/${l}.json`);
 const PLUGINS = {
   'carpool-bundle': ['main.js', 'icon.svg', ...STRINGS],
   'carpool-calendar': ['main.js', 'icon.svg', ...STRINGS],

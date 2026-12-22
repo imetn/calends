@@ -207,7 +207,9 @@
       "url": "Website",
       "payments": "Payments",
       "phases": "Plan history",
-      "share": "Sharing"
+      "share": "Sharing",
+      "billingStart": "Billing start",
+      "settledBefore": "Paid before"
     },
     "batchCount": "{count} steps",
     "createdPeople": "New people in your roster",
@@ -239,7 +241,9 @@
       "firstAmount": "First period: {amount}",
       "opening": "Settled before tracking: {count} periods",
       "periods": "Covers {list}"
-    }
+    },
+    "on": "On",
+    "off": "Off"
   },
   "remote": {
     "title": "Remote",

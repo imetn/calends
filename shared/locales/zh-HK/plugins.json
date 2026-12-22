@@ -207,7 +207,9 @@
       "url": "網站",
       "payments": "付款紀錄",
       "phases": "計劃歷史",
-      "share": "合租"
+      "share": "合租",
+      "billingStart": "計費起點",
+      "settledBefore": "此前視為已繳"
     },
     "batchCount": "共 {count} 步",
     "createdPeople": "將新建的名冊人員",
@@ -239,7 +241,9 @@
       "firstAmount": "首期：{amount}",
       "opening": "開始記帳前已結清 {count} 期",
       "periods": "涵蓋 {list}"
-    }
+    },
+    "on": "開啟",
+    "off": "關閉"
   },
   "remote": {
     "title": "遠端",

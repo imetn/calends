@@ -207,7 +207,9 @@
       "url": "Situs web",
       "payments": "Pembayaran",
       "phases": "Riwayat paket",
-      "share": "Berbagi"
+      "share": "Berbagi",
+      "billingStart": "Awal penagihan",
+      "settledBefore": "Lunas sebelum"
     },
     "batchCount": "{count} langkah",
     "createdPeople": "Orang baru di daftar Anda",
@@ -239,7 +241,9 @@
       "firstAmount": "Periode pertama: {amount}",
       "opening": "Lunas sebelum pencatatan: {count} periode",
       "periods": "Mencakup {list}"
-    }
+    },
+    "on": "Aktif",
+    "off": "Nonaktif"
   },
   "remote": {
     "title": "Jarak jauh",

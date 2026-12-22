@@ -207,7 +207,9 @@
       "url": "网站",
       "payments": "付款记录",
       "phases": "套餐历史",
-      "share": "合租"
+      "share": "合租",
+      "billingStart": "计费起点",
+      "settledBefore": "此前视为已缴"
     },
     "batchCount": "共 {count} 步",
     "createdPeople": "将新建的名册人员",
@@ -239,7 +241,9 @@
       "firstAmount": "首期：{amount}",
       "opening": "开始记账前已结清 {count} 期",
       "periods": "覆盖 {list}"
-    }
+    },
+    "on": "开启",
+    "off": "关闭"
   },
   "remote": {
     "title": "远程",

@@ -7,6 +7,36 @@
   gap: 12px;
   min-width: 0;
 }
+/* 文案长度由插件和语言决定：没有空格的长串也要能断开，不把页面撑出横向滚动 */
+.pui-surface {
+  overflow-wrap: break-word;
+}
+.pui-surface .btn {
+  height: auto;
+  min-height: var(--ctl-h-md);
+  max-width: 100%;
+  white-space: normal;
+}
+.pui-surface .badge {
+  height: auto;
+  min-height: 22px;
+  max-width: 100%;
+  white-space: normal;
+}
+.pui-surface .seg {
+  max-width: 100%;
+}
+.pui-surface .seg button {
+  display: block;
+  /* 分段是定高胶囊：改成块级后用行高居中，放不下的名称才能省略 */
+  line-height: calc(var(--ctl-h-md) - 4px);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pui-surface .pui-card .car-name {
+  white-space: normal;
+}
 :is(.pui-surface, .pui-stack, .pui-form) > :is(.btn, .icon-btn, .pk-btn, .seg, .badge) {
   align-self: flex-start;
 }
@@ -22,8 +52,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   min-width: 0;
   text-align: left;
+}
+.pui-row > * {
+  min-width: 0;
 }
 button.pui-row {
   margin: 0 -8px;
@@ -240,6 +274,8 @@ button.pui-row:hover {
 }
 .pui-card .car-head > .badge {
   align-self: flex-start;
+  /* 徽标再长也给标题留一半 */
+  max-width: 50%;
 }
 .pui-card-foot {
   display: flex;

@@ -2,37 +2,50 @@
 
 [← README](../README.zh-CN.md) | [English](plugins.md) | [`@calends/plugin-sdk`](../packages/plugin-sdk/README.md)
 
-本手册对应插件 API `^1.0`。文中每个数字都取自宿主源码：契约在 [`shared/plugin-contract.ts`](../shared/plugin-contract.ts)，数据投影在 [`shared/plugin-mask.ts`](../shared/plugin-mask.ts)，服务端在 [`worker/plugins/`](../worker/plugins/)，页面桥在 [`app/src/plugins/`](../app/src/plugins/)。手册与代码不一致时以代码为准，欢迎提 issue。
+本手册对应插件 API `^1.0`。文中每个数字都取自宿主源码：契约在 [`shared/plugin-contract.ts`](../shared/plugin-contract.ts)，数据投影在 [`shared/plugin-mask.ts`](../shared/plugin-mask.ts)，界面节点在 [`shared/plugin-ui.ts`](../shared/plugin-ui.ts)，服务端在 [`worker/plugins/`](../worker/plugins/)，宿主端在 [`app/src/plugins/`](../app/src/plugins/)。手册与代码不一致时以代码为准，欢迎提 issue。
 
 插件从不直接改核心账本。它只读脱敏投影，把自己的数据存进插件存储；要改账本，只能提交提案，由用户在宿主确认卡上逐笔确认。三种部署方式（`install.sh`（systemd）、Docker、Cloudflare Workers）规则完全一致。
 
 ## 1. 快速上手与选择档位
 
-| 你想做的                                                             | 档位   | 运行位置                                                       | 扩展点                                                                                                      |
-| -------------------------------------------------------------------- | ------ | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 换配色、加翻译、补充服务预设、把提醒发到聊天软件                     | Tier 1 | 只在宿主内，不含插件代码                                       | `themes`、`locales`、`catalogs`、`webhooks`                                                                 |
-| 算一张卡片、给编辑器加一节、做一个带自有数据的完整页面、提交改账提案 | Tier 2 | 沙箱 Worker（卡片）或沙箱 iframe（页面），`connect-src 'none'` | `cards`、`editorSections`、`pages`、`rowActions`、`commands`、`collections`、提案                           |
-| 提供汇率、通知渠道、备份位置、导入解析或事件投递                     | Tier 3 | 你自己的 HTTPS 服务器，由宿主发起带 HMAC 签名的请求            | `remote.fxProvider`、`remote.notifyChannel`、`remote.backupStore`、`remote.importerParser`、`remote.outbox` |
+| 你想做的                                                               | 档位   | 运行位置                                            | 扩展点                                                                                                      |
+| ---------------------------------------------------------------------- | ------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 换配色、加翻译、补充服务预设、把提醒发到聊天软件                       | Tier 1 | 只在宿主内，不含插件代码                            | `themes`、`locales`、`catalogs`、`webhooks`                                                                 |
+| 算一张卡片、给编辑器加一节、做带自有数据的页面与详情区块、提交改账提案 | Tier 2 | 沙箱 Worker，`connect-src 'none'`                   | `cards`、`editorSections`、`surfaces`、`actions`、`collections`、提案                                       |
+| 提供汇率、通知渠道、备份位置、导入解析或事件投递                       | Tier 3 | 你自己的 HTTPS 服务器，由宿主发起带 HMAC 签名的请求 | `remote.fxProvider`、`remote.notifyChannel`、`remote.backupStore`、`remote.importerParser`、`remote.outbox` |
 
 能用低档就别用高档。Tier 1 不能读数据、不能写入、不能运行代码。Tier 2 只能读到 `capabilities.data` 授权的内容，且不能联网。Tier 3 与你的服务器通信，每个端点的主机都必须列在 `capabilities.egress` 里。
 
-### 五分钟跑通（Tier 2 页面）
+### 五分钟上手（Tier 2 页面）
 
-1. 新建一个目录，写 `page.html`：
+页面是一种**界面（surface）**：`main.js` 用宿主节点描述它，由 Calends 用自己的组件画出来。插件代码没有 DOM、HTML 和 CSS。
 
-   ```html
-   <main id="app"><p id="out">Loading</p></main>
-   <script>
-     (async () => {
-       const ctx = await calends.getContext();
-       const data = await calends.getData();
-       document.getElementById('out').textContent = `${(data.subscriptions || []).length} subscriptions on ${ctx.today}`;
-       await calends.ui.resize(document.getElementById('app').getBoundingClientRect().height);
-     })();
-   </script>
+1. 建一个目录，写 `main.js`：
+
+   ```js
+   calends.surface('main', {
+     load: async () => ({ subs: (await calends.getData()).subscriptions || [] }),
+     render: ({ data, t }) =>
+       ui.Page({ title: t('title') }, [
+         data.subs.length
+           ? ui.Group(
+               {},
+               data.subs.map((s) =>
+                 ui.Cell({ label: { template: '{name}', vars: { name: ui.SubName({ id: s.id }) } } }, [ui.Money({ value: s.price, currency: s.currency })]),
+               ),
+             )
+           : ui.Empty({ title: t('empty'), kind: 'subscriptions' }),
+       ]),
+   });
    ```
 
-2. 在同一目录写 `bundle.json`，哈希先留空：
+2. 写 `strings/en.json`：
+
+   ```json
+   { "title": "Hello", "empty": "No subscriptions yet" }
+   ```
+
+3. 在旁边写 `bundle.json`，哈希先留空：
 
    ```json
    {
@@ -43,16 +56,18 @@
        "api": "^1.0",
        "tier": 2,
        "capabilities": { "data": ["subscriptions:summary"], "contexts": ["app"] },
-       "contributes": { "pages": [{ "id": "main", "title": "Hello", "entry": "page.html", "icon": "list" }] },
-       "assets": { "page.html": "" }
+       "contributes": { "surfaces": [{ "id": "main", "slot": "nav.page", "title": "Hello", "icon": "list" }] },
+       "main": "main.js",
+       "strings": { "en": "strings/en.json" },
+       "assets": { "main.js": "", "strings/en.json": "" }
      }
    }
    ```
 
-3. 用[打包脚本](#生成-bundlejson)填好哈希并嵌入文件，然后打开 **设置 → 插件 → 从文件安装**，选 `bundle.json`。核对权限卡后安装，页面会出现在侧栏的 **插件** 分组下。
-4. 改完再跑一次脚本，用同一个版本号重装：本地文件安装时，确认后安装卡会提供重装（见[本地调试](#本地调试与-allowreinstall)）。
+4. 用[打包脚本](#生成-bundlejson)填哈希、嵌入文件，然后在**设置、插件、从文件安装**里选 `bundle.json`。看过权限卡后安装，页面出现在侧边栏的**插件**下。
+5. 改完重新跑脚本，装同一个版本即可：本地文件确认后可以重装（见[本地迭代](#用-allowreinstall-做本地迭代)）。
 
-完整参考插件见 [`examples/plugins/resource-ledger`](../examples/plugins/resource-ledger/)：集合、批量写入、失效引用、跳转、提示、提案与主题同步，全部在一个 22 KB 的页面里。
+[`examples/plugins/component-gallery`](../examples/plugins/component-gallery/) 画出了每一种节点；[`resource-ledger`](../examples/plugins/resource-ledger/) 是带集合、表单、批量写入和提案的完整参考。
 
 ## 2. 清单参考与 1.x 兼容承诺
 
@@ -71,8 +86,9 @@
 | `icon`         | 可选，插件图标：从宿主内置白名单 `PLUGIN_ICONS` 中选择（`chart`、`cal`、`list`、`wallet`、`coins`、`receipt`、`file`、`folder`、`bell`、`leaf`、`globe`、`link`、`users`、`swap`、`shapes`、`chart-pie`、`waves`、`import`、`layers`、`sliders`、`tag`、`wrench`），或指向 `assets` 中的随包 `.svg` 文件（≤ 16 KiB，严格以 `<img>` 配合 `sandbox` CSP 隔离展示，拒绝远程图片地址与脚本标签）。无其余资源的纯 Tier 1 插件推荐用内置图标，便于备份恢复到新实例时无需重装资源 |
 | `capabilities` | `{ data, writes, contexts, egress }`，见下文。省略即不读数据、不写入、`contexts: ['app']`、不出站                                                                                                                                                                                                                                                                                                                                                                          |
 | `contributes`  | 至少一项贡献                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `main`         | Tier 2 卡片脚本：`assets` 里的一个 `.js` 路径                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `main`         | 卡片与界面的脚本：`assets` 里的一个 `.js` 路径。声明了 `surfaces` 或 `cards` 时必填                                                                                                                                                                                                                                                                                                                                                                                        |
 | `assets`       | 最多 32 项，路径到小写 SHA-256 十六进制。路径最多 4 段，不含 `..`、`%`、`\`，不以 `/` 开头。类型只认 `js`、`css`、`html`、`json`、`svg`                                                                                                                                                                                                                                                                                                                                    |
+| `strings`      | 可选，语言到 `.json` 资源，见[语言](#语言)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `config`       | 可选，插件设置的 JSON Schema（`type: 'object'`），不得声明宿主保留键                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 顶层、能力、贡献、集合、主题与 Schema 里的未知键一律拒绝，不会被忽略。
@@ -90,37 +106,35 @@
 
 ### 贡献项与上限
 
-| 键               | 上限 | 说明                                                                                                                                                                                        |
-| ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `themes`         | 8    | 只能改 33 个语义颜色令牌，按默认主题校验对比度（正文 4.5，强调色 3.0）                                                                                                                      |
-| `locales`        | 40   | 每包最多 5,000 条，每条 2,000 个字符，不含 `<` 与 `>`。安全、权限与审查卡相关的键（`plugins.`、`oauth.`、`connect.`、`security.` 等前缀）不可覆盖                                           |
-| `catalogs`       | 4    | 每包最多 500 个服务                                                                                                                                                                         |
-| `webhooks`       | 4    | `POST` 或 `PUT`，最多 8 个字段、16 个请求头、8,192 字符的请求体。占位符：`{{digest.*}}`、`{{config.<字段>}}`、`{{secret.<字段>}}`                                                           |
-| `cards`          | 8    | 卡位 `overview`、`report`、`detail`、`public.widget`                                                                                                                                        |
-| `editorSections` | 4    | 订阅编辑器里按 Schema 渲染的一节，数据存在 `plugin_entity`                                                                                                                                  |
-| `pages`          | 4    | `{ id, title, entry, icon? }`，入口是 `.html` 或 `.js` 资源。图标：`chart`、`cal`、`list`、`wallet`、`coins`、`receipt`、`file`、`folder`、`bell`、`leaf`、`globe`、`link`、`users`、`swap` |
-| `views`          | 4    | `{ id, slot, title, entry }`；卡位 `family.mode`（家庭页标签里多一个模式）或 `family.view`（合租页网格、列表旁多一个视图）；入口是 `.html` 或 `.js` 资源                                    |
-| `rowActions`     | 8    | `{ id, title, page }`，带 `?subId=` 打开你的页面                                                                                                                                            |
-| `commands`       | 8    | `{ id, title, page }`，出现在命令面板                                                                                                                                                       |
-| `collections`    | 8    | 见[集合声明](#集合声明)                                                                                                                                                                     |
-| `remote`         | 各 1 | Tier 3 端点                                                                                                                                                                                 |
+| 键               | 上限 | 说明                                                                                                                                              |
+| ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `themes`         | 8    | 只能改 33 个语义颜色令牌，按默认主题校验对比度（正文 4.5，强调色 3.0）                                                                            |
+| `locales`        | 40   | 每包最多 5,000 条，每条 2,000 个字符，不含 `<` 与 `>`。安全、权限与审查卡相关的键（`plugins.`、`oauth.`、`connect.`、`security.` 等前缀）不可覆盖 |
+| `catalogs`       | 4    | 每包最多 500 个服务                                                                                                                               |
+| `webhooks`       | 4    | `POST` 或 `PUT`，最多 8 个字段、16 个请求头、8,192 字符的请求体。占位符：`{{digest.*}}`、`{{config.<字段>}}`、`{{secret.<字段>}}`                 |
+| `cards`          | 8    | 卡位 `overview`、`report`、`public.widget`                                                                                                        |
+| `editorSections` | 4    | 订阅编辑器里按 Schema 画的一节，存在 `plugin_entity`                                                                                              |
+| `surfaces`       | 12   | 见[界面与操作](#界面与操作)                                                                                                                       |
+| `actions`        | 8    | `{ id, on, title, icon?, opens }`                                                                                                                 |
+| `collections`    | 8    | 见[集合声明](#集合声明)                                                                                                                           |
+| `remote`         | 各 1 | Tier 3 端点                                                                                                                                       |
 
-卡片、页面、视图、编辑器分节、行操作与命令的 ID 须符合 `^[a-z][a-z0-9-]{0,31}$`。每个实例最多装 20 个插件。
+贡献项 ID（卡片、编辑器分区、界面、操作）匹配 `^[a-z][a-z0-9-]{0,31}$`。一个实例最多装 20 个插件。
 
 ### 图标规范：卡片 Logo 与导航图标分工
 
 Calends 将**彩色卡片 Logo**与**单色导航图标**拆分为两个独立字段，让插件市场有清晰的产品识别度，同时保持侧边栏克制统一：
 
-| 展示位置                                | 清单字段                   | 允许取值                                                                                                                                                                   | 设计与安全约束                                                                                                                                                                                                                                                  |
-| --------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 插件市场与「已安装」卡片                | `manifest.icon`            | 随包 `.svg` 资源（须在 `assets` 中声明且 ≤ 16 KiB），或宿主内置白名单 `PLUGIN_ICONS`                                                                                       | 推荐提供正方形彩色圆角 SVG（`viewBox="0 0 64 64"`，主体采用 52×52 / `rx="14"` 圆角方块）提升辨识度；由于 `<img>` 隔离加载不继承宿主 `currentColor`，请选用浅色与深色模式都清晰的配色。禁止远程图片地址、`<script>`、`<foreignObject>`、内联事件属性及星形图标。 |
-| 桌面侧边栏、手机「更多」、行操作与 `⌘K` | `contributes.pages[].icon` | 严格限定宿主单色线性图标集 `PLUGIN_PAGE_ICONS`（`chart`、`cal`、`list`、`wallet`、`coins`、`receipt`、`file`、`folder`、`bell`、`leaf`、`globe`、`link`、`users`、`swap`） | 导航区只接受宿主黑白单色图标，自动与 Calends 原生侧栏的线宽、明暗对比及选中实心动画保持一致，不放入彩色图形。用户也可随时在「设置 → 侧边栏」隐藏任意插件页，隐藏后仍可从「已安装」卡片或 `⌘K` 打开。                                                            |
+| 展示位置                          | 清单字段            | 允许取值                                                                                                                                             | 设计与安全约束                                                                                                                                                                                                                                                  |
+| --------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 插件市场与「已安装」卡片          | `manifest.icon`     | 随包 `.svg` 资源（须在 `assets` 中声明且 ≤ 16 KiB），或宿主内置白名单 `PLUGIN_ICONS`                                                                 | 推荐提供正方形彩色圆角 SVG（`viewBox="0 0 64 64"`，主体采用 52×52 / `rx="14"` 圆角方块）提升辨识度；由于 `<img>` 隔离加载不继承宿主 `currentColor`，请选用浅色与深色模式都清晰的配色。禁止远程图片地址、`<script>`、`<foreignObject>`、内联事件属性及星形图标。 |
+| 侧边栏、手机「更多」、操作与 `⌘K` | 界面或操作的 `icon` | 严格限定宿主单色线性图标（`chart`、`cal`、`list`、`wallet`、`coins`、`receipt`、`file`、`folder`、`bell`、`leaf`、`globe`、`link`、`users`、`swap`） | 导航区不放彩色图形。用户可在「设置、侧边栏」隐藏任意插件页，仍能从「已安装」卡片或 `⌘K` 打开。                                                                                                                                                                  |
 
 ### 稳定与实验扩展点
 
-| 跨全部 `1.x` 宿主稳定                          | 实验性（宿主次版本可能调整）                                                                                                                                                                                            |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `theme`、`locale`、`catalog`、`notify.webhook` | `card.overview`、`card.report`、`card.detail`、`public.widget`、`editor.section`、`nav.page`、`row.action`、`palette.command`、`proposal`、`fx.provider`、`notify.channel`、`backup.store`、`importer.parser`、`outbox` |
+| 跨全部 `1.x` 宿主稳定                          | 实验性（宿主次版本可能调整）                                                                                                                                                                             |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `theme`、`locale`、`catalog`、`notify.webhook` | `card.overview`、`card.report`、`public.widget`、`editor.section`、`nav.page`、`row.action`、`palette.command`、`proposal`、`fx.provider`、`notify.channel`、`backup.store`、`importer.parser`、`outbox` |
 
 `1.x` 兼容承诺：在 `1.x` 内，宿主不会移除稳定扩展点，不会把稳定上限收紧到拒收此前合法的稳定插件包，也不会改变任何能力的含义。实验扩展点可能在次版本新增字段或调整结构；此时宿主只跳过不兼容的那一条（例如签名目录里的单个条目），不会拖垮整份目录。对稳定扩展点的破坏性变更需要 API `2.0`，声明 `^1.0` 的插件不会与之匹配。
 
@@ -160,7 +174,7 @@ Schema 子集：`type`（`boolean`、`integer`、`number`、`string`、`date`、
 ### 集合演进规则
 
 - 新增集合、新增可选属性、放宽约束都是安全的。
-- 存储数据的含义变了就递增 `schemaVer`。旧记录保留旧的 `schemaVer`，读取时要做兼容，必要时在页面里迁移。即使库里记录的结构版本比当前声明旧或新，备份照样能恢复。
+- 存储数据的含义变了就递增 `schemaVer`。旧记录保留旧的 `schemaVer`，读取时要做兼容，必要时在插件里迁移。即使库里记录的结构版本比当前声明旧或新，备份照样能恢复。
 - **索引不可变。** 对已有的集合 ID，索引字段名与编码族（`s` 对应 string 与 date，`n` 对应 number 与 integer，`b` 对应 boolean）永远不能变：安装时返回 `400 collection_indexes_immutable`，回滚时返回 `409`。要换索引，新建一个集合 ID 再搬数据。
 - 移除一个集合、之后又带着索引加回来：只要库里还有更早声明留下的记录（含软删除），就会被拒绝，因为那些记录是按更早的声明编码的。先硬删除残留记录，或换一个新 ID。
 
@@ -188,7 +202,7 @@ Schema 子集：`type`（`boolean`、`integer`、`number`、`string`、`date`、
 { "id": "demo-pkg-1", "version": 3, "schemaVer": 1, "data": { "name": "Family plan" }, "createdAt": "...", "updatedAt": "...", "danglingRefs": [] }
 ```
 
-| 路由                                                                            | 桥接调用                                                              | 说明                                                                  |
+| 路由                                                                            | 插件调用                                                              | 说明                                                                  |
 | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `GET /api/plugins/:id/records/:collection?...`                                  | `calends.records.query(collection, filter)`                           | 返回 `{ records, nextCursor }`                                        |
 | `GET /api/plugins/:id/records/:collection/:recordId`                            | `calends.records.get(collection, id)`                                 | 软删除的记录返回 404                                                  |
@@ -210,7 +224,7 @@ Schema 子集：`type`（`boolean`、`integer`、`number`、`string`、`date`、
 
 索引属性缺失或为 `null` 时不写索引值，这些记录不会被索引条件匹配到。
 
-查询参数（在桥上作为 `filter` 对象传入）：
+查询参数（作为 `filter` 对象传入）：
 
 - `idx1`、`idx2`、`idx3`：精确匹配。直接传原值，宿主按索引类型编码（布尔值用 `true`/`false`/`1`/`0`，数字按文本传）。
 - `idx1Gte`、`idx1Lte`：第一个索引上的闭区间，适合日期与金额。
@@ -233,7 +247,7 @@ Schema 子集：`type`（`boolean`、`integer`、`number`、`string`、`date`、
 
 一批最多 50 条操作，每条是 `{ op: 'put', collection, recordId, data, expectedVersion? }` 或 `{ op: 'delete', collection, recordId, expectedVersion?, hard? }`。同一批里 `(collection, recordId)` 只能出现一次（`400 duplicate_batch_key`）。整批是一个数据库事务：任一 CAS、配额或预算检查失败，全部回滚。
 
-| 状态码 | 代码                  | 页面里看到的消息                          | 含义                             |
+| 状态码 | 代码                  | 服务端消息                                | 含义                             |
 | ------ | --------------------- | ----------------------------------------- | -------------------------------- |
 | 409    | `write_conflict`      | `record changed elsewhere`                | CAS 检查失败                     |
 | 413    | `quota_exceeded`      | `plugin record quota exceeded`            | 超出单插件或全实例配额           |
@@ -242,7 +256,7 @@ Schema 子集：`type`（`boolean`、`integer`、`number`、`string`、`date`、
 | 400    | `invalid_record`      | `record does not match collection schema` | Schema 校验失败                  |
 | 400    | `too_many_operations` | `at most 50 operations`                   | 批量过长                         |
 
-HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，`message` 就是上表的 `error` 文字，按消息匹配即可。
+HTTP 调用方拿到 `{ error, code }`。在插件里，调用以带 `code` 的 `Error` 拒绝（上表的代码，或 `forbidden`、`not_found` 这类宿主代码），按 `code` 判断，不要匹配文字。
 
 ### 软删除、复活与硬删除
 
@@ -271,77 +285,138 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 | `share:summary`         | `shares`：订阅 ID、角色、座位数、成员数、规则币种与周期                                                                                                                                                                                                                                                                                                                                                                                                         | 是    | 否     | 否       | 中                      |
 | `share:collections`     | `shareCollections`：每位成员的状态、币种、`pendingAmount`、`paidCount`、`fee`、`feeCurrency`、`billEvery`、`joined`、`left`、`paidThrough`、`dueFor`，最近最多 60 条 `receipts`（`{ id, date, amount, currency, periods?, hasFile? }`）与 `receiptsTruncated`（时间窗内更早的收款没列出时为 `true`）；宿主有文件列表时 `hasFile` 为 `true` 或 `false`，没有时不给这一项；不含备注与联系方式。算不出的值为 `null`，缺收费数据的成员按 `owed`，绝不当成 `settled` | 是    | 否     | 否       | 高（`member-pii-read`） |
 
-`cron` 包括定时任务与事件投递。`public` 上下文里永远只有 `public:projected` 生效。读取任何数据的 Tier 2 或 Tier 3 插件都会标为高风险（`executable-data-read`），带页面、提案、远程钩子或 MCP 可读集合的插件同样如此。升级时新增投影、上下文、出站主机、风险原因或新的 MCP 可读集合，都会要求用户重新授权（`risk_expansion`）。
+`cron` 包括定时任务与事件投递。`public` 上下文里永远只有 `public:projected` 生效。读取任何数据的 Tier 2 或 Tier 3 插件都会标为高风险（`executable-data-read`），提案、远程钩子、读取人员或收款、读数据同时声明出站、固定目的地的 Webhook、MCP 可读集合也各自记一条风险原因。升级时新增投影、上下文、出站主机、风险原因或新的 MCP 可读集合，都会要求用户重新授权（`risk_expansion`）。
 
-## 4. 独立页桥接与视觉融合
+## 4. 界面与原生 UI
 
-`nav.page` 运行在 `/api/plugins/page-boot` 里：这是宿主自写的引导页，装在 `<iframe sandbox="allow-scripts">` 中。你的页面因此处于不透明来源，没有 Cookie、没有同源存储，CSP 为 `default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`。宿主取回入口文件、按清单核对 SHA-256 后，再把源码交给这个帧。
+插件界面就是数据。`main.js` 返回一棵节点树，宿主按 [`shared/plugin-ui.ts`](../shared/plugin-ui.ts)（节点与属性的唯一清单）校验，再用应用自己的 React 组件画出来。主题、深色模式、字号与间距随之而来。
 
-### `window.calends`
+### 界面与操作
 
-| 调用                                                  | 需要                                    | 返回                                                                                                                          |
-| ----------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `getContext()`                                        | 无                                      | `{ pluginId, pageId?, slot?, viewId?, subId?, today, locale, theme, tokens }`；视图拿到的是 `slot` 与 `viewId`，没有 `pageId` |
-| `getData({ from?, to? })`                             | `capabilities.data`                     | `app` 上下文下按授权生成的投影；`from`、`to`（`YYYY-MM-DD`）限定 `charges` 的时间窗                                           |
-| `kv.get(key)`、`kv.set(key, value)`、`kv.delete(key)` | `plugin:kv`                             | 值或 `null`、`true`、`true`                                                                                                   |
-| `records.query/get/put/delete/batch`                  | `plugin:records`                        | 见[存储](#记录结构与接口)                                                                                                     |
-| `ui.resize(height)`                                   | 无                                      | 夹紧后的 `{ height }`                                                                                                         |
-| `ui.toast(message, tone?)`                            | 无                                      | `true`                                                                                                                        |
-| `ui.navigate({ subscriptionId })`                     | `subscriptions:summary`                 | `{ ok: true }`                                                                                                                |
-| `propose(action, args)` 或 `propose({ steps })`       | `proposal:write`                        | 用户决定后返回 `{ confirmed, results? }`；`results` 按步列出，含新建出的 ID                                                   |
-| `proposeBatch(steps)`                                 | `proposal:write`                        | 同 `propose({ steps })`                                                                                                       |
-| `ui.attachReceiptFiles(targets)`                      | `proposal:write` 与 `share:collections` | 打开宿主的文件选择卡，把一个文件挂到最多 8 条收款 `{ subId, date, receiptId }` 上（收款日期须对得上），返回 `{ attached }`    |
-| `ui.setModal(open)`                                   | 无                                      | `{ ok, visibleTop, visibleHeight, viewportHeight }`：帧内用户看得见的区域，用来把弹窗居中                                     |
-| `ui.onModalDismiss(fn)`                               | 无                                      | 弹窗打开期间用户点宿主遮罩或按 Esc 时调用 `fn`；返回取消订阅函数                                                              |
+`contributes.surfaces` 声明界面出现在哪里：
 
-`kvGet` 与 `kvSet` 作为 `kv.get`、`kv.set` 的别名保留。
+| `slot`                 | 位置                     | `params`         | 额外字段                    |
+| ---------------------- | ------------------------ | ---------------- | --------------------------- |
+| `nav.page`             | 侧边栏与「更多」里的整页 | 无               | `icon`                      |
+| `family.mode`          | 合租页多一个模式         | 无               |                             |
+| `family.view`          | 网格、列表旁多一个视图   | 无               |                             |
+| `subscription.section` | 订阅详情末尾的区块       | `subscriptionId` | `when: { refs }`            |
+| `person.section`       | 人员详情末尾的区块       | `personId`       | `when: { refs }`            |
+| `sheet`                | 插件或操作打开的弹层     | 你传入的内容     | `size`：`narrow` / `detail` |
 
-宿主侧强制的规则（帧内的检查只为尽早报错，父窗口会全部复核）：
+每个插件最多 12 个界面。`when.refs` 写你的某个声明了 `refs.subscriptionIdFields` 或 `refs.personIdFields` 的集合名：只有被它引用的对象才启动 Worker。一个详情页每个插件最多一个区块、总共最多四个，滚动到附近才加载。插件弹层最多叠两层。
 
-- 单次调用 15 秒超时；每个打开的界面最多 16 个挂起调用、每秒最多 20 次（`propose`、`close` 等需要点击许可的操作不计入）。参数序列化后最多 64 KiB。帧卸载时所有挂起调用立即拒绝。
-- `ui.resize`：只认有限正数，夹到 `[320, 8000]` px，每帧最多生效一次，变化小于 2 px 不处理。超过 8000 px 时帧内滚动。
-- `ui.toast`：去掉控制、零宽与 Bidi 字符，最多 120 个字符，语气只有 `info`、`success`、`warning`（没有 `error`，不带操作按钮），只在页面可见时可发，每秒最多 1 次。提示前会加上插件名，并原地替换你上一条提示。
-- `ui.navigate`：每次挂载只能用一次，确认卡打开时拒绝。只会打开存在的非代付订阅，且无论 ID 是否存在都返回 `{ ok: true }`，无法用来探测 ID。详情页打开后 500 ms 内忽略点击、触摸与回车，防止时机型点击劫持。
-- `propose`：同一时间只开一张确认卡；只允许 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share` 与 `save_share_member`（不含删除）。一个批次 1 到 8 步，在同一份草稿上按顺序预演，确认时一起写入，要么全成要么全不成；请求体最多 32 KiB。除 `create_subscription` 外都要传订阅的精确 `id`；成员按 ID 或唯一的同名认，名册人员只认 ID；代付订阅不可见。`set_share` 只能把角色设为 `owner`，不能用在你只是参与的合租上，`rule_from` 不得早于今天，`seats` 不得少于在座成员加车主，`since` 与 `collect_from` 只能在还没设过时设置；`save_share_member` 不得传 `id`、`null` 或空白文字，更新已有成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 与不早于今天的 `fee_from`。`record_receivable` 只记合租收款（不许 `kind: 'proxy'`、不许 `person`），`update_subscription` 不得设 `shift_billing`。提案失败时只返回固定错误码（`invalid_proposal`、`not_found`、`action_forbidden`、`proposal_scope`、`rate_limited` 等），不带任何账本文字。每个插件每小时最多 20 个提案、30 次失败请求，每个 10 分钟后失效；预演后涉及的订阅若有改动，确认会失败。确认卡逐步显示宿主自己 dry run 出的差异，绝不显示你的文字，合租的每项改动与本批将新建的名册人员都会列出。创建提案的请求 15 秒超时，等待用户确认不计时。
-- `ui.setModal(true)`：宿主用 `--backdrop` 盖住帧外的全部区域，把帧提到工具栏之上、去掉帧的圆角并锁住背后页面的滚动，你自己的遮罩（用 `var(--backdrop)`）和宿主的拼成一整块。窗口尺寸变化后再调一次可刷新可见区域；`ui.setModal(false)`、卸载或崩溃都会全部复原。宿主的确认卡或选图卡打开时，宿主外围遮罩自动让开，两层不叠加。
-- `ui.attachReceiptFiles`：文件由用户在宿主卡片里选，插件拿不到文件内容。一起挂上的几条收款在查重时算同一张凭证，一张截图对应多位成员不会被标成重复凭证。
+`contributes.actions`（最多 8 个）是 `{ id, on, title, icon?, opens }`：`on` 为 `subscription` 或 `palette`，`opens` 指向你的某个 `nav.page` 或 `sheet` 界面。
 
-### 主题令牌
+界面与应用内卡片要求 `capabilities.contexts` 含 `app`，`main` 必须是 `.js` 资源。公开页访客永远不运行它们。
 
-宿主从自己的根元素读取计算值，用 `style.setProperty` 推送到你页面的 `:root`：
+### 界面定义
 
-| 分组 | 令牌                                                                    |
-| ---- | ----------------------------------------------------------------------- |
-| 表面 | `--bg`、`--bg-elevated`、`--surface`、`--sidebar`、`--card`、`--card-2` |
-| 文字 | `--label`、`--label-2`、`--label-3`、`--ink`、`--on-ink`                |
-| 线条 | `--line`、`--sep`                                                       |
-| 强调 | `--accent`、`--accent-solid`、`--orange`、`--green`、`--red`            |
-| 填充 | `--fill`、`--fill-2`、`--gray-7`、`--gray-8`、`--gray-9`、`--backdrop`  |
-| 未付 | `--unpaid-hatch`、`--unpaid-line`、`--unpaid-border`                    |
-| 金额 | `--gain`、`--loss`（跟随用户的红涨绿跌偏好）                            |
-| 圆角 | `--radius-sm`、`--radius-md`、`--radius-lg`、`--radius-pill`、`--r`     |
-| 字体 | `--font-sans`、`--font-mono`                                            |
+```js
+calends.surface('main', {
+  load: async ({ params, today }) => ({ rows: (await calends.records.query('entries', {})).records }),
+  init: ({ data }) => ({ picked: null }),
+  render: ({ data, state, form, ctx, t }) => ui.Page({ title: t('title') }, []),
+});
+```
 
-值里含 `url(`、`var(`、`@import`、`expression(`、`;`、`{`、`}`、`<`、`>`、`\` 或控制字符的一律丢弃，超过 300 个字符的也丢弃。CSS 里请写带兜底的 `background: var(--card, #f9f9f9)`。用户切换亮暗、主题包或涨跌配色时，宿主会重推新值、更新 `getContext().tokens`，并派发带 `detail: { theme, tokens }` 的 `calends:theme` 事件。
+- `load` 可以异步，用来读数据。账本、本插件数据、日期或语言变化时重跑。
+- `init` 只跑一次，返回初始 `state`。
+- `render` 必须同步，返回节点或 `null`（区块返回 `null` 时不占位置）。
+- `ctx` 含 `params`、`today`、`locale`、`compact`、`readonly`、`slot`、`surfaceId`。
 
-### 禁用了什么、为什么
+事件处理函数之外只能调用 `calends.getData()`、`calends.records.get/query` 与 `calends.kv.get`。
 
-| 禁用                                                                   | 原因                                                                          |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `fetch()`、XHR、WebSocket、EventSource                                 | `connect-src 'none'`：账本数据不能经你的页面离开设备                          |
-| `RTCPeerConnection` 等 WebRTC 接口                                     | WebRTC 能绕过 `connect-src`；引导脚本在你的代码运行前就删除并锁死它们         |
-| 外链 `<script src>`、`<link>`、`<base>`、`<meta http-equiv>`、`<form>` | 挂载前移除；只运行你打包并核对过哈希的源码                                    |
-| 任何时候创建的 `<iframe>`、`<frame>`、`<object>`、`<embed>`            | 嵌套帧会拿到一份带完整 WebRTC 的新 window；创建时直接抛错，插入的节点立即移除 |
-| `localStorage`、`sessionStorage`、IndexedDB、Cookie                    | 不透明来源没有持久存储；请用 `kv` 或 `records`                                |
-| 远程字体与图片                                                         | 只允许 `data:` 与 `blob:` 地址                                                |
+### 节点
 
-页面里的 `Cmd+K`/`Ctrl+K` 与 `Esc` 会转交给宿主。
+| 类别 | 节点                                                                                                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 布局 | `Page`、`Sheet`、`Panel`、`Group`、`Cell`、`Stack`、`Row`、`Grid`、`Tabs`、`Seg`                                                                                                                  |
+| 展示 | `Text`、`Badge`、`Hint`、`Money`、`Date`、`Metrics`、`Notice`、`Empty`、`Table`、`EntityCard`、`Timeline`、`MonthGrid`                                                                            |
+| 实体 | `SubIcon`、`SubIcons`、`SubName`、`SubLink`、`PersonName`、`PersonAvatar`、`PersonAvatars`                                                                                                        |
+| 操作 | `Button`、`IconButton`、`ConfirmButton`、`Menu`                                                                                                                                                   |
+| 表单 | `Form`、`MoneyField`、`DateField`、`TextField`、`NoteField`、`NumberField`、`CurrencyField`、`SelectField`、`ToggleField`、`StepperField`、`ChipsField`、`SubPicker`、`PersonPicker`、`CheckList` |
 
-### 沙箱 Worker 里的卡片
+精确属性见 SDK 的 `UIProps`。需要留意：
 
-卡片运行在 `/api/plugins/sandbox-boot`（`sandbox="allow-scripts"`、`connect-src 'none'`）里的 Web Worker 中。宿主依次尝试 `blob:` Worker、`data:` Worker，最后是锁死的 `/api/plugins/worker-host` 页面里的 `data:` Worker。都起不来时卡片按失败关闭并显示错误；插件代码在任何情况下都不会在页面主线程上运行。Worker 里的 `fetch`、`XMLHttpRequest`、`WebSocket`、`importScripts`、`indexedDB`、`caches`、嵌套 `Worker` 等全局对象都已删除。
+- 带 `onPress` 的节点、列表的行与项都要稳定的 `key`，缺了这一行不画。
+- `Money` 给 `value` 加 `currency`，或给 `parts` 让宿主折算到本位币。`value: null` 画短横线，绝不当作 `0`。
+- 实体节点只收 ID，只画已授权数据范围内的对象；其余（含代付订阅）画中性占位。
+- 文案可以是 `{ template, vars }`，`vars` 用 `Money`、`Date`、`SubName`、`PersonName` 节点，各语言保有自己的语序。
+- `Timeline` 行给 `segments`，或只给 `subscriptionId` 让宿主按扣款画（需要 `subscriptions:charges`，前后各三年）。
 
-## 5. 硬性限制与安全约束速查
+### 表单
+
+`render` 里用 `form(id, initial)` 声明表单并取当前 `values`，`ui.Form({ id, onSubmit, onChange, errors }, 字段)` 画出来。草稿归宿主：正在输入的内容不会被覆盖，输入法组字不被打断。
+
+- `onChange` 收 `{ name, values }`：文本和数字字段停止输入 120 ms 后触发，其余控件立即触发。
+- `onSubmit` 只收当前画出来的字段。空字段不出现，绝不是 `0`。读不成数字的草稿会挡住提交。
+- 返回 `errors`（`{ 字段: 文案 }`、`{ 字段: { 项: 文案 } }`，`_` 为整张表单）即可显示；改过的字段错误随即消失。
+- `api.form(id).set(values)` 改值，`markSaved()` 标记已保存。换掉 `Form` 的 `key` 会重置。
+- 提交等于眼前所见：从看到到点击之间自动金额（`MoneyField` 的 `placeholder`）变了，本次提交取消，需再点一次。写在 `Text` 里的金额不在这项检查内。
+
+### 事件与操作许可
+
+处理函数是 `(payload, api)`。`api` 提供：
+
+| 调用                                                                        | 需要                                             |
+| --------------------------------------------------------------------------- | ------------------------------------------------ |
+| `setState(patch)`、`form(id)`                                               | 无                                               |
+| `records.put/delete/batch`、`kv.set/delete`                                 | `plugin:records`、`plugin:kv`                    |
+| `open(sheetId, params)`、`close(value)`                                     | 一次真实点击                                     |
+| `propose(action, args)`、`proposeBatch(steps)`                              | `proposal:write` 与真实点击                      |
+| `openCore('subscription' \| 'member', ids)`、`navigate({ subscriptionId })` | 对应数据范围与真实点击                           |
+| `attachReceiptFiles(targets)`                                               | `proposal:write`、`share:collections` 与真实点击 |
+
+一次真实点击发一张 15 秒有效的许可，第一个这类调用就用掉。定时器、`load` 和防抖触发的表单变更没有许可。
+
+`propose` 的结果是 `{ status: 'confirmed', results, synced }`、`{ status: 'cancelled' }` 或 `{ status: 'unknown', proposalId }`。`unknown` 时表单锁住：不要自行再提交同一笔写入。`open` 在弹层关闭时返回。
+
+`propose` 只接受 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share`、`save_share_member`（没有删除），1 到 8 步一起写入或都不写。代付订阅对它不可见。确认卡展示宿主自己算出的差异，不展示你的文字，按钮在前 500 ms 不可点。`set_share` 只能把并非仅参与的订阅设为 `owner`，`rule_from` 不早于今天，`seats` 不少于在车成员加车主；更新成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 和不早于今天的 `fee_from`。`record_receivable` 只记合租收款，`update_subscription` 不可设 `shift_billing`。
+
+### 语言
+
+`manifest.strings` 把语言映射到 `{ 键: 文案 }` 的 `.json` 资源。宿主依次取应用语言、其主语言、`en`、第一个；`t(key, { name })` 填 `{name}`。`t` 没有复数规则，带数量的句子要写成任何数字都通顺。界面与操作标题写成 `{ default, "<语言>": ... }`，每个最多 40 字、最多 20 种语言。`manifest.name` 和 `description` 是纯字符串，不能本地化。Calends 支持 `de`、`en`、`es`、`fr`、`id`、`ja`、`ko`、`pt-BR`、`ru`、`tr`、`vi`、`zh-CN`、`zh-HK`、`zh-TW`。
+
+### 出错时
+
+`load`、`render` 或事件处理抛错时，宿主显示重试或出错状态，并往浏览器控制台写一条记录：
+
+```text
+[calends plugin dev.example.hello] surface main load-failed: TypeError: data.map is not a function
+  at main.js:3:18
+```
+
+节点树被拒绝时，记录里有插件 ID、界面 ID 和出错的位置。连续崩溃三次后插件暂停，刷新页面恢复。
+
+## 5. 界面约定
+
+### 建议
+
+这一节不会拦安装，只是让插件看起来像 Calends 的一部分。[`component-gallery`](../examples/plugins/component-gallery/) 的「基础」页展示宿主使用的颜色语气、字号、间距与圆角。
+
+| 主题       | 推荐                                                                  | 避免                                          |
+| ---------- | --------------------------------------------------------------------- | --------------------------------------------- |
+| 说明小字   | `Cell({ label: '备份' }, [开关])`，`sub` 只放上次备份时间这类实时状态 | 用 `sub` 或 `Group.foot` 解释开关或规则的含义 |
+| 重复数字   | 一页里同一个合计只出现一次，名称和正负号一致                          | `Metrics` 里一次，面板标题里又一次            |
+| 金额       | `ui.Money({ value, currency })`，不知道就给 `value: null`             | `ui.Text({ text: '¥' + (x \|\| 0) })`         |
+| 名称       | `ui.SubName({ id })`、`ui.PersonName({ id })`                         | 把名称抄进自己的记录再打印出来                |
+| 颜色语气   | 逾期用 `loss`，等别人处理用 `warn`，收入用 `gain`（红绿跟随用户设置） | 把语气当装饰                                  |
+| 按钮       | 一个视图一个 `primary`，删除用 `ConfirmButton`                        | 多个主按钮；删除放在普通 `Button` 上          |
+| 选项       | 两到四个短名称用 `Seg`，更多用 `SelectField`                          | 在 `Seg` 里写句子                             |
+| 徽标       | 一个词或一个数                                                        | 在 `Badge` 里写一句话                         |
+| 没有内容   | `ui.Empty({ title })`，区块返回 `null`                                | 用 `Notice` 介绍功能怎么用                    |
+| 图标与符号 | 用宿主图标                                                            | 用星星、闪光或 emoji 做装饰                   |
+
+### 宿主强制规则
+
+- 节点只表达语义：没有样式、类名、颜色、像素、HTML、URL 属性，未知属性被丢弃。
+- 未知节点、类型错误或超限，整棵树被拒绝。
+- 账本只能经用户确认的提案改动；打开、提案、跳转需要真实点击。
+- 实体节点只画已授权数据范围内的对象。
+- 未知的金额与日期是 `null`，画短横线。
+
+## 6. 硬性限制与安全约束速查
 
 ### 资源与插件包
 
@@ -378,21 +453,20 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 
 配额检查只拦截让用量变大的批次，所以即使已经超额，缩小记录与删除也总能成功。
 
-### 沙箱与桥接
+### 沙箱、会话与界面
 
-| 限制          | 数值                                                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 卡片计算      | 每次 500 ms，超时即终止 Worker；连续 3 次失败后本次会话内熔断                                                                  |
-| 卡片输出      | `CardSpec` 32 KiB、嵌套 8 层、20 行或 20 项、趋势 366 个点、每页 4 张、标题 60 个字符、文字 160 个字符；Worker 原始回复 64 KiB |
-| 桥接调用超时  | 15 秒                                                                                                                          |
-| 挂起调用      | 16                                                                                                                             |
-| 每秒调用      | 20                                                                                                                             |
-| 调用参数      | 64 KiB                                                                                                                         |
-| 提示          | 每秒 1 次，120 个字符                                                                                                          |
-| `ui.resize`   | `[320, 8000]` px                                                                                                               |
-| `ui.navigate` | 每次挂载 1 次，之后 500 ms 点击屏蔽                                                                                            |
-| 页面握手      | 10 秒，超时显示重试                                                                                                            |
-| 提案          | 每个插件每小时 20 个，有效期 10 分钟，参数 16 KiB                                                                              |
+| 限制     | 数值                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------ |
+| 卡片计算 | 每次 500 ms，超时终止 Worker；连续失败 3 次本次会话停用该插件                                                      |
+| 卡片输出 | `CardSpec` 32 KiB、深度 8、20 行或条目、366 个趋势点、每页 4 张卡、标题 60 字、文本 160 字；Worker 原始回复 64 KiB |
+| 节点树   | 256 KiB、4,000 节点、深度 16、单段文字 500 字、单个列表 1,000 条、16 个表单、每秒 10 棵树                          |
+| 会话     | 每个插件一个 Worker，同时 4 个；不可见的先回收                                                                     |
+| 看门狗   | 处理函数须在 2 秒内交还控制；连续崩溃 3 次停用插件                                                                 |
+| 调用     | 超时 15 秒、每个界面同时 16 个且每秒 20 次、参数 64 KiB                                                            |
+| 点击许可 | 15 秒，用一次                                                                                                      |
+| 提案     | 每插件每小时 20 个、有效 10 分钟、请求体 32 KiB                                                                    |
+
+插件代码运行在锁定页面（`sandbox="allow-scripts"`、不透明来源、`connect-src 'none'`）里的 Web Worker 中。`fetch`、`XMLHttpRequest`、`WebSocket`、`importScripts`、`indexedDB`、`caches`、嵌套 `Worker` 等全局对象已删除。起不了 Worker 时插件直接失败，代码绝不跑在页面主线程上。
 
 ### 公开页
 
@@ -416,7 +490,7 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 - **换来源**：来源键为 `official`、`local`、`github:<owner>/<repo>`（小写，忽略 Tag）或 `registry:<origin><path>`。用另一来源的包替换已装插件需要显式同意（`409 source_conflict`），之后会清掉宿主授权（`mcpReadEnabled`、`mcpAllowWriteToken`、`outboxEnabled`）、已存密钥与待发事件。
 - **回滚**：每次版本变化都把上一版本的元数据存进单个槽位。`GET /api/plugins/:id/rollback/preview` 报告风险、缺失资源与库里更新的 `schemaVer`；`POST /api/plugins/:id/rollback` 带 `{ expectedCurrentVersion, acceptRiskExpansion? }` 原子切回并清空槽位。资源缺失时返回 `409 rollback_assets_missing`。
 
-## 6. 最佳实践与反模式
+## 7. 最佳实践与反模式
 
 ### 领域数据与核心账本并存
 
@@ -443,8 +517,7 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 - `write_conflict`（409）：重新读取记录，显示最新值，让用户重试。新建时用 `expectedVersion: 0`，双击也不会建出重复记录。
 - `quota_exceeded`（413）：告诉用户并提供清理入口。软删除不释放配额，硬删除才释放。
 - `rate_limited`（429）：每日预算在 UTC 00:00 重置。把相关写入合成一批，不要每次按键都写。
-- 桥返回 `rate limited` 或 `too many pending calls`：去抖并等待调用完成，不要在循环里狂发。
-- 提示每秒只能发 1 次；主要反馈请放在页面内的状态行。
+- 调用因频率或并发上限被拒：去抖并等待调用完成，不要在循环里狂发。
 
 ### 本地调试与 allowReinstall
 
@@ -452,18 +525,12 @@ HTTP 调用方拿到 `{ error, code }`。在页面里，桥以 `Error` 拒绝，
 
 开发时请用一个独立的测试实例和虚构数据，绝不要把实验中的插件装到真实账本上。
 
-### 页面
-
-- `ui.resize` 量你的内容元素，不要量带 `min-height: 100vh` 的 `document.body`：iframe 变高、视口跟着变高，高度永远停不下来。
-- 用 `textContent` 构建 DOM；即使在沙箱里，也不要把记录数据变成标记。
-- 如果你用令牌值算过什么，在 `calends:theme` 时重新渲染。
-
-## 7. 打包、GitHub 发布与社区收录
+## 8. 打包、GitHub 发布与社区收录
 
 ### 插件包格式
 
 ```json
-{ "manifest": { "...": "...", "assets": { "page.html": "<sha256 hex>" } }, "assets": { "page.html": "<文件原文>" } }
+{ "manifest": { "...": "...", "assets": { "main.js": "<sha256 hex>" } }, "assets": { "main.js": "<文件原文>" } }
 ```
 
 `assets` 里的每个键都必须在 `manifest.assets` 中声明，值是该文件 UTF-8 原文的 SHA-256；声明过的资源也必须都在包里。插件包不得含 `secrets`、预设的 Webhook 字段或宿主保留键。只接受文本资源：`js`、`css`、`html`、`json`、`svg`。

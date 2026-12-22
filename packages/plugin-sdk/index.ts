@@ -460,7 +460,10 @@ export function compareSemver(a: string, b: string): -1 | 0 | 1 {
 
 // ---------- Native UI nodes ----------
 
-/** Every node type main.js can build with the global `ui`, for example ui.Text({ text: 'Hi' }) */
+/**
+ * Every node type main.js can build with the global `ui`, for example ui.Text({ text: 'Hi' }).
+ * Surfaces, forms, events and click permits, languages and UI conventions: docs/plugins.md, sections 4 and 5.
+ */
 export const UI_NODE_TYPES = [
   'Page',
   'Sheet',

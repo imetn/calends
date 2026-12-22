@@ -421,6 +421,7 @@ export class SurfaceInstance {
     session.post({
       type: 'open',
       iid: this.iid,
+      plugin: this.host.pluginId,
       surface: this.options.surface,
       params: this.options.params,
       ctx: { ...this.ctx, params: this.options.params, surfaceId: this.options.surface },
@@ -450,11 +451,14 @@ export class SurfaceInstance {
     this.received = rev;
     const result = parseUITree(raw);
     if (!result.ok) {
-      this.pool.log(`plugin ${this.host.pluginId}: tree rejected ${result.issues.map((i) => `${i.path} ${i.code}`).join('; ')}`);
+      this.pool.log(
+        `plugin ${this.host.pluginId} surface ${this.options.surface}: tree rejected ${result.issues.map((i) => `${i.path} ${i.code}`).join('; ')}`,
+      );
       if (!this.snap.tree) this.failed('invalid-tree');
       return false;
     }
-    if (result.warnings.length) this.pool.log(`plugin ${this.host.pluginId}: ${result.warnings.map((i) => `${i.path} ${i.code}`).join('; ')}`);
+    if (result.warnings.length)
+      this.pool.log(`plugin ${this.host.pluginId} surface ${this.options.surface}: ${result.warnings.map((i) => `${i.path} ${i.code}`).join('; ')}`);
     const tree = shareTree<UINode | null>(this.snap.tree, result.tree);
     this.workerRev = rev;
     this.basis = isObject(forms) ? (forms as Record<string, number>) : {};
@@ -530,7 +534,7 @@ export class SurfaceInstance {
   reportError(code: string): void {
     if (code === 'load-failed' && this.snap.tree) return this.notice('reload_failed');
     if (code === 'handler-failed') return this.notice('handler_failed');
-    this.pool.log(`plugin ${this.host.pluginId}: ${code}`);
+    this.pool.log(`plugin ${this.host.pluginId} surface ${this.options.surface}: ${code}`);
     if (!this.snap.tree) this.failed(code);
   }
 }

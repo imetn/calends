@@ -54,7 +54,9 @@ function workerClass(clock, blobs, spawned) {
       this.hung = false;
       spawned.push(this);
       const listeners = [];
+      this.printed = [];
       const ctx = {
+        console: { error: (...args) => this.printed.push(args.join(' ')) },
         origin: 'null',
         Date: { now: clock.now },
         setTimeout: clock.setTimeout,
@@ -752,4 +754,30 @@ test('调用上限按界面计：读满额度仍有上限，但不挡同一次�
   await t.clock.advance(300);
   for (const x of [a, b]) assert.match(text(x, 'log'), /^1\d\/ok\|(rate_limited\|)?too_many_calls$|^20\/ok\|rate_limited$/);
   assert.equal(seen.length, 2);
+});
+
+test('load / render / 事件处理抛错：控制台带插件与界面 id 和 main.js 行号，抛出对象时不打内容', async () => {
+  const t = setup();
+  const source = [
+    "calends.surface('boom-load', { load: () => { throw new TypeError('fictional load failure'); }, render: () => null });",
+    "calends.surface('boom-render', { render: () => { throw { name: 'Fictional Person', amount: 42 }; } });",
+    "calends.surface('boom-press', { render: () => ui.Button({ key: 'b', label: 'b', onPress: async () => { throw new Error('fictional press failure'); } }) });",
+  ].join('\n');
+  await t.prepare();
+  const host = t.pluginHost('demo-errors', source);
+  const load = t.open(host, 'boom-load');
+  const render = t.open(host, 'boom-render');
+  const pressed = t.open(host, 'boom-press');
+  await t.clock.advance(100);
+  await press(t, pressed, 'b');
+  const printed = t.frames.get('demo-errors').spawned.flatMap((w) => w.printed);
+  const line = (surface) => printed.find((m) => m.includes(`[calends plugin demo-errors] surface ${surface} `));
+  assert.match(line('boom-load'), /load-failed: TypeError: fictional load failure\n {2}at main\.js:1:\d+/);
+  assert.match(line('boom-press'), /handler-failed: Error: fictional press failure\n {2}at main\.js:3:\d+/);
+  assert.match(line('boom-render'), /render-failed: non-Error thrown \(object\)$/);
+  assert.doesNotMatch(printed.join(), /Fictional Person|42/);
+  // 错误文字不经桥接：宿主这一侧只有错误码
+  assert.doesNotMatch(t.logs.join(), /fictional/);
+  assert.equal(load.getSnapshot().error, 'load-failed');
+  assert.equal(render.getSnapshot().error, 'render-failed');
 });

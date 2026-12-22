@@ -16,6 +16,10 @@ const SESSION_RUNTIME = String.raw`
   const post = self.postMessage.bind(self);
   const listen = self.addEventListener.bind(self);
   const later = self.setTimeout.bind(self);
+  const output = self.console;
+  const log = output && output.error ? output.error.bind(output) : () => {};
+  // 插件代码接在本段之后：堆栈里的行号减去这个数才是 main.js 的行号
+  const PRELUDE_LINES = __PRELUDE_LINES__;
   const MAX_BYTES = ${UI_LIMITS.bytes};
   const TREES_PER_SECOND = ${UI_LIMITS.treesPerSecond};
   // 哪个节点认哪些事件由 shared/plugin-ui.ts 的节点表决定，这里不另列一份
@@ -80,7 +84,22 @@ const SESSION_RUNTIME = String.raw`
   });
   self.ui = Object.freeze(ui);
 
-  const report = (inst, code) => post({ type: 'error', sid, iid: inst.iid, code });
+  // 只写进浏览器控制台，不经桥接：抛出的是对象时只记类型，免得把账本数据整个打出来
+  const describe = (e) => {
+    try {
+      if (typeof e === 'string') return e.slice(0, 500);
+      if (!e || typeof e.message !== 'string') return 'non-Error thrown (' + typeof e + ')';
+      const frames = String(e.stack || '').split('\n').map((line) => {
+        const at = /(?:data:|blob:|evalmachine)[^\n]*?:(\d+):(\d+)\)?$/.exec(line);
+        return at && at[1] > PRELUDE_LINES ? '  at main.js:' + (at[1] - PRELUDE_LINES) + ':' + at[2] : '';
+      });
+      return [String(e.name || 'Error') + ': ' + e.message.slice(0, 500), ...frames.filter(Boolean).slice(0, 8)].join('\n');
+    } catch { return 'unreadable error'; }
+  };
+  const report = (inst, code, error) => {
+    if (error !== undefined) log('[calends plugin ' + inst.plugin + '] surface ' + inst.surface + ' ' + code + ': ' + describe(error));
+    post({ type: 'error', sid, iid: inst.iid, code });
+  };
   const info = (inst) => Object.assign({}, inst.ctx, { params: inst.params });
   const newForm = (initial) => {
     const base = copy(isObject(initial) ? initial : {});
@@ -157,7 +176,7 @@ const SESSION_RUNTIME = String.raw`
       if (inst.closed || inst.flight) return;
       inst.dirty = false;
       current = inst.iid;
-      try { render(inst); } catch { report(inst, 'render-failed'); }
+      try { render(inst); } catch (e) { report(inst, 'render-failed', e); }
     };
     if (inst.sent.length >= TREES_PER_SECOND) later(flush, inst.sent[0] + 1000 - now);
     else Promise.resolve().then(flush);
@@ -185,7 +204,7 @@ const SESSION_RUNTIME = String.raw`
         inst.data = data;
         schedule(inst);
       })
-      .catch(() => { if (!stale()) report(inst, 'load-failed'); });
+      .catch((e) => { if (!stale()) report(inst, 'load-failed', e); });
   };
 
   // 敏感方法只在事件 api 上：闭包带着发起事件的 iid 与 eid，跨多少个 await 都不会认错
@@ -266,12 +285,15 @@ const SESSION_RUNTIME = String.raw`
     reply('ack');
     finished.then(
       () => reply('done', { status: 'ok' }),
-      () => {
+      (e) => {
         reply('done', { status: 'error' });
-        report(inst, 'handler-failed');
+        report(inst, 'handler-failed', e);
       },
     );
   };
+
+  // main.js 顶层抛错时还没有任何界面
+  listen('error', (e) => log('[calends plugin] main.js failed at line ' + (e.lineno - PRELUDE_LINES) + ': ' + e.message));
 
   listen('message', (e) => {
     const m = e.data;
@@ -285,7 +307,7 @@ const SESSION_RUNTIME = String.raw`
       if (instances.has(m.iid)) return;
       const def = surfaces[m.surface];
       if (!def) return post({ type: 'error', sid, iid: m.iid, code: 'unknown-surface' });
-      const inst = { iid: m.iid, def, params: m.params, ctx: m.ctx, data: undefined, state: undefined, ready: false, closed: false, gen: 0, rev: 0, committed: null, flight: null, dirty: false, waiting: false, sent: [], forms: new Map() };
+      const inst = { iid: m.iid, plugin: m.plugin, surface: m.surface, def, params: m.params, ctx: m.ctx, data: undefined, state: undefined, ready: false, closed: false, gen: 0, rev: 0, committed: null, flight: null, dirty: false, waiting: false, sent: [], forms: new Map() };
       instances.set(m.iid, inst);
       load(inst);
     } else if (m.type === 'event') {
@@ -321,8 +343,9 @@ const SESSION_RUNTIME = String.raw`
 })();
 `;
 
+const PRELUDE = `${ORIGIN_ASSERT}${STRIP_GLOBALS}${SESSION_RUNTIME}`;
 /** 会话 Worker 的前置脚本：完整源码是它加插件的 main.js */
-export const SESSION_PRELUDE = `${ORIGIN_ASSERT}${STRIP_GLOBALS}${SESSION_RUNTIME}`;
+export const SESSION_PRELUDE = PRELUDE.replace('__PRELUDE_LINES__', String(PRELUDE.split('\n').length - 1));
 
 /**
  * 引导页里的消息核心。spawn(source) 返回 { worker, url }，起不来时抛错；reply 发给父窗口。

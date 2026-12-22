@@ -39,6 +39,8 @@ import { compareSemver, defineCard, defineManifest, isStrictSemver, verifyCalend
 
 `UIProps` and `UIBuilders` type the global `ui` constructors; `UI_NODE_TYPES` lists them. [examples/plugins/component-gallery](../../examples/plugins/component-gallery) draws every one. Entity nodes take IDs only and draw what the granted data scopes include; anything else is a neutral placeholder. `subscription.section` and `person.section` can declare `when: { refs: collectionId }` so the Worker starts only for objects that collection references.
 
+Forms, click permits, languages and error logging are in [the handbook](../../docs/plugins.md#4-surfaces-and-native-ui), followed by the [interface conventions](../../docs/plugins.md#5-interface-conventions) (advice, listed apart from what the host enforces).
+
 ## Cards
 
 ```js

@@ -73,7 +73,9 @@ export function PluginHostLayer(props: Props) {
       {layers.map((layer) => (
         <Layer key={layer.key} layer={layer} {...props} />
       ))}
-      {card?.kind === 'proposal' && <ProposalSheet key={card.view.proposalId} proposal={card.view} onConfirm={card.confirm} onReject={card.cancel} />}
+      {card?.kind === 'proposal' && (
+        <ProposalSheet key={card.view.proposalId} proposal={card.view} ledger={props.state} onConfirm={card.confirm} onReject={card.cancel} />
+      )}
       {card?.kind === 'attach' && <AttachReceiptSheet pluginName={card.pluginName} targets={card.targets} onStart={card.start} onDone={card.done} />}
     </>
   );

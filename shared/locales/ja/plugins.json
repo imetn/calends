@@ -207,7 +207,9 @@
       "url": "ウェブサイト",
       "payments": "支払い履歴",
       "phases": "プラン履歴",
-      "share": "共有"
+      "share": "共有",
+      "billingStart": "課金の起点",
+      "settledBefore": "支払済みとする日"
     },
     "batchCount": "全 {count} ステップ",
     "createdPeople": "名簿に追加される人",
@@ -239,7 +241,9 @@
       "firstAmount": "初回：{amount}",
       "opening": "記録開始前に精算済み：{count} 期間",
       "periods": "対象 {list}"
-    }
+    },
+    "on": "オン",
+    "off": "オフ"
   },
   "remote": {
     "title": "リモート",

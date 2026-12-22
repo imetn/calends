@@ -207,7 +207,9 @@
       "url": "Сайт",
       "payments": "Платежи",
       "phases": "История тарифа",
-      "share": "Совместный доступ"
+      "share": "Совместный доступ",
+      "billingStart": "Начало расчёта",
+      "settledBefore": "Оплачено до"
     },
     "batchCount": "Шагов: {count}",
     "createdPeople": "Новые люди в списке",
@@ -239,7 +241,9 @@
       "firstAmount": "Первый период: {amount}",
       "opening": "Оплачено до учёта: периодов {count}",
       "periods": "Покрывает {list}"
-    }
+    },
+    "on": "Вкл.",
+    "off": "Выкл."
   },
   "remote": {
     "title": "Удалённо",

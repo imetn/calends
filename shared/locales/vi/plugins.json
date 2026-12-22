@@ -207,7 +207,9 @@
       "url": "Trang web",
       "payments": "Thanh toán",
       "phases": "Lịch sử gói",
-      "share": "Dùng chung"
+      "share": "Dùng chung",
+      "billingStart": "Mốc tính phí",
+      "settledBefore": "Đã trả trước ngày"
     },
     "batchCount": "{count} bước",
     "createdPeople": "Người mới trong danh sách",
@@ -239,7 +241,9 @@
       "firstAmount": "Kỳ đầu: {amount}",
       "opening": "Đã thanh toán trước khi ghi: {count} kỳ",
       "periods": "Gồm {list}"
-    }
+    },
+    "on": "Bật",
+    "off": "Tắt"
   },
   "remote": {
     "title": "Từ xa",

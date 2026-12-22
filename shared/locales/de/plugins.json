@@ -207,7 +207,9 @@
       "url": "Website",
       "payments": "Zahlungen",
       "phases": "Tarifverlauf",
-      "share": "Teilen"
+      "share": "Teilen",
+      "billingStart": "Berechnungsbeginn",
+      "settledBefore": "Als bezahlt bis"
     },
     "batchCount": "{count} Schritte",
     "createdPeople": "Neue Personen in deiner Liste",
@@ -239,7 +241,9 @@
       "firstAmount": "Erster Zeitraum: {amount}",
       "opening": "Vor der Erfassung beglichen: {count} Zeiträume",
       "periods": "Deckt {list}"
-    }
+    },
+    "on": "Ein",
+    "off": "Aus"
   },
   "remote": {
     "title": "Remote",

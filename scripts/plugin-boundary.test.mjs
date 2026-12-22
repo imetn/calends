@@ -22,6 +22,26 @@ function importsOf(file) {
   return out;
 }
 
+const sourcesUnder = (dir) =>
+  readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? sourcesUnder(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
+  );
+/** app/src 里的每一条相对导入：[来源, 目标]，路径相对 app/src */
+const appImports = () =>
+  sourcesUnder('app/src').flatMap((file) =>
+    importsOf(file)
+      .filter((dep) => !dep.endsWith('.css'))
+      .map((dep) => [relative('app/src', file), relative('app/src', dep)]),
+  );
+const edges = (match) =>
+  [
+    ...new Set(
+      appImports()
+        .filter(match)
+        .map(([from, to]) => `${from} -> ${to}`),
+    ),
+  ].sort();
+
 const tsIn = (dir) =>
   readdirSync(join(root, dir))
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.d.ts'))
@@ -215,7 +235,7 @@ test('三方审查回归：提案确认先刷新再结算、读最新快照、�
   const sheet = read('app/src/plugins/ProposalSheet.tsx');
   assert.match(sheet, /onClose=\{\(\) => !busy && onReject\(\)\}/);
   // share 在进入截断 JSON 预览之前就按结构化差异渲染
-  assert.match(sheet, /function DiffRow\(\{ d \}: \{ d: ProposalDiff \}\) \{\n\s*if \(d\.share\) return [^\n]*<ShareRow /);
+  assert.match(sheet, /function DiffRow\(\{ d, [^\n]*\n\s*if \(d\.share\) return [^\n]*<ShareRow /);
   assert.match(sheet, /proposal\.createdPeople\?\.length/);
   const store = read('app/src/store.ts');
   assert.match(store, /export async function refreshNow\(\): Promise<boolean>/);
@@ -232,4 +252,67 @@ test('三方审查回归：提案确认先刷新再结算、读最新快照、�
   assert.match(read('app/src/plugins/NativeRenderer.tsx'), /className="pui-source"/);
   const files = read('app/src/files.ts');
   assert.match(files, /void refreshNow\(\);\n\s*return res;/);
+});
+
+// 方案 M3：存量违例逐条列出，只减不增。去掉一条违例后要同时删掉这里的那一行。
+test('依赖方向：公共组件不引用页面与插件层', () => {
+  assert.deepEqual(
+    edges(([from, to]) => from.startsWith('components/') && /^(views|plugins)\//.test(to)),
+    [
+      'components/PerkSheet.tsx -> views/editor/NameField.tsx',
+      'components/PerkSheet.tsx -> views/editor/icon-upload.tsx',
+      'components/ScopeLifecycleReport.tsx -> views/Gantt.tsx',
+    ],
+  );
+});
+
+test('依赖方向：插件层只经白名单里的几处用页面', () => {
+  assert.deepEqual(
+    edges(([from, to]) => from.startsWith('plugins/') && to.startsWith('views/')),
+    [
+      'plugins/NativeRenderer.tsx -> views/member-timeline-pan.ts',
+      'plugins/PluginHostLayer.tsx -> views/Detail.tsx',
+      'plugins/PluginHostLayer.tsx -> views/Members.tsx',
+    ],
+  );
+});
+
+test('依赖方向：页面子目录是所属页面的内部文件，别处引用只减不增', () => {
+  // 子目录 -> 所属页面
+  const owners = { carpool: 'Carpool', detail: 'Detail', editor: 'Editor', member: 'MemberForm', proxy: 'Proxy' };
+  const internal = edges(([from, to]) => {
+    const dir = /^views\/([^/]+)\//.exec(to)?.[1];
+    return !!dir && !from.startsWith(`views/${dir}/`) && from !== `views/${owners[dir]}.tsx`;
+  });
+  assert.deepEqual(internal, [
+    'app.tsx -> views/editor/new-sub.ts',
+    'components/PerkSheet.tsx -> views/editor/NameField.tsx',
+    'components/PerkSheet.tsx -> views/editor/icon-upload.tsx',
+    'views/Assistant.tsx -> views/editor/draft.ts',
+    'views/Assistant.tsx -> views/editor/new-sub.ts',
+    'views/Carpool.tsx -> views/editor/new-sub.ts',
+    'views/Detail.tsx -> views/carpool/CarSheet.tsx',
+    'views/Detail.tsx -> views/editor/LinkedSubSheet.tsx',
+    'views/Detail.tsx -> views/editor/linked.ts',
+    'views/List.tsx -> views/proxy/common.tsx',
+    'views/PaymentSheet.tsx -> views/detail/FilesCard.tsx',
+    'views/PerksView.tsx -> views/editor/LinkedSubSheet.tsx',
+    'views/PerksView.tsx -> views/editor/linked.ts',
+    'views/PersonProfile.tsx -> views/proxy/sheets.tsx',
+    'views/Proxy.tsx -> views/editor/new-sub.ts',
+    'views/Receivable.tsx -> views/detail/FilesCard.tsx',
+    'views/RenewSheet.tsx -> views/editor/useEditorFields.ts',
+    'views/carpool/CarSheet.tsx -> views/detail/Periods.tsx',
+    'views/detail/Kpis.tsx -> views/proxy/common.tsx',
+    'views/detail/Summary.tsx -> views/carpool/Members.tsx',
+    'views/member/Receipts.tsx -> views/detail/FilesCard.tsx',
+    'views/proxy/sheets.tsx -> views/detail/FilesCard.tsx',
+  ]);
+});
+
+test('依赖方向：应用里只有插件市场的官方简介表认得具体插件的 id', () => {
+  const named = sourcesUnder('app/src').filter((file) =>
+    /carpool-bundle|carpool-calendar|resource-ledger|component-gallery|monthly-budget-card/.test(read(file)),
+  );
+  assert.deepEqual(named, ['app/src/views/PluginsSettings.tsx']);
 });

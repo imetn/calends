@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { cycleLabel, LIFETIME_BILL_MONTHS } from '../../../shared/billing.ts';
 import { cnDateFull, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { Cycle } from '../../../shared/types.ts';
+import type { AppState, Cycle } from '../../../shared/types.ts';
 import { Sheet } from '../components/overlays.tsx';
 import { Cell, Group } from '../components/ui.tsx';
 
@@ -111,34 +111,80 @@ export interface ProposalView extends ProposalStep {
   expiresAt: string;
 }
 
-const FIELD_KEYS = new Set([
-  'name',
-  'price',
-  'currency',
-  'cycle',
-  'start',
-  'status',
-  'category',
-  'methodId',
-  'notes',
-  'tags',
-  'url',
-  'payments',
-  'phases',
-  'share',
-]);
-const fieldLabel = (field: string) => (FIELD_KEYS.has(field) ? t(`plugins.proposal.field.${field}`) : field === 'nextDue' ? t('core.renewal.nextDue') : field);
+/** 插件提案可能改到的订阅字段 → 文案键。沿用编辑页与详情页已有的叫法 */
+const FIELD_LABELS: Record<string, string> = {
+  ...Object.fromEntries(
+    ['name', 'price', 'currency', 'cycle', 'start', 'status', 'category', 'methodId', 'notes', 'tags', 'url', 'payments', 'phases', 'share'].map((k) => [
+      k,
+      `plugins.proposal.field.${k}`,
+    ]),
+  ),
+  account: 'editor.field.account',
+  billing: 'editor.field.billing',
+  billingStart: 'plugins.proposal.field.billingStart',
+  bonus: 'editor.more.bonus',
+  bundle: 'editor.more.bundle',
+  cancelLeadDays: 'core.renewal.cancelLeadDays',
+  chargeLeadDays: 'core.renewal.chargeLeadDays',
+  contract: 'core.contract.title',
+  end: 'core.import.end',
+  expires: 'detail.renewal.expires',
+  icon: 'editor.field.icon',
+  intro: 'detail.intro.title',
+  manageUrl: 'editor.field.manageUrl',
+  nextDue: 'core.renewal.nextDue',
+  perks: 'detail.perk.titleShort',
+  priceHistory: 'detail.history',
+  region: 'editor.field.region',
+  remindDays: 'editor.more.remind',
+  renewal: 'core.renewal.title',
+  renewalHistory: 'core.renewal.title',
+  settledBefore: 'plugins.proposal.field.settledBefore',
+  settlement: 'editor.field.settlement',
+  showOnPublic: 'editor.field.showDomain',
+  stop: 'core.stop.title',
+  trialEnd: 'editor.field.trialEnd',
+};
+const fieldLabel = (field: string) => (FIELD_LABELS[field] ? t(FIELD_LABELS[field]) : field);
+/** 宿主内部字段，对用户没有意义 */
+const HIDDEN_FIELDS = new Set(['id']);
+
+/** 把内部标识换成账本里的名字所需的数据 */
+export type ProposalLedger = Pick<AppState, 'methods' | 'subscriptions'>;
 
 /** 动作徽标：只认宿主已知的动作，未知的显示原样标识（不会来自插件文案，服务端已白名单） */
 const actionLabel = (a: string) => ((ACTIONS as readonly string[]).includes(a) ? t(`plugins.proposal.action.${a}`) : a);
 
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
-/** 差异里的值：日期与周期按语言写，短文字原样，对象按紧凑 JSON 截断；都是宿主算出的数据，不是插件文案 */
-function show(v: unknown, field?: string): string {
+
+interface ShowContext {
+  ledger?: ProposalLedger;
+  /** 这一步改动前 / 后的币种 */
+  currency?: string;
+}
+
+/** 差异里的值：全部由宿主按账本数据与当前语言写，不是插件文案 */
+function show(v: unknown, field: string, cx: ShowContext): string {
   if (v === undefined || v === null || v === '') return t('plugins.cap.none');
   if (isDate(v)) return cnDateFull(v);
   if (field === 'cycle') return cycleLabel(v as Cycle);
-  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (field === 'price' && typeof v === 'number') return cx.currency ? money(v, cx.currency) : String(v);
+  if (field === 'status') return t(`editor.status.${String(v)}`);
+  if (field === 'billing') return t(`editor.billing.${v === 'postpaid' ? 'postpaid' : 'prepaid'}`);
+  if (field === 'settlement') return t('editor.settlement.separate');
+  if (field === 'renewal') return t(`editor.renewal.${v === 'manual' ? 'manual' : 'auto'}`);
+  if (field === 'methodId') return cx.ledger?.methods.find((m) => m.id === v)?.name ?? String(v);
+  if (field === 'remindDays' && typeof v === 'number')
+    return v < 0 ? t('editor.remind.never') : v === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: v });
+  if (typeof v === 'boolean') return t(v ? 'plugins.proposal.on' : 'plugins.proposal.off');
+  if (typeof v === 'string' || typeof v === 'number') return String(v);
+  const o = v as Record<string, unknown>;
+  if (field === 'intro' && typeof o.price === 'number' && isDate(o.until))
+    return `${cx.currency ? money(o.price, cx.currency) : o.price} / ${cnDateFull(o.until)}`;
+  if (field === 'bonus' && isDate(o.from) && isDate(o.until)) return `${cnDateFull(o.from)} – ${cnDateFull(o.until)}`;
+  if (field === 'bundle' && typeof o.parentId === 'string') return cx.ledger?.subscriptions.find((x) => x.id === o.parentId)?.name ?? o.parentId;
+  if (field === 'contract' && isDate(o.start)) return `${cnDateFull(o.start)} / ${cycleLabel(o.term as Cycle)}`;
+  if (field === 'stop' && isDate(o.date)) return cnDateFull(o.date);
   const s = JSON.stringify(v);
   return s.length > 120 ? `${s.slice(0, 119)}…` : s;
 }
@@ -239,7 +285,7 @@ function ShareRow({ c }: { c: ShareChange }) {
   }
 }
 
-function DiffRow({ d }: { d: ProposalDiff }) {
+function DiffRow({ d, before, after }: { d: ProposalDiff; before: ShowContext; after: ShowContext }) {
   if (d.share) return d.share.length ? d.share.map((c, i) => <ShareRow key={`${c.kind}:${i}`} c={c} />) : null;
   const label = fieldLabel(d.field);
   if (d.payments)
@@ -267,29 +313,43 @@ function DiffRow({ d }: { d: ProposalDiff }) {
   return (
     <Cell label={label}>
       <span className="plg-diff">
-        {d.before !== undefined && <s>{show(d.before, d.field)}</s>}
+        {d.before !== undefined && <s>{show(d.before, d.field, before)}</s>}
         {d.before !== undefined && ' → '}
-        <strong>{show(d.after, d.field)}</strong>
+        <strong>{show(d.after, d.field, after)}</strong>
       </span>
     </Cell>
   );
 }
 
-function StepRows({ step }: { step: ProposalStep }) {
+function StepRows({ step, ledger }: { step: ProposalStep; ledger?: ProposalLedger }) {
+  // 币种没改时差异里没有它：取账本里这条订阅的
+  const own = ledger?.subscriptions.find((x) => x.id === step.summary.subscriptionId)?.currency;
+  const currency = step.diff.find((d) => d.field === 'currency');
+  const before = { ledger, currency: (currency?.before as string | undefined) ?? own };
+  const after = { ledger, currency: (currency?.after as string | undefined) ?? own };
   return (
     <>
       <Cell label={t('plugins.proposal.target')}>
         {step.summary.subscriptionName}
         {step.summary.isNew && <span className="badge">{t('plugins.proposal.new')}</span>}
       </Cell>
-      {step.diff.map((d) => (
-        <DiffRow key={d.field} d={d} />
-      ))}
+      {step.diff
+        .filter((d) => !HIDDEN_FIELDS.has(d.field))
+        .map((d) => (
+          <DiffRow key={d.field} d={d} before={before} after={after} />
+        ))}
     </>
   );
 }
 
-export function ProposalSheet({ proposal, onConfirm, onReject }: { proposal: ProposalView; onConfirm: () => void; onReject: () => void }) {
+interface ProposalSheetProps {
+  proposal: ProposalView;
+  ledger?: ProposalLedger;
+  onConfirm: () => void;
+  onReject: () => void;
+}
+
+export function ProposalSheet({ proposal, ledger, onConfirm, onReject }: ProposalSheetProps) {
   const steps: ProposalStep[] = proposal.steps?.length ? proposal.steps : [proposal];
   const armed = useArmed();
   const [busy, setBusy] = useState(false);
@@ -331,7 +391,7 @@ export function ProposalSheet({ proposal, onConfirm, onReject }: { proposal: Pro
             </div>
             {steps.map((step, i) => (
               <Group key={i} title={<span className="badge">{actionLabel(step.action)}</span>}>
-                <StepRows step={step} />
+                <StepRows step={step} ledger={ledger} />
               </Group>
             ))}
           </>
@@ -342,7 +402,7 @@ export function ProposalSheet({ proposal, onConfirm, onReject }: { proposal: Pro
               <span className="badge">{t('plugins.card.source', { name: proposal.pluginName })}</span>
             </div>
             <Group>
-              <StepRows step={steps[0]} />
+              <StepRows step={steps[0]} ledger={ledger} />
             </Group>
           </>
         )}

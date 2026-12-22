@@ -537,7 +537,7 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
   const dir = new URL('../examples/plugins/resource-ledger/', import.meta.url);
   const bundle = JSON.parse(readFileSync(new URL('bundle.json', dir), 'utf8'));
   const PID = 'resource-ledger';
-  const files = ['main.js', 'strings/en.json', 'strings/zh-CN.json'];
+  const files = ['main.js', ...'en de es fr id ja ko pt-BR ru tr vi zh-CN zh-HK zh-TW'.split(' ').map((l) => `strings/${l}.json`)];
   const file = (f) => readFileSync(new URL(f, dir), 'utf8');
 
   // 清单与资源：合法、哈希逐字节一致
@@ -557,7 +557,7 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
   );
   assert.deepEqual(v.value.contributes.collections[0].refs, { subscriptionIdFields: ['subscriptionIds'] });
   assert.deepEqual(v.value.risk.reasons.sort(), ['executable-data-read', 'mcp-records-read', 'member-pii-read', 'proposal-write']);
-  assert.deepEqual(Object.keys(bundle.assets).sort(), files);
+  assert.deepEqual(Object.keys(bundle.assets).sort(), [...files].sort());
   for (const f of files) {
     assert.equal(bundle.assets[f], file(f));
     assert.equal(bundle.manifest.assets[f], sha(file(f)));

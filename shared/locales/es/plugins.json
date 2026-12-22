@@ -207,7 +207,9 @@
       "url": "Sitio web",
       "payments": "Pagos",
       "phases": "Historial del plan",
-      "share": "Compartido"
+      "share": "Compartido",
+      "billingStart": "Inicio de cálculo",
+      "settledBefore": "Pagado antes de"
     },
     "batchCount": "{count} pasos",
     "createdPeople": "Personas nuevas en tu lista",
@@ -239,7 +241,9 @@
       "firstAmount": "Primer periodo: {amount}",
       "opening": "Saldado antes del registro: {count} periodos",
       "periods": "Cubre {list}"
-    }
+    },
+    "on": "Activado",
+    "off": "Desactivado"
   },
   "remote": {
     "title": "Remoto",

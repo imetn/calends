@@ -207,7 +207,9 @@
       "url": "Site web",
       "payments": "Paiements",
       "phases": "Historique des formules",
-      "share": "Partage"
+      "share": "Partage",
+      "billingStart": "Début de facturation",
+      "settledBefore": "Payé avant le"
     },
     "batchCount": "{count} étapes",
     "createdPeople": "Nouvelles personnes dans votre liste",
@@ -239,7 +241,9 @@
       "firstAmount": "Première période : {amount}",
       "opening": "Réglé avant le suivi : {count} périodes",
       "periods": "Couvre {list}"
-    }
+    },
+    "on": "Activé",
+    "off": "Désactivé"
   },
   "remote": {
     "title": "Distant",

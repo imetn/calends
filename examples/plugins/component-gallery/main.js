@@ -209,15 +209,154 @@ const formNodes = (data, form, ctx, t) => {
   ]);
 };
 
+// 宿主的设计基础，数值对应 app/src/design-tokens.css；节点只表达语义，插件改不了这些值
+const TOKENS = {
+  '--fs-1': 12,
+  '--fs-2': 14,
+  '--fs-3': 17,
+  '--fs-metric': 22,
+  '--radius-sm': 6,
+  '--radius-md': 10,
+  '--radius-lg': 14,
+  '--radius-pill': 999,
+};
+const TONE_USES = ['default', 'muted', 'gain', 'loss', 'warn', 'stop', 'done'];
+const ICONS = 'chart cal list wallet coins receipt file folder bell leaf globe link users swap shapes chart-pie waves import layers sliders tag wrench'.split(
+  ' ',
+);
+const upper = (s) => s[0].toUpperCase() + s.slice(1);
+
+const reference = (t, title, head, rows) =>
+  ui.Panel({ title }, [
+    ui.Table({
+      columns: [{ label: head }, { label: t('usedFor') }],
+      rows: rows.map(([key, sample, use]) => ({ key, cells: [ui.Text(sample), ui.Text({ text: use })] })),
+    }),
+  ]);
+
+const basicNodes = (state, t) => {
+  const px = (name) => ({ text: `${TOKENS[name]}` });
+  const rows = [];
+  for (let i = 0; i < ICONS.length; i += 6) rows.push(ICONS.slice(i, i + 6));
+  return ui.Stack({}, [
+    reference(
+      t,
+      t('tones'),
+      t('tone'),
+      TONE_USES.map((tone) => [tone, { text: tone, tone }, t(`tone${upper(tone)}`)]),
+    ),
+    reference(t, t('sizes'), 'px', [
+      ['fs1', px('--fs-1'), t('size12')],
+      ['fs2', px('--fs-2'), t('size14')],
+      ['fs3', px('--fs-3'), t('size17')],
+      ['metric', px('--fs-metric'), t('size22')],
+    ]),
+    reference(t, t('spacing'), 'px', [
+      ['row', { text: '8' }, t('space8')],
+      ['stack', { text: '12' }, t('space12')],
+    ]),
+    reference(t, t('radii'), 'px', [
+      ['sm', px('--radius-sm'), t('radius6')],
+      ['md', px('--radius-md'), t('radius10')],
+      ['lg', px('--radius-lg'), t('radius14')],
+      ['pill', px('--radius-pill'), t('radiusPill')],
+    ]),
+    ui.Panel(
+      { title: t('icons') },
+      rows.map((row) =>
+        ui.Row(
+          {},
+          row.map((icon) => ui.IconButton({ key: icon, icon, label: icon, onPress: (_, api) => api.setState({ picked: icon }) })),
+        ),
+      ),
+    ),
+    ui.Notice({ text: state.picked ? `${t('picked')} ${state.picked}` : t('notice'), tone: 'muted' }),
+  ]);
+};
+
+// 让按钮停在加载中：处理函数返回的 Promise 结束前，宿主一直显示忙碌
+const slow = () => new Promise((resolve) => setTimeout(resolve, 4000));
+
+const stateNodes = (data, state, form, ctx, t) => {
+  const { sub } = sample(data, t);
+  const pick = (value) => (_, api) => api.setState({ picked: value });
+  const long = t('long');
+  form('disabled', { fixed: 1 });
+  form('broken', { wrong: '' });
+  form('long', { option: 'a', chip: 'a' });
+  const options = [
+    { value: 'a', label: long },
+    { value: 'b', label: t('rowB') },
+  ];
+  return ui.Stack({}, [
+    ui.Panel({ title: t('hoverPress') }, [
+      ui.Row({ key: 'row', onPress: pick('row') }, [ui.SubIcon({ id: sub }), ui.Text({ text: t('tapRow') })]),
+      ui.Group({}, [ui.Cell({ key: 'cell', label: t('tapRow'), onPress: pick('cell') }, [ui.Text({ text: t('rowA'), tone: 'muted' })])]),
+      ui.EntityCard({ key: 'hover', title: t('cardTitle'), onPress: pick('card') }, [
+        ui.Text({ text: state.picked ? `${t('picked')} ${state.picked}` : t('cardBody') }),
+      ]),
+    ]),
+    ui.Panel({ title: t('disabled') }, [
+      ui.Form({ id: 'disabled' }, [ui.StepperField({ name: 'fixed', label: t('stepper'), min: 1, max: 1 })]),
+      ui.MonthGrid({ month: today(ctx).slice(0, 7) }),
+    ]),
+    ui.Panel({ title: t('loading') }, [
+      ui.Row({}, [
+        ui.Button({ key: 'slow', label: t('slowButton'), onPress: slow }),
+        ui.IconButton({ key: 'slow-icon', icon: 'sliders', label: t('slowButton'), onPress: slow }),
+      ]),
+    ]),
+    ui.Panel({ title: t('errors') }, [
+      ui.Form({ id: 'broken', errors: { wrong: t('errorField'), _: t('errorForm') } }, [ui.TextField({ name: 'wrong', label: t('name') })]),
+      ui.Button({ key: 'broken', label: t('openBroken'), onPress: (_, api) => api.open('broken', {}) }),
+    ]),
+    ui.Panel({ title: t('longText') }, [
+      ui.Text({ text: long }),
+      ui.Row({}, [ui.Badge({ text: long, tone: 'warn' }), ui.PersonName({ name: long })]),
+      ui.Button({ key: 'long', label: long, onPress: pick('long') }),
+      ui.Seg({ value: 'a', options }),
+      ui.Group({}, [ui.Cell({ label: long, sub: long }, [ui.Text({ text: long, tone: 'muted' })])]),
+      ui.Table({
+        columns: [{ label: t('name') }, { label: t('amount'), align: 'end' }],
+        rows: [{ key: 'long', cells: [ui.Text({ text: long }), ui.Money({ value: 123456789.12, currency: 'CNY' })] }],
+      }),
+      ui.EntityCard({ key: 'long-card', title: long, meta: long, badge: ui.Badge({ text: long }) }, [ui.Text({ text: long })]),
+      ui.Metrics({ items: [{ label: long, value: { template: '{v}', vars: { v: ui.Money({ value: 123456789.12, currency: 'CNY' }) } }, note: long }] }),
+      ui.Notice({ text: long }),
+      ui.Form({ id: 'long' }, [ui.SelectField({ name: 'option', label: long, options }), ui.ChipsField({ name: 'chip', label: t('chipsOne'), options })]),
+    ]),
+  ]);
+};
+
 calends.surface('gallery', {
   load,
-  render: ({ data, state, ctx, t }) =>
+  render: ({ data, state, form, ctx, t }) =>
     ui.Page({ title: t('title'), toolbar: [ui.Button({ key: 'open', label: t('openForm'), onPress: (_, api) => api.open('form', {}) })] }, [
-      textNodes(data, ctx, t),
-      ui.Grid({}, [entityNodes(data, t), actionNodes(state, t)]),
-      ui.Group({ title: t('group'), foot: t('note') }, [ui.Cell({ label: t('name'), sub: t('rowA') }, [ui.Text({ text: t('rowB') })])]),
-      dataNodes(data, state, ctx, t),
+      ui.Tabs({
+        tabs: [
+          {
+            value: 'components',
+            label: t('tabComponents'),
+            children: [
+              textNodes(data, ctx, t),
+              ui.Grid({}, [entityNodes(data, t), actionNodes(state, t)]),
+              ui.Group({ title: t('group'), foot: t('note') }, [ui.Cell({ label: t('name'), sub: t('rowA') }, [ui.Text({ text: t('rowB') })])]),
+              dataNodes(data, state, ctx, t),
+            ],
+          },
+          { value: 'basics', label: t('tabBasics'), children: [basicNodes(state, t)] },
+          { value: 'states', label: t('tabStates'), children: [stateNodes(data, state, form, ctx, t)] },
+        ],
+      }),
     ]),
+});
+
+// 故意在载入时抛错：看宿主的出错与重试界面，以及浏览器控制台里带插件和界面 id 的记录
+calends.surface('broken', {
+  load: async () => {
+    throw new Error('component-gallery sample load failure');
+  },
+  render: () => null,
 });
 
 calends.surface('form', {
