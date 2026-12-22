@@ -776,8 +776,10 @@ export class PluginSession {
       this.calls.delete(cid);
       this.pool.clock.clearTimeout(pending.timer);
       if (ok && WAITS_FOR_USER.has(method)) {
-        // 用户在确认卡或子弹窗里的操作另发一张许可（处理函数还没结束时）；取消之后只许关闭自己，不能再弹
-        const closeOnly = status === 'cancelled' || status === 'aborted';
+        // 用户在确认卡、子弹窗里真的做完了事，才另发一张完整许可（处理函数还没结束时）；
+        // 取消、关掉核心弹层、一张没挂、结果不明都只许关闭自己，否则一次点击就能无限弹窗
+        const attached = method === 'attachReceiptFiles' && isObject(payload) && Number(payload.attached) > 0;
+        const closeOnly = !(attached || (PROPOSALS.has(method) && status === 'confirmed') || (method === 'open' && status === 'closed'));
         if (typeof eid === 'string' && this.events.has(eid)) this.permits.set(eid, { iid, until: this.pool.clock.now() + LIMITS.permitMs, closeOnly });
       }
       reply(ok, payload);

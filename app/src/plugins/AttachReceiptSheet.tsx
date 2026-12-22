@@ -2,12 +2,15 @@
 // 用户在这里选文件并确认后，由宿主直接上传到 /api/files/bundle-receipt；插件碰不到文件字节，只收到挂了几笔。
 // 与改账确认卡同样，打开后 500 ms 内确认按钮不可点（防点击劫持）。
 import { useRef, useState } from 'react';
-import { t } from '../../../shared/i18n.ts';
+import { t as text, withoutOverlay, type Params } from '../../../shared/i18n.ts';
 import { Sheet } from '../components/overlays.tsx';
 import { Cell, Group } from '../components/ui.tsx';
 import { uploadBundledReceipt } from '../files.ts';
 import { toast } from '../toast.ts';
 import { useArmed } from './ProposalSheet.tsx';
+
+/** 选图确认卡：只用宿主自带文案，插件语言包改不了 */
+const t = (key: string, params?: Params) => withoutOverlay(() => text(key, params));
 
 const ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp';
 

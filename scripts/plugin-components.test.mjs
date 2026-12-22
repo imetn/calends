@@ -489,6 +489,15 @@ test('安全审查回归：时间窗跨度有上限，日期必须真实存在',
     ['0100-01-01', '9998-12-31'],
     ['2026-02-01', '2026-01-01'],
     ['2026-02-31', '2026-03-01'],
+    ['9999-12-01', '9999-12-31'],
+    ['0001-01-01', '0002-01-01'],
   ])
     assert.equal(line(a, b).ok, false, `${a} ${b}`);
+});
+
+test('安全审查回归：文案模板里同一个变量最多写两次，小树不能放大成十几万个节点', () => {
+  const vars = { a: { type: 'Money', value: 1, currency: 'USD' } };
+  const tree = (n) => validateUITree({ type: 'Text', text: { template: '{a}'.repeat(n), vars } });
+  assert.ok(tree(2).ok);
+  assert.equal(tree(3).ok, false);
 });

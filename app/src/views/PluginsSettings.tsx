@@ -3,7 +3,7 @@
 // 「已安装」里启停、配置、写入密钥、测试 Webhook、选主题、MCP 只读授权、回滚、卸载。
 // 从设置页点某个插件进来时（?plugin=<id>）直接打开「已安装」并定位到它。页面本身按需加载。
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { t } from '../../../shared/i18n.ts';
+import { t as text, withoutOverlay, type Params } from '../../../shared/i18n.ts';
 import {
   compareSemverLoose,
   isPluginBuiltinIcon,
@@ -43,6 +43,9 @@ import { resetSandbox } from '../plugins/sandbox.ts';
 import { href } from '../router.ts';
 import { run, toast } from '../toast.ts';
 import '../plugins/plugins.css';
+
+/** 插件的安装、授权与回滚确认都在这里：只用宿主自带文案，插件语言包改不了 */
+const t = (key: string, params?: Params) => withoutOverlay(() => text(key, params));
 
 interface Bundle {
   manifest: unknown;

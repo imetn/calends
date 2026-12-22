@@ -182,7 +182,7 @@ export function SetupSheet({
             type="button"
             className="btn danger"
             onClick={async () =>
-              (await ask(t('assistant.clearChatsConfirm'))) &&
+              (await ask(() => t('assistant.clearChatsConfirm'))) &&
               void api('/api/assistant/chats', { method: 'DELETE' }).then(() => {
                 try {
                   localStorage.removeItem(ASSISTANT_KEY);

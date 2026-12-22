@@ -5,6 +5,7 @@ import { Icon } from '../components/icons.tsx';
 import type { Subscription } from '../../../shared/types.ts';
 import { shownPluginNav } from '../registry.ts';
 import { go, href } from '../router.ts';
+import { useStore } from '../store.ts';
 import { cardBusy, MAX_PLUGIN_SHEETS, openLayer, pluginSheetCount, setPageParams } from './host-ui.ts';
 import { actionsFor, pluginPagePath, titleOf, usePlugins, type ActionEntry } from './runtime.ts';
 
@@ -46,7 +47,8 @@ export function usePluginRowActions(
   onLeave: () => void,
 ): Array<{ key: string; label: string; icon: string; run: () => void }> {
   const snap = usePlugins();
-  if (sub.proxy) return [];
+  const readonly = useStore().state?.readonly;
+  if (sub.proxy || readonly) return [];
   return actionsFor(snap, 'subscription').map((entry) => ({
     key: `${entry.plugin.id}/${entry.action.id}`,
     label: titleOf(entry.action.title),

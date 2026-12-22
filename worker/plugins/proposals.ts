@@ -212,6 +212,11 @@ function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown
   if (new TextEncoder().encode(text).byteLength > ARGS_MAX_BYTES) throw bad('args too large', 'too_large', 413);
   const args = JSON.parse(text, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v)) as Record<string, unknown>;
   delete args.dry_run;
+  if (action === 'create_subscription' || action === 'update_subscription') {
+    const src = action === 'update_subscription' && isObj(args.set) ? args.set : args;
+    for (const k of ['url', 'manage_url'])
+      if (typeof src[k] === 'string' && src[k] && !/^https?:\/\//i.test(src[k])) throw forbid(`${k} must be an http(s) address`);
+  }
   if (action === 'record_payment') {
     if (args.replace !== undefined) throw forbid('replacing a payment is not allowed');
     if (args.allow_duplicate !== undefined) throw forbid('duplicate payments are not allowed');

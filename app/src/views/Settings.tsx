@@ -1211,7 +1211,7 @@ function UpgradeSheet({
 
   const startUpgrade = async () => {
     if (!release || starting || inProgress) return;
-    const ok = await ask(t('settings.update.confirm', { version: release.version }), { ok: t('settings.update.confirmOk') });
+    const ok = await ask(() => t('settings.update.confirm', { version: release.version }), { ok: () => t('settings.update.confirmOk') });
     if (!ok) return;
     setStarting(true);
     try {
@@ -1242,7 +1242,9 @@ function UpgradeSheet({
 
   const rollbackCf = async () => {
     const prevVer = info?.cf?.previousVersion || 'previous';
-    const ok = await ask(t('settings.update.rollbackConfirm', { version: prevVer }), { ok: t('settings.update.rollbackNow', { version: prevVer }) });
+    const ok = await ask(() => t('settings.update.rollbackConfirm', { version: prevVer }), {
+      ok: () => t('settings.update.rollbackNow', { version: prevVer }),
+    });
     if (!ok) return;
     setStarting(true);
     try {

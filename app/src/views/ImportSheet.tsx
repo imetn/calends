@@ -25,7 +25,7 @@ export function ImportSheet({ source, state, today, onClose }: { source: ImportS
   const ready = preview.subscriptions.length > 0 && preview.issues.length === 0;
   const edit = (key: string, patch: ImportFixes[string]) => setFixes((all) => ({ ...all, [key]: { ...all[key], ...patch } }));
   const save = async (mode: 'merge' | 'replace') => {
-    if (!ready || (mode === 'replace' && !(await ask(t('settings.import.confirmReplace'))))) return;
+    if (!ready || (mode === 'replace' && !(await ask(() => t('settings.import.confirmReplace'))))) return;
     await run(
       async () => {
         await importData({ subscriptions: preview.subscriptions, methods: preview.methods, mode });

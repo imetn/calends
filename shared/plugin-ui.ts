@@ -210,7 +210,14 @@ const nodes = list(anyNode);
 
 /** 文案模板里能放的值 */
 const templateVar = node(['Money', 'Date', 'SubName', 'PersonName']);
-const template = object({ template: text, vars: record(str(32, /^[A-Za-z][A-Za-z0-9_]{0,31}$/), templateVar, 16) });
+const templateShape = object({ template: text, vars: record(str(32, /^[A-Za-z][A-Za-z0-9_]{0,31}$/), templateVar, 16) });
+/** 同一个变量最多写两次：每写一次就多画一个节点，而节点数只按 vars 计一次 */
+const TEMPLATE_REPEATS = 2;
+const template: Schema<{ template: string; vars: Record<string, UINode> }> = (v, path, depth, cx) => {
+  const out = templateShape(v, path, depth, cx);
+  for (const k of Object.keys(out.vars)) if (out.template.split(`{${k}}`).length - 1 > TEMPLATE_REPEATS) reject(`${path}.template`, 'too-many');
+  return out;
+};
 export type UILabel = string | { template: string; vars: Record<string, UINode> };
 const label: Schema<UILabel> = (v, path, depth, cx) => (typeof v === 'string' ? text(v, path, depth, cx) : template(v, path, depth, cx));
 
@@ -266,7 +273,8 @@ const windowShape = object({ start: day, end: day });
 const timeWindow: Schema<{ start: string; end: string }> = (v, path, depth, cx) => {
   const w = windowShape(v, path, depth, cx);
   const days = (Date.parse(w.end) - Date.parse(w.start)) / 86_400_000;
-  return days >= 0 && days <= TIMELINE_MAX_DAYS ? w : reject(path, 'range');
+  const years = w.start >= '1900' && w.end < '2200';
+  return years && days >= 0 && days <= TIMELINE_MAX_DAYS ? w : reject(path, 'range');
 };
 const timelineRow = keyedRow({
   kind: oneOf('group', 'item', 'child', 'vacant'),

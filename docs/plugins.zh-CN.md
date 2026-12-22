@@ -106,18 +106,18 @@
 
 ### 贡献项与上限
 
-| 键               | 上限 | 说明                                                                                                                                              |
-| ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `themes`         | 8    | 只能改 33 个语义颜色令牌，按默认主题校验对比度（正文 4.5，强调色 3.0）                                                                            |
-| `locales`        | 40   | 每包最多 5,000 条，每条 2,000 个字符，不含 `<` 与 `>`。安全、权限与审查卡相关的键（`plugins.`、`oauth.`、`connect.`、`security.` 等前缀）不可覆盖 |
-| `catalogs`       | 4    | 每包最多 500 个服务                                                                                                                               |
-| `webhooks`       | 4    | `POST` 或 `PUT`，最多 8 个字段、16 个请求头、8,192 字符的请求体。占位符：`{{digest.*}}`、`{{config.<字段>}}`、`{{secret.<字段>}}`                 |
-| `cards`          | 8    | 卡位 `overview`、`report`、`public.widget`                                                                                                        |
-| `editorSections` | 4    | 订阅编辑器里按 Schema 画的一节，存在 `plugin_entity`                                                                                              |
-| `surfaces`       | 12   | 见[界面与操作](#界面与操作)                                                                                                                       |
-| `actions`        | 8    | `{ id, on, title, icon?, opens }`                                                                                                                 |
-| `collections`    | 8    | 见[集合声明](#集合声明)                                                                                                                           |
-| `remote`         | 各 1 | Tier 3 端点                                                                                                                                       |
+| 键               | 上限 | 说明                                                                                                                                                                                |
+| ---------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `themes`         | 8    | 只能改 33 个语义颜色令牌，按默认主题校验对比度（正文 4.5，强调色 3.0）                                                                                                              |
+| `locales`        | 40   | 每包最多 5,000 条，每条 2,000 个字符，不含 `<` 与 `>`。安全、权限与审查卡相关的键（`plugins.`、`oauth.`、`connect.`、`security.` 等前缀）不可覆盖；确认框与插件设置页始终用宿主文案 |
+| `catalogs`       | 4    | 每包最多 500 个服务                                                                                                                                                                 |
+| `webhooks`       | 4    | `POST` 或 `PUT`，最多 8 个字段、16 个请求头、8,192 字符的请求体。占位符：`{{digest.*}}`、`{{config.<字段>}}`、`{{secret.<字段>}}`                                                   |
+| `cards`          | 8    | 卡位 `overview`、`report`、`public.widget`                                                                                                                                          |
+| `editorSections` | 4    | 订阅编辑器里按 Schema 画的一节，存在 `plugin_entity`                                                                                                                                |
+| `surfaces`       | 12   | 见[界面与操作](#界面与操作)                                                                                                                                                         |
+| `actions`        | 8    | `{ id, on, title, icon?, opens }`                                                                                                                                                   |
+| `collections`    | 8    | 见[集合声明](#集合声明)                                                                                                                                                             |
+| `remote`         | 各 1 | Tier 3 端点                                                                                                                                                                         |
 
 贡献项 ID（卡片、编辑器分区、界面、操作）匹配 `^[a-z][a-z0-9-]{0,31}$`。一个实例最多装 20 个插件。
 
@@ -306,7 +306,7 @@ HTTP 调用方拿到 `{ error, code }`。在插件里，调用以带 `code` 的 
 
 每个插件最多 12 个界面。`when.refs` 写你的某个声明了 `refs.subscriptionIdFields` 或 `refs.personIdFields` 的集合名：只有被它引用的对象才启动 Worker。一个详情页每个插件最多一个区块、总共最多四个，滚动到附近才加载。插件弹层最多叠两层。
 
-`contributes.actions`（最多 8 个）是 `{ id, on, title, icon?, opens }`：`on` 为 `subscription` 或 `palette`，`opens` 指向你的某个 `nav.page` 或 `sheet` 界面。
+`contributes.actions`（最多 8 个）是 `{ id, on, title, icon?, opens }`：`on` 为 `subscription` 或 `palette`，`opens` 指向你的某个 `nav.page` 或 `sheet` 界面。`subscription` 需要 `subscriptions:summary`，只读模式下不出现。
 
 界面与应用内卡片要求 `capabilities.contexts` 含 `app`，`main` 必须是 `.js` 资源。公开页访客永远不运行它们。
 
@@ -342,8 +342,8 @@ calends.surface('main', {
 - 带 `onPress` 的节点、列表的行与项都要稳定的 `key`，缺了这一行不画。
 - `Money` 给 `value` 加 `currency`，或给 `parts` 让宿主折算到本位币。`value: null` 画短横线，绝不当作 `0`。
 - 实体节点只收 ID，只画已授权数据范围内的对象；其余（含代付订阅）画中性占位。
-- 文案可以是 `{ template, vars }`，`vars` 用 `Money`、`Date`、`SubName`、`PersonName` 节点，各语言保有自己的语序。
-- `Timeline` 行给 `segments`，或只给 `subscriptionId` 让宿主按扣款画（需要 `subscriptions:charges`，前后各三年）。`window` 最长 3,660 天。
+- 文案可以是 `{ template, vars }`，`vars` 用 `Money`、`Date`、`SubName`、`PersonName` 节点，各语言保有自己的语序。同一个变量最多写两次。
+- `Timeline` 行给 `segments`，或只给 `subscriptionId` 让宿主按扣款画（需要 `subscriptions:charges`，前后各三年）。`window` 最长 3,660 天，年份在 1900 到 2199 之间。
 
 ### 表单
 
@@ -368,11 +368,11 @@ calends.surface('main', {
 | `openCore('subscription' \| 'member', ids)`、`navigate({ subscriptionId })` | 对应数据范围与真实点击                           |
 | `attachReceiptFiles(targets)`                                               | `proposal:write`、`share:collections` 与真实点击 |
 
-一次真实点击发一张 15 秒有效的许可，第一个这类调用就用掉。定时器、`load` 和防抖触发的表单变更没有许可。
+一次真实点击发一张 15 秒有效的许可，第一个这类调用就用掉。定时器、`load` 和防抖触发的表单变更没有许可。同一个处理函数里，只有提案已确认、`open` 正常关闭或至少挂上一张凭证之后，才会再得到一张；其他结果之后只能 `close`。
 
 `propose` 的结果是 `{ status: 'confirmed', results, synced }`、`{ status: 'cancelled' }` 或 `{ status: 'unknown', proposalId }`。`unknown` 时表单锁住：不要自行再提交同一笔写入。`open` 在弹层关闭时返回。
 
-`propose` 只接受 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share`、`save_share_member`（没有删除），1 到 8 步一起写入或都不写。代付订阅对它不可见。确认卡展示宿主自己算出的差异，不展示你的文字，按钮在前 500 ms 不可点。`set_share` 只能把并非仅参与的订阅设为 `owner`，`rule_from` 不早于今天，`seats` 不少于在车成员加车主；更新成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 和不早于今天的 `fee_from`。新增成员不能带 `left`、`leave_refund`、`fee_from`；`record_payment` 不能带 `replace`、`allow_duplicate`；什么都不改的提案被拒绝。`record_receivable` 只记合租收款，`update_subscription` 不可设 `shift_billing`。
+`propose` 只接受 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share`、`save_share_member`（没有删除），1 到 8 步一起写入或都不写。代付订阅对它不可见。确认卡展示宿主自己算出的差异，不展示你的文字，按钮在前 500 ms 不可点。`set_share` 只能把并非仅参与的订阅设为 `owner`，`rule_from` 不早于今天，`seats` 不少于在车成员加车主；更新成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 和不早于今天的 `fee_from`。新增成员不能带 `left`、`leave_refund`、`fee_from`；`record_payment` 不能带 `replace`、`allow_duplicate`；什么都不改的提案被拒绝。`record_receivable` 只记合租收款，`update_subscription` 不可设 `shift_billing`。`url`、`manage_url` 只接受 http(s) 地址。
 
 ### 语言
 

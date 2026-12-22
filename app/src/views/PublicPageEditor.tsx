@@ -401,7 +401,7 @@ export function PublicPageEditor({ state }: { state: AppState }) {
     if (!dirty) return;
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', onUnload);
-    const release = setLeaveGuard(() => ask(t('settings.publicPage.leave'), { ok: t('settings.publicPage.leaveOk') }));
+    const release = setLeaveGuard(() => ask(() => t('settings.publicPage.leave'), { ok: () => t('settings.publicPage.leaveOk') }));
     return () => {
       window.removeEventListener('beforeunload', onUnload);
       release();

@@ -781,3 +781,43 @@ test('load / render / 事件处理抛错：控制台带插件与界面 id 和 ma
   assert.equal(load.getSnapshot().error, 'load-failed');
   assert.equal(render.getSnapshot().error, 'render-failed');
 });
+
+const RENEW = `
+calends.surface('main', {
+  init: () => ({ log: [] }),
+  render({ state }) {
+    const tried = (p) => p.then(() => 'ok', (e) => e.code);
+    const then = (first) => async (_, api) => { await first(api); const r = await tried(api.navigate('x')); api.setState({ log: [...state.log, r] }); };
+    return ui.Stack({}, [
+      ui.Text({ key: 'log', text: state.log.join(',') }),
+      ui.Button({ key: 'core', label: 'c', onPress: then((api) => api.openCore('subscription', {})) }),
+      ui.Button({ key: 'attach', label: 'a', onPress: then((api) => api.attachReceiptFiles([])) }),
+      ui.Button({ key: 'propose', label: 'p', onPress: then((api) => api.propose('a', {})) }),
+      ui.Button({ key: 'open', label: 'o', onPress: then((api) => api.open('s', {})) }),
+    ]);
+  },
+});
+`;
+
+test('安全审查回归：只有真的做完了事才续发许可，关掉核心弹层、没挂凭证、取消或结果不明都不续', async () => {
+  const cases = [
+    ['core', { status: 'closed', value: null }, 'no_permit'],
+    ['attach', { attached: 0 }, 'no_permit'],
+    ['attach', { attached: 1 }, 'ok'],
+    ['propose', { status: 'cancelled' }, 'no_permit'],
+    ['propose', { status: 'unknown', proposalId: 'p' }, 'no_permit'],
+    ['propose', { status: 'confirmed', results: [] }, 'ok'],
+    ['open', { status: 'cancelled' }, 'no_permit'],
+    ['open', { status: 'closed', value: null }, 'ok'],
+  ];
+  for (const [i, [key, result, expected]] of cases.entries()) {
+    const t = setup();
+    await t.prepare();
+    const answer = () => result;
+    const handlers = { navigate: () => null, openCore: answer, attachReceiptFiles: answer, propose: answer, open: answer };
+    const a = t.open(t.pluginHost(`demo-renew-${i}`, RENEW, handlers), 'main');
+    await t.clock.advance(100);
+    await press(t, a, key);
+    assert.equal(text(a, 'log'), expected, `${key} ${JSON.stringify(result)}`);
+  }
+});

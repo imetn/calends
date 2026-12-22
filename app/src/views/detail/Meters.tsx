@@ -414,7 +414,7 @@ function MetersSheet({
       const lost = (sub.meters ?? []).filter((m) => !keep.has(m.id) && used.has(m.id));
       if (lost.length) {
         const label = new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(lost.map((m) => m.name));
-        if (!(await ask(t('detail.meters.removeConfirm', { names: label }), { ok: t('common.delete') }))) return;
+        if (!(await ask(() => t('detail.meters.removeConfirm', { names: label }), { ok: () => t('common.delete') }))) return;
       }
       const meters: Meter[] = list.map((d) => ({
         id: d.id,

@@ -106,18 +106,18 @@ Tier rules: Tier 1 may not declare `data` or `writes`, and may only declare `egr
 
 ### Contributions and their limits
 
-| Key              | Max    | Notes                                                                                                                                                                            |
-| ---------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `themes`         | 8      | Colors only, from 33 semantic tokens. Contrast is checked (body text 4.5, accent 3.0) against the default theme                                                                  |
-| `locales`        | 40     | Up to 5,000 messages, 2,000 characters each, no `<` or `>`. Security, permission and review keys (`plugins.`, `oauth.`, `connect.`, `security.` and others) cannot be overridden |
-| `catalogs`       | 4      | Up to 500 services each                                                                                                                                                          |
-| `webhooks`       | 4      | `POST` or `PUT`, up to 8 fields, 16 headers, 8,192 character body. Placeholders: `{{digest.*}}`, `{{config.<field>}}`, `{{secret.<field>}}`                                      |
-| `cards`          | 8      | Slots `overview`, `report`, `public.widget`                                                                                                                                      |
-| `editorSections` | 4      | A schema rendered inside the subscription editor, stored in `plugin_entity`                                                                                                      |
-| `surfaces`       | 12     | See [surfaces and actions](#surfaces-and-actions)                                                                                                                                |
-| `actions`        | 8      | `{ id, on, title, icon?, opens }`                                                                                                                                                |
-| `collections`    | 8      | See [collections](#collections-declaration)                                                                                                                                      |
-| `remote`         | 1 each | Tier 3 endpoints                                                                                                                                                                 |
+| Key              | Max    | Notes                                                                                                                                                                                                                                               |
+| ---------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `themes`         | 8      | Colors only, from 33 semantic tokens. Contrast is checked (body text 4.5, accent 3.0) against the default theme                                                                                                                                     |
+| `locales`        | 40     | Up to 5,000 messages, 2,000 characters each, no `<` or `>`. Security, permission and review keys (`plugins.`, `oauth.`, `connect.`, `security.` and others) cannot be overridden; confirm dialogs and the plugin settings page always use host text |
+| `catalogs`       | 4      | Up to 500 services each                                                                                                                                                                                                                             |
+| `webhooks`       | 4      | `POST` or `PUT`, up to 8 fields, 16 headers, 8,192 character body. Placeholders: `{{digest.*}}`, `{{config.<field>}}`, `{{secret.<field>}}`                                                                                                         |
+| `cards`          | 8      | Slots `overview`, `report`, `public.widget`                                                                                                                                                                                                         |
+| `editorSections` | 4      | A schema rendered inside the subscription editor, stored in `plugin_entity`                                                                                                                                                                         |
+| `surfaces`       | 12     | See [surfaces and actions](#surfaces-and-actions)                                                                                                                                                                                                   |
+| `actions`        | 8      | `{ id, on, title, icon?, opens }`                                                                                                                                                                                                                   |
+| `collections`    | 8      | See [collections](#collections-declaration)                                                                                                                                                                                                         |
+| `remote`         | 1 each | Tier 3 endpoints                                                                                                                                                                                                                                    |
 
 Contribution IDs (cards, sections, surfaces, actions) match `^[a-z][a-z0-9-]{0,31}$`. An instance holds at most 20 plugins.
 
@@ -306,7 +306,7 @@ Plugin interface is data. `main.js` returns a tree of nodes, the host validates 
 
 A plugin declares at most 12 surfaces. `when.refs` names one of your collections that declares `refs.subscriptionIdFields` or `refs.personIdFields`: the Worker then starts only for objects that collection references. A detail page shows at most one block per plugin and four blocks in total, loaded as they scroll near. At most two plugin sheets stack.
 
-`contributes.actions` (at most 8) is `{ id, on, title, icon?, opens }`: `on` is `subscription` or `palette`, `opens` names one of your `nav.page` or `sheet` surfaces.
+`contributes.actions` (at most 8) is `{ id, on, title, icon?, opens }`: `on` is `subscription` or `palette`, `opens` names one of your `nav.page` or `sheet` surfaces. `subscription` needs `subscriptions:summary` and is hidden in read-only mode.
 
 Surfaces and in-app cards need `capabilities.contexts` to include `app`, and `main` must be a `.js` asset. Visitors of the public page never run them.
 
@@ -342,8 +342,8 @@ The exact properties are typed as `UIProps` in the SDK. Things worth knowing:
 - Nodes with `onPress`, and list rows and items, need a stable `key`; without one that row is dropped.
 - `Money` takes `value` with `currency`, or `parts` that the host converts to the ledger currency. `value: null` draws a dash and is never `0`.
 - Entity nodes take IDs and draw only what your granted data scopes include. Anything else, including proxy subscriptions, is a neutral placeholder.
-- A label can be `{ template, vars }`, where `vars` are `Money`, `Date`, `SubName` or `PersonName` nodes, so translations keep their own word order.
-- `Timeline` rows take `segments`, or only `subscriptionId` to let the host draw charges (needs `subscriptions:charges`, three years each way). `window` spans at most 3,660 days.
+- A label can be `{ template, vars }`, where `vars` are `Money`, `Date`, `SubName` or `PersonName` nodes, so translations keep their own word order. Use each variable at most twice.
+- `Timeline` rows take `segments`, or only `subscriptionId` to let the host draw charges (needs `subscriptions:charges`, three years each way). `window` spans at most 3,660 days, within the years 1900 to 2199.
 
 ### Forms
 
@@ -368,11 +368,11 @@ Handlers are functions of `(payload, api)`. `api` has:
 | `openCore('subscription' \| 'member', ids)`, `navigate({ subscriptionId })` | the matching data scope, a real click               |
 | `attachReceiptFiles(targets)`                                               | `proposal:write`, `share:collections`, a real click |
 
-One real click grants one permit that lasts 15 s and is spent by the first such call. Timers, `load` and debounced form changes have no permit.
+One real click grants one permit that lasts 15 s and is spent by the first such call. Timers, `load` and debounced form changes have no permit. Within one handler you get another permit only after a confirmed proposal, an `open` sheet that closed normally, or at least one attached receipt; after any other outcome only `close` works.
 
 `propose` resolves with `{ status: 'confirmed', results, synced }`, `{ status: 'cancelled' }` or `{ status: 'unknown', proposalId }`. On `unknown` the forms lock: never submit the same write again on your own. `open` resolves when the sheet closes.
 
-`propose` takes `create_subscription`, `update_subscription`, `record_payment`, `record_receivable`, `set_share` and `save_share_member` only (no deletes), 1 to 8 steps written together or not at all. Proxy subscriptions are invisible to it. The confirm card shows the host's own diff, never your text, and its button ignores the first 500 ms. `set_share` may only set role `owner` on a plan you do not merely join, with `rule_from` not in the past and `seats` not below the members aboard plus the owner; updating a member accepts only `fee`, `fee_currency`, `bill_every`, `follow_rule` and a `fee_from` not in the past. A new member may not carry `left`, `leave_refund` or `fee_from`; `record_payment` may not carry `replace` or `allow_duplicate`; a proposal that changes nothing is rejected. `record_receivable` records shared plan receipts only, and `update_subscription` may not set `shift_billing`.
+`propose` takes `create_subscription`, `update_subscription`, `record_payment`, `record_receivable`, `set_share` and `save_share_member` only (no deletes), 1 to 8 steps written together or not at all. Proxy subscriptions are invisible to it. The confirm card shows the host's own diff, never your text, and its button ignores the first 500 ms. `set_share` may only set role `owner` on a plan you do not merely join, with `rule_from` not in the past and `seats` not below the members aboard plus the owner; updating a member accepts only `fee`, `fee_currency`, `bill_every`, `follow_rule` and a `fee_from` not in the past. A new member may not carry `left`, `leave_refund` or `fee_from`; `record_payment` may not carry `replace` or `allow_duplicate`; a proposal that changes nothing is rejected. `record_receivable` records shared plan receipts only, and `update_subscription` may not set `shift_billing`. `url` and `manage_url` take http(s) addresses only.
 
 ### Languages
 

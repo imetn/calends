@@ -591,7 +591,7 @@ function editorRuntime(
       isDomainCat: () => false,
       editorMoreKeys,
       editorMoreOpen,
-      ask,
+      ask: (message: () => string) => ask(message()),
       toast: (message: string) => errors.push(message),
       saveSub: async (value: Subscription) => saved.push(value),
       mergeEdits: (_old: Subscription, next: Subscription) => next,

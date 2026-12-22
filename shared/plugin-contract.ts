@@ -1786,6 +1786,9 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
       if (!allowed.has(origin)) issues.push({ path: `contributes.remote.${k}.endpoint`, code: 'endpoint-not-in-egress' });
     }
   }
+  // 订阅上的入口会把订阅 id 交给插件
+  if (contributes.actions?.some((x) => x.on === 'subscription') && !capabilities.data.includes('subscriptions:summary'))
+    issues.push({ path: 'capabilities.data', code: 'subscriptions-read-required' });
   if (contributes.collections?.length && !capabilities.writes.includes('plugin:records'))
     issues.push({ path: 'capabilities.writes', code: 'records-write-required' });
   if (contributes.cards?.some((x) => x.slot === 'public.widget') && !capabilities.contexts.includes('public'))

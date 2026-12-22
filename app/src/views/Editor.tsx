@@ -66,7 +66,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
         // 旧记录可能只改过开始日。重选同一天时，先确认是否要改动原有推算。
         const anchor = phaseSubs(f).find((v) => v.start === start)?.billingStart;
         if (!anchor || anchor === start || !canShiftPhaseBilling(f, start)) return;
-        if (!(await ask(t('editor.history.recalculateBilling', { date: cnDateFull(anchor), start: cnDateFull(start) })))) return;
+        if (!(await ask(() => t('editor.history.recalculateBilling', { date: cnDateFull(anchor), start: cnDateFull(start) })))) return;
       }
       const next = correctPhaseStart(f, start, nextStart, today);
       const cur = currentPhase(f, today).start;
@@ -76,7 +76,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
         return;
       }
       const outside = paymentsOutsideMovedPhase(f, next);
-      if (outside.length && !(await ask(t('editor.history.outsidePayments', { count: outside.length })))) return;
+      if (outside.length && !(await ask(() => t('editor.history.outsidePayments', { count: outside.length })))) return;
       setF(next, samePhase);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'error');
@@ -94,7 +94,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
       return;
     }
     const affected = !isNew && affectedPriceCharges(sub, out, today);
-    if (affected && !(await ask(t('editor.history.repriceCharges', { count: affected })))) return;
+    if (affected && !(await ask(() => t('editor.history.repriceCharges', { count: affected })))) return;
     await run(
       async () => {
         if (out.status === 'paused' && !out.pausedAt) out.pausedAt = pauseDay(out, today);

@@ -273,7 +273,7 @@ export function SecurityGroup({ state }: { state: AppState }) {
             className="cell tap"
             style={{ justifyContent: 'center', color: 'var(--red)' }}
             onClick={async () =>
-              (await ask(t('settings.security.confirmLogoutOthers'))) &&
+              (await ask(() => t('settings.security.confirmLogoutOthers'))) &&
               run(() => api('/api/auth/logout-others', { method: 'POST' }).then(load), t('settings.security.loggedOutOthers'))
             }
           >

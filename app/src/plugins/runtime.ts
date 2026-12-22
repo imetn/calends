@@ -375,14 +375,19 @@ export function findSurface(s: Snapshot, pluginId: string, surfaceId: string): S
 
 export function actionsFor(s: Snapshot, on: ActionTarget): ActionEntry[] {
   if (!s.plugins.length || safeMode()) return [];
-  return s.plugins.filter(surfaceHost).flatMap((p) =>
-    (p.manifest.contributes.actions ?? [])
-      .filter((a) => a.on === on)
-      .flatMap((action) => {
-        const surface = p.manifest.contributes.surfaces?.find((x) => x.id === action.opens);
-        return surface ? [{ plugin: p, action, surface }] : [];
-      }),
-  );
+  // 订阅上的入口会把订阅 id 交给插件：没有订阅读取权限的不给
+  const allowed = (p: (typeof s.plugins)[number]) =>
+    on !== 'subscription' || (p.manifest.capabilities.data as readonly string[]).includes('subscriptions:summary');
+  return s.plugins
+    .filter((p) => surfaceHost(p) && allowed(p))
+    .flatMap((p) =>
+      (p.manifest.contributes.actions ?? [])
+        .filter((a) => a.on === on)
+        .flatMap((action) => {
+          const surface = p.manifest.contributes.surfaces?.find((x) => x.id === action.opens);
+          return surface ? [{ plugin: p, action, surface }] : [];
+        }),
+    );
 }
 
 /** 插件自带标题按当前语言取 */

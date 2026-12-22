@@ -722,6 +722,17 @@ test('安全审查回归：付款不许带重复标志；同批里内容相同�
   assert.equal(d.find((x) => x.field === 'payments').payments.length, 1);
 });
 
+test('安全审查回归：提案写入的网址只收 http(s)', async () => {
+  const env = await batchEnv('url-scheme');
+  for (const k of ['url', 'manage_url'])
+    await rejects(
+      createProposal(env, PLUGIN, step('update_subscription', { subscription: 'sa', set: { [k]: 'javascript:alert(1)' } })),
+      403,
+      'action_forbidden',
+    );
+  await createProposal(env, PLUGIN, step('update_subscription', { subscription: 'sa', set: { manage_url: 'https://example.test/account' } }));
+});
+
 test('安全审查回归：付款的支付方式、拆分、对应账单与备注都列在差异里', async () => {
   const env = await batchEnv('pay-fields');
   for (const [id, name] of [

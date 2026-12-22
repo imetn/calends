@@ -483,7 +483,7 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
     } else setOpen(id);
   };
   const removePicked = async () => {
-    if (!(await ask(t('files.deleteN', { count: pickedRows.length }), { ok: t('common.delete') }))) return;
+    if (!(await ask(() => t('files.deleteN', { count: pickedRows.length }), { ok: () => t('common.delete') }))) return;
     try {
       await deleteFiles(pickedRows);
       setPicked([]);

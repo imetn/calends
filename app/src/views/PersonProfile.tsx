@@ -158,7 +158,7 @@ export function PersonSheet({
                   display={<span>{t('people.sheet.mergePick')}</span>}
                   onChange={async (into) => {
                     const target = others.find((p) => p.id === into);
-                    if (!target || !(await ask(t('people.sheet.mergeConfirm', { from: stored.name, into: target.name })))) return;
+                    if (!target || !(await ask(() => t('people.sheet.mergeConfirm', { from: stored.name, into: target.name })))) return;
                     run(
                       async () => {
                         await mergePerson(stored.id, target.id);

@@ -67,7 +67,7 @@ const handlers: Record<string, CallHandler> = {
           </div>
         ))}
       </div>,
-      { ok: '确认写入' },
+      { ok: () => '确认写入' },
     );
     if (!ok || outcome === 'cancelled') return { status: 'cancelled' };
     if (outcome === 'unknown') return { status: 'unknown', proposalId: `p${ledger.proposals}` };

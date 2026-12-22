@@ -113,12 +113,17 @@ test('插件清单：ID 规范、保留 ID、版本、未知字段与 API 兼容
 test('插件清单：动作只能打开本插件的页面或弹层，最多 8 个', () => {
   const surfaces = [PAGE, { id: 'board', slot: 'family.mode', title: 'Board' }];
   const action = (i: number, opens = 'main') => ({ id: `a${i}`, on: 'subscription', title: `Action ${i}`, opens });
-  assert.equal(validatePluginManifest(uiManifest({ surfaces, actions: [action(1)] })).ok, true);
+  const reads = { capabilities: { data: ['subscriptions:summary'], writes: [], contexts: ['app'], egress: [] } };
+  assert.equal(validatePluginManifest(uiManifest({ surfaces, actions: [action(1)] }, reads)).ok, true);
   assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: [action(1, 'other')] }))).includes('unknown-surface'));
   assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: [action(1, 'board')] }))).includes('unknown-surface'));
   const nine = Array.from({ length: 9 }, (_, i) => action(i));
   assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: nine }))).includes('too-many'));
   assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: [action(1), action(1)] }))).includes('duplicate-id'));
+  // 订阅上的入口会交出订阅 id，必须声明读取权限；⌘K 入口不用
+  const blind = { capabilities: { data: [], writes: [], contexts: ['app'], egress: [] } };
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: [action(1)] }, blind))).includes('subscriptions-read-required'));
+  assert.equal(validatePluginManifest(uiManifest({ surfaces, actions: [{ ...action(1), on: 'palette' }] }, blind)).ok, true);
   // 旧画布字段一律不认
   for (const key of ['pages', 'views', 'rowActions', 'commands'])
     assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, [key]: [] }))).includes('unknown-key'), key);

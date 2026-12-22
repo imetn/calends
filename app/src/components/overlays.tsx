@@ -4,10 +4,10 @@ import './ui.css';
 import './title-tips.css';
 import { createPortal } from 'react-dom';
 import { fixedBarInsets, tooltipPlacement } from './tooltip-position.ts';
-import type { ReactNode as ComponentChildren } from 'react';
+import type { ReactElement, ReactNode as ComponentChildren } from 'react';
 import { Button as AriaButton, Tooltip, TooltipTrigger, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { createContext, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { t } from '../../../shared/i18n.ts';
+import { t, withoutOverlay } from '../../../shared/i18n.ts';
 import { Toaster } from 'sonner';
 import { Icon } from './icons.tsx';
 import { attachSheetDrag, isDragInputTarget } from './sheet-drag.ts';
@@ -140,16 +140,18 @@ export function Sheet(props: {
 
 /**
  * 确认弹窗：替代浏览器原生 confirm（全局禁止 alert / confirm / prompt）。
- * const ok = await ask('删除？')；取消、Esc、点遮罩都算否。由 AskLayer 统一渲染
+ * const ok = await ask(() => t('…'))；取消、Esc、点遮罩都算否。由 AskLayer 统一渲染
  */
-export type AskReq = { message: ComponentChildren; ok?: string; resolve: (v: boolean) => void };
+/** 文案一律传函数：AskLayer 只用宿主自带的文案来取，插件语言包改不了确认框 */
+export type AskText = () => string;
+export type AskReq = { message: AskText | ReactElement; ok?: AskText; resolve: (v: boolean) => void };
 
 export let askSet: ((r: AskReq | null) => void) | null = null;
 
 /** 正在等回答的那一问：新的一问顶替它时，旧的按「否」结束，不会永远挂起 */
 export let asking: AskReq | null = null;
 
-export function ask(message: ComponentChildren, opts: { ok?: string } = {}): Promise<boolean> {
+export function ask(message: AskText | ReactElement, opts: { ok?: AskText } = {}): Promise<boolean> {
   return new Promise((resolve) => {
     if (!askSet) return resolve(false);
     asking?.resolve(false);
@@ -157,6 +159,8 @@ export function ask(message: ComponentChildren, opts: { ok?: string } = {}): Pro
     askSet(asking);
   });
 }
+
+const hostText = (key: string) => withoutOverlay(() => t(key));
 
 export function AskLayer() {
   const [req, setReq] = useState<AskReq | null>(null);
@@ -179,20 +183,20 @@ export function AskLayer() {
   return (
     <Sheet
       narrow
-      title={t('common.confirmTitle')}
+      title={hostText('common.confirmTitle')}
       onClose={() => done(false)}
       foot={
         <>
           <button className="btn" autoFocus onClick={() => done(false)}>
-            {t('common.cancel')}
+            {hostText('common.cancel')}
           </button>
           <button className="btn danger-solid" onClick={() => done(true)}>
-            {req.ok ?? t('common.confirm')}
+            {req.ok ? withoutOverlay(req.ok) : hostText('common.confirm')}
           </button>
         </>
       }
     >
-      <p className="ask-msg">{req.message}</p>
+      <p className="ask-msg">{typeof req.message === 'function' ? withoutOverlay(req.message) : req.message}</p>
     </Sheet>
   );
 }

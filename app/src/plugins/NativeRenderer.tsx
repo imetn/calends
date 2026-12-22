@@ -1208,7 +1208,7 @@ export function NativeSurface({
   const submit = sheet?.submit;
   const page = header && root?.type === 'Page' ? (root as NodeOf<'Page'>) : undefined;
   const close = async () => {
-    if (instance.isDirty() && !(await ask(text('discard'), { ok: text('discardOk') }))) return;
+    if (instance.isDirty() && !(await ask(() => text('discard'), { ok: () => text('discardOk') }))) return;
     instance.close();
     onClose?.();
   };
