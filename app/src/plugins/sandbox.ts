@@ -5,6 +5,7 @@
 // 沙箱帧探测为 none 时立刻摘掉并丢弃这个帧，不留死 iframe；宿主页在 ready 后先用 init 绑定本帧的随机 nonce，之后 run / abort 都带它。
 // 硬上限：单次 500 ms（超时立即 abort -> worker.terminate()），输出按 CARD_SPEC_LIMITS 校验，连续 3 次失败本次会话内熔断。
 // 插件运行时拿到的 config 不含宿主开关（事件投递与 MCP 授权）。
+import { sha256Bytes } from '../../../shared/sha256.ts';
 import { maskForPlugin } from '../../../shared/plugin-mask.ts';
 import { locale } from '../../../shared/i18n.ts';
 import { CARD_SPEC_LIMITS, validateCardSpec, withoutHostConfig, type CardSpec, type PluginCardDecl } from '../../../shared/plugin-contract.ts';
@@ -145,8 +146,8 @@ export async function fetchVerifiedAsset(plugin: ClientPlugin, path: string): Pr
   if (!want) throw new PluginRunError('integrity');
   const res = await fetch(base(`/api/plugins/${encodeURIComponent(plugin.id)}/assets/${path}`), { credentials: 'same-origin' });
   if (!res.ok) throw new PluginRunError('integrity');
-  const bytes = await res.arrayBuffer();
-  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== want) throw new PluginRunError('integrity');
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if ((await sha256Bytes(bytes)) !== want) throw new PluginRunError('integrity');
   return new TextDecoder().decode(bytes);
 }
 
