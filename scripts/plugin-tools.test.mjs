@@ -18,6 +18,7 @@ import { COMMUNITY_INDEX_KEY } from '../worker/plugins/github.ts';
 import { putRecord } from '../worker/plugins/records.ts';
 import { writeMetaJson } from '../worker/plugins/registry.ts';
 import { getPlugin, installBundle, setPluginConfig, setPluginEnabled, riskExpansion, uninstallPlugin } from '../worker/plugins/store.ts';
+import { PLUGIN_NAMES_HINT } from '../worker/plugins/discovery.ts';
 import { ledger, sub, today, installHarness } from './plugin-official-harness.mjs';
 
 installHarness();
@@ -100,8 +101,12 @@ test('渐进式披露：默认一个不加；打开后只加固定三个，只�
   assert.deepEqual(one.input_schema.required, ['bundle', 'member']);
   assert.ok(!('steps' in one));
 
+  // 核心工具按名字找不到插件记录：能用时多一句提示，关掉就没有
+  const hinted = async (scope) => (await rpc(env, scope, 'initialize')).instructions.includes(PLUGIN_NAMES_HINT);
+  assert.deepEqual([await hinted('write'), await hinted('read')], [true, false]);
   await setPluginEnabled(env, PID, false);
   assert.equal((await names(env, 'write')).length, TOOLS.length);
+  assert.equal(await hinted('write'), false);
   await setPluginEnabled(env, PID, true);
   const url = 'https://registry.example/index.json';
   const guarded = { ...env, PLUGIN_OFFICIAL_REGISTRY_URL: url };
@@ -464,6 +469,18 @@ test('一个成员没加成，另一个成功了：不算补上', () => {
   const failed = [{ id: '1', name: 'run_plugin_tool', args: at('A', 1), error: 'x' }];
   assert.equal(remainingFailures(failed, 'run_plugin_tool', at('B', 1), {}).length, 1);
   assert.equal(remainingFailures(failed, 'run_plugin_tool', at('A', 2), {}).length, 0);
+});
+
+test('先在订阅里按名字没查到、后来用插件操作办成：那次查询不再算未完成；别的名字和写入照旧留着', () => {
+  const miss = (name, args) => [{ id: 'c1', name, args, error: 'no match' }];
+  const left = (failed, input) => remainingFailures(failed, 'run_plugin_tool', { plugin_id: PID, tool: 'add-member', input }, {}).length;
+  const input = { bundle: 'Fictional media', member: 'Fictional Zed' };
+  assert.equal(left(miss('get_carpool', { subscription: 'Fictional media' }), input), 0);
+  assert.equal(left(miss('get_subscription', { subscription: 'Fictional media' }), input), 0);
+  assert.equal(left(miss('get_carpool', { subscription: 'Fictional other' }), input), 1);
+  assert.equal(left(miss('get_carpool', {}), input), 1);
+  assert.equal(left(miss('set_share', { subscription: 'Fictional media', role: 'owner' }), input), 1);
+  assert.equal(remainingFailures(miss('get_carpool', { subscription: 'Fictional media' }), 'save_person', { input }, {}).length, 1);
 });
 
 const OTHER = 'dev.fictional.notes';

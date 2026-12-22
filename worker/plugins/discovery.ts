@@ -3,6 +3,11 @@ import type { ToolCtx } from '../ai/tool-kit.ts';
 import { knownRevokedIds } from './github.ts';
 import { listPlugins, type InstalledPlugin } from './store.ts';
 
+/** 插件操作可用时才给 AI 的一句话：只说名字时核心工具查不到插件记录，模型会反复换词搜订阅，或张冠李戴 */
+export const PLUGIN_NAMES_HINT =
+  'Installed plugins keep their own records under their own names (for example a bundle covering several subscriptions). When the user names something that list_subscriptions, get_carpool or list_people does not find, call list_plugin_tools next and pass that name as given to the fitting plugin tool. Do this before searching for variants, reporting it missing or using a similar subscription instead.';
+export const pluginHint = (tools: readonly { name: string }[] = []): string[] => (tools.some((x) => x.name === 'list_plugin_tools') ? [PLUGIN_NAMES_HINT] : []);
+
 /** 组装工具时顺手记下的已装插件，同一请求里不再查一次；null 表示没读到 */
 export interface PluginSnapshot {
   plugins?: InstalledPlugin[] | null;

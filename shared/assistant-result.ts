@@ -94,6 +94,15 @@ function samePluginCall(f: ToolFailure, retry: Record<string, unknown>): boolean
   return sameText(failed, input);
 }
 
+const LOOKUPS = new Set(['get_subscription', 'get_carpool']);
+const hasText = (v: unknown, text: string): boolean => (v && typeof v === 'object' ? Object.values(v).some((x) => hasText(x, text)) : v === text);
+
+/** 先按名字在订阅里查、没查到，后来用插件操作办成了同一个名字的事：那次查询不算没完成。只认只读查询 */
+function foundInPlugin(f: ToolFailure, input: unknown): boolean {
+  const ref = f.args.subscription;
+  return LOOKUPS.has(f.name) && typeof ref === 'string' && !!ref && hasText(input, ref);
+}
+
 /** Recover a failed operation only when the same tool, target and dated operation succeeds. */
 export function remainingFailures(failures: ToolFailure[], name: string, args: Record<string, unknown>, result: unknown): ToolFailure[] {
   const r = (result ?? {}) as {
@@ -118,6 +127,7 @@ export function remainingFailures(failures: ToolFailure[], name: string, args: R
       ['fields', Object.keys((a.set ?? {}) as object).sort()],
     ]);
   return failures.filter((f) => {
+    if (name === 'run_plugin_tool' && foundInPlugin(f, args.input)) return false;
     if (f.name !== name) return true;
     // 插件操作的目标在各自的 input 里，宿主不认识字段含义：文字项都相同才算同一件事做成了，否则如实留着未完成
     if (name === 'run_plugin_tool' && f.args.input) return !samePluginCall(f, args);

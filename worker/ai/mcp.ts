@@ -12,7 +12,7 @@ import { getPrompt, getSkill, listPrompts, listSkillResources, listSkills, PRIMA
 import { MCP_CONTENT, state, type ToolCtx } from './tool-kit.ts';
 import { t } from '../../shared/i18n.ts';
 import { withWriteGuard } from '../write-guard.ts';
-import type { PluginSnapshot } from '../plugins/discovery.ts';
+import { pluginHint, type PluginSnapshot } from '../plugins/discovery.ts';
 import { pluginMcpTools } from '../plugins/mcp.ts';
 import type { Tool } from './tool-kit.ts';
 
@@ -142,7 +142,7 @@ async function handle(msg: Rpc, env: Env, token: McpIdentity): Promise<unknown |
           },
         },
         serverInfo: { name: 'calends', title: t('mcp.serverTitle'), version: '1.0.0' },
-        instructions: `${t('mcp.instructions')}\n${MCP_PLAYBOOK}\n${JSON.stringify(connectionInfo(ctx, st, today))}`,
+        instructions: [t('mcp.instructions'), MCP_PLAYBOOK, ...pluginHint(extras), JSON.stringify(connectionInfo(ctx, st, today))].join('\n'),
       });
     }
     case 'ping':

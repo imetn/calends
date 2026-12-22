@@ -38,7 +38,7 @@ import { searchAppStore } from '../appstore.ts';
 import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
 import { sha256 } from '../auth.ts';
-import type { PluginSnapshot } from '../plugins/discovery.ts';
+import { pluginHint, type PluginSnapshot } from '../plugins/discovery.ts';
 import { pluginMcpTools } from '../plugins/mcp.ts';
 import { pluginRecordMismatches, savedPluginRun } from '../plugins/tools.ts';
 
@@ -283,7 +283,7 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
         pluginTools,
         installed,
       } satisfies ToolCtx;
-      const sysPrompt = await systemPrompt(env);
+      const sysPrompt = [await systemPrompt(env), ...pluginHint(pluginTools)].join('\n');
       const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
       let forceOpenCode = false;
       const drafted = new Set<string>();

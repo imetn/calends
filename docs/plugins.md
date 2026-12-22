@@ -523,7 +523,7 @@ Two host-written tools, `list_plugin_collections` and `query_plugin_records`, ap
 
 ### MCP plugin tools
 
-However many plugins are installed, AI clients get at most three extra tools, and details are read only when needed: `list_plugin_tools` (IDs and one line each), `describe_plugin_tool` (one input schema) and `run_plugin_tool`. They appear only when an enabled plugin declares [tools](#tools-for-ai-clients) **and** the user turned on **Let AI run plugin actions** for it. It is off after an install, a restore and a source change, and independent of read access.
+However many plugins are installed, AI clients get at most three extra tools, and details are read only when needed: `list_plugin_tools` (IDs and one line each), `describe_plugin_tool` (one input schema) and `run_plugin_tool`. They appear only when an enabled plugin declares [tools](#tools-for-ai-clients) **and** the user turned on **Let AI run plugin actions** for it. It is off after an install, a restore and a source change, and independent of read access. While they are available, the client is also told that a name the core tools cannot find may be a plugin record, so choose names and descriptions a user would say.
 
 - Only `write` tokens and the built-in assistant see them. The assistant still asks for confirmation on a card before each save.
 - `run_plugin_tool` with `dry_run: true` returns the ledger differences, the records and a `plan`. It also lists members who keep their current price. Saving needs that `plan`; the host runs the steps again and refuses if anything differs from the preview.
