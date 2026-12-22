@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import shipped from './fixtures/plugin-manifests-1.0.json' with { type: 'json' };
 import {
   CALENDS_PLUGIN_API,
   CARD_SPEC_LIMITS,
@@ -15,6 +16,7 @@ import {
   isStrictSemver,
   effectiveDataScopes,
   isCompatiblePluginApi,
+  needsNewerHost,
   validateCardPage,
   validateCardSpec,
   validateCatalogPack,
@@ -803,4 +805,17 @@ test('原生界面：surfaces 只许 Tier 2 / 3，校验数量、ID、插槽、�
   assert.equal(check({ ...VIEW, slot: 'sheet', size: 'narrow' }).ok, true);
   assert.ok(codes(check({ ...VIEW, slot: 'subscription.section', when: { refs: 'none' } })).includes('unknown-refs'));
   assert.ok(codes(validatePluginManifest(uiManifest({ surfaces: [VIEW] }, { tier: 1 }))).includes('tier1-not-declarative'));
+});
+
+test('发布过的插件清单一直有效：宿主升级收紧规则会让用户装好的插件停掉。这份清单只追加，不改旧条目', () => {
+  assert.ok(Object.keys(shipped).length >= 9);
+  for (const [key, m] of Object.entries(shipped)) {
+    const r = validatePluginManifest(m, { allowReserved: true });
+    assert.deepEqual(r.ok ? [] : r.issues, [], key);
+  }
+});
+
+test('区分「宿主太旧」与「写法不对」', () => {
+  for (const range of ['^1.1', '1.0.1', '^2', '2.0.0']) assert.equal(needsNewerHost(range), true, range);
+  for (const range of ['^1', '^1.0', '1.0.0', '^0.9', '>=1.1', '', undefined, 2]) assert.equal(needsNewerHost(range), false, String(range));
 });

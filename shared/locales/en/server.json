@@ -78,5 +78,7 @@
   "writeConflict": "The data was updated elsewhere. The latest version has been loaded; please try again.",
   "conflict": "The ledger was just changed elsewhere. Refresh and try again.",
   "duplicateId": "Duplicate subscription id in import: {id}",
-  "pluginInvalid": "Some plugin fields aren't valid"
+  "pluginInvalid": "Some plugin fields aren't valid",
+  "pluginNeedsNewer": "This plugin needs a newer version of Calends. Update Calends first.",
+  "pluginUnsupported": "This plugin uses something this version of Calends does not support: {detail}"
 }

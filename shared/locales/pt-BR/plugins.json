@@ -165,7 +165,8 @@
     "enabled": "Ativo",
     "disabled": "Desativado",
     "missing_assets": "Arquivos ausentes, reinstale",
-    "error": "Erro"
+    "error": "Erro",
+    "unsupported": "Não compatível com esta versão do Calends"
   },
   "webhook": {
     "test": "Enviar teste",

@@ -591,3 +591,12 @@ test('回归：定时更新检查只读签名索引，配了 GITHUB_TOKEN 或运
   assert.ok(!calls.some((c) => c.url.includes('api.github.com')), calls.map((c) => c.url).join(', '));
   assert.deepEqual(await getCommunity(env, { indexOnly: true }), { items: [], source: 'none', stale: false });
 });
+
+test('目录里同一插件可以新旧版本并列：旧宿主跳过装不了的新版，拿到还能用的旧版', () => {
+  const plugins = [entry('dev.fictional.one', '2.0.0', { api: '^1.1' }), entry('dev.fictional.one', '1.4.0')];
+  const reg = parseRegistryPayload({ plugins }, 'https://cdn.example/registry.json');
+  assert.deepEqual(
+    reg.entries.map((e) => e.version),
+    ['1.4.0'],
+  );
+});

@@ -78,5 +78,7 @@
   "writeConflict": "Les données ont été modifiées ailleurs. La dernière version a été chargée ; veuillez réessayer.",
   "conflict": "Le registre vient d’être modifié ailleurs. Actualisez et réessayez.",
   "duplicateId": "Identifiant d’abonnement en double dans l’import : {id}",
-  "pluginInvalid": "Certains champs de l'extension ne sont pas valides"
+  "pluginInvalid": "Certains champs de l'extension ne sont pas valides",
+  "pluginNeedsNewer": "Cette extension nécessite une version plus récente de Calends. Mettez d'abord Calends à jour.",
+  "pluginUnsupported": "Cette extension utilise un élément non pris en charge par cette version de Calends : {detail}"
 }

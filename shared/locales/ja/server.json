@@ -73,5 +73,7 @@
   "writeConflict": "データが別の場所で更新されました。最新の内容を読み込みました。もう一度お試しください",
   "conflict": "台帳が別の場所で更新されました。再読み込みしてもう一度お試しください",
   "duplicateId": "インポート内のサブスクリプション id が重複しています：{id}",
-  "pluginInvalid": "プラグインの項目に誤りがあります"
+  "pluginInvalid": "プラグインの項目に誤りがあります",
+  "pluginNeedsNewer": "このプラグインには新しいバージョンの Calends が必要です。先に Calends を更新してください",
+  "pluginUnsupported": "このバージョンの Calends が対応していない内容が使われています：{detail}"
 }

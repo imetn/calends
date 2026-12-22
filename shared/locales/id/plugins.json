@@ -165,7 +165,8 @@
     "enabled": "Aktif",
     "disabled": "Nonaktif",
     "missing_assets": "File hilang, pasang ulang",
-    "error": "Galat"
+    "error": "Galat",
+    "unsupported": "Tidak didukung versi Calends ini"
   },
   "webhook": {
     "test": "Kirim uji",

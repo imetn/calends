@@ -69,5 +69,7 @@
   "writeConflict": "数据已在别处更新，已载入最新内容，请重试",
   "conflict": "账本刚被别处改过，请刷新后重试",
   "duplicateId": "导入的订阅 id 重复：{id}",
-  "pluginInvalid": "插件字段有误"
+  "pluginInvalid": "插件字段有误",
+  "pluginNeedsNewer": "这个插件需要更新版本的 Calends，请先更新 Calends",
+  "pluginUnsupported": "插件用了当前 Calends 版本不支持的内容：{detail}"
 }

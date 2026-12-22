@@ -165,7 +165,8 @@
     "enabled": "启用",
     "disabled": "停用",
     "missing_assets": "文件缺失，请重新安装",
-    "error": "出错"
+    "error": "出错",
+    "unsupported": "当前 Calends 版本不支持"
   },
   "webhook": {
     "test": "发送测试",

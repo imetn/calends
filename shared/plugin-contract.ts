@@ -68,6 +68,13 @@ export function isCompatiblePluginApi(range: string, host: string = CALENDS_PLUG
   return cmp(cur, lo) === 0;
 }
 
+/** 插件要求的 API 比当前宿主新（含下一个主版本）：更新 Calends 就能装，与「写法不对」分开说 */
+export function needsNewerHost(range: unknown, host: string = CALENDS_PLUGIN_API): boolean {
+  const cur = parseVer(host)?.v;
+  const want = typeof range === 'string' ? parseVer(range.replace(/^\^/, ''))?.v : undefined;
+  return !!cur && !!want && cmp(want, cur) > 0;
+}
+
 // ---------- 扩展点与稳定性 ----------
 
 export type Stability = 'stable' | 'experimental' | 'internal';

@@ -212,7 +212,8 @@ export async function remotePluginChannels(env: Env, plugins: InstalledPlugin[],
     if (!hasRemoteHook(p, 'notifyChannel')) continue;
     const id = `plugin:${p.id}:remote`;
     if (only && only !== id) continue;
-    if (!(await readSecrets(env, p.id))[SIGNING_SECRET_KEY]) continue;
+    const secrets = await readSecrets(env, p.id).catch((e) => void console.error('[plugins:remote]', p.id, e));
+    if (!secrets?.[SIGNING_SECRET_KEY]) continue;
     out.push({
       id,
       name: `${p.manifest.name}: ${p.manifest.contributes.remote!.notifyChannel!.name}`,

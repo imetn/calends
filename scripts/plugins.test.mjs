@@ -943,3 +943,37 @@ test('回归：零插件实例的定时维护短路（从没装过插件且插�
   await uninstallPlugin(env, p.id);
   assert.equal(await pluginsDormant(env), false, '装过又卸载：仍要清扫残留的资源与回滚槽位');
 });
+
+test('插件要求更新的宿主时说清楚要更新 Calends；用了不认识的内容时指出是哪一项', async () => {
+  const env = await freshEnv('newer-host');
+  const install = (patch) => installBundle(env, { manifest: webhookManifest(patch) });
+  await assert.rejects(install({ api: '^1.1', hologram: true }), (e) => e.status === 409 && e.code === 'host_outdated' && /Update Calends/.test(e.message));
+  await assert.rejects(install({ hologram: true }), (e) => e.code === 'invalid_manifest' && e.message.endsWith('not support: hologram'));
+  await assert.rejects(install({ version: 'x' }), (e) => e.code === 'invalid_manifest' && /version invalid-version/.test(e.message));
+  assert.equal((await listPlugins(env)).plugins.length, 0);
+});
+
+test('一个插件渠道的密钥读不出来：只少它自己这条，不连累其他渠道', async () => {
+  const env = await freshEnv('channel-isolation');
+  for (const id of ['dev.fictional.hook', 'dev.fictional.other']) {
+    await installBundle(env, { manifest: webhookManifest({ id }) });
+    await setPluginConfig(env, id, { config: { url: 'https://hooks.example/x' }, secrets: { token: 'fictional-secret' } });
+  }
+  const broken = {
+    ...env,
+    DB: new Proxy(env.DB, {
+      get(db, k) {
+        if (k !== 'prepare') return typeof db[k] === 'function' ? db[k].bind(db) : db[k];
+        return (sql) => {
+          const stmt = db.prepare(sql);
+          if (!sql.includes('FROM plugin_secrets')) return stmt;
+          return { bind: (id) => (id === 'dev.fictional.hook' ? { all: () => Promise.reject(new Error('fictional read failure')) } : stmt.bind(id)) };
+        };
+      },
+    }),
+  };
+  assert.deepEqual(
+    (await pluginChannels(broken)).map((c) => c.id),
+    ['plugin:dev.fictional.other:chat'],
+  );
+});

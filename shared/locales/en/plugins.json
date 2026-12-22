@@ -165,7 +165,8 @@
     "enabled": "On",
     "disabled": "Off",
     "missing_assets": "Files missing, reinstall it",
-    "error": "Error"
+    "error": "Error",
+    "unsupported": "Not supported by this version of Calends"
   },
   "webhook": {
     "test": "Send test",

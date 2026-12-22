@@ -165,7 +165,8 @@
     "enabled": "Aktiv",
     "disabled": "Aus",
     "missing_assets": "Dateien fehlen, bitte neu installieren",
-    "error": "Fehler"
+    "error": "Fehler",
+    "unsupported": "Von dieser Calends-Version nicht unterstützt"
   },
   "webhook": {
     "test": "Test senden",

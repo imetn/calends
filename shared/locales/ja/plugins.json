@@ -165,7 +165,8 @@
     "enabled": "オン",
     "disabled": "オフ",
     "missing_assets": "ファイルがありません。再インストールしてください",
-    "error": "エラー"
+    "error": "エラー",
+    "unsupported": "このバージョンの Calends では使えません"
   },
   "webhook": {
     "test": "テスト送信",

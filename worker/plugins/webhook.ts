@@ -108,7 +108,8 @@ export async function pluginChannels(env: Env, only?: string): Promise<PluginCha
     if (revoked.has(p.id) || p.status !== 'enabled' || p.tier !== 1 || !p.manifest.contributes.webhooks?.length) continue;
     for (const w of p.manifest.contributes.webhooks) {
       if (only && only !== `plugin:${p.id}:${w.id}`) continue;
-      const c = await channelOf(env, p, w);
+      // 一个插件读取失败只少它自己这条，核心渠道与其他插件照常发送
+      const c = await channelOf(env, p, w).catch((e) => void console.error('[plugins:webhook]', p.id, e));
       if (c) out.push(c);
     }
   }

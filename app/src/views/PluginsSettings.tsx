@@ -819,7 +819,13 @@ function InstalledCard({
       t(enabled ? 'plugins.enabled' : 'plugins.disabled'),
     );
   // 状态条只在异常告警（已吊销、出错、文件缺失）或有新版本时出现；正常停用由右上角开关与柔和降暗表达
-  const alert = revoked ? t('plugins.market.revoked') : p.status === 'error' || p.status === 'missing_assets' ? t(`plugins.status.${p.status}`) : undefined;
+  const alert = revoked
+    ? t('plugins.market.revoked')
+    : p.lastError === 'invalid_manifest'
+      ? t('plugins.status.unsupported')
+      : p.status === 'error' || p.status === 'missing_assets'
+        ? t(`plugins.status.${p.status}`)
+        : undefined;
   const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
   const desc = official && OFFICIAL_DESC[p.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[p.id]}`) : p.manifest.description;
   // 装好就能去的地方：整页、合租页的独立模式，或合租页的视图切换

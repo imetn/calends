@@ -534,6 +534,7 @@ calends.surface('main', {
 ### 吊销、防降级、换来源与回滚
 
 - **吊销**：官方签名目录与签名社区索引都带 `revokedIds`。被吊销的插件不能安装、预览、升级、回滚或重新启用，资源不再下发，不能提交提案、同步汇率、解析导入或发布公开快照，也不能打开 MCP 读取与事件投递（`403 plugin_revoked`）；它的 MCP 工具、事件投递、提醒渠道、远端备份、公开页卡片与公开主题立即停止。
+- **旧版宿主**：自托管的 Calends 常常比插件旧。用到 `1.0` 之后新增的能力时，把 `api` 提高（如 `^1.1`）：旧宿主会返回 `409 host_outdated`，请用户先更新 Calends。签名目录可以把同一插件的多个版本从新到旧并列，宿主取第一个自己支持的。
 - **防降级**：升级必须严格更高（`409 version_not_newer`）。
 - **换来源**：来源键为 `official`、`local`、`github:<owner>/<repo>`（小写，忽略 Tag）或 `registry:<origin><path>`。用另一来源的包替换已装插件需要显式同意（`409 source_conflict`），之后会清掉宿主授权（`mcpReadEnabled`、`mcpAllowWriteToken`、`mcpToolsEnabled`、`outboxEnabled`）、已存密钥与待发事件。
 - **回滚**：每次版本变化都把上一版本的元数据存进单个槽位。`GET /api/plugins/:id/rollback/preview` 报告风险、缺失资源与库里更新的 `schemaVer`；`POST /api/plugins/:id/rollback` 带 `{ expectedCurrentVersion, acceptRiskExpansion? }` 原子切回并清空槽位。资源缺失时返回 `409 rollback_assets_missing`。

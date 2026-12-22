@@ -78,5 +78,7 @@
   "writeConflict": "Veriler başka bir yerde güncellendi. En son sürüm yüklendi, lütfen tekrar deneyin.",
   "conflict": "Defter az önce başka bir yerde değiştirildi. Yenileyip tekrar deneyin.",
   "duplicateId": "İçe aktarmada yinelenen abonelik kimliği: {id}",
-  "pluginInvalid": "Bazı eklenti alanları geçersiz"
+  "pluginInvalid": "Bazı eklenti alanları geçersiz",
+  "pluginNeedsNewer": "Bu eklenti Calends'in daha yeni bir sürümünü gerektiriyor. Önce Calends'i güncelleyin.",
+  "pluginUnsupported": "Bu eklenti, bu Calends sürümünün desteklemediği bir şey kullanıyor: {detail}"
 }

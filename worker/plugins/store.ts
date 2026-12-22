@@ -13,6 +13,7 @@ import {
   indexKindOf,
   isPluginSvgIcon,
   isSafeSvgIcon,
+  needsNewerHost,
   normalizeAssetPath,
   validateJsonSchema,
   validatePluginManifest,
@@ -523,9 +524,23 @@ export interface PluginPreview {
   sourceConflict?: { from: string; to: string };
 }
 
+/** 自托管的宿主常常比插件旧：要新版 Calends 的插件说清楚怎么办，不甩一串错误码 */
+function manifestError(raw: unknown, issues: Issue[]) {
+  if (needsNewerHost((raw as { api?: unknown } | null)?.api)) return Object.assign(bad(t('server.pluginNeedsNewer'), 'host_outdated', 409), { issues });
+  const e = issuesError('invalid_manifest', issues);
+  if (issues.every((i) => i.code.startsWith('unknown-')))
+    e.message = t('server.pluginUnsupported', {
+      detail: issues
+        .map((i) => i.path)
+        .join(', ')
+        .slice(0, 300),
+    });
+  return e;
+}
+
 function validated(raw: unknown): PluginManifest & { risk: PluginRisk } {
   const r = validatePluginManifest(raw);
-  if (!r.ok) throw issuesError('invalid_manifest', r.issues);
+  if (!r.ok) throw manifestError(raw, r.issues);
   // 声明卡片或界面的可执行插件必须带入口脚本，否则装上什么也画不出来
   if (r.value.tier >= 2 && (r.value.contributes.cards?.length || r.value.contributes.surfaces?.length) && !r.value.main)
     throw issuesError('invalid_manifest', [{ path: 'main', code: 'main-required' }]);

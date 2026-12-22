@@ -165,7 +165,8 @@
     "enabled": "Açık",
     "disabled": "Kapalı",
     "missing_assets": "Dosyalar eksik, yeniden yükleyin",
-    "error": "Hata"
+    "error": "Hata",
+    "unsupported": "Bu Calends sürümünde desteklenmiyor"
   },
   "webhook": {
     "test": "Test gönder",

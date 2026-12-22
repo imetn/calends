@@ -165,7 +165,8 @@
     "enabled": "Bật",
     "disabled": "Tắt",
     "missing_assets": "Thiếu tệp, hãy cài lại",
-    "error": "Lỗi"
+    "error": "Lỗi",
+    "unsupported": "Phiên bản Calends này không hỗ trợ"
   },
   "webhook": {
     "test": "Gửi thử",

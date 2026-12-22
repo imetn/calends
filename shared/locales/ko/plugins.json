@@ -165,7 +165,8 @@
     "enabled": "켜짐",
     "disabled": "꺼짐",
     "missing_assets": "파일이 없습니다. 다시 설치하세요",
-    "error": "오류"
+    "error": "오류",
+    "unsupported": "이 Calends 버전에서 지원하지 않습니다"
   },
   "webhook": {
     "test": "테스트 보내기",

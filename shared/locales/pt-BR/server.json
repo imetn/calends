@@ -78,5 +78,7 @@
   "writeConflict": "Os dados foram atualizados em outro lugar. A versão mais recente foi carregada; tente novamente.",
   "conflict": "O registro acabou de ser alterado em outro lugar. Atualize e tente novamente.",
   "duplicateId": "ID de assinatura duplicado na importação: {id}",
-  "pluginInvalid": "Alguns campos do plugin são inválidos"
+  "pluginInvalid": "Alguns campos do plugin são inválidos",
+  "pluginNeedsNewer": "Este plugin precisa de uma versão mais recente do Calends. Atualize o Calends primeiro.",
+  "pluginUnsupported": "Este plugin usa algo que esta versão do Calends não aceita: {detail}"
 }

@@ -1,0 +1,2184 @@
+{
+  "bank-csv-importer@1.0.0": {
+    "id": "bank-csv-importer",
+    "name": "Bank CSV importer",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 3,
+    "description": "Turns a bank statement CSV into subscriptions you can review before importing.",
+    "author": "Calends examples",
+    "icon": "icon.svg",
+    "capabilities": {
+      "egress": ["https://importer.example.com"]
+    },
+    "contributes": {
+      "remote": {
+        "importerParser": {
+          "endpoint": "https://importer.example.com/parse"
+        }
+      }
+    },
+    "assets": {
+      "icon.svg": "14ca6390a6a8c2bf77ce051b1d7d6c1b3a66efc161d5000dd19ed5f549a94923"
+    }
+  },
+  "bark-webhook@1.0.0": {
+    "id": "bark-webhook",
+    "name": "Bark push",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 1,
+    "description": "Sends Calends reminders to the Bark iOS app.",
+    "author": "Calends examples",
+    "icon": "icon.svg",
+    "contributes": {
+      "webhooks": [
+        {
+          "id": "bark",
+          "name": "Bark",
+          "method": "POST",
+          "url": "{{config.url}}",
+          "contentType": "application/json",
+          "body": "{\"title\":\"{{digest.subject}}\",\"body\":\"{{digest.text}}\",\"device_key\":\"{{secret.token}}\",\"group\":\"Calends\"}",
+          "fields": [
+            {
+              "key": "url",
+              "label": "Server URL"
+            },
+            {
+              "key": "token",
+              "label": "Device key",
+              "secret": true
+            }
+          ]
+        }
+      ]
+    },
+    "assets": {
+      "icon.svg": "618ee42bbfefbd0093bef34d0c7398b9fe1beba172a5728feb48a35a1d068721"
+    }
+  },
+  "carpool-bundle@1.3.0": {
+    "id": "carpool-bundle",
+    "name": "Carpool Bundles",
+    "version": "1.3.0",
+    "api": "^1.0",
+    "tier": 2,
+    "description": "Bundle several shared plans into one price, split it across them and collect in one go.",
+    "author": "Calends",
+    "icon": "icon.svg",
+    "capabilities": {
+      "data": ["overview:summary", "subscriptions:summary", "subscriptions:charges", "people:summary", "share:summary", "share:collections", "fx:rates"],
+      "writes": ["plugin:records", "proposal:write"],
+      "contexts": ["app"],
+      "egress": []
+    },
+    "contributes": {
+      "surfaces": [
+        {
+          "id": "bundles",
+          "slot": "family.mode",
+          "title": {
+            "default": "Bundles",
+            "de": "Pakete",
+            "es": "Paquetes",
+            "fr": "Forfaits",
+            "id": "Bundel",
+            "ja": "セット",
+            "ko": "묶음",
+            "pt-BR": "Pacotes",
+            "ru": "Пакеты",
+            "tr": "Paketler",
+            "vi": "Gói gộp",
+            "zh-CN": "套餐",
+            "zh-HK": "套餐",
+            "zh-TW": "套餐"
+          }
+        },
+        {
+          "id": "detail",
+          "slot": "sheet",
+          "title": {
+            "default": "Bundles",
+            "de": "Pakete",
+            "es": "Paquetes",
+            "fr": "Forfaits",
+            "id": "Bundel",
+            "ja": "セット",
+            "ko": "묶음",
+            "pt-BR": "Pacotes",
+            "ru": "Пакеты",
+            "tr": "Paketler",
+            "vi": "Gói gộp",
+            "zh-CN": "套餐",
+            "zh-HK": "套餐",
+            "zh-TW": "套餐"
+          },
+          "size": "detail"
+        },
+        {
+          "id": "edit",
+          "slot": "sheet",
+          "title": {
+            "default": "Bundles",
+            "de": "Pakete",
+            "es": "Paquetes",
+            "fr": "Forfaits",
+            "id": "Bundel",
+            "ja": "セット",
+            "ko": "묶음",
+            "pt-BR": "Pacotes",
+            "ru": "Пакеты",
+            "tr": "Paketler",
+            "vi": "Gói gộp",
+            "zh-CN": "套餐",
+            "zh-HK": "套餐",
+            "zh-TW": "套餐"
+          }
+        },
+        {
+          "id": "member",
+          "slot": "sheet",
+          "title": {
+            "default": "Bundles",
+            "de": "Pakete",
+            "es": "Paquetes",
+            "fr": "Forfaits",
+            "id": "Bundel",
+            "ja": "セット",
+            "ko": "묶음",
+            "pt-BR": "Pacotes",
+            "ru": "Пакеты",
+            "tr": "Paketler",
+            "vi": "Gói gộp",
+            "zh-CN": "套餐",
+            "zh-HK": "套餐",
+            "zh-TW": "套餐"
+          }
+        },
+        {
+          "id": "collect",
+          "slot": "sheet",
+          "title": {
+            "default": "Bundles",
+            "de": "Pakete",
+            "es": "Paquetes",
+            "fr": "Forfaits",
+            "id": "Bundel",
+            "ja": "セット",
+            "ko": "묶음",
+            "pt-BR": "Pacotes",
+            "ru": "Пакеты",
+            "tr": "Paketler",
+            "vi": "Gói gộp",
+            "zh-CN": "套餐",
+            "zh-HK": "套餐",
+            "zh-TW": "套餐"
+          }
+        },
+        {
+          "id": "subscription",
+          "slot": "subscription.section",
+          "title": {
+            "default": "Bundles",
+            "de": "Pakete",
+            "es": "Paquetes",
+            "fr": "Forfaits",
+            "id": "Bundel",
+            "ja": "セット",
+            "ko": "묶음",
+            "pt-BR": "Pacotes",
+            "ru": "Пакеты",
+            "tr": "Paketler",
+            "vi": "Gói gộp",
+            "zh-CN": "套餐",
+            "zh-HK": "套餐",
+            "zh-TW": "套餐"
+          },
+          "when": {
+            "refs": "bundles"
+          }
+        },
+        {
+          "id": "person",
+          "slot": "person.section",
+          "title": {
+            "default": "Bundles",
+            "de": "Pakete",
+            "es": "Paquetes",
+            "fr": "Forfaits",
+            "id": "Bundel",
+            "ja": "セット",
+            "ko": "묶음",
+            "pt-BR": "Pacotes",
+            "ru": "Пакеты",
+            "tr": "Paketler",
+            "vi": "Gói gộp",
+            "zh-CN": "套餐",
+            "zh-HK": "套餐",
+            "zh-TW": "套餐"
+          },
+          "when": {
+            "refs": "memberships"
+          }
+        }
+      ],
+      "cards": [
+        {
+          "id": "summary",
+          "slot": "overview",
+          "title": "Carpool Bundles"
+        }
+      ],
+      "collections": [
+        {
+          "id": "bundles",
+          "schemaVer": 1,
+          "indexes": ["status"],
+          "refs": {
+            "subscriptionIdFields": ["subscriptionIds"]
+          },
+          "mcpReadable": true,
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "status", "subscriptionIds", "seats", "currency", "billEvery", "defaultFee", "splitMode"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "status": {
+                "type": "string",
+                "enum": ["active", "archived"]
+              },
+              "subscriptionIds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "seats": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 50
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "billEvery": {
+                "type": "integer",
+                "enum": [1, 3, 6, 12]
+              },
+              "defaultFee": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "splitMode": {
+                "type": "string",
+                "enum": ["auto", "manual"]
+              },
+              "manualSplits": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "required": ["subscriptionId", "amount"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "subscriptionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              },
+              "services": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["serviceId", "label", "subscriptionId", "from"],
+                  "properties": {
+                    "serviceId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "subscriptionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "from": {
+                      "type": "date"
+                    },
+                    "until": {
+                      "type": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "memberships",
+          "schemaVer": 1,
+          "indexes": ["bundleId", "personKey", "status"],
+          "refs": {
+            "subscriptionIdFields": ["coveredSubIds"],
+            "personIdFields": ["personId"]
+          },
+          "mcpReadable": true,
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["bundleId", "personKey", "name", "coveredSubIds", "fee", "currency", "billEvery", "splitMode", "status"],
+            "properties": {
+              "bundleId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "personKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "personId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "coveredSubIds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "fee": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "billEvery": {
+                "type": "integer",
+                "enum": [1, 3, 6, 12]
+              },
+              "splitMode": {
+                "type": "string",
+                "enum": ["auto", "manual"]
+              },
+              "manualSplits": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "required": ["subscriptionId", "amount"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "subscriptionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              },
+              "splits": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "required": ["subscriptionId", "amount"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "subscriptionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              },
+              "links": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscriptionId", "memberId"],
+                  "properties": {
+                    "subscriptionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "memberId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                }
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "active", "left"]
+              }
+            }
+          }
+        }
+      ],
+      "tools": [
+        {
+          "id": "create-bundle",
+          "title": {
+            "default": "New bundle",
+            "de": "Neues Paket",
+            "es": "Nuevo paquete",
+            "fr": "Nouveau forfait",
+            "id": "Bundel baru",
+            "ja": "新しいセット",
+            "ko": "새 묶음",
+            "pt-BR": "Novo pacote",
+            "ru": "Новый пакет",
+            "tr": "Yeni paket",
+            "vi": "Gói gộp mới",
+            "zh-CN": "新建套餐",
+            "zh-HK": "新增套餐",
+            "zh-TW": "新增套餐"
+          },
+          "description": "Create a bundle that sells several subscriptions the user owns as one shared plan at a single price. Does not add members or change the ledger.",
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "subscriptions", "seats", "price"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "description": "Bundle name."
+              },
+              "subscriptions": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": "Ids or names of at least two subscriptions being billed."
+              },
+              "seats": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 50,
+                "description": "Total seats including the owner."
+              },
+              "price": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "Default price per member per billing period, covering all subscriptions."
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3,
+                "description": "ISO 4217 code; defaults to the base currency."
+              },
+              "bill_every": {
+                "type": "integer",
+                "enum": [1, 3, 6, 12],
+                "description": "Billing period in months; defaults to 1."
+              },
+              "splits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "description": "Manual split per billing period. Amounts must add up to the price. Leave out to split automatically by monthly cost.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscription", "amount"],
+                  "properties": {
+                    "subscription": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Subscription id or name."
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "steps": [
+            {
+              "use": "absent",
+              "collection": "bundles",
+              "not": {
+                "status": "archived"
+              },
+              "same": [
+                {
+                  "field": "name",
+                  "value": {
+                    "$": "input.name"
+                  }
+                }
+              ]
+            },
+            {
+              "use": "subscriptions",
+              "as": "subs",
+              "refs": {
+                "$": "input.subscriptions"
+              },
+              "shareable": true,
+              "min": 2
+            },
+            {
+              "use": "currency",
+              "as": "currency",
+              "value": {
+                "$": "input.currency",
+                "or": {
+                  "$": "base"
+                }
+              }
+            },
+            {
+              "use": "split",
+              "as": "split",
+              "total": {
+                "$": "input.price"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "over": {
+                "$": "subs.ids"
+              },
+              "manual": {
+                "$": "input.splits"
+              }
+            },
+            {
+              "use": "put",
+              "as": "saved",
+              "collection": "bundles",
+              "data": {
+                "name": {
+                  "$": "input.name"
+                },
+                "status": "active",
+                "subscriptionIds": {
+                  "$": "subs.ids"
+                },
+                "seats": {
+                  "$": "input.seats"
+                },
+                "currency": {
+                  "$": "currency.code"
+                },
+                "billEvery": {
+                  "$": "input.bill_every",
+                  "or": 1
+                },
+                "defaultFee": {
+                  "$": "input.price"
+                },
+                "splitMode": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": "manual",
+                  "else": "auto"
+                },
+                "manualSplits": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": {
+                    "$": "split.parts"
+                  }
+                },
+                "services": {
+                  "$each": {
+                    "$": "subs.items"
+                  },
+                  "value": {
+                    "serviceId": {
+                      "$id": "s"
+                    },
+                    "label": {
+                      "$": "item.name"
+                    },
+                    "subscriptionId": {
+                      "$": "item.id"
+                    },
+                    "from": {
+                      "$": "today"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "summary": [
+            {
+              "label": {
+                "default": "Name",
+                "es": "Nombre",
+                "fr": "Nom",
+                "id": "Nama",
+                "ja": "名前",
+                "ko": "이름",
+                "pt-BR": "Nome",
+                "ru": "Имя",
+                "tr": "Ad",
+                "vi": "Tên",
+                "zh-CN": "名称",
+                "zh-HK": "名稱",
+                "zh-TW": "名稱"
+              },
+              "value": {
+                "$": "saved.data.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Plans covered",
+                "de": "Abgedeckte Abos",
+                "es": "Planes incluidos",
+                "fr": "Abonnements couverts",
+                "id": "Paket yang dicakup",
+                "ja": "対象プラン",
+                "ko": "포함 플랜",
+                "pt-BR": "Planos cobertos",
+                "ru": "Подписки участника",
+                "tr": "Kapsanan planlar",
+                "vi": "Gói được bao gồm",
+                "zh-CN": "覆盖的订阅",
+                "zh-HK": "涵蓋的訂閱",
+                "zh-TW": "涵蓋的訂閱"
+              },
+              "value": {
+                "$": "subs.names"
+              }
+            },
+            {
+              "label": {
+                "default": "Seats (including me)",
+                "de": "Plätze gesamt (inkl. dir)",
+                "es": "Plazas totales (incluyéndote)",
+                "fr": "Places au total (vous compris)",
+                "id": "Total kursi (termasuk Anda)",
+                "ja": "総人数（自分を含む）",
+                "ko": "총 인원(본인 포함)",
+                "pt-BR": "Total de vagas (incluindo você)",
+                "ru": "Всего мест (включая вас)",
+                "tr": "Toplam kişi (siz dahil)",
+                "vi": "Tổng số suất (gồm cả bạn)",
+                "zh-CN": "总座位数（含我）",
+                "zh-HK": "總座位數（含我）",
+                "zh-TW": "總座位數（含我）"
+              },
+              "value": {
+                "$": "saved.data.seats"
+              }
+            },
+            {
+              "label": {
+                "default": "Price",
+                "de": "Gebühr",
+                "es": "Cuota",
+                "fr": "Tarif",
+                "id": "Biaya",
+                "ja": "料金",
+                "ko": "요금",
+                "pt-BR": "Cobrança",
+                "ru": "Плата",
+                "tr": "Ücret",
+                "vi": "Phí",
+                "zh-CN": "价格",
+                "zh-HK": "價格",
+                "zh-TW": "價格"
+              },
+              "value": {
+                "$": "saved.data.defaultFee"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "months": {
+                "$": "saved.data.billEvery"
+              }
+            },
+            {
+              "label": {
+                "default": "Split",
+                "de": "Aufteilung",
+                "es": "Reparto",
+                "fr": "Répartition",
+                "id": "Pembagian",
+                "ja": "割り勘",
+                "ko": "분담",
+                "pt-BR": "Divisão",
+                "ru": "Деление",
+                "tr": "Paylaşım",
+                "vi": "Chia tiền",
+                "zh-CN": "拆账",
+                "zh-HK": "拆帳",
+                "zh-TW": "拆帳"
+              },
+              "text": {
+                "default": "Split by hand",
+                "de": "Manuell aufteilen",
+                "es": "Repartir a mano",
+                "fr": "Répartir à la main",
+                "id": "Bagi manual",
+                "ja": "手動で分ける",
+                "ko": "직접 나누기",
+                "pt-BR": "Dividir manualmente",
+                "ru": "Разделить вручную",
+                "tr": "Elle paylaştır",
+                "vi": "Chia thủ công",
+                "zh-CN": "手动拆账",
+                "zh-HK": "手動拆帳",
+                "zh-TW": "手動拆帳"
+              },
+              "when": {
+                "$": "split.manual"
+              }
+            }
+          ]
+        },
+        {
+          "id": "add-member",
+          "title": {
+            "default": "Add member",
+            "de": "Mitglied hinzufügen",
+            "es": "Añadir miembro",
+            "fr": "Ajouter un membre",
+            "id": "Tambah anggota",
+            "ja": "メンバーを追加",
+            "ko": "멤버 추가",
+            "pt-BR": "Adicionar membro",
+            "ru": "Добавить участника",
+            "tr": "Üye ekle",
+            "vi": "Thêm thành viên",
+            "zh-CN": "添加成员",
+            "zh-HK": "新增成員",
+            "zh-TW": "新增成員"
+          },
+          "description": "Add one person to a bundle and to the shared plan of every subscription they cover, splitting the price across them. Someone already on a subscription keeps what they pay there; leave price out to accept the resulting total.",
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["bundle", "member"],
+            "properties": {
+              "bundle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Bundle id or name."
+              },
+              "member": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Roster person id or exact name. An unknown name adds a new person."
+              },
+              "price": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "Price per billing period of the bundle; defaults to the bundle price for the covered subscriptions."
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3,
+                "description": "ISO 4217 code; defaults to the bundle currency. A price is required when it differs."
+              },
+              "subscriptions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": "Only these subscriptions of the bundle; defaults to all."
+              },
+              "splits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "description": "Manual split per billing period. Amounts must add up to the price. Leave out to split automatically by monthly cost.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscription", "amount"],
+                  "properties": {
+                    "subscription": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Subscription id or name."
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "steps": [
+            {
+              "use": "find",
+              "as": "bundle",
+              "collection": "bundles",
+              "ref": {
+                "$": "input.bundle"
+              },
+              "by": "name",
+              "where": {
+                "status": "active"
+              }
+            },
+            {
+              "use": "person",
+              "as": "who",
+              "ref": {
+                "$": "input.member"
+              }
+            },
+            {
+              "use": "absent",
+              "collection": "memberships",
+              "where": {
+                "bundleId": {
+                  "$": "bundle.id"
+                }
+              },
+              "not": {
+                "status": "left"
+              },
+              "same": [
+                {
+                  "field": "personId",
+                  "value": {
+                    "$": "who.id"
+                  }
+                },
+                {
+                  "field": "name",
+                  "value": {
+                    "$": "who.name"
+                  }
+                }
+              ]
+            },
+            {
+              "use": "subscriptions",
+              "as": "covered",
+              "refs": {
+                "$": "input.subscriptions"
+              },
+              "within": {
+                "$": "bundle.data.subscriptionIds"
+              }
+            },
+            {
+              "use": "currency",
+              "as": "currency",
+              "value": {
+                "$": "input.currency",
+                "or": {
+                  "$": "bundle.data.currency"
+                }
+              }
+            },
+            {
+              "use": "split",
+              "as": "whole",
+              "total": {
+                "$": "bundle.data.defaultFee"
+              },
+              "currency": {
+                "$": "bundle.data.currency"
+              },
+              "over": {
+                "$": "bundle.data.subscriptionIds"
+              },
+              "manual": {
+                "$": "bundle.data.manualSplits"
+              }
+            },
+            {
+              "use": "sum",
+              "as": "usual",
+              "of": {
+                "$": "whole.parts"
+              },
+              "only": {
+                "$": "covered.ids"
+              },
+              "currency": {
+                "$": "bundle.data.currency"
+              }
+            },
+            {
+              "use": "split",
+              "as": "split",
+              "total": {
+                "$": "input.price",
+                "or": {
+                  "$if": {
+                    "$": "currency.code"
+                  },
+                  "is": {
+                    "$": "bundle.data.currency"
+                  },
+                  "then": {
+                    "$": "usual.total"
+                  }
+                }
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "over": {
+                "$": "covered.ids"
+              },
+              "weights": {
+                "$if": {
+                  "$": "currency.code"
+                },
+                "is": {
+                  "$": "bundle.data.currency"
+                },
+                "then": {
+                  "$": "whole.parts"
+                }
+              },
+              "manual": {
+                "$": "input.splits"
+              }
+            },
+            {
+              "use": "join",
+              "as": "joined",
+              "subscriptions": {
+                "$": "covered.ids"
+              },
+              "person": {
+                "$": "who"
+              },
+              "amounts": {
+                "$": "split.parts"
+              },
+              "total": {
+                "$": "input.price"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "billEvery": {
+                "$": "bundle.data.billEvery"
+              },
+              "seats": {
+                "$": "bundle.data.seats"
+              }
+            },
+            {
+              "use": "put",
+              "collection": "memberships",
+              "data": {
+                "bundleId": {
+                  "$": "bundle.id"
+                },
+                "personKey": {
+                  "$": "joined.person.key"
+                },
+                "personId": {
+                  "$": "joined.person.id"
+                },
+                "name": {
+                  "$": "joined.person.name"
+                },
+                "coveredSubIds": {
+                  "$": "covered.ids"
+                },
+                "fee": {
+                  "$": "joined.total"
+                },
+                "currency": {
+                  "$": "currency.code"
+                },
+                "billEvery": {
+                  "$": "bundle.data.billEvery"
+                },
+                "splitMode": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": "manual",
+                  "else": {
+                    "$": "bundle.data.splitMode"
+                  }
+                },
+                "splits": {
+                  "$": "joined.parts"
+                },
+                "links": {
+                  "$": "joined.links"
+                },
+                "status": "active"
+              }
+            }
+          ],
+          "summary": [
+            {
+              "label": {
+                "default": "Bundles",
+                "de": "Pakete",
+                "es": "Paquetes",
+                "fr": "Forfaits",
+                "id": "Bundel",
+                "ja": "セット",
+                "ko": "묶음",
+                "pt-BR": "Pacotes",
+                "ru": "Пакеты",
+                "tr": "Paketler",
+                "vi": "Gói gộp",
+                "zh-CN": "套餐",
+                "zh-HK": "套餐",
+                "zh-TW": "套餐"
+              },
+              "value": {
+                "$": "bundle.data.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Member",
+                "de": "Mitglied",
+                "es": "Miembro",
+                "fr": "Membre",
+                "id": "Anggota",
+                "ja": "メンバー",
+                "ko": "멤버",
+                "pt-BR": "Membro",
+                "ru": "Участник",
+                "tr": "Üye",
+                "vi": "Thành viên",
+                "zh-CN": "成员",
+                "zh-HK": "成員",
+                "zh-TW": "成員"
+              },
+              "value": {
+                "$": "who.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Plans covered",
+                "de": "Abgedeckte Abos",
+                "es": "Planes incluidos",
+                "fr": "Abonnements couverts",
+                "id": "Paket yang dicakup",
+                "ja": "対象プラン",
+                "ko": "포함 플랜",
+                "pt-BR": "Planos cobertos",
+                "ru": "Подписки участника",
+                "tr": "Kapsanan planlar",
+                "vi": "Gói được bao gồm",
+                "zh-CN": "覆盖的订阅",
+                "zh-HK": "涵蓋的訂閱",
+                "zh-TW": "涵蓋的訂閱"
+              },
+              "value": {
+                "$": "covered.names"
+              }
+            },
+            {
+              "label": {
+                "default": "Price",
+                "de": "Gebühr",
+                "es": "Cuota",
+                "fr": "Tarif",
+                "id": "Biaya",
+                "ja": "料金",
+                "ko": "요금",
+                "pt-BR": "Cobrança",
+                "ru": "Плата",
+                "tr": "Ücret",
+                "vi": "Phí",
+                "zh-CN": "价格",
+                "zh-HK": "價格",
+                "zh-TW": "價格"
+              },
+              "value": {
+                "$": "joined.total"
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "months": {
+                "$": "bundle.data.billEvery"
+              }
+            }
+          ]
+        },
+        {
+          "id": "update-bundle",
+          "title": {
+            "default": "Edit bundle",
+            "de": "Paket bearbeiten",
+            "es": "Editar paquete",
+            "fr": "Modifier le forfait",
+            "id": "Edit bundel",
+            "ja": "セットを編集",
+            "ko": "묶음 편집",
+            "pt-BR": "Editar pacote",
+            "ru": "Изменить пакет",
+            "tr": "Paketi düzenle",
+            "vi": "Sửa gói gộp",
+            "zh-CN": "编辑套餐",
+            "zh-HK": "編輯套餐",
+            "zh-TW": "編輯套餐"
+          },
+          "description": "Rename a bundle, change its seats, default price, currency, billing period or split, or archive and restore it. Current members keep their prices. Swapping the subscriptions in a bundle is only possible in the app.",
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["bundle"],
+            "properties": {
+              "bundle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Bundle id or name."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "description": "New name."
+              },
+              "seats": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 50,
+                "description": "Total seats including the owner."
+              },
+              "price": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "New default price per billing period."
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3,
+                "description": "ISO 4217 code."
+              },
+              "bill_every": {
+                "type": "integer",
+                "enum": [1, 3, 6, 12],
+                "description": "Billing period in months."
+              },
+              "split": {
+                "type": "string",
+                "enum": ["auto"],
+                "description": "auto drops a manual split and goes back to splitting by monthly cost."
+              },
+              "splits": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "description": "Manual split per billing period. Amounts must add up to the price. Leave out to split automatically by monthly cost.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscription", "amount"],
+                  "properties": {
+                    "subscription": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Subscription id or name."
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              },
+              "status": {
+                "type": "string",
+                "enum": ["active", "archived"]
+              }
+            }
+          },
+          "steps": [
+            {
+              "use": "find",
+              "as": "bundle",
+              "collection": "bundles",
+              "ref": {
+                "$": "input.bundle"
+              },
+              "by": "name"
+            },
+            {
+              "use": "currency",
+              "as": "currency",
+              "value": {
+                "$": "input.currency",
+                "or": {
+                  "$": "bundle.data.currency"
+                }
+              }
+            },
+            {
+              "use": "split",
+              "as": "split",
+              "total": {
+                "$": "input.price",
+                "or": {
+                  "$": "bundle.data.defaultFee"
+                }
+              },
+              "currency": {
+                "$": "currency.code"
+              },
+              "over": {
+                "$": "bundle.data.subscriptionIds"
+              },
+              "manual": {
+                "$": "input.splits",
+                "or": {
+                  "$if": {
+                    "$": "input.split"
+                  },
+                  "else": {
+                    "$": "bundle.data.manualSplits"
+                  }
+                }
+              }
+            },
+            {
+              "use": "put",
+              "as": "saved",
+              "collection": "bundles",
+              "id": {
+                "$": "bundle.id"
+              },
+              "data": {
+                "name": {
+                  "$": "input.name"
+                },
+                "seats": {
+                  "$": "input.seats"
+                },
+                "status": {
+                  "$": "input.status"
+                },
+                "currency": {
+                  "$": "currency.code"
+                },
+                "billEvery": {
+                  "$": "input.bill_every"
+                },
+                "defaultFee": {
+                  "$": "input.price"
+                },
+                "splitMode": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": "manual",
+                  "else": "auto"
+                },
+                "manualSplits": {
+                  "$if": {
+                    "$": "split.manual"
+                  },
+                  "then": {
+                    "$": "split.parts"
+                  },
+                  "else": null
+                }
+              }
+            }
+          ],
+          "summary": [
+            {
+              "label": {
+                "default": "Bundles",
+                "de": "Pakete",
+                "es": "Paquetes",
+                "fr": "Forfaits",
+                "id": "Bundel",
+                "ja": "セット",
+                "ko": "묶음",
+                "pt-BR": "Pacotes",
+                "ru": "Пакеты",
+                "tr": "Paketler",
+                "vi": "Gói gộp",
+                "zh-CN": "套餐",
+                "zh-HK": "套餐",
+                "zh-TW": "套餐"
+              },
+              "value": {
+                "$": "bundle.data.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Name",
+                "es": "Nombre",
+                "fr": "Nom",
+                "id": "Nama",
+                "ja": "名前",
+                "ko": "이름",
+                "pt-BR": "Nome",
+                "ru": "Имя",
+                "tr": "Ad",
+                "vi": "Tên",
+                "zh-CN": "名称",
+                "zh-HK": "名稱",
+                "zh-TW": "名稱"
+              },
+              "value": {
+                "$": "input.name"
+              },
+              "when": {
+                "$": "input.name"
+              }
+            },
+            {
+              "label": {
+                "default": "Seats (including me)",
+                "de": "Plätze gesamt (inkl. dir)",
+                "es": "Plazas totales (incluyéndote)",
+                "fr": "Places au total (vous compris)",
+                "id": "Total kursi (termasuk Anda)",
+                "ja": "総人数（自分を含む）",
+                "ko": "총 인원(본인 포함)",
+                "pt-BR": "Total de vagas (incluindo você)",
+                "ru": "Всего мест (включая вас)",
+                "tr": "Toplam kişi (siz dahil)",
+                "vi": "Tổng số suất (gồm cả bạn)",
+                "zh-CN": "总座位数（含我）",
+                "zh-HK": "總座位數（含我）",
+                "zh-TW": "總座位數（含我）"
+              },
+              "value": {
+                "$": "input.seats"
+              },
+              "when": {
+                "$": "input.seats"
+              }
+            },
+            {
+              "label": {
+                "default": "Price",
+                "de": "Gebühr",
+                "es": "Cuota",
+                "fr": "Tarif",
+                "id": "Biaya",
+                "ja": "料金",
+                "ko": "요금",
+                "pt-BR": "Cobrança",
+                "ru": "Плата",
+                "tr": "Ücret",
+                "vi": "Phí",
+                "zh-CN": "价格",
+                "zh-HK": "價格",
+                "zh-TW": "價格"
+              },
+              "value": {
+                "$": "saved.data.defaultFee"
+              },
+              "currency": {
+                "$": "saved.data.currency"
+              },
+              "months": {
+                "$": "saved.data.billEvery"
+              }
+            },
+            {
+              "label": {
+                "default": "Split",
+                "de": "Aufteilung",
+                "es": "Reparto",
+                "fr": "Répartition",
+                "id": "Pembagian",
+                "ja": "割り勘",
+                "ko": "분담",
+                "pt-BR": "Divisão",
+                "ru": "Деление",
+                "tr": "Paylaşım",
+                "vi": "Chia tiền",
+                "zh-CN": "拆账",
+                "zh-HK": "拆帳",
+                "zh-TW": "拆帳"
+              },
+              "text": {
+                "default": "Split by hand",
+                "de": "Manuell aufteilen",
+                "es": "Repartir a mano",
+                "fr": "Répartir à la main",
+                "id": "Bagi manual",
+                "ja": "手動で分ける",
+                "ko": "직접 나누기",
+                "pt-BR": "Dividir manualmente",
+                "ru": "Разделить вручную",
+                "tr": "Elle paylaştır",
+                "vi": "Chia thủ công",
+                "zh-CN": "手动拆账",
+                "zh-HK": "手動拆帳",
+                "zh-TW": "手動拆帳"
+              },
+              "when": {
+                "$": "split.manual"
+              }
+            },
+            {
+              "label": {
+                "default": "Status",
+                "es": "Estado",
+                "fr": "Statut",
+                "ja": "状態",
+                "ko": "상태",
+                "ru": "Статус",
+                "tr": "Durum",
+                "vi": "Trạng thái",
+                "zh-CN": "状态",
+                "zh-HK": "狀態",
+                "zh-TW": "狀態"
+              },
+              "text": {
+                "default": "Archive",
+                "de": "Archivieren",
+                "es": "Archivar",
+                "fr": "Archiver",
+                "id": "Arsipkan",
+                "ja": "アーカイブ",
+                "ko": "보관",
+                "pt-BR": "Arquivar",
+                "ru": "В архив",
+                "tr": "Arşivle",
+                "vi": "Lưu trữ",
+                "zh-CN": "归档",
+                "zh-HK": "封存",
+                "zh-TW": "封存"
+              },
+              "when": {
+                "$if": {
+                  "$": "input.status"
+                },
+                "is": "archived",
+                "then": true
+              }
+            },
+            {
+              "label": {
+                "default": "Status",
+                "es": "Estado",
+                "fr": "Statut",
+                "ja": "状態",
+                "ko": "상태",
+                "ru": "Статус",
+                "tr": "Durum",
+                "vi": "Trạng thái",
+                "zh-CN": "状态",
+                "zh-HK": "狀態",
+                "zh-TW": "狀態"
+              },
+              "text": {
+                "default": "Restore",
+                "de": "Wiederherstellen",
+                "es": "Restaurar",
+                "fr": "Restaurer",
+                "id": "Pulihkan",
+                "ja": "復元",
+                "ko": "복원",
+                "pt-BR": "Restaurar",
+                "ru": "Восстановить",
+                "tr": "Geri yükle",
+                "vi": "Khôi phục",
+                "zh-CN": "恢复",
+                "zh-HK": "還原",
+                "zh-TW": "還原"
+              },
+              "when": {
+                "$if": {
+                  "$": "input.status"
+                },
+                "is": "active",
+                "then": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "main": "main.js",
+    "strings": {
+      "en": "strings/en.json",
+      "de": "strings/de.json",
+      "es": "strings/es.json",
+      "fr": "strings/fr.json",
+      "id": "strings/id.json",
+      "ja": "strings/ja.json",
+      "ko": "strings/ko.json",
+      "pt-BR": "strings/pt-BR.json",
+      "ru": "strings/ru.json",
+      "tr": "strings/tr.json",
+      "vi": "strings/vi.json",
+      "zh-CN": "strings/zh-CN.json",
+      "zh-HK": "strings/zh-HK.json",
+      "zh-TW": "strings/zh-TW.json"
+    },
+    "assets": {
+      "main.js": "7791ccc3ccad7089004432d5c561973b1bfccdd41a7e2c0a964fc0091c31fb87",
+      "icon.svg": "805e652c12f7bad9380d5bb607dd680c7c244af8ff51a2edffc1b2efd711686e",
+      "strings/en.json": "15a3d86c78accb8f8c0f69eb92d3d39e8a20eaa26b8a39dac6dd74fa5c112b22",
+      "strings/zh-CN.json": "5da453a16f0f2cb4e220d75f4e06673ba0d7b57768d4c25ff482ded67b45eac4",
+      "strings/de.json": "d60a583e1979a12588351bc9af4c74ad03d6fa5487c1937765ba38cbcb7326f3",
+      "strings/es.json": "f44fc00146f8c0362b4346be525f6a0e2e18f4b21ba15b3ad1ada8070e1db156",
+      "strings/fr.json": "e3a70bc6fa8b615d55b9c103c69b1e340d1d9c74a857a9ec55035688638afa06",
+      "strings/id.json": "315c0cb31b2cc4f4fa34a5cc78bc30c28d3d5e3c44875e4bd69830bba4d226e0",
+      "strings/ja.json": "89d1a4225a78d55ae0a03e29ec633b2d50445b924c91ea0984216d821fcc9001",
+      "strings/ko.json": "f7683926320a785878f834a10a3b6c1f7dc122d85243dda67bd1f48b4fd3eafa",
+      "strings/pt-BR.json": "20dda75cd2a3f1e410c1253ba892ef087d6d42acf1cdb34eb6f119a9246c8568",
+      "strings/ru.json": "a7b3002cb03191207c516e48d46df673e27d1dc99066fa27a91c2ae8a3325328",
+      "strings/tr.json": "744d25b75114dbbc4639983f94f9690f5a8d20d3055d856ec9ee045535f7e6c9",
+      "strings/vi.json": "14c92bf802c0d990ab3c43de7f1b12576614786dce05ac46d7de17e09b839134",
+      "strings/zh-HK.json": "a4e86aeae0dda8fec3da487ccf9be52ed63ff58c64a524662c1ca69d09b84d14",
+      "strings/zh-TW.json": "3efba003ea80ff370e4ac7964b0f0dd1197216f98b08a068baf14c2335cc7ac0"
+    }
+  },
+  "carpool-calendar@1.2.0": {
+    "id": "carpool-calendar",
+    "name": "Collection Calendar",
+    "version": "1.2.0",
+    "api": "^1.0",
+    "tier": 2,
+    "description": "A month calendar of carpool payments received and due, with one-tap recording and receipt upload.",
+    "author": "Calends",
+    "icon": "icon.svg",
+    "capabilities": {
+      "data": ["overview:summary", "subscriptions:summary", "share:summary", "share:collections", "fx:rates"],
+      "writes": ["proposal:write"],
+      "contexts": ["app"],
+      "egress": []
+    },
+    "contributes": {
+      "surfaces": [
+        {
+          "id": "calendar",
+          "slot": "family.view",
+          "title": {
+            "default": "Calendar",
+            "de": "Kalender",
+            "es": "Calendario",
+            "fr": "Calendrier",
+            "id": "Kalender",
+            "ja": "カレンダー",
+            "ko": "달력",
+            "pt-BR": "Calendário",
+            "ru": "Календарь",
+            "tr": "Takvim",
+            "vi": "Lịch",
+            "zh-CN": "日历",
+            "zh-HK": "日曆",
+            "zh-TW": "日曆"
+          }
+        }
+      ]
+    },
+    "main": "main.js",
+    "strings": {
+      "en": "strings/en.json",
+      "de": "strings/de.json",
+      "es": "strings/es.json",
+      "fr": "strings/fr.json",
+      "id": "strings/id.json",
+      "ja": "strings/ja.json",
+      "ko": "strings/ko.json",
+      "pt-BR": "strings/pt-BR.json",
+      "ru": "strings/ru.json",
+      "tr": "strings/tr.json",
+      "vi": "strings/vi.json",
+      "zh-CN": "strings/zh-CN.json",
+      "zh-HK": "strings/zh-HK.json",
+      "zh-TW": "strings/zh-TW.json"
+    },
+    "assets": {
+      "icon.svg": "5fe0c7c1a955fdc9ea11322e995dd1864724ec6a1923abe84fe4ade0d69b8676",
+      "main.js": "09c9877be935446989978d95a618ceba38f45e16e27c5d9152850902db84dd4f",
+      "strings/en.json": "426e5cb3e21893a577b67629d4c797668358e70d2486d8e25c7994b73dca1793",
+      "strings/zh-CN.json": "be2bd069a59979b4f4a329280980714a3c285f8d4b2f201b94ac7154119707f9",
+      "strings/de.json": "c565a2d3da084f0d9017bffd512fc2fddb020cf2b2f1a8fbfd01516af2d73671",
+      "strings/es.json": "b715de54995653bed553af53e958e29188388d51610ba6d7f7c06001ae64fff1",
+      "strings/fr.json": "f93b8a42b43ea29682275ad2e17c226446e3bb533d1b810e9bfbf45b54d0bc0c",
+      "strings/id.json": "68a35c1f6ac816a2eda3441e38ec86572f190c410c55a25243089540aff2ee5f",
+      "strings/ja.json": "bb5569a5aa6cf0d9072bb491e2ceb8d9ba9638feee0118bb92a976abf6ce60a8",
+      "strings/ko.json": "047155dc73b8d27b00d3c2e7e981adf8eb1bdc45f1276443c91a214641c6e5b8",
+      "strings/pt-BR.json": "5ebcf4331ccd0ea02ae4741403ad63e364c951b5d8e8cfbec52c96da2553afcc",
+      "strings/ru.json": "a447c01ce6f54dfb7166932fca77ea9298640435b966a46e668a4f2d82035bae",
+      "strings/tr.json": "cf3aaf605d7a112895e412c96da3d0c7371da0faefd1ada0cc09da8f3237f72f",
+      "strings/vi.json": "1eaf9d624b0877cdbeee4d1e47aefb14c37bb730c346a2640df08481c308b9e4",
+      "strings/zh-HK.json": "8e87f55035e1d52c28aaeeea72666b1e66741817c5ec4e606fd01c56f21aa631",
+      "strings/zh-TW.json": "8e87f55035e1d52c28aaeeea72666b1e66741817c5ec4e606fd01c56f21aa631"
+    }
+  },
+  "component-gallery@1.1.0": {
+    "id": "component-gallery",
+    "name": "Component Gallery",
+    "version": "1.1.0",
+    "api": "^1.0",
+    "tier": 2,
+    "description": "Every native UI node in one place, with made-up content. For plugin authors; writes nothing.",
+    "author": "Calends",
+    "capabilities": {
+      "data": ["subscriptions:summary", "subscriptions:charges", "people:summary"],
+      "writes": [],
+      "contexts": ["app"],
+      "egress": []
+    },
+    "contributes": {
+      "surfaces": [
+        {
+          "id": "gallery",
+          "slot": "nav.page",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          },
+          "icon": "list"
+        },
+        {
+          "id": "form",
+          "slot": "sheet",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        },
+        {
+          "id": "subscription",
+          "slot": "subscription.section",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        },
+        {
+          "id": "person",
+          "slot": "person.section",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        },
+        {
+          "id": "broken",
+          "slot": "sheet",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        }
+      ]
+    },
+    "main": "main.js",
+    "strings": {
+      "en": "strings/en.json",
+      "de": "strings/de.json",
+      "es": "strings/es.json",
+      "fr": "strings/fr.json",
+      "id": "strings/id.json",
+      "ja": "strings/ja.json",
+      "ko": "strings/ko.json",
+      "pt-BR": "strings/pt-BR.json",
+      "ru": "strings/ru.json",
+      "tr": "strings/tr.json",
+      "vi": "strings/vi.json",
+      "zh-CN": "strings/zh-CN.json",
+      "zh-HK": "strings/zh-HK.json",
+      "zh-TW": "strings/zh-TW.json"
+    },
+    "assets": {
+      "main.js": "92c1aa9e729f31268405ef8d66335b29d4cd1f9f064da95eb43f85f27f7f0b84",
+      "strings/en.json": "e36cbacf231425cd13c07a06a2bd260be4d15101efa807e96d845a24e35d115f",
+      "strings/zh-CN.json": "cb464b812bde2181e3fac3384153d7a7b3a42875a61f5fb11579349992b908b7",
+      "strings/de.json": "27f7faec639135c44ebce4a6d2a28d251e1046ddc6921a98fb833e937f4a7dae",
+      "strings/es.json": "309d2fd9b281da42d967eac07c1eece9826970a67b66442defe45bc4957c5046",
+      "strings/fr.json": "ff0c739000dfdba3bef3f19165d208941f83049ab116daab1b7e3051e2e6c97e",
+      "strings/id.json": "5b8cd017f2a7e547f7b467d32512ba01eebb67bf7367fc526eddc0a94e804610",
+      "strings/ja.json": "e78db35d6bf6c6575127f6fc93446d1e1a8bce6561bebd8531449214eff1ee61",
+      "strings/ko.json": "a2cf3d4f96a1795fb29f43c42c401b3e64541904724db06b280f6a83c4dee3fc",
+      "strings/pt-BR.json": "ae544baf1111d6f317837dec2df065e322f3e21377d19d60b882c3b81110c6e5",
+      "strings/ru.json": "1e4f69c99fe70ba16c24b0b4dac2beef733bdc1c3e2c044612880eeaf0dbb331",
+      "strings/tr.json": "e6118bdd42ef4a461b6515c4d39e9c48625c6efc6e4357caf67956b7003226e9",
+      "strings/vi.json": "d8303dadfe5d809b1a653039bfc021e40a6a284a7885dad96d83468fba7c2688",
+      "strings/zh-HK.json": "4b840bc07f051470806d7a231b8ac3c1679e48e6e6713b0ce3a7b7eba633c550",
+      "strings/zh-TW.json": "c6774f3df5d0cc1c853d624f8390c4103f662bbc2e6dfbdf3affa4f158c0ea4c"
+    }
+  },
+  "fx-provider-adapter@1.0.0": {
+    "id": "fx-provider-adapter",
+    "name": "FX provider adapter",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 3,
+    "description": "Adds daily exchange rates from your own rate service.",
+    "author": "Calends examples",
+    "icon": "icon.svg",
+    "capabilities": {
+      "egress": ["https://fx.example.com"]
+    },
+    "contributes": {
+      "remote": {
+        "fxProvider": {
+          "endpoint": "https://fx.example.com/rates"
+        }
+      }
+    },
+    "assets": {
+      "icon.svg": "e45138142d749ceb88633468bbbf441572a8e6129728f78cde18fb10512815fd"
+    }
+  },
+  "monthly-budget-card@1.0.0": {
+    "id": "monthly-budget-card",
+    "name": "Monthly budget",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 2,
+    "description": "Shows how much of a monthly budget your subscriptions use.",
+    "author": "Calends",
+    "icon": "icon.svg",
+    "capabilities": {
+      "data": ["overview:summary", "public:projected"],
+      "contexts": ["app", "public"]
+    },
+    "contributes": {
+      "cards": [
+        {
+          "id": "budget",
+          "slot": "overview",
+          "title": "Monthly budget"
+        },
+        {
+          "id": "tracked",
+          "slot": "public.widget",
+          "title": "Tracked subscriptions"
+        }
+      ]
+    },
+    "main": "main.js",
+    "config": {
+      "type": "object",
+      "properties": {
+        "budget": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000000,
+          "title": "Monthly budget",
+          "default": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "assets": {
+      "main.js": "96d3d270fdf9863cbdf89a294a4430cb1fb6941d0f345d2078a28f967d6bb4d1",
+      "icon.svg": "1ae9f81d106b05df655863fa8171f227018a400f0bb52f59f3a0d3e275be29cd"
+    }
+  },
+  "nord-theme@1.0.0": {
+    "id": "nord-theme",
+    "name": "Nord",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 1,
+    "description": "Arctic, north-bluish theme in light and dark.",
+    "author": "Calends",
+    "icon": "icon.svg",
+    "contributes": {
+      "themes": [
+        {
+          "id": "nord",
+          "name": "Nord",
+          "targets": ["app", "public"],
+          "light": {
+            "bg": "#eceff4",
+            "sidebar": "#e5e9f0",
+            "card": "#e5e9f0",
+            "card-2": "#d8dee9",
+            "label": "#2e3440",
+            "label-2": "#4c566a",
+            "label-3": "#4c566a",
+            "ink": "#2e3440",
+            "on-ink": "#eceff4",
+            "accent": "#4c6a92",
+            "accent-solid": "#5e81ac",
+            "line": "#d8dee9",
+            "sep": "#d8dee9"
+          },
+          "dark": {
+            "bg": "#2e3440",
+            "sidebar": "#3b4252",
+            "card": "#3b4252",
+            "card-2": "#434c5e",
+            "label": "#eceff4",
+            "label-2": "#d8dee9",
+            "label-3": "#d8dee9",
+            "ink": "#eceff4",
+            "on-ink": "#2e3440",
+            "accent": "#88c0d0",
+            "accent-solid": "#88c0d0",
+            "line": "#434c5e",
+            "sep": "#434c5e"
+          }
+        }
+      ]
+    },
+    "assets": {
+      "icon.svg": "9da4b7ffd29dcec44bba07bb10b2a8c69c89d3779d2765adf7bb54c2f36fcbab"
+    }
+  },
+  "resource-ledger@1.2.0": {
+    "id": "resource-ledger",
+    "name": "Resource Ledger",
+    "version": "1.2.0",
+    "api": "^1.0",
+    "tier": 2,
+    "description": "Tracks shared plans, servers and member entries next to your subscriptions, stored in plugin records.",
+    "author": "Calends examples",
+    "icon": "wallet",
+    "capabilities": {
+      "data": ["subscriptions:summary", "people:summary", "fx:rates"],
+      "writes": ["plugin:records", "proposal:write"],
+      "contexts": ["app"]
+    },
+    "contributes": {
+      "surfaces": [
+        {
+          "id": "ledger",
+          "slot": "nav.page",
+          "title": {
+            "default": "Resource Ledger",
+            "de": "Ressourcenbuch",
+            "es": "Registro de recursos",
+            "fr": "Registre des ressources",
+            "id": "Buku sumber daya",
+            "ja": "リソース台帳",
+            "ko": "리소스 장부",
+            "pt-BR": "Registro de recursos",
+            "ru": "Учёт ресурсов",
+            "tr": "Kaynak defteri",
+            "vi": "Sổ tài nguyên",
+            "zh-CN": "资源台账",
+            "zh-HK": "資源台帳",
+            "zh-TW": "資源台帳"
+          },
+          "icon": "wallet"
+        },
+        {
+          "id": "package",
+          "slot": "sheet",
+          "title": {
+            "default": "Resource Ledger",
+            "de": "Ressourcenbuch",
+            "es": "Registro de recursos",
+            "fr": "Registre des ressources",
+            "id": "Buku sumber daya",
+            "ja": "リソース台帳",
+            "ko": "리소스 장부",
+            "pt-BR": "Registro de recursos",
+            "ru": "Учёт ресурсов",
+            "tr": "Kaynak defteri",
+            "vi": "Sổ tài nguyên",
+            "zh-CN": "资源台账",
+            "zh-HK": "資源台帳",
+            "zh-TW": "資源台帳"
+          }
+        },
+        {
+          "id": "entry",
+          "slot": "sheet",
+          "title": {
+            "default": "Resource Ledger",
+            "de": "Ressourcenbuch",
+            "es": "Registro de recursos",
+            "fr": "Registre des ressources",
+            "id": "Buku sumber daya",
+            "ja": "リソース台帳",
+            "ko": "리소스 장부",
+            "pt-BR": "Registro de recursos",
+            "ru": "Учёт ресурсов",
+            "tr": "Kaynak defteri",
+            "vi": "Sổ tài nguyên",
+            "zh-CN": "资源台账",
+            "zh-HK": "資源台帳",
+            "zh-TW": "資源台帳"
+          }
+        }
+      ],
+      "collections": [
+        {
+          "id": "packages",
+          "schemaVer": 1,
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "status", "currency", "subscriptionIds"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "status": {
+                "type": "string",
+                "enum": ["active", "paused", "ended"]
+              },
+              "monthlyBudget": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "subscriptionIds": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                }
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          },
+          "indexes": ["status", "monthlyBudget"],
+          "refs": {
+            "subscriptionIdFields": ["subscriptionIds"]
+          },
+          "mcpReadable": true
+        },
+        {
+          "id": "entries",
+          "schemaVer": 1,
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["packageId", "kind", "date", "currency"],
+            "properties": {
+              "packageId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["cost", "income"]
+              },
+              "date": {
+                "type": "date"
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "personId": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          },
+          "indexes": ["packageId", "kind", "date"],
+          "mcpReadable": true
+        }
+      ]
+    },
+    "main": "main.js",
+    "strings": {
+      "en": "strings/en.json",
+      "de": "strings/de.json",
+      "es": "strings/es.json",
+      "fr": "strings/fr.json",
+      "id": "strings/id.json",
+      "ja": "strings/ja.json",
+      "ko": "strings/ko.json",
+      "pt-BR": "strings/pt-BR.json",
+      "ru": "strings/ru.json",
+      "tr": "strings/tr.json",
+      "vi": "strings/vi.json",
+      "zh-CN": "strings/zh-CN.json",
+      "zh-HK": "strings/zh-HK.json",
+      "zh-TW": "strings/zh-TW.json"
+    },
+    "assets": {
+      "main.js": "8a85db3bb67fc0db3dec86b3dbd0e6b2f3725bef5ffa96a336d4b8594a5bd019",
+      "strings/en.json": "38bb1076ce97ddaf25fafe78b27122634b7dc185120fb194c3139c31bc88dc00",
+      "strings/zh-CN.json": "254cf57d376041fafa5b5ed231080604f596eb08e7bbb3b4ca24f8f4a9c2f487",
+      "strings/de.json": "8dac3e3d41a81c80f0be6cf0ea9e869073a5f8cf18fce804c16834b15bbb3b73",
+      "strings/es.json": "920e1429d99ce1311254c70e4ede75a1de6086b0b441465913703e6235e256e7",
+      "strings/fr.json": "117f1389fee6dc94778e2d35041a42a705cabbe8d857a6d87ace579380dfd032",
+      "strings/id.json": "9c8f84608146356d6cc3b4694e3ea789dc51bbef03d66cb03b1c90ca777ac668",
+      "strings/ja.json": "eb08aeaf7c8cf26a3dab116a6a7e56f872413b0c865c1838503db0fa34e0c7f2",
+      "strings/ko.json": "c80c5b3400e0589c9708582c59e8f74f715cbcf0f2d75bbc871786751068bebf",
+      "strings/pt-BR.json": "48a05b016a0b7ac926804f9a15191e731d6ba2ad8ef19176bdea187f6a6dc281",
+      "strings/ru.json": "b399571a404a99efbb7f35d8d3dd67fe11833ee2096a7526ac1272373cc14b02",
+      "strings/tr.json": "bfcbb4e672a72b486ab08b42f02dad70a0728cd824fcb8ef3d1b3d0490c00c4f",
+      "strings/vi.json": "b47d9c820a0c0d4ae1b5a9e2850b6a5b0931cf3e3fb8be998d52daf608f51ac0",
+      "strings/zh-HK.json": "b65717f7c6d81875a63e9ceb817261f71127f4e24e672f82390bd67a8928da9b",
+      "strings/zh-TW.json": "b59e5404007c25bc060399b8d34337c9b3267a5de2d166111377e736a68f3f9c"
+    }
+  }
+}

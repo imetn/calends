@@ -78,5 +78,7 @@
   "writeConflict": "Los datos se actualizaron en otro lugar. Se cargó la versión más reciente; inténtalo de nuevo.",
   "conflict": "El registro acaba de cambiar en otro lugar. Actualiza e inténtalo de nuevo.",
   "duplicateId": "ID de suscripción duplicado en la importación: {id}",
-  "pluginInvalid": "Algunos campos del complemento no son válidos"
+  "pluginInvalid": "Algunos campos del complemento no son válidos",
+  "pluginNeedsNewer": "Este complemento necesita una versión más reciente de Calends. Actualiza Calends primero.",
+  "pluginUnsupported": "Este complemento usa algo que esta versión de Calends no admite: {detail}"
 }

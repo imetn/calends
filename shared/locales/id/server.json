@@ -73,5 +73,7 @@
   "writeConflict": "Data telah diperbarui di tempat lain. Versi terbaru sudah dimuat; silakan coba lagi.",
   "conflict": "Catatan baru saja diubah di tempat lain. Muat ulang lalu coba lagi.",
   "duplicateId": "ID langganan duplikat dalam impor: {id}",
-  "pluginInvalid": "Beberapa kolom plugin tidak valid"
+  "pluginInvalid": "Beberapa kolom plugin tidak valid",
+  "pluginNeedsNewer": "Plugin ini memerlukan versi Calends yang lebih baru. Perbarui Calends terlebih dahulu.",
+  "pluginUnsupported": "Plugin ini memakai sesuatu yang tidak didukung versi Calends ini: {detail}"
 }
