@@ -17,7 +17,7 @@ const MAX_FAILURES = 3;
 
 type FrameMode = 'sandbox' | 'host';
 
-interface Frame {
+export interface Frame {
   frame: HTMLIFrameElement;
   win: Window;
   mode: FrameMode;
@@ -33,12 +33,12 @@ let preferHost = false;
 const sources = new Map<string, Promise<string>>();
 const failures = new Map<string, number>();
 
+type RunErrorCode = 'suspended' | 'integrity' | 'timeout' | 'crash' | 'invalid-output' | 'boot' | 'worker-unavailable';
 export class PluginRunError extends Error {
-  constructor(
-    readonly code: 'suspended' | 'integrity' | 'timeout' | 'crash' | 'invalid-output' | 'boot' | 'worker-unavailable',
-    message: string = code,
-  ) {
+  readonly code: RunErrorCode;
+  constructor(code: RunErrorCode, message: string = code) {
     super(message);
+    this.code = code;
   }
 }
 
@@ -102,18 +102,41 @@ function disposeFrame(key: string): void {
   frames.delete(key);
 }
 
-/** 按降级链取一个能起 Worker 的帧；两级都不行时 fail-closed */
-async function workerFrame(pluginId: string): Promise<Frame> {
-  if (!preferHost) {
+/** 按降级链取一个能起 Worker 的帧；两级都不行时 fail-closed。host 为真时直接用第三级（验证用） */
+export async function workerFrame(pluginId: string, opts: { host?: boolean } = {}): Promise<Frame> {
+  // 已经建好沙箱帧的插件继续用它：别的插件探测失败不能动到正在使用的帧
+  if (!opts.host && (!preferHost || frames.has(`sandbox:${pluginId}`))) {
     const f = await frameFor(pluginId, 'sandbox');
     if (f.worker !== 'none') return f;
     preferHost = true;
-    // 起不了 Worker 的沙箱帧之后再也用不上：立刻从页面上摘掉，所有插件的同类帧一并丢弃
-    for (const key of frames.keys()) if (key.startsWith('sandbox:')) disposeFrame(key);
+    // 起不了 Worker 的沙箱帧之后再也用不上：只摘掉自己这个
+    disposeFrame(`sandbox:${pluginId}`);
   }
   const h = await frameFor(pluginId, 'host');
   if (h.worker !== 'none') return h;
   throw new PluginRunError('worker-unavailable');
+}
+
+/** 与一个帧收发消息：发送指定来源，接收按 source、来源认人 */
+export function framePort(f: Frame) {
+  const target = f.mode === 'sandbox' ? '*' : location.origin;
+  return {
+    send: (data: Record<string, unknown>) => f.win.postMessage(data, target),
+    listen: (fn: (data: unknown) => void) => {
+      const on = (ev: MessageEvent) => {
+        if (fromFrame(ev, f)) fn(ev.data);
+      };
+      addEventListener('message', on);
+      return () => removeEventListener('message', on);
+    },
+  };
+}
+
+const resetListeners = new Set<(pluginId: string) => void>();
+/** 停用、卸载、升级时通知会话层一起销毁 */
+export function onSandboxReset(fn: (pluginId: string) => void): () => void {
+  resetListeners.add(fn);
+  return () => void resetListeners.delete(fn);
 }
 
 /** 带登录会话取一个随包资源的文本，并核对清单里声明的 SHA-256；不符或未声明都拒绝（fail-closed） */
@@ -246,6 +269,7 @@ export async function publishPublicSnapshot(plugin: ClientPlugin, card: PluginCa
 
 /** 测试与插件管理页用：卸载或升级后丢掉该插件的沙箱与脚本缓存、清零熔断 */
 export function resetSandbox(pluginId: string): void {
+  for (const fn of resetListeners) fn(pluginId);
   for (const mode of ['sandbox', 'host'] as const) disposeFrame(`${mode}:${pluginId}`);
   failures.delete(pluginId);
   for (const k of sources.keys()) if (k.startsWith(`${pluginId}@`)) sources.delete(k);

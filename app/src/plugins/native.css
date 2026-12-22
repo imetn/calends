@@ -1,0 +1,106 @@
+/* 插件原生界面：只补宿主组件没有的几处排版，控件与时间线沿用现有样式 */
+.pui-surface,
+.pui-stack,
+.pui-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.pui-stack > .btn,
+.pui-form > .btn {
+  align-self: flex-start;
+}
+.pui-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pui-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+}
+.pui-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--ctl-h-md);
+}
+.pui-check small {
+  display: block;
+}
+.pui-field {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.cell-r .pui-field input {
+  width: 9ch;
+  text-align: right;
+}
+.pui-unknown {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--fill-2);
+}
+.pui-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--label-2);
+}
+.pui-notice {
+  margin: 0;
+}
+.pui-error {
+  color: var(--red);
+}
+.pui-source {
+  margin: 0;
+  color: var(--label-3);
+  font-size: var(--fs-1);
+}
+.pui-tone-muted,
+.pui-tone-done {
+  color: var(--label-3);
+}
+.pui-tone-gain {
+  color: var(--gain);
+}
+.pui-tone-loss,
+.pui-tone-stop {
+  color: var(--red);
+}
+.pui-tone-warn {
+  color: var(--orange);
+}
+.car-member-table .car-member-row.pui-group td {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.pui-group {
+  display: flex;
+  gap: 8px;
+  cursor: pointer;
+}
+.car-member-table tr.pui-group {
+  display: grid;
+}
+.car-member-chip.pui-child {
+  margin-left: 16px;
+}
+.pui-foot {
+  display: contents;
+}
+/* 行数由插件定，可达上千：屏外的卡片不参与布局与绘制。宽屏表格的列靠 subgrid 对齐，隔离后会散开，不能加 */
+.pui-surface .car-member-cards .member {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 112px;
+}

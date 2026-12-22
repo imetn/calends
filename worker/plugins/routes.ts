@@ -17,6 +17,7 @@ import { fetchCuratedRegistry, fetchOfficialRegistryBundle, fetchRegistryBundle,
 import { assertNotRevoked, fetchGithubBundle, filterCommunity, getCommunity, knownRevokedIds, readAvailableUpdates, updatesFor } from './github.ts';
 import { BATCH_MAX_BODY_BYTES, batchRecords, deleteRecord, getRecord, putRecord, queryRecords, recordQueryFrom } from './records.ts';
 import { fetchPluginFxRates, parsePluginImport, rollbackPluginFx } from './remote.ts';
+import { ORIGIN_ASSERT, SESSION_CORE, SESSION_PRELUDE, STRIP_GLOBALS } from './session-runtime.ts';
 import {
   PluginAssetStore,
   deleteKvValue,
@@ -51,14 +52,13 @@ const json = (data: unknown, status = 200, rev?: number) =>
   Response.json(data, { status, headers: { ...noStore, ...(rev === undefined ? {} : { 'x-calends-plugin-rev': String(rev) }) } });
 
 /**
- * Worker 里先于插件代码运行的前置脚本（两个 Worker 宿主共用）：第一步断言自己是不透明来源（self.origin === 'null'），
+ * 一次性卡片 Worker 里先于插件代码运行的前置脚本（两个 Worker 宿主共用）：第一步断言自己是不透明来源（self.origin === 'null'），
  * 否则立即抛错、插件代码一行都不跑；再删掉联网入口与嵌套 Worker 构造器（防插件自己起一个不带前置脚本的 Worker），
- * 只留 calends.card 注册与一问一答的消息处理。
+ * 只留 calends.card 注册与一问一答的消息处理；surface 注册在这种 Worker 里安全忽略（同一个 main 可以两者都写）。
  */
 export const WORKER_PRELUDE =
-  "'use strict';if(self.origin!=='null')throw new Error('worker origin not opaque');const __cards=Object.create(null);" +
-  "for(const k of ['fetch','XMLHttpRequest','WebSocket','WebTransport','EventSource','importScripts','indexedDB','caches','BroadcastChannel','Worker','SharedWorker','ServiceWorker']){try{delete self[k]}catch(e){}try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch(e){}}" +
-  "self.calends=Object.freeze({card(id,fn){if(typeof id==='string'&&typeof fn==='function')__cards[id]=fn;}});" +
+  `${ORIGIN_ASSERT}const __cards=Object.create(null);${STRIP_GLOBALS}` +
+  "self.calends=Object.freeze({card(id,fn){if(typeof id==='string'&&typeof fn==='function')__cards[id]=fn;},surface(){}});" +
   "self.onmessage=async(e)=>{const m=e.data||{};try{const fn=__cards[m.cardId];if(!fn)throw new Error('unknown card');const out=await fn(m.input);const raw=JSON.stringify(out===undefined?null:out);if(raw.length>65536)throw new Error('output too large');postMessage({callId:m.callId,ok:true,raw});}catch(err){postMessage({callId:m.callId,ok:false,error:String(err&&err.message||err).slice(0,200)});}};\n";
 
 /** 启动探测用的 Worker 源码：跑完整的前置脚本（含不透明来源断言）后回一个 1 */
@@ -76,6 +76,7 @@ const BOOT_SCRIPT = `(() => {
   const MAX_REPLY = 65536;
   const PRELUDE = ${JSON.stringify(WORKER_PRELUDE)};
   const PROBE = ${JSON.stringify(PROBE_SOURCE)};
+  const SESSION = ${JSON.stringify(SESSION_PRELUDE)};
   const DATA_PREFIX = 'data:text/javascript;charset=utf-8,';
   let kind = 'none';
   const runs = new Map();
@@ -112,9 +113,12 @@ const BOOT_SCRIPT = `(() => {
     try { entry.worker.terminate(); } catch {}
     try { if (entry.url) URL.revokeObjectURL(entry.url); } catch {}
   };
+  ${SESSION_CORE}
+  const session = createSessionCore((source) => spawn(kind, SESSION + source), reply);
   addEventListener('message', (ev) => {
     if (ev.source !== parent) return;
     const m = ev.data;
+    if (m && typeof m === 'object' && typeof m.type === 'string' && m.type.startsWith('session-')) return session(m);
     if (!m || typeof m !== 'object' || typeof m.callId !== 'string' || typeof m.nonce !== 'string' || !m.nonce) return;
     if (m.type === 'abort') {
       cleanup(m.callId);
@@ -380,11 +384,17 @@ const WORKER_HOST_SCRIPT = `(() => {
   'use strict';
   const PRELUDE = ${JSON.stringify(WORKER_PRELUDE)};
   const PROBE = ${JSON.stringify(PROBE_SOURCE)};
+  const SESSION = ${JSON.stringify(SESSION_PRELUDE)};
   const DATA_PREFIX = 'data:text/javascript;charset=utf-8,';
   const runs = new Map();
   const reply = (msg) => parent.postMessage(msg, location.origin);
   let ok = false;
   let boundNonce = null;
+  ${SESSION_CORE}
+  const session = createSessionCore((source) => {
+    if (!ok) throw new Error('no worker');
+    return { worker: new Worker(DATA_PREFIX + encodeURIComponent(SESSION + source)), url: null };
+  }, reply);
   const stop = (id) => { const r = runs.get(id); if (!r) return; runs.delete(id); clearTimeout(r.timer); try { r.worker.terminate(); } catch {} };
   addEventListener('message', (ev) => {
     if (ev.source !== parent || ev.origin !== location.origin) return;
@@ -394,7 +404,9 @@ const WORKER_HOST_SCRIPT = `(() => {
       if (boundNonce === null) boundNonce = m.nonce;
       return;
     }
-    if (boundNonce === null || m.nonce !== boundNonce || typeof m.callId !== 'string') return;
+    if (boundNonce === null || m.nonce !== boundNonce) return;
+    if (typeof m.type === 'string' && m.type.startsWith('session-')) return session(m);
+    if (typeof m.callId !== 'string') return;
     if (m.type === 'abort') return stop(m.callId);
     if (m.type !== 'run' || typeof m.source !== 'string') return;
     stop(m.callId);
