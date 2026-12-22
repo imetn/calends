@@ -1,5 +1,6 @@
 import { useSnapshotRender } from '../snapshot-render.tsx';
 import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
+import type { SectionDef, SectionProps } from '../registry.ts';
 import { chargeTotal, chargesTotal, formatTotal, scaleTotal, totalDifference, totalNote, totalRatio } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
@@ -30,7 +31,37 @@ import { usePref } from '../prefs.ts';
 type Scale = 'month' | 'year';
 const PROJ = '__proj';
 
-export function Overview({ state, today, onOpen, onAdd }: { state: AppState; today: string; onOpen: (s: Subscription) => void; onAdd: () => void }) {
+/** 「近期扣款」与「钱包」两栏是一个整体 */
+function DueAndWallet({ state, today, onOpen }: SectionProps) {
+  return (
+    <div className="grid g-2">
+      <DueSoon state={state} today={today} onOpen={onOpen} />
+      <WalletBrief state={state} today={today} />
+    </div>
+  );
+}
+
+export const OVERVIEW_SECTIONS: SectionDef[] = [
+  { slot: 'overview.section', order: 10, component: Statement },
+  { slot: 'overview.section', order: 20, component: ChargeTimeline },
+  { slot: 'overview.section', order: 30, component: Spending },
+  { slot: 'overview.section', order: 40, component: DueAndWallet },
+  { slot: 'overview.section', order: 50, component: Tips },
+];
+
+export function Overview({
+  state,
+  today,
+  onOpen,
+  onAdd,
+  sections,
+}: {
+  state: AppState;
+  today: string;
+  onOpen: (s: Subscription) => void;
+  onAdd: () => void;
+  sections: SectionDef[];
+}) {
   const empty = state.subscriptions.length === 0 && state.methods.length === 0;
   return (
     <>
@@ -47,14 +78,9 @@ export function Overview({ state, today, onOpen, onAdd }: { state: AppState; tod
         </div>
       ) : (
         <div className="page fade-in stack" style={{ gap: 20 }}>
-          <Statement state={state} today={today} onOpen={onOpen} />
-          <ChargeTimeline state={state} today={today} onOpen={onOpen} />
-          <Spending state={state} today={today} onOpen={onOpen} />
-          <div className="grid g-2">
-            <DueSoon state={state} today={today} onOpen={onOpen} />
-            <WalletBrief state={state} today={today} />
-          </div>
-          <Tips state={state} today={today} onOpen={onOpen} />
+          {sections.map(({ order, component: Section }) => (
+            <Section key={order} state={state} today={today} onOpen={onOpen} />
+          ))}
           <PluginSlot slot="overview.card" state={state} today={today} />
         </div>
       )}

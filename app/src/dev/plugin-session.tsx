@@ -5,7 +5,9 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ask, AskLayer, TipLayer, Toasts } from '../components/overlays.tsx';
 import { initialLocale, loadLocale } from '../i18n.ts';
-import { NativeSurface, type EntityResolver } from '../plugins/NativeRenderer.tsx';
+import { emptyTotal } from '../../../shared/fx-total.ts';
+import type { EntityResolver } from '../plugins/entities.ts';
+import { NativeSurface } from '../plugins/NativeRenderer.tsx';
 import { createSessionPool, framePluginHost } from '../plugins/session-frame.ts';
 import { framePort, workerFrame } from '../plugins/sandbox.ts';
 import type { CallHandler, SurfaceInstance } from '../plugins/SurfaceSession.ts';
@@ -24,7 +26,13 @@ const SUBS = [
   { id: 'demo-video', name: '示例视频', category: 'video', icon: '🎬' },
   { id: 'demo-cloud', name: '示例网盘', category: 'cloud', icon: '📦' },
 ];
-const entities: EntityResolver = { subscription: (id) => SUBS.find((s) => s.id === id), person: () => undefined };
+const entities = {
+  baseCurrency: 'CNY',
+  resolve: (kind: string, id: string) => (kind === 'subscription' ? SUBS.find((s) => s.id === id) : undefined),
+  list: (kind: string) => (kind === 'subscription' ? SUBS : []),
+  charges: () => undefined,
+  total: emptyTotal,
+} as unknown as EntityResolver;
 
 // ---------- 内存里的假账本 ----------
 const ledger = { writes: 0, proposals: 0 };

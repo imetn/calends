@@ -340,6 +340,32 @@ export function surfacesFor(s: Snapshot, slot: SurfaceSlot): SurfaceEntry[] {
     .flatMap((p) => (p.manifest.contributes.surfaces ?? []).filter((x) => x.slot === slot).map((surface) => ({ plugin: p, surface })));
 }
 
+/** 会话与缓存绑定的东西：安装版本、资源哈希、授权与启停。任何一项变了就作废重建 */
+export const fingerprint = (p: ClientPlugin) => JSON.stringify([p.version, p.status, p.revoked === true, p.manifest.assets, p.manifest.capabilities]);
+
+/** 插槽要读的数据授权：没授权的插件不挂 */
+const SLOT_SCOPE: Partial<Record<SurfaceSlot, string>> = { 'subscription.section': 'subscriptions:summary', 'person.section': 'people:summary' };
+export const MAX_SECTIONS = 4;
+
+/** 某个详情末尾插槽的候选（还没按 when 筛） */
+export function sectionCandidates(s: Snapshot, slot: SurfaceSlot): SurfaceEntry[] {
+  const scope = SLOT_SCOPE[slot];
+  return surfacesFor(s, slot).filter(({ plugin }) => !scope || (plugin.manifest.capabilities.data as readonly string[]).includes(scope));
+}
+
+/** 每插件每处一块、每处至多 4 块；声明了 when 的只留命中的 */
+export function pickSections(candidates: readonly SurfaceEntry[], hit: (entry: SurfaceEntry) => boolean): SurfaceEntry[] {
+  const seen = new Set<string>();
+  const out: SurfaceEntry[] = [];
+  for (const entry of candidates) {
+    if (out.length >= MAX_SECTIONS) break;
+    if (seen.has(entry.plugin.id) || !hit(entry)) continue;
+    seen.add(entry.plugin.id);
+    out.push(entry);
+  }
+  return out;
+}
+
 export function findSurface(s: Snapshot, pluginId: string, surfaceId: string): SurfaceEntry | undefined {
   if (safeMode()) return undefined;
   const plugin = s.plugins.find((p) => p.id === pluginId && surfaceHost(p));

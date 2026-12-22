@@ -1,0 +1,116 @@
+{
+  "manifest": {
+    "id": "component-gallery",
+    "name": "Component Gallery",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 2,
+    "description": "Every native UI node in one place, with made-up content. For plugin authors; writes nothing.",
+    "author": "Calends",
+    "capabilities": {
+      "data": ["subscriptions:summary", "subscriptions:charges", "people:summary"],
+      "writes": [],
+      "contexts": ["app"],
+      "egress": []
+    },
+    "contributes": {
+      "surfaces": [
+        {
+          "id": "gallery",
+          "slot": "nav.page",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        },
+        {
+          "id": "form",
+          "slot": "sheet",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        },
+        {
+          "id": "subscription",
+          "slot": "subscription.section",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        },
+        {
+          "id": "person",
+          "slot": "person.section",
+          "title": {
+            "default": "Gallery",
+            "de": "Galerie",
+            "es": "Galería",
+            "fr": "Galerie",
+            "id": "Galeri",
+            "ja": "ギャラリー",
+            "ko": "갤러리",
+            "pt-BR": "Galeria",
+            "ru": "Галерея",
+            "tr": "Galeri",
+            "vi": "Thư viện",
+            "zh-CN": "组件陈列",
+            "zh-HK": "元件陳列",
+            "zh-TW": "元件陳列"
+          }
+        }
+      ]
+    },
+    "main": "main.js",
+    "strings": {
+      "en": "strings/en.json",
+      "zh-CN": "strings/zh-CN.json"
+    },
+    "assets": {
+      "main.js": "c866c0181791cf8c7290b83fc729822a404c2eedcb1a160d21a087e590080cde",
+      "strings/en.json": "7e4c1ff79a7fa991ba83ac27d14bd8eb8a3df6b4673c8a7aff3386ea0ff01944",
+      "strings/zh-CN.json": "e78ca62c7e58e9dab7dc7bfd495a53a2158606b584f72a82466bc790e24b8aef"
+    }
+  },
+  "assets": {
+    "main.js": "// Component gallery: every node of the native UI protocol, for authors and for checking the look by eye.\n// Content is made up. Entity nodes use whatever ids the granted projection returns; nothing is written.\nconst today = (ctx) => ctx.today;\nconst shift = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);\n\nconst load = async () => {\n  const data = await calends.getData();\n  return {\n    subs: (data.subscriptions || []).slice(0, 5).map((s) => s.id),\n    people: (data.people || []).slice(0, 7).map((p) => ({ id: p.id, name: p.name })),\n  };\n};\n\nconst sample = (data, t) => ({\n  sub: data.subs[0] || 'sample-missing',\n  person: data.people[0] || { name: t('person') },\n  people: data.people.length ? data.people : ['A', 'B', 'C'].map((k) => ({ name: `${t('person')} ${k}` })),\n});\n\nconst textNodes = (data, ctx, t) => {\n  const { sub } = sample(data, t);\n  return ui.Panel({ title: t('text') }, [\n    ui.Text({ text: { template: t('sentence'), vars: { name: ui.SubName({ id: sub }), date: ui.Date({ value: today(ctx) }) } } }),\n    ui.Row(\n      {},\n      ['default', 'muted', 'gain', 'loss', 'warn', 'stop', 'done'].map((tone) => ui.Text({ text: tone, tone })),\n    ),\n    ui.Row(\n      {},\n      ['default', 'gain', 'loss', 'warn'].map((tone) => ui.Badge({ text: tone, tone })),\n    ),\n    ui.Hint({ title: t('hintTitle'), text: t('hint') }),\n    ui.Row({}, [\n      ui.Money({ value: 128.5, currency: 'CNY' }),\n      ui.Money({ value: -20, currency: 'USD', sign: true }),\n      ui.Money({ value: 30, currency: 'EUR', approx: true, incomplete: true }),\n      ui.Money({ value: null, currency: 'CNY' }),\n      ui.Money({\n        parts: [\n          { value: 10, currency: 'USD' },\n          { value: 68, currency: 'CNY' },\n        ],\n        approx: true,\n      }),\n    ]),\n    ui.Row({}, [ui.Date({ value: today(ctx), style: 'full' }), ui.Date({ value: today(ctx), style: 'month' }), ui.Date({ value: null })]),\n  ]);\n};\n\nconst entityNodes = (data, t) => {\n  const { sub, person, people } = sample(data, t);\n  return ui.Panel({ title: t('entities') }, [\n    ui.Row({}, [ui.SubIcon({ id: sub }), ui.SubName({ id: sub }), ui.SubLink({ id: sub, text: t('openDetail') })]),\n    ui.Row(\n      {},\n      [1, 2, 3, 4, 5].map((n) => ui.SubIcons({ ids: Array.from({ length: n }, (_, i) => data.subs[i] || `sample-${i}`) })),\n    ),\n    ui.Row({}, [ui.PersonAvatar(person), ui.PersonName(person), ui.PersonAvatars({ people })]),\n    ui.Row({}, [ui.SubIcon({ id: 'sample-missing' }), ui.SubName({ id: 'sample-missing' })]),\n  ]);\n};\n\nconst dataNodes = (data, state, ctx, t) => {\n  const { sub, person, people } = sample(data, t);\n  const now = today(ctx);\n  return ui.Stack({}, [\n    ui.Metrics({\n      items: [\n        { label: t('total'), value: { template: '{v}', vars: { v: ui.Money({ value: 1280, currency: 'CNY' }) } }, note: t('note') },\n        { label: t('pending'), value: '3', tone: 'warn' },\n        { label: t('received'), value: '12', tone: 'gain' },\n      ],\n    }),\n    ui.Table({\n      columns: [{ label: t('name') }, { label: t('date') }, { label: t('amount'), align: 'end' }],\n      rows: [\n        { key: 'year', heading: now.slice(0, 4) },\n        {\n          key: 'a',\n          cells: [ui.Text({ text: t('rowA') }), ui.Date({ value: now }), ui.Money({ value: 45, currency: 'CNY' })],\n          onPress: (_, api) => api.setState({ picked: 'a' }),\n        },\n        { key: 'b', cells: [ui.PersonName(person), ui.Date({ value: shift(now, -30) }), ui.Money({ value: null, currency: 'CNY' })] },\n      ],\n    }),\n    ui.EntityCard(\n      {\n        key: 'card',\n        title: t('cardTitle'),\n        icon: ui.SubIcons({ ids: data.subs.slice(0, 3) }),\n        badge: ui.Badge({ text: t('badge'), tone: 'warn' }),\n        meta: t('cardMeta'),\n        footer: [ui.PersonAvatars({ people }), ui.Money({ value: 68, currency: 'CNY' })],\n        onPress: (_, api) => api.setState({ picked: 'card' }),\n      },\n      [ui.Text({ text: state.picked ? `${t('picked')} ${state.picked}` : t('cardBody') })],\n    ),\n    ui.Timeline({\n      window: { start: shift(now, -365), end: shift(now, 180) },\n      columns: [t('name'), t('amount'), t('status')],\n      pan: true,\n      rows: [\n        { key: 'g', kind: 'group', name: [ui.Text({ text: t('group') })] },\n        { key: 'auto', kind: 'item', name: [ui.SubName({ id: sub })], track: { subscriptionId: sub } },\n        {\n          key: 'manual',\n          kind: 'child',\n          name: [ui.PersonName(person)],\n          meta: [ui.Money({ value: 15, currency: 'CNY' })],\n          status: [ui.Text({ text: t('pending'), tone: 'warn' })],\n          action: ui.Button({ key: 'collect', label: t('press'), onPress: (_, api) => api.setState({ picked: 'manual' }) }),\n          track: {\n            segments: [\n              { from: shift(now, -120), until: shift(now, -91), kind: 'paid', tip: t('received') },\n              { from: shift(now, -90), until: shift(now, -61), kind: 'waived' },\n              { from: shift(now, -60), until: shift(now, -31), kind: 'unused' },\n              { from: shift(now, -30), until: shift(now, -1), kind: 'due', tip: t('pending') },\n              { from: now, until: shift(now, 29), kind: 'future' },\n              { from: shift(now, -300), until: shift(now, -121), kind: 'owner' },\n            ],\n          },\n        },\n        { key: 'exempt', kind: 'item', name: [ui.Text({ text: t('rowA') })], track: { state: 'exempt' } },\n        { key: 'vacant', kind: 'vacant', name: [ui.Text({ text: t('vacant') })], track: { state: 'vacant' } },\n      ],\n    }),\n  ]);\n};\n\nconst actionNodes = (state, t) => {\n  const pick = (value) => (_, api) => api.setState({ picked: value });\n  return ui.Panel({ title: t('actions'), aside: [ui.IconButton({ key: 'icon', icon: 'sliders', label: t('press'), onPress: pick('icon') })] }, [\n    ui.Row({}, [\n      ui.Button({ key: 'primary', label: t('press'), primary: true, onPress: pick('button') }),\n      ui.ConfirmButton({ key: 'confirm', label: t('remove'), onPress: pick('confirm') }),\n      ui.Menu({\n        label: t('menu'),\n        items: [\n          { key: 'one', label: t('rowA'), onPress: pick('one') },\n          { key: 'two', label: t('rowB'), onPress: pick('two') },\n        ],\n      }),\n    ]),\n    ui.Seg({\n      value: state.seg || 'a',\n      options: [\n        { value: 'a', label: t('rowA') },\n        { value: 'b', label: t('rowB') },\n      ],\n      onChange: ({ value }, api) => api.setState({ seg: value }),\n    }),\n    ui.Tabs({\n      tabs: [\n        { value: 'a', label: t('rowA'), children: [ui.Text({ text: t('tabA') })] },\n        { value: 'b', label: t('rowB'), children: [ui.Text({ text: t('tabB') })] },\n      ],\n    }),\n    ui.Notice({ text: state.picked ? `${t('picked')} ${state.picked}` : t('notice'), tone: 'muted' }),\n    ui.Empty({ title: t('emptyTitle'), body: t('emptyBody'), kind: 'search' }),\n  ]);\n};\n\nconst formNodes = (data, form, ctx, t) => {\n  const { sub } = sample(data, t);\n  const options = [\n    { value: 'a', label: t('rowA') },\n    { value: 'b', label: t('rowB') },\n  ];\n  form('sample', { date: today(ctx), option: 'a', chips: ['a'], one: 'b', on: true, count: 2 });\n  return ui.Form({ id: 'sample', onSubmit: (_, api) => api.close() }, [\n    ui.TextField({ name: 'title', label: t('name'), placeholder: t('rowA') }),\n    ui.NoteField({ name: 'memo', label: t('note') }),\n    ui.NumberField({ name: 'quantity', label: t('quantity') }),\n    ui.MoneyField({ name: 'amount', label: t('amount'), currency: 'CNY', placeholder: 45 }),\n    ui.DateField({ name: 'date', label: t('date') }),\n    ui.CurrencyField({ name: 'currency', label: t('currency') }),\n    ui.SelectField({ name: 'option', label: t('select'), options }),\n    ui.ToggleField({ name: 'on', label: t('toggle') }),\n    ui.StepperField({ name: 'count', label: t('stepper'), min: 1, max: 12 }),\n    ui.ChipsField({ name: 'chips', label: t('chips'), options, multiple: true }),\n    ui.ChipsField({ name: 'one', label: t('chipsOne'), options }),\n    ui.SubPicker({ name: 'subscription', label: t('subscription') }),\n    ui.PersonPicker({ name: 'person', label: t('person') }),\n    ui.CheckList({\n      name: 'rows',\n      items: [\n        {\n          key: 'x',\n          value: 'x',\n          icon: ui.SubIcon({ id: sub }),\n          label: { template: '{name}', vars: { name: ui.SubName({ id: sub }) } },\n          sub: t('rowA'),\n          trailing: ui.MoneyField({ name: 'amounts', item: sub, currency: 'CNY', placeholder: 45 }),\n        },\n      ],\n    }),\n  ]);\n};\n\ncalends.surface('gallery', {\n  load,\n  render: ({ data, state, ctx, t }) =>\n    ui.Page({ title: t('title'), toolbar: [ui.Button({ key: 'open', label: t('openForm'), onPress: (_, api) => api.open('form', {}) })] }, [\n      textNodes(data, ctx, t),\n      ui.Grid({}, [entityNodes(data, t), actionNodes(state, t)]),\n      ui.Group({ title: t('group'), foot: t('note') }, [ui.Cell({ label: t('name'), sub: t('rowA') }, [ui.Text({ text: t('rowB') })])]),\n      dataNodes(data, state, ctx, t),\n    ]),\n});\n\ncalends.surface('form', {\n  load,\n  render: ({ data, form, ctx, t }) => ui.Sheet({ title: t('openForm'), submit: { form: 'sample', label: t('done') } }, [formNodes(data, form, ctx, t)]),\n});\n\nconst block = {\n  load: async ({ params }) => ({ ...(await load()), params }),\n  render: ({ data, ctx, t }) =>\n    ui.Panel({ title: t('title') }, [\n      data.params.subscriptionId\n        ? ui.Row({}, [ui.SubIcon({ id: data.params.subscriptionId }), ui.SubName({ id: data.params.subscriptionId })])\n        : ui.PersonName({ id: data.params.personId }),\n      ui.Date({ value: today(ctx), style: 'full' }),\n    ]),\n};\ncalends.surface('subscription', block);\ncalends.surface('person', block);\n",
+    "strings/en.json": "{\n  \"title\": \"Component gallery\",\n  \"text\": \"Text\",\n  \"sentence\": \"{name} renews on {date}\",\n  \"hintTitle\": \"Hint\",\n  \"hint\": \"Shown on demand\",\n  \"entities\": \"Entities\",\n  \"openDetail\": \"Open details\",\n  \"person\": \"Person\",\n  \"total\": \"Total\",\n  \"note\": \"Sample note\",\n  \"pending\": \"Pending\",\n  \"received\": \"Received\",\n  \"name\": \"Name\",\n  \"date\": \"Date\",\n  \"amount\": \"Amount\",\n  \"rowA\": \"Sample A\",\n  \"rowB\": \"Sample B\",\n  \"cardTitle\": \"Sample bundle\",\n  \"cardMeta\": \"Three seats\",\n  \"cardBody\": \"Card body\",\n  \"badge\": \"Due\",\n  \"picked\": \"Selected\",\n  \"status\": \"Status\",\n  \"group\": \"Group\",\n  \"press\": \"Press\",\n  \"vacant\": \"Vacant\",\n  \"actions\": \"Actions\",\n  \"remove\": \"Remove\",\n  \"menu\": \"Menu\",\n  \"tabA\": \"First tab\",\n  \"tabB\": \"Second tab\",\n  \"notice\": \"Nothing selected\",\n  \"emptyTitle\": \"No results\",\n  \"emptyBody\": \"Sample empty state\",\n  \"quantity\": \"Quantity\",\n  \"currency\": \"Currency\",\n  \"select\": \"Select\",\n  \"toggle\": \"Toggle\",\n  \"stepper\": \"Stepper\",\n  \"chips\": \"Chips\",\n  \"chipsOne\": \"Single chip\",\n  \"subscription\": \"Subscription\",\n  \"openForm\": \"Sample form\",\n  \"done\": \"Done\"\n}\n",
+    "strings/zh-CN.json": "{\n  \"title\": \"组件陈列\",\n  \"text\": \"文本\",\n  \"sentence\": \"{name} 于 {date} 续费\",\n  \"hintTitle\": \"提示\",\n  \"hint\": \"点开才显示\",\n  \"entities\": \"实体\",\n  \"openDetail\": \"打开详情\",\n  \"person\": \"人员\",\n  \"total\": \"合计\",\n  \"note\": \"示例备注\",\n  \"pending\": \"待收\",\n  \"received\": \"已收\",\n  \"name\": \"名称\",\n  \"date\": \"日期\",\n  \"amount\": \"金额\",\n  \"rowA\": \"示例甲\",\n  \"rowB\": \"示例乙\",\n  \"cardTitle\": \"示例套餐\",\n  \"cardMeta\": \"三个席位\",\n  \"cardBody\": \"卡片内容\",\n  \"badge\": \"待办\",\n  \"picked\": \"已选\",\n  \"status\": \"状态\",\n  \"group\": \"分组\",\n  \"press\": \"点按\",\n  \"vacant\": \"空位\",\n  \"actions\": \"操作\",\n  \"remove\": \"移除\",\n  \"menu\": \"菜单\",\n  \"tabA\": \"第一页\",\n  \"tabB\": \"第二页\",\n  \"notice\": \"还没有选择\",\n  \"emptyTitle\": \"没有结果\",\n  \"emptyBody\": \"示例空状态\",\n  \"quantity\": \"数量\",\n  \"currency\": \"币种\",\n  \"select\": \"选择\",\n  \"toggle\": \"开关\",\n  \"stepper\": \"步进\",\n  \"chips\": \"多选胶囊\",\n  \"chipsOne\": \"单选胶囊\",\n  \"subscription\": \"订阅\",\n  \"openForm\": \"示例表单\",\n  \"done\": \"完成\"\n}\n"
+  }
+}

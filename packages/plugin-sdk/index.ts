@@ -458,6 +458,174 @@ export function compareSemver(a: string, b: string): -1 | 0 | 1 {
   return sign(xa.length - xb.length);
 }
 
+// ---------- Native UI nodes ----------
+
+/** Every node type main.js can build with the global `ui`, for example ui.Text({ text: 'Hi' }) */
+export const UI_NODE_TYPES = [
+  'Page',
+  'Sheet',
+  'Panel',
+  'Group',
+  'Cell',
+  'Stack',
+  'Row',
+  'Grid',
+  'Text',
+  'Badge',
+  'Hint',
+  'Money',
+  'Date',
+  'SubIcon',
+  'SubIcons',
+  'SubName',
+  'SubLink',
+  'PersonName',
+  'PersonAvatar',
+  'PersonAvatars',
+  'Button',
+  'IconButton',
+  'ConfirmButton',
+  'Menu',
+  'Seg',
+  'Tabs',
+  'Form',
+  'MoneyField',
+  'DateField',
+  'TextField',
+  'NoteField',
+  'NumberField',
+  'CurrencyField',
+  'SelectField',
+  'ToggleField',
+  'StepperField',
+  'ChipsField',
+  'SubPicker',
+  'PersonPicker',
+  'CheckList',
+  'Timeline',
+  'Table',
+  'EntityCard',
+  'Empty',
+  'Metrics',
+  'Notice',
+] as const;
+export type UINodeType = (typeof UI_NODE_TYPES)[number];
+
+/** A node as returned by a ui.X constructor; the host validates the whole tree and rejects invalid ones */
+export interface UINode {
+  type: UINodeType;
+  key?: string;
+  children?: UINode[];
+}
+export type UITone = 'default' | 'muted' | 'gain' | 'loss' | 'warn' | 'stop' | 'done';
+/** Plain text, or a template whose {vars} are Money, Date, SubName or PersonName nodes */
+export type UILabel = string | { template: string; vars: Record<string, UINode> };
+/** Event handlers are functions of (payload, api) */
+export type UIHandler = (payload: any, api: any) => unknown;
+interface UIOption {
+  value: string;
+  label: UILabel;
+}
+interface UIField {
+  name: string;
+  /** Stores the value as name[item] */
+  item?: string;
+  label?: UILabel;
+}
+/** `id` resolves only inside the plugin's granted projection; `name` draws someone without a profile */
+interface UIPerson {
+  id?: string;
+  name?: string;
+}
+
+/** Props of each node type. Nodes with onPress need a stable `key` */
+export interface UIProps {
+  Page: { title?: UILabel; toolbar?: UINode[] };
+  Sheet: { title?: UILabel; head?: UINode[]; foot?: UINode[]; submit?: { form: string; label: UILabel }; size?: SurfaceSize };
+  Panel: { title?: UILabel; aside?: UINode[] };
+  Group: { title?: UILabel; foot?: UILabel };
+  Cell: { label: UILabel; sub?: UILabel; onPress?: UIHandler };
+  Stack: object;
+  Row: { onPress?: UIHandler };
+  Grid: object;
+  Text: { text: UILabel; tone?: UITone };
+  Badge: { text: UILabel; tone?: UITone };
+  Hint: { title: UILabel; text: string };
+  /** Either value + currency, or parts that the host converts to the ledger currency. null draws a dash, never 0 */
+  Money: (
+    { value: number | null; currency: string; parts?: never } | { parts: Array<{ value: number | null; currency: string }>; value?: never; currency?: never }
+  ) & {
+    sign?: boolean;
+    approx?: boolean;
+    incomplete?: boolean;
+    tone?: UITone;
+  };
+  Date: { value: string | null; style?: 'auto' | 'full' | 'month' };
+  SubIcon: { id: string };
+  SubIcons: { ids: string[] };
+  SubName: { id: string };
+  SubLink: { id: string; text?: UILabel };
+  PersonName: UIPerson;
+  PersonAvatar: UIPerson;
+  PersonAvatars: { people: UIPerson[] };
+  Button: { label: UILabel; onPress?: UIHandler; primary?: boolean };
+  IconButton: { icon: PluginIcon; label: string; onPress?: UIHandler };
+  ConfirmButton: { label: UILabel; confirmLabel?: string; onPress?: UIHandler };
+  Menu: { label: string; items: Array<{ key: string; label: string; onPress?: UIHandler }> };
+  Seg: { value: string; options: UIOption[]; onChange?: UIHandler };
+  Tabs: { tabs: Array<UIOption & { children: UINode[] }> };
+  Form: { id: string; errors?: Record<string, string | Record<string, string>>; onSubmit?: UIHandler; onChange?: UIHandler };
+  MoneyField: UIField & { currency: string; placeholder?: number | string | null };
+  DateField: UIField;
+  TextField: UIField & { placeholder?: string };
+  NoteField: UIField & { placeholder?: string };
+  NumberField: UIField & { placeholder?: string };
+  CurrencyField: UIField;
+  SelectField: UIField & { options: Array<{ value: string; label: string }> };
+  ToggleField: UIField;
+  StepperField: UIField & { min?: number; max?: number };
+  ChipsField: UIField & { options: UIOption[]; multiple?: boolean };
+  SubPicker: UIField;
+  PersonPicker: UIField;
+  CheckList: { name: string; items: Array<{ key: string; value: string; label: UILabel; sub?: UILabel; icon?: UINode; trailing?: UINode }> };
+  Timeline: {
+    window: { start: string; end: string };
+    today?: string;
+    columns?: UILabel[];
+    pan?: boolean;
+    rows: Array<{
+      key: string;
+      kind: 'group' | 'item' | 'child' | 'vacant';
+      name?: UINode[];
+      meta?: UINode[];
+      status?: UINode[];
+      /** Give segments, or only subscriptionId to let the host draw charges (needs subscriptions:charges, three years each way) */
+      track?: {
+        state?: 'exempt' | 'vacant';
+        subscriptionId?: string;
+        segments?: Array<{ from: string; until: string; kind: 'owner' | 'paid' | 'due' | 'future' | 'unused' | 'waived'; tip?: UILabel }>;
+      };
+      onPress?: UIHandler;
+      action?: UINode;
+    }>;
+  };
+  Table: {
+    columns: Array<{ label: UILabel; align?: 'start' | 'end' }>;
+    rows: Array<{ key: string; heading?: UILabel; cells?: UINode[]; onPress?: UIHandler }>;
+  };
+  EntityCard: { title: UILabel; icon?: UINode; badge?: UINode; meta?: UILabel; aside?: UINode[]; footer?: UINode[]; onPress?: UIHandler };
+  Empty: {
+    title: UILabel;
+    body?: UILabel;
+    kind?: 'overview' | 'files' | 'subscriptions' | 'wallet' | 'calendar' | 'report' | 'carpool' | 'people' | 'proxy' | 'due' | 'tokens' | 'search';
+  };
+  Metrics: { items: Array<{ label: UILabel; value: UILabel; note?: UILabel; tone?: UITone }> };
+  Notice: { text: UILabel; tone?: UITone };
+}
+
+/** The global `ui` inside a surface Worker: declare const ui: UIBuilders */
+export type UIBuilders = { [K in UINodeType]: (props: UIProps[K] & { key?: string }, children?: unknown) => UINode };
+
 // ---------- Tier 3 remote protocol ----------
 
 /** Tier 3 request bodies: canonical JSON (sorted keys) of { type, data } */

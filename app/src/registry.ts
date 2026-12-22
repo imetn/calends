@@ -28,6 +28,25 @@ export interface RouteDef {
   render: (app: AppContext) => ReactNode;
 }
 
+export interface SectionProps {
+  state: AppState;
+  today: string;
+  onOpen: (s: Subscription) => void;
+}
+
+/** 页面里的一个独立区块，按 order 排列；插件内容由页面放在全部核心区块之后 */
+export interface SectionDef {
+  slot: 'overview.section';
+  order: number;
+  component: (props: SectionProps) => ReactNode;
+}
+
+export const sectionsFor = (modules: ModuleDef[], slot: SectionDef['slot']) =>
+  modules
+    .flatMap((m) => m.sections ?? [])
+    .filter((s) => s.slot === slot)
+    .sort((a, b) => a.order - b.order);
+
 /** 核心模块：id 同时是入口路由和设置里 hiddenNav / navOrder 的键 */
 export interface ModuleDef {
   id: string;
@@ -45,6 +64,7 @@ export interface ModuleDef {
     phoneNeedsWrite?: boolean;
   };
   routes: RouteDef[];
+  sections?: SectionDef[];
 }
 
 /** 一个可见的导航入口。只有 core 参与数字快捷键、拖动排序和手机底栏 */

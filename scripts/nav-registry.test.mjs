@@ -126,7 +126,7 @@ async function settingsRows(opts) {
 
 test('路由：每个地址渲染的页面、传入的数据，以及哪些页面随首屏、哪些按需加载', async () => {
   const cases = [
-    ['overview', 'Overview', ['onAdd', 'onOpen', 'state', 'today'], true],
+    ['overview', 'Overview', ['onAdd', 'onOpen', 'sections', 'state', 'today'], true],
     ['list', 'List', ['onAdd', 'onOpen', 'state', 'today'], true],
     ['cat/AI', 'List', ['category', 'onAdd', 'onOpen', 'state', 'today'], true],
     ['calendar', 'Calendar', ['onIcs', 'onOpen', 'state', 'today'], false],

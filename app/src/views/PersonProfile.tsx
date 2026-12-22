@@ -19,6 +19,7 @@ import type { MemberSheet } from './Members.tsx';
 import { ContactField, contactText, contactUrl, viaLabel } from '../components/Contact.tsx';
 import { LedgerSheet } from './proxy/sheets.tsx';
 import './people-list.css';
+import { PluginSectionSlot } from '../plugins/SectionSlot.tsx';
 
 /** 联系按钮：Telegram、WhatsApp、邮箱、手机等能直接打开的渠道 */
 export function ContactLink({ p }: { p: Person }) {
@@ -221,6 +222,7 @@ export function PersonSheet({
             );
           })}
         </Group>
+        {stored && <PluginSectionSlot slot="person.section" personId={stored.id} />}
       </div>
       {member && (
         <MemberDialog

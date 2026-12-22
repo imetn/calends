@@ -226,6 +226,7 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     Gantt: 'Gantt',
     PerksView: 'PerksView',
     PerksCard: 'PerksCard',
+    PluginSectionSlot: 'PluginSectionSlot',
     Resales: 'Resales',
     Tag: 'Tag',
     Composition: 'Composition',

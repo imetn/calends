@@ -1,7 +1,7 @@
 // 插件原生 UI 的唯一节点表：宿主按它校验并逐字段重建 Worker 给出的界面描述，类型也从这里推导。
 // 属性只表达语义（没有 style、class、颜色、像素、HTML、URL）。与浏览器和服务端接口无关。
 // 拒绝整棵树：未知节点、原型键、控制字符、超限、已知属性类型不对。丢弃并记警告：未知属性；可交互行缺 key 时丢那一行。
-import { FORBIDDEN_KEYS, hasControlChar } from './plugin-contract.ts';
+import { FORBIDDEN_KEYS, hasControlChar, PLUGIN_ICONS } from './plugin-contract.ts';
 
 export const UI_LIMITS = {
   /** 序列化后的 UTF-8 字节数 */
@@ -188,6 +188,8 @@ const node =
     const out: Record<string, unknown> = { type };
     if (src.key !== undefined) out.key = id(src.key, `${path}.key`, depth, cx);
     fieldsInto(def.props, src, out, path, depth + 1, cx, def.children ? ['type', 'key', 'children'] : ['type', 'key']);
+    const broken = def.check?.(out);
+    if (broken) return reject(path, broken);
     if (def.children && src.children !== undefined) {
       const children = Array.isArray(src.children) ? src.children : [src.children];
       out.children = list(node())(children, `${path}.children`, depth + 1, cx);
@@ -231,7 +233,15 @@ const errorName = str(64, SEGMENT);
 const money = finite;
 const field = { name, item: opt(dictKey), label: opt(label) };
 
-const FIELD_NODES = ['MoneyField', 'DateField', 'TextField'] as const;
+/** 选项值：和表单里的字符串、列表项值同一规则 */
+const options = list(object({ value: dictKey, label }), 200);
+/** 下拉与菜单里的名称只能是纯文字：宿主的选择器按字符串搜索与朗读 */
+const textOptions = list(object({ value: dictKey, label: text }), 200);
+const person = { id: opt(id), name: opt(text) };
+const personRef = object(person);
+
+/** 能放进列表项右侧的字段 */
+const FIELD_NODES = ['MoneyField', 'DateField', 'TextField', 'NumberField', 'CurrencyField', 'SelectField', 'ToggleField', 'StepperField'] as const;
 const trailing: Schema<UINode> = (v, path, depth, cx) => {
   const out = node([...FIELD_NODES, 'Text'])(v, path, depth, cx);
   if ((FIELD_NODES as readonly string[]).includes(out.type) && !(out as { item?: string }).item) return reject(path, 'item-required');
@@ -239,7 +249,10 @@ const trailing: Schema<UINode> = (v, path, depth, cx) => {
 };
 
 const segment = object({ from: day, until: day, kind: oneOf('owner', 'paid', 'due', 'future', 'unused', 'waived'), tip: opt(label) });
-const track = object({ state: opt(oneOf('exempt', 'vacant')), segments: opt(list(segment, 200)) });
+/** segments 由插件给；只给 subscriptionId 时宿主按扣款历史算 */
+const track = object({ state: opt(oneOf('exempt', 'vacant')), segments: opt(list(segment, 200)), subscriptionId: opt(id) });
+const tableColumn = object({ label, align: opt(oneOf('start', 'end')) });
+const tableRow = keyedRow({ heading: opt(label), cells: opt(list(node(), 6)), onPress: opt(handler) });
 const timelineRow = keyedRow({
   kind: oneOf('group', 'item', 'child', 'vacant'),
   name: opt(nodes),
@@ -253,6 +266,8 @@ const timelineRow = keyedRow({
 interface NodeDef {
   props: Fields;
   children?: boolean;
+  /** 跨属性的约束；返回错误码 */
+  check?: (out: Record<string, unknown>) => string | undefined;
   /** 带这个事件的节点是可交互行，必须有 key */
   interactive?: string;
 }
@@ -277,12 +292,37 @@ export const NODES = define({
   Stack: { props: {}, children: true },
   Row: { props: { onPress: opt(handler) }, children: true, interactive: 'onPress' },
   Text: { props: { text: label, tone: opt(tone) } },
-  Money: { props: { value: nullable(money), currency, sign: opt(bool), approx: opt(bool), incomplete: opt(bool), tone: opt(tone) } },
+  Grid: { props: {}, children: true },
+  Badge: { props: { text: label, tone: opt(tone) } },
+  Hint: { props: { title: label, text } },
+  Money: {
+    props: {
+      value: opt(nullable(money)),
+      currency: opt(currency),
+      /** 多币种合计：宿主按账本汇率折到本位币，折不了的部分按原币列出 */
+      parts: opt(list(object({ value: nullable(money), currency }), 200)),
+      sign: opt(bool),
+      approx: opt(bool),
+      incomplete: opt(bool),
+      tone: opt(tone),
+    },
+    check: (m) => {
+      const single = m.value !== undefined && m.currency !== undefined;
+      return (m.parts === undefined ? single : m.value === undefined && m.currency === undefined) ? undefined : 'money-shape';
+    },
+  },
   Date: { props: { value: nullable(day), style: opt(oneOf('auto', 'full', 'month')) } },
   SubIcon: { props: { id } },
   SubName: { props: { id } },
-  PersonName: { props: { id: opt(id), name: opt(text) } },
+  SubIcons: { props: { ids: list(id, 100) } },
+  SubLink: { props: { id, text: opt(label) } },
+  PersonName: { props: person },
+  PersonAvatar: { props: person },
+  PersonAvatars: { props: { people: list(personRef, 100) } },
   Button: { props: { label, onPress: opt(handler), primary: opt(bool) } },
+  IconButton: { props: { icon: oneOf(...PLUGIN_ICONS), label: text, onPress: opt(handler) } },
+  ConfirmButton: { props: { label, confirmLabel: opt(text), onPress: opt(handler) } },
+  Menu: { props: { label: text, items: list(keyedRow({ label: text, onPress: opt(handler) }), 50) } },
   Seg: { props: { value: id, options: list(object({ value: id, label }), 8), onChange: opt(handler) } },
   Tabs: { props: { tabs: list(object({ value: id, label, children: nodes }), 8) } },
   Form: {
@@ -307,6 +347,15 @@ export const NODES = define({
   },
   DateField: { props: { ...field } },
   TextField: { props: { ...field, placeholder: opt(text) } },
+  NoteField: { props: { ...field, placeholder: opt(text) } },
+  NumberField: { props: { ...field, placeholder: opt(text) } },
+  CurrencyField: { props: { ...field } },
+  SelectField: { props: { ...field, options: textOptions } },
+  ToggleField: { props: { ...field } },
+  StepperField: { props: { ...field, min: opt(int), max: opt(int) } },
+  ChipsField: { props: { ...field, options, multiple: opt(bool) } },
+  SubPicker: { props: { ...field } },
+  PersonPicker: { props: { ...field } },
   CheckList: {
     props: {
       name,
@@ -320,6 +369,27 @@ export const NODES = define({
       columns: opt(list(label, 3)),
       pan: opt(bool),
       rows: list(timelineRow),
+    },
+  },
+  Table: { props: { columns: list(tableColumn, 6), rows: list(tableRow) } },
+  EntityCard: {
+    props: {
+      title: label,
+      icon: opt(node(['SubIcon', 'SubIcons', 'PersonAvatar', 'PersonAvatars'])),
+      badge: opt(node(['Badge'])),
+      meta: opt(label),
+      aside: opt(nodes),
+      footer: opt(nodes),
+      onPress: opt(handler),
+    },
+    children: true,
+    interactive: 'onPress',
+  },
+  Empty: {
+    props: {
+      title: label,
+      body: opt(label),
+      kind: opt(oneOf('overview', 'files', 'subscriptions', 'wallet', 'calendar', 'report', 'carpool', 'people', 'proxy', 'due', 'tokens', 'search')),
     },
   },
   Metrics: { props: { items: list(object({ label, value: label, note: opt(label), tone: opt(tone) }), 8) } },

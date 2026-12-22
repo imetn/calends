@@ -114,6 +114,7 @@ function harness() {
     'ContactField',
     'EntrySheet',
     'LedgerSheet',
+    'PluginSectionSlot',
     'ConfirmButton',
   ])
     deps[name] = name;

@@ -115,8 +115,8 @@ function compile(names, extra = {}) {
     TabLabel: noop,
     ...extra,
   };
-  // 成员头像统一经过 MemberAvatar（打码在那里处理），每个组件都要带上它
-  const functions = [...names, 'MemberAvatar']
+  // 成员头像统一经过 MemberAvatar（打码在那里处理），表格外壳是公共部件，每个组件都要带上它们
+  const functions = [...names, 'MemberAvatar', 'TimelineTable']
     .map((name) => source.slice(...nodes.find((n) => n.type === 'FunctionDeclaration' && n.id.name === name).range))
     .join('\n');
   const compiled = transformSync('Carpool.tsx', functions, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });

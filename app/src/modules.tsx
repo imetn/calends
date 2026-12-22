@@ -8,11 +8,11 @@ import { PeopleView } from './views/People.tsx';
 import './views/Detail.tsx';
 import './views/Editor.tsx';
 import { List } from './views/List.tsx';
-import { Overview } from './views/Overview.tsx';
+import { Overview, OVERVIEW_SECTIONS } from './views/Overview.tsx';
 import { Report } from './views/Report.tsx';
 import { Settings } from './views/Settings.tsx';
 import { PublicPageEditor } from './views/PublicPageEditor.tsx';
-import type { ModuleDef, RouteDef } from './registry.ts';
+import { sectionsFor, type ModuleDef, type RouteDef } from './registry.ts';
 
 // AI 助手页带着 Markdown 渲染器（Streamdown），按需加载，不拖慢其他页面的首屏
 export const loadAssistant = () => import('./views/Assistant.tsx');
@@ -35,7 +35,16 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'overview',
     nav: { icon: 'home', label: 'overview', hideable: false },
-    routes: [{ match: 'overview', eager: true, render: (app) => <Overview state={app.state} today={app.today} onOpen={app.onOpen} onAdd={app.onAdd} /> }],
+    sections: OVERVIEW_SECTIONS,
+    routes: [
+      {
+        match: 'overview',
+        eager: true,
+        render: (app) => (
+          <Overview state={app.state} today={app.today} onOpen={app.onOpen} onAdd={app.onAdd} sections={sectionsFor(MODULES, 'overview.section')} />
+        ),
+      },
+    ],
   },
   {
     id: 'list',

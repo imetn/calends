@@ -123,7 +123,8 @@ const stubs = {
       if (!VIEWS[file]) return;
       return virtual(
         `import { createElement } from 'react-original';
-         ${VIEWS[file].map((name) => `export const ${name} = (props) => { globalThis.navHarness.views.${name} = props; return createElement('view', { 'data-name': '${name}' }, props.switcher); };`).join('\n')}`,
+         ${VIEWS[file].map((name) => `export const ${name} = (props) => { globalThis.navHarness.views.${name} = props; return createElement('view', { 'data-name': '${name}' }, props.switcher); };`).join('\n')}
+         ${file === 'views/Overview.tsx' ? 'export const OVERVIEW_SECTIONS = [];' : ''}`,
       );
     });
     b.onLoad({ filter: /app\/src\/update-check\.ts$/ }, () =>

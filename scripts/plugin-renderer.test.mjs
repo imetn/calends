@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 test('原生渲染路径里没有任何把字符串当标记或脚本的写法', () => {
-  for (const file of ['NativeRenderer.tsx', 'SurfaceSession.ts', 'form-state.ts', 'session-frame.ts']) {
+  for (const file of ['NativeRenderer.tsx', 'SurfaceSession.ts', 'entities.ts', 'form-state.ts', 'session-frame.ts']) {
     const source = readFileSync(new URL(`../app/src/plugins/${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, file);
   }

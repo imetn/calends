@@ -123,6 +123,7 @@ test('示例插件都能通过清单校验、预览与安装，且资源与源�
     'bark-webhook',
     'carpool-bundle',
     'carpool-calendar',
+    'component-gallery',
     'fx-provider-adapter',
     'monthly-budget-card',
     'nord-theme',
@@ -725,6 +726,7 @@ test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer �
   assert.deepEqual([...sdk.SURFACE_SLOTS], [...contract.SURFACE_SLOTS]);
   assert.deepEqual([...sdk.SURFACE_SIZES], [...contract.SURFACE_SIZES]);
   assert.deepEqual([...sdk.ACTION_TARGETS], [...contract.ACTION_TARGETS]);
+  assert.deepEqual([...sdk.UI_NODE_TYPES].sort(), [...(await import('../shared/plugin-ui.ts')).NODE_TYPES].sort());
   assert.equal(sdk.MAX_PROPOSAL_STEPS, MAX_PROPOSAL_STEPS);
   assert.equal(contract.isCompatiblePluginApi(sdk.CALENDS_PLUGIN_API), true);
 

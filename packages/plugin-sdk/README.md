@@ -37,6 +37,8 @@ import { compareSemver, defineCard, defineManifest, isStrictSemver, verifyCalend
 
 `main.js` renders node trees for the surfaces the manifest declares; the host draws them with its own components. Plugin code has no DOM, no network and no persistent browser storage. Data goes through `kv` (`plugin:kv`) or `records` (`plugin:records`); changes to the core ledger go through `propose`, which the user confirms in a host sheet.
 
+`UIProps` and `UIBuilders` type the global `ui` constructors; `UI_NODE_TYPES` lists them. [examples/plugins/component-gallery](../../examples/plugins/component-gallery) draws every one. Entity nodes take IDs only and draw what the granted data scopes include; anything else is a neutral placeholder. `subscription.section` and `person.section` can declare `when: { refs: collectionId }` so the Worker starts only for objects that collection references.
+
 ## Cards
 
 ```js

@@ -1,0 +1,40 @@
+.group-icons {
+  display: inline-flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: var(--gi-size);
+  height: var(--gi-size);
+  border-radius: var(--gi-radius);
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+}
+.group-icons > span {
+  display: flex;
+  gap: 2px;
+}
+.group-icons .ico {
+  border-radius: var(--gi-inner);
+}
+.group-icons-blank {
+  display: inline-block;
+  flex: none;
+  width: var(--gi-tile, var(--gi-size));
+  height: var(--gi-tile, var(--gi-size));
+  border-radius: var(--gi-inner, var(--radius-sm));
+  background: var(--fill-2);
+}
+.group-icons-more {
+  display: grid;
+  place-items: center;
+  width: var(--gi-tile);
+  height: var(--gi-tile);
+  border-radius: var(--gi-inner);
+  font-size: var(--fs-1);
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-2);
+}

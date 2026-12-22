@@ -15,7 +15,7 @@ import { PROPOSAL_BODY_MAX_BYTES, confirmProposal, createProposal, proposalResul
 import { putPublicSnapshot, readPublicPlugins } from './public.ts';
 import { fetchCuratedRegistry, fetchOfficialRegistryBundle, fetchRegistryBundle, getOfficialRegistry, registrySource } from './registry.ts';
 import { assertNotRevoked, fetchGithubBundle, filterCommunity, getCommunity, knownRevokedIds, readAvailableUpdates, updatesFor } from './github.ts';
-import { BATCH_MAX_BODY_BYTES, batchRecords, deleteRecord, getRecord, putRecord, queryRecords, recordQueryFrom } from './records.ts';
+import { BATCH_MAX_BODY_BYTES, batchRecords, deleteRecord, getRecord, putRecord, queryRecords, recordQueryFrom, referencedIds } from './records.ts';
 import { fetchPluginFxRates, parsePluginImport, rollbackPluginFx } from './remote.ts';
 import { ORIGIN_ASSERT, SESSION_CORE, SESSION_PRELUDE, STRIP_GLOBALS } from './session-runtime.ts';
 import {
@@ -335,7 +335,8 @@ const manifestIdOf = (b: Record<string, unknown>): unknown =>
   b.manifest && typeof b.manifest === 'object' && !Array.isArray(b.manifest) ? (b.manifest as Record<string, unknown>).id : undefined;
 
 /** 已吊销的插件在这些子路径上一律 403：资源（卡片脚本与页面源码）、重新启用、宿主授权与一切会让插件代码再跑起来的入口 */
-const REVOKED_BLOCKED = /^(?:assets\/|rollback(?:\/preview)?$|proposals$|kv(?:\/|$)|records(?:\/|$)|fx\/sync$|import\/parse$|webhook\/test$|public-snapshot$)/;
+const REVOKED_BLOCKED =
+  /^(?:assets\/|rollback(?:\/preview)?$|proposals$|kv(?:\/|$)|records(?:\/|$)|refs$|fx\/sync$|import\/parse$|webhook\/test$|public-snapshot$)/;
 
 /** 已登录的插件接口；调用前已通过登录、同源与写守卫 */
 export async function pluginRoutes(req: Request, env: Env, path: string): Promise<Response> {
@@ -529,6 +530,8 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
   if (REVOKED_BLOCKED.test(rest)) await assertNotRevoked(env, id);
   if (rest === 'rollback/preview' && method === 'GET') return json(await previewRollback(env, id));
   if (rest === 'rollback' && method === 'POST') return json({ plugin: await view(env, await rollbackPlugin(env, id, await asObject(req))) });
+  if (rest === 'refs' && method === 'GET')
+    return json(await referencedIds(env, id, (new URL(req.url).searchParams.get('collections') ?? '').split(',').filter(Boolean)));
   // 集合记录：batch 必须先于 /:collection 匹配（batch 是保留的集合名）
   if (rest === 'records/batch' && method === 'POST') return json(await batchRecords(env, id, await asSmallObject(req, BATCH_MAX_BODY_BYTES)));
   const rec = /^records\/([a-z][a-z0-9_-]{0,31})(?:\/([A-Za-z0-9_-]{1,64}))?$/.exec(rest);

@@ -1,5 +1,6 @@
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
 import { usePluginRowActions } from '../plugins/PluginNav.tsx';
+import { PluginSectionSlot } from '../plugins/SectionSlot.tsx';
 import { Icon } from '../components/icons.tsx';
 import { isStopped, pauseDay } from '../../../shared/billing.ts';
 import { bundleSource, bundleView, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
@@ -390,6 +391,7 @@ export function Detail({
         {!sub.meters?.length && <Meters key={`m${sub.id}`} sub={sub} state={state} today={today} />}
         {events}
         <NoteBlock sub={sub} />
+        {!sub.proxy && <PluginSectionSlot slot="subscription.section" subscriptionId={sub.id} />}
       </div>
 
       {picker}

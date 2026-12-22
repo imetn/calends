@@ -50,6 +50,8 @@ export interface OpenOptions {
   /** 整页与弹窗优先于局部块 */
   priority?: 'page' | 'section';
   visible?: boolean;
+  /** 币种字段没有值时显示并提交的币种 */
+  baseCurrency?: string;
   /** 插件自己调 api.close(value) 时 */
   onClose?: (value: unknown) => void;
 }
@@ -306,7 +308,7 @@ export class SurfaceInstance {
     const usable = () => !!this.session && !this.closed && this.forms.get(formId) === form;
     if (!form || !usable() || this.snap.locked || this.busy.has(key) || form.composing.size) return 'ignored';
     if (!formNode(this.committedTree, formId)?.onSubmit) return 'ignored';
-    if (form.markInvalid(fieldsOf(this.committedTree, formId))) {
+    if (form.markInvalid(fieldsOf(this.committedTree, formId, this.options.baseCurrency))) {
       this.set({});
       return 'invalid';
     }
@@ -324,7 +326,7 @@ export class SurfaceInstance {
     if (!usable() || !handler || this.snap.locked) return cancel();
     if (!fresh) return cancel('submit_timeout');
     if (form.rev !== clicked || autoAmounts(this.committedTree, formId) !== seen) return cancel('submit_changed');
-    const values = form.snapshot(fieldsOf(this.committedTree, formId));
+    const values = form.snapshot(fieldsOf(this.committedTree, formId, this.options.baseCurrency));
     void this.dispatch(handler, { values, formRev: form.rev }, true, key);
     return 'sent';
   }
@@ -481,7 +483,7 @@ export class SurfaceInstance {
       let resend = form.notifiedRev === -1 && form.rev > 0;
       if (set && set.seq > form.appliedSet) {
         form.appliedSet = set.seq;
-        if (current && !form.composing.size && form.applySet(set.values, fieldsOf(tree, id))) resend = true;
+        if (current && !form.composing.size && form.applySet(set.values, fieldsOf(tree, id, this.options.baseCurrency))) resend = true;
       }
       const saved = node.saved as number | undefined;
       if (saved && saved > form.appliedSaved) {

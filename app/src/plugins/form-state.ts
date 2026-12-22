@@ -2,14 +2,16 @@
 // 打字零往返；每次输入令 rev 加 1。空值是 undefined，与 0 严格区分。逐项字段（name + item）存成字典。
 import type { UINode, UIValue } from '../../../shared/plugin-ui.ts';
 
-export type FieldKind = 'money' | 'text' | 'date' | 'check';
+export type FieldKind = 'money' | 'number' | 'text' | 'date' | 'check' | 'toggle';
 export interface FieldRef {
   name: string;
   item?: string;
   kind: FieldKind;
   placeholder?: number | string | null;
+  /** 控件没值时实际显示的值（步进器的下限、币种的本位币）：画面上是什么就提交什么 */
+  fallback?: string;
 }
-export type Draft = string | string[] | undefined;
+export type Draft = string | string[] | boolean | undefined;
 export type FormValues = Record<string, UIValue>;
 
 export const fieldId = (name: string, item?: string) => (item === undefined ? name : `${name}\u0000${item}`);
@@ -21,14 +23,16 @@ const own = (o: unknown, k: string): UIValue | undefined => (isDict(o) && Object
 
 function toDraft(v: UIValue | undefined, kind: FieldKind): Draft {
   if (kind === 'check') return Array.isArray(v) ? (v as string[]) : EMPTY;
+  if (kind === 'toggle') return v === true;
   if (typeof v === 'number') return String(v);
   return typeof v === 'string' ? v : undefined;
 }
 
 function parse(draft: Draft, kind: FieldKind): UIValue | undefined | typeof INVALID {
   if (kind === 'check') return (draft as string[] | undefined) ?? EMPTY;
+  if (kind === 'toggle') return draft === true;
   const s = draft as string | undefined;
-  if (kind === 'money') {
+  if (kind === 'money' || kind === 'number') {
     if (!s?.trim()) return undefined;
     return Number.isFinite(Number(s)) ? Number(s) : INVALID;
   }
@@ -74,9 +78,9 @@ export class FormState {
   /** 控件显示的草稿 */
   draft(ref: FieldRef): Draft {
     const hit = this.drafts.get(fieldId(ref.name, ref.item));
-    if (hit) return hit.draft;
+    if (hit) return hit.draft ?? ref.fallback;
     const base = own(this.initial, ref.name);
-    return toDraft(ref.item === undefined ? base : own(base, ref.item), ref.kind);
+    return toDraft(ref.item === undefined ? base : own(base, ref.item), ref.kind) ?? ref.fallback;
   }
 
   write(ref: FieldRef, draft: Draft): void {
@@ -124,7 +128,7 @@ export class FormState {
     let changed = false;
     const put = (name: string, item: string | undefined, v: UIValue) => {
       const known = fields.find((f) => f.name === name && f.item === item);
-      const kind: FieldKind = known?.kind ?? (typeof v === 'number' ? 'money' : Array.isArray(v) ? 'check' : 'text');
+      const kind: FieldKind = known?.kind ?? (typeof v === 'number' ? 'money' : typeof v === 'boolean' ? 'toggle' : Array.isArray(v) ? 'check' : 'text');
       const ref = { name, item, kind };
       const next = v === null ? (kind === 'check' ? EMPTY : undefined) : toDraft(v, kind);
       if (JSON.stringify(next) === JSON.stringify(this.draft(ref))) return;
@@ -160,12 +164,43 @@ export function formNode(tree: UINode | null, formId: string): (UINode & Record<
   return found;
 }
 
-export function fieldsOf(tree: UINode | null, formId: string): FieldRef[] {
+const KINDS: Partial<Record<string, FieldKind>> = {
+  MoneyField: 'money',
+  NumberField: 'number',
+  StepperField: 'number',
+  TextField: 'text',
+  NoteField: 'text',
+  CurrencyField: 'text',
+  SelectField: 'text',
+  SubPicker: 'text',
+  PersonPicker: 'text',
+  ChipsField: 'text',
+  DateField: 'date',
+  ToggleField: 'toggle',
+  CheckList: 'check',
+};
+
+/** 一个字段节点对应的表单字段；不是字段返回 undefined。baseCurrency 给没选过的币种字段 */
+export function fieldRef(node: object, baseCurrency?: string): FieldRef | undefined {
+  const n = node as Record<string, unknown>;
+  let kind = KINDS[n.type as string];
+  if (!kind) return undefined;
+  if (n.type === 'ChipsField' && n.multiple) kind = 'check';
+  const fallback = n.type === 'StepperField' ? String(n.min ?? 0) : n.type === 'CurrencyField' ? baseCurrency : undefined;
+  return {
+    name: n.name as string,
+    item: n.item as string | undefined,
+    kind,
+    ...(n.placeholder !== undefined && { placeholder: n.placeholder as FieldRef['placeholder'] }),
+    ...(fallback !== undefined && { fallback }),
+  };
+}
+
+export function fieldsOf(tree: UINode | null, formId: string, baseCurrency?: string): FieldRef[] {
   const out: FieldRef[] = [];
-  const kinds: Partial<Record<string, FieldKind>> = { MoneyField: 'money', TextField: 'text', DateField: 'date', CheckList: 'check' };
   walkNodes(formNode(tree, formId), (n) => {
-    const kind = kinds[n.type];
-    if (kind) out.push({ name: n.name as string, item: n.item as string | undefined, kind, placeholder: n.placeholder as FieldRef['placeholder'] });
+    const ref = fieldRef(n, baseCurrency);
+    if (ref) out.push(ref);
   });
   return out;
 }
@@ -175,7 +210,7 @@ export function autoAmounts(tree: UINode | null, formId: string): string {
   const out: unknown[] = [];
   walkNodes(formNode(tree, formId), (n) => {
     if (n.type === 'MoneyField') out.push([n.name, n.item ?? '', n.placeholder ?? null]);
-    else if (n.type === 'Money') out.push([n.value, n.currency]);
+    else if (n.type === 'Money') out.push([n.value, n.currency, n.parts]);
   });
   return JSON.stringify(out);
 }

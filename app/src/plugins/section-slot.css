@@ -1,0 +1,11 @@
+.pui-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+/* 还没有任何区块画出内容时整个插槽不占位：高度为零，再把父级多给的一个间距抵掉 */
+.pui-slot:not(:has(.pui-section)) {
+  height: 0;
+  margin-top: -16px;
+}

@@ -11,24 +11,35 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react';
-import { addDays, diffDays } from '../../../shared/billing.ts';
-import { cnDateAuto, cnDateFull, currencyDecimals, money, monthLabel } from '../../../shared/format.ts';
+import { diffDays } from '../../../shared/billing.ts';
+import { cnDateAuto, cnDateFull, currencyDecimals, flow, money, monthLabel } from '../../../shared/format.ts';
+import { formatTotal } from '../../../shared/fx-total.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { NodeOf, TimelineRowSpec, UILabel, UINode } from '../../../shared/plugin-ui.ts';
-import type { Person, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { Panel } from '../components/DetailKit.tsx';
-import { MoneyInput, Seg, useWidth } from '../components/inputs.tsx';
+import { EmptyState } from '../components/EmptyGraphic.tsx';
+import { GroupIcons } from '../components/GroupIcons.tsx';
+import { Icon } from '../components/icons.tsx';
+import { MoneyInput, NoteInput, Seg, Stepper, Toggle, useWidth } from '../components/inputs.tsx';
 import { SubIcon } from '../components/marks.tsx';
-import { ask, Sheet, tipProps } from '../components/overlays.tsx';
+import { ConfirmButton } from '../components/ConfirmButton.tsx';
+import { ask, Sheet } from '../components/overlays.tsx';
 import { PersonAvatar } from '../components/PersonAvatar.tsx';
-import { Cell, Group, Metric, MetricCards, Toolbar } from '../components/ui.tsx';
+import '../components/share-avatars.css';
+import { CurrencySelect, Picker } from '../components/Picker.tsx';
+import { TimelineAxis, TimelineTable, TimelineTrack, type TrackSegment } from '../components/TimelineTable.tsx';
+import { CardTitle, Cell, Group, IconButton, Metric, MetricCards, Toolbar } from '../components/ui.tsx';
+import { Eye, EyeOff } from '../components/ui-icons.tsx';
 import { toast } from '../toast.ts';
-import { pct, TimelineAxis } from '../views/carpool/Members.tsx';
 import { useTimelinePan } from '../views/member-timeline-pan.ts';
-import type { FieldKind, FieldRef } from './form-state.ts';
+import { resolveEntity, type EntityKind, type EntityResolver, type PersonEntity } from './entities.ts';
+import { fieldRef, walkNodes, type FieldRef } from './form-state.ts';
+import { cardBusy, openLayer } from './host-ui.ts';
 import type { NoticeCode, SurfaceInstance } from './SurfaceSession.ts';
 import './native.css';
 
@@ -42,16 +53,12 @@ const NOTICES: Record<NoticeCode, string> = {
 };
 const text = (key: string, vars?: Record<string, string>) => t(`plugins.surface.${key}`, vars);
 
-export interface EntityResolver {
-  /** 只解析得到该插件投影内的实体；解析不到画中性占位 */
-  subscription(id: string): Pick<Subscription, 'name' | 'icon' | 'url' | 'category'> | undefined;
-  person(id: string): Person | undefined;
-}
-
 interface Host {
   instance: SurfaceInstance;
   entities: EntityResolver;
   today: string;
+  /** 眼睛开关：人名与头像打码，复制图片沿用画面上的状态 */
+  masked: boolean;
 }
 const HostContext = createContext<Host>(null!);
 const FormContext = createContext<string | null>(null);
@@ -70,18 +77,102 @@ function Label({ value }: { value: UILabel | undefined }): ReactNode {
     .map((part, i) => (i % 2 ? Object.hasOwn(value.vars, part) ? <NodeView key={i} node={value.vars[part]} path={part} /> : `{${part}}` : part));
 }
 
-function EntityName({ type, id, name }: { type: 'sub' | 'person'; id?: string; name?: string }) {
-  const { entities } = use(HostContext);
-  const hit = id === undefined ? undefined : type === 'sub' ? entities.subscription(id) : entities.person(id);
-  return <span>{hit?.name ?? name ?? '—'}</span>;
-}
-
 const tone = (t: string | undefined) => (t && t !== 'default' ? `pui-tone-${t}` : undefined);
 
+const useEntity = <K extends EntityKind>(kind: K, id: string | undefined) => resolveEntity(use(HostContext).entities, kind, id);
+
+const Blank = () => <span className="pui-unknown" aria-hidden="true" />;
+
+function SubMark({ id, size = 24 }: { id: string; size?: number }) {
+  const sub = useEntity('subscription', id);
+  return sub ? <SubIcon sub={sub} size={size} /> : <Blank />;
+}
+
+function SubName({ id }: { id: string }) {
+  return <span>{useEntity('subscription', id)?.name ?? '—'}</span>;
+}
+
+/** 投影里认得出就用账本里的人；否则只画插件自己给的名字；都没有是中性占位 */
+function personOf(entities: EntityResolver, ref: { id?: string; name?: string }): PersonEntity | undefined {
+  return resolveEntity(entities, 'person', ref.id) ?? (ref.name ? { id: '', name: ref.name } : undefined);
+}
+
+function Face({ person, size = 24 }: { person: PersonEntity | undefined; size?: number }) {
+  const { masked } = use(HostContext);
+  if (!person) return <Blank />;
+  return masked ? (
+    <span className="pp-ava car-private-avatar" style={{ '--car-avatar-size': `${size}px` } as CSSProperties} aria-hidden="true" />
+  ) : (
+    <PersonAvatar p={person} size={size} />
+  );
+}
+
+function Private({ children }: { children: ReactNode }) {
+  const { masked } = use(HostContext);
+  return (
+    <span className={`text-ellipsis ${masked ? 'car-private' : ''}`} aria-hidden={masked || undefined}>
+      {children}
+    </span>
+  );
+}
+
+function PersonText({ person }: { person: PersonEntity | undefined }) {
+  return (
+    <span className="icon-text">
+      <Face person={person} />
+      {person ? <Private>{person.name}</Private> : <span>—</span>}
+    </span>
+  );
+}
+
+const AVATARS = 5;
+
+function Avatars({ people }: { people: NodeOf<'PersonAvatars'>['people'] }) {
+  const { entities, masked } = use(HostContext);
+  const shown = people.slice(0, people.length > AVATARS ? AVATARS - 1 : AVATARS);
+  return (
+    <span className="share-avatars pui-avatars" style={{ '--avatar-size': '24px', '--avatar-overlap': '6px' } as CSSProperties}>
+      {shown.map((ref, i) => {
+        const person = personOf(entities, ref);
+        return (
+          <span key={i} className="seat" title={masked ? undefined : person?.name}>
+            <Face person={person} />
+          </span>
+        );
+      })}
+      {people.length > shown.length && <span className="seat">+{people.length - shown.length}</span>}
+    </span>
+  );
+}
+
+function SubLink({ node }: { node: NodeOf<'SubLink'> }) {
+  const sub = useEntity('subscription', node.id);
+  const label = node.text !== undefined ? <Label value={node.text} /> : (sub?.name ?? '—');
+  // 投影外的订阅只是一段文字，点不开
+  if (!sub) return <span>{label}</span>;
+  return (
+    <button
+      type="button"
+      className="pui-link"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!cardBusy()) openLayer({ kind: 'subscription', subscriptionId: node.id, settle: () => {} });
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
 function MoneyText({ node }: { node: NodeOf<'Money'> }) {
+  const { entities } = use(HostContext);
   let text = '—';
-  if (node.value !== null) {
-    text = money(node.value, node.currency, { sign: node.sign });
+  if (node.parts) {
+    const total = entities.total(node.parts);
+    const sum = node.incomplete ? { ...total, incomplete: true } : total;
+    text = formatTotal(sum, entities.baseCurrency, { approx: node.approx, direction: node.sign ? 1 : undefined });
+  } else if (node.value !== null && node.value !== undefined) {
+    text = money(node.value, node.currency!, { sign: node.sign });
     if (node.approx) text = `≈ ${text}`;
     // 有一部分算不出来：不能当成完整合计
     if (node.incomplete) text = `${text} + —`;
@@ -109,45 +200,155 @@ function FieldError({ formId, name, item }: { formId: string; name: string; item
   ) : null;
 }
 
-type InputNode = NodeOf<'MoneyField'> | NodeOf<'TextField'> | NodeOf<'DateField'>;
+type InputNode = NodeOf<
+  | 'MoneyField'
+  | 'TextField'
+  | 'DateField'
+  | 'NoteField'
+  | 'NumberField'
+  | 'CurrencyField'
+  | 'SelectField'
+  | 'ToggleField'
+  | 'StepperField'
+  | 'ChipsField'
+  | 'SubPicker'
+  | 'PersonPicker'
+>;
+
+/** 只收数字与一个小数点：画面上的字就是要提交的数 */
+const DECIMAL = /^\d{0,12}(\.\d{0,8})?$/;
+const SIGNED = /^-?\d{0,12}(\.\d{0,8})?$/;
+
+/** 订阅与人员选择器：只列投影内的对象，只有名称与头像，回传的只有 id */
+function EntityPicker({ kind, value, label, onChange }: { kind: EntityKind; value: string | undefined; label: string; onChange: (id: string) => void }) {
+  const { entities, masked } = use(HostContext);
+  const icon = (e: { id: string }) =>
+    kind === 'subscription' ? <SubMark id={e.id} size={20} /> : <Face person={resolveEntity(entities, 'person', e.id)} size={20} />;
+  const options = entities.list(kind).map((e) => ({
+    value: e.id,
+    label: kind === 'person' && masked ? t('family.sheet.hiddenMember') : e.name,
+    icon: icon(e),
+  }));
+  const picked = options.find((o) => o.value === value);
+  return (
+    <Picker
+      value={value ?? ''}
+      options={options}
+      onChange={onChange}
+      ariaLabel={label}
+      display={
+        value ? (
+          <>
+            <span className="pk-ico">{picked ? picked.icon : <Blank />}</span>
+            <span>{picked?.label ?? '—'}</span>
+          </>
+        ) : undefined
+      }
+    />
+  );
+}
 
 function FieldControl({ node, formId }: { node: InputNode; formId: string }) {
   const { instance, entities } = use(HostContext);
-  const kind: FieldKind = node.type === 'MoneyField' ? 'money' : node.type === 'DateField' ? 'date' : 'text';
-  const ref: FieldRef = { name: node.name, item: node.item, kind };
-  const draft = useDraft(formId, ref) as string | undefined;
-  const label = typeof node.label === 'string' ? node.label : ((node.item && entities.subscription(node.item)?.name) ?? node.name);
-  if (node.type === 'DateField') return <DatePicker value={draft} ariaLabel={label} onChange={(v) => instance.change(formId, ref, v, { immediate: true })} />;
+  const ref = fieldRef(node, entities.baseCurrency)!;
+  const draft = useDraft(formId, ref);
+  const str = typeof draft === 'string' ? draft : undefined;
+  const item = resolveEntity(entities, 'subscription', node.item)?.name;
+  const label = typeof node.label === 'string' ? node.label : (item ?? node.name);
+  const set = (v: string | string[] | boolean | undefined) => instance.change(formId, ref, v, { immediate: true });
+  const type = (v: string) => instance.change(formId, ref, v);
   const composition = {
     onCompositionStart: () => instance.compose(formId, ref, true),
     onCompositionEnd: () => instance.compose(formId, ref, false),
   };
-  if (node.type === 'TextField')
-    return (
-      <input
-        aria-label={label}
-        value={draft ?? ''}
-        placeholder={node.placeholder}
-        maxLength={500}
-        onChange={(e) => instance.change(formId, ref, e.target.value)}
-        {...composition}
-      />
-    );
-  const { placeholder, currency } = node;
-  return (
-    <MoneyInput
-      ccy={currency}
-      aria-label={label}
-      className="num"
-      value={draft ?? ''}
-      placeholder={typeof placeholder === 'number' ? placeholder.toFixed(currencyDecimals(currency)) : (placeholder ?? undefined)}
-      onChange={(e) => {
-        // 只收数字与一个小数点：画面上的字就是要提交的数
-        if (/^\d{0,12}(\.\d{0,8})?$/.test(e.target.value)) instance.change(formId, ref, e.target.value);
-      }}
-      {...composition}
-    />
-  );
+  switch (node.type) {
+    case 'DateField':
+      return <DatePicker value={str} ariaLabel={label} onChange={set} />;
+    case 'TextField':
+      return (
+        <input
+          aria-label={label}
+          value={str ?? ''}
+          placeholder={(node as NodeOf<'TextField'>).placeholder}
+          maxLength={500}
+          onChange={(e) => type(e.target.value)}
+          {...composition}
+        />
+      );
+    case 'NoteField':
+      return (
+        <NoteInput
+          aria-label={label}
+          value={str ?? ''}
+          placeholder={(node as NodeOf<'NoteField'>).placeholder}
+          maxLength={500}
+          onValue={type}
+          {...composition}
+        />
+      );
+    case 'NumberField':
+      return (
+        <input
+          inputMode="decimal"
+          aria-label={label}
+          className="num"
+          value={str ?? ''}
+          placeholder={(node as NodeOf<'NumberField'>).placeholder}
+          onChange={(e) => SIGNED.test(e.target.value) && type(e.target.value)}
+          {...composition}
+        />
+      );
+    case 'MoneyField': {
+      const { placeholder, currency } = node as NodeOf<'MoneyField'>;
+      return (
+        <MoneyInput
+          ccy={currency}
+          aria-label={label}
+          className="num"
+          value={str ?? ''}
+          placeholder={typeof placeholder === 'number' ? placeholder.toFixed(currencyDecimals(currency)) : (placeholder ?? undefined)}
+          onChange={(e) => DECIMAL.test(e.target.value) && type(e.target.value)}
+          {...composition}
+        />
+      );
+    }
+    case 'CurrencyField':
+      return <CurrencySelect value={str ?? entities.baseCurrency} ariaLabel={label} onChange={set} />;
+    case 'SelectField':
+      return <Picker value={str ?? ''} options={(node as NodeOf<'SelectField'>).options} ariaLabel={label} onChange={set} />;
+    case 'ToggleField':
+      return <Toggle checked={draft === true} label={label} onChange={set} />;
+    case 'StepperField': {
+      const n = node as NodeOf<'StepperField'>;
+      return <Stepper value={Number(str)} label={label} min={n.min} max={n.max} unit={() => ''} onChange={(v) => set(String(v))} />;
+    }
+    case 'ChipsField': {
+      const n = node as NodeOf<'ChipsField'>;
+      const picked = Array.isArray(draft) ? draft : str ? [str] : [];
+      return (
+        <span className="pui-chips" role="group" aria-label={label}>
+          {n.options.map((o) => {
+            const on = picked.includes(o.value);
+            return (
+              <button
+                key={o.value}
+                type="button"
+                className={`facet ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                onClick={() => set(n.multiple ? n.options.map((x) => x.value).filter((v) => (v === o.value ? !on : picked.includes(v))) : o.value)}
+              >
+                <Label value={o.label} />
+              </button>
+            );
+          })}
+        </span>
+      );
+    }
+    case 'SubPicker':
+      return <EntityPicker kind="subscription" value={str} label={label} onChange={set} />;
+    case 'PersonPicker':
+      return <EntityPicker kind="person" value={str} label={label} onChange={set} />;
+  }
 }
 
 function Field({ node }: { node: InputNode }) {
@@ -214,8 +415,7 @@ function CheckList({ node }: { node: NodeOf<'CheckList'> }) {
   );
 }
 
-const isField = (node: UINode) =>
-  (node.type === 'MoneyField' || node.type === 'DateField' || node.type === 'TextField') && (node as InputNode).label !== undefined;
+const isField = (node: UINode) => node.type !== 'CheckList' && !!fieldRef(node) && (node as InputNode).label !== undefined;
 
 /** 直接放在表单里的相邻字段合成一组，与核心表单同样排版 */
 function formGroups(children: readonly UINode[] = []): UINode[][] {
@@ -298,6 +498,110 @@ function Tabs({ node, path }: { node: NodeOf<'Tabs'>; path: string }) {
   );
 }
 
+// ---------- 可点的行与卡片 ----------
+/** 整块可点：回车与空格同样触发；里面的按钮自己拦下冒泡 */
+function pressable(activate: (() => void) | undefined, busy: boolean) {
+  return (
+    activate && {
+      role: 'button',
+      tabIndex: 0,
+      'aria-busy': busy || undefined,
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation();
+        // 里面的控件与它弹出的浮层（事件会沿组件树冒上来）不算点了整行
+        const target = e.target as Element;
+        const control = target.closest?.('button, input, textarea, label');
+        if (e.currentTarget.contains(target) && (!control || control === e.currentTarget)) activate();
+      },
+      onKeyDown: (e: KeyboardEvent) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        activate();
+      },
+    }
+  );
+}
+
+function usePress(handler: string | undefined, key: string) {
+  const { instance } = use(HostContext);
+  const busy = useInstance((i) => i.getSnapshot().busy.has(key));
+  return pressable(handler ? () => void instance.press(handler, {}, { busyKey: key }) : undefined, busy);
+}
+
+// ---------- 表格与卡片 ----------
+type TableRow = NodeOf<'Table'>['rows'][number];
+
+function TableRowView({ row, columns }: { row: TableRow; columns: NodeOf<'Table'>['columns'] }) {
+  const press = usePress(row.onPress, `row:${row.key}`);
+  if (row.heading !== undefined)
+    return (
+      <div className="ld-row ld-year">
+        <span className="pui-wide">
+          <Label value={row.heading} />
+        </span>
+      </div>
+    );
+  return (
+    <div className={`ld-row ${press ? 'pui-tap' : ''}`} {...press}>
+      {columns.map((column, i) => (
+        <span key={i} className={column.align === 'end' ? 'pui-end' : undefined}>
+          {row.cells?.[i] && <NodeView node={row.cells[i]} path={`${row.key}.${i}`} />}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Table({ node }: { node: NodeOf<'Table'> }) {
+  return (
+    <div className="ld-table pui-table" style={{ '--pui-cols': `repeat(${node.columns.length || 1}, minmax(0, 1fr))` } as CSSProperties}>
+      <div className="ld-row ld-th table-head">
+        {node.columns.map((column, i) => (
+          <span key={i} className={column.align === 'end' ? 'pui-end' : undefined}>
+            <Label value={column.label} />
+          </span>
+        ))}
+      </div>
+      {node.rows.map((row) => (
+        <TableRowView key={row.key} row={row} columns={node.columns} />
+      ))}
+    </div>
+  );
+}
+
+function EntityCard({ node, path }: { node: NodeOf<'EntityCard'>; path: string }) {
+  const press = usePress(node.onPress, `card:${node.key ?? path}`);
+  return (
+    <div className="scard pui-card" {...press}>
+      {(node.icon || node.badge || node.aside) && (
+        <div className="sc-top">
+          {node.icon ? <NodeView node={node.icon} path={`${path}.icon`} /> : <span />}
+          <span className="sc-flags">
+            <Nodes list={node.aside} path={`${path}.aside`} />
+            {node.badge && <NodeView node={node.badge} path={`${path}.badge`} />}
+          </span>
+        </div>
+      )}
+      <div className="sc-name">
+        <span>
+          <Label value={node.title} />
+        </span>
+      </div>
+      {node.meta !== undefined && (
+        <div className="sc-sub">
+          <Label value={node.meta} />
+        </div>
+      )}
+      <Nodes list={node.children} path={path} />
+      {node.footer && (
+        <div className="sc-foot">
+          <Nodes list={node.footer} path={`${path}.footer`} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------- 时间线 ----------
 type Window = { start: string; end: string; totalDays: number; viewDays: number; maxOffset: number };
 const VIEW_DAYS = 456;
@@ -307,37 +611,43 @@ function Track({ track, win, today }: { track: TimelineRowSpec['track']; win: Wi
   const host = use(HostContext);
   if (!track) return <span />;
   if (track.state === 'vacant') return <span className="mt-viewport mt-track vacant" />;
-  return (
-    <span className={`mt-viewport mt-track ${track.state === 'exempt' ? 'exempt' : ''}`}>
-      <span className="mt-inner">
-        {track.segments?.map((g) => {
-          const from = g.from < win.start ? win.start : g.from;
-          const until = g.until > win.end ? win.end : g.until;
-          if (until < from) return null;
-          return (
-            <i
-              key={`${g.from}-${g.kind}`}
-              className={`mt-seg ${g.kind}`}
-              style={{ '--mt-left': `${pct(from, win)}%`, '--mt-width': `${Math.max(0.6, pct(addDays(until, 1), win) - pct(from, win))}%` } as CSSProperties}
-              {...tipProps(() => (
-                <HostContext value={host}>
-                  {g.tip !== undefined && (
-                    <b>
-                      <Label value={g.tip} />
-                    </b>
-                  )}
-                  <div>
-                    {cnDateFull(g.from)} – {cnDateFull(g.until)}
-                  </div>
-                </HostContext>
-              ))}
-            />
-          );
-        })}
-        {today >= win.start && today <= win.end && <i className="mt-today" style={{ '--mt-left': `${pct(today, win)}%` } as CSSProperties} />}
-      </span>
-    </span>
+  const range = (from: string, until: string) => (
+    <div>
+      {cnDateFull(from)} – {cnDateFull(until)}
+    </div>
   );
+  let segments: TrackSegment[] = [];
+  if (track.segments)
+    segments = track.segments.flatMap((g) => {
+      const from = g.from < win.start ? win.start : g.from;
+      const until = g.until > win.end ? win.end : g.until;
+      if (until < from) return [];
+      const tip = () => (
+        <HostContext value={host}>
+          {g.tip !== undefined && (
+            <b>
+              <Label value={g.tip} />
+            </b>
+          )}
+          {range(g.from, g.until)}
+        </HostContext>
+      );
+      return [{ key: `${g.from}-${g.kind}`, from, until, kind: g.kind, tip }];
+    });
+  else if (track.subscriptionId !== undefined)
+    segments = (host.entities.charges(track.subscriptionId, win) ?? []).map((g) => ({
+      key: g.fullFrom,
+      from: g.from,
+      until: g.until,
+      kind: g.kind,
+      tip: () => (
+        <>
+          <b>{g.kind === 'owner' ? flow(-g.amount, host.entities.baseCurrency) : t('family.timeline.future')}</b>
+          {range(g.fullFrom, g.fullUntil)}
+        </>
+      ),
+    }));
+  return <TimelineTrack win={win} segments={segments} exempt={track.state === 'exempt'} today={today >= win.start && today <= win.end ? today : undefined} />;
 }
 
 const TimelineRow = memo(function TimelineRow({
@@ -359,17 +669,9 @@ const TimelineRow = memo(function TimelineRow({
   const busy = useInstance((i) => i.getSnapshot().busy.has(`row:${row.key}`));
   const group = row.kind === 'group';
   const activate = group ? () => onFold(row.key) : row.onPress ? () => void instance.press(row.onPress!, {}, { busyKey: `row:${row.key}` }) : undefined;
-  const interactive = activate && {
-    tabIndex: 0,
-    'aria-expanded': group ? !folded : undefined,
-    'aria-busy': busy || undefined,
-    onClick: activate,
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-      e.preventDefault();
-      activate();
-    },
-  };
+  const press = pressable(activate, busy);
+  // 表格行保留 row 语义
+  const tr = press && { ...press, role: 'row', 'aria-expanded': group ? !folded : undefined };
   const name = <Nodes list={row.name} path={`${row.key}.name`} />;
   const meta = <Nodes list={row.meta} path={`${row.key}.meta`} />;
   const status = (
@@ -381,19 +683,19 @@ const TimelineRow = memo(function TimelineRow({
   const track = <Track track={row.track} win={win} today={today} />;
   if (group)
     return wide ? (
-      <tr role="row" className="car-member-row pui-group" {...interactive}>
+      <tr role="row" className="car-member-row pui-group" {...tr}>
         <td role="cell">
           {name} {meta} {status}
         </td>
       </tr>
     ) : (
-      <div className="car-group-head pui-group" role="button" {...interactive}>
+      <div className="car-group-head pui-group" {...press} aria-expanded={!folded}>
         {name} {meta} {status}
       </div>
     );
   const chip = <span className={`car-member-chip ${row.kind === 'vacant' ? 'vacancy' : ''} ${row.kind === 'child' ? 'pui-child' : ''}`}>{name}</span>;
   return wide ? (
-    <tr role="row" className="car-member-row" {...interactive}>
+    <tr role="row" className="car-member-row" {...tr}>
       <td role="cell">{chip}</td>
       <td role="cell">
         <span className="car-member-lines">{meta}</span>
@@ -404,7 +706,7 @@ const TimelineRow = memo(function TimelineRow({
       </td>
     </tr>
   ) : (
-    <div className="member" role={activate ? 'button' : undefined} {...interactive}>
+    <div className="member" {...press}>
       <div className="member-info">
         {chip}
         <div className="muted member-dates">{meta}</div>
@@ -449,19 +751,9 @@ function Timeline({ node }: { node: NodeOf<'Timeline'> }) {
     <div ref={sizeRef}>
       <div className="car-members" ref={panRef}>
         {wide ? (
-          <table role="table" className="car-member-table">
-            <thead role="rowgroup">
-              <tr role="row" className="table-head">
-                <th role="columnheader">{column(0)}</th>
-                <th role="columnheader">{column(1)}</th>
-                <th role="columnheader" className="mt-head">
-                  <TimelineAxis win={win} />
-                </th>
-                <th role="columnheader">{column(2)}</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">{rows}</tbody>
-          </table>
+          <TimelineTable win={win} columns={[column(0), column(1), column(2)]}>
+            {rows}
+          </TimelineTable>
         ) : (
           <div className="car-member-cards">
             <TimelineAxis win={win} />
@@ -474,8 +766,30 @@ function Timeline({ node }: { node: NodeOf<'Timeline'> }) {
 }
 
 // ---------- 节点分派 ----------
+const BADGES: Record<string, string> = { gain: 'green', loss: 'red', stop: 'red', warn: 'orange' };
+
+function IconAction({ node, path }: { node: NodeOf<'IconButton'>; path: string }) {
+  const { instance } = use(HostContext);
+  const key = node.key ?? path;
+  const busy = useInstance((i) => i.getSnapshot().busy.has(key));
+  return (
+    <IconButton
+      aria-label={node.label}
+      title={node.label}
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (node.onPress) void instance.press(node.onPress, {}, { busyKey: key });
+      }}
+    >
+      <Icon name={node.icon} size={17} />
+    </IconButton>
+  );
+}
+
 const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: string }): ReactNode {
-  const { instance, entities } = use(HostContext);
+  const { instance, entities, masked } = use(HostContext);
   const children = () => <Nodes list={node.children} path={path} />;
   switch (node.type) {
     case 'Page': {
@@ -494,7 +808,7 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
       const n = node as NodeOf<'Panel'>;
       return (
         <Panel title={n.title !== undefined && <Label value={n.title} />} aside={n.aside && <Nodes list={n.aside} path={`${path}.aside`} />}>
-          {children()}
+          <div className="pui-stack">{children()}</div>
         </Panel>
       );
     }
@@ -542,22 +856,44 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
       return <MoneyText node={node as NodeOf<'Money'>} />;
     case 'Date':
       return <DateText node={node as NodeOf<'Date'>} />;
-    case 'SubIcon': {
-      const sub = entities.subscription((node as NodeOf<'SubIcon'>).id);
-      return sub ? <SubIcon sub={sub} size={24} /> : <span className="pui-unknown" aria-hidden="true" />;
-    }
-    case 'SubName':
-      return <EntityName type="sub" id={(node as NodeOf<'SubName'>).id} />;
-    case 'PersonName': {
-      const n = node as NodeOf<'PersonName'>;
-      const person = (n.id && entities.person(n.id)) || { id: '', name: n.name ?? '' };
+    case 'Grid':
+      return <div className="grid g-2">{children()}</div>;
+    case 'Badge': {
+      const n = node as NodeOf<'Badge'>;
       return (
-        <span className="icon-text">
-          <PersonAvatar p={person} size={24} />
-          <span className="text-ellipsis">{person.name || '—'}</span>
+        <span className={`badge ${BADGES[n.tone ?? ''] ?? ''}`}>
+          <Label value={n.text} />
         </span>
       );
     }
+    case 'Hint': {
+      const n = node as NodeOf<'Hint'>;
+      return (
+        <CardTitle as="span" hint={n.text}>
+          <Label value={n.title} />
+        </CardTitle>
+      );
+    }
+    case 'SubIcon':
+      return <SubMark id={(node as NodeOf<'SubIcon'>).id} />;
+    case 'SubIcons':
+      return <GroupIcons subs={(node as NodeOf<'SubIcons'>).ids.map((id) => resolveEntity(entities, 'subscription', id))} />;
+    case 'SubName':
+      return <SubName id={(node as NodeOf<'SubName'>).id} />;
+    case 'SubLink':
+      return <SubLink node={node as NodeOf<'SubLink'>} />;
+    case 'PersonName':
+      return <PersonText person={personOf(entities, node as NodeOf<'PersonName'>)} />;
+    case 'PersonAvatar': {
+      const person = personOf(entities, node as NodeOf<'PersonAvatar'>);
+      return (
+        <span title={masked ? undefined : person?.name}>
+          <Face person={person} size={36} />
+        </span>
+      );
+    }
+    case 'PersonAvatars':
+      return <Avatars people={(node as NodeOf<'PersonAvatars'>).people} />;
     case 'Button':
       return <Button node={node as NodeOf<'Button'>} path={path} />;
     case 'Seg':
@@ -566,14 +902,66 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
       return <Tabs node={node as NodeOf<'Tabs'>} path={path} />;
     case 'Form':
       return <Form node={node as NodeOf<'Form'>} path={path} />;
+    case 'IconButton': {
+      const n = node as NodeOf<'IconButton'>;
+      return <IconAction node={n} path={path} />;
+    }
+    case 'ConfirmButton': {
+      const n = node as NodeOf<'ConfirmButton'>;
+      return (
+        <ConfirmButton
+          confirmLabel={n.confirmLabel}
+          onConfirm={() => {
+            if (n.onPress) void instance.press(n.onPress, {}, { busyKey: n.key ?? path });
+          }}
+        >
+          <Label value={n.label} />
+        </ConfirmButton>
+      );
+    }
+    case 'Menu': {
+      const n = node as NodeOf<'Menu'>;
+      return (
+        <Picker
+          variant="btn"
+          value=""
+          ariaLabel={n.label}
+          display={<span>{n.label}</span>}
+          options={n.items.map((item) => ({ value: item.key, label: item.label }))}
+          onChange={(key) => {
+            const handler = n.items.find((item) => item.key === key)?.onPress;
+            if (handler) void instance.press(handler, {}, { busyKey: `menu:${key}` });
+          }}
+        />
+      );
+    }
     case 'MoneyField':
     case 'DateField':
     case 'TextField':
+    case 'NoteField':
+    case 'NumberField':
+    case 'CurrencyField':
+    case 'SelectField':
+    case 'ToggleField':
+    case 'StepperField':
+    case 'ChipsField':
+    case 'SubPicker':
+    case 'PersonPicker':
       return <Field node={node as InputNode} />;
     case 'CheckList':
       return <CheckList node={node as NodeOf<'CheckList'>} />;
     case 'Timeline':
       return <Timeline node={node as NodeOf<'Timeline'>} />;
+    case 'Table':
+      return <Table node={node as NodeOf<'Table'>} />;
+    case 'EntityCard':
+      return <EntityCard node={node as NodeOf<'EntityCard'>} path={path} />;
+    case 'Empty': {
+      const n = node as NodeOf<'Empty'>;
+      return (
+        <EmptyState kind={n.kind ?? 'files'} size="md" title={<Label value={n.title} />} body={n.body !== undefined ? <Label value={n.body} /> : undefined} />
+      );
+    }
     case 'Metrics':
       return (
         <MetricCards>
@@ -596,6 +984,9 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
         </p>
       );
     }
+    default:
+      // 节点表里新增了类型却没画：类型检查在这里报错
+      return node.type satisfies never;
   }
 });
 
@@ -640,7 +1031,7 @@ export function NativeSurface({
   onClose,
 }: {
   instance: SurfaceInstance;
-  frame: 'sheet' | 'page';
+  frame: 'sheet' | 'page' | 'section';
   pluginName: string;
   entities: EntityResolver;
   today: string;
@@ -654,8 +1045,23 @@ export function NativeSurface({
   useEffect(() => {
     if (snap.notice) toast(text(NOTICES[snap.notice.code]), 'warning');
   }, [snap.notice?.seq]);
-  const host = useMemo(() => ({ instance, entities, today }), [instance, entities, today]);
+  const [masked, setMasked] = useState(false);
+  const host = useMemo(() => ({ instance, entities, today, masked }), [instance, entities, today, masked]);
   const root = snap.tree;
+  const personal = useMemo(() => {
+    let found = false;
+    walkNodes(root, (n) => {
+      if (n.type.startsWith('Person')) found = true;
+    });
+    return found;
+  }, [root]);
+  const eye = personal && (
+    <span data-snapshot-hide>
+      <IconButton aria-label={t(masked ? 'family.sheet.showPersonal' : 'family.sheet.hidePersonal')} aria-pressed={masked} onClick={() => setMasked(!masked)}>
+        {masked ? <EyeOff size={17} /> : <Eye size={17} />}
+      </IconButton>
+    </span>
+  );
   const sheet = root?.type === 'Sheet' ? (root as NodeOf<'Sheet'>) : undefined;
   const submit = sheet?.submit;
   const page = header && root?.type === 'Page' ? (root as NodeOf<'Page'>) : undefined;
@@ -666,8 +1072,8 @@ export function NativeSurface({
   };
   const body = (
     <HostContext value={host}>
-      {snap.status !== 'ready' && (
-        <div className="pui-status" role="status">
+      {snap.status !== 'ready' && (frame !== 'section' || snap.status === 'error') && (
+        <div className="pui-status" role="status" data-snapshot-hide>
           <span>{text(snap.status === 'error' ? (ERRORS[snap.error ?? ''] ?? 'failed') : snap.status === 'queued' ? 'queued' : 'loading')}</span>
           {snap.status === 'error' && (
             <button type="button" className="btn" onClick={() => instance.retry()}>
@@ -684,15 +1090,32 @@ export function NativeSurface({
       <RenderBoundary rev={snap.rev} onError={(rev) => instance.renderFailed(rev)}>
         {root && (sheet || page ? <Nodes list={(sheet ?? page)!.children} path="root" /> : <NodeView node={root} path="root" />)}
       </RenderBoundary>
-      <p className="pui-source">{text('source', { name: pluginName, id: instance.host.pluginId })}</p>
+      <div className="pui-source">
+        <span>{text('source', { name: pluginName, id: instance.host.pluginId })}</span>
+        {/* 弹窗与整页把眼睛放在页头；其余放在来源行 */}
+        {frame !== 'sheet' && !header && eye}
+      </div>
     </HostContext>
   );
+  if (frame === 'section') {
+    // 载入中、排队、插件什么都不画：不留标题与空位。出错才显示失败与重试
+    if (!root && snap.status !== 'error') return null;
+    return <div className="pui-surface pui-section fade-in">{body}</div>;
+  }
   if (frame === 'page') {
     if (!header) return <div className="pui-surface">{body}</div>;
     return (
       <>
         <HostContext value={host}>
-          {header(page?.title !== undefined ? <Label value={page.title} /> : undefined, page?.toolbar && <Nodes list={page.toolbar} path="root.toolbar" />)}
+          {header(
+            page?.title !== undefined ? <Label value={page.title} /> : undefined,
+            (page?.toolbar || eye) && (
+              <>
+                {eye}
+                <Nodes list={page?.toolbar} path="root.toolbar" />
+              </>
+            ),
+          )}
         </HostContext>
         <div className="page">
           <div className="pui-surface">{body}</div>
@@ -706,9 +1129,10 @@ export function NativeSurface({
       narrow={sheet?.size !== 'detail'}
       title={<HostContext value={host}>{sheet?.title !== undefined ? <Label value={sheet.title} /> : pluginName}</HostContext>}
       actions={
-        sheet?.head && (
+        (sheet?.head || eye) && (
           <HostContext value={host}>
-            <Nodes list={sheet.head} path="head" />
+            {eye}
+            <Nodes list={sheet?.head} path="head" />
           </HostContext>
         )
       }

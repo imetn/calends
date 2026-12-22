@@ -1,4 +1,5 @@
-import { addDays, addMonths, diffDays, memberLedger } from './billing.ts';
+import { addDays, addMonths, chargesBetween, diffDays, memberLedger, nextCharge } from './billing.ts';
+import { bundleView } from './bundle.ts';
 import { isSettled } from './receivables.ts';
 import type { Subscription } from './types.ts';
 
@@ -38,4 +39,21 @@ export function carpoolTimeline(s: Subscription, today: string, ruleMonths: numb
   const totalDays = Math.max(1, diffDays(start, end));
   const viewDays = Math.max(1, diffDays(viewStart, end));
   return { start, end, totalDays, viewDays, maxOffset: Math.max(0, totalDays - viewDays) };
+}
+
+/** 订阅本身的每一期扣款铺在时间轴上：已扣的是实段，预测只画下一期；起止日裁到时间窗内 */
+export function ownerSegments(subs: readonly Subscription[], s: Subscription, today: string, win: { start: string; end: string }) {
+  const vs = bundleView(s, subs);
+  const charges = chargesBetween(vs, addMonths(win.start, -24), win.end, today).filter((c) => !c.kind);
+  return (
+    charges
+      .map((c, i) => {
+        const until = addDays(charges[i + 1]?.date ?? nextCharge(vs, addDays(c.date, 1), false) ?? win.end, -1);
+        return { c, from: c.date, until, kind: c.date <= today ? ('owner' as const) : ('future' as const) };
+      })
+      .filter((g) => g.until >= win.start && g.from <= win.end)
+      // 预测只画下一期
+      .filter((g, i, all) => g.kind === 'owner' || all.findIndex((x) => x.kind === 'future') === i)
+      .map((g) => ({ ...g, start: g.from < win.start ? win.start : g.from, end: g.until > win.end ? win.end : g.until }))
+  );
 }

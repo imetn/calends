@@ -668,6 +668,7 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     ...deps,
     Summary,
     NoteBlock: empty,
+    PluginSectionSlot: empty,
     Kpis,
     Charges,
     Maximize2: empty,

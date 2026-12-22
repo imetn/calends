@@ -1,21 +1,9 @@
 import { copyParts } from '../../components/copy.tsx';
 import { dueTotal, formatTotal } from '../../../../shared/fx-total.ts';
 import { PersonAvatar, personFor } from '../../components/PersonAvatar.tsx';
-import {
-  addDays,
-  addMonths,
-  chargesBetween,
-  diffDays,
-  memberDues,
-  nextCharge,
-  memberBillMonths,
-  memberCollection,
-  memberUnpaidFrom,
-  collectCurrencyOf,
-} from '../../../../shared/billing.ts';
-import { bundleView } from '../../../../shared/bundle.ts';
+import { diffDays, memberDues, memberBillMonths, memberCollection, memberUnpaidFrom, collectCurrencyOf } from '../../../../shared/billing.ts';
 import { useState } from 'react';
-import { flow, billLabel, cnDate, cnDateAuto, cnDateFull, money, monthLabel } from '../../../../shared/format.ts';
+import { flow, billLabel, cnDate, cnDateAuto, cnDateFull, money } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { chargeBaseOrNaN } from '../../../../shared/fx.ts';
 import type { AppState, ShareMember, Subscription } from '../../../../shared/types.ts';
@@ -26,7 +14,8 @@ import { perBill } from '../member-fields.tsx';
 import { followsCar, memberFee } from '../../../../shared/carpool.ts';
 import { Icon } from '../../components/icons.tsx';
 import { tipProps } from '../../components/overlays.tsx';
-import { carpoolRoster, carpoolTimeline } from '../../../../shared/carpool-timeline.ts';
+import { carpoolRoster, carpoolTimeline, ownerSegments } from '../../../../shared/carpool-timeline.ts';
+import { TimelineAxis, TimelineTable, TimelineTrack } from '../../components/TimelineTable.tsx';
 import { useTimelinePan } from '../member-timeline-pan.ts';
 
 /** 成员明细：收款状态、应收、收款按钮；车卡展开和合租弹窗共用 */
@@ -138,26 +127,6 @@ export function MemberAvatar({ state, m, size, masked }: { state: AppState; m: S
   );
 }
 
-export const pct = (d: string, win: { start: string; end: string }) => (diffDays(win.start, d) / Math.max(1, diffDays(win.start, win.end))) * 100;
-
-/** 表头：季度刻度（1、4、7、10 月），1 月处只写年份，其余写月份，标签短、不会重叠 */
-export function TimelineAxis({ win }: { win: { start: string; end: string } }) {
-  const marks: string[] = [];
-  for (let d = `${win.start.slice(0, 7)}-01`; d <= win.end; d = addMonths(d, 1))
-    if (d >= win.start && ['01', '04', '07', '10'].includes(d.slice(5, 7))) marks.push(d);
-  return (
-    <span className="mt-viewport mt-axis" aria-label={t('family.sheet.period')}>
-      <span className="mt-inner">
-        {marks.map((d) => (
-          <span key={d} className={`mt-mark ${d.slice(5, 7) === '01' ? 'year' : ''}`} style={{ '--mt-left': `${pct(d, win)}%` } as React.CSSProperties}>
-            {d.slice(5, 7) === '01' ? d.slice(0, 4) : monthLabel(d.slice(0, 7), { year: false })}
-          </span>
-        ))}
-      </span>
-    </span>
-  );
-}
-
 /**
  * 成员时间条：按这个人自己的周期切出各期，已付实心、该收没收红色斜纹、下一期浅灰斜纹，
  * 一条今天竖线贯穿所有行——周期长短、谁提前付了、谁拖了多久一眼可见。
@@ -184,39 +153,33 @@ export function MemberTimeline({
     waived: t('family.timeline.waived'),
   };
   return (
-    <span className={`mt-viewport mt-track ${m.exempt ? 'exempt' : ''}`}>
-      <span className="mt-inner">
-        {segs.map((g) => (
-          <i
-            key={`${g.from}-${g.kind}`}
-            className={`mt-seg ${g.kind}`}
-            style={
-              {
-                '--mt-left': `${pct(g.from, win)}%`,
-                '--mt-width': `${Math.max(0.6, pct(addDays(g.until, 1), win) - pct(g.from, win))}%`,
-              } as React.CSSProperties
-            }
-            {...tipProps(() => (
-              <>
-                <b>
-                  {label[g.kind]}
-                  {fee && (
-                    <>
-                      <span className="copy-gap" aria-hidden="true" />
-                      {fee}
-                    </>
-                  )}
-                </b>
-                <div>
-                  {cnDateFull(g.from)} – {cnDateFull(g.until)}
-                </div>
-              </>
-            ))}
-          />
-        ))}
-        <i className="mt-today" style={{ '--mt-left': `${pct(today, win)}%` } as React.CSSProperties} />
-      </span>
-    </span>
+    <TimelineTrack
+      win={win}
+      today={today}
+      exempt={m.exempt}
+      segments={segs.map((g) => ({
+        key: `${g.from}-${g.kind}`,
+        from: g.from,
+        until: g.until,
+        kind: g.kind,
+        tip: () => (
+          <>
+            <b>
+              {label[g.kind]}
+              {fee && (
+                <>
+                  <span className="copy-gap" aria-hidden="true" />
+                  {fee}
+                </>
+              )}
+            </b>
+            <div>
+              {cnDateFull(g.from)} – {cnDateFull(g.until)}
+            </div>
+          </>
+        ),
+      }))}
+    />
   );
 }
 
@@ -242,109 +205,97 @@ export function MemberTable({
 }) {
   const roster = carpoolRoster(s, today);
   return (
-    <table role="table" className="car-member-table" aria-label={t('family.sheet.members')}>
-      <thead role="rowgroup">
-        <tr role="row" className="table-head">
-          <th role="columnheader" scope="col">
-            {t('family.sheet.member')}
-          </th>
-          <th role="columnheader" scope="col">
-            {t('family.sheet.fee')}
-          </th>
-          <th role="columnheader" scope="col" className="mt-head">
-            <TimelineAxis win={win} />
-          </th>
-          <th role="columnheader" scope="col">
-            {t('family.sheet.status')}
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        {s.share?.role === 'owner' && <OwnerSeat state={state} s={s} today={today} win={win} table />}
-        {[
-          // 空位永远在最后：车主、分摊成员、不分摊成员、（展开时）已退出成员之后
-          ...roster.active.filter((m) => !m.exempt),
-          ...roster.active.filter((m) => m.exempt),
-          ...(expanded ? roster.departed : []),
-          ...Array.from({ length: roster.vacancies }, () => null),
-        ].map((m, index) => {
-          if (!m) return <Vacancy key={`vacancy-${index}`} onAdd={() => onMember()} table />;
-          const st = memberStatus(state, s, m, today);
-          const rate = memberFee(state, s, m, today);
-          const left = !!m.left && m.left <= today;
-          return (
-            <tr
-              role="row"
-              key={m.id}
-              className="car-member-row"
-              tabIndex={0}
-              aria-label={masked ? t('family.sheet.hiddenMember') : m.name || t('family.pool.unnamed')}
-              onClick={() => onMember(m)}
-              onKeyDown={(e) => {
-                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                  e.preventDefault();
-                  onMember(m);
-                }
-              }}
-            >
-              <td role="cell">
-                <span
-                  className={`car-member-chip ${left ? 'left' : ''}`}
-                  {...(masked
-                    ? {}
-                    : tipProps(() => (
-                        <>
-                          <b>{m.name || t('family.pool.unnamed')}</b>
-                          {m.account && m.account !== m.name && <div>{m.account}</div>}
-                          {left && <div>{t('family.pool.leftOn', { date: cnDateFull(m.left!) })}</div>}
-                          {!m.exempt && <div className="muted">{t(followsCar(state, s, m, today) ? 'family.rule.follow' : 'family.rule.custom')}</div>}
-                        </>
-                      )))}
-                >
-                  <MemberAvatar state={state} m={m} size={24} masked={masked} />
-                  <span className={`text-ellipsis ${masked ? 'car-private' : ''}`} aria-hidden={masked || undefined}>
-                    {m.name || t('family.pool.unnamed')}
-                  </span>
-                </span>
-              </td>
-              <td role="cell">
-                {m.exempt ? (
-                  <span className="muted">{t('family.pool.exempt')}</span>
-                ) : (
-                  <span className="car-member-fee">
-                    {perBill('family.pool.perFee', memberBillMonths(s, m, today), { fee: money(rate.amount, rate.currency) })}
-                  </span>
-                )}
-              </td>
-              <td role="cell">
-                <MemberTimeline s={s} m={m} today={today} win={win} fee={money(rate.amount, rate.currency)} />
-              </td>
-              <td role="cell">
-                {m.exempt || st.gone ? (
-                  <span className="muted">—</span>
-                ) : st.owe ? (
-                  <span className="car-member-lines">
-                    <b className={st.late > 0 ? 'late' : 'warn'}>{st.late > 0 ? t('family.quick.late', { count: st.late }) : t('family.pool.owed')}</b>
-                    <small className="muted">{t('family.pool.owedAmount', { amount: st.owed })}</small>
-                  </span>
-                ) : (
-                  <span className="muted">{t('family.pool.settled')}</span>
-                )}
+    <TimelineTable
+      win={win}
+      label={t('family.sheet.members')}
+      columns={[t('family.sheet.member'), t('family.sheet.fee'), t('family.sheet.status')]}
+      foot={
+        roster.departed.length > 0 && (
+          <tfoot>
+            <tr>
+              <td colSpan={4}>
+                <DepartedToggle count={roster.departed.length} expanded={expanded} onToggle={onToggle} />
               </td>
             </tr>
-          );
-        })}
-      </tbody>
-      {roster.departed.length > 0 && (
-        <tfoot>
-          <tr>
-            <td colSpan={4}>
-              <DepartedToggle count={roster.departed.length} expanded={expanded} onToggle={onToggle} />
+          </tfoot>
+        )
+      }
+    >
+      {s.share?.role === 'owner' && <OwnerSeat state={state} s={s} today={today} win={win} table />}
+      {[
+        // 空位永远在最后：车主、分摊成员、不分摊成员、（展开时）已退出成员之后
+        ...roster.active.filter((m) => !m.exempt),
+        ...roster.active.filter((m) => m.exempt),
+        ...(expanded ? roster.departed : []),
+        ...Array.from({ length: roster.vacancies }, () => null),
+      ].map((m, index) => {
+        if (!m) return <Vacancy key={`vacancy-${index}`} onAdd={() => onMember()} table />;
+        const st = memberStatus(state, s, m, today);
+        const rate = memberFee(state, s, m, today);
+        const left = !!m.left && m.left <= today;
+        return (
+          <tr
+            role="row"
+            key={m.id}
+            className="car-member-row"
+            tabIndex={0}
+            aria-label={masked ? t('family.sheet.hiddenMember') : m.name || t('family.pool.unnamed')}
+            onClick={() => onMember(m)}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                onMember(m);
+              }
+            }}
+          >
+            <td role="cell">
+              <span
+                className={`car-member-chip ${left ? 'left' : ''}`}
+                {...(masked
+                  ? {}
+                  : tipProps(() => (
+                      <>
+                        <b>{m.name || t('family.pool.unnamed')}</b>
+                        {m.account && m.account !== m.name && <div>{m.account}</div>}
+                        {left && <div>{t('family.pool.leftOn', { date: cnDateFull(m.left!) })}</div>}
+                        {!m.exempt && <div className="muted">{t(followsCar(state, s, m, today) ? 'family.rule.follow' : 'family.rule.custom')}</div>}
+                      </>
+                    )))}
+              >
+                <MemberAvatar state={state} m={m} size={24} masked={masked} />
+                <span className={`text-ellipsis ${masked ? 'car-private' : ''}`} aria-hidden={masked || undefined}>
+                  {m.name || t('family.pool.unnamed')}
+                </span>
+              </span>
+            </td>
+            <td role="cell">
+              {m.exempt ? (
+                <span className="muted">{t('family.pool.exempt')}</span>
+              ) : (
+                <span className="car-member-fee">
+                  {perBill('family.pool.perFee', memberBillMonths(s, m, today), { fee: money(rate.amount, rate.currency) })}
+                </span>
+              )}
+            </td>
+            <td role="cell">
+              <MemberTimeline s={s} m={m} today={today} win={win} fee={money(rate.amount, rate.currency)} />
+            </td>
+            <td role="cell">
+              {m.exempt || st.gone ? (
+                <span className="muted">—</span>
+              ) : st.owe ? (
+                <span className="car-member-lines">
+                  <b className={st.late > 0 ? 'late' : 'warn'}>{st.late > 0 ? t('family.quick.late', { count: st.late }) : t('family.pool.owed')}</b>
+                  <small className="muted">{t('family.pool.owedAmount', { amount: st.owed })}</small>
+                </span>
+              ) : (
+                <span className="muted">{t('family.pool.settled')}</span>
+              )}
             </td>
           </tr>
-        </tfoot>
-      )}
-    </table>
+        );
+      })}
+    </TimelineTable>
   );
 }
 
@@ -363,43 +314,25 @@ export function DepartedToggle({ count, expanded, onToggle }: { count: number; e
  * 已扣的为实色，下一期预测为斜纹；与成员的收款时间线共用同一条时间轴
  */
 export function OwnerTimeline({ state, s, today, win }: { state: AppState; s: Subscription; today: string; win: { start: string; end: string } }) {
-  const vs = bundleView(s, state.subscriptions);
-  const charges = chargesBetween(vs, addMonths(win.start, -24), win.end, today).filter((c) => !c.kind);
-  const segs = charges
-    .map((c, i) => {
-      const until = addDays(charges[i + 1]?.date ?? nextCharge(vs, addDays(c.date, 1), false) ?? win.end, -1);
-      return { c, from: c.date, until, kind: c.date <= today ? 'owner' : 'future' };
-    })
-    .filter((g) => g.until >= win.start && g.from <= win.end)
-    // 预测只画下一期
-    .filter((g, i, all) => g.kind === 'owner' || all.findIndex((x) => x.kind === 'future') === i);
   return (
-    <span className="mt-viewport mt-track">
-      <span className="mt-inner">
-        {segs.map((g) => {
-          const from = g.from < win.start ? win.start : g.from;
-          const until = g.until > win.end ? win.end : g.until;
-          return (
-            <i
-              key={g.from}
-              className={`mt-seg ${g.kind}`}
-              style={
-                { '--mt-left': `${pct(from, win)}%`, '--mt-width': `${Math.max(0.6, pct(addDays(until, 1), win) - pct(from, win))}%` } as React.CSSProperties
-              }
-              {...tipProps(() => (
-                <>
-                  <b>{g.kind === 'owner' ? flow(-chargeBaseOrNaN(state, g.c), state.settings.baseCurrency) : t('family.timeline.future')}</b>
-                  <div>
-                    {cnDateFull(g.from)} – {cnDateFull(g.until)}
-                  </div>
-                </>
-              ))}
-            />
-          );
-        })}
-        <i className="mt-today" style={{ '--mt-left': `${pct(today, win)}%` } as React.CSSProperties} />
-      </span>
-    </span>
+    <TimelineTrack
+      win={win}
+      today={today}
+      segments={ownerSegments(state.subscriptions, s, today, win).map((g) => ({
+        key: g.from,
+        from: g.start,
+        until: g.end,
+        kind: g.kind,
+        tip: () => (
+          <>
+            <b>{g.kind === 'owner' ? flow(-chargeBaseOrNaN(state, g.c), state.settings.baseCurrency) : t('family.timeline.future')}</b>
+            <div>
+              {cnDateFull(g.from)} – {cnDateFull(g.until)}
+            </div>
+          </>
+        ),
+      }))}
+    />
   );
 }
 

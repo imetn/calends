@@ -1,5 +1,7 @@
 /* ---------------- 订阅详情：停止卡片、指标、走势通栏，其余区块宽屏在两栏里按内容流动；窄屏单列 ---------------- */
-.dt {
+/* 插件界面在详情之外也用同一套面板，变量一并给它 */
+.dt,
+.pui-surface {
   --dt-bg: var(--gray-1);
   --dt-panel: var(--card);
   --dt-ok: var(--green);
@@ -10,6 +12,8 @@
   --dt-warn-soft: var(--orange-3);
   --dt-line: var(--gray-6);
   --dt-line-2: var(--gray-7);
+}
+.dt {
   background: var(--dt-bg);
   --dt-pad: 20px;
   padding: 0 var(--dt-pad) 20px;

@@ -12,7 +12,18 @@ import {
 } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
-import { bumpPluginDataRevStmt, getPlugin, guardFailure, guardStmt, pluginLiveGuardStmt, pluginUnavailable, type InstalledPlugin } from './store.ts';
+import { proxyOnlyPeople } from '../../shared/plugin-mask.ts';
+import { getPeople, loadSubs } from '../store.ts';
+import {
+  bumpPluginDataRevStmt,
+  getPlugin,
+  getPluginDataRev,
+  guardFailure,
+  guardStmt,
+  pluginLiveGuardStmt,
+  pluginUnavailable,
+  type InstalledPlugin,
+} from './store.ts';
 
 export const RECORD_MAX_BYTES = 32 * 1024;
 export const PLUGIN_RECORD_MAX_ROWS = 5000;
@@ -150,6 +161,50 @@ async function danglingFor(env: Env, plugin: InstalledPlugin, c: PluginCollectio
     .all<{ id: string }>();
   const live = new Set(rows.results.map((r) => r.id));
   for (const r of records) r.danglingRefs = refIds(c, r.data).filter((id) => !live.has(id));
+}
+
+export interface CollectionRefs {
+  subscriptions: string[];
+  people: string[];
+}
+
+/**
+ * 插槽的 when.refs：这些集合现存记录引用了哪些订阅与人员。只算顶层字段。
+ * 没有对应读授权的一类返回空；代付订阅、只在代付里的人、账本里已不存在的对象都不返回。
+ */
+export async function referencedIds(env: Env, pluginId: string, collections: string[]): Promise<{ rev: number; refs: Record<string, CollectionRefs> }> {
+  const plugin = await accessPlugin(env, pluginId);
+  if (!collections.length || collections.length > 16) throw bad('invalid collections', 'invalid_collections');
+  const decls = collections.map((id) => collectionOf(plugin, id));
+  // 版本号先读：之后到达的写入只会让缓存偏旧一版，下次对账即更正
+  const rev = await getPluginDataRev(env);
+  const granted = plugin.grantedCaps.data;
+  const subs = granted.includes('subscriptions:summary') || granted.includes('people:summary') ? await loadSubs(env) : [];
+  const liveSubs = new Set(granted.includes('subscriptions:summary') ? subs.filter((s) => !s.proxy).map((s) => s.id) : []);
+  const hidden = proxyOnlyPeople({ subscriptions: subs });
+  const livePeople = new Set(granted.includes('people:summary') ? (await getPeople(env)).map((p) => p.id).filter((id) => !hidden.has(id)) : []);
+  const refs: Record<string, CollectionRefs> = {};
+  for (const c of decls) {
+    const out = { subscriptions: new Set<string>(), people: new Set<string>() };
+    const take = (data: Record<string, unknown>, fields: string[] | undefined, live: Set<string>, into: Set<string>) => {
+      for (const f of fields ?? []) {
+        const v = Object.hasOwn(data, f) ? data[f] : undefined;
+        for (const x of Array.isArray(v) ? v : [v]) if (typeof x === 'string' && live.has(x)) into.add(x);
+      }
+    };
+    if (c.refs && (liveSubs.size || livePeople.size)) {
+      const rows = await env.DB.prepare('SELECT data FROM plugin_records WHERE plugin_id = ?1 AND collection = ?2 AND deleted_at IS NULL')
+        .bind(pluginId, c.id)
+        .all<{ data: string }>();
+      for (const row of rows.results) {
+        const data = JSON.parse(row.data) as Record<string, unknown>;
+        take(data, c.refs.subscriptionIdFields, liveSubs, out.subscriptions);
+        take(data, c.refs.personIdFields, livePeople, out.people);
+      }
+    }
+    refs[c.id] = { subscriptions: [...out.subscriptions], people: [...out.people] };
+  }
+  return { rev, refs };
 }
 
 const toRecord = (r: RecordRow): PluginRecord => ({
