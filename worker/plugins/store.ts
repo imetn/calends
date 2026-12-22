@@ -321,11 +321,15 @@ export const PluginAssetStore = {
   async writeStmts(env: Env, items: CheckedAsset[], opts: { repair?: boolean } = {}): Promise<D1PreparedStatement[]> {
     const now = new Date().toISOString();
     if (env.FILES) {
-      for (const a of items) {
-        const head = opts.repair ? null : await env.FILES.head(blobKey(a.sha256));
-        if (!head || Date.now() - head.uploaded.getTime() > BLOB_REFRESH_MS)
-          await env.FILES.put(blobKey(a.sha256), enc.encode(a.content), { httpMetadata: { contentType: a.contentType } });
-      }
+      // 逐个传时十几个文件要等好几秒；任何一个失败都在写清单之前抛出。内容相同的只传一次：并行写同一个键会互相踩临时文件
+      const unique = [...new Map(items.map((a) => [a.sha256, a])).values()];
+      await Promise.all(
+        unique.map(async (a) => {
+          const head = opts.repair ? null : await env.FILES!.head(blobKey(a.sha256));
+          if (!head || Date.now() - head.uploaded.getTime() > BLOB_REFRESH_MS)
+            await env.FILES!.put(blobKey(a.sha256), enc.encode(a.content), { httpMetadata: { contentType: a.contentType } });
+        }),
+      );
       return [];
     }
     const verb = opts.repair ? 'INSERT OR REPLACE' : 'INSERT OR IGNORE';

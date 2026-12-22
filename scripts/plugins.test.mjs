@@ -262,6 +262,19 @@ test('资源大小：D1 单文件 64 KiB 上限，对象存储可放更大的包
     listed.objects.map((o) => o.key),
     [`plugins/blobs/${sha(big)}`],
   );
+  // 多个文件并行写：内容相同的只写一次，任何一个写失败都抛出
+  const put = r2env.FILES.put;
+  const keys = [];
+  r2env.FILES.put = (key, ...rest) => (keys.push(key), put.call(r2env.FILES, key, ...rest));
+  const asset = (path, content) => ({ path, content, sha256: sha(content), size: content.length, contentType: 'text/javascript' });
+  const same = [asset('main.js', big), asset('copy.js', big)];
+  await PluginAssetStore.writeStmts(r2env, same, { repair: true });
+  assert.deepEqual(keys, [`plugins/blobs/${sha(big)}`]);
+  r2env.FILES.put = async () => {
+    throw new Error('storage down');
+  };
+  await assert.rejects(PluginAssetStore.writeStmts(r2env, same, { repair: true }), /storage down/);
+  r2env.FILES.put = put;
   // 卸载后孤儿对象过了宽限期才清理
   await uninstallPlugin(r2env, p.id);
   await sweepPluginOrphans(r2env, Date.now());
