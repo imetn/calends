@@ -78,7 +78,6 @@ export const EXTENSION_POINTS = {
   'notify.webhook': 'stable',
   'card.overview': 'experimental',
   'card.report': 'experimental',
-  'card.detail': 'experimental',
   'public.widget': 'experimental',
   'editor.section': 'experimental',
   'nav.page': 'experimental',
@@ -190,8 +189,6 @@ export function effectiveDataScopes(grants: readonly string[], context: PluginCo
 export type RiskReason =
   /** 可执行插件（Tier 2/3）读取任意账本数据：代码拿到数据后可能经其他途径外传 */
   | 'executable-data-read'
-  /** 提供独立页面：可见沙箱页可自导航，数据可随地址外传 */
-  | 'nav-page-self-navigation'
   /** 同时持有数据读取与出站权限 */
   | 'data-read-with-egress'
   /** 声明式 Webhook 渠道写死了固定远端地址，会把提醒内容发往该主机 */
@@ -214,8 +211,6 @@ export function assessPluginRisk(manifest: Pick<PluginManifest, 'tier' | 'capabi
   const reasons: RiskReason[] = [];
   const { data, egress } = manifest.capabilities;
   if (manifest.tier >= 2 && data.length) reasons.push('executable-data-read');
-  // 嵌入式视图与独立页跑在同一款不透明来源沙箱帧里，自导航风险相同
-  if (manifest.contributes.pages?.length || manifest.contributes.views?.length) reasons.push('nav-page-self-navigation');
   if (data.length && egress.length) reasons.push('data-read-with-egress');
   if (manifest.contributes.webhooks?.some((w) => !w.url.startsWith('{{'))) reasons.push('webhook-fixed-destination');
   if (manifest.capabilities.writes.includes('proposal:write')) reasons.push('proposal-write');
@@ -1161,7 +1156,6 @@ export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'catalog',
   'proposals',
   'registry',
-  'page-boot',
   'sandbox-boot',
   'preview',
   'install',
@@ -1170,10 +1164,8 @@ export const RESERVED_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'rev',
 ]);
 export const RESERVED_PLUGIN_PREFIXES = ['calends.', 'core.', 'builtin.', 'official.', 'system.', 'admin.'];
-export const MAX_ROW_ACTIONS = 8;
-export const MAX_COMMANDS = 8;
-export const MAX_PAGES = 4;
-/** 插件页可选的侧栏图标：只能从宿主已有图标里挑，插件不能自带图标或 SVG */
+export const MAX_SURFACES = 12;
+export const MAX_ACTIONS = 8;
 export const PLUGIN_PAGE_ICONS = [
   'chart',
   'cal',
@@ -1211,49 +1203,54 @@ export function isSafeSvgIcon(content: string): boolean {
 }
 
 export type PluginTier = 1 | 2 | 3;
-export type CardSlot = 'overview' | 'report' | 'detail' | 'public.widget';
+export const CARD_SLOTS = ['overview', 'report', 'public.widget'] as const;
+export type CardSlot = (typeof CARD_SLOTS)[number];
+
+/** 插件自带的标题：一段文字，或带 default（缺译时的原文）的按语言对照表 */
+export type LocalizedTitle = string | { default: string; [locale: string]: string };
+export const TITLE_MAX = 40;
+export const TITLE_MAX_LOCALES = 20;
+export function titleText(title: LocalizedTitle, locale: string): string {
+  if (typeof title === 'string') return title;
+  const lang = locale.split('-')[0];
+  return (Object.hasOwn(title, locale) && title[locale]) || (Object.hasOwn(title, lang) && title[lang]) || title.default;
+}
+
 export interface PluginCardDecl {
   id: string;
   slot: CardSlot;
-  title: string;
+  title: LocalizedTitle;
 }
-export interface PluginPageDecl {
+/** 界面插槽：宿主决定位置与传入参数，内容由插件返回的节点树决定 */
+export const SURFACE_SLOTS = ['nav.page', 'family.mode', 'family.view', 'subscription.section', 'person.section', 'sheet'] as const;
+export type SurfaceSlot = (typeof SURFACE_SLOTS)[number];
+export const SURFACE_SIZES = ['narrow', 'detail'] as const;
+export type SurfaceSize = (typeof SURFACE_SIZES)[number];
+export interface PluginSurfaceDecl {
   id: string;
-  title: string;
-  /** 页面入口：assets 里声明的一个 .html 或 .js；引导页核对 SHA-256 后在不透明来源里渲染 */
-  entry: string;
+  slot: SurfaceSlot;
+  title: LocalizedTitle;
   icon?: PluginPageIcon;
+  /** 只用于 sheet */
+  size?: SurfaceSize;
+  /** 只用于 subscription.section / person.section：该集合引用了这个对象时才挂载 */
+  when?: { refs: string };
 }
-/** 原生页面视图扩展槽：family.mode 是合租页顶部的模式切换，family.view 是合租页卡片 / 列表旁的视图切换 */
-export const VIEW_SLOTS = ['family.mode', 'family.view'] as const;
-export type ViewSlot = (typeof VIEW_SLOTS)[number];
-export const MAX_VIEWS = 4;
-export const VIEW_TITLE_MAX = 40;
-export interface PluginViewDecl {
+export const ACTION_TARGETS = ['subscription', 'palette'] as const;
+export type ActionTarget = (typeof ACTION_TARGETS)[number];
+export interface PluginActionDecl {
   id: string;
-  slot: ViewSlot;
-  title: string;
-  /** 视图入口：与 pages 相同，必须是 assets 里声明过哈希的 .html 或 .js */
-  entry: string;
+  on: ActionTarget;
+  title: LocalizedTitle;
+  icon?: PluginPageIcon;
+  /** 本插件的 nav.page 或 sheet 界面 */
+  opens: string;
 }
 export interface PluginEditorSection {
   id: string;
   title: string;
   schema: JsonSchema;
 }
-export interface PluginRowAction {
-  id: string;
-  title: string;
-  /** 必须指向本插件声明的 nav.page：行操作只能打开插件自己的沙箱页 */
-  page: string;
-}
-export interface PluginCommand {
-  id: string;
-  title: string;
-  /** 必须指向本插件声明的 nav.page */
-  page: string;
-}
-
 /** Tier 3 远程协议：每个钩子一个精确的 https 端点，主机必须在 capabilities.egress 里 */
 export const REMOTE_HOOKS = ['fxProvider', 'notifyChannel', 'backupStore', 'importerParser', 'outbox'] as const;
 export type RemoteHook = (typeof REMOTE_HOOKS)[number];
@@ -1279,8 +1276,8 @@ export interface PluginCollectionDecl {
   schema: JsonSchema;
   /** 最多 3 个顶层标量属性名，依次对应 idx1..idx3；同一集合 ID 装上后不可再改 */
   indexes: string[];
-  /** 指向核心订阅 ID 的字段（字符串或字符串数组）；读取时据此算出失效引用 */
-  refs?: { subscriptionIdFields: string[] };
+  /** 指向核心订阅 / 人员 ID 的字段（字符串或字符串数组）；订阅引用在读取时据此算出失效项 */
+  refs?: { subscriptionIdFields: string[]; personIdFields?: string[] };
   /** 允许 MCP 只读元工具读取（还需用户在插件设置里打开） */
   mcpReadable?: boolean;
 }
@@ -1291,10 +1288,8 @@ export interface PluginContributes {
   webhooks?: WebhookChannelTemplate[];
   cards?: PluginCardDecl[];
   editorSections?: PluginEditorSection[];
-  pages?: PluginPageDecl[];
-  views?: PluginViewDecl[];
-  rowActions?: PluginRowAction[];
-  commands?: PluginCommand[];
+  surfaces?: PluginSurfaceDecl[];
+  actions?: PluginActionDecl[];
   remote?: PluginRemote;
   collections?: PluginCollectionDecl[];
 }
@@ -1311,59 +1306,15 @@ export interface PluginManifest {
   icon?: string;
   capabilities: PluginCapabilities;
   contributes: PluginContributes;
-  /** 可执行插件的入口脚本（assets 里的一个 .js 路径）；Tier 2 声明卡片时必填 */
+  /** 可执行插件的入口脚本（assets 里的一个 .js 路径）；声明卡片或界面时必填 */
   main?: string;
+  /** 插件自己的文案：语言到 .json 资源路径，宿主核对哈希后注入 */
+  strings?: Record<string, string>;
   /** 随包资源的完整性清单：路径 → SHA-256（小写十六进制）。安装与读取时逐个核对，不符即拒绝 */
   assets?: Record<string, string>;
   /** 插件配置的 Schema：来源配置与用户配置合并后按它校验，不合格时插件停用（fail-closed） */
   config?: JsonSchema;
 }
-
-// ---------- 插件页主题令牌 ----------
-
-/** 宿主同步给插件页的语义令牌白名单（app/src/design-tokens.css 里真实存在的那些）：宿主按计算值推送，引导页只认这些名字 */
-export const PAGE_THEME_TOKENS = [
-  '--bg',
-  '--bg-elevated',
-  '--surface',
-  '--sidebar',
-  '--card',
-  '--card-2',
-  '--label',
-  '--label-2',
-  '--label-3',
-  '--line',
-  '--sep',
-  '--accent',
-  '--accent-solid',
-  '--ink',
-  '--on-ink',
-  '--gain',
-  '--loss',
-  '--orange',
-  '--green',
-  '--red',
-  '--fill',
-  '--fill-2',
-  '--gray-7',
-  '--gray-8',
-  '--gray-9',
-  '--unpaid-hatch',
-  '--unpaid-line',
-  '--unpaid-border',
-  '--backdrop',
-  '--radius-sm',
-  '--radius-md',
-  '--radius-lg',
-  '--radius-pill',
-  '--r',
-  '--font-sans',
-  '--font-mono',
-] as const;
-/** 令牌值里不许出现的片段：外链、变量引用、规则注入与转义 */
-// eslint-disable-next-line no-control-regex
-export const UNSAFE_TOKEN_VALUE = /url\(|var\(|@import|expression\(|[;{}<>\\]|[\u0000-\u001f\u007f]/i;
-export const isSafeTokenValue = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300 && !UNSAFE_TOKEN_VALUE.test(v);
 
 // ---------- 随包资源 ----------
 
@@ -1539,18 +1490,25 @@ function checkCollection(x: Record<string, unknown>, p: string, is: Issue[]): Pl
   const out: PluginCollectionDecl = { id, schemaVer, schema, indexes };
   if (x.refs !== undefined) {
     const r = x.refs;
-    if (!isObject(r) || Object.keys(r).some((k) => k !== 'subscriptionIdFields') || !Array.isArray(r.subscriptionIdFields))
+    const keys = ['subscriptionIdFields', 'personIdFields'];
+    if (!isObject(r) || Object.keys(r).some((k) => !keys.includes(k)) || !keys.some((k) => Array.isArray(r[k])))
       is.push({ path: `${p}.refs`, code: 'invalid-refs' });
-    else if (r.subscriptionIdFields.length > MAX_COLLECTION_REF_FIELDS) is.push({ path: `${p}.refs.subscriptionIdFields`, code: 'too-many' });
     else {
-      const fields: string[] = [];
-      r.subscriptionIdFields.forEach((f, i) => {
-        const s = typeof f === 'string' && Object.hasOwn(props, f) ? props[f] : undefined;
-        const ok = !!s && (s.type === 'string' || (s.type === 'array' && s.items?.type === 'string'));
-        if (!ok || fields.includes(f as string)) is.push({ path: `${p}.refs.subscriptionIdFields[${i}]`, code: 'invalid-ref-field' });
-        else fields.push(f as string);
-      });
-      out.refs = { subscriptionIdFields: fields };
+      const read = (key: string): string[] => {
+        const raw = r[key] ?? [];
+        if (!Array.isArray(raw)) return (is.push({ path: `${p}.refs`, code: 'invalid-refs' }), []);
+        if (raw.length > MAX_COLLECTION_REF_FIELDS) return (is.push({ path: `${p}.refs.${key}`, code: 'too-many' }), []);
+        const fields: string[] = [];
+        raw.forEach((f, i) => {
+          const s = typeof f === 'string' && Object.hasOwn(props, f) ? props[f] : undefined;
+          const ok = !!s && (s.type === 'string' || (s.type === 'array' && s.items?.type === 'string'));
+          if (!ok || fields.includes(f as string)) is.push({ path: `${p}.refs.${key}[${i}]`, code: 'invalid-ref-field' });
+          else fields.push(f as string);
+        });
+        return fields;
+      };
+      const person = read('personIdFields');
+      out.refs = { subscriptionIdFields: read('subscriptionIdFields'), ...(person.length ? { personIdFields: person } : {}) };
     }
   }
   if (x.mcpReadable !== undefined) {
@@ -1565,7 +1523,6 @@ function checkCollection(x: Record<string, unknown>, p: string, is: Issue[]): Pl
 const LOCAL_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 /** Tier 1 只能贡献的声明式扩展 */
 const DECLARATIVE: ReadonlySet<keyof PluginContributes> = new Set(['themes', 'locales', 'catalogs', 'webhooks']);
-const CARD_SLOTS: readonly CardSlot[] = ['overview', 'report', 'detail', 'public.widget'];
 
 export function isReservedPluginId(id: string): boolean {
   return RESERVED_PLUGIN_IDS.has(id) || RESERVED_PLUGIN_PREFIXES.some((p) => id.startsWith(p));
@@ -1644,9 +1601,77 @@ export function validateRemote(raw: unknown, path = 'remote'): Checked<PluginRem
   return issues.length ? fail(issues) : pass(out);
 }
 
+/** 只校验集合声明：旧清单整体无效时，记录与索引仍按它恢复 */
+export function validateCollections(raw: unknown, path = 'contributes.collections'): Checked<PluginCollectionDecl[]> {
+  const issues: Issue[] = [];
+  const out = declList(raw, path, issues, MAX_COLLECTIONS, checkCollection);
+  return issues.length ? fail(issues) : pass(out ?? []);
+}
+
+function checkTitle(raw: unknown, path: string, issues: Issue[]): LocalizedTitle {
+  if (!isObject(raw)) return checkName(raw, path, issues, TITLE_MAX);
+  const out: { default: string; [locale: string]: string } = { default: checkName(raw.default, `${path}.default`, issues, TITLE_MAX) };
+  const locales = Object.keys(raw).filter((k) => k !== 'default');
+  if (locales.length > TITLE_MAX_LOCALES) issues.push({ path, code: 'too-many' });
+  for (const k of locales) {
+    if (!LOCALE_RE.test(k)) issues.push({ path: `${path}.${k}`, code: 'invalid-locale' });
+    else out[k] = checkName(raw[k], `${path}.${k}`, issues, TITLE_MAX);
+  }
+  return out;
+}
+
+function onlyKeys(x: Record<string, unknown>, keys: string[], path: string, issues: Issue[]) {
+  for (const k of Object.keys(x)) if (!keys.includes(k)) issues.push({ path: `${path}.${k}`, code: 'unknown-key' });
+}
+
+function checkIcon(raw: unknown, path: string, issues: Issue[]): PluginPageIcon | undefined {
+  if ((PLUGIN_PAGE_ICONS as readonly string[]).includes(raw as string)) return raw as PluginPageIcon;
+  return void issues.push({ path, code: 'unknown-icon' });
+}
+
+function checkSurface(x: Record<string, unknown>, p: string, is: Issue[]): PluginSurfaceDecl {
+  onlyKeys(x, ['id', 'slot', 'title', 'icon', 'size', 'when'], p, is);
+  const slot = (SURFACE_SLOTS as readonly string[]).includes(x.slot as string)
+    ? (x.slot as SurfaceSlot)
+    : (is.push({ path: `${p}.slot`, code: 'unknown-value' }), 'sheet');
+  const out: PluginSurfaceDecl = { id: localId(x.id, `${p}.id`, is), slot, title: checkTitle(x.title, `${p}.title`, is) };
+  if (x.icon !== undefined) {
+    const icon = checkIcon(x.icon, `${p}.icon`, is);
+    if (icon) out.icon = icon;
+  }
+  if (x.size !== undefined) {
+    if (slot !== 'sheet' || !(SURFACE_SIZES as readonly string[]).includes(x.size as string)) is.push({ path: `${p}.size`, code: 'unknown-value' });
+    else out.size = x.size as SurfaceSize;
+  }
+  if (x.when !== undefined) {
+    const w = x.when;
+    if ((slot !== 'subscription.section' && slot !== 'person.section') || !isObject(w) || Object.keys(w).join() !== 'refs' || typeof w.refs !== 'string')
+      is.push({ path: `${p}.when`, code: 'invalid-when' });
+    else out.when = { refs: w.refs };
+  }
+  return out;
+}
+
+function checkAction(x: Record<string, unknown>, p: string, is: Issue[]): PluginActionDecl {
+  onlyKeys(x, ['id', 'on', 'title', 'icon', 'opens'], p, is);
+  const out: PluginActionDecl = {
+    id: localId(x.id, `${p}.id`, is),
+    on: (ACTION_TARGETS as readonly string[]).includes(x.on as string)
+      ? (x.on as ActionTarget)
+      : (is.push({ path: `${p}.on`, code: 'unknown-value' }), 'palette'),
+    title: checkTitle(x.title, `${p}.title`, is),
+    opens: localId(x.opens, `${p}.opens`, is),
+  };
+  if (x.icon !== undefined) {
+    const icon = checkIcon(x.icon, `${p}.icon`, is);
+    if (icon) out.icon = icon;
+  }
+  return out;
+}
+
 /**
  * 校验插件清单：ID 规范与保留 ID、语义化版本、API 兼容、能力矩阵、各贡献项，以及层级约束
- * （Tier 1 只能声明式、不得读数据或出站；row.action 必须指向自己的 nav.page 且每插件不超过 8 个；
+ * （Tier 1 只能声明式、不得读数据或出站；action 只能打开自己的 nav.page 或 sheet；
  * 公开卡片位要求声明 public 上下文）。通过时附带风险评估结果。
  */
 export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boolean } = {}): Checked<PluginManifest & { risk: PluginRisk }> {
@@ -1665,6 +1690,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     'capabilities',
     'contributes',
     'main',
+    'strings',
     'assets',
     'config',
   ];
@@ -1692,7 +1718,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
   const contributes: PluginContributes = {};
   if (!isObject(c)) issues.push({ path: 'contributes', code: 'not-object' });
   else {
-    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'pages', 'views', 'rowActions', 'commands', 'remote', 'collections'];
+    const known = ['themes', 'locales', 'catalogs', 'webhooks', 'cards', 'editorSections', 'surfaces', 'actions', 'remote', 'collections'];
     for (const k of Object.keys(c)) if (!known.includes(k)) issues.push({ path: `contributes.${k}`, code: 'unknown-key' });
     const set = <K extends keyof PluginContributes>(k: K, v: PluginContributes[K] | undefined) => {
       if (v !== undefined) contributes[k] = v;
@@ -1706,7 +1732,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
       declList(c.cards, 'contributes.cards', issues, 8, (x, p, is) => ({
         id: localId(x.id, `${p}.id`, is),
         slot: CARD_SLOTS.includes(x.slot as CardSlot) ? (x.slot as CardSlot) : (is.push({ path: `${p}.slot`, code: 'unknown-value' }), 'overview'),
-        title: checkName(x.title, `${p}.title`, is),
+        title: checkTitle(x.title, `${p}.title`, is),
       })),
     );
     set(
@@ -1717,63 +1743,12 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
         return { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is), schema: (schema.ok ? schema.value : {}) as JsonSchema };
       }),
     );
-    set(
-      'pages',
-      declList(c.pages, 'contributes.pages', issues, MAX_PAGES, (x, p, is) => {
-        const entry =
-          typeof x.entry === 'string' && /\.(html|js)$/.test(x.entry) && normalizeAssetPath(x.entry)
-            ? x.entry
-            : (is.push({ path: `${p}.entry`, code: 'invalid-entry' }), '');
-        const page: PluginPageDecl = { id: localId(x.id, `${p}.id`, is), title: checkName(x.title, `${p}.title`, is), entry };
-        if (x.icon !== undefined) {
-          if ((PLUGIN_PAGE_ICONS as readonly string[]).includes(x.icon as string)) page.icon = x.icon as PluginPageIcon;
-          else is.push({ path: `${p}.icon`, code: 'unknown-icon' });
-        }
-        return page;
-      }),
-    );
-    set(
-      'views',
-      declList(c.views, 'contributes.views', issues, MAX_VIEWS, (x, p, is) => {
-        for (const k of Object.keys(x)) if (!['id', 'slot', 'title', 'entry'].includes(k)) is.push({ path: `${p}.${k}`, code: 'unknown-key' });
-        const entry =
-          typeof x.entry === 'string' && /\.(html|js)$/.test(x.entry) && normalizeAssetPath(x.entry)
-            ? x.entry
-            : (is.push({ path: `${p}.entry`, code: 'invalid-entry' }), '');
-        return {
-          id: typeof x.id === 'string' && PACK_ID_RE.test(x.id) ? x.id : (is.push({ path: `${p}.id`, code: 'invalid-id' }), ''),
-          slot: (VIEW_SLOTS as readonly string[]).includes(x.slot as string)
-            ? (x.slot as ViewSlot)
-            : (is.push({ path: `${p}.slot`, code: 'unknown-value' }), 'family.view'),
-          title: checkName(x.title, `${p}.title`, is, VIEW_TITLE_MAX),
-          entry,
-        };
-      }),
-    );
-    const pageIds = new Set((contributes.pages ?? []).map((p) => p.id));
-    // 行操作与命令只能打开本插件自己的沙箱页：target 用 page（兼容 pageId），文字用 title（兼容 label）
-    const target = (x: Record<string, unknown>, p: string, is: Issue[]) => {
-      const raw = x.page ?? x.pageId;
-      return typeof raw === 'string' && pageIds.has(raw) ? raw : (is.push({ path: `${p}.page`, code: pageIds.size ? 'unknown-page' : 'page-required' }), '');
-    };
-    const label = (x: Record<string, unknown>, p: string, is: Issue[]) => checkName(x.title ?? x.label, `${p}.title`, is);
-    const declKeys = (x: Record<string, unknown>, p: string, is: Issue[]) => {
-      for (const k of Object.keys(x)) if (!['id', 'title', 'label', 'page', 'pageId'].includes(k)) is.push({ path: `${p}.${k}`, code: 'unknown-key' });
-    };
-    set(
-      'rowActions',
-      declList(c.rowActions, 'contributes.rowActions', issues, MAX_ROW_ACTIONS, (x, p, is) => {
-        declKeys(x, p, is);
-        return { id: localId(x.id, `${p}.id`, is), title: label(x, p, is), page: target(x, p, is) };
-      }),
-    );
-    set(
-      'commands',
-      declList(c.commands, 'contributes.commands', issues, MAX_COMMANDS, (x, p, is) => {
-        declKeys(x, p, is);
-        return { id: localId(x.id, `${p}.id`, is), title: label(x, p, is), page: target(x, p, is) };
-      }),
-    );
+    set('surfaces', declList(c.surfaces, 'contributes.surfaces', issues, MAX_SURFACES, checkSurface));
+    set('actions', declList(c.actions, 'contributes.actions', issues, MAX_ACTIONS, checkAction));
+    const openable = new Set((contributes.surfaces ?? []).filter((x) => x.slot === 'nav.page' || x.slot === 'sheet').map((x) => x.id));
+    (contributes.actions ?? []).forEach((a, i) => {
+      if (a.opens && !openable.has(a.opens)) issues.push({ path: `contributes.actions[${i}].opens`, code: 'unknown-surface' });
+    });
     set('collections', declList(c.collections, 'contributes.collections', issues, MAX_COLLECTIONS, checkCollection));
     if (c.remote !== undefined) {
       const r = validateRemote(c.remote, 'contributes.remote');
@@ -1815,10 +1790,17 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     issues.push({ path: 'capabilities.writes', code: 'records-write-required' });
   if (contributes.cards?.some((x) => x.slot === 'public.widget') && !capabilities.contexts.includes('public'))
     issues.push({ path: 'capabilities.contexts', code: 'public-context-required' });
-  // 独立页、视图槽、应用内卡片与编辑器分区都跑在 app 上下文：没声明 app 的插件拿不到数据，也不该挂这些入口
+  // when.refs 指向本插件的集合，且该集合声明了对应对象的引用字段
+  (contributes.surfaces ?? []).forEach((x, i) => {
+    if (!x.when) return;
+    const refs = contributes.collections?.find((k) => k.id === x.when!.refs)?.refs;
+    const fields = x.slot === 'person.section' ? refs?.personIdFields : refs?.subscriptionIdFields;
+    if (!fields?.length) issues.push({ path: `contributes.surfaces[${i}].when.refs`, code: 'unknown-refs' });
+  });
+  // 界面、应用内卡片与编辑器分区都跑在 app 上下文：没声明 app 的插件拿不到数据，也不该挂这些入口
   if (
     !capabilities.contexts.includes('app') &&
-    (contributes.pages?.length || contributes.views?.length || contributes.editorSections?.length || contributes.cards?.some((x) => x.slot !== 'public.widget'))
+    (contributes.surfaces?.length || contributes.editorSections?.length || contributes.cards?.some((x) => x.slot !== 'public.widget'))
   )
     issues.push({ path: 'capabilities.contexts', code: 'app-context-required' });
   if (!declared.length) issues.push({ path: 'contributes', code: 'empty' });
@@ -1849,13 +1831,20 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
       issues.push({ path: 'main', code: 'invalid-main' });
     else main = raw.main;
   }
-  // 页面入口必须是清单里声明过哈希的资源：引导页只渲染核对过 SHA-256 的内容
-  (contributes.pages ?? []).forEach((pg, i) => {
-    if (pg.entry && !(assets && Object.hasOwn(assets, pg.entry))) issues.push({ path: `contributes.pages[${i}].entry`, code: 'entry-not-in-assets' });
-  });
-  (contributes.views ?? []).forEach((v, i) => {
-    if (v.entry && !(assets && Object.hasOwn(assets, v.entry))) issues.push({ path: `contributes.views[${i}].entry`, code: 'entry-not-in-assets' });
-  });
+  let strings: Record<string, string> | undefined;
+  if (raw.strings !== undefined) {
+    const entries = isObject(raw.strings) ? Object.entries(raw.strings) : [];
+    if (!entries.length || entries.length > TITLE_MAX_LOCALES) issues.push({ path: 'strings', code: 'invalid-strings' });
+    else {
+      strings = {};
+      for (const [k, v] of entries) {
+        if (!LOCALE_RE.test(k)) issues.push({ path: `strings.${k}`, code: 'invalid-locale' });
+        else if (typeof v !== 'string' || !v.endsWith('.json') || !assets || !Object.hasOwn(assets, v))
+          issues.push({ path: `strings.${k}`, code: 'invalid-path' });
+        else strings[k] = v;
+      }
+    }
+  }
   let config: JsonSchema | undefined;
   if (raw.config !== undefined) {
     const c = validateSchemaDefinition(raw.config, 'config');
@@ -1881,6 +1870,7 @@ export function validatePluginManifest(raw: unknown, opts: { allowReserved?: boo
     capabilities,
     contributes,
     ...(main !== undefined ? { main } : {}),
+    ...(strings !== undefined ? { strings } : {}),
     ...(assets !== undefined ? { assets } : {}),
     ...(config !== undefined ? { config } : {}),
   };

@@ -82,7 +82,6 @@
     "contexts": "실행 위치",
     "egress": "전송 대상",
     "none": "없음",
-    "pageNavigate": "페이지가 외부로 이동 가능",
     "title": "권한",
     "scope": {
       "overviewSummary": "개요 요약",
@@ -140,7 +139,6 @@
     "low": "낮은 위험",
     "reason": {
       "executable-data-read": "장부 데이터를 읽는 코드를 실행합니다",
-      "nav-page-self-navigation": "독립 페이지가 외부로 이동하여 읽은 장부 데이터를 외부 웹사이트로 전송할 수 있습니다",
       "data-read-with-egress": "데이터를 읽고 외부로 요청을 보낼 수 있습니다",
       "webhook-fixed-destination": "고정된 서버로 알림을 보냅니다",
       "proposal-write": "장부 변경을 제안할 수 있으며, 매번 확인이 필요합니다",
@@ -176,10 +174,7 @@
     "section": "플러그인"
   },
   "page": {
-    "failed": "플러그인 페이지를 불러오지 못했습니다",
-    "retry": "다시 시도",
-    "readsData": "장부 데이터를 읽습니다",
-    "toast": "{name}: {text}"
+    "readsData": "장부 데이터를 읽습니다"
   },
   "proposal": {
     "title": "변경 확인",
@@ -189,6 +184,7 @@
     "new": "새 항목",
     "added": "추가 {count}건",
     "removed": "삭제 {count}건",
+    "settledPast": "함께 기록되는 지난 결제",
     "action": {
       "create_subscription": "구독 추가",
       "update_subscription": "구독 수정",
@@ -324,8 +320,24 @@
     "cancel": "취소",
     "done": "증빙을 첨부했습니다"
   },
-  "officialView": {
-    "bundles": "묶음",
-    "calendar": "달력"
+  "surface": {
+    "loading": "불러오는 중",
+    "queued": "다른 플러그인 화면이 비기를 기다리는 중",
+    "retry": "다시 시도",
+    "discard": "저장하지 않은 변경 사항을 버릴까요?",
+    "discardOk": "버리기",
+    "invalid": "올바른 숫자를 입력하세요",
+    "locked": "결과를 알 수 없습니다. 다시 제출하기 전에 장부를 확인하세요",
+    "source": "플러그인 {name} ({id})",
+    "failed": "플러그인 화면에 오류가 발생했습니다",
+    "noCapacity": "다른 플러그인 화면을 먼저 닫거나 저장하세요",
+    "suspended": "오류가 반복되어 이번 방문에서는 중지했습니다",
+    "hung": "플러그인이 응답하지 않아 중지했습니다",
+    "flood": "메시지가 너무 많아 플러그인을 중지했습니다",
+    "stopped": "플러그인이 꺼져 있습니다",
+    "submitTimeout": "플러그인이 제때 갱신되지 않아 제출하지 않았습니다. 다시 시도하세요",
+    "submitChanged": "금액이 바뀌었습니다. 확인 후 다시 누르세요",
+    "reloadFailed": "새로 고침에 실패해 이전 내용을 표시합니다",
+    "handlerFailed": "작업이 완료되지 않았습니다"
   }
 }

@@ -82,7 +82,6 @@
     "contexts": "S'exécute dans",
     "egress": "Envoie à",
     "none": "Aucun",
-    "pageNavigate": "La page peut naviguer ailleurs",
     "title": "Autorisations",
     "scope": {
       "overviewSummary": "Synthèse générale",
@@ -140,7 +139,6 @@
     "low": "Risque faible",
     "reason": {
       "executable-data-read": "Exécute du code qui peut lire les données du registre",
-      "nav-page-self-navigation": "Ouvre sa propre page pouvant naviguer ailleurs et transmettre les données lues à des sites externes",
       "data-read-with-egress": "Peut lire des données et envoyer des requêtes vers l’extérieur",
       "webhook-fixed-destination": "Envoie les rappels à un serveur fixe",
       "proposal-write": "Peut proposer des modifications du registre, chacune doit être confirmée par vous",
@@ -176,10 +174,7 @@
     "section": "Extensions"
   },
   "page": {
-    "failed": "Impossible de charger cette page d'extension",
-    "retry": "Réessayer",
-    "readsData": "Lit les données du registre",
-    "toast": "{name} : {text}"
+    "readsData": "Lit les données du registre"
   },
   "proposal": {
     "title": "Vérifier la modification",
@@ -189,6 +184,7 @@
     "new": "Nouveau",
     "added": "Ajoutés : {count}",
     "removed": "Supprimés : {count}",
+    "settledPast": "Paiements passés enregistrés",
     "action": {
       "create_subscription": "Ajouter un abonnement",
       "update_subscription": "Modifier un abonnement",
@@ -324,8 +320,24 @@
     "cancel": "Annuler",
     "done": "Justificatif joint"
   },
-  "officialView": {
-    "bundles": "Forfaits",
-    "calendar": "Calendrier"
+  "surface": {
+    "loading": "Chargement",
+    "queued": "En attente qu’une autre vue de plugin se libère",
+    "retry": "Réessayer",
+    "discard": "Abandonner les modifications non enregistrées ?",
+    "discardOk": "Abandonner",
+    "invalid": "Saisissez un nombre valide",
+    "locked": "Résultat inconnu. Vérifiez votre registre avant de renvoyer",
+    "source": "Plugin {name} ({id})",
+    "failed": "Cette vue de plugin a échoué",
+    "noCapacity": "Fermez ou enregistrez d’abord une autre vue de plugin",
+    "suspended": "Le plugin a échoué plusieurs fois et est désactivé pour cette visite",
+    "hung": "Le plugin ne répondait plus et a été arrêté",
+    "flood": "Le plugin envoyait trop de messages et a été arrêté",
+    "stopped": "Le plugin est désactivé",
+    "submitTimeout": "Le plugin ne s’est pas mis à jour à temps. Rien n’a été envoyé, réessayez",
+    "submitChanged": "Les montants ont changé. Vérifiez puis appuyez à nouveau",
+    "reloadFailed": "Échec de l’actualisation. Ancien contenu affiché",
+    "handlerFailed": "L’action n’a pas abouti"
   }
 }

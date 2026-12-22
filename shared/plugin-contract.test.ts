@@ -71,20 +71,20 @@ const baseManifest = {
   contributes: { cards: [{ id: 'yearly', slot: 'overview', title: 'Yearly' }] },
 };
 const manifest = (patch: Record<string, unknown> = {}) => ({ ...baseManifest, ...patch });
-/** 带一个沙箱页（入口已在 assets 里声明哈希）的清单 */
-const PAGE = { id: 'main', title: 'Main', entry: 'page.html' };
-const pageManifest = (contributes: Record<string, unknown>, patch: Record<string, unknown> = {}) =>
-  manifest({ assets: { 'page.html': 'a'.repeat(64) }, contributes, ...patch });
+/** 带界面与入口脚本的清单 */
+const PAGE = { id: 'main', slot: 'nav.page', title: 'Main' };
+const uiManifest = (contributes: Record<string, unknown>, patch: Record<string, unknown> = {}) =>
+  manifest({ main: 'main.js', assets: { 'main.js': 'a'.repeat(64) }, contributes, ...patch });
 
-test('风险评估：Tier 2 读数据、提供独立页面、数据加出站都标红并给出原因码', () => {
+test('风险评估：Tier 2 读数据、数据加出站都标红并给出原因码', () => {
   const plain = okValue(validatePluginManifest(manifest()));
   assert.deepEqual(plain.risk, { highRisk: false, reasons: [] });
 
   const reader = okValue(validatePluginManifest(manifest({ capabilities: { data: ['fx:rates'], contexts: ['app'] } })));
   assert.deepEqual(reader.risk, { highRisk: true, reasons: ['executable-data-read'] });
 
-  const page = okValue(validatePluginManifest(pageManifest({ pages: [PAGE] })));
-  assert.deepEqual(page.risk.reasons, ['nav-page-self-navigation']);
+  // 原生界面本身不构成风险
+  assert.deepEqual(okValue(validatePluginManifest(uiManifest({ surfaces: [PAGE] }))).risk.reasons, []);
 
   const both = okValue(
     validatePluginManifest(manifest({ tier: 3, capabilities: { data: ['subscriptions:summary'], contexts: ['app'], egress: ['https://api.example.com'] } })),
@@ -110,26 +110,18 @@ test('插件清单：ID 规范、保留 ID、版本、未知字段与 API 兼容
   assert.ok(codes(validatePluginManifest(manifest({ homepage: 'http://example.com' }))).includes('invalid-url'));
 });
 
-test('插件清单：row.action 必须指向本插件的 nav.page，且每插件最多 8 个', () => {
-  const pages = [PAGE];
-  const action = (i: number, page = 'main') => ({ id: `a${i}`, title: `Action ${i}`, page });
-  assert.equal(validatePluginManifest(pageManifest({ pages, rowActions: [action(1)] })).ok, true);
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { rowActions: [action(1)] } }))).includes('page-required'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ pages, rowActions: [action(1, 'other')] }))).includes('unknown-page'));
+test('插件清单：动作只能打开本插件的页面或弹层，最多 8 个', () => {
+  const surfaces = [PAGE, { id: 'board', slot: 'family.mode', title: 'Board' }];
+  const action = (i: number, opens = 'main') => ({ id: `a${i}`, on: 'subscription', title: `Action ${i}`, opens });
+  assert.equal(validatePluginManifest(uiManifest({ surfaces, actions: [action(1)] })).ok, true);
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: [action(1, 'other')] }))).includes('unknown-surface'));
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: [action(1, 'board')] }))).includes('unknown-surface'));
   const nine = Array.from({ length: 9 }, (_, i) => action(i));
-  assert.ok(codes(validatePluginManifest(pageManifest({ pages, rowActions: nine }))).includes('too-many'));
-  const dup = [action(1), action(1)];
-  assert.ok(codes(validatePluginManifest(pageManifest({ pages, rowActions: dup }))).includes('duplicate-id'));
-  // 兼容写法 pageId / label；命令同样必须指向本插件的页面，最多 8 个
-  const alias = okValue(validatePluginManifest(pageManifest({ pages, rowActions: [{ id: 'x', label: 'X', pageId: 'main' }] })));
-  assert.deepEqual(alias.contributes.rowActions, [{ id: 'x', title: 'X', page: 'main' }]);
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { commands: [{ id: 'c', title: 'C', page: 'main' }] } }))).includes('page-required'));
-  const nineCmds = Array.from({ length: 9 }, (_, i) => action(i));
-  assert.ok(codes(validatePluginManifest(pageManifest({ pages, commands: nineCmds }))).includes('too-many'));
-  // 页面入口必须是声明过哈希的 .html / .js；图标只能从宿主白名单里挑
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { pages: [PAGE] } }))).includes('entry-not-in-assets'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ pages: [{ ...PAGE, entry: 'page.css' }] }))).includes('invalid-entry'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ pages: [{ ...PAGE, icon: 'sparkles' }] }))).includes('unknown-icon'));
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: nine }))).includes('too-many'));
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, actions: [action(1), action(1)] }))).includes('duplicate-id'));
+  // 旧画布字段一律不认
+  for (const key of ['pages', 'views', 'rowActions', 'commands'])
+    assert.ok(codes(validatePluginManifest(uiManifest({ surfaces, [key]: [] }))).includes('unknown-key'), key);
 });
 
 test('插件清单：Tier 1 只能声明式，不得读数据或写入；公开卡片位要求 public 上下文', () => {
@@ -146,11 +138,11 @@ test('插件清单：Tier 1 只能声明式，不得读数据或写入；公开�
   assert.ok(codes(validatePluginManifest(manifest({ ...widget, capabilities: { data: ['fx:rates'], contexts: ['public'] } }))).includes('public-private-data'));
 });
 
-test('能力矩阵：独立页、视图槽、应用内卡片与编辑器分区都要声明 app 上下文', () => {
+test('能力矩阵：原生界面、应用内卡片与编辑器分区都要声明 app 上下文', () => {
   const cronOnly = { capabilities: { data: [], contexts: ['cron'] } };
-  const VIEW = { id: 'v', slot: 'family.view', title: 'V', entry: 'page.html' };
-  for (const contributes of [{ pages: [PAGE] }, { views: [VIEW] }])
-    assert.ok(codes(validatePluginManifest(pageManifest(contributes, cronOnly))).includes('app-context-required'), JSON.stringify(contributes));
+  const VIEW = { id: 'v', slot: 'family.view', title: 'V' };
+  for (const contributes of [{ surfaces: [PAGE] }, { surfaces: [VIEW] }])
+    assert.ok(codes(validatePluginManifest(uiManifest(contributes, cronOnly))).includes('app-context-required'), JSON.stringify(contributes));
   assert.ok(
     codes(validatePluginManifest(manifest({ ...cronOnly, contributes: { cards: [{ id: 'c', slot: 'overview', title: 'C' }] } }))).includes(
       'app-context-required',
@@ -162,7 +154,7 @@ test('能力矩阵：独立页、视图槽、应用内卡片与编辑器分区�
     contributes: { cards: [{ id: 'w', slot: 'public.widget', title: 'W' }] },
   });
   assert.ok(!codes(validatePluginManifest(widgetOnly)).includes('app-context-required'));
-  assert.equal(validatePluginManifest(pageManifest({ views: [VIEW] }, { capabilities: { data: [], contexts: ['app'] } })).ok, true);
+  assert.equal(validatePluginManifest(uiManifest({ surfaces: [VIEW] }, { capabilities: { data: [], contexts: ['app'] } })).ok, true);
 });
 
 test('能力矩阵：出站白名单只认精确的公网 https://host', () => {
@@ -789,30 +781,21 @@ test('插件图标：白名单图标与随包 SVG 校验，拒绝外链 URL、�
   assert.equal(isSafeSvgIcon(`<svg>${'a'.repeat(PLUGIN_ICON_MAX_BYTES)}</svg>`), false);
 });
 
-test('原生页面视图槽：views 只许 Tier 2 / 3，校验数量、ID、槽位、标题、入口与资产，并按独立页同等标红', () => {
-  const VIEW = { id: 'calendar', slot: 'family.view', title: 'Calendar', entry: 'page.html' };
-  const ok = okValue(validatePluginManifest(pageManifest({ views: [VIEW, { ...VIEW, id: 'board', slot: 'family.mode' }] })));
-  assert.deepEqual(ok.contributes.views, [VIEW, { ...VIEW, id: 'board', slot: 'family.mode' }]);
-  // 嵌入视图跑在同款不透明来源沙箱帧里：与独立页同样有自导航风险
-  assert.deepEqual(ok.risk.reasons, ['nav-page-self-navigation']);
-  assert.equal(ok.risk.highRisk, true);
-  // 超限、重复 ID、非法 ID、未知槽位、标题超长、未知字段
-  const five = Array.from({ length: 5 }, (_, i) => ({ ...VIEW, id: `v${i}` }));
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: five }))).includes('too-many'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [VIEW, VIEW] }))).includes('duplicate-id'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [{ ...VIEW, id: 'Bad_ID' }] }))).includes('invalid-id'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [{ ...VIEW, slot: 'overview.main' }] }))).includes('unknown-value'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [{ ...VIEW, title: 'x'.repeat(41) }] }))).includes('invalid-name'));
-  assert.equal(validatePluginManifest(pageManifest({ views: [{ ...VIEW, title: 'x'.repeat(40) }] })).ok, true);
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [{ ...VIEW, extra: 1 }] }))).includes('unknown-key'));
-  // 入口必须是规范化的 .html / .js，且在 assets 里声明过哈希
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [{ ...VIEW, entry: 'page.css' }] }))).includes('invalid-entry'));
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [{ ...VIEW, entry: '../page.html' }] }))).includes('invalid-entry'));
-  assert.ok(codes(validatePluginManifest(manifest({ contributes: { views: [VIEW] } }))).includes('entry-not-in-assets'));
-  // Tier 1 不得声明
-  assert.ok(codes(validatePluginManifest(pageManifest({ views: [VIEW] }, { tier: 1 }))).includes('tier1-not-declarative'));
-  assert.deepEqual(
-    assessPluginRisk({ tier: 2, capabilities: { data: [], writes: [], contexts: ['app'], egress: [] }, contributes: { views: [VIEW as never] } }).reasons,
-    ['nav-page-self-navigation'],
-  );
+test('原生界面：surfaces 只许 Tier 2 / 3，校验数量、ID、插槽、标题、尺寸与引用', () => {
+  const VIEW = { id: 'calendar', slot: 'family.view', title: 'Calendar' };
+  const check = (surface: Record<string, unknown>) => validatePluginManifest(uiManifest({ surfaces: [surface] }));
+  assert.equal(check(VIEW).ok, true);
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces: Array.from({ length: 13 }, (_, i) => ({ ...VIEW, id: `v${i}` })) }))).includes('too-many'));
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces: [VIEW, VIEW] }))).includes('duplicate-id'));
+  assert.ok(codes(check({ ...VIEW, id: 'Bad_ID' })).includes('invalid-id'));
+  assert.ok(codes(check({ ...VIEW, slot: 'overview.main' })).includes('unknown-value'));
+  assert.ok(codes(check({ ...VIEW, title: 'x'.repeat(41) })).includes('invalid-name'));
+  assert.equal(check({ ...VIEW, title: { default: 'Calendar', 'zh-CN': '日历' } }).ok, true);
+  assert.equal(check({ ...VIEW, title: { 'zh-CN': '日历' } }).ok, false);
+  assert.ok(codes(check({ ...VIEW, extra: 1 })).includes('unknown-key'));
+  // size 只给 sheet
+  assert.equal(check({ ...VIEW, size: 'narrow' }).ok, false);
+  assert.equal(check({ ...VIEW, slot: 'sheet', size: 'narrow' }).ok, true);
+  assert.ok(codes(check({ ...VIEW, slot: 'subscription.section', when: { refs: 'none' } })).includes('unknown-refs'));
+  assert.ok(codes(validatePluginManifest(uiManifest({ surfaces: [VIEW] }, { tier: 1 }))).includes('tier1-not-declarative'));
 });

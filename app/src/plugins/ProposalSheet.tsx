@@ -7,10 +7,31 @@ import { useEffect, useState } from 'react';
 import { cycleLabel, LIFETIME_BILL_MONTHS } from '../../../shared/billing.ts';
 import { cnDateFull, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
+import type { Cycle } from '../../../shared/types.ts';
 import { Sheet } from '../components/overlays.tsx';
 import { Cell, Group } from '../components/ui.tsx';
 
 export const CONFIRM_COOLDOWN_MS = 500;
+
+/** 确认按钮何时可点：从卡片真正可见起算满 500 ms；页面切到后台重新计时。键盘与触摸一样受限（按钮是禁用态） */
+export function useArmed(): boolean {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      setArmed(false);
+      if (document.visibilityState === 'visible') timer = setTimeout(() => setArmed(true), CONFIRM_COOLDOWN_MS);
+    };
+    arm();
+    document.addEventListener('visibilitychange', arm);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', arm);
+    };
+  }, []);
+  return armed;
+}
 
 export interface ShareRuleView {
   fee: number;
@@ -41,12 +62,23 @@ export type ShareChange =
   | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[] }
   | { kind: 'waiver'; member: string; date: string; periods: string[] };
 
+/** 与服务端 PaymentChange 同形：新记的一笔付款 */
+export interface PaymentChange {
+  date: string;
+  amount: number;
+  currency: string;
+  kind?: 'refund' | 'adjust' | 'failed';
+  settled?: { amount: number; currency: string };
+}
+
 export interface ProposalDiff {
   field: string;
   before?: unknown;
   after?: unknown;
-  added?: unknown[];
+  added?: number;
   removed?: number;
+  payments?: PaymentChange[];
+  settledPast?: number;
   share?: ShareChange[];
 }
 
@@ -95,13 +127,17 @@ const FIELD_KEYS = new Set([
   'phases',
   'share',
 ]);
+const fieldLabel = (field: string) => (FIELD_KEYS.has(field) ? t(`plugins.proposal.field.${field}`) : field === 'nextDue' ? t('core.renewal.nextDue') : field);
 
 /** 动作徽标：只认宿主已知的动作，未知的显示原样标识（不会来自插件文案，服务端已白名单） */
 const actionLabel = (a: string) => ((ACTIONS as readonly string[]).includes(a) ? t(`plugins.proposal.action.${a}`) : a);
 
-/** 差异里的值：短文字原样，对象按紧凑 JSON 截断；都是宿主算出的数据，不是插件文案 */
-function show(v: unknown): string {
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** 差异里的值：日期与周期按语言写，短文字原样，对象按紧凑 JSON 截断；都是宿主算出的数据，不是插件文案 */
+function show(v: unknown, field?: string): string {
   if (v === undefined || v === null || v === '') return t('plugins.cap.none');
+  if (isDate(v)) return cnDateFull(v);
+  if (field === 'cycle') return cycleLabel(v as Cycle);
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
   const s = JSON.stringify(v);
   return s.length > 120 ? `${s.slice(0, 119)}…` : s;
@@ -205,12 +241,24 @@ function ShareRow({ c }: { c: ShareChange }) {
 
 function DiffRow({ d }: { d: ProposalDiff }) {
   if (d.share) return d.share.length ? d.share.map((c, i) => <ShareRow key={`${c.kind}:${i}`} c={c} />) : null;
-  const label = FIELD_KEYS.has(d.field) ? t(`plugins.proposal.field.${d.field}`) : d.field;
+  const label = fieldLabel(d.field);
+  if (d.payments)
+    return (
+      <>
+        {d.payments.map((p, i) => (
+          <Cell key={i} label={p.kind ? t(`core.paymentKind.${p.kind}`) : label}>
+            <Lines lines={[money(p.amount, p.currency), cnDateFull(p.date), p.settled && money(p.settled.amount, p.settled.currency)]} />
+          </Cell>
+        ))}
+        {!!d.settledPast && <Cell label={t('plugins.proposal.settledPast')}>{d.settledPast}</Cell>}
+        {!!d.removed && <Cell label={label}>{t('plugins.proposal.removed', { count: d.removed })}</Cell>}
+      </>
+    );
   if (d.added !== undefined || d.removed !== undefined) {
     return (
       <Cell label={label}>
         <span className="plg-diff">
-          {d.added?.length ? t('plugins.proposal.added', { count: d.added.length }) : null}
+          {d.added ? t('plugins.proposal.added', { count: d.added }) : null}
           {d.removed ? ` ${t('plugins.proposal.removed', { count: d.removed })}` : null}
         </span>
       </Cell>
@@ -219,9 +267,9 @@ function DiffRow({ d }: { d: ProposalDiff }) {
   return (
     <Cell label={label}>
       <span className="plg-diff">
-        {d.before !== undefined && <s>{show(d.before)}</s>}
+        {d.before !== undefined && <s>{show(d.before, d.field)}</s>}
         {d.before !== undefined && ' → '}
-        <strong>{show(d.after)}</strong>
+        <strong>{show(d.after, d.field)}</strong>
       </span>
     </Cell>
   );
@@ -241,21 +289,14 @@ function StepRows({ step }: { step: ProposalStep }) {
   );
 }
 
-export function ProposalSheet({ proposal, onConfirm, onReject }: { proposal: ProposalView; onConfirm: () => Promise<void>; onReject: () => void }) {
+export function ProposalSheet({ proposal, onConfirm, onReject }: { proposal: ProposalView; onConfirm: () => void; onReject: () => void }) {
   const steps: ProposalStep[] = proposal.steps?.length ? proposal.steps : [proposal];
-  const [armed, setArmed] = useState(false);
+  const armed = useArmed();
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setArmed(true), CONFIRM_COOLDOWN_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  const confirm = async () => {
+  // 发出后一直保持忙碌：卡片由宿主在拿到结果后撤下
+  const confirm = () => {
     setBusy(true);
-    try {
-      await onConfirm();
-    } finally {
-      setBusy(false);
-    }
+    onConfirm();
   };
   return (
     <Sheet
@@ -268,7 +309,7 @@ export function ProposalSheet({ proposal, onConfirm, onReject }: { proposal: Pro
           <button type="button" className="btn" onClick={onReject} disabled={busy}>
             {t('plugins.proposal.reject')}
           </button>
-          <button type="button" className="btn primary" disabled={!armed || busy} onClick={() => void confirm()}>
+          <button type="button" className="btn primary" disabled={!armed || busy} onClick={confirm}>
             {t('plugins.proposal.confirm')}
           </button>
         </>

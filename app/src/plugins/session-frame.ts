@@ -7,7 +7,8 @@ export interface PluginSource {
   /** 取入口脚本（调用方负责哈希核对） */
   source: () => Promise<string>;
   handlers: Record<string, CallHandler>;
-  strings?: Record<string, string>;
+  /** 插件自己的文案；连接时取一次 */
+  strings?: () => Promise<Record<string, string>>;
   /** 强制走第三级宿主页（验证用） */
   host?: boolean;
 }
@@ -17,9 +18,9 @@ export function framePluginHost(plugin: PluginSource): PluginHost {
     pluginId: plugin.pluginId,
     handlers: plugin.handlers,
     async connect(sid, onMessage) {
-      const [frame, source] = await Promise.all([workerFrame(plugin.pluginId, { host: plugin.host }), plugin.source()]);
+      const [frame, source, strings] = await Promise.all([workerFrame(plugin.pluginId, { host: plugin.host }), plugin.source(), plugin.strings?.()]);
       const level = frame.mode === 'host' ? 'worker-host' : `sandbox-${frame.worker}`;
-      return envelopeLink(framePort(frame), { sid, nonce: frame.nonce, source, strings: plugin.strings, level }, onMessage);
+      return envelopeLink(framePort(frame), { sid, nonce: frame.nonce, source, strings, level }, onMessage);
     },
   };
 }

@@ -82,7 +82,6 @@
     "contexts": "Executa em",
     "egress": "Envia para",
     "none": "Nenhum",
-    "pageNavigate": "A página pode navegar para fora",
     "title": "Permissões",
     "scope": {
       "overviewSummary": "Resumo geral",
@@ -140,7 +139,6 @@
     "low": "Risco baixo",
     "reason": {
       "executable-data-read": "Executa código que pode ler os dados do registro",
-      "nav-page-self-navigation": "Abre uma página própria que pode navegar para fora e enviar dados lidos a sites externos",
       "data-read-with-egress": "Pode ler dados e enviar solicitações para fora",
       "webhook-fixed-destination": "Envia lembretes para um servidor fixo",
       "proposal-write": "Pode propor alterações no registro, e cada uma precisa da sua confirmação",
@@ -176,10 +174,7 @@
     "section": "Plugins"
   },
   "page": {
-    "failed": "Não foi possível carregar esta página do plugin",
-    "retry": "Tentar de novo",
-    "readsData": "Lê dados do registro",
-    "toast": "{name}: {text}"
+    "readsData": "Lê dados do registro"
   },
   "proposal": {
     "title": "Revisar alteração",
@@ -189,6 +184,7 @@
     "new": "Nova",
     "added": "Adicionados: {count}",
     "removed": "Removidos: {count}",
+    "settledPast": "Cobranças anteriores registradas",
     "action": {
       "create_subscription": "Adicionar assinatura",
       "update_subscription": "Editar assinatura",
@@ -324,8 +320,24 @@
     "cancel": "Cancelar",
     "done": "Comprovante anexado"
   },
-  "officialView": {
-    "bundles": "Pacotes",
-    "calendar": "Calendário"
+  "surface": {
+    "loading": "Carregando",
+    "queued": "Aguardando outra tela de plugin ser liberada",
+    "retry": "Tentar novamente",
+    "discard": "Descartar as alterações não salvas?",
+    "discardOk": "Descartar",
+    "invalid": "Digite um número válido",
+    "locked": "Resultado desconhecido. Confira seu livro antes de enviar de novo",
+    "source": "Do plugin {name} ({id})",
+    "failed": "Esta tela do plugin falhou",
+    "noCapacity": "Feche ou salve outra tela de plugin primeiro",
+    "suspended": "O plugin falhou várias vezes e foi desativado nesta visita",
+    "hung": "O plugin parou de responder e foi encerrado",
+    "flood": "O plugin enviou mensagens demais e foi encerrado",
+    "stopped": "O plugin está desativado",
+    "submitTimeout": "O plugin não atualizou a tempo. Nada foi enviado, tente novamente",
+    "submitChanged": "Os valores mudaram. Confira e toque de novo",
+    "reloadFailed": "Falha ao atualizar. Exibindo o conteúdo anterior",
+    "handlerFailed": "A ação não foi concluída"
   }
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { t } from '../../shared/i18n.ts';
 import type { AppState, Settings, Subscription } from '../../shared/types.ts';
 import { sortNav } from './router.ts';
-import { commandsFor, pagesFor, pluginPagePath, type PluginSnapshot } from './plugins/runtime.ts';
+import { actionsFor, pluginPagePath, surfacesFor, titleOf, type ActionEntry, type PluginSnapshot } from './plugins/runtime.ts';
 
 /** 路由页面能用到的 App 级数据与弹窗入口 */
 export interface AppContext {
@@ -82,15 +82,15 @@ const PLUGIN_ICON = 'file';
 
 /** 全部插件页入口；安全模式或没有启用的插件时为空。active：简写地址 plugins/<插件 ID> 算在第一页上 */
 export function pluginNav(snap: PluginSnapshot): Array<NavEntry & { active: (route: string) => boolean }> {
-  const pages = pagesFor(snap);
-  return pages.map(({ plugin, page }) => {
-    const path = pluginPagePath(plugin.id, page.id);
-    const first = pages.find((x) => x.plugin.id === plugin.id)?.page.id === page.id;
+  const pages = surfacesFor(snap, 'nav.page');
+  return pages.map(({ plugin, surface }) => {
+    const path = pluginPagePath(plugin.id, surface.id);
+    const first = pages.find((x) => x.plugin.id === plugin.id)?.surface.id === surface.id;
     return {
       group: 'plugin',
       path,
-      label: page.title,
-      icon: page.icon ?? PLUGIN_ICON,
+      label: titleOf(surface.title),
+      icon: surface.icon ?? PLUGIN_ICON,
       active: (route: string) => route === path || (first && route === `plugins/${encodeURIComponent(plugin.id)}`),
     };
   });
@@ -99,14 +99,13 @@ export function pluginNav(snap: PluginSnapshot): Array<NavEntry & { active: (rou
 /** 实际显示的插件页入口：与核心模块共用 hiddenNav */
 export const shownPluginNav = (snap: PluginSnapshot, hiddenNav: string[] | undefined) => pluginNav(snap).filter((e) => !hiddenNav?.includes(e.path));
 
-/** ⌘K 里的插件命令；不受侧栏显隐影响 */
-export function pluginCommands(snap: PluginSnapshot): Array<{ key: string; label: string; source: string; icon: string; path: string }> {
-  const pages = pagesFor(snap);
-  return commandsFor(snap).map(({ plugin, command }) => ({
-    key: `cmd:${plugin.id}/${command.id}`,
-    label: command.title,
-    source: plugin.manifest.name,
-    icon: pages.find((x) => x.plugin.id === plugin.id && x.page.id === command.page)?.page.icon ?? PLUGIN_ICON,
-    path: pluginPagePath(plugin.id, command.page),
+/** ⌘K 里的插件动作；不受侧栏显隐影响 */
+export function pluginCommands(snap: PluginSnapshot): Array<{ key: string; label: string; source: string; icon: string; entry: ActionEntry }> {
+  return actionsFor(snap, 'palette').map((entry) => ({
+    key: `cmd:${entry.plugin.id}/${entry.action.id}`,
+    label: titleOf(entry.action.title),
+    source: entry.plugin.manifest.name,
+    icon: entry.action.icon ?? entry.surface.icon ?? PLUGIN_ICON,
+    entry,
   }));
 }

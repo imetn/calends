@@ -82,7 +82,6 @@
     "contexts": "Çalıştığı yer",
     "egress": "Gönderdiği yer",
     "none": "Yok",
-    "pageNavigate": "Sayfa dışarı yönlenebilir",
     "title": "İzinler",
     "scope": {
       "overviewSummary": "Genel özet",
@@ -140,7 +139,6 @@
     "low": "Düşük risk",
     "reason": {
       "executable-data-read": "Kayıt verilerini okuyabilen kod çalıştırır",
-      "nav-page-self-navigation": "Kendi sayfasını açar, dışarı yönlenebilir ve okuduğu verileri harici sitelere gönderebilir",
       "data-read-with-egress": "Veri okuyup dışarı istek gönderebilir",
       "webhook-fixed-destination": "Hatırlatmaları sabit bir sunucuya gönderir",
       "proposal-write": "Deftere değişiklik önerebilir, her biri onayınızı gerektirir",
@@ -176,10 +174,7 @@
     "section": "Eklentiler"
   },
   "page": {
-    "failed": "Bu eklenti sayfası yüklenemedi",
-    "retry": "Tekrar dene",
-    "readsData": "Defter verilerini okur",
-    "toast": "{name}: {text}"
+    "readsData": "Defter verilerini okur"
   },
   "proposal": {
     "title": "Değişikliği incele",
@@ -189,6 +184,7 @@
     "new": "Yeni",
     "added": "Eklenen: {count}",
     "removed": "Kaldırılan: {count}",
+    "settledPast": "Kaydedilen geçmiş ödemeler",
     "action": {
       "create_subscription": "Abonelik ekle",
       "update_subscription": "Aboneliği düzenle",
@@ -324,8 +320,24 @@
     "cancel": "İptal",
     "done": "Makbuz eklendi"
   },
-  "officialView": {
-    "bundles": "Paketler",
-    "calendar": "Takvim"
+  "surface": {
+    "loading": "Yükleniyor",
+    "queued": "Başka bir eklenti görünümünün boşalması bekleniyor",
+    "retry": "Yeniden dene",
+    "discard": "Kaydedilmemiş değişiklikler silinsin mi?",
+    "discardOk": "Sil",
+    "invalid": "Geçerli bir sayı girin",
+    "locked": "Sonuç bilinmiyor. Yeniden göndermeden önce defterinizi kontrol edin",
+    "source": "{name} eklentisi ({id})",
+    "failed": "Eklenti görünümünde hata oluştu",
+    "noCapacity": "Önce başka bir eklenti görünümünü kapatın veya kaydedin",
+    "suspended": "Eklenti sürekli hata verdi ve bu ziyaret için kapatıldı",
+    "hung": "Eklenti yanıt vermediği için durduruldu",
+    "flood": "Eklenti çok fazla ileti gönderdiği için durduruldu",
+    "stopped": "Eklenti kapalı",
+    "submitTimeout": "Eklenti zamanında güncellenmedi. Hiçbir şey gönderilmedi, yeniden deneyin",
+    "submitChanged": "Tutarlar değişti. Kontrol edip tekrar basın",
+    "reloadFailed": "Yenilenemedi. Önceki içerik gösteriliyor",
+    "handlerFailed": "İşlem tamamlanmadı"
   }
 }

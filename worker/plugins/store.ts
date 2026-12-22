@@ -24,6 +24,7 @@ import {
 } from '../../shared/plugin-contract.ts';
 import type { Env } from '../env.ts';
 import { HttpError } from '../http.ts';
+import { knownRevokedIds } from './github.ts';
 
 export type PluginStatus = 'enabled' | 'disabled' | 'missing_assets' | 'error';
 /** 来源：official 只由服务端在官方目录安装时写入；registry 是验签目录；其余都是 local */
@@ -187,13 +188,21 @@ const parseObj = (s: string | null): Record<string, unknown> => {
   }
 };
 
+/** 已存清单按现行规则是否仍然成立；不成立的插件保留清单与数据，但不能启用或回滚到它 */
+export const manifestValid = (m: unknown) => validatePluginManifest(m, { allowReserved: true }).ok;
+
 function fromRow(r: PluginRow): InstalledPlugin {
+  const manifest = JSON.parse(r.manifest) as PluginManifest;
+  const stored = (['enabled', 'disabled', 'missing_assets', 'error'].includes(r.status) ? r.status : 'error') as PluginStatus;
+  const valid = manifestValid(manifest);
+  const lastError = valid ? r.last_error : 'invalid_manifest';
   return {
     id: r.id,
     version: r.version,
     tier: (r.tier === 2 || r.tier === 3 ? r.tier : 1) as 1 | 2 | 3,
-    status: (['enabled', 'disabled', 'missing_assets', 'error'].includes(r.status) ? r.status : 'error') as PluginStatus,
-    manifest: JSON.parse(r.manifest) as PluginManifest,
+    // 停用的保持停用，升级到新版后不会被顺带打开
+    status: valid || stored === 'disabled' ? stored : 'error',
+    manifest,
     sourceType: asSourceType(r.source_type),
     ...(r.source_ref ? { sourceRef: r.source_ref } : {}),
     sourceConfig: parseObj(r.source_config),
@@ -201,7 +210,7 @@ function fromRow(r: PluginRow): InstalledPlugin {
     grantedCaps: JSON.parse(r.granted_caps) as PluginCapabilities,
     installedAt: r.installed_at,
     updatedAt: r.updated_at,
-    ...(r.last_error ? { lastError: r.last_error } : {}),
+    ...(lastError ? { lastError } : {}),
   };
 }
 
@@ -533,8 +542,9 @@ export interface PluginPreview {
 function validated(raw: unknown): PluginManifest & { risk: PluginRisk } {
   const r = validatePluginManifest(raw);
   if (!r.ok) throw issuesError('invalid_manifest', r.issues);
-  // 声明卡片的可执行插件必须带入口脚本，否则装上也算不出任何卡片
-  if (r.value.tier >= 2 && r.value.contributes.cards?.length && !r.value.main) throw issuesError('invalid_manifest', [{ path: 'main', code: 'main-required' }]);
+  // 声明卡片或界面的可执行插件必须带入口脚本，否则装上什么也画不出来
+  if (r.value.tier >= 2 && (r.value.contributes.cards?.length || r.value.contributes.surfaces?.length) && !r.value.main)
+    throw issuesError('invalid_manifest', [{ path: 'main', code: 'main-required' }]);
   return r.value;
 }
 
@@ -770,7 +780,9 @@ interface RevisionRow {
 async function mustRevision(env: Env, id: string): Promise<{ row: RevisionRow; manifest: PluginManifest; grantedCaps: PluginCapabilities }> {
   const row = await env.DB.prepare('SELECT * FROM plugin_revisions WHERE plugin_id = ?1').bind(id).first<RevisionRow>();
   if (!row) throw bad('no previous version to roll back to', 'no_rollback_available', 404);
-  return { row, manifest: JSON.parse(row.manifest) as PluginManifest, grantedCaps: JSON.parse(row.granted_caps) as PluginCapabilities };
+  const manifest = JSON.parse(row.manifest) as PluginManifest;
+  if (!manifestValid(manifest)) throw bad('the previous version is no longer supported', 'invalid_manifest', 409);
+  return { row, manifest, grantedCaps: JSON.parse(row.granted_caps) as PluginCapabilities };
 }
 
 export interface RollbackPreview {
@@ -889,6 +901,7 @@ export async function rollbackPlugin(env: Env, id: string, b: { expectedCurrentV
 export async function setPluginEnabled(env: Env, id: string, enabled: boolean): Promise<InstalledPlugin> {
   const p = await mustGet(env, id);
   if (enabled) {
+    if (!manifestValid(p.manifest)) throw bad('this version is no longer supported', 'invalid_manifest', 409);
     if (p.status === 'missing_assets' && !(await PluginAssetStore.complete(env, id, p.manifest))) throw bad('plugin assets are missing', 'missing_assets', 409);
     const cfg = effectiveConfig(p);
     if (!cfg.ok) {
@@ -1110,7 +1123,7 @@ export interface EntityFieldError {
 
 /**
  * 编辑页插件分区的数据：逐个插件按它声明的 editorSections Schema 校验并重建，全部通过才返回写入语句（含 plugin_data_rev 推进）。
- * 未启用、没声明分区或带了未声明分区的插件一律拒绝；任何一处不合格都返回字段错误，不写入任何东西。
+ * 未启用、已撤销、没声明分区或带了未声明分区的插件一律拒绝；任何一处不合格都返回字段错误，不写入任何东西。
  */
 export async function prepareEntityWrites(
   env: Env,
@@ -1120,13 +1133,13 @@ export async function prepareEntityWrites(
 ): Promise<{ ok: true; stmts: D1PreparedStatement[] } | { ok: false; fieldErrors: EntityFieldError[] }> {
   checkEntityTarget(entityType, entityId);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, fieldErrors: [{ pluginId: '', path: '$', code: 'not-object' }] };
-  const { plugins } = await listPlugins(env);
+  const [{ plugins }, revoked] = await Promise.all([listPlugins(env), knownRevokedIds(env)]);
   const errors: EntityFieldError[] = [];
   const stmts: D1PreparedStatement[] = [];
   for (const [pluginId, entry] of Object.entries(raw as EntityInput)) {
     const p = plugins.find((x) => x.id === pluginId);
     const sections = p?.manifest.contributes.editorSections ?? [];
-    if (!p || !canWrite(p, 'plugin:entity') || !sections.length) {
+    if (!p || revoked.has(p.id) || !canWrite(p, 'plugin:entity') || !sections.length) {
       errors.push({ pluginId, path: '$', code: 'plugin-unavailable' });
       continue;
     }

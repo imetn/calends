@@ -175,3 +175,8 @@ calends.card('summary', (input) => {
     ...(notes.length ? { note: notes.join(' / ') } : {}),
   };
 });
+
+// 占位界面：只说明现状，不展示任何数据
+calends.surface('bundles', {
+  render: ({ t }) => ui.Text({ text: t('bundles.pending') }),
+});

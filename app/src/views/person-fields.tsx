@@ -6,7 +6,7 @@ import { Picker } from '../components/Picker.tsx';
 import { Icon } from '../components/icons.tsx';
 import { Seg } from '../components/inputs.tsx';
 import { go } from '../router.ts';
-import { familyViewPath, pluginViewKey, usePlugins, viewTitle, viewsFor } from '../plugins/runtime.ts';
+import { familyViewPath, pluginViewKey, surfacesFor, titleOf, usePlugins } from '../plugins/runtime.ts';
 import { savePerson } from '../store.ts';
 import { contactText } from '../components/Contact.tsx';
 import './people-list.css';
@@ -45,7 +45,7 @@ export async function linkPerson(
 
 /** 合租页顶部的分段：合租 / 人；有插件贡献 family.mode 时插在两者之间，没有时与原来完全一样 */
 export function FamilyTabs({ tab }: { tab: string }) {
-  const modes = viewsFor(usePlugins(), 'family.mode');
+  const modes = surfacesFor(usePlugins(), 'family.mode');
   if (!modes.length)
     return (
       <Seg
@@ -58,7 +58,7 @@ export function FamilyTabs({ tab }: { tab: string }) {
         ]}
       />
     );
-  const paths = new Map(modes.map(({ plugin, view }) => [pluginViewKey(plugin.id, view.id), familyViewPath(plugin.id, view.id)]));
+  const paths = new Map(modes.map(({ plugin, surface }) => [pluginViewKey(plugin.id, surface.id), familyViewPath(plugin.id, surface.id)]));
   return (
     <Seg
       small
@@ -66,7 +66,7 @@ export function FamilyTabs({ tab }: { tab: string }) {
       onChange={(v) => go(v === 'people' ? 'family/people' : v === 'plans' ? 'family' : (paths.get(v) ?? 'family'))}
       options={[
         ['plans', t('people.tab.plans')],
-        ...modes.map(({ plugin, view }) => [pluginViewKey(plugin.id, view.id), viewTitle(plugin, view)] as [string, string]),
+        ...modes.map(({ plugin, surface }) => [pluginViewKey(plugin.id, surface.id), titleOf(surface.title)] as [string, string]),
         ['people', t('people.tab.people')],
       ]}
     />

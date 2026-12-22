@@ -75,7 +75,7 @@ const hostFor = (pluginId: string, source: string) =>
     source: async () => source,
     handlers,
     host: forceHost,
-    strings: { 'collect.title': '收款', confirm: '确认收款', total: '合计', date: '收款日期' },
+    strings: async () => ({ 'collect.title': '收款', confirm: '确认收款', total: '合计', date: '收款日期' }),
   });
 const hosts = {
   collect: hostFor('demo-collect', collectSource),

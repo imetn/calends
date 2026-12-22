@@ -29,7 +29,8 @@ const VIEWS = {
   'views/Detail.tsx': ['Detail'],
   'views/Editor.tsx': ['Editor'],
   'views/Review.tsx': ['Review'],
-  'plugins/PluginPageView.tsx': ['PluginPageView', 'PluginSandboxFrame'],
+  'plugins/PluginPage.tsx': ['PluginPage'],
+  'plugins/PluginHostLayer.tsx': ['PluginHostLayer'],
 };
 
 /** 源码里的 react：服务端渲染时读当前快照，App 的状态可由测试改写，副作用收集起来按需执行 */
@@ -117,7 +118,7 @@ const stubs = {
          export const loadPlugins = async () => {};`,
       );
     });
-    b.onLoad({ filter: /app\/src\/(views\/[A-Za-z]+|plugins\/PluginPageView)\.tsx$/ }, (a) => {
+    b.onLoad({ filter: /app\/src\/(views\/[A-Za-z]+|plugins\/(PluginPage|PluginHostLayer))\.tsx$/ }, (a) => {
       const file = a.path.slice(src.length + 1);
       if (!VIEWS[file]) return;
       return virtual(

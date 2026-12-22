@@ -8,8 +8,8 @@
 // 名册里的名字与候选列表）一律换成固定的错误码与不含任何账本文字的说明再交给插件。
 import { TOOLS } from '../ai/mcp-tools.ts';
 import { confirmationArgs } from '../ai/assistant.ts';
-import type { Tool, ToolCtx } from '../ai/tool-kit.ts';
-import { memberAboard, memberFeePoint, todayIn } from '../../shared/billing.ts';
+import { allPayments, type Tool, type ToolCtx } from '../ai/tool-kit.ts';
+import { cashChargesBetween, memberAboard, memberFeePoint, todayIn } from '../../shared/billing.ts';
 import { proxyOnlyPeople } from '../../shared/plugin-mask.ts';
 import type { AppState, Person, ShareMember, Subscription } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
@@ -17,6 +17,7 @@ import { HttpError } from '../http.ts';
 import { RevConflictError, loadState, saveLedgerEdit } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
 import { canonicalJson, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
+import { assertNotRevoked } from './github.ts';
 
 /** 开放的动作：都只新增或修改，不删除任何东西 */
 export const PROPOSAL_ACTIONS = [
@@ -46,11 +47,24 @@ export interface DiffEntry {
   field: string;
   before?: unknown;
   after?: unknown;
-  /** 数组字段（付款、阶段、应收等）只列新增与删除的条目数 */
-  added?: unknown[];
+  /** 数组字段（阶段、价格历程等）只列新增与删除的条目数 */
+  added?: number;
   removed?: number;
+  /** field 为 payments 时：逐笔列出新记的付款（不截断任何金额），取代 added */
+  payments?: PaymentChange[];
+  /** field 为 payments 时：原本按周期推算、这次一并落成记录的过往扣款笔数 */
+  settledPast?: number;
   /** field 为 share 时：宿主逐项列出的合租变化（不截断任何金额），取代 before / after */
   share?: ShareChange[];
+}
+
+export interface PaymentChange {
+  date: string;
+  /** 退款为负 */
+  amount: number;
+  currency: string;
+  kind?: 'refund' | 'adjust' | 'failed';
+  settled?: { amount: number; currency: string };
 }
 
 /**
@@ -130,6 +144,7 @@ const canWrite = (p: InstalledPlugin | undefined): p is InstalledPlugin =>
 async function proposer(env: Env, pluginId: string): Promise<InstalledPlugin> {
   const p = (await listPlugins(env)).plugins.find((x) => x.id === pluginId);
   if (!canWrite(p)) throw bad('plugin may not propose changes', 'forbidden', 403);
+  await assertNotRevoked(env, pluginId);
   return p;
 }
 
@@ -213,28 +228,64 @@ function parseSteps(body: unknown): Array<{ action: ProposalAction; args: Record
 
 /** 数组字段的差异：按规范 JSON 比较条目 */
 function arrayDiff(before: unknown[], after: unknown[]): Pick<DiffEntry, 'added' | 'removed'> {
-  const b = before.map(canonicalJson);
-  const a = after.map(canonicalJson);
-  const added = after.filter((_, i) => !b.includes(a[i])).slice(0, 10);
-  const removed = before.filter((_, i) => !a.includes(b[i])).length;
-  return { added, ...(removed ? { removed } : {}) };
+  const b = new Set(before.map(canonicalJson));
+  const a = new Set(after.map(canonicalJson));
+  const added = [...a].filter((x) => !b.has(x)).length;
+  const removed = [...b].filter((x) => !a.has(x)).length;
+  return { ...(added ? { added } : {}), ...(removed ? { removed } : {}) };
 }
 
+/**
+ * 付款的差异，跨阶段一并看。记第一笔时宿主会把此前按周期推算的扣款落成记录：那些只报笔数，
+ * 提案自己记的这一笔（named）和其他新付款逐笔列出日期与金额，用户确认前看得到写的是什么。
+ */
+function diffPayments(before: Subscription | undefined, after: Subscription, today: string, named?: { date: string; amount: number }): DiffEntry | undefined {
+  const old = new Set((before ? allPayments(before) : []).map(canonicalJson));
+  const next = allPayments(after);
+  const kept = new Set(next.map(canonicalJson));
+  const fresh = next.filter((p) => !old.has(canonicalJson(p)));
+  const removed = [...old].filter((x) => !kept.has(x)).length;
+  if (!fresh.length && !removed) return undefined;
+  const same = (p: { date: string; amount: number }, q: { date: string; amount: number }) => p.date === q.date && Math.abs(p.amount - q.amount) < 0.005;
+  const inferred = before ? cashChargesBetween(before, before.start, today, today).filter((c) => !c.projected) : [];
+  const target = named && fresh.findLast((p) => p.date === named.date && Math.abs(Math.abs(p.amount) - named.amount) < 0.005);
+  const listed = fresh.filter((p) => p === target || p.kind || p.settled || !inferred.some((c) => same(c, p)));
+  const past = fresh.length - listed.length;
+  return {
+    field: 'payments',
+    payments: listed.map((p) => ({
+      date: p.date,
+      amount: p.amount,
+      currency: p.currency ?? (after.phases?.find((x) => x.payments?.includes(p)) ?? after).currency,
+      ...(p.kind ? { kind: p.kind } : {}),
+      ...(p.settled ? { settled: p.settled } : {}),
+    })),
+    ...(past ? { settledPast: past } : {}),
+    ...(removed ? { removed } : {}),
+  };
+}
+const withoutPayments = (list: unknown): unknown[] => (Array.isArray(list) ? list.map((p) => ({ ...(p as object), payments: undefined })) : []);
+
 /** 订阅前后的字段差异（宿主生成）；updatedAt / createdAt 不算，避免跨午夜确认误报冲突 */
-export function diffSubscription(before: Subscription | undefined, after: Subscription): DiffEntry[] {
+export function diffSubscription(before: Subscription | undefined, after: Subscription, today: string, named?: { date: string; amount: number }): DiffEntry[] {
   const b = (before ?? {}) as Record<string, unknown>;
   const a = after as unknown as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => k !== 'updatedAt' && k !== 'createdAt').sort();
   const out: DiffEntry[] = [];
   for (const k of keys) {
-    if (canonicalJson(b[k]) === canonicalJson(a[k])) continue;
+    if (k === 'payments' || canonicalJson(b[k]) === canonicalJson(a[k])) continue;
     if (k === 'share') {
       out.push({ field: 'share', share: diffShare(before?.share, after.share) });
       continue;
     }
-    if (Array.isArray(b[k]) || Array.isArray(a[k])) out.push({ field: k, ...arrayDiff((b[k] as unknown[]) ?? [], (a[k] as unknown[]) ?? []) });
+    if (k === 'phases') {
+      const d = arrayDiff(withoutPayments(b[k]), withoutPayments(a[k]));
+      if (d.added || d.removed) out.push({ field: k, ...d });
+    } else if (Array.isArray(b[k]) || Array.isArray(a[k])) out.push({ field: k, ...arrayDiff((b[k] as unknown[]) ?? [], (a[k] as unknown[]) ?? []) });
     else out.push({ field: k, ...(b[k] !== undefined ? { before: b[k] } : {}), ...(a[k] !== undefined ? { after: a[k] } : {}) });
   }
+  const payments = diffPayments(before, after, today, named);
+  if (payments) out.unshift(payments);
   return out;
 }
 
@@ -469,7 +520,12 @@ async function previewBatch(env: Env, input: Array<{ action: ProposalAction; arg
     const view: ProposalStepView = {
       action,
       summary: { subscriptionId: after.id, subscriptionName: after.name, isNew: !original.has(after.id) },
-      diff: diffSubscription(prev, after),
+      diff: diffSubscription(
+        prev,
+        after,
+        today,
+        action === 'record_payment' ? { date: typeof args.date === 'string' ? args.date : today, amount: Math.abs(Number(args.amount)) } : undefined,
+      ),
       ...(receipt ? { createdReceiptId: receipt.id } : {}),
       ...(isNewMember ? { createdMemberId: r.member!.id as string } : {}),
     };
@@ -644,17 +700,33 @@ export async function confirmProposal(
   const hash = legacy ? await legacyHash(row.action, pv.steps[0].args, pv.steps[0].view.diff) : await batchHash(pv);
   if (!sameTargets || hash !== row.payload_hash) throw bad('the proposal no longer matches the ledger', 'write_conflict', 409);
   const nowIso = new Date(now).toISOString();
+  const results = pv.steps.map((s) => s.result);
+  // 结果和账本同一个 batch 落库：确认的回应丢了，也能凭提案号查回来
+  const keep = env.DB.prepare('UPDATE plugin_proposals SET payload = ?2 WHERE id = ?1').bind(row.id, JSON.stringify({ ...payload, results }));
   // 存储层会给订阅记 updatedAt：写副本
   const patch: Partial<AppState> = { subscriptions: pv.changed.map((s) => ({ ...s })), ...(pv.people ? { people: pv.people } : {}) };
   try {
-    await saveLedgerEdit(env, patch, [], [], st.rev, ticketStmts(env, row.id, nowIso));
+    await saveLedgerEdit(env, patch, [], [], st.rev, [...ticketStmts(env, row.id, nowIso), keep]);
   } catch (e) {
     if (isUsedConflict(e)) throw bad('proposal already used', 'proposal_used', 409);
     if (e instanceof RevConflictError || e instanceof WriteConflict) throw bad('the ledger changed, try again', 'write_conflict', 409);
     if (e instanceof HttpError) throw e;
-    throw bad('the proposal cannot be applied to the ledger', 'invalid_proposal');
+    // 其余异常说不清写没写（提交后回应丢了也会走到这里）：先按票据查；查不到就回 5xx，绝不说成「没写」，否则用户重提会重复入账
+    const saved = await proposalResult(env, row.id).catch(() => undefined);
+    if (!saved?.results) throw bad('the result of this confirmation is unknown', 'result_unknown', 503);
   }
-  return { confirmed: true, proposalId: row.id, results: pv.steps.map((s) => s.result) };
+  return { confirmed: true, proposalId: row.id, results };
+}
+
+/**
+ * 查一张提案有没有写入账本：只有确认成功的票据带结果。confirmed: false 只表示「现在还看不到写入」，
+ * 确认请求可能仍在途中，调用方不能当作没写。结果随票据在过期一小时后清掉。
+ */
+export async function proposalResult(env: Env, proposalId: string): Promise<{ confirmed: boolean; proposalId: string; results?: ProposalResult[] }> {
+  const row = await env.DB.prepare('SELECT payload FROM plugin_proposals WHERE id = ?1').bind(proposalId).first<{ payload: string }>();
+  if (!row) throw bad('proposal not found', 'not_found', 404);
+  const { results } = JSON.parse(row.payload) as { results?: ProposalResult[] };
+  return results ? { confirmed: true, proposalId, results } : { confirmed: false, proposalId };
 }
 
 /** 用户拒绝：票据作废，不写账本 */

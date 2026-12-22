@@ -37,10 +37,10 @@ import { CarSheet } from './carpool/CarSheet.tsx';
 import { newSub } from './editor/new-sub.ts';
 import { defaultSeats, ConvertSheet } from './carpool/ConvertSheet.tsx';
 import { CarFacts } from './carpool/CarSheet.tsx';
-import { pluginViewKey, usePlugins, viewTitle, viewsFor } from '../plugins/runtime.ts';
+import { pluginViewKey, surfacesFor, titleOf, usePlugins } from '../plugins/runtime.ts';
 
 // 插件贡献的 family.view 视图：只在选中时才加载沙箱帧；没装插件时整段都不会执行
-const PluginSandboxFrame = lazy(() => import('../plugins/PluginPageView.tsx').then((m) => ({ default: m.PluginSandboxFrame })));
+const PluginSurface = lazy(() => import('../plugins/surfaces.tsx').then((m) => ({ default: m.PluginSurface })));
 
 export function Carpool({ state, today, onOpen }: { state: AppState; today: string; onOpen: (s: Subscription) => void }) {
   const base = state.settings.baseCurrency;
@@ -87,9 +87,9 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
   const phone = usePhone();
   const view = phone ? 'grid' : savedView;
   // 插件视图只在本次浏览里记住；插件停用、卸载或进安全模式时自动回到卡片
-  const pluginViews = viewsFor(usePlugins(), 'family.view');
+  const pluginViews = surfacesFor(usePlugins(), 'family.view');
   const [pluginPick, setPluginPick] = useState<string | null>(null);
-  const found = pluginPick ? pluginViews.find((v) => pluginViewKey(v.plugin.id, v.view.id) === pluginPick) : undefined;
+  const found = pluginPick ? pluginViews.find((v) => pluginViewKey(v.plugin.id, v.surface.id) === pluginPick) : undefined;
   const nextBy = new Map(all.map((s) => [s.id, nextCharge(viewOf(s), today) ?? '9999-12-31']));
   const nextOf = (s: Subscription) => nextBy.get(s.id)!;
   // 待收合计（本位币）：算不出（缺汇率或缺金额）的一笔让合计为 NaN，只写「待收」，不写成少收的金额。每辆车与顶部合计同一算法
@@ -177,7 +177,7 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
         {!empty && pluginViews.length > 0 && (
           <Seg
             small
-            value={picked ? pluginViewKey(picked.plugin.id, picked.view.id) : view}
+            value={picked ? pluginViewKey(picked.plugin.id, picked.surface.id) : view}
             onChange={(v: string) => {
               if (v.startsWith('plugin:')) setPluginPick(v);
               else {
@@ -188,7 +188,7 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
             options={[
               ['grid', t('list.view.grid')] as [string, string],
               ...(phone ? [] : [['list', t('list.view.list')] as [string, string]]),
-              ...pluginViews.map((v) => [pluginViewKey(v.plugin.id, v.view.id), viewTitle(v.plugin, v.view)] as [string, string]),
+              ...pluginViews.map((v) => [pluginViewKey(v.plugin.id, v.surface.id), titleOf(v.surface.title)] as [string, string]),
             ]}
           />
         )}
@@ -196,16 +196,7 @@ export function Carpool({ state, today, onOpen }: { state: AppState; today: stri
       <div className="page fade-in stack">
         {picked && (
           <Suspense fallback={null}>
-            <PluginSandboxFrame
-              plugin={picked.plugin}
-              entry={picked.view.entry}
-              title={viewTitle(picked.plugin, picked.view)}
-              frameKey={`view:${picked.view.slot}:${picked.view.id}`}
-              contextExtra={{ slot: picked.view.slot, viewId: picked.view.id }}
-              showSource
-              state={state}
-              today={today}
-            />
+            <PluginSurface plugin={picked.plugin} surface={picked.surface} frame="page" />
           </Suspense>
         )}
         {!picked && !empty && (

@@ -9,45 +9,33 @@ npm install --save-dev @calends/plugin-sdk
 ```
 
 ```ts
-import { bridge, compareSemver, defineCard, defineManifest, isStrictSemver, verifyCalendsSignature } from '@calends/plugin-sdk';
+import { compareSemver, defineCard, defineManifest, isStrictSemver, verifyCalendsSignature } from '@calends/plugin-sdk';
 ```
 
 ## What is in it
 
-| Export                                                                                                                                          | Use                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `defineManifest(manifest)`                                                                                                                      | Typed identity helper for `bundle.json` manifests, including `collections` |
-| `defineCard(id, fn)`                                                                                                                            | Registers a Tier 2 card inside the sandbox Worker                          |
-| `bridge()`                                                                                                                                      | Typed `window.calends` inside a `nav.page`, plus `onThemeChange(cb)`       |
-| `verifyCalendsSignature(secret, headers, body)`                                                                                                 | Checks Tier 3 request signatures on your server                            |
-| `compareSemver(a, b)`, `isStrictSemver(v)`                                                                                                      | The exact strict SemVer 2.0.0 rules the host uses for `manifest.version`   |
-| `DATA_SCOPES`, `WRITE_SCOPES`, `PLUGIN_CONTEXTS`, `PAGE_THEME_TOKENS`, `PAGE_ICONS`, `EXTENSION_POINTS`, `PROPOSAL_ACTIONS`, `HOST_CONFIG_KEYS` | Vocabulary constants, kept identical to the host by a repository test      |
-| `PluginCollectionDecl`, `PluginRecord`, `RecordQueryFilter`, `RecordQueryResult`, `RecordBatchOp`, `RecordBatchResult`                          | Plugin records                                                             |
-| `PageContext`, `PageThemeTokens`, `PageThemeEvent`, `ToastTone`, `NavigateTarget`, `PluginProjection`                                           | Page bridge and data projections                                           |
-| `Tier3Protocol`                                                                                                                                 | Request and response bodies of the remote hooks                            |
+| Export                                                                                                                     | Use                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `defineManifest(manifest)`                                                                                                 | Typed identity helper for `bundle.json` manifests, including `collections` |
+| `defineCard(id, fn)`                                                                                                       | Registers a Tier 2 card inside the sandbox Worker                          |
+| `verifyCalendsSignature(secret, headers, body)`                                                                            | Checks Tier 3 request signatures on your server                            |
+| `compareSemver(a, b)`, `isStrictSemver(v)`                                                                                 | The exact strict SemVer 2.0.0 rules the host uses for `manifest.version`   |
+| `DATA_SCOPES`, `WRITE_SCOPES`, `PLUGIN_CONTEXTS`, `PAGE_ICONS`, `EXTENSION_POINTS`, `PROPOSAL_ACTIONS`, `HOST_CONFIG_KEYS` | Vocabulary constants, kept identical to the host by a repository test      |
+| `PluginCollectionDecl`, `PluginRecord`, `RecordQueryFilter`, `RecordQueryResult`, `RecordBatchOp`, `RecordBatchResult`     | Plugin records                                                             |
+| `PluginSurfaceDecl`, `PluginActionDecl`, `ProposalOutcome`, `PluginProjection`                                             | Surfaces, actions, proposals and data projections                          |
+| `Tier3Protocol`                                                                                                            | Request and response bodies of the remote hooks                            |
 
 ## Tiers
 
-| Tier | What it can ship                                                                                                      | Runs where                                           |
-| ---- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 1    | Themes, locale packs, service catalogs, declarative webhooks                                                          | Host only, no plugin code                            |
-| 2    | `CardSpec` cards, editor sections, `nav.page` pages with `plugin_records`, `row.action`, `palette.command`, proposals | Sandboxed iframe or Worker with `connect-src 'none'` |
-| 3    | `remote.fxProvider`, `notifyChannel`, `backupStore`, `importerParser`, `outbox`                                       | Your HTTPS server, called by the host                |
+| Tier | What it can ship                                                                             | Runs where                                 |
+| ---- | -------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 1    | Themes, locale packs, service catalogs, declarative webhooks                                 | Host only, no plugin code                  |
+| 2    | `CardSpec` cards, editor sections, native surfaces with `plugin_records`, actions, proposals | Sandboxed Worker with `connect-src 'none'` |
+| 3    | `remote.fxProvider`, `notifyChannel`, `backupStore`, `importerParser`, `outbox`              | Your HTTPS server, called by the host      |
 
-## Pages
+## Surfaces
 
-```ts
-import { bridge, type PluginRecord } from '@calends/plugin-sdk';
-
-const calends = bridge();
-const { today } = await calends.getContext();
-const { records } = await calends.records.query<{ name: string }>('packages', { idx1: 'active', limit: 50 });
-await calends.records.batch([{ op: 'put', collection: 'packages', recordId: 'p1', data: { name: 'Plan', status: 'active' }, expectedVersion: 0 }]);
-calends.onThemeChange(({ theme }) => (document.documentElement.dataset.theme = theme));
-await calends.ui.resize(document.getElementById('app')!.getBoundingClientRect().height);
-```
-
-Pages have no network access (`connect-src 'none'`) and no persistent browser storage. Store data with `kv` (`plugin:kv`) or `records` (`plugin:records`). Changes to the core ledger go through `propose(action, args)`, which the user confirms in a host sheet.
+`main.js` renders node trees for the surfaces the manifest declares; the host draws them with its own components. Plugin code has no DOM, no network and no persistent browser storage. Data goes through `kv` (`plugin:kv`) or `records` (`plugin:records`); changes to the core ledger go through `propose`, which the user confirms in a host sheet.
 
 ## Cards
 

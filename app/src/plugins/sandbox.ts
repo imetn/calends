@@ -229,8 +229,6 @@ function checkOutput(plugin: ClientPlugin, out: unknown, publicMode: boolean): C
 
 export interface CardContext {
   today: string;
-  /** 详情页卡片：当前订阅 */
-  subscriptionId?: string;
 }
 
 /** 应用内卡片：按插件授权投影数据（app 上下文），算出的 CardSpec 交给宿主原生渲染 */
@@ -241,7 +239,6 @@ export async function runCard(plugin: ClientPlugin, card: PluginCardDecl, state:
     cardId: card.id,
     today: ctx.today,
     locale: locale(),
-    ...(ctx.subscriptionId ? { subscriptionId: ctx.subscriptionId } : {}),
     // 插件自己的生效配置（不含密钥与宿主开关）；公开页快照不带
     config: withoutHostConfig(plugin.config),
     data,

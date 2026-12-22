@@ -1,40 +1,14 @@
-// 插件页桥接与 Worker 回退链的边界：引导页去掉 WebRTC、主题令牌只经 setProperty、同源 Worker 宿主页锁死 CSP，
-// 以及宿主侧的提示清洗、高度夹紧与令牌白名单；两个 Worker 引导脚本在 node:vm 里真实执行（降级链、nonce 绑定、前置脚本）。只用虚构数据。
+// 沙箱 Worker 回退链的边界：同源 Worker 宿主页锁死 CSP，两个 Worker 引导脚本在 node:vm 里真实执行（降级链、nonce 绑定、前置脚本）。只用虚构数据。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { PAGE_THEME_TOKENS, hasControlChar, isSafeTokenValue } from '../shared/plugin-contract.ts';
 import { WORKER_PRELUDE, pluginPreAuth } from '../worker/plugins/routes.ts';
 import { sandboxBootCsp, workerHostCsp } from '../worker/security-headers.ts';
-import {
-  PAGE_MAX_HEIGHT,
-  PAGE_MAX_PAYLOAD_BYTES,
-  PAGE_MIN_HEIGHT,
-  TOAST_MAX_CHARS,
-  MODAL_MIN_VISIBLE,
-  clampPageHeight,
-  cleanToast,
-  modalVeils,
-  modalViewport,
-  payloadBytes,
-  takeRate,
-} from '../app/src/plugins/bridge-limits.ts';
 
 // 沙箱全局里需要被删掉的构造器占位
 function Stub() {}
 
 const boot = async (name) => pluginPreAuth(new Request(`https://ledger.example/api/plugins/${name}`), {}, `/api/plugins/${name}`, false);
-
-test('页面引导页：删除并锁住 WebRTC 构造器，主题令牌只经 style.setProperty 写入', async () => {
-  const html = await (await boot('page-boot')).text();
-  for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) assert.ok(html.includes(`'${k}'`), k);
-  assert.match(html, /setProperty\(/);
-  assert.match(html, /calends:theme/);
-  // 不拼接样式表：没有 <style> 注入，也不写 textContent / innerHTML 到样式节点
-  assert.doesNotMatch(html, /createElement\(['"]style['"]\)/);
-  assert.doesNotMatch(html, /\.textContent\s*=\s*[^;]*--/);
-  for (const k of PAGE_THEME_TOKENS) assert.ok(html.includes(JSON.stringify(k)), k);
-});
 
 test('同源 Worker 宿主页：锁死的 CSP、仅同源嵌入、只认同源消息', async () => {
   const res = await boot('worker-host');
@@ -57,33 +31,6 @@ test('沙箱引导页：Worker 允许 blob: 与 data:，先探测再用，都不
   const html = await (await boot('sandbox-boot')).text();
   assert.match(html, /blocked: ?true/);
   assert.match(html, /worker blocked/);
-});
-
-test('主题令牌：白名单全是自定义属性，危险值一律拒绝', () => {
-  assert.ok(PAGE_THEME_TOKENS.length > 0);
-  for (const k of PAGE_THEME_TOKENS) assert.match(k, /^--[a-z0-9-]+$/);
-  for (const ok of ['#0a84ff', 'rgb(1 2 3 / 50%)', '12px', '-apple-system, "Segoe UI", sans-serif']) assert.equal(isSafeTokenValue(ok), true, ok);
-  for (const bad of ['', 'url(https://evil.example/x)', 'var(--x)', '@import "x"', 'red;background:red', 'a{b}', '<b>', 'a\\62', 'a\nb', 'x'.repeat(301), 5]) {
-    assert.equal(isSafeTokenValue(bad), false, String(bad));
-  }
-});
-
-test('宿主侧提示清洗：去控制与双向字符、超长与非法语气拒绝', () => {
-  assert.deepEqual(cleanToast('Saved\u202e 3 items\u0007', undefined), { text: 'Saved 3 items', tone: 'info' });
-  assert.equal(cleanToast('ok', 'warning').tone, 'warning');
-  assert.throws(() => cleanToast('ok', 'error'));
-  assert.throws(() => cleanToast('ok', 'danger'));
-  assert.throws(() => cleanToast('\u200e\u0000 ', 'info'));
-  assert.throws(() => cleanToast('x'.repeat(TOAST_MAX_CHARS + 1)));
-  assert.equal(cleanToast('x'.repeat(TOAST_MAX_CHARS)).text.length, TOAST_MAX_CHARS);
-  assert.throws(() => cleanToast({ toString: () => 'x' }));
-});
-
-test('宿主侧高度：夹到 [320, 8000]，非有限正数拒绝', () => {
-  assert.equal(clampPageHeight(10), PAGE_MIN_HEIGHT);
-  assert.equal(clampPageHeight(1e9), PAGE_MAX_HEIGHT);
-  assert.equal(clampPageHeight(640.4), 640);
-  for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, '400', null]) assert.throws(() => clampPageHeight(bad), String(bad));
 });
 
 // ---------- 引导脚本在 node:vm 里真实执行：blob / data / none 降级链、Worker 宿主 nonce、前置脚本 ----------
@@ -332,92 +279,4 @@ test('前置脚本：先断言不透明来源，再删掉联网入口与嵌套 W
   assert.equal(ok.after, 'undefined', '删掉后不能再赋值回来');
   assert.equal(typeof ok.calends.card, 'function');
   assert.ok(WORKER_PRELUDE.indexOf("self.origin!=='null'") < WORKER_PRELUDE.indexOf('__cards'), '来源断言是第一步');
-});
-
-test('页面引导页：禁止插件再嵌 iframe（createElement / createElementNS 拒绝、MutationObserver 摘除、contentWindow 读成 null）', async () => {
-  const html = await (await boot('page-boot')).text();
-  assert.match(html, /Document\.prototype, 'createElement'/);
-  assert.match(html, /Document\.prototype, 'createElementNS'/);
-  assert.match(html, /MutationObserver/);
-  assert.match(html, /HTMLIFrameElement\.prototype/);
-  assert.ok(html.indexOf("'createElement'") < html.indexOf('const mount'), '在挂载插件页面之前装好');
-});
-
-test('宿主侧提示字符集与 hasControlChar 对齐：\\u061c、零宽字符与 BOM 都去掉', () => {
-  for (const c of ['\u061c', '\u200b', '\u200c', '\u200d', '\ufeff', '\u202e', '\u2066']) {
-    assert.equal(hasControlChar(`a${c}b`), true, c.codePointAt(0).toString(16));
-    assert.equal(cleanToast(`a${c}b`).text, 'ab', c.codePointAt(0).toString(16));
-  }
-});
-
-test('宿主侧桥接限制：参数按序列化字节计、循环引用视为超限；频控滑动窗口对快捷键同样生效', () => {
-  assert.equal(payloadBytes({ a: 'x' }), 9);
-  assert.ok(payloadBytes({ s: 'x'.repeat(PAGE_MAX_PAYLOAD_BYTES) }) > PAGE_MAX_PAYLOAD_BYTES);
-  const loop = {};
-  loop.self = loop;
-  assert.equal(payloadBytes(loop), Number.POSITIVE_INFINITY);
-  const recent = [];
-  for (let i = 0; i < 20; i++) assert.equal(takeRate(recent, 1000, 20), true);
-  assert.equal(takeRate(recent, 1500, 20), false);
-  assert.equal(takeRate(recent, 2000, 20), true, '一秒后窗口滑过');
-});
-
-test('ui.setModal：引导页暴露 setModal 与 onModalDismiss，宿主回可见区域并用四条外围遮罩铺满帧外，遮罩与帧内同一令牌', async () => {
-  const html = await (await boot('page-boot')).text();
-  assert.match(html, /setModal: \(open\) => call\('ui\.setModal', \{ open: open === true \}\)/);
-  assert.match(html, /m\.type === 'modal-dismiss'/);
-  assert.match(html, /calends:modal-dismiss/);
-  assert.ok(PAGE_THEME_TOKENS.includes('--backdrop'));
-  for (const k of ['--gray-9', '--fill-2', '--unpaid-hatch', '--unpaid-line', '--unpaid-border', '--green', '--red'])
-    assert.ok(PAGE_THEME_TOKENS.includes(k), k);
-
-  // 帧在视口中间：可见区域从帧顶开始，高度到视口底边为止
-  assert.deepEqual(modalViewport({ top: 120, left: 260, right: 1240, bottom: 2400 }, 800), {
-    ok: true,
-    visibleTop: 0,
-    visibleHeight: 680,
-    viewportHeight: 800,
-  });
-  // 短页面（只有一张卡片，帧底高于视口底）：仍给足到视口底边的可用高度，插件才能撑开帧不裁切弹窗
-  assert.deepEqual(modalViewport({ top: 102, left: 292, right: 1248, bottom: 537 }, 800), {
-    ok: true,
-    visibleTop: 0,
-    visibleHeight: 698,
-    viewportHeight: 800,
-  });
-  // 帧已向上滚出 900 px：可见区域从帧内 900 px 处开始，占满整个视口
-  assert.deepEqual(modalViewport({ top: -900, left: 260, right: 1240, bottom: 1500 }, 800), {
-    ok: true,
-    visibleTop: 900,
-    visibleHeight: 800,
-    viewportHeight: 800,
-  });
-  // 帧几乎滚出：仍按最小可见高度居中，不把弹窗压扁
-  assert.equal(modalViewport({ top: 700, left: 0, right: 100, bottom: 1600 }, 800).visibleHeight, MODAL_MIN_VISIBLE);
-
-  // 四条遮罩正好铺满帧外：上条到帧顶，下条从帧底起，左右两条与帧等高
-  const rect = { top: 120, left: 260, right: 1240, bottom: 2400 };
-  const [top, bottom, left, right] = modalVeils(rect);
-  assert.deepEqual(top, { top: 0, left: 0, right: 0, height: 120 });
-  assert.deepEqual(bottom, { top: 2400, left: 0, right: 0, bottom: 0 });
-  assert.deepEqual(left, { top: 120, left: 0, width: 260, height: 2280 });
-  assert.deepEqual(right, { top: 120, left: 1240, right: 0, height: 2280 });
-  // 帧顶已滚出视口：上条高度为 0，左右两条从视口顶部开始
-  const scrolled = modalVeils({ top: -300, left: 260, right: 1240, bottom: 500 });
-  assert.equal(scrolled[0].height, 0);
-  assert.equal(scrolled[2].top, 0);
-  assert.equal(scrolled[2].height, 500);
-
-  const { readFileSync } = await import('node:fs');
-  const view = readFileSync(new URL('../app/src/plugins/PluginPageView.tsx', import.meta.url), 'utf8');
-  assert.match(view, /case 'ui\.setModal'/);
-  // 宿主确认卡或选图卡打开时外围遮罩让开；卸载与出错都复原滚动
-  assert.match(view, /modalOpen &&\s+veil &&\s+!proposal &&\s+!attach &&/);
-  assert.match(view, /root\.style\.overflow = prevOverflow/);
-  assert.match(view, /m\.type === 'error'\) \{\s+done = true;\s+setModalOpen\(false\)/);
-  const css = readFileSync(new URL('../app/src/plugins/plugins.css', import.meta.url), 'utf8');
-  assert.match(css, /\.plg-modal-veil \{[^}]*position: fixed;[^}]*background: var\(--backdrop\);/);
-  assert.match(css, /\.plg-page-frame\.plg-modal-open \{[^}]*border-radius: 0 !important;/);
-  const tokens = readFileSync(new URL('../app/src/design-tokens.css', import.meta.url), 'utf8');
-  assert.equal(tokens.match(/--backdrop: color-mix\(in srgb, var\(--black-a12\) \d+%, transparent\);/g)?.length, 2, 'light and dark backdrop');
 });

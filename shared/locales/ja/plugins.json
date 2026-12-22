@@ -82,7 +82,6 @@
     "contexts": "実行場所",
     "egress": "送信先",
     "none": "なし",
-    "pageNavigate": "ページが独自に遷移可能",
     "title": "権限",
     "scope": {
       "overviewSummary": "概要の集計",
@@ -140,7 +139,6 @@
     "low": "低リスク",
     "reason": {
       "executable-data-read": "台帳データを読み取るコードを実行します",
-      "nav-page-self-navigation": "独自ページが外部へ遷移でき、読み取った家計データを外部サイトへ送信する可能性があります",
       "data-read-with-egress": "データを読み取り外部へ送信できます",
       "webhook-fixed-destination": "固定のサーバーへリマインダーを送ります",
       "proposal-write": "台帳の変更を提案できます。毎回あなたの確認が必要です",
@@ -176,10 +174,7 @@
     "section": "プラグイン"
   },
   "page": {
-    "failed": "プラグインのページを読み込めませんでした",
-    "retry": "再試行",
-    "readsData": "台帳データを読み取ります",
-    "toast": "{name}：{text}"
+    "readsData": "台帳データを読み取ります"
   },
   "proposal": {
     "title": "変更の確認",
@@ -189,6 +184,7 @@
     "new": "新規",
     "added": "追加 {count} 件",
     "removed": "削除 {count} 件",
+    "settledPast": "あわせて記録する過去の支払い",
     "action": {
       "create_subscription": "サブスクリプションを追加",
       "update_subscription": "サブスクリプションを編集",
@@ -324,8 +320,24 @@
     "cancel": "キャンセル",
     "done": "証憑を添付しました"
   },
-  "officialView": {
-    "bundles": "セット",
-    "calendar": "カレンダー"
+  "surface": {
+    "loading": "読み込み中",
+    "queued": "他のプラグイン画面が空くのを待っています",
+    "retry": "再試行",
+    "discard": "未保存の変更を破棄しますか？",
+    "discardOk": "破棄",
+    "invalid": "有効な数値を入力してください",
+    "locked": "結果が不明です。再送信する前に台帳を確認してください",
+    "source": "プラグイン {name}（{id}）",
+    "failed": "プラグイン画面でエラーが発生しました",
+    "noCapacity": "先に他のプラグイン画面を閉じるか保存してください",
+    "suspended": "エラーが続いたため、今回の表示では停止しました",
+    "hung": "プラグインが応答しないため停止しました",
+    "flood": "メッセージが多すぎるためプラグインを停止しました",
+    "stopped": "プラグインは無効です",
+    "submitTimeout": "プラグインの更新が間に合いませんでした。送信していません。再試行してください",
+    "submitChanged": "金額が更新されました。確認してもう一度押してください",
+    "reloadFailed": "再読み込みに失敗しました。以前の内容を表示しています",
+    "handlerFailed": "操作は完了しませんでした"
   }
 }

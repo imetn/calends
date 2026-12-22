@@ -189,12 +189,12 @@ test('集合记录：创建、更新、CAS 冲突、软删除复活与硬删除�
   await installBundle(env2, { manifest: ledgerManifest({}, [{ id: 'notes', schema: itemSchema, indexes: ['title'] }]) });
   await rejects(putRecord(env2, PID, 'notes', 'n', { data: { title: '汉'.repeat(43) } }), 400, 'index_value_too_long');
   assert.equal(await count(env2, 'plugin_records'), 0);
-  // 插件停用：拒绝写入，读取照常
+  // 插件停用：读写一并拒绝
   await putRecord(env2, PID, 'notes', 'ok', { data: { title: 'ok' } });
   await env2.DB.prepare("UPDATE plugins SET status = 'disabled'").run();
   await env2.DB.prepare("UPDATE plugin_meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'plugin_rev'").run();
   await rejects(putRecord(env2, PID, 'notes', 'n2', { data: { title: 'x' } }), 403, 'forbidden');
-  assert.equal((await getRecord(env2, PID, 'notes', 'ok')).version, 1);
+  await rejects(getRecord(env2, PID, 'notes', 'ok'), 403, 'forbidden');
 });
 
 test('集合查询：类型保序索引、精确匹配、idx1 区间、四种排序与键集游标不丢行', async () => {
@@ -387,7 +387,8 @@ test('D1 内容寻址资源：200 KiB 中文与表情资源往返、按哈希去
     api: '^1.0',
     tier: 2,
     capabilities: { data: [], writes: [], contexts: ['app'], egress: [] },
-    contributes: { pages: [{ id: 'main', title: 'Main', entry: 'page.js' }] },
+    contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }] },
+    main: 'page.js',
     assets: { 'page.js': sha(big) },
     ...patch,
   });
@@ -413,7 +414,8 @@ test('D1 内容寻址资源：200 KiB 中文与表情资源往返、按哈希去
     installBundle(env, {
       manifest: pageManifest('dev.fictional.many', {
         assets: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, sha(v)])),
-        contributes: { pages: [{ id: 'main', title: 'Main', entry: 'a.js' }] },
+        contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }] },
+        main: 'a.js',
       }),
       assets: parts,
     }),
@@ -610,7 +612,8 @@ test('回滚资源保护：对象存储与 plugin_blobs 都保留回滚版本引
       api: '^1.0',
       tier: 2,
       capabilities: { data: [], writes: [], contexts: ['app'], egress: [] },
-      contributes: { pages: [{ id: 'main', title: 'Main', entry: 'page.js' }] },
+      contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }] },
+      main: 'page.js',
       assets: { 'page.js': sha(js) },
     });
     await installBundle(env, { manifest: m('1.0.0', js1), assets: { 'page.js': js1 } });
@@ -970,7 +973,8 @@ test('回归：complete() 核对内容字节与哈希，repair 覆盖损坏内�
     api: '^1.0',
     tier: 2,
     capabilities: { data: [], writes: [], contexts: ['app'], egress: [] },
-    contributes: { pages: [{ id: 'main', title: 'Main', entry: 'page.js' }] },
+    contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }] },
+    main: 'page.js',
     assets: { 'page.js': sha(js) },
   });
   for (const r2 of [false, true]) {

@@ -32,14 +32,15 @@ const plugin = (id, extra = {}) => ({
     name: `Name ${id}`,
     version: '1.0.0',
     main: 'main.js',
+    capabilities: { data: [], writes: [], contexts: ['app'], egress: [] },
     contributes: {
-      pages: [
-        { id: 'board', title: `Board ${id}`, icon: 'chart' },
-        { id: 'extra', title: `Extra ${id}` },
+      surfaces: [
+        { id: 'board', slot: 'nav.page', title: `Board ${id}`, icon: 'chart' },
+        { id: 'extra', slot: 'nav.page', title: `Extra ${id}` },
       ],
-      commands: [
-        { id: 'go', title: `Command ${id}`, page: 'board' },
-        { id: 'lost', title: 'Missing target', page: 'nope' },
+      actions: [
+        { id: 'go', on: 'palette', title: `Command ${id}`, opens: 'board' },
+        { id: 'lost', on: 'palette', title: 'Missing target', opens: 'nope' },
       ],
     },
   },
@@ -133,14 +134,14 @@ test('路由：每个地址渲染的页面、传入的数据，以及哪些页�
     ['wallet', 'Wallet', ['onOpen', 'state', 'today'], false],
     ['family', 'Carpool', ['onOpen', 'state', 'today'], true],
     ['family/people', 'PeopleView', ['onOpen', 'state', 'today'], true],
-    ['family/view/demo/x', 'FamilyPluginMode', ['route', 'state', 'today'], false],
+    ['family/view/demo/x', 'FamilyPluginMode', ['route', 'state'], false],
     ['behalf', 'ProxyPage', ['onOpen', 'state', 'today'], true],
     ['files', 'Files', ['onOpen', 'state', 'today'], false],
     ['assistant', 'Assistant', ['onOpen', 'state', 'switcher', 'today'], false],
     ['connect', 'Ai', ['state', 'switcher'], false],
     ['settings/public', 'PublicPageEditor', ['state'], true],
     ['settings/plugins', 'PluginsSettings', [], false],
-    ['plugins/demo/board', 'PluginPageView', ['route', 'state', 'today'], false],
+    ['plugins/demo/board', 'PluginPage', ['route', 'state'], false],
     ['oauth/authorize', 'OAuthAuthorize', ['state'], false],
   ];
   for (const [route, name, props, eager] of cases) {

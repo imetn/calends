@@ -82,7 +82,6 @@
     "contexts": "執行於",
     "egress": "傳送至",
     "none": "無",
-    "pageNavigate": "頁面可自行跳轉",
     "title": "權限",
     "scope": {
       "overviewSummary": "概覽統計",
@@ -140,7 +139,6 @@
     "low": "低風險",
     "reason": {
       "executable-data-read": "會執行程式並讀取帳本資料",
-      "nav-page-self-navigation": "獨立頁面可自行跳轉，能將讀到的帳本資料外傳至外部網站",
       "data-read-with-egress": "能讀取資料並向外傳送請求",
       "webhook-fixed-destination": "把提醒傳送到固定的伺服器",
       "proposal-write": "可提出帳務變更建議，每一筆都需要你確認",
@@ -176,10 +174,7 @@
     "section": "外掛"
   },
   "page": {
-    "failed": "外掛頁面無法載入",
-    "retry": "重試",
-    "readsData": "可讀取帳本資料",
-    "toast": "{name}：{text}"
+    "readsData": "可讀取帳本資料"
   },
   "proposal": {
     "title": "確認變更",
@@ -189,6 +184,7 @@
     "new": "新增",
     "added": "新增 {count} 筆",
     "removed": "刪除 {count} 筆",
+    "settledPast": "一併記下的過往扣款",
     "action": {
       "create_subscription": "新增訂閱",
       "update_subscription": "修改訂閱",
@@ -324,8 +320,24 @@
     "cancel": "取消",
     "done": "憑證已附加"
   },
-  "officialView": {
-    "bundles": "套餐",
-    "calendar": "日曆"
+  "surface": {
+    "loading": "載入中",
+    "queued": "等待其他外掛介面讓出位置",
+    "retry": "重試",
+    "discard": "放棄尚未儲存的修改？",
+    "discardOk": "放棄",
+    "invalid": "請輸入有效數字",
+    "locked": "結果未知，請先到帳本核對，勿重複送出",
+    "source": "來自外掛 {name}（{id}）",
+    "failed": "外掛介面發生錯誤",
+    "noCapacity": "請先關閉或儲存其他外掛介面",
+    "suspended": "外掛連續出錯，本次瀏覽已停用",
+    "hung": "外掛沒有回應，已停止",
+    "flood": "外掛訊息過多，已停止",
+    "stopped": "外掛已停用",
+    "submitTimeout": "外掛未及時更新，尚未送出，請重試",
+    "submitChanged": "金額已更新，請確認後再按一次",
+    "reloadFailed": "重新整理失敗，顯示的是先前的內容",
+    "handlerFailed": "操作未完成"
   }
 }

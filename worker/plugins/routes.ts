@@ -2,16 +2,16 @@
 // 登录前只开放两个：计算沙箱的引导页（不含任何账本数据）与公开页插件快照（只在开了公开页时，且只回复核过的静态卡片）。
 // 其余都在 worker/index.ts 的登录、同源与写守卫之后进入 pluginRoutes，响应带 x-calends-plugin-rev。
 import { t } from '../../shared/i18n.ts';
-import { PAGE_THEME_TOKENS, PLUGIN_KV_KEY_RE } from '../../shared/plugin-contract.ts';
+import { PLUGIN_KV_KEY_RE } from '../../shared/plugin-contract.ts';
 import { todayIn } from '../../shared/billing.ts';
 import type { Env } from '../env.ts';
 import { HttpError, readJson } from '../http.ts';
 import type { Digest } from '../notify.ts';
-import { sandboxBootCsp, sandboxPageCsp, workerHostCsp } from '../security-headers.ts';
+import { sandboxBootCsp, workerHostCsp } from '../security-headers.ts';
 import { getSettings } from '../store.ts';
 import { officialBundle, officialCatalog, officialIconSvg } from './catalog.ts';
 import { clearOutbox, retryOutbox, viewOutbox } from './outbox.ts';
-import { PROPOSAL_BODY_MAX_BYTES, confirmProposal, createProposal, rejectProposal } from './proposals.ts';
+import { PROPOSAL_BODY_MAX_BYTES, confirmProposal, createProposal, proposalResult, rejectProposal } from './proposals.ts';
 import { putPublicSnapshot, readPublicPlugins } from './public.ts';
 import { fetchCuratedRegistry, fetchOfficialRegistryBundle, fetchRegistryBundle, getOfficialRegistry, registrySource } from './registry.ts';
 import { assertNotRevoked, fetchGithubBundle, filterCommunity, getCommunity, knownRevokedIds, readAvailableUpdates, updatesFor } from './github.ts';
@@ -178,203 +178,6 @@ const BOOT_SCRIPT = `(() => {
 export const SANDBOX_BOOT_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>sandbox</title></head><body><script>${BOOT_SCRIPT}</script></body></html>`;
 
 /**
- * 独立插件页（nav.page）的引导页：同样是 sandbox="allow-scripts" 的不透明来源。只认父窗口的第一条 init：
- * 带来宿主核对过 SHA-256 的页面源码（html 或 js）、上下文与计算好的主题令牌。先删掉 WebRTC 入口、装好冻结的 window.calends 桥，
- * 再把 HTML 里的样式与内联脚本逐个插入执行（外链脚本、样式表与 <base> 一律丢弃，CSP 也不放行）。
- * 桥上每个调用都发给父窗口，由宿主按插件授权、超时、并发与频控处理（这里的检查只为早报错，宿主不信任它）；
- * 主题令牌只认白名单里的名字与安全的值，逐个 style.setProperty 写入，绝不拼接样式文本。⌘K 与 Esc 转给父窗口。
- */
-const PAGE_BOOT_SCRIPT = `(() => {
-  'use strict';
-  const MAX_CALL = 65536;
-  // WebRTC 能绕过 connect-src 直连外部：在插件代码运行前删掉并锁死
-  for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate']) {
-    try { delete window[k]; } catch {}
-    try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }); } catch {}
-  }
-  // 纵深防御：插件脚本不得再嵌一层 iframe（<iframe srcdoc> 里是一份全新的 window，带着完整的 WebRTC）。
-  // createElement / createElementNS 拒绝框架类标签，innerHTML 等途径插入的同类节点由 MutationObserver 立即摘掉，
-  // 且 iframe 的 contentWindow / contentDocument 一律读成 null
-  const FRAME_TAGS = new Set(['iframe', 'frame', 'frameset', 'object', 'embed', 'portal', 'fencedframe']);
-  const isFrameTag = (name) => FRAME_TAGS.has(String(name).toLowerCase().split(':').pop());
-  for (const [proto, method, tagArg] of [[Document.prototype, 'createElement', 0], [Document.prototype, 'createElementNS', 1]]) {
-    const orig = proto[method];
-    try {
-      Object.defineProperty(proto, method, {
-        value: function (...args) {
-          if (isFrameTag(args[tagArg])) throw new DOMException('frames are not allowed', 'NotSupportedError');
-          return orig.apply(this, args);
-        },
-        writable: false,
-        configurable: false,
-      });
-    } catch {}
-  }
-  if (typeof HTMLIFrameElement === 'function') {
-    for (const k of ['contentWindow', 'contentDocument']) {
-      try { Object.defineProperty(HTMLIFrameElement.prototype, k, { get: () => null, configurable: false }); } catch {}
-    }
-  }
-  const dropFrames = (root) => {
-    if (root.nodeType !== 1) return;
-    if (isFrameTag(root.tagName)) { root.remove(); return; }
-    for (const el of root.querySelectorAll('iframe, frame, frameset, object, embed, portal, fencedframe')) el.remove();
-  };
-  new MutationObserver((list) => {
-    for (const r of list) for (const n of r.addedNodes) dropFrames(n);
-  }).observe(document.documentElement, { childList: true, subtree: true });
-  const TOKENS = new Set(${JSON.stringify(PAGE_THEME_TOKENS)});
-  const BAD_VALUE = /url\\(|var\\(|@import|expression\\(|[;{}<>\\\\]|[\\u0000-\\u001f\\u007f]/i;
-  let nonce = null;
-  let seq = 0;
-  const pending = new Map();
-  const send = (msg) => parent.postMessage(msg, '*');
-  const call = (method, args) => new Promise((resolve, reject) => {
-    if (!nonce) return reject(new Error('not ready'));
-    let raw;
-    try { raw = JSON.stringify(args === undefined ? null : args); } catch { return reject(new Error('arguments must be JSON')); }
-    if (raw.length > MAX_CALL) return reject(new Error('arguments too large'));
-    const callId = 'c' + (++seq);
-    pending.set(callId, { resolve, reject });
-    send({ type: 'call', nonce, callId, method, args: JSON.parse(raw) });
-  });
-  let context = Object.freeze({});
-  const applyTokens = (raw) => {
-    const out = {};
-    if (!raw || typeof raw !== 'object') return out;
-    const root = document.documentElement.style;
-    for (const k of Object.keys(raw)) {
-      const v = raw[k];
-      if (!TOKENS.has(k) || typeof v !== 'string' || v.length > 300 || BAD_VALUE.test(v)) continue;
-      root.setProperty(k, v);
-      out[k] = v;
-    }
-    return out;
-  };
-  const setTheme = (theme, tokens, notify) => {
-    const applied = applyTokens(tokens);
-    context = Object.freeze({ ...context, theme: theme === 'dark' ? 'dark' : 'light', tokens: Object.freeze(applied) });
-    if (notify) dispatchEvent(new CustomEvent('calends:theme', { detail: { theme: context.theme, tokens: { ...applied } } }));
-  };
-  const str = (v) => String(v);
-  const records = Object.freeze({
-    query: (collection, filter) => call('records.query', { collection: str(collection), filter: filter && typeof filter === 'object' ? filter : {} }),
-    get: (collection, id) => call('records.get', { collection: str(collection), id: str(id) }),
-    put: (collection, id, data, expectedVersion) => call('records.put', { collection: str(collection), id: str(id), data, ...(expectedVersion === undefined ? {} : { expectedVersion }) }),
-    delete: (collection, id, opts) => call('records.delete', { collection: str(collection), id: str(id), ...(opts && typeof opts === 'object' ? { expectedVersion: opts.expectedVersion, hard: opts.hard === true } : {}) }),
-    batch: (ops) => call('records.batch', { ops }),
-  });
-  const kv = Object.freeze({
-    get: (key) => call('kvGet', { key: str(key) }),
-    set: (key, value) => call('kvSet', { key: str(key), value }),
-    delete: (key) => call('kvDelete', { key: str(key) }),
-  });
-  const ui = Object.freeze({
-    resize: (height) => call('ui.resize', { height: Number(height) }),
-    toast: (message, tone) => call('ui.toast', { message: str(message), ...(tone === undefined ? {} : { tone: str(tone) }) }),
-    navigate: (target) => call('ui.navigate', { subscriptionId: target && typeof target === 'object' ? str(target.subscriptionId) : '' }),
-    attachReceiptFiles: (targets) =>
-      call('ui.attachReceiptFiles', {
-        targets: Array.isArray(targets) ? targets.map((x) => (x && typeof x === 'object' ? { subId: str(x.subId), date: str(x.date), receiptId: str(x.receiptId) } : {})) : [],
-      }),
-    setModal: (open) => call('ui.setModal', { open: open === true }),
-    onModalDismiss: (fn) => {
-      if (typeof fn !== 'function') return () => {};
-      const h = () => { try { fn(); } catch {} };
-      addEventListener('calends:modal-dismiss', h);
-      return () => removeEventListener('calends:modal-dismiss', h);
-    },
-  });
-  const stepsOf = (steps) => (Array.isArray(steps) ? steps.map((x) => (x && typeof x === 'object' ? { action: str(x.action), args: x.args } : {})) : []);
-  const bridge = Object.freeze({
-    getContext: () => Promise.resolve(context),
-    getData: (opts) => call('getData', opts && typeof opts === 'object' ? { from: opts.from, to: opts.to } : {}),
-    kvGet: kv.get,
-    kvSet: kv.set,
-    kv,
-    records,
-    ui,
-    propose: (action, args) =>
-      action && typeof action === 'object'
-        ? call('propose', action.steps !== undefined ? { steps: stepsOf(action.steps) } : { action: str(action.action), args: action.args })
-        : call('propose', { action: str(action), args }),
-    proposeBatch: (steps) => call('propose', { steps: stepsOf(steps) }),
-  });
-  Object.defineProperty(window, 'calends', { value: bridge, writable: false, configurable: false });
-  const mount = (entry) => {
-    if (entry.kind === 'js') {
-      const s = document.createElement('script');
-      s.textContent = entry.source;
-      document.body.appendChild(s);
-      return;
-    }
-    const doc = new DOMParser().parseFromString(entry.source, 'text/html');
-    for (const el of doc.querySelectorAll('script[src], link, base, meta[http-equiv], iframe, object, embed, form')) el.remove();
-    for (const st of doc.head.querySelectorAll('style')) document.head.appendChild(document.importNode(st, true));
-    // 只执行插件页面自己的脚本：DOMParser 解析出的脚本不会运行，逐个换成新建的内联脚本
-    const scripts = [];
-    for (const node of [...doc.body.childNodes]) {
-      const n = document.importNode(node, true);
-      if (n.nodeType === 1) {
-        if (n.tagName === 'SCRIPT') scripts.push(n);
-        else scripts.push(...n.querySelectorAll('script'));
-      }
-      document.body.appendChild(n);
-    }
-    for (const st of doc.head.querySelectorAll('script')) {
-      const n = document.importNode(st, true);
-      document.body.appendChild(n);
-      scripts.push(n);
-    }
-    for (const old of scripts) {
-      const s = document.createElement('script');
-      s.textContent = old.textContent;
-      old.replaceWith(s);
-    }
-  };
-  addEventListener('message', (ev) => {
-    if (ev.source !== parent) return;
-    const m = ev.data;
-    if (!m || typeof m !== 'object' || typeof m.nonce !== 'string') return;
-    if (m.type === 'init') {
-      if (nonce) return;
-      if (!m.entry || (m.entry.kind !== 'html' && m.entry.kind !== 'js') || typeof m.entry.source !== 'string') return;
-      nonce = m.nonce;
-      const c = m.context && typeof m.context === 'object' ? JSON.parse(JSON.stringify(m.context)) : {};
-      delete c.tokens;
-      context = Object.freeze(c);
-      setTheme(c.theme, m.tokens, false);
-      try { mount(m.entry); send({ type: 'mounted', nonce }); } catch { send({ type: 'error', nonce }); }
-      return;
-    }
-    if (m.nonce !== nonce) return;
-    if (m.type === 'theme') {
-      setTheme(m.theme, m.tokens, true);
-      return;
-    }
-    if (m.type === 'modal-dismiss') {
-      dispatchEvent(new CustomEvent('calends:modal-dismiss'));
-      return;
-    }
-    if (m.type !== 'reply' || typeof m.callId !== 'string') return;
-    const p = pending.get(m.callId);
-    if (!p) return;
-    pending.delete(m.callId);
-    if (m.ok) p.resolve(m.value);
-    else p.reject(new Error(typeof m.error === 'string' ? m.error : 'failed'));
-  });
-  addEventListener('keydown', (e) => {
-    const k = (e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k' ? 'k' : e.key === 'Escape' ? 'Escape' : '';
-    if (!k || !nonce) return;
-    e.preventDefault();
-    send({ type: 'shortcut', nonce, key: k, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
-  }, true);
-  send({ type: 'ready' });
-})();`;
-
-export const PAGE_BOOT_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>plugin</title><style>html,body{margin:0;background:transparent;font:14px/1.5 system-ui,sans-serif;color-scheme:light dark}</style></head><body><script>${PAGE_BOOT_SCRIPT}</script></body></html>`;
-
-/**
  * 第三级 Worker 宿主：只在沙箱帧里任何 Worker 都起不来时（实测 WebKit）使用。页面本身不带 sandbox（否则同样起不来），
  * 但锁死 CSP：只许内联脚本与 data: Worker、不许联网、不许嵌页面与提交表单。页面上只跑下面这段宿主代码，绝不执行插件代码：
  * 插件源码只交给 data: Worker（不透明来源、继承 connect-src 'none'，前置脚本再断言一次），500 ms 到点自己也 terminate。
@@ -448,7 +251,6 @@ const bootHeaders = (csp: string) => ({
 export async function pluginPreAuth(req: Request, env: Env, path: string, dev: boolean): Promise<Response | undefined> {
   if (req.method !== 'GET') return undefined;
   if (path === `${PREFIX}/sandbox-boot`) return new Response(SANDBOX_BOOT_HTML, { headers: bootHeaders(sandboxBootCsp()) });
-  if (path === `${PREFIX}/page-boot`) return new Response(PAGE_BOOT_HTML, { headers: bootHeaders(sandboxPageCsp()) });
   if (path === `${PREFIX}/worker-host`)
     return new Response(WORKER_HOST_HTML, { headers: { ...bootHeaders(workerHostCsp()), 'x-frame-options': 'SAMEORIGIN' } });
   if (path === `${PREFIX}/public`) {
@@ -533,7 +335,7 @@ const manifestIdOf = (b: Record<string, unknown>): unknown =>
   b.manifest && typeof b.manifest === 'object' && !Array.isArray(b.manifest) ? (b.manifest as Record<string, unknown>).id : undefined;
 
 /** 已吊销的插件在这些子路径上一律 403：资源（卡片脚本与页面源码）、重新启用、宿主授权与一切会让插件代码再跑起来的入口 */
-const REVOKED_BLOCKED = /^(?:assets\/|rollback(?:\/preview)?$|proposals$|fx\/sync$|import\/parse$|webhook\/test$|public-snapshot$)/;
+const REVOKED_BLOCKED = /^(?:assets\/|rollback(?:\/preview)?$|proposals$|kv(?:\/|$)|records(?:\/|$)|fx\/sync$|import\/parse$|webhook\/test$|public-snapshot$)/;
 
 /** 已登录的插件接口；调用前已通过登录、同源与写守卫 */
 export async function pluginRoutes(req: Request, env: Env, path: string): Promise<Response> {
@@ -706,6 +508,8 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     return json({ plugin: await view(env, p) }, 201);
   }
   const proposal = /^\/proposals\/([0-9a-f-]{36})\/(confirm|reject)$/.exec(sub);
+  const outcome = /^\/proposals\/([0-9a-f-]{36})$/.exec(sub);
+  if (outcome && method === 'GET') return json(await proposalResult(env, outcome[1]));
   if (proposal && method === 'POST') return json(proposal[2] === 'confirm' ? await confirmProposal(env, proposal[1]) : await rejectProposal(env, proposal[1]));
   const entity = /^\/entity\/([a-z]+)\/([\w-]{1,100})$/.exec(sub);
   if (entity) {

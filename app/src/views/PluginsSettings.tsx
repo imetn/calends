@@ -38,7 +38,7 @@ import {
 } from '../components/ui-icons.tsx';
 import { Cell, Group, IconButton, Toolbar } from '../components/ui.tsx';
 import { SchemaField } from '../plugins/EditorSchemaSection.tsx';
-import { exitSafeMode, loadPlugins, notePluginRev, pluginPagePath, safeMode, usePlugins, type ClientPlugin } from '../plugins/runtime.ts';
+import { exitSafeMode, familyViewPath, loadPlugins, notePluginRev, pluginPagePath, safeMode, usePlugins, type ClientPlugin } from '../plugins/runtime.ts';
 import { resetSandbox } from '../plugins/sandbox.ts';
 import { href } from '../router.ts';
 import { run, toast } from '../toast.ts';
@@ -126,12 +126,8 @@ const SCOPE_KEYS: Record<string, string> = {
 
 const capLabel = (raw: string) => (Object.hasOwn(SCOPE_KEYS, raw) ? t(`plugins.cap.scope.${SCOPE_KEYS[raw]}`) : raw);
 
-function Capabilities({ c, hasPage }: { c: PluginManifest['capabilities']; hasPage: boolean }) {
-  const egress = c.egress.length
-    ? c.egress.map((u) => ({ label: u, raw: u, mono: true }))
-    : hasPage
-      ? [{ label: t('plugins.cap.pageNavigate'), mono: false }]
-      : [];
+function Capabilities({ c }: { c: PluginManifest['capabilities'] }) {
+  const egress = c.egress.map((u) => ({ label: u, raw: u, mono: true }));
   const rows: Array<[string, Array<{ label: string; raw?: string; mono?: boolean }>, boolean]> = [
     [t('plugins.cap.data'), c.data.map((x) => ({ label: capLabel(x), raw: x })), false],
     [t('plugins.cap.writes'), c.writes.map((x) => ({ label: capLabel(x), raw: x })), false],
@@ -278,7 +274,7 @@ function InstallSheet({ pending, hasActiveTheme, onClose }: { pending: Pending; 
           </div>
         )}
         <Group>
-          <Capabilities c={m.capabilities} hasPage={!!m.contributes.pages?.length || !!m.contributes.views?.length} />
+          <Capabilities c={m.capabilities} />
           <Cell label={t('plugins.field.tier')}>{t('plugins.tier', { tier: m.tier })}</Cell>
           {m.author && !pending.official && <Cell label={t('plugins.field.author')}>{m.author}</Cell>}
         </Group>
@@ -467,16 +463,16 @@ type Category = 'all' | 'appearance' | 'views' | 'notify' | 'data';
 /** 按顺序取第一个命中的类型：决定卡片兜底图标与底部标签 */
 const KIND_KEYS: Array<[Kind, string[]]> = [
   ['theme', ['themes', 'locales', 'catalogs']],
-  ['page', ['pages', 'views']],
+  ['page', ['surfaces']],
   ['card', ['cards']],
-  ['card', ['editorSections', 'rowActions', 'commands', 'collections']],
+  ['card', ['editorSections', 'actions', 'collections']],
   ['notify', ['webhooks', 'remote.notifyChannel', 'remote.outbox']],
   ['fx', ['remote.fxProvider']],
   ['import', ['remote.importerParser', 'remote.backupStore']],
 ];
 const CATEGORY_KEYS: Record<Exclude<Category, 'all'>, string[]> = {
   appearance: ['themes', 'locales', 'catalogs'],
-  views: ['cards', 'pages', 'views', 'editorSections', 'rowActions', 'commands', 'collections'],
+  views: ['cards', 'surfaces', 'actions', 'editorSections', 'collections'],
   notify: ['webhooks', 'remote.notifyChannel', 'remote.outbox'],
   data: ['remote.importerParser', 'remote.fxProvider', 'remote.backupStore'],
 };
@@ -491,7 +487,7 @@ function KindIcon({ kind, sum, size }: { kind: Kind; sum?: Record<string, number
   if (kind === 'notify') return <Waves size={size} />;
   if (kind === 'fx') return <Coins size={size} />;
   if (kind === 'import') return <ArrowDownToLine size={size} />;
-  return sum && !sum.cards && (sum.pages || sum.views) ? <Layers size={size} /> : <ChartPie size={size} />;
+  return sum && !sum.cards && sum.surfaces ? <Layers size={size} /> : <ChartPie size={size} />;
 }
 
 /** 插件图标：优先随包 SVG（只经 <img> + sandbox CSP 隔离展示），其次清单声明的内置图标白名单，最后按贡献类型兜底 */
@@ -669,7 +665,7 @@ function ConfigSheet({
           </Group>
         )}
         <Group title={t('plugins.cap.title')}>
-          <Capabilities c={p.manifest.capabilities} hasPage={!!p.manifest.contributes.pages?.length || !!p.manifest.contributes.views?.length} />
+          <Capabilities c={p.manifest.capabilities} />
         </Group>
         <RemoteGroup p={p} />
         {onRollback && p.hasRollback && (
@@ -758,16 +754,12 @@ function InstalledCard({
   const alert = revoked ? t('plugins.market.revoked') : p.status === 'error' || p.status === 'missing_assets' ? t(`plugins.status.${p.status}`) : undefined;
   const update = p.availableUpdate && !revoked ? t('plugins.market.updateTo', { version: p.availableUpdate.version }) : undefined;
   const desc = official && OFFICIAL_DESC[p.id] ? t(`plugins.market.desc.${OFFICIAL_DESC[p.id]}`) : p.manifest.description;
-  const firstPage = on ? p.manifest.contributes.pages?.[0] : undefined;
-  const firstView = on && !firstPage ? p.manifest.contributes.views?.[0] : undefined;
-  // 宿主页面里的插件视图：family.mode 有独立路由，family.view 挂在合租页的切换条里
-  const openHref = firstPage
-    ? href(pluginPagePath(p.id, firstPage.id))
-    : firstView?.slot === 'family.mode'
-      ? href(`family/view/${p.id}/${firstView.id}`)
-      : firstView?.slot === 'family.view'
-        ? href('family')
-        : undefined;
+  // 装好就能去的地方：整页、合租页的独立模式，或合租页的视图切换
+  const surfaces = on ? (p.manifest.contributes.surfaces ?? []) : [];
+  const first = (['nav.page', 'family.mode', 'family.view'] as const).flatMap((slot) => surfaces.filter((x) => x.slot === slot))[0];
+  const openHref = !first
+    ? undefined
+    : href(first.slot === 'nav.page' ? pluginPagePath(p.id, first.id) : first.slot === 'family.mode' ? familyViewPath(p.id, first.id) : 'family');
   const onCardClick = (e: MouseEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest('button, a, input, label, [role="switch"]')) return;
     setDetailOpen(true);
@@ -840,7 +832,6 @@ function InstalledCard({
           sum={sum}
           risk={p.risk}
           capabilities={p.manifest.capabilities}
-          hasPage={!!p.manifest.contributes.pages?.length || !!p.manifest.contributes.views?.length}
           state={onUpdate && p.availableUpdate && !revoked ? 'update' : 'installed'}
           onInstall={() => {
             setDetailOpen(false);
@@ -933,7 +924,6 @@ function PluginDetailSheet({
   sum,
   risk,
   capabilities,
-  hasPage,
   state,
   onInstall,
   onUninstall,
@@ -954,7 +944,6 @@ function PluginDetailSheet({
   sum: Record<string, number>;
   risk: PluginRisk;
   capabilities?: PluginManifest['capabilities'];
-  hasPage: boolean;
   state: CardState;
   onInstall: () => void;
   onUninstall: () => void;
@@ -1038,7 +1027,7 @@ function PluginDetailSheet({
         {risk.highRisk && <RiskCard risk={risk} />}
         {capabilities && (
           <Group title={t('plugins.cap.title')}>
-            <Capabilities c={capabilities} hasPage={hasPage} />
+            <Capabilities c={capabilities} />
           </Group>
         )}
         <p className="plg-detail-note">{t(official ? 'plugins.detail.officialNote' : 'plugins.detail.thirdPartyNote')}</p>
@@ -1252,7 +1241,6 @@ function MarketRow({
           sum={sum}
           risk={item.risk}
           capabilities={capabilities}
-          hasPage={!!sum.pages || !!sum.views}
           state={state}
           onInstall={() => {
             setDetailOpen(false);

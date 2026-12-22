@@ -70,7 +70,9 @@ export interface Snapshot {
 
 /** 只挂在事件 api 上、要带一次性许可的方法 */
 const SENSITIVE = new Set(['propose', 'proposeBatch', 'open', 'openCore', 'close', 'attachReceiptFiles', 'navigate']);
-const GLOBAL_METHODS = new Set(['records.get', 'records.query', 'kv.get', 'getData']);
+const DATA_WRITES = ['records.put', 'records.delete', 'records.batch', 'kv.set', 'kv.delete'];
+/** 不耗许可的方法：读，以及只碰插件自己存储的写（授权在 host-api 里核对） */
+const GLOBAL_METHODS = new Set(['records.get', 'records.query', 'kv.get', 'getData', ...DATA_WRITES]);
 const WAITS_FOR_USER = new Set(['propose', 'proposeBatch', 'open', 'openCore', 'attachReceiptFiles']);
 const PROPOSALS = new Set(['propose', 'proposeBatch']);
 export const LIMITS = {
@@ -371,7 +373,7 @@ export class SurfaceInstance {
       return;
     }
     this.stale = undefined;
-    this.session.post({ type: 'invalidate', iid: this.iid, reason, ctx: { ...this.ctx, params: this.options.params } });
+    this.session.post({ type: 'invalidate', iid: this.iid, reason, ctx: { ...this.ctx, params: this.options.params, surfaceId: this.options.surface } });
   }
 
   retry(): void {
@@ -417,7 +419,7 @@ export class SurfaceInstance {
       iid: this.iid,
       surface: this.options.surface,
       params: this.options.params,
-      ctx: { ...this.ctx, params: this.options.params },
+      ctx: { ...this.ctx, params: this.options.params, surfaceId: this.options.surface },
     });
   }
 
@@ -553,6 +555,8 @@ export class PluginSession {
   private readonly outbox: Record<string, unknown>[] = [];
   private readonly calls = new Map<string, PendingCall>();
   private readonly events = new Map<string, PendingEvent>();
+  /** 还没返回的宿主处理器（含实例已卸载的）：在跑就不回收 Worker */
+  private running = 0;
   private readonly permits = new Map<string, { iid: string; until: number; closeOnly?: boolean }>();
   readonly startedAt: number;
   private callStamps: number[] = [];
@@ -612,7 +616,7 @@ export class PluginSession {
 
   /** 敏感调用、派发中的事件与未保存表单：任一存在就整个 Worker 都不回收 */
   reclaimable(): boolean {
-    return !this.calls.size && !this.events.size && ![...this.instances.values()].some((i) => i.isDirty());
+    return !this.running && !this.calls.size && !this.events.size && ![...this.instances.values()].some((i) => i.isDirty());
   }
   pendingCounts(): { calls: number; events: number } {
     return { calls: this.calls.size, events: this.events.size };
@@ -751,7 +755,11 @@ export class PluginSession {
       const status = ok && isObject(payload) ? payload.status : undefined;
       // Worker 已经没了，账本却可能写过：表单值还在，锁住才不会重复入账
       if (PROPOSALS.has(method) && (status === 'unknown' || (status === 'confirmed' && this.calls.get(cid) !== pending))) instance?.lock();
-      if (this.calls.get(cid) !== pending) return;
+      if (this.calls.get(cid) !== pending) {
+        // 实例没了，Worker 里的处理函数还在等：如实告诉它结果（中止、取消，或确认已发出后的写入结果），好让它收尾
+        if (!this.dead && WAITS_FOR_USER.has(method)) reply(ok, payload);
+        return;
+      }
       this.calls.delete(cid);
       this.pool.clock.clearTimeout(pending.timer);
       if (ok && WAITS_FOR_USER.has(method)) {
@@ -767,10 +775,15 @@ export class PluginSession {
         controller.abort('timeout');
         settle(false, 'timeout');
       }, LIMITS.callMs);
-    new Promise((resolve) => resolve(handler!(m.args, { pluginId: this.host.pluginId, iid, method, signal: controller.signal }))).then(
+    this.running++;
+    const work = new Promise((resolve) => resolve(handler!(m.args, { pluginId: this.host.pluginId, iid, method, signal: controller.signal }))).then(
       (value) => settle(true, value ?? null),
       (e: { code?: unknown }) => settle(false, typeof e?.code === 'string' && /^[a-z_]{1,32}$/.test(e.code) ? e.code : 'failed'),
     );
+    void work.finally(() => {
+      this.running--;
+      this.pool.drain();
+    });
   }
 
   /** 停 Worker 并结算一切在途的东西。reclaimed 时实例休眠，其余按错误呈现 */

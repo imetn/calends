@@ -82,7 +82,6 @@
     "contexts": "Runs in",
     "egress": "Sends to",
     "none": "None",
-    "pageNavigate": "Page can navigate away",
     "title": "Permissions",
     "scope": {
       "overviewSummary": "Overview summary",
@@ -140,7 +139,6 @@
     "low": "Low risk",
     "reason": {
       "executable-data-read": "Runs code that can read ledger data",
-      "nav-page-self-navigation": "Opens its own page that can navigate away and send any ledger data it reads to external websites",
       "data-read-with-egress": "Can read data and send requests out",
       "webhook-fixed-destination": "Sends reminders to a fixed server",
       "proposal-write": "Can propose ledger changes, each one needs your confirmation",
@@ -176,10 +174,7 @@
     "section": "Plugins"
   },
   "page": {
-    "failed": "This plugin page couldn't load",
-    "retry": "Retry",
-    "readsData": "Reads ledger data",
-    "toast": "{name}: {text}"
+    "readsData": "Reads ledger data"
   },
   "proposal": {
     "title": "Review change",
@@ -189,6 +184,7 @@
     "new": "New",
     "added": "Added: {count}",
     "removed": "Removed: {count}",
+    "settledPast": "Past charges saved as records",
     "action": {
       "create_subscription": "Add subscription",
       "update_subscription": "Edit subscription",
@@ -324,8 +320,24 @@
     "cancel": "Cancel",
     "done": "Receipt attached"
   },
-  "officialView": {
-    "bundles": "Bundles",
-    "calendar": "Calendar"
+  "surface": {
+    "loading": "Loading",
+    "queued": "Waiting for another plugin view to free up",
+    "retry": "Retry",
+    "discard": "Discard unsaved changes?",
+    "discardOk": "Discard",
+    "invalid": "Enter a valid number",
+    "locked": "Result unknown. Check your ledger before submitting again",
+    "source": "From plugin {name} ({id})",
+    "failed": "This plugin view failed",
+    "noCapacity": "Close or save another plugin view first",
+    "suspended": "Plugin kept failing and is off for this visit",
+    "hung": "Plugin stopped responding and was stopped",
+    "flood": "Plugin sent too many messages and was stopped",
+    "stopped": "Plugin is turned off",
+    "submitTimeout": "The plugin did not update in time. Nothing was submitted, try again",
+    "submitChanged": "Amounts changed. Check them and press again",
+    "reloadFailed": "Refresh failed. Showing earlier content",
+    "handlerFailed": "The action did not finish"
   }
 }

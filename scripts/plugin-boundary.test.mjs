@@ -1,7 +1,7 @@
 // 插件化边界守卫：依赖方向、主题令牌、内置渠道出站等价与页面内联脚本哈希。
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -146,12 +146,11 @@ test('零插件界面：设置页「插件」分组紧跟「通用」、只读�
 
 test('零插件零 DOM：插件导航、手机更多、详情行操作与 ⌘K 命令在没有贡献时什么都不加', () => {
   const runtime = read('app/src/plugins/runtime.ts');
-  for (const fn of ['pagesFor', 'rowActionsFor', 'commandsFor']) {
+  for (const fn of ['surfacesFor', 'actionsFor']) {
     const at = runtime.indexOf(`export function ${fn}(`);
     assert.ok(at >= 0, fn);
     assert.equal(runtime.slice(at).split('\n')[1].trim(), 'if (!s.plugins.length || safeMode()) return [];', fn);
   }
-  assert.match(runtime, /const pageHost = \(p: ClientPlugin\) => enabled\(p\) && p\.tier >= 2 && !!p\.manifest\.contributes\.pages\?\.length;/);
   const nav = read('app/src/plugins/PluginNav.tsx');
   assert.match(nav, /const shown = shownPluginNav\(usePlugins\(\), hiddenNav\);\n\s*if \(!shown\.length\) return null;/);
   const app = read('app/src/app.tsx');
@@ -161,51 +160,44 @@ test('零插件零 DOM：插件导航、手机更多、详情行操作与 ⌘K �
   assert.doesNotMatch(app, /bar=\{[^}]*plugin/i);
   assert.match(app, /<PluginNav route=\{route\}\s/);
   assert.match(app, /\.\.\.commands\.map\(\(c\) => c\.label\)/);
+  // 确认卡与插件弹层的宿主只在真有内容时挂载
+  assert.match(app, /const PluginHostLayer = lazy\(/);
   const detail = read('app/src/views/Detail.tsx');
   assert.match(detail, /\{rowActions\.map\(\(a\) => \(/);
 });
 
-test('插件页面与提案界面：沙箱 iframe 只许脚本，消息校验来源、opaque origin 与 nonce', () => {
-  const page = read('app/src/plugins/PluginPageView.tsx');
-  assert.match(page, /sandbox="allow-scripts"/);
-  assert.doesNotMatch(page, /allow-same-origin/);
-  assert.match(page, /ev\.origin !== 'null'/);
-  assert.match(page, /ev\.source !== /);
-  assert.match(page, /nonce/);
+test('画布已删除：应用里没有插件 iframe 页面；确认卡与选图卡保留防点击劫持冷却', () => {
+  for (const f of ['app/src/plugins/PluginPageView.tsx', 'app/src/plugins/bridge-limits.ts'])
+    assert.equal(existsSync(new URL(`../${f}`, import.meta.url)), false, f);
+  for (const f of ['PluginPage.tsx', 'PluginHostLayer.tsx', 'surfaces.tsx', 'host-api.ts', 'NativeRenderer.tsx'])
+    assert.doesNotMatch(read(`app/src/plugins/${f}`), /<iframe|postMessage\(|page-boot/, f);
+  assert.doesNotMatch(read('worker/plugins/routes.ts'), /page-boot/);
   const sheet = read('app/src/plugins/ProposalSheet.tsx');
   assert.match(sheet, /CONFIRM_COOLDOWN_MS = 500/);
-  for (const f of ['PluginPageView.tsx', 'ProposalSheet.tsx', 'PluginNav.tsx', 'AttachReceiptSheet.tsx'])
+  assert.match(read('app/src/plugins/AttachReceiptSheet.tsx'), /useArmed\(\)/);
+  for (const f of ['surfaces.tsx', 'host-api.ts', 'ProposalSheet.tsx', 'PluginNav.tsx', 'AttachReceiptSheet.tsx', 'PluginPage.tsx', 'PluginHostLayer.tsx'])
     assert.doesNotMatch(read(`app/src/plugins/${f}`), /\u00b7|\u2728|sparkle/iu, f);
-  // 嵌入视图与独立页同一个沙箱帧；选图卡同样有防点击劫持冷却，上传只由宿主发起
-  assert.match(page, /export function PluginSandboxFrame\(/);
-  assert.match(read('app/src/plugins/AttachReceiptSheet.tsx'), /CONFIRM_COOLDOWN_MS/);
-  assert.match(page, /caps\.writes\.includes\('proposal:write'\) \|\| !caps\.data\.includes\('share:collections'\)/);
 });
 
-test('零插件零变化：原生视图槽在没有贡献时短路，合租页切换器与顶部分段与原来逐字一致', () => {
-  const runtime = read('app/src/plugins/runtime.ts');
-  const at = runtime.indexOf('export function viewsFor(');
-  assert.ok(at >= 0);
-  assert.equal(runtime.slice(at).split('\n')[1].trim(), 'if (!s.plugins.length || safeMode()) return [];');
+test('零插件零变化：原生界面插槽在没有贡献时短路，合租页切换器与顶部分段与原来逐字一致', () => {
   // FamilyTabs：没有 family.mode 时原样渲染「合租 / 人」两段
   const tabs = read('app/src/views/person-fields.tsx');
   assert.match(
     tabs,
-    /const modes = viewsFor\(usePlugins\(\), 'family\.mode'\);\n\s*if \(!modes\.length\)\n\s*return \(\n\s*<Seg\n\s*small\n\s*value=\{tab\}\n\s*onChange=\{\(v\) => go\(v === 'people' \? 'family\/people' : 'family'\)\}\n\s*options=\{\[\n\s*\['plans', t\('people\.tab\.plans'\)\],\n\s*\['people', t\('people\.tab\.people'\)\],\n\s*\]\}\n\s*\/>\n\s*\);/,
+    /const modes = surfacesFor\(usePlugins\(\), 'family\.mode'\);\n\s*if \(!modes\.length\)\n\s*return \(\n\s*<Seg\n\s*small\n\s*value=\{tab\}\n\s*onChange=\{\(v\) => go\(v === 'people' \? 'family\/people' : 'family'\)\}\n\s*options=\{\[\n\s*\['plans', t\('people\.tab\.plans'\)\],\n\s*\['people', t\('people\.tab\.people'\)\],\n\s*\]\}\n\s*\/>\n\s*\);/,
   );
-  // Carpool：没有 family.view 时卡片 / 列表切换与原来一样，插件切换器与沙箱帧都不渲染
+  // Carpool：没有 family.view 时卡片 / 列表切换与原来一样
   const car = read('app/src/views/Carpool.tsx');
-  assert.match(car, /const pluginViews = viewsFor\(usePlugins\(\), 'family\.view'\);/);
+  assert.match(car, /const pluginViews = surfacesFor\(usePlugins\(\), 'family\.view'\);/);
   assert.match(
     car,
     /\{!empty && !phone && !pluginViews\.length && \(\n\s*<Seg\n\s*small\n\s*value=\{view\}\n\s*onChange=\{setView\}\n\s*options=\{\[\n\s*\['grid', t\('list\.view\.grid'\)\],\n\s*\['list', t\('list\.view\.list'\)\],\n\s*\]\}\n\s*\/>\n\s*\)\}/,
   );
   assert.match(car, /\{!empty && pluginViews\.length > 0 && \(/);
   assert.match(car, /\{picked && \(/);
-  // 沙箱帧按需加载：没选中插件视图时不会拉取插件页代码
-  assert.match(car, /const PluginSandboxFrame = lazy\(\(\) => import\('\.\.\/plugins\/PluginPageView\.tsx'\)/);
-  assert.doesNotMatch(car, /^import .*PluginPageView/m);
-  const app = read('app/src/app.tsx');
+  // 界面渲染器按需加载：没选中插件视图时不拉取插件代码
+  assert.match(car, /lazy\(\(\) => import\('\.\.\/plugins\/surfaces\.tsx'\)/);
+  assert.doesNotMatch(car, /^import (?!type).*plugins\/surfaces/m);
   const modules = read('app/src/modules.tsx');
   assert.match(modules, /match: 'family\/view\/\*', eager: false, render: \(app\) => <FamilyPluginMode /);
   assert.match(modules, /const FamilyPluginMode = lazy\(/);
@@ -214,43 +206,30 @@ test('零插件零变化：原生视图槽在没有贡献时短路，合租页�
 });
 
 test('三方审查回归：提案确认先刷新再结算、读最新快照、错误只回码、确认在途禁关、只读模式跳回、手机底栏高亮', () => {
-  const page = read('app/src/plugins/PluginPageView.tsx');
-  // 先 await 最新快照再告诉插件「已确认」
-  assert.match(page, /await refreshNow\(\);\n\s*settle\(\{ confirmed: true, results: /);
-  assert.doesNotMatch(page, /void refresh\(\)/);
-  // getData、选图目标与跳转都读 store 里最新的一份
-  assert.match(page, /const latest = \(\) => currentState\(\) \?\? live\.current\.state;/);
-  assert.match(page, /return maskForPlugin\(latest\(\), caps\.data, 'app'/);
-  assert.match(page, /attachTargets\(a\.targets, latest\(\), caps\.data, live\.current\.today\)/);
-  assert.match(page, /const sub = latest\(\)\.subscriptions\.find/);
-  assert.match(page, /if \(!caps\.contexts\.includes\('app'\)\) throw new Error\('plugin may not read data here'\);/);
-  // 选图只认投影里看得到的收款，排除期初结清与参与的合租
-  assert.match(page, /maskForPlugin\(state, grants, 'app', \{ today \}\)\.shareCollections/);
-  assert.match(page, /sub\.share\?\.role === 'owner' && visible\.has\(key\)/);
-  assert.match(page, /\.opening \|\| owner\.receipt\.date !== date/);
-  // propose 失败只回固定错误码
-  assert.match(page, /SAFE_PROPOSAL_ERRORS\.has\(e\.code\) \? e\.code : 'proposal_failed'/);
-  assert.match(page, /if \(readonly \|\| \(snap\.loaded && !hit\)\) replaceRoute\('overview'\);/);
+  const host = read('app/src/plugins/host-api.ts');
+  // 先 await 最新快照，再带着是否已同步告诉插件结果
+  assert.match(host, /const synced = await deps\.refresh\(\)\.catch\(\(\) => false\);/);
+  assert.match(host, /SAFE_PROPOSAL_ERRORS/);
+  // 读取一律经投影，选图只认投影里看得到的收款
+  assert.match(host, /maskForPlugin\(state, grants, 'app', \{ today \}\)\.shareCollections/);
   const sheet = read('app/src/plugins/ProposalSheet.tsx');
   assert.match(sheet, /onClose=\{\(\) => !busy && onReject\(\)\}/);
   // share 在进入截断 JSON 预览之前就按结构化差异渲染
   assert.match(sheet, /function DiffRow\(\{ d \}: \{ d: ProposalDiff \}\) \{\n\s*if \(d\.share\) return [^\n]*<ShareRow /);
   assert.match(sheet, /proposal\.createdPeople\?\.length/);
   const store = read('app/src/store.ts');
-  assert.match(store, /export async function refreshNow\(\): Promise<void>/);
+  assert.match(store, /export async function refreshNow\(\): Promise<boolean>/);
   assert.match(store, /export function currentState\(\): AppState \| undefined/);
   const mode = read('app/src/views/FamilyPluginMode.tsx');
-  assert.match(mode, /if \(readonly \|\| \(snap\.loaded && !hit\)\) replaceRoute\('family'\);/);
+  assert.match(mode, /replaceRoute\('family'\)/);
   // 成员页与插件视图都登记在合租模块下，手机底栏按所属模块高亮
   assert.match(read('app/src/modules.tsx'), /id: 'family',[\s\S]*?match: 'family\/people',[\s\S]*?match: 'family\/view\/\*',[\s\S]*?id: 'behalf',/);
   assert.match(read('app/src/app.tsx'), /active=\{owner \? mobileKey\(owner\.id\) : route\}/);
   const car = read('app/src/views/Carpool.tsx');
   assert.match(car, /const picked = empty \? undefined : found;/);
   assert.match(car, /\{!empty && !picked && \(\n\s*<Seg\n\s*small\n\s*value=\{filter\}/);
-  // 嵌入视图标明来源插件；来源标识在按需加载的帧里，零插件时不进主包
-  assert.match(page, /settings\/plugins\?plugin=\$\{encodeURIComponent\(plugin\.id\)\}/);
-  assert.match(car, /showSource/);
-  assert.match(mode, /showSource/);
+  // 嵌入界面标明来源插件
+  assert.match(read('app/src/plugins/NativeRenderer.tsx'), /className="pui-source"/);
   const files = read('app/src/files.ts');
   assert.match(files, /void refreshNow\(\);\n\s*return res;/);
 });

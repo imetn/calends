@@ -1,13 +1,13 @@
 // 插件页请求「给几笔收款挂同一张凭证」时宿主自己弹的选图确认卡：只展示宿主查到的订阅名与收款日，插件不能塞任何文案。
 // 用户在这里选文件并确认后，由宿主直接上传到 /api/files/bundle-receipt；插件碰不到文件字节，只收到挂了几笔。
 // 与改账确认卡同样，打开后 500 ms 内确认按钮不可点（防点击劫持）。
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import { Sheet } from '../components/overlays.tsx';
 import { Cell, Group } from '../components/ui.tsx';
 import { uploadBundledReceipt } from '../files.ts';
 import { toast } from '../toast.ts';
-import { CONFIRM_COOLDOWN_MS } from './ProposalSheet.tsx';
+import { useArmed } from './ProposalSheet.tsx';
 
 const ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp';
 
@@ -19,18 +19,26 @@ export interface AttachTarget {
   label: string;
 }
 
-export function AttachReceiptSheet({ pluginName, targets, onDone }: { pluginName: string; targets: AttachTarget[]; onDone: (attached: number) => void }) {
-  const [armed, setArmed] = useState(false);
+export function AttachReceiptSheet({
+  pluginName,
+  targets,
+  onStart,
+  onDone,
+}: {
+  pluginName: string;
+  targets: AttachTarget[];
+  /** 开始上传：从这里起等结果，不再撤卡 */
+  onStart: () => void;
+  onDone: (attached: number) => void;
+}) {
+  const armed = useArmed();
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setArmed(true), CONFIRM_COOLDOWN_MS);
-    return () => clearTimeout(timer);
-  }, []);
   const confirm = async () => {
     if (!file) return;
     setBusy(true);
+    onStart();
     try {
       const res = await uploadBundledReceipt(
         file,

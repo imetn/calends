@@ -82,7 +82,6 @@
     "contexts": "运行于",
     "egress": "发往",
     "none": "无",
-    "pageNavigate": "页面可自行跳转",
     "title": "权限",
     "scope": {
       "overviewSummary": "概览统计",
@@ -140,7 +139,6 @@
     "low": "低风险",
     "reason": {
       "executable-data-read": "会运行代码并读取账本数据",
-      "nav-page-self-navigation": "独立页面可自行跳转，能将读到的账本数据外传至外部网站",
       "data-read-with-egress": "能读取数据并向外发送请求",
       "webhook-fixed-destination": "把提醒发往固定的服务器",
       "proposal-write": "可提出改账建议，每一笔都要你确认",
@@ -176,10 +174,7 @@
     "section": "插件"
   },
   "page": {
-    "failed": "插件页面没能加载",
-    "retry": "重试",
-    "readsData": "可读取账本数据",
-    "toast": "{name}：{text}"
+    "readsData": "可读取账本数据"
   },
   "proposal": {
     "title": "确认改动",
@@ -189,6 +184,7 @@
     "new": "新建",
     "added": "新增 {count} 条",
     "removed": "删除 {count} 条",
+    "settledPast": "一并记下的过往扣款",
     "action": {
       "create_subscription": "新建订阅",
       "update_subscription": "修改订阅",
@@ -324,8 +320,24 @@
     "cancel": "取消",
     "done": "凭证已附加"
   },
-  "officialView": {
-    "bundles": "套餐",
-    "calendar": "日历"
+  "surface": {
+    "loading": "载入中",
+    "queued": "等待其他插件界面让出位置",
+    "retry": "重试",
+    "discard": "放弃尚未保存的修改？",
+    "discardOk": "放弃",
+    "invalid": "请输入有效数字",
+    "locked": "结果未知，请先到账本核对，勿重复提交",
+    "source": "来自插件 {name}（{id}）",
+    "failed": "插件界面出错",
+    "noCapacity": "先关闭或保存其他插件界面",
+    "suspended": "插件连续出错，本次浏览已停用",
+    "hung": "插件没有响应，已停止",
+    "flood": "插件消息过多，已停止",
+    "stopped": "插件已停用",
+    "submitTimeout": "插件没有及时更新，未提交，请重试",
+    "submitChanged": "金额已更新，请确认后再点一次",
+    "reloadFailed": "刷新失败，显示的是之前的内容",
+    "handlerFailed": "操作没有完成"
   }
 }

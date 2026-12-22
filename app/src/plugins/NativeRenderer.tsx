@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { addDays, diffDays } from '../../../shared/billing.ts';
 import { cnDateAuto, cnDateFull, currencyDecimals, money, monthLabel } from '../../../shared/format.ts';
+import { t } from '../../../shared/i18n.ts';
 import type { NodeOf, TimelineRowSpec, UILabel, UINode } from '../../../shared/plugin-ui.ts';
 import type { Person, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
@@ -31,31 +32,15 @@ import type { FieldKind, FieldRef } from './form-state.ts';
 import type { NoticeCode, SurfaceInstance } from './SurfaceSession.ts';
 import './native.css';
 
-/** 插件界面里宿主自己的文字。S5 接入 14 语言文案时换成 t() */
-const TEXT = {
-  loading: '载入中',
-  queued: '等待其他插件界面让出位置',
-  retry: '重试',
-  discard: '放弃尚未保存的修改？',
-  discardOk: '放弃',
-  invalid: '请输入有效数字',
-  locked: '结果未知，请先到账本核对，勿重复提交',
-  source: '来自插件',
-  errors: {
-    'no-capacity': '先关闭或保存其他插件界面',
-    suspended: '插件连续出错，本次浏览已停用',
-    hung: '插件没有响应，已停止',
-    flood: '插件消息过多，已停止',
-    stopped: '插件已停用',
-  } as Record<string, string>,
-  failed: '插件界面出错',
-  notices: {
-    submit_timeout: '插件没有及时更新，未提交，请重试',
-    submit_changed: '金额已更新，请确认后再点一次',
-    reload_failed: '刷新失败，显示的是之前的内容',
-    handler_failed: '操作没有完成',
-  } satisfies Record<NoticeCode, string>,
+/** 会话错误码到说明文字 */
+const ERRORS: Record<string, string> = { 'no-capacity': 'noCapacity', suspended: 'suspended', hung: 'hung', flood: 'flood', stopped: 'stopped' };
+const NOTICES: Record<NoticeCode, string> = {
+  submit_timeout: 'submitTimeout',
+  submit_changed: 'submitChanged',
+  reload_failed: 'reloadFailed',
+  handler_failed: 'handlerFailed',
 };
+const text = (key: string, vars?: Record<string, string>) => t(`plugins.surface.${key}`, vars);
 
 export interface EntityResolver {
   /** 只解析得到该插件投影内的实体；解析不到画中性占位 */
@@ -119,7 +104,7 @@ function FieldError({ formId, name, item }: { formId: string; name: string; item
   const error = useInstance((i) => i.fieldError(formId, name, item));
   return error ? (
     <small className="pui-error" role="alert">
-      {error === 'invalid' ? TEXT.invalid : error}
+      {error === 'invalid' ? text('invalid') : error}
     </small>
   ) : null;
 }
@@ -651,6 +636,7 @@ export function NativeSurface({
   pluginName,
   entities,
   today,
+  header,
   onClose,
 }: {
   instance: SurfaceInstance;
@@ -658,20 +644,23 @@ export function NativeSurface({
   pluginName: string;
   entities: EntityResolver;
   today: string;
+  /** 整页时由宿主画页头：插件的 Page 标题与工具栏交给它，避免两条页头 */
+  header?: (title: ReactNode | undefined, actions: ReactNode | undefined) => ReactNode;
   onClose?: () => void;
 }) {
   const snap = useSyncExternalStore(instance.subscribe, instance.getSnapshot);
   // 画面提交到屏幕后才让会话把事件与句柄对到这一版
   useLayoutEffect(() => instance.committed(snap.rev), [instance, snap.rev]);
   useEffect(() => {
-    if (snap.notice) toast(TEXT.notices[snap.notice.code], 'warning');
+    if (snap.notice) toast(text(NOTICES[snap.notice.code]), 'warning');
   }, [snap.notice?.seq]);
   const host = useMemo(() => ({ instance, entities, today }), [instance, entities, today]);
   const root = snap.tree;
   const sheet = root?.type === 'Sheet' ? (root as NodeOf<'Sheet'>) : undefined;
   const submit = sheet?.submit;
+  const page = header && root?.type === 'Page' ? (root as NodeOf<'Page'>) : undefined;
   const close = async () => {
-    if (instance.isDirty() && !(await ask(TEXT.discard, { ok: TEXT.discardOk }))) return;
+    if (instance.isDirty() && !(await ask(text('discard'), { ok: text('discardOk') }))) return;
     instance.close();
     onClose?.();
   };
@@ -679,28 +668,38 @@ export function NativeSurface({
     <HostContext value={host}>
       {snap.status !== 'ready' && (
         <div className="pui-status" role="status">
-          <span>{snap.status === 'error' ? (TEXT.errors[snap.error ?? ''] ?? TEXT.failed) : snap.status === 'queued' ? TEXT.queued : TEXT.loading}</span>
+          <span>{text(snap.status === 'error' ? (ERRORS[snap.error ?? ''] ?? 'failed') : snap.status === 'queued' ? 'queued' : 'loading')}</span>
           {snap.status === 'error' && (
             <button type="button" className="btn" onClick={() => instance.retry()}>
-              {TEXT.retry}
+              {text('retry')}
             </button>
           )}
         </div>
       )}
       {snap.locked && (
         <p className="pui-notice pui-tone-loss" role="alert">
-          {TEXT.locked}
+          {text('locked')}
         </p>
       )}
       <RenderBoundary rev={snap.rev} onError={(rev) => instance.renderFailed(rev)}>
-        {root && (sheet ? <Nodes list={sheet.children} path="root" /> : <NodeView node={root} path="root" />)}
+        {root && (sheet || page ? <Nodes list={(sheet ?? page)!.children} path="root" /> : <NodeView node={root} path="root" />)}
       </RenderBoundary>
-      <p className="pui-source">
-        {TEXT.source} {pluginName} ({instance.host.pluginId})
-      </p>
+      <p className="pui-source">{text('source', { name: pluginName, id: instance.host.pluginId })}</p>
     </HostContext>
   );
-  if (frame === 'page') return <div className="pui-surface">{body}</div>;
+  if (frame === 'page') {
+    if (!header) return <div className="pui-surface">{body}</div>;
+    return (
+      <>
+        <HostContext value={host}>
+          {header(page?.title !== undefined ? <Label value={page.title} /> : undefined, page?.toolbar && <Nodes list={page.toolbar} path="root.toolbar" />)}
+        </HostContext>
+        <div className="page">
+          <div className="pui-surface">{body}</div>
+        </div>
+      </>
+    );
+  }
   const submitting = !!submit && snap.busy.has(`submit:${submit.form}`);
   return (
     <Sheet

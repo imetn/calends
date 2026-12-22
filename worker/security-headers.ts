@@ -54,23 +54,6 @@ export function workerHostCsp(): string {
   return "default-src 'none'; script-src 'unsafe-inline'; worker-src data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 }
 
-/** 插件独立页面（nav.page）：同样是不透明来源，只放内联脚本与样式、内嵌图片，不许联网 */
-export function sandboxPageCsp(): string {
-  return join({
-    sandbox: ['allow-scripts'],
-    'default-src': ["'none'"],
-    'script-src': ["'unsafe-inline'", 'blob:'],
-    'style-src': ["'unsafe-inline'"],
-    'img-src': ['data:', 'blob:'],
-    'font-src': ['data:'],
-    'worker-src': ['blob:'],
-    'connect-src': ["'none'"],
-    'frame-ancestors': ["'self'"],
-    'base-uri': ["'none'"],
-    'form-action': ["'none'"],
-  });
-}
-
 /**
  * 页面不许被别的来源嵌进 iframe（防点击劫持授权确认页）；同源仍可嵌，公开页编辑器的预览靠它。
  * 只处理 text/html：sw.js、接口与静态资源原样返回。

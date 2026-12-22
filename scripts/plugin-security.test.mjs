@@ -85,7 +85,7 @@ after(() => {
 });
 
 // ---------- 虚构插件 ----------
-const PAGE_HTML = '<main id="app"></main><script>calends.getContext()</script>\n';
+const MAIN_JS = "calends.surface('main', { render: () => null });\n";
 const proposerManifest = (patch = {}) => ({
   id: 'dev.fictional.proposer',
   name: 'Fictional Proposer',
@@ -93,8 +93,9 @@ const proposerManifest = (patch = {}) => ({
   api: '^1.0',
   tier: 2,
   capabilities: { data: [], writes: ['proposal:write'], contexts: ['app'], egress: [] },
-  contributes: { pages: [{ id: 'main', title: 'Main', entry: 'page.html' }] },
-  assets: { 'page.html': sha(PAGE_HTML) },
+  contributes: { surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }] },
+  main: 'main.js',
+  assets: { 'main.js': sha(MAIN_JS) },
   ...patch,
 });
 const remoteManifest = (remote, patch = {}) => ({
@@ -220,7 +221,7 @@ test('原型污染：清单、配置、页面与提案参数里的 __proto__ 一
 // ---------- 改账提案 ----------
 async function proposalEnv(name) {
   const env = await freshEnv(name);
-  await installBundle(env, { manifest: proposerManifest(), assets: { 'page.html': PAGE_HTML } });
+  await installBundle(env, { manifest: proposerManifest(), assets: { 'main.js': MAIN_JS } });
   await upsert(env, 'subscriptions', 's1', sub('s1'));
   return env;
 }
@@ -255,7 +256,7 @@ test('提案：删除与破坏性动作被拒，没有 proposal:write 返回 403
   await rejects(createProposal(env, 'dev.fictional.proposer', { action: 'create_subscription', args: { id: 's1', name: 'X' } }), 403);
   await installBundle(env, {
     manifest: proposerManifest({ id: 'dev.fictional.reader', capabilities: { data: [], writes: [], contexts: ['app'], egress: [] } }),
-    assets: { 'page.html': PAGE_HTML },
+    assets: { 'main.js': MAIN_JS },
   });
   await rejects(createProposal(env, 'dev.fictional.reader', noteArgs()), 403, 'forbidden');
   // 提出后被停用，确认也随之失效
@@ -410,31 +411,27 @@ test('注册表：Ed25519 签名正确才通过，篡改内容或换钥都失败
   assert.equal(await verifyRegistryPayload(payload, sig, ''), false);
 });
 
-// ---------- 页面沙箱与扩展点上限 ----------
-test('页面引导页：沙箱只许脚本、不许联网、不带 CORP', async () => {
+// ---------- 扩展点上限 ----------
+test('画布已删除：没有引导页路由', async () => {
   const env = await freshEnv('page-boot');
-  const res = await pluginPreAuth(new Request('https://ledger.example/api/plugins/page-boot'), env, '/api/plugins/page-boot', false);
-  const csp = res.headers.get('content-security-policy');
-  assert.match(csp, /(^|;)\s*sandbox allow-scripts(;|$)/);
-  assert.match(csp, /connect-src 'none'/);
-  assert.doesNotMatch(csp, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms/);
-  assert.equal(res.headers.get('cross-origin-resource-policy'), null);
-  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
-  const html = await res.text();
-  assert.match(html, /\.source !== parent/);
-  assert.match(html, /nonce/);
+  await assert.rejects(async () => {
+    const res = await pluginPreAuth(new Request('https://ledger.example/api/plugins/page-boot'), env, '/api/plugins/page-boot', false);
+    assert.equal(res, undefined);
+    throw new Error('not handled');
+  }, /not handled/);
 });
 
-test('扩展点上限：命令与行操作最多 8 个，必须指向本插件页面', () => {
-  const nine = Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, title: `C${i}`, page: 'main' }));
-  assert.notEqual(validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, commands: nine } })).ok, true);
-  assert.notEqual(validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, rowActions: nine } })).ok, true);
-  assert.notEqual(validatePluginManifest(proposerManifest({ contributes: { commands: [{ id: 'c', title: 'C', page: 'main' }] }, assets: {} })).ok, true);
-  assert.notEqual(
-    validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, rowActions: [{ id: 'r', title: 'R', page: 'nope' }] } })).ok,
-    true,
-  );
-  assert.equal(validatePluginManifest(proposerManifest({ contributes: { ...proposerManifest().contributes, rowActions: nine.slice(0, 8) } })).ok, true);
+test('扩展点上限：动作最多 8 个、界面最多 12 个，动作必须打开本插件的页面或弹层', () => {
+  const base = proposerManifest().contributes;
+  const actions = (n, opens = 'main') => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, on: 'palette', title: `A${i}`, opens }));
+  const surfaces = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, slot: 'sheet', title: `S${i}` }));
+  const ok = (contributes) => validatePluginManifest(proposerManifest({ contributes })).ok;
+  assert.equal(ok({ ...base, actions: actions(8) }), true);
+  assert.equal(ok({ ...base, actions: actions(9) }), false);
+  assert.equal(ok({ ...base, actions: actions(1, 'nope') }), false);
+  assert.equal(ok({ surfaces: [{ id: 'main', slot: 'family.mode', title: 'Main' }], actions: actions(1) }), false);
+  assert.equal(ok({ surfaces: surfaces(12) }), true);
+  assert.equal(ok({ surfaces: surfaces(13) }), false);
 });
 
 test('双审回归：未授权插件禁读 KV、提案禁改历史锚点、伪造密文信封被拒、空密钥验签失败、关闭投递清待发队列', async () => {
@@ -442,7 +439,7 @@ test('双审回归：未授权插件禁读 KV、提案禁改历史锚点、伪�
   // 1. listKv 必须校验 plugin:kv 权限与启用状态
   const noKv = await installBundle(env, {
     manifest: proposerManifest({ capabilities: { data: [], writes: ['proposal:write'], contexts: ['app'], egress: [] } }),
-    assets: { 'page.html': PAGE_HTML },
+    assets: { 'main.js': MAIN_JS },
   });
   await rejects(listKv(env, noKv.id), 403, 'forbidden');
 
@@ -538,14 +535,15 @@ test('回归：已吊销的插件不再收到事件投递，也不能重新打�
 test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索引查询、失效引用与 MCP 只读元工具', async () => {
   const dir = new URL('../examples/plugins/resource-ledger/', import.meta.url);
   const bundle = JSON.parse(readFileSync(new URL('bundle.json', dir), 'utf8'));
-  const html = readFileSync(new URL('page.html', dir), 'utf8');
   const PID = 'resource-ledger';
+  const files = ['main.js', 'strings/en.json', 'strings/zh-CN.json'];
+  const file = (f) => readFileSync(new URL(f, dir), 'utf8');
 
-  // 清单与资源：合法、哈希逐字节一致、页面自包含且不超过 28 KiB
+  // 清单与资源：合法、哈希逐字节一致
   const v = validatePluginManifest(bundle.manifest);
   assert.equal(v.ok, true, JSON.stringify(v.issues));
   assert.equal(v.value.id, PID);
-  assert.equal(v.value.version, '1.0.0');
+  assert.equal(v.value.version, '1.1.0');
   assert.equal(v.value.tier, 2);
   assert.deepEqual(v.value.capabilities.data, ['subscriptions:summary', 'people:summary', 'fx:rates']);
   assert.deepEqual(v.value.capabilities.writes, ['plugin:records', 'proposal:write']);
@@ -557,28 +555,12 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
     ],
   );
   assert.deepEqual(v.value.contributes.collections[0].refs, { subscriptionIdFields: ['subscriptionIds'] });
-  assert.deepEqual(v.value.risk.reasons.sort(), ['executable-data-read', 'mcp-records-read', 'member-pii-read', 'nav-page-self-navigation', 'proposal-write']);
-  assert.deepEqual(Object.keys(bundle.assets), ['page.html']);
-  assert.equal(bundle.assets['page.html'], html);
-  assert.equal(bundle.manifest.assets['page.html'], sha(html));
-  assert.ok(Buffer.byteLength(html) <= 28 * 1024, `page.html is ${Buffer.byteLength(html)} bytes`);
-  assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link\b|<iframe\b|https?:\/\/|localStorage|fetch\(|RTCPeerConnection|100vh|innerHTML/);
-  for (const call of [
-    'getContext',
-    'getData',
-    'records.query',
-    'records.put',
-    'records.batch',
-    'records.delete',
-    'ui.resize',
-    'ui.toast',
-    'ui.navigate',
-    'propose(',
-  ]) {
-    assert.ok(html.includes(call), `page uses ${call}`);
+  assert.deepEqual(v.value.risk.reasons.sort(), ['executable-data-read', 'mcp-records-read', 'member-pii-read', 'proposal-write']);
+  assert.deepEqual(Object.keys(bundle.assets).sort(), files);
+  for (const f of files) {
+    assert.equal(bundle.assets[f], file(f));
+    assert.equal(bundle.manifest.assets[f], sha(file(f)));
   }
-  assert.match(html, /calends:theme/);
-  assert.match(html, /ResizeObserver/);
 
   // 没有 FILES（默认无 R2 的 Cloudflare）：资源走 D1 内容寻址 plugin_blobs
   const env = await freshEnv('resource-ledger');
@@ -588,20 +570,23 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
   await previewBundle(env, bundle);
   const p = await installBundle(env, bundle);
   assert.equal(p.status, 'enabled');
-  const blobs = (await env.DB.prepare('SELECT sha256, size FROM plugin_blobs').all()).results;
-  assert.deepEqual(blobs, [{ sha256: sha(html), size: Buffer.byteLength(html) }]);
-  assert.equal((await env.DB.prepare('SELECT content FROM plugin_assets WHERE plugin_id = ?1').bind(PID).first()).content, '');
+  const blobs = (await env.DB.prepare('SELECT sha256, size FROM plugin_blobs ORDER BY sha256').all()).results;
+  assert.deepEqual(
+    blobs,
+    files.map((f) => ({ sha256: sha(file(f)), size: Buffer.byteLength(file(f)) })).sort((x, y) => x.sha256.localeCompare(y.sha256)),
+  );
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM plugin_assets WHERE plugin_id = ?1 AND content <> ''").bind(PID).first()).n, 0);
   const api = (path, init = {}) =>
     pluginRoutes(
       new Request(`https://ledger.example/api/plugins/${path}`, { headers: { 'content-type': 'application/json' }, ...init }),
       env,
       `/api/plugins/${path.split('?')[0]}`,
     );
-  const asset = await api(`${PID}/assets/page.html`);
+  const asset = await api(`${PID}/assets/main.js`);
   assert.equal(asset.status, 200);
-  assert.equal(await asset.text(), html);
+  assert.equal(await asset.text(), file('main.js'));
 
-  // 页面里「Seed fictional demo data」的同一批：2 个套餐 + 4 条流水，一个原子 batch
+  // 一批虚构演示数据：2 个套餐 + 4 条流水，一个原子 batch
   const put = (collection, recordId, data) => ({ op: 'put', collection, recordId, data, expectedVersion: 0 });
   const seed = [
     put('packages', 'demo-pkg-1', {
@@ -734,11 +719,12 @@ test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer �
   assert.deepEqual([...sdk.PAGE_ICONS], [...contract.PLUGIN_PAGE_ICONS]);
   assert.deepEqual([...sdk.PLUGIN_ICONS], [...contract.PLUGIN_ICONS]);
   assert.equal(sdk.PLUGIN_ICON_MAX_BYTES, contract.PLUGIN_ICON_MAX_BYTES);
-  assert.deepEqual([...sdk.PAGE_THEME_TOKENS], [...contract.PAGE_THEME_TOKENS]);
   assert.deepEqual([...sdk.HOST_CONFIG_KEYS], [...contract.HOST_CONFIG_KEYS]);
   assert.deepEqual(sdk.EXTENSION_POINTS, contract.EXTENSION_POINTS);
   assert.deepEqual([...sdk.PROPOSAL_ACTIONS], [...PROPOSAL_ACTIONS]);
-  assert.deepEqual([...sdk.VIEW_SLOTS], [...contract.VIEW_SLOTS]);
+  assert.deepEqual([...sdk.SURFACE_SLOTS], [...contract.SURFACE_SLOTS]);
+  assert.deepEqual([...sdk.SURFACE_SIZES], [...contract.SURFACE_SIZES]);
+  assert.deepEqual([...sdk.ACTION_TARGETS], [...contract.ACTION_TARGETS]);
   assert.equal(sdk.MAX_PROPOSAL_STEPS, MAX_PROPOSAL_STEPS);
   assert.equal(contract.isCompatiblePluginApi(sdk.CALENDS_PLUGIN_API), true);
 
@@ -776,7 +762,6 @@ test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer �
     delete globalThis.calends;
   }
   assert.deepEqual(registered, [['c', { template: 'number', title: 'x', value: 1 }]]);
-  assert.throws(() => sdk.bridge(), /plugin page/);
 
   // verifyCalendsSignature 认宿主 signRemoteRequest 签出的请求，篡改与过期都拒绝
   const body = '{"data":{},"type":"fxProvider"}';

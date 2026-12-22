@@ -216,6 +216,16 @@ const SESSION_RUNTIME = String.raw`
       },
       propose: (action, args) => sensitive('propose', { action, args }),
       proposeBatch: (steps) => sensitive('proposeBatch', { steps }),
+      // 插件自己存储的写入只在事件里可用：放进 load 会和「数据变了就重跑 load」绕成环
+      records: Object.freeze({
+        put: (collection, id, data, expectedVersion) => sensitive('records.put', { collection, id, data, expectedVersion }),
+        delete: (collection, id, options) => sensitive('records.delete', Object.assign({ collection, id }, options)),
+        batch: (ops) => sensitive('records.batch', { ops }),
+      }),
+      kv: Object.freeze({
+        set: (key, value) => sensitive('kv.set', { key, value }),
+        delete: (key) => sensitive('kv.delete', { key }),
+      }),
       open: (id, params) => sensitive('open', { id, params }),
       openCore: (target, ids) => sensitive('openCore', { target, ids }),
       close: (value) => sensitive('close', { value }),

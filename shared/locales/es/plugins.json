@@ -82,7 +82,6 @@
     "contexts": "Se ejecuta en",
     "egress": "Envía a",
     "none": "Ninguno",
-    "pageNavigate": "La página puede navegar fuera",
     "title": "Permisos",
     "scope": {
       "overviewSummary": "Resumen general",
@@ -140,7 +139,6 @@
     "low": "Riesgo bajo",
     "reason": {
       "executable-data-read": "Ejecuta código que puede leer los datos del registro",
-      "nav-page-self-navigation": "Abre su propia página, puede navegar fuera y enviar los datos leídos a sitios externos",
       "data-read-with-egress": "Puede leer datos y enviar solicitudes al exterior",
       "webhook-fixed-destination": "Envía recordatorios a un servidor fijo",
       "proposal-write": "Puede proponer cambios en el registro y cada uno requiere tu confirmación",
@@ -176,10 +174,7 @@
     "section": "Complementos"
   },
   "page": {
-    "failed": "No se pudo cargar esta página del complemento",
-    "retry": "Reintentar",
-    "readsData": "Lee datos del registro",
-    "toast": "{name}: {text}"
+    "readsData": "Lee datos del registro"
   },
   "proposal": {
     "title": "Revisar cambio",
@@ -189,6 +184,7 @@
     "new": "Nueva",
     "added": "Añadidos: {count}",
     "removed": "Eliminados: {count}",
+    "settledPast": "Cobros anteriores que se registran",
     "action": {
       "create_subscription": "Añadir suscripción",
       "update_subscription": "Editar suscripción",
@@ -324,8 +320,24 @@
     "cancel": "Cancelar",
     "done": "Comprobante adjuntado"
   },
-  "officialView": {
-    "bundles": "Paquetes",
-    "calendar": "Calendario"
+  "surface": {
+    "loading": "Cargando",
+    "queued": "Esperando a que se libere otra vista de plugin",
+    "retry": "Reintentar",
+    "discard": "¿Descartar los cambios sin guardar?",
+    "discardOk": "Descartar",
+    "invalid": "Introduce un número válido",
+    "locked": "Resultado desconocido. Revisa tu libro antes de volver a enviar",
+    "source": "Del plugin {name} ({id})",
+    "failed": "Esta vista de plugin ha fallado",
+    "noCapacity": "Cierra o guarda primero otra vista de plugin",
+    "suspended": "El plugin falló repetidamente y se ha desactivado en esta visita",
+    "hung": "El plugin dejó de responder y se detuvo",
+    "flood": "El plugin envió demasiados mensajes y se detuvo",
+    "stopped": "El plugin está desactivado",
+    "submitTimeout": "El plugin no se actualizó a tiempo. No se envió nada, inténtalo de nuevo",
+    "submitChanged": "Los importes han cambiado. Revísalos y pulsa otra vez",
+    "reloadFailed": "No se pudo actualizar. Se muestra el contenido anterior",
+    "handlerFailed": "La acción no se completó"
   }
 }

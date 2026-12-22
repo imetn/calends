@@ -27,8 +27,8 @@ const Wallet = lazy(() => loadWallet().then((m) => ({ default: m.Wallet })));
 const Ai = lazy(() => loadAi().then((m) => ({ default: m.Ai })));
 const Files = lazy(() => loadFiles().then((m) => ({ default: m.Files })));
 const PluginsSettings = lazy(() => import('./views/PluginsSettings.tsx').then((m) => ({ default: m.PluginsSettings })));
-// 插件独立页：只有装了声明 nav.page 的插件并打开时才加载
-const PluginPageView = lazy(() => import('./plugins/PluginPageView.tsx').then((m) => ({ default: m.PluginPageView })));
+// 插件整页：只有装了声明 nav.page 的插件并打开时才加载
+const PluginPage = lazy(() => import('./plugins/PluginPage.tsx').then((m) => ({ default: m.PluginPage })));
 const FamilyPluginMode = lazy(() => import('./views/FamilyPluginMode.tsx').then((m) => ({ default: m.FamilyPluginMode })));
 
 export const MODULES: ModuleDef[] = [
@@ -79,7 +79,7 @@ export const MODULES: ModuleDef[] = [
             <PeopleView state={app.state} today={app.today} onOpen={app.onOpen} />
           ),
       },
-      { match: 'family/view/*', eager: false, render: (app) => <FamilyPluginMode route={app.route} state={app.state} today={app.today} /> },
+      { match: 'family/view/*', eager: false, render: (app) => <FamilyPluginMode route={app.route} state={app.state} /> },
     ],
   },
   {
@@ -124,5 +124,5 @@ export const SETTINGS: Pick<ModuleDef, 'id' | 'routes'> = {
 export const ROUTES: RouteDef[] = [
   ...MODULES.flatMap((m) => m.routes),
   ...SETTINGS.routes,
-  { match: 'plugins/*', eager: false, render: (app) => <PluginPageView route={app.route} state={app.state} today={app.today} /> },
+  { match: 'plugins/*', eager: false, render: (app) => <PluginPage route={app.route} state={app.state} /> },
 ];

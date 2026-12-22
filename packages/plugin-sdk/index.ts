@@ -29,7 +29,15 @@ export const PLUGIN_CONTEXTS = ['app', 'public', 'cron'] as const;
 export type PluginContext = (typeof PLUGIN_CONTEXTS)[number];
 
 export type PluginTier = 1 | 2 | 3;
-export type CardSlot = 'overview' | 'report' | 'detail' | 'public.widget';
+export type CardSlot = 'overview' | 'report' | 'public.widget';
+export const SURFACE_SLOTS = ['nav.page', 'family.mode', 'family.view', 'subscription.section', 'person.section', 'sheet'] as const;
+export type SurfaceSlot = (typeof SURFACE_SLOTS)[number];
+export const SURFACE_SIZES = ['narrow', 'detail'] as const;
+export type SurfaceSize = (typeof SURFACE_SIZES)[number];
+export const ACTION_TARGETS = ['subscription', 'palette'] as const;
+export type ActionTarget = (typeof ACTION_TARGETS)[number];
+/** Plain text, or a per-locale table whose `default` is used when a locale is missing (each up to 40 characters) */
+export type LocalizedTitle = string | { default: string; [locale: string]: string };
 export const PAGE_ICONS = ['chart', 'cal', 'list', 'wallet', 'coins', 'receipt', 'file', 'folder', 'bell', 'leaf', 'globe', 'link', 'users', 'swap'] as const;
 export type PageIcon = (typeof PAGE_ICONS)[number];
 /** Built-in icon names allowed in manifest.icon; plugins may also ship a bundled .svg asset (<= 16 KiB) */
@@ -45,7 +53,6 @@ export const EXTENSION_POINTS = {
   'notify.webhook': 'stable',
   'card.overview': 'experimental',
   'card.report': 'experimental',
-  'card.detail': 'experimental',
   'public.widget': 'experimental',
   'editor.section': 'experimental',
   'nav.page': 'experimental',
@@ -107,22 +114,30 @@ export interface PluginCollectionDecl {
   /** Up to 3 top-level scalar properties mapped to idx1..idx3. Immutable once installed */
   indexes?: string[];
   /** Properties holding core subscription IDs (string or string[]); reads add danglingRefs */
-  refs?: { subscriptionIdFields: string[] };
+  refs?: { subscriptionIdFields: string[]; personIdFields?: string[] };
   /** Lets the MCP read-only meta tools list and query this collection (the user must also opt in) */
   mcpReadable?: boolean;
 }
 
-/** Native page view slots: family.mode is the carpool page's top mode switch, family.view sits beside its card / list switch */
-export const VIEW_SLOTS = ['family.mode', 'family.view'] as const;
-export type ViewSlot = (typeof VIEW_SLOTS)[number];
-export interface PluginViewDecl {
+/** A native surface: main.js renders it as a node tree and the host draws it */
+export interface PluginSurfaceDecl {
   /** Lowercase letters, digits and hyphens; unique within the plugin */
   id: string;
-  slot: ViewSlot;
-  /** Up to 40 characters */
-  title: string;
-  /** An .html or .js asset listed in manifest.assets; runs in the same opaque-origin sandbox as pages */
-  entry: string;
+  slot: SurfaceSlot;
+  title: LocalizedTitle;
+  icon?: PageIcon;
+  /** sheet only */
+  size?: SurfaceSize;
+  /** subscription.section / person.section only: mounted when that collection references the object */
+  when?: { refs: string };
+}
+export interface PluginActionDecl {
+  id: string;
+  on: ActionTarget;
+  title: LocalizedTitle;
+  icon?: PageIcon;
+  /** A nav.page or sheet surface of this plugin */
+  opens: string;
 }
 
 export interface PluginContributes {
@@ -143,16 +158,12 @@ export interface PluginContributes {
     body: string;
     fields?: Array<{ key: string; label: string; secret?: boolean }>;
   }>;
-  cards?: Array<{ id: string; slot: CardSlot; title: string }>;
+  cards?: Array<{ id: string; slot: CardSlot; title: LocalizedTitle }>;
   editorSections?: Array<{ id: string; title: string; schema: JsonSchema }>;
-  /** Max 4; the entry is an .html or .js asset listed in manifest.assets */
-  pages?: Array<{ id: string; title: string; entry: string; icon?: PageIcon }>;
-  /** Tier 2 / 3 only, max 4; embedded in a native page slot */
-  views?: PluginViewDecl[];
-  /** Max 8; each opens one of this plugin's pages with ?subId=<subscription> */
-  rowActions?: Array<{ id: string; title: string; page: string }>;
-  /** Max 8; listed in the host's command palette */
-  commands?: Array<{ id: string; title: string; page: string }>;
+  /** Tier 2 / 3 only, max 12; needs main */
+  surfaces?: PluginSurfaceDecl[];
+  /** Max 8; listed on a subscription or in the command palette */
+  actions?: PluginActionDecl[];
   /** Tier 3 only */
   remote?: {
     fxProvider?: RemoteEndpoint;
@@ -180,6 +191,8 @@ export interface PluginManifest {
   capabilities?: PluginCapabilities;
   contributes: PluginContributes;
   main?: string;
+  /** locale -> .json asset path with that locale's messages */
+  strings?: Record<string, string>;
   /** path -> lowercase SHA-256 hex of the file content */
   assets?: Record<string, string>;
   config?: JsonSchema;
@@ -210,7 +223,6 @@ export interface CardInput {
   slot: CardSlot;
   cardId: string;
   today: string;
-  subscriptionId?: string;
   config?: Record<string, unknown>;
   data: PluginProjection;
 }
@@ -372,72 +384,8 @@ export interface RecordBatchResult {
   versions: Array<number | null>;
 }
 
-// ---------- Page bridge (Tier 2 nav.page) ----------
+// ---------- Proposals and receipt files ----------
 
-export const PAGE_THEME_TOKENS = [
-  '--bg',
-  '--bg-elevated',
-  '--surface',
-  '--sidebar',
-  '--card',
-  '--card-2',
-  '--label',
-  '--label-2',
-  '--label-3',
-  '--line',
-  '--sep',
-  '--accent',
-  '--accent-solid',
-  '--ink',
-  '--on-ink',
-  '--gain',
-  '--loss',
-  '--orange',
-  '--green',
-  '--red',
-  '--fill',
-  '--fill-2',
-  '--gray-7',
-  '--gray-8',
-  '--gray-9',
-  '--unpaid-hatch',
-  '--unpaid-line',
-  '--unpaid-border',
-  '--backdrop',
-  '--radius-sm',
-  '--radius-md',
-  '--radius-lg',
-  '--radius-pill',
-  '--r',
-  '--font-sans',
-  '--font-mono',
-] as const;
-export type PageThemeToken = (typeof PAGE_THEME_TOKENS)[number];
-/** Computed values pushed by the host and already applied to :root */
-export type PageThemeTokens = Partial<Record<PageThemeToken, string>>;
-/** detail of the calends:theme CustomEvent */
-export interface PageThemeEvent {
-  theme: 'light' | 'dark';
-  tokens: PageThemeTokens;
-}
-export interface PageContext {
-  pluginId: string;
-  /** Present for nav pages */
-  pageId?: string;
-  /** Present when opened from a row action */
-  subId?: string;
-  /** Present when embedded in a native page view slot */
-  slot?: ViewSlot;
-  viewId?: string;
-  today: string;
-  locale: string;
-  theme: 'light' | 'dark';
-  tokens: PageThemeTokens;
-}
-export type ToastTone = 'info' | 'success' | 'warning';
-export interface NavigateTarget {
-  subscriptionId: string;
-}
 export const PROPOSAL_ACTIONS = [
   'create_subscription',
   'update_subscription',
@@ -460,99 +408,17 @@ export interface ProposalStepResult {
   receiptId?: string;
   date?: string;
 }
-export type BatchProposalResult = { confirmed: true; results: ProposalStepResult[] } | { confirmed: false };
+/**
+ * What event.propose / proposeBatch resolve with. `synced` is false when the write succeeded but the app has not reloaded it yet.
+ * `unknown` means the outcome could not be read back: never submit the same write again on your own.
+ */
+export type ProposalOutcome =
+  { status: 'confirmed'; results: ProposalStepResult[]; synced: boolean } | { status: 'cancelled' } | { status: 'unknown'; proposalId: string };
 export interface ReceiptFileTarget {
   subId: string;
   date: string;
   receiptId: string;
 }
-
-/** Visible part of the plugin frame while ui.setModal(true) is in effect, in frame CSS pixels */
-export interface ModalViewport {
-  ok: boolean;
-  /** Offset from the top of the frame to the first visible row */
-  visibleTop: number;
-  visibleHeight: number;
-  viewportHeight: number;
-}
-
-/** window.calends inside a nav.page: every call is answered by the host under the plugin's grants */
-export interface PluginBridge {
-  getContext(): Promise<PageContext>;
-  /** from / to (YYYY-MM-DD) bound subscriptions:charges; the host clamps the window to at most 3 years */
-  getData(opts?: { from?: string; to?: string }): Promise<PluginProjection>;
-  /** Needs writes: ['plugin:kv'] */
-  kv: {
-    get(key: string): Promise<unknown>;
-    set(key: string, value: unknown): Promise<true>;
-    delete(key: string): Promise<true>;
-  };
-  /** Needs writes: ['plugin:records'] */
-  records: {
-    query<T = Record<string, unknown>>(collection: string, filter?: RecordQueryFilter): Promise<RecordQueryResult<T>>;
-    get<T = Record<string, unknown>>(collection: string, id: string): Promise<PluginRecord<T>>;
-    put(collection: string, id: string, data: unknown, expectedVersion?: number): Promise<{ version: number }>;
-    delete(collection: string, id: string, opts?: { expectedVersion?: number; hard?: boolean }): Promise<{ version: number | null; deleted: boolean }>;
-    batch(ops: RecordBatchOp[]): Promise<RecordBatchResult>;
-  };
-  ui: {
-    /** Clamped to [320, 8000] px */
-    resize(height: number): Promise<{ height: number }>;
-    /** Max 120 characters, at most 1 per second, only while the page is visible */
-    toast(message: string, tone?: ToastTone): Promise<true>;
-    /** Needs subscriptions:summary; once per page mount; always resolves { ok: true } */
-    navigate(target: NavigateTarget): Promise<{ ok: true }>;
-    /**
-     * Needs writes: ['proposal:write'] and data: ['share:collections']. Opens the host's own file picker for 1 to 8 carpool receipts;
-     * the host uploads one file to all of them. The plugin never sees the file; resolves { attached: 0 } when the user cancels
-     */
-    attachReceiptFiles(targets: ReceiptFileTarget[]): Promise<{ attached: number }>;
-    /**
-     * Joins your in-frame dialog backdrop with a host backdrop around the frame (use var(--backdrop) for yours).
-     * Returns the part of the frame the user can see so the dialog can be centered there; call again after a resize
-     */
-    setModal(open: boolean): Promise<ModalViewport>;
-    /** Called when the user clicks the host backdrop or presses Escape while the modal is open; returns an unsubscribe function */
-    onModalDismiss(fn: () => void): () => void;
-  };
-  /** Opens the host confirmation sheet (needs writes: ['proposal:write']); resolves after the user decides */
-  propose(action: ProposalAction, args: Record<string, unknown>): Promise<BatchProposalResult>;
-  /** 1 to 8 steps previewed in order and written atomically after one confirmation */
-  proposeBatch(steps: ProposalStep[]): Promise<BatchProposalResult>;
-  /** @deprecated use kv.get */
-  kvGet(key: string): Promise<unknown>;
-  /** @deprecated use kv.set */
-  kvSet(key: string, value: unknown): Promise<true>;
-}
-
-export interface CalendsPage extends PluginBridge {
-  /** Subscribes to calends:theme; returns an unsubscribe function */
-  onThemeChange(cb: (e: PageThemeEvent) => void): () => void;
-}
-
-/** The page bridge plus onThemeChange; throws outside a Calends plugin page */
-export const bridge = (): CalendsPage => {
-  const g = globalThis as unknown as { calends?: PluginBridge; addEventListener?: typeof addEventListener; removeEventListener?: typeof removeEventListener };
-  const b = g.calends;
-  if (!b || typeof b.getContext !== 'function') throw new Error('the Calends bridge is only available inside a plugin page');
-  const onThemeChange = (cb: (e: PageThemeEvent) => void) => {
-    const fn = (e: Event) => cb((e as CustomEvent<PageThemeEvent>).detail);
-    g.addEventListener?.('calends:theme', fn);
-    return () => g.removeEventListener?.('calends:theme', fn);
-  };
-  return Object.freeze({
-    getContext: b.getContext,
-    getData: b.getData,
-    kv: b.kv,
-    records: b.records,
-    ui: b.ui,
-    propose: b.propose,
-    proposeBatch: b.proposeBatch,
-    kvGet: b.kvGet,
-    kvSet: b.kvSet,
-    onThemeChange,
-  });
-};
 
 // ---------- Strict SemVer 2.0.0 (same rules as the host) ----------
 

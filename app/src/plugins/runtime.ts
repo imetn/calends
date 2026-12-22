@@ -1,19 +1,20 @@
 // 浏览器端插件运行时：登录后异步读 /api/plugins，跟踪 plugin_rev，按安全模式（?safe=1）决定是否启用任何插件。
 // 一个插件都没装时：不改页面样式、不写本机存储、各插槽不渲染任何东西。读取失败（离线、旧服务器）同样当作没有插件。
 import { useSyncExternalStore } from 'react';
-import { locale, setLocaleOverlay, t } from '../../../shared/i18n.ts';
+import { locale, setLocaleOverlay } from '../../../shared/i18n.ts';
 import {
   THEME_TOKENS,
   validateThemePack,
   type CardSlot,
+  titleText,
+  type ActionTarget,
   type CatalogPackEntry,
+  type LocalizedTitle,
+  type PluginActionDecl,
   type PluginCardDecl,
-  type PluginCommand,
   type PluginEditorSection,
-  type PluginPageDecl,
-  type PluginRowAction,
-  type PluginViewDecl,
-  type ViewSlot,
+  type PluginSurfaceDecl,
+  type SurfaceSlot,
   type PluginManifest,
   type PluginRisk,
   type ThemePack,
@@ -76,6 +77,12 @@ const emit = (next: Snapshot) => {
   snap = next;
   for (const l of listeners) l();
 };
+
+/** 非组件代码（会话管理）跟踪插件列表变化 */
+export function subscribePlugins(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
 
 /**
  * 安全模式：地址带 ?safe=1 时本次会话内不启用任何插件（站内跳转会丢掉查询串，所以记在 sessionStorage）。
@@ -199,20 +206,46 @@ export function refreshLocaleOverlay(): void {
 // ---------- 读取 ----------
 
 let inflight: Promise<void> | undefined;
+let again = false;
+
+// 别的标签页停用、撤销、升级了插件：这一页要跟着销毁会话，不能等到下一次读写
+let channel: BroadcastChannel | undefined;
+if (typeof document !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+  try {
+    channel = new BroadcastChannel(`calends:plugins:${base('/')}`);
+    channel.onmessage = (e: MessageEvent<{ rev?: unknown }>) => {
+      if (snap.loaded && e.data?.rev !== snap.rev) void loadPlugins();
+    };
+  } catch {
+    /* 浏览器策略禁用时靠重新可见复核 */
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && snap.plugins.length) void loadPlugins();
+  });
+}
 
 /** 读插件列表；失败时保持（或回到）空状态，不报错、不闪烁 */
 export function loadPlugins(): Promise<void> {
+  // 在途的那次可能是改动之前发出的：读完再读一次
+  if (inflight) again = true;
   inflight ??= (async () => {
     try {
       const res = await fetch(base('/api/plugins'), { credentials: 'same-origin', headers: { accept: 'application/json' } });
       if (!res.ok) throw new Error(String(res.status));
       const body = (await res.json()) as { rev: number; plugins: ClientPlugin[]; activeTheme: ActiveTheme | null };
+      // 这一页看到版本变了就告诉其他标签页
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin
+      if (snap.loaded && body.rev !== snap.rev) channel?.postMessage({ rev: body.rev });
       adopt({ loaded: true, rev: body.rev, plugins: Array.isArray(body.plugins) ? body.plugins : [], activeTheme: body.activeTheme ?? null, overlayKey: '' });
     } catch {
       applyTheme(undefined, false);
       if (!snap.loaded) emit({ ...EMPTY, loaded: true });
     } finally {
       inflight = undefined;
+      if (again) {
+        again = false;
+        void loadPlugins();
+      }
     }
   })();
   return inflight;
@@ -255,11 +288,10 @@ export const pluginsSnapshot = () => snap;
 
 // ---------- 贡献点查询 ----------
 
-export type SlotName = 'overview.card' | 'report.card' | 'detail.section' | 'public.widget';
+export type SlotName = 'overview.card' | 'report.card' | 'public.widget';
 const SLOT_OF: Record<SlotName, CardSlot> = {
   'overview.card': 'overview',
   'report.card': 'report',
-  'detail.section': 'detail',
   'public.widget': 'public.widget',
 };
 
@@ -284,61 +316,55 @@ export function catalogEntries(s: Snapshot = snap): CatalogPackEntry[] {
   return s.plugins.filter(enabled).flatMap((p) => (p.manifest.contributes.catalogs ?? []).flatMap((c) => c.services));
 }
 
-// ---------- 独立页面、行操作与命令 ----------
+// ---------- 界面与动作 ----------
 
-/** 能打开独立页面的插件：已启用、Tier 2 以上 */
-const pageHost = (p: ClientPlugin) => enabled(p) && p.tier >= 2 && !!p.manifest.contributes.pages?.length;
+/** 能提供界面的插件：已启用、Tier 2 以上、带入口脚本 */
+const surfaceHost = (p: ClientPlugin) => enabled(p) && p.tier >= 2 && !!p.manifest.main;
 
-/** 插件页面的路由：plugins/<插件 ID>/<页面 ID>，可带行操作的订阅上下文 */
-export const pluginPagePath = (pluginId: string, pageId: string, subId?: string) =>
-  `plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}${subId ? `?subId=${encodeURIComponent(subId)}` : ''}`;
-
-/** 已启用插件的独立页面；安全模式或没有时为空数组（侧栏与「更多」据此决定是否渲染任何东西） */
-export function pagesFor(s: Snapshot = snap): Array<{ plugin: ClientPlugin; page: PluginPageDecl }> {
-  if (!s.plugins.length || safeMode()) return [];
-  return s.plugins.filter(pageHost).flatMap((p) => p.manifest.contributes.pages!.map((page) => ({ plugin: p, page })));
+export interface SurfaceEntry {
+  plugin: ClientPlugin;
+  surface: PluginSurfaceDecl;
+}
+export interface ActionEntry {
+  plugin: ClientPlugin;
+  action: PluginActionDecl;
+  /** action.opens 指向的界面（nav.page 或 sheet） */
+  surface: PluginSurfaceDecl;
 }
 
-const targetOk = (p: ClientPlugin, page: string) => !!p.manifest.contributes.pages?.some((x) => x.id === page);
-
-export function rowActionsFor(s: Snapshot = snap): Array<{ plugin: ClientPlugin; action: PluginRowAction }> {
-  if (!s.plugins.length || safeMode()) return [];
-  return s.plugins
-    .filter(pageHost)
-    .flatMap((p) => (p.manifest.contributes.rowActions ?? []).filter((a) => targetOk(p, a.page)).map((action) => ({ plugin: p, action })));
-}
-
-export function commandsFor(s: Snapshot = snap): Array<{ plugin: ClientPlugin; command: PluginCommand }> {
+/** 某个插槽上已启用插件声明的界面；安全模式或没有时为空数组，各处据此保持原样 */
+export function surfacesFor(s: Snapshot, slot: SurfaceSlot): SurfaceEntry[] {
   if (!s.plugins.length || safeMode()) return [];
   return s.plugins
-    .filter(pageHost)
-    .flatMap((p) => (p.manifest.contributes.commands ?? []).filter((c) => targetOk(p, c.page)).map((command) => ({ plugin: p, command })));
+    .filter(surfaceHost)
+    .flatMap((p) => (p.manifest.contributes.surfaces ?? []).filter((x) => x.slot === slot).map((surface) => ({ plugin: p, surface })));
 }
 
-// ---------- 原生页面视图扩展槽 ----------
+export function findSurface(s: Snapshot, pluginId: string, surfaceId: string): SurfaceEntry | undefined {
+  if (safeMode()) return undefined;
+  const plugin = s.plugins.find((p) => p.id === pluginId && surfaceHost(p));
+  const surface = plugin?.manifest.contributes.surfaces?.find((x) => x.id === surfaceId);
+  return plugin && surface ? { plugin, surface } : undefined;
+}
 
-/** 某个原生页面视图槽上已启用插件（Tier 2 以上）声明的嵌入视图；安全模式或没有时为空数组，合租页据此保持原样 */
-export function viewsFor(s: PluginSnapshot, slot: ViewSlot): Array<{ plugin: ClientPlugin; view: PluginViewDecl }> {
+export function actionsFor(s: Snapshot, on: ActionTarget): ActionEntry[] {
   if (!s.plugins.length || safeMode()) return [];
-  return s.plugins
-    .filter((p) => enabled(p) && p.tier >= 2)
-    .flatMap((p) => (p.manifest.contributes.views ?? []).filter((v) => v.slot === slot).map((view) => ({ plugin: p, view })));
+  return s.plugins.filter(surfaceHost).flatMap((p) =>
+    (p.manifest.contributes.actions ?? [])
+      .filter((a) => a.on === on)
+      .flatMap((action) => {
+        const surface = p.manifest.contributes.surfaces?.find((x) => x.id === action.opens);
+        return surface ? [{ plugin: p, action, surface }] : [];
+      }),
+  );
 }
 
-/** 嵌入视图在切换器里的键：plugin:<插件 ID>:<视图 ID> */
-export const pluginViewKey = (pluginId: string, viewId: string) => `plugin:${pluginId}:${viewId}`;
+/** 插件自带标题按当前语言取 */
+export const titleOf = (title: LocalizedTitle) => titleText(title, locale());
 
-/** 官方插件视图的本地化标签：只认服务端写入的官方来源（安装时已核对清单与官方包逐字节一致），第三方插件照用清单里的 view.title */
-const OFFICIAL_VIEW_TITLES: Readonly<Record<string, string>> = {
-  'carpool-bundle:bundles': 'plugins.officialView.bundles',
-  'carpool-calendar:calendar': 'plugins.officialView.calendar',
-};
-
-/** 视图在切换器与沙箱帧上的标题 */
-export function viewTitle(plugin: Pick<ClientPlugin, 'id' | 'sourceType'>, view: Pick<PluginViewDecl, 'id' | 'title'>): string {
-  const key = plugin.sourceType === 'official' ? OFFICIAL_VIEW_TITLES[`${plugin.id}:${view.id}`] : undefined;
-  return key ? t(key) : view.title;
-}
-
-/** 合租页 family.mode 视图的路由：family/view/<插件 ID>/<视图 ID> */
-export const familyViewPath = (pluginId: string, viewId: string) => `family/view/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
+/** 插件整页的路由：plugins/<插件 ID>/<界面 ID> */
+export const pluginPagePath = (pluginId: string, surfaceId: string) => `plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(surfaceId)}`;
+/** 合租页 family.mode 界面的路由：family/view/<插件 ID>/<界面 ID> */
+export const familyViewPath = (pluginId: string, surfaceId: string) => `family/view/${encodeURIComponent(pluginId)}/${encodeURIComponent(surfaceId)}`;
+/** 嵌入界面在切换器里的键：plugin:<插件 ID>:<界面 ID> */
+export const pluginViewKey = (pluginId: string, surfaceId: string) => `plugin:${pluginId}:${surfaceId}`;

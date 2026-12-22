@@ -3,7 +3,7 @@ import { KeyboardHelp } from './components/KeyboardHelp.tsx';
 import { isPasskeyCancellation } from './passkey-autofill.ts';
 import { base } from './base.ts';
 import { createRoot } from 'react-dom/client';
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { addDays, currentPhase, diffDays, effectiveStatus, manualDue, nextCharge, isStopped } from '../../shared/billing.ts';
 import { bundleSource, bundleView, isFreeBundlePhase } from '../../shared/bundle.ts';
 import { money, nearDate, setSignedAmounts } from '../../shared/format.ts';
@@ -37,7 +37,8 @@ import { locale, t } from '../../shared/i18n.ts';
 import { initialLocale, loadLocale, preferredLocale } from './i18n.ts';
 import { loadPlugins, refreshLocaleOverlay, usePlugins } from './plugins/runtime.ts';
 import { PublicSnapshotPublisher } from './plugins/CardSpecRenderer.tsx';
-import { PluginNav } from './plugins/PluginNav.tsx';
+import { PluginNav, runPluginAction } from './plugins/PluginNav.tsx';
+import { cardBusy, hostUi, subscribeHostUi } from './plugins/host-ui.ts';
 import { setSubscriptionOpener } from './plugins/navigate.ts';
 import { monthEnd } from '../../shared/metrics.ts';
 import { useTextSearch } from './use-search.ts';
@@ -47,6 +48,8 @@ const loadReview = () => import('./views/Review.tsx');
 const loadOAuthAuthorize = () => import('./views/OAuthAuthorize.tsx');
 const Review = lazy(() => loadReview().then((m) => ({ default: m.Review })));
 const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
+// 插件打开的弹窗与确认卡：没装插件时永远用不到
+const PluginHostLayer = lazy(() => import('./plugins/PluginHostLayer.tsx').then((m) => ({ default: m.PluginHostLayer })));
 function prefetchViews() {
   const run = () => [loadCalendar, loadWallet, loadAi, loadReview, loadAssistant, loadFiles].forEach((load) => void load().catch(() => {}));
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 });
@@ -423,7 +426,7 @@ function Palette({
       .filter((c) => matches(lower, c.label))
       .map((c) => ({
         key: c.key,
-        run: () => navigate(c.path),
+        run: () => runPluginAction(c.entry),
         el: (
           <>
             <Icon name={c.icon} />
@@ -518,6 +521,7 @@ function App() {
   const collapsed = collapsedPref === '1';
   const setCollapsed = (v: boolean) => setCollapsedPref(v ? '1' : '0');
   const [more, setMore] = useState(false);
+  const pluginLayers = useSyncExternalStore(subscribeHostUi, () => !!hostUi().card || hostUi().layers.length > 0);
   const pluginMore: MobileItem[] = shownPluginNav(usePlugins(), state?.settings.hiddenNav).map(({ path, label, icon }) => ({ key: path, path, label, icon }));
   const loaded = !!state;
   useEffect(() => {
@@ -579,6 +583,8 @@ function App() {
   }, [state, route]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // 插件确认卡打开时冻结应用快捷键与新弹窗
+      if (cardBusy()) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPalette(true);
@@ -613,6 +619,7 @@ function App() {
     const onAdd = (e: Event) =>
       state &&
       !state.readonly &&
+      !cardBusy() &&
       setEditing((e as CustomEvent<Subscription | undefined>).detail ?? newSub(today(), state?.settings.defaultMethodId, state?.settings.baseCurrency));
     document.addEventListener('keydown', onKey);
     document.addEventListener('keydown', preventBrowserSave, true);
@@ -748,6 +755,11 @@ function App() {
       {ics && <IcsSheet state={state} onClose={() => setIcs(false)} />}
       {palette && <Palette state={state} d={d} onClose={() => setPalette(false)} onOpen={open} onAdd={add} />}
       {keyboardHelp && <KeyboardHelp onClose={() => setKeyboardHelp(false)} />}
+      {pluginLayers && (
+        <Suspense fallback={null}>
+          <PluginHostLayer state={state} today={d} onEdit={setEditing} onOpen={open} />
+        </Suspense>
+      )}
       <Toasts />
       <TipLayer />
       <AskLayer />

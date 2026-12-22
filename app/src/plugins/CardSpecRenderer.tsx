@@ -7,7 +7,7 @@ import { intlLocale, t } from '../../../shared/i18n.ts';
 import type { CardSpec, PluginCardDecl } from '../../../shared/plugin-contract.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { CardTitle } from '../components/ui.tsx';
-import { cardsFor, usePlugins, type ClientPlugin, type SlotName } from './runtime.ts';
+import { cardsFor, titleOf, usePlugins, type ClientPlugin, type SlotName } from './runtime.ts';
 import { PluginRunError, publishPublicSnapshot, runCard } from './sandbox.ts';
 import './plugins.css';
 
@@ -154,24 +154,12 @@ class PluginBoundary extends Component<{ children: ReactNode; title: string }, {
 }
 
 /** 应用内一张插件卡片：数据或插件版本变了才重算；算不出来时只在这张卡里显示失败 */
-function PluginCard({
-  plugin,
-  card,
-  state,
-  today,
-  subscriptionId,
-}: {
-  plugin: ClientPlugin;
-  card: PluginCardDecl;
-  state: AppState;
-  today: string;
-  subscriptionId?: string;
-}) {
+function PluginCard({ plugin, card, state, today }: { plugin: ClientPlugin; card: PluginCardDecl; state: AppState; today: string }) {
   const [spec, setSpec] = useState<CardSpec | null | undefined>(undefined);
   const [unsupported, setUnsupported] = useState(false);
   useEffect(() => {
     let dead = false;
-    runCard(plugin, card, state, { today, subscriptionId }).then(
+    runCard(plugin, card, state, { today }).then(
       (s) => {
         if (dead) return;
         setUnsupported(false);
@@ -187,24 +175,24 @@ function PluginCard({
     return () => {
       dead = true;
     };
-  }, [plugin, card, state, today, subscriptionId]);
+  }, [plugin, card, state, today]);
   // 计算中先不占位：卡片算好再出现，不画骨架闪一下
   if (spec === undefined) return null;
-  return <CardView spec={spec} fallbackTitle={card.title} unsupported={unsupported} />;
+  return <CardView spec={spec} fallbackTitle={titleOf(card.title)} unsupported={unsupported} />;
 }
 
 /**
- * 插件插槽：overview.card / report.card / detail.section。没有已启用插件声明这个插槽时返回 null，页面零变化。
+ * 插件插槽：overview.card / report.card。没有已启用插件声明这个插槽时返回 null，页面零变化。
  */
-export function PluginSlot({ slot, state, today, subscriptionId }: { slot: SlotName; state: AppState; today: string; subscriptionId?: string }) {
+export function PluginSlot({ slot, state, today }: { slot: SlotName; state: AppState; today: string }) {
   const snap = usePlugins();
   const list = cardsFor(snap, slot);
   if (!list.length) return null;
   return (
-    <div className={slot === 'detail.section' ? 'stack plg-slot' : 'grid g-2 plg-slot'}>
+    <div className="grid g-2 plg-slot">
       {list.map(({ plugin, card }) => (
-        <PluginBoundary key={`${plugin.id}:${card.id}`} title={card.title}>
-          <PluginCard plugin={plugin} card={card} state={state} today={today} subscriptionId={subscriptionId} />
+        <PluginBoundary key={`${plugin.id}:${card.id}`} title={titleOf(card.title)}>
+          <PluginCard plugin={plugin} card={card} state={state} today={today} />
         </PluginBoundary>
       ))}
     </div>

@@ -62,7 +62,7 @@ const sub = (id, patch = {}) => ({
   status: 'active',
   ...patch,
 });
-const PAGE_HTML = '<main id="app"></main>\n';
+const MAIN_JS = "calends.surface('calendar', { render: () => null });\n";
 const PLUGIN = 'dev.fictional.carpool';
 const manifest = {
   id: PLUGIN,
@@ -71,12 +71,13 @@ const manifest = {
   api: '^1.0',
   tier: 2,
   capabilities: { data: ['share:collections'], writes: ['proposal:write'], contexts: ['app'], egress: [] },
-  contributes: { views: [{ id: 'calendar', slot: 'family.view', title: 'Calendar', entry: 'page.html' }] },
-  assets: { 'page.html': sha(PAGE_HTML) },
+  contributes: { surfaces: [{ id: 'calendar', slot: 'family.view', title: 'Calendar' }] },
+  main: 'main.js',
+  assets: { 'main.js': sha(MAIN_JS) },
 };
 async function batchEnv(name) {
   const env = await freshEnv(name);
-  await installBundle(env, { manifest, assets: { 'page.html': PAGE_HTML } });
+  await installBundle(env, { manifest, assets: { 'main.js': MAIN_JS } });
   await upsert(env, 'subscriptions', 'sa', sub('sa'));
   await upsert(env, 'subscriptions', 'sb', sub('sb'));
   return env;

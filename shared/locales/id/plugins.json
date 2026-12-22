@@ -82,7 +82,6 @@
     "contexts": "Berjalan di",
     "egress": "Mengirim ke",
     "none": "Tidak ada",
-    "pageNavigate": "Halaman dapat berpindah keluar",
     "title": "Izin",
     "scope": {
       "overviewSummary": "Ringkasan ikhtisar",
@@ -140,7 +139,6 @@
     "low": "Risiko rendah",
     "reason": {
       "executable-data-read": "Menjalankan kode yang bisa membaca data buku",
-      "nav-page-self-navigation": "Membuka halaman sendiri yang dapat berpindah keluar dan mengirim data buku yang dibaca ke situs eksternal",
       "data-read-with-egress": "Bisa membaca data dan mengirim permintaan keluar",
       "webhook-fixed-destination": "Mengirim pengingat ke server tetap",
       "proposal-write": "Dapat mengusulkan perubahan buku besar, setiap usulan perlu konfirmasi Anda",
@@ -176,10 +174,7 @@
     "section": "Plugin"
   },
   "page": {
-    "failed": "Halaman plugin ini tidak dapat dimuat",
-    "retry": "Coba lagi",
-    "readsData": "Membaca data buku besar",
-    "toast": "{name}: {text}"
+    "readsData": "Membaca data buku besar"
   },
   "proposal": {
     "title": "Tinjau perubahan",
@@ -189,6 +184,7 @@
     "new": "Baru",
     "added": "Ditambahkan: {count}",
     "removed": "Dihapus: {count}",
+    "settledPast": "Tagihan lama yang ikut dicatat",
     "action": {
       "create_subscription": "Tambah langganan",
       "update_subscription": "Ubah langganan",
@@ -324,8 +320,24 @@
     "cancel": "Batal",
     "done": "Bukti dilampirkan"
   },
-  "officialView": {
-    "bundles": "Bundel",
-    "calendar": "Kalender"
+  "surface": {
+    "loading": "Memuat",
+    "queued": "Menunggu tampilan plugin lain dibebaskan",
+    "retry": "Coba lagi",
+    "discard": "Buang perubahan yang belum disimpan?",
+    "discardOk": "Buang",
+    "invalid": "Masukkan angka yang valid",
+    "locked": "Hasil tidak diketahui. Periksa buku catatan sebelum mengirim lagi",
+    "source": "Dari plugin {name} ({id})",
+    "failed": "Tampilan plugin ini gagal",
+    "noCapacity": "Tutup atau simpan tampilan plugin lain dulu",
+    "suspended": "Plugin terus gagal dan dimatikan untuk kunjungan ini",
+    "hung": "Plugin tidak merespons dan dihentikan",
+    "flood": "Plugin mengirim terlalu banyak pesan dan dihentikan",
+    "stopped": "Plugin dimatikan",
+    "submitTimeout": "Plugin tidak diperbarui tepat waktu. Tidak ada yang dikirim, coba lagi",
+    "submitChanged": "Jumlah berubah. Periksa lalu tekan lagi",
+    "reloadFailed": "Gagal memuat ulang. Menampilkan konten sebelumnya",
+    "handlerFailed": "Tindakan tidak selesai"
   }
 }

@@ -274,7 +274,7 @@
   background: var(--card);
   box-shadow: inset 0 0 0 var(--hairline) var(--focus-ring);
 }
-/* 插件独立页、改账确认卡与远程钩子操作 */
+/* 插件整页页头、改账确认卡与远程钩子操作 */
 .plg-page-title {
   display: inline-flex;
   align-items: center;
@@ -283,45 +283,6 @@
 }
 .plg-page-title .badge {
   text-decoration: none;
-}
-.plg-page {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100dvh - 120px);
-}
-.plg-page-frame {
-  flex: 1;
-  width: 100%;
-  min-height: 480px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  opacity: 0;
-}
-.plg-page-frame.on {
-  opacity: 1;
-}
-/* 插件弹窗打开时：帧去圆角并提到工具栏之上，帧外由四条同色遮罩铺满，与帧内遮罩拼成一整块 */
-.plg-page-frame.plg-modal-open {
-  position: relative;
-  z-index: 46;
-  border-radius: 0 !important;
-}
-.plg-modal-veil {
-  position: fixed;
-  z-index: 45;
-  background: var(--backdrop);
-}
-.plg-page-failed {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 48px 16px;
-  color: var(--label-2);
-}
-.plg-page-failed p {
-  margin: 0;
 }
 .plg-proposal-head {
   display: flex;

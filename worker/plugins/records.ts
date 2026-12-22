@@ -56,11 +56,12 @@ interface RecordRow {
   updated_at: string;
 }
 
-async function accessPlugin(env: Env, pluginId: string, write: boolean): Promise<InstalledPlugin> {
+/** 读写同一条规则：停用的插件既不能读也不能写（吊销在路由层拦） */
+async function accessPlugin(env: Env, pluginId: string): Promise<InstalledPlugin> {
   const plugin = await getPlugin(env, pluginId);
   if (!plugin) throw bad('plugin not found', 'not_found', 404);
   if (!plugin.grantedCaps.writes.includes('plugin:records')) throw bad('plugin may not use records', 'forbidden', 403);
-  if (write && plugin.status !== 'enabled') throw bad('plugin is not enabled', 'forbidden', 403);
+  if (plugin.status !== 'enabled') throw bad('plugin is not enabled', 'forbidden', 403);
   return plugin;
 }
 
@@ -71,13 +72,8 @@ function collectionOf(plugin: InstalledPlugin, collectionId: string): PluginColl
   return collection;
 }
 
-async function access(
-  env: Env,
-  pluginId: string,
-  collectionId: string,
-  write: boolean,
-): Promise<{ plugin: InstalledPlugin; collection: PluginCollectionDecl }> {
-  const plugin = await accessPlugin(env, pluginId, write);
+async function access(env: Env, pluginId: string, collectionId: string): Promise<{ plugin: InstalledPlugin; collection: PluginCollectionDecl }> {
+  const plugin = await accessPlugin(env, pluginId);
   return { plugin, collection: collectionOf(plugin, collectionId) };
 }
 
@@ -244,7 +240,7 @@ export async function queryRecords(
   q: RecordQuery = {},
   o: { cursors?: boolean; maxLimit?: number } = {},
 ): Promise<{ records: PluginRecord[]; nextCursor: string | null; cursors?: string[] }> {
-  const { plugin, collection } = await access(env, pluginId, collectionId, false);
+  const { plugin, collection } = await access(env, pluginId, collectionId);
   const sort = (q.sort ?? 'updated_desc') as RecordSort;
   if (!SORTS.includes(sort)) throw bad('invalid sort', 'invalid_sort');
   const limitRaw = q.limit === undefined || q.limit === '' ? QUERY_DEFAULT_LIMIT : Number(q.limit);
@@ -294,7 +290,7 @@ export async function queryRecords(
 }
 
 export async function getRecord(env: Env, pluginId: string, collectionId: string, recordId: string): Promise<PluginRecord> {
-  const { plugin, collection } = await access(env, pluginId, collectionId, false);
+  const { plugin, collection } = await access(env, pluginId, collectionId);
   checkRecordId(recordId);
   const row = await env.DB.prepare(
     'SELECT record_id, version, schema_ver, data, idx1, deleted_at, created_at, updated_at FROM plugin_records WHERE plugin_id = ?1 AND collection = ?2 AND record_id = ?3 AND deleted_at IS NULL',
@@ -352,7 +348,7 @@ export async function writeRecords(env: Env, pluginId: string, ops: RecordOp[]):
     if (seen.has(k)) throw bad('duplicate record in batch', 'duplicate_batch_key');
     seen.add(k);
   }
-  const plugin = await accessPlugin(env, pluginId, true);
+  const plugin = await accessPlugin(env, pluginId);
   // 先在内存里校验整批，任何一条不合格都不碰库
   const prepared = ops.map((o) => {
     const collection = collectionOf(plugin, o.collection);

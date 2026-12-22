@@ -1,5 +1,4 @@
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
-import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
 import { usePluginRowActions } from '../plugins/PluginNav.tsx';
 import { Icon } from '../components/icons.tsx';
 import { isStopped, pauseDay } from '../../../shared/billing.ts';
@@ -240,7 +239,7 @@ export function Detail({
   const canRenewManual = !state.readonly && !isStopped(st) && !paused && !parentPaused && isManual(cur) && !freeBundle && !upcomingPhase(view, today);
   const renewUrgent = md?.state === 'due' || md?.state === 'overdue';
   // 插件行操作：没有插件声明时是空数组，不多出任何按钮
-  const rowActions = usePluginRowActions(sub.id);
+  const rowActions = usePluginRowActions(sub, onClose);
   const actions = (
     <>
       {canRenewManual && <Act primary={renewUrgent} icon={<Repeat2 size={15} />} label={t('detail.action.renew')} onClick={() => setRenewOpen(true)} />}
@@ -263,15 +262,7 @@ export function Detail({
       {st === 'terminated' && <Act icon={<Plus size={15} />} label={t('editor.change.resume')} onClick={onEdit} />}
       {sub.manageUrl && <Act icon={<Settings2 size={15} />} label={t('detail.action.manage')} href={sub.manageUrl} />}
       {rowActions.map((a) => (
-        <Act
-          key={a.key}
-          icon={<Icon name={a.icon} size={15} />}
-          label={a.label}
-          onClick={() => {
-            onClose();
-            go(a.path);
-          }}
-        />
+        <Act key={a.key} icon={<Icon name={a.icon} size={15} />} label={a.label} onClick={a.run} />
       ))}
       <Act primary={!renewUrgent} icon={<Pencil size={15} />} label={t('detail.action.edit')} onClick={onEdit} />
     </>
@@ -397,7 +388,6 @@ export function Detail({
         <Transfers sub={sub} state={state} onRow={(index) => setTransfer({ index })} onAdd={() => setTransfer({})} />
         {/* 还没有指标时只留轻入口，放在记录后面不抢走势的位置 */}
         {!sub.meters?.length && <Meters key={`m${sub.id}`} sub={sub} state={state} today={today} />}
-        <PluginSlot slot="detail.section" state={state} today={today} subscriptionId={sub.id} />
         {events}
         <NoteBlock sub={sub} />
       </div>

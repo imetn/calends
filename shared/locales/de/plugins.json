@@ -82,7 +82,6 @@
     "contexts": "Läuft in",
     "egress": "Sendet an",
     "none": "Keine",
-    "pageNavigate": "Seite kann wegnavigieren",
     "title": "Berechtigungen",
     "scope": {
       "overviewSummary": "Übersicht",
@@ -140,7 +139,6 @@
     "low": "Geringes Risiko",
     "reason": {
       "executable-data-read": "Führt Code aus, der Abodaten lesen kann",
-      "nav-page-self-navigation": "Öffnet eine eigene Seite, die wegnavigieren und gelesene Kontodaten an externe Websites senden kann",
       "data-read-with-egress": "Kann Daten lesen und Anfragen nach außen senden",
       "webhook-fixed-destination": "Sendet Erinnerungen an einen festen Server",
       "proposal-write": "Kann Änderungen am Kontobuch vorschlagen, jede braucht deine Bestätigung",
@@ -176,10 +174,7 @@
     "section": "Plugins"
   },
   "page": {
-    "failed": "Diese Plugin-Seite konnte nicht geladen werden",
-    "retry": "Erneut versuchen",
-    "readsData": "Liest Kontobuchdaten",
-    "toast": "{name}: {text}"
+    "readsData": "Liest Kontobuchdaten"
   },
   "proposal": {
     "title": "Änderung prüfen",
@@ -189,6 +184,7 @@
     "new": "Neu",
     "added": "Hinzugefügt: {count}",
     "removed": "Entfernt: {count}",
+    "settledPast": "Mitgespeicherte frühere Zahlungen",
     "action": {
       "create_subscription": "Abo hinzufügen",
       "update_subscription": "Abo bearbeiten",
@@ -324,8 +320,24 @@
     "cancel": "Abbrechen",
     "done": "Beleg angehängt"
   },
-  "officialView": {
-    "bundles": "Bündel",
-    "calendar": "Kalender"
+  "surface": {
+    "loading": "Wird geladen",
+    "queued": "Wartet, bis eine andere Plugin-Ansicht frei wird",
+    "retry": "Erneut versuchen",
+    "discard": "Nicht gespeicherte Änderungen verwerfen?",
+    "discardOk": "Verwerfen",
+    "invalid": "Gib eine gültige Zahl ein",
+    "locked": "Ergebnis unbekannt. Prüfe dein Kassenbuch, bevor du erneut absendest",
+    "source": "Von Plugin {name} ({id})",
+    "failed": "Fehler in dieser Plugin-Ansicht",
+    "noCapacity": "Schließe oder speichere zuerst eine andere Plugin-Ansicht",
+    "suspended": "Das Plugin ist wiederholt ausgefallen und für diesen Besuch deaktiviert",
+    "hung": "Das Plugin reagiert nicht und wurde beendet",
+    "flood": "Das Plugin hat zu viele Nachrichten gesendet und wurde beendet",
+    "stopped": "Das Plugin ist deaktiviert",
+    "submitTimeout": "Das Plugin hat nicht rechtzeitig aktualisiert. Nichts wurde gesendet, versuche es erneut",
+    "submitChanged": "Beträge haben sich geändert. Prüfe sie und drücke erneut",
+    "reloadFailed": "Aktualisierung fehlgeschlagen. Früherer Inhalt wird angezeigt",
+    "handlerFailed": "Die Aktion wurde nicht abgeschlossen"
   }
 }

@@ -3,8 +3,11 @@
 // 恢复到资源不全的部署时插件标成 missing_assets 并停用，不会半残地跑起来。密钥只在用户勾选时随加密自动备份走。
 import {
   COLLECTION_ID_RE,
+  PLUGIN_ID_RE,
   PLUGIN_RECORD_ID_RE,
   sanitizeValue,
+  validateCapabilities,
+  validateCollections,
   validateJsonSchema,
   validatePluginManifest,
   type Issue,
@@ -35,6 +38,7 @@ import {
   effectiveConfig,
   forgetRegistry,
   isValidSecretValue,
+  manifestValid,
   webhookFieldKeys,
   withoutHostGrants,
   pluginFromRow,
@@ -173,6 +177,28 @@ function backupConfig(raw: unknown, strip: Iterable<string>): Record<string, unk
   return out;
 }
 
+/**
+ * 清单按现行规则不成立（旧格式）时不拒收整份备份：只留身份、授权与集合声明，记录与索引照常恢复。
+ * `retired` 不是清单字段，保证这份残缺清单一直判为无效，装上新版前不能启用。
+ */
+function retiredManifest(raw: unknown): PluginManifest {
+  if (!isObj(raw) || !str(raw.id, 64) || !PLUGIN_ID_RE.test(raw.id) || !str(raw.name) || !str(raw.version, 64)) return fail();
+  if (raw.tier !== 1 && raw.tier !== 2 && raw.tier !== 3) return fail();
+  const caps = validateCapabilities(raw.capabilities);
+  if (!caps.ok) return fail();
+  const declared = isObj(raw.contributes) ? raw.contributes.collections : undefined;
+  const collections = declared === undefined ? undefined : validateCollections(declared);
+  return {
+    id: raw.id,
+    name: raw.name,
+    version: raw.version,
+    tier: raw.tier,
+    api: str(raw.api, 64) ? raw.api : '',
+    capabilities: caps.value,
+    contributes: { ...(collections?.ok && collections.value.length ? { collections: collections.value } : {}), retired: true },
+  } as unknown as PluginManifest;
+}
+
 /** 校验备份里的插件段：清单、扩展数据（大小与 Schema）及 KV（键名、单值与每插件 1 MiB 配额）全量复核，任何一处不合格整份备份拒收 */
 export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: BackupPlugins; pluginSecrets?: BackupPluginSecret[] } {
   if (raw === undefined || raw === null) return {};
@@ -181,13 +207,18 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
   const installed = r.installed.map((x) => {
     if (!isObj(x)) return fail();
     const m = validatePluginManifest(x.manifest);
-    if (!m.ok || m.value.id !== x.id) return fail();
-    const { risk: _risk, ...manifest } = m.value;
+    let manifest: PluginManifest;
+    if (m.ok) {
+      const { risk: _risk, ...rest } = m.value;
+      manifest = rest as PluginManifest;
+    } else manifest = retiredManifest(x.manifest);
+    if (manifest.id !== x.id) return fail();
     const status: PluginStatus = (['enabled', 'disabled', 'missing_assets', 'error'] as const).includes(x.status as PluginStatus)
       ? (x.status as PluginStatus)
       : 'disabled';
     // 来源配置与安装包一样不得预设宿主开关与 Webhook 渠道字段（目标地址只能由用户亲手填写）
-    const sourceConfig = backupConfig(x.sourceConfig, [...HOST_CONFIG_KEYS, ...webhookFieldKeys(manifest as PluginManifest)]);
+    // 旧清单认不出哪些键是 Webhook 渠道，来源配置整个丢掉
+    const sourceConfig = m.ok ? backupConfig(x.sourceConfig, [...HOST_CONFIG_KEYS, ...webhookFieldKeys(manifest)]) : {};
     // 来源按白名单收：official 只在清单与内置官方包完全一致且 sourceConfig 为空（与内置包一致）时保留，伪造的一律降为 local；
     // registry 要带回合法的目录地址，github 要带回固定 tag 的 github:owner/repo@tag
     const claimed = asSourceType(x.sourceType);
@@ -199,7 +230,7 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
           : undefined;
     const sourceType =
       claimed === 'official'
-        ? isOfficialBundle(manifest.id, manifest as PluginManifest) && Object.keys(sourceConfig).length === 0
+        ? isOfficialBundle(manifest.id, manifest) && Object.keys(sourceConfig).length === 0
           ? 'official'
           : 'local'
         : sourceRef
@@ -210,7 +241,7 @@ export function parsePluginSection(raw: unknown, secrets: unknown): { plugins?: 
       version: manifest.version,
       tier: manifest.tier,
       status,
-      manifest: manifest as PluginManifest,
+      manifest,
       sourceType,
       ...((sourceType === 'registry' || sourceType === 'github') && sourceRef ? { sourceRef } : {}),
       sourceConfig,
@@ -411,9 +442,10 @@ export async function pluginRestoreStmts(
     }
     if (!complete) missingAssets++;
     // 资源齐全但配置在当前清单下不合格：停用并记下原因，与安装、改配置的 fail-closed 一致
-    const configOk = effectiveConfig(p).ok;
-    const status: PluginStatus = !complete ? 'missing_assets' : configOk ? p.status : 'disabled';
-    const lastError = !complete ? 'missing_assets' : configOk ? null : 'invalid_config';
+    const valid = manifestValid(p.manifest);
+    const configOk = !valid || effectiveConfig(p).ok;
+    const status: PluginStatus = !valid ? (p.status === 'disabled' ? 'disabled' : 'error') : !complete ? 'missing_assets' : configOk ? p.status : 'disabled';
+    const lastError = !valid ? 'invalid_manifest' : !complete ? 'missing_assets' : configOk ? null : 'invalid_config';
     // 只有本地资源哈希完整匹配时才保留 official 来源，资源缺失时降为 local，避免缺资产或伪造备份顶着官方徽标
     const restoredSource = asSourceType(p.sourceType) === 'official' && !complete ? 'local' : asSourceType(p.sourceType);
     stmts.push(

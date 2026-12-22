@@ -26,9 +26,10 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const root = new URL('../examples/plugins/', import.meta.url);
 const read = (dir, file) => readFileSync(new URL(`${dir}/${file}`, root), 'utf8');
 const bundleOf = (dir) => JSON.parse(read(dir, 'bundle.json'));
+const STRINGS = ['strings/en.json', 'strings/zh-CN.json'];
 const PLUGINS = {
-  'carpool-bundle': ['main.js', 'page.html', 'icon.svg'],
-  'carpool-calendar': ['page.html', 'icon.svg'],
+  'carpool-bundle': ['main.js', 'icon.svg', ...STRINGS],
+  'carpool-calendar': ['main.js', 'icon.svg', ...STRINGS],
 };
 
 const dirs = [];
@@ -78,13 +79,13 @@ function fieldNames(schema, out = []) {
   return out;
 }
 
-test('两款官方合租插件：清单合法、资源与磁盘一致且哈希精确、不联网、图标安全、页面自适应且无禁用符号', () => {
+test('两款官方合租插件：清单合法、资源与磁盘一致且哈希精确、不联网、图标安全且无禁用符号', () => {
   for (const [dir, files] of Object.entries(PLUGINS)) {
     const bundle = bundleOf(dir);
     const v = validatePluginManifest(bundle.manifest);
     assert.equal(v.ok, true, `${dir}: ${JSON.stringify(v.issues)}`);
     assert.equal(v.value.id, dir);
-    assert.equal(v.value.version, '1.0.0');
+    assert.equal(v.value.version, '1.1.0');
     assert.equal(v.value.api, '^1.0');
     assert.equal(v.value.tier, 2);
     assert.equal(v.value.author, 'Calends');
@@ -106,25 +107,17 @@ test('两款官方合租插件：清单合法、资源与磁盘一致且哈希�
     assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 64 64"/);
     assert.doesNotMatch(svg, /<script|<foreignObject|\bhref\b|\son[a-z]+=|<image|<use|@import|url\((?!#)/i);
 
-    const html = read(dir, 'page.html');
-    assert.doesNotMatch(
-      html,
-      /<script[^>]*\ssrc=|<link\b|<iframe\b|https?:\/\/(?!www\.w3\.org\/2000\/svg)|localStorage|fetch\(|XMLHttpRequest|WebSocket|100vh|innerHTML|eval\(/,
-    );
-    for (const call of ['getContext', 'getData', 'ui.resize', 'ui.navigate', 'ui.attachReceiptFiles', 'ResizeObserver'])
-      assert.ok(html.includes(call), `${dir} page uses ${call}`);
-    // 颜色只走宿主同步的语义令牌：页面里不写死任何十六进制或 rgb 颜色
-    assert.doesNotMatch(html.replace(/<script>[\s\S]*<\/script>/, ''), /#[0-9a-f]{3,8}\b|rgba?\(/i, `${dir} hard-codes no colors`);
-    for (const token of ['--card', '--label', '--line', '--accent', '--ink', '--on-ink', '--gain', '--loss', '--orange', '--radius-pill', '--font-sans'])
-      assert.ok(html.includes(`var(${token}`), `${dir} uses ${token}`);
-    assert.match(html, /@media \(max-width: 560px\)/);
+    assert.doesNotMatch(read(dir, 'main.js'), /https?:\/\/|localStorage|fetch\(|XMLHttpRequest|WebSocket|eval\(/);
   }
 
   const b = validatePluginManifest(bundleOf('carpool-bundle').manifest).value;
   assert.deepEqual(b.capabilities.writes, ['plugin:records', 'proposal:write']);
   for (const scope of ['subscriptions:summary', 'subscriptions:charges', 'people:summary', 'share:summary', 'share:collections', 'fx:rates'])
     assert.ok(b.capabilities.data.includes(scope), scope);
-  assert.deepEqual(b.contributes.views, [{ id: 'bundles', slot: 'family.mode', title: 'Bundles', entry: 'page.html' }]);
+  assert.deepEqual(
+    b.contributes.surfaces.map((x) => [x.id, x.slot, x.title.default, x.title['zh-CN']]),
+    [['bundles', 'family.mode', 'Bundles', '套餐']],
+  );
   assert.deepEqual(
     b.contributes.cards.map((c) => [c.id, c.slot]),
     [['summary', 'overview']],
@@ -137,16 +130,13 @@ test('两款官方合租插件：清单合法、资源与磁盘一致且哈希�
     ],
   );
   for (const c of b.contributes.collections) for (const k of fieldNames(c.schema)) assert.match(k, MCP_FIELD_RE, `${c.id}.${k}`);
-  const page = read('carpool-bundle', 'page.html');
-  for (const call of ['records.query', 'records.put', 'records.batch', 'proposeBatch', "'set_share'", "'save_share_member'", "'record_receivable'"])
-    assert.ok(page.includes(call), `bundle page uses ${call}`);
-
   const c = validatePluginManifest(bundleOf('carpool-calendar').manifest).value;
   assert.deepEqual(c.capabilities.writes, ['proposal:write']);
   for (const scope of ['subscriptions:summary', 'share:summary', 'share:collections', 'fx:rates']) assert.ok(c.capabilities.data.includes(scope), scope);
-  assert.deepEqual(c.contributes.views, [{ id: 'calendar', slot: 'family.view', title: 'Calendar', entry: 'page.html' }]);
-  assert.equal(c.main, undefined);
-  assert.ok(read('carpool-calendar', 'page.html').includes("C.propose('record_receivable'"));
+  assert.deepEqual(
+    c.contributes.surfaces.map((x) => [x.id, x.slot, x.title.default, x.title['zh-CN']]),
+    [['calendar', 'family.view', 'Calendar', '日历']],
+  );
 
   // 默认官方市场共 4 款，全部可装、不联网
   assert.deepEqual(
@@ -162,7 +152,7 @@ function loadCards() {
   const cards = {};
   // 宿主经 postMessage 拿到的是结构化克隆：这里同样按 JSON 往返，去掉 VM 上下文的原型
   const register = (id, fn) => (cards[id] = (input) => JSON.parse(JSON.stringify(fn(input))));
-  runInNewContext(read('carpool-bundle', 'main.js'), { calends: { card: register } }, { timeout: 500 });
+  runInNewContext(read('carpool-bundle', 'main.js'), { calends: { card: register, surface: () => {} } }, { timeout: 500 });
   return cards;
 }
 const cardData = (rates) => ({

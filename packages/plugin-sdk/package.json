@@ -1,7 +1,7 @@
 {
   "name": "@calends/plugin-sdk",
   "version": "1.0.0",
-  "description": "Types and helpers for building Calends plugins: manifests, sandbox cards, page bridge, plugin records and Tier 3 signature checks",
+  "description": "Types and helpers for building Calends plugins: manifests, sandbox cards, surfaces, plugin records and Tier 3 signature checks",
   "keywords": [
     "calends",
     "calends-plugin",
