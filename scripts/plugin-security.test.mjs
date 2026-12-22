@@ -544,7 +544,7 @@ test('resource-ledger 参考插件：D1 plugin_blobs 安装、原子批量、索
   const v = validatePluginManifest(bundle.manifest);
   assert.equal(v.ok, true, JSON.stringify(v.issues));
   assert.equal(v.value.id, PID);
-  assert.equal(v.value.version, '1.1.0');
+  assert.equal(v.value.version, '1.2.0');
   assert.equal(v.value.tier, 2);
   assert.deepEqual(v.value.capabilities.data, ['subscriptions:summary', 'people:summary', 'fx:rates']);
   assert.deepEqual(v.value.capabilities.writes, ['plugin:records', 'proposal:write']);

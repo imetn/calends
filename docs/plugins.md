@@ -298,7 +298,7 @@ A `nav.page` runs inside `/api/plugins/page-boot`, a host-written page loaded in
 
 Host-enforced rules (the frame's own checks are only early errors; the parent re-checks everything):
 
-- Each call times out after 15 s; at most 16 calls may be pending and 20 calls per second are accepted (keyboard shortcuts count too). Arguments are capped at 64 KiB once serialized. Unloading the frame rejects every pending call.
+- Each call times out after 15 s; each open surface may have at most 16 pending calls and make 20 calls per second (calls that need a click permit, such as `propose` and `close`, are not counted). Arguments are capped at 64 KiB once serialized. Unloading the frame rejects every pending call.
 - `ui.resize`: finite positive numbers, clamped to `[320, 8000]` px, applied at most once per frame and ignored for changes under 2 px. Past 8000 px the frame scrolls.
 - `ui.toast`: control, zero-width and bidi characters are stripped, up to 120 characters, tones `info`, `success`, `warning` only (no `error`, no action buttons), only while the page is visible, at most 1 per second. The toast is prefixed with your plugin name and replaces your previous toast.
 - `ui.navigate`: once per page mount, refused while a proposal sheet is open. It only opens an existing non-proxy subscription and always answers `{ ok: true }`, so it cannot be used to probe IDs. The detail view ignores clicks, taps and Enter for 500 ms after opening to prevent click-jacking.

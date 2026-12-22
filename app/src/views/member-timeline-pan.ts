@@ -7,7 +7,7 @@ export function fitTimelineLabels(root: HTMLElement) {
     const bounds = axis.getBoundingClientRect();
     axis.querySelectorAll<HTMLElement>('.mt-mark').forEach((mark) => {
       const box = mark.getBoundingClientRect();
-      mark.style.visibility = box.left >= bounds.left && box.right <= bounds.right ? 'visible' : 'hidden';
+      mark.style.visibility = box.left >= bounds.left && box.right <= bounds.right ? '' : 'hidden';
     });
   });
 }

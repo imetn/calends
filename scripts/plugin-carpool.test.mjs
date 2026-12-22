@@ -85,7 +85,7 @@ test('两款官方合租插件：清单合法、资源与磁盘一致且哈希�
     const v = validatePluginManifest(bundle.manifest);
     assert.equal(v.ok, true, `${dir}: ${JSON.stringify(v.issues)}`);
     assert.equal(v.value.id, dir);
-    assert.equal(v.value.version, '1.1.0');
+    assert.equal(v.value.version, '1.2.0');
     assert.equal(v.value.api, '^1.0');
     assert.equal(v.value.tier, 2);
     assert.equal(v.value.author, 'Calends');
@@ -116,7 +116,12 @@ test('两款官方合租插件：清单合法、资源与磁盘一致且哈希�
     assert.ok(b.capabilities.data.includes(scope), scope);
   assert.deepEqual(
     b.contributes.surfaces.map((x) => [x.id, x.slot, x.title.default, x.title['zh-CN']]),
-    [['bundles', 'family.mode', 'Bundles', '套餐']],
+    ['bundles', 'detail', 'edit', 'member', 'collect', 'subscription', 'person'].map((id, i) => [
+      id,
+      ['family.mode', 'sheet', 'sheet', 'sheet', 'sheet', 'subscription.section', 'person.section'][i],
+      'Bundles',
+      '套餐',
+    ]),
   );
   assert.deepEqual(
     b.contributes.cards.map((c) => [c.id, c.slot]),
@@ -126,7 +131,7 @@ test('两款官方合租插件：清单合法、资源与磁盘一致且哈希�
     b.contributes.collections.map((c) => [c.id, c.schemaVer, c.indexes, c.mcpReadable, c.refs]),
     [
       ['bundles', 1, ['status'], true, { subscriptionIdFields: ['subscriptionIds'] }],
-      ['memberships', 1, ['bundleId', 'personKey', 'status'], true, { subscriptionIdFields: ['coveredSubIds'] }],
+      ['memberships', 1, ['bundleId', 'personKey', 'status'], true, { subscriptionIdFields: ['coveredSubIds'], personIdFields: ['personId'] }],
     ],
   );
   for (const c of b.contributes.collections) for (const k of fieldNames(c.schema)) assert.match(k, MCP_FIELD_RE, `${c.id}.${k}`);

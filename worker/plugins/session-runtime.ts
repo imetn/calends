@@ -18,7 +18,8 @@ const SESSION_RUNTIME = String.raw`
   const later = self.setTimeout.bind(self);
   const MAX_BYTES = ${UI_LIMITS.bytes};
   const TREES_PER_SECOND = ${UI_LIMITS.treesPerSecond};
-  const EVENTS = ['onPress', 'onChange', 'onSubmit'];
+  // 哪个节点认哪些事件由 shared/plugin-ui.ts 的节点表决定，这里不另列一份
+  const isEvent = (k) => k.length <= 32 && /^on[A-Z][A-Za-z]*$/.test(k);
   const surfaces = Object.create(null);
   const instances = new Map();
   const calls = new Map();
@@ -101,7 +102,7 @@ const SESSION_RUNTIME = String.raw`
     for (const k of Object.keys(value)) {
       const v = value[k];
       if (typeof v === 'function') {
-        if (!EVENTS.includes(k)) continue;
+        if (!isEvent(k)) continue;
         const handle = 'h' + (out.table.size + 1);
         out.table.set(handle, v);
         node[k] = handle;

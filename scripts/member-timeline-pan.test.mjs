@@ -119,9 +119,9 @@ test('刻度完整落在视口内才可见，平移后重新显示', () => {
   fitTimelineLabels(root);
   assert.deepEqual(
     marks.map((m) => m.style.visibility),
-    ['hidden', 'visible', 'hidden'],
+    ['hidden', '', 'hidden'],
   );
   marks[0].getBoundingClientRect = () => ({ left: 110, right: 140 });
   fitTimelineLabels(root);
-  assert.equal(marks[0].style.visibility, 'visible');
+  assert.equal(marks[0].style.visibility, '');
 });

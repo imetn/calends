@@ -90,6 +90,7 @@ const dictKey: Schema<string> = (v, path, depth, cx) => {
   return FORBIDDEN_KEYS.has(s) || !s ? reject(path, 'forbidden-key') : s;
 };
 const day = str(10, /^\d{4}-\d{2}-\d{2}$/);
+const month = str(7, /^\d{4}-(0[1-9]|1[0-2])$/);
 const currency = str(12, /^[A-Z0-9]{2,12}$/);
 const handler = str(8, /^h\d{1,6}$/);
 const bool: Schema<boolean> = (v, path) => (typeof v === 'boolean' ? v : reject(path, 'type'));
@@ -359,6 +360,7 @@ export const NODES = define({
   CheckList: {
     props: {
       name,
+      title: opt(label),
       items: list(keyedRow({ value: dictKey, label, sub: opt(label), icon: opt(node(['SubIcon'])), trailing: opt(trailing) }), 500),
     },
   },
@@ -368,7 +370,20 @@ export const NODES = define({
       today: opt(day),
       columns: opt(list(label, 3)),
       pan: opt(bool),
+      /** 卡片里的缩略形态：每行只有名称与轨道，没有刻度、列与折叠 */
+      compact: opt(bool),
       rows: list(timelineRow),
+    },
+  },
+  /** 月历：周起始日、语言与月份名由宿主按账本设置画，插件只给每天的几行内容 */
+  MonthGrid: {
+    props: {
+      month,
+      today: opt(day),
+      selected: opt(day),
+      days: opt(list(object({ date: day, lines: list(node(['Money', 'Text']), 2) }), 62)),
+      onSelect: opt(handler),
+      onMonthChange: opt(handler),
     },
   },
   Table: { props: { columns: list(tableColumn, 6), rows: list(tableRow) } },

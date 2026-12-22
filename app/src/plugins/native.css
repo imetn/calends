@@ -71,7 +71,8 @@ button.pui-row:hover {
 .pui-notice {
   margin: 0;
 }
-.pui-error {
+.pui-error,
+.cell-l small.pui-error {
   color: var(--red);
 }
 .pui-source {
@@ -88,14 +89,24 @@ button.pui-row:hover {
   color: var(--label-3);
 }
 .pui-tone-gain {
+  --pui-tone: var(--gain);
   color: var(--gain);
 }
 .pui-tone-loss,
 .pui-tone-stop {
+  --pui-tone: var(--red);
   color: var(--red);
 }
 .pui-tone-warn {
+  --pui-tone: var(--orange);
   color: var(--orange);
+}
+.pui-card .metric-grid > div > b:is(.pui-tone-gain, .pui-tone-loss, .pui-tone-warn) {
+  color: var(--pui-tone);
+}
+/* 日期不从中间断开 */
+.pui-date {
+  white-space: nowrap;
 }
 .car-member-table .car-member-row.pui-group td {
   grid-column: 1 / -1;
@@ -144,12 +155,47 @@ button.pui-row:hover {
   content-visibility: auto;
   contain-intrinsic-size: auto 112px;
 }
+/* 时间线分组行：名称、说明与合计同一行，操作靠右 */
+.pui-group-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.pui-group-line > :is(.btn, .pk-btn) {
+  margin-left: auto;
+}
+/* 表格与时间线自带描边，放进面板时去掉，不套两层卡片 */
+.pui-surface .dt-panel :is(.car-member-table, .car-member-cards, .pui-table) {
+  padding-inline: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.pui-surface .car-member-lines {
+  justify-items: start;
+}
+.pui-surface .car-member-lines > span:first-child {
+  white-space: normal;
+}
 .pui-link {
   padding: 0;
   border: 0;
   background: none;
   color: var(--accent, var(--blue));
   text-align: left;
+}
+/* 名称本身就是入口：与核心的名称链接一样用正文颜色，悬停才有下划线 */
+.pui-link.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+.pui-link.name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .pui-chips {
   display: flex;
@@ -163,6 +209,9 @@ button.pui-row:hover {
 }
 .pui-table .ld-row {
   grid-template-columns: var(--pui-cols);
+}
+.pui-surface .dt-panel .pui-table .ld-row {
+  padding-inline: 0;
 }
 .pui-table .ld-row > span,
 .pui-table .ld-row > span:last-child {
@@ -184,6 +233,112 @@ button.pui-row:hover {
 .pui-tap:hover {
   background: var(--fill-2);
 }
-.pui-card .sc-foot {
+.pui-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 16px;
+}
+.pui-card .car-head > .badge {
+  align-self: flex-start;
+}
+.pui-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: var(--fs-1);
+}
+.pui-card > .car-book {
+  margin-top: auto;
+}
+/* 卡片缩略时间线：名称与轨道两列，共用一根时间轴 */
+.pui-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0;
+}
+.pui-compact-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(120px, 1.35fr);
+  align-items: center;
+  gap: 12px;
+  font-size: var(--fs-1);
+}
+.pui-compact-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pui-compact .mt-viewport {
+  cursor: inherit;
+}
+.pui-compact .mt-track {
+  height: 10px;
+}
+.pui-compact .mt-today {
+  top: -4px;
+  bottom: -4px;
+}
+/* 月历沿用后台日历的格子样式，这里只补表头与每天的两行内容 */
+.pui-month {
+  container-type: inline-size;
+}
+.pui-month-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.pui-month .cal {
+  padding: 0;
+}
+.pui-month .cal-cell {
+  min-height: 72px;
+  gap: 2px;
+}
+.pui-month-line {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  padding-left: 4px;
+  font-size: var(--fs-1);
+  font-weight: 600;
+}
+/* 窄容器放不下金额：每行收成一个同色圆点，金额看下方明细 */
+@container (max-width: 520px) {
+  .pui-month .cal-cell {
+    min-height: 44px;
+  }
+  .pui-month-line {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border-radius: var(--radius-pill);
+    background: currentcolor;
+    overflow: hidden;
+    white-space: nowrap;
+    text-indent: 100%;
+  }
+  .pui-month-line > * {
+    display: none;
+  }
+}
+/* 图标定宽，名称放不下时省略 */
+.pui-compact-name > :last-child:not(:first-child) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 行标题里的文字与头像、图标同一行 */
+.pui-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
 }

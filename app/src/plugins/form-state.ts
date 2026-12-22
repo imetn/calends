@@ -63,6 +63,8 @@ export class FormState {
   appliedSaved = 0;
   errors: Record<string, string | Record<string, string>> = {};
   private localErrors = new Set<string>();
+  /** 上次提交后改过的字段：插件给的旧错误不再显示，等下次提交重新判断 */
+  private readonly touched = new Set<string>();
   /** 组字中的字段：不通知，也不接受远程覆盖 */
   readonly composing = new Set<string>();
 
@@ -86,14 +88,22 @@ export class FormState {
   write(ref: FieldRef, draft: Draft): void {
     this.drafts.set(fieldId(ref.name, ref.item), { name: ref.name, item: ref.item, kind: ref.kind, draft });
     this.localErrors.delete(fieldId(ref.name, ref.item));
+    this.touched.add(fieldId(ref.name, ref.item)).add('_');
     this.rev++;
   }
 
   error(name: string, item?: string): string | undefined {
     if (this.localErrors.has(fieldId(name, item))) return 'invalid';
+    if (this.touched.has(fieldId(name, item))) return undefined;
     const e = Object.hasOwn(this.errors, name) ? this.errors[name] : undefined;
     if (item === undefined) return typeof e === 'string' ? e : undefined;
     return isDict(e) && Object.hasOwn(e, item) ? (e[item] as string) : undefined;
+  }
+
+  /** 已提交：旧错误作废，改动重新计起 */
+  submitted(): void {
+    this.errors = {};
+    this.touched.clear();
   }
 
   /** 画得出、但读不成数字的草稿（如单独一个小数点）：标红并挡住提交，绝不当成空值 */

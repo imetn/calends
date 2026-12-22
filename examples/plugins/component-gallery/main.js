@@ -124,6 +124,18 @@ const dataNodes = (data, state, ctx, t) => {
         { key: 'vacant', kind: 'vacant', name: [ui.Text({ text: t('vacant') })], track: { state: 'vacant' } },
       ],
     }),
+    ui.Timeline({
+      compact: true,
+      window: { start: shift(now, -90), end: shift(now, 90) },
+      rows: [{ key: 'thumb', kind: 'item', name: [ui.SubName({ id: sub })], track: { subscriptionId: sub } }],
+    }),
+    ui.MonthGrid({
+      month: state.month || now.slice(0, 7),
+      selected: state.day || now,
+      days: [{ date: now, lines: [ui.Money({ value: 45, currency: 'CNY', tone: 'gain' }), ui.Text({ text: t('pending'), tone: 'warn' })] }],
+      onSelect: ({ date }, api) => api.setState({ day: date }),
+      onMonthChange: ({ month, date }, api) => api.setState(date ? { month, day: date } : { month }),
+    }),
   ]);
 };
 

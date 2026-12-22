@@ -15,8 +15,9 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { diffDays } from '../../../shared/billing.ts';
-import { cnDateAuto, cnDateFull, currencyDecimals, flow, money, monthLabel } from '../../../shared/format.ts';
+import { addMonths, diffDays } from '../../../shared/billing.ts';
+import { monthGrid } from '../../../shared/calendar.ts';
+import { cnDate, cnDateAuto, cnDateFull, currencyDecimals, flow, money, monthLabel, weekdayShort } from '../../../shared/format.ts';
 import { formatTotal } from '../../../shared/fx-total.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { NodeOf, TimelineRowSpec, UILabel, UINode } from '../../../shared/plugin-ui.ts';
@@ -83,9 +84,10 @@ const useEntity = <K extends EntityKind>(kind: K, id: string | undefined) => res
 
 const Blank = () => <span className="pui-unknown" aria-hidden="true" />;
 
-function SubMark({ id, size = 24 }: { id: string; size?: number }) {
+function SubMark({ id, size }: { id: string; size?: number }) {
+  const compact = use(Compact);
   const sub = useEntity('subscription', id);
-  return sub ? <SubIcon sub={sub} size={size} /> : <Blank />;
+  return sub ? <SubIcon sub={sub} size={size ?? (compact ? 18 : 24)} /> : <Blank />;
 }
 
 function SubName({ id }: { id: string }) {
@@ -94,7 +96,7 @@ function SubName({ id }: { id: string }) {
 
 /** 投影里认得出就用账本里的人；否则只画插件自己给的名字；都没有是中性占位 */
 function personOf(entities: EntityResolver, ref: { id?: string; name?: string }): PersonEntity | undefined {
-  return resolveEntity(entities, 'person', ref.id) ?? (ref.name ? { id: '', name: ref.name } : undefined);
+  return resolveEntity(entities, 'person', ref.id) ?? (ref.name ? { id: ref.id ?? '', name: ref.name } : undefined);
 }
 
 function Face({ person, size = 24 }: { person: PersonEntity | undefined; size?: number }) {
@@ -153,7 +155,7 @@ function SubLink({ node }: { node: NodeOf<'SubLink'> }) {
   return (
     <button
       type="button"
-      className="pui-link"
+      className={node.text !== undefined ? 'pui-link' : 'pui-link name'}
       onClick={(e) => {
         e.stopPropagation();
         if (!cardBusy()) openLayer({ kind: 'subscription', subscriptionId: node.id, settle: () => {} });
@@ -164,15 +166,21 @@ function SubLink({ node }: { node: NodeOf<'SubLink'> }) {
   );
 }
 
+/** 月历格子、卡片指标与缩略时间线地方小：金额不带小数，图标缩小 */
+const Compact = createContext(false);
+/** 卡片里的指标排成一行，不再各自成卡 */
+const InCard = createContext(false);
+
 function MoneyText({ node }: { node: NodeOf<'Money'> }) {
   const { entities } = use(HostContext);
+  const compact = use(Compact);
   let text = '—';
   if (node.parts) {
     const total = entities.total(node.parts);
     const sum = node.incomplete ? { ...total, incomplete: true } : total;
-    text = formatTotal(sum, entities.baseCurrency, { approx: node.approx, direction: node.sign ? 1 : undefined });
+    text = formatTotal(sum, entities.baseCurrency, { compact, approx: node.approx, direction: node.sign ? 1 : undefined });
   } else if (node.value !== null && node.value !== undefined) {
-    text = money(node.value, node.currency!, { sign: node.sign });
+    text = money(node.value, node.currency!, { sign: node.sign, compact });
     if (node.approx) text = `≈ ${text}`;
     // 有一部分算不出来：不能当成完整合计
     if (node.incomplete) text = `${text} + —`;
@@ -183,7 +191,11 @@ function MoneyText({ node }: { node: NodeOf<'Money'> }) {
 function DateText({ node }: { node: NodeOf<'Date'> }) {
   const { today } = use(HostContext);
   const v = node.value;
-  return <span>{v === null ? '—' : node.style === 'full' ? cnDateFull(v) : node.style === 'month' ? monthLabel(v.slice(0, 7)) : cnDateAuto(v, today)}</span>;
+  return (
+    <span className="pui-date">
+      {v === null ? '—' : node.style === 'full' ? cnDateFull(v) : node.style === 'month' ? monthLabel(v.slice(0, 7)) : cnDateAuto(v, today)}
+    </span>
+  );
 }
 
 // ---------- 表单 ----------
@@ -373,9 +385,10 @@ function CheckList({ node }: { node: NodeOf<'CheckList'> }) {
   const formId = use(FormContext);
   const ref: FieldRef = { name: node.name, kind: 'check' };
   const picked = useInstance((i) => (formId === null ? undefined : i.draft(formId, ref))) as string[] | undefined;
+  const failed = useInstance((i) => (formId === null ? undefined : i.fieldError(formId, node.name)));
   if (formId === null) return null;
   return (
-    <Group>
+    <Group title={node.title !== undefined && <Label value={node.title} />} action={failed ? <FieldError formId={formId} name={node.name} /> : undefined}>
       {node.items.map((item) => (
         <Cell
           key={item.key}
@@ -571,34 +584,35 @@ function Table({ node }: { node: NodeOf<'Table'> }) {
 
 function EntityCard({ node, path }: { node: NodeOf<'EntityCard'>; path: string }) {
   const press = usePress(node.onPress, `card:${node.key ?? path}`);
+  // 与合租卡片同一排法：头部、内容、页脚，指标收在最后一行
+  const metrics = (node.children ?? []).filter((x) => x.type === 'Metrics');
   return (
-    <div className="scard pui-card" {...press}>
-      {(node.icon || node.badge || node.aside) && (
-        <div className="sc-top">
-          {node.icon ? <NodeView node={node.icon} path={`${path}.icon`} /> : <span />}
-          <span className="sc-flags">
-            <Nodes list={node.aside} path={`${path}.aside`} />
-            {node.badge && <NodeView node={node.badge} path={`${path}.badge`} />}
-          </span>
+    <InCard value>
+      <div className="card stack car-card pui-card" {...press}>
+        <div className="car-head">
+          {node.icon && <NodeView node={node.icon} path={`${path}.icon`} />}
+          <div className="car-card-identity">
+            <div className="car-name">
+              <Label value={node.title} />
+            </div>
+            {node.meta !== undefined && (
+              <div className="muted car-sub">
+                <Label value={node.meta} />
+              </div>
+            )}
+          </div>
+          <Nodes list={node.aside} path={`${path}.aside`} />
+          {node.badge && <NodeView node={node.badge} path={`${path}.badge`} />}
         </div>
-      )}
-      <div className="sc-name">
-        <span>
-          <Label value={node.title} />
-        </span>
+        <Nodes list={node.children?.filter((x) => x.type !== 'Metrics')} path={path} />
+        {node.footer && (
+          <div className="pui-card-foot">
+            <Nodes list={node.footer} path={`${path}.footer`} />
+          </div>
+        )}
+        <Nodes list={metrics} path={`${path}.metrics`} />
       </div>
-      {node.meta !== undefined && (
-        <div className="sc-sub">
-          <Label value={node.meta} />
-        </div>
-      )}
-      <Nodes list={node.children} path={path} />
-      {node.footer && (
-        <div className="sc-foot">
-          <Nodes list={node.footer} path={`${path}.footer`} />
-        </div>
-      )}
-    </div>
+    </InCard>
   );
 }
 
@@ -685,7 +699,9 @@ const TimelineRow = memo(function TimelineRow({
     return wide ? (
       <tr role="row" className="car-member-row pui-group" {...tr}>
         <td role="cell">
-          {name} {meta} {status}
+          <div className="pui-group-line">
+            {name} {meta} {status}
+          </div>
         </td>
       </tr>
     ) : (
@@ -717,7 +733,33 @@ const TimelineRow = memo(function TimelineRow({
   );
 });
 
+/** 缩略时间线：几条订阅共用一根时间轴，卡片里一眼看错峰 */
+function CompactTimeline({ node }: { node: NodeOf<'Timeline'> }) {
+  const host = use(HostContext);
+  const { start, end } = node.window;
+  const totalDays = Math.max(1, diffDays(start, end));
+  const win: Window = { start, end, totalDays, viewDays: totalDays, maxOffset: 0 };
+  return (
+    <Compact value>
+      <div className="pui-compact">
+        {node.rows.map((row) => (
+          <div key={row.key} className="pui-compact-row">
+            <span className="pui-compact-name">
+              <Nodes list={row.name} path={`${row.key}.name`} />
+            </span>
+            <Track track={row.track} win={win} today={node.today ?? host.today} />
+          </div>
+        ))}
+      </div>
+    </Compact>
+  );
+}
+
 function Timeline({ node }: { node: NodeOf<'Timeline'> }) {
+  return node.compact ? <CompactTimeline node={node} /> : <FullTimeline node={node} />;
+}
+
+function FullTimeline({ node }: { node: NodeOf<'Timeline'> }) {
   const host = use(HostContext);
   const today = node.today ?? host.today;
   const { start, end } = node.window;
@@ -765,6 +807,75 @@ function Timeline({ node }: { node: NodeOf<'Timeline'> }) {
   );
 }
 
+// ---------- 月历 ----------
+function MonthGridView({ node }: { node: NodeOf<'MonthGrid'> }) {
+  const host = use(HostContext);
+  const { instance } = host;
+  const today = node.today ?? host.today;
+  const { month } = node;
+  const { weekStart } = host.entities;
+  const days = new Map((node.days ?? []).map((d) => [d.date, d.lines]));
+  const go = node.onMonthChange;
+  const shift = (next: string, date?: string) => void instance.press(go!, date ? { month: next, date } : { month: next }, { busyKey: 'month' });
+  return (
+    <div className="pui-month">
+      <div className="pui-month-head">
+        {go && (
+          <IconButton aria-label={t('calendar.prev')} title={t('calendar.prev')} onClick={() => shift(addMonths(`${month}-01`, -1).slice(0, 7))}>
+            <Icon name="left" />
+          </IconButton>
+        )}
+        <b>{monthLabel(month, { long: true })}</b>
+        {go && (
+          <IconButton aria-label={t('calendar.next')} title={t('calendar.next')} onClick={() => shift(addMonths(`${month}-01`, 1).slice(0, 7))}>
+            <Icon name="right" />
+          </IconButton>
+        )}
+        {go && (month !== today.slice(0, 7) || node.selected !== today) && (
+          <button type="button" className="btn" onClick={() => shift(today.slice(0, 7), today)}>
+            {t('calendar.today')}
+          </button>
+        )}
+      </div>
+      <Compact value>
+        <div className="cal">
+          <div className="cal-grid">
+            {Array.from({ length: 7 }, (_, i) => (
+              <div key={i} className="cal-dow">
+                {weekdayShort((i + weekStart) % 7)}
+              </div>
+            ))}
+            {monthGrid(month, weekStart).map((d) => {
+              const out = !d.startsWith(month);
+              const lines = out ? [] : (days.get(d) ?? []);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  className={`cal-cell ${out ? 'out' : ''} ${d === today ? 'today' : ''} ${d === node.selected ? 'sel' : ''}`}
+                  aria-label={cnDate(d, true)}
+                  aria-pressed={d === node.selected}
+                  disabled={out || !node.onSelect}
+                  onClick={() => void instance.press(node.onSelect!, { date: d }, { busyKey: 'month' })}
+                >
+                  <span className="cal-day">
+                    <b>{Number(d.slice(8))}</b>
+                  </span>
+                  {lines.map((line, i) => (
+                    <span key={i} className={`pui-month-line ${tone((line as { tone?: string }).tone) ?? ''}`}>
+                      <NodeView node={line} path={`${d}.${i}`} />
+                    </span>
+                  ))}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </Compact>
+    </div>
+  );
+}
+
 // ---------- 节点分派 ----------
 const BADGES: Record<string, string> = { gain: 'green', loss: 'red', stop: 'red', warn: 'orange' };
 
@@ -790,6 +901,7 @@ function IconAction({ node, path }: { node: NodeOf<'IconButton'>; path: string }
 
 const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: string }): ReactNode {
   const { instance, entities, masked } = use(HostContext);
+  const inCard = use(InCard);
   const children = () => <Nodes list={node.children} path={path} />;
   switch (node.type) {
     case 'Page': {
@@ -824,7 +936,15 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
       const n = node as NodeOf<'Cell'>;
       return (
         <Cell
-          label={<Label value={n.label} />}
+          label={
+            typeof n.label === 'string' ? (
+              n.label
+            ) : (
+              <span className="pui-label">
+                <Label value={n.label} />
+              </span>
+            )
+          }
           sub={n.sub !== undefined && <Label value={n.sub} />}
           onClick={n.onPress ? () => void instance.press(n.onPress!, {}, { busyKey: n.key }) : undefined}
         >
@@ -857,7 +977,8 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
     case 'Date':
       return <DateText node={node as NodeOf<'Date'>} />;
     case 'Grid':
-      return <div className="grid g-2">{children()}</div>;
+      // 全是卡片时按宽度自动分列，只有一张也不拉满
+      return <div className={node.children?.every((x) => x.type === 'EntityCard') ? 'pui-cards' : 'grid g-2'}>{children()}</div>;
     case 'Badge': {
       const n = node as NodeOf<'Badge'>;
       return (
@@ -954,6 +1075,8 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
       return <Timeline node={node as NodeOf<'Timeline'>} />;
     case 'Table':
       return <Table node={node as NodeOf<'Table'>} />;
+    case 'MonthGrid':
+      return <MonthGridView node={node as NodeOf<'MonthGrid'>} />;
     case 'EntityCard':
       return <EntityCard node={node as NodeOf<'EntityCard'>} path={path} />;
     case 'Empty': {
@@ -963,6 +1086,25 @@ const NodeView = memo(function NodeView({ node, path }: { node: UINode; path: st
       );
     }
     case 'Metrics':
+      if (inCard)
+        return (
+          <Compact value>
+            <div className="car-book">
+              <MetricCards inline>
+                {(node as NodeOf<'Metrics'>).items.map((m, i) => (
+                  <div key={i}>
+                    <small>
+                      <Label value={m.label} />
+                    </small>
+                    <b className={tone(m.tone)}>
+                      <Label value={m.value} />
+                    </b>
+                  </div>
+                ))}
+              </MetricCards>
+            </div>
+          </Compact>
+        );
       return (
         <MetricCards>
           {(node as NodeOf<'Metrics'>).items.map((m, i) => (
@@ -1127,7 +1269,19 @@ export function NativeSurface({
   return (
     <Sheet
       narrow={sheet?.size !== 'detail'}
-      title={<HostContext value={host}>{sheet?.title !== undefined ? <Label value={sheet.title} /> : pluginName}</HostContext>}
+      title={
+        <HostContext value={host}>
+          {sheet?.title === undefined ? (
+            pluginName
+          ) : typeof sheet.title === 'string' ? (
+            sheet.title
+          ) : (
+            <span className="pui-label">
+              <Label value={sheet.title} />
+            </span>
+          )}
+        </HostContext>
+      }
       actions={
         (sheet?.head || eye) && (
           <HostContext value={host}>

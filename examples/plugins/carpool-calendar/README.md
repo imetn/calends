@@ -1,6 +1,6 @@
 # Collection Calendar
 
-Official Tier 2 plugin. It adds a `Calendar` surface next to Cards and List on the Shared page (`family.view` slot). The surface is a placeholder that shows one sentence and no data. It has no card and sends no network requests (`egress: []`).
+Official Tier 2 plugin. It adds a `Calendar` surface next to Cards and List on the Shared page (`family.view` slot). It shows a month of receipts and dues in original or base currency, totals for the month, the entries of a chosen day or the whole month, and records a payment or attaches its screenshot through the host. It has no card and sends no network requests (`egress: []`).
 
 ## Rebuilding
 

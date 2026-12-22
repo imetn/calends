@@ -7,7 +7,8 @@ Guide: [docs/plugins.md](../../../docs/plugins.md) | [docs/plugins.zh-CN.md](../
 ## What it ships
 
 - Two collections declared in the manifest: `packages` (indexes `status`, `monthlyBudget`; `subscriptionIds` declared as subscription references) and `entries` (indexes `packageId`, `kind`, `date`). Both are `mcpReadable`.
-- The `ledger` surface itself is a placeholder that shows one sentence and no data.
+- The `ledger` page lists packages with their net per currency and entries (entries without an amount are counted, never treated as zero), and can propose a subscription from a monthly budget.
+- `package` and `entry` sheets create, edit and add; the empty page offers fictional demo data.
 
 ## Permissions
 

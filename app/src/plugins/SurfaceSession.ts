@@ -85,6 +85,7 @@ export const LIMITS = {
   submitWaitMs: 2000,
   debounceMs: 120,
   callMs: 15_000,
+  /** 每个界面各算各的：一次账本改动会让开着的几层界面同时重载。带点击许可的操作不计 */
   callsPerSecond: 20,
   pendingCalls: 16,
   argsBytes: 65_536,
@@ -327,6 +328,7 @@ export class SurfaceInstance {
     if (!fresh) return cancel('submit_timeout');
     if (form.rev !== clicked || autoAmounts(this.committedTree, formId) !== seen) return cancel('submit_changed');
     const values = form.snapshot(fieldsOf(this.committedTree, formId, this.options.baseCurrency));
+    form.submitted();
     void this.dispatch(handler, { values, formRev: form.rev }, true, key);
     return 'sent';
   }
@@ -561,7 +563,7 @@ export class PluginSession {
   private running = 0;
   private readonly permits = new Map<string, { iid: string; until: number; closeOnly?: boolean }>();
   readonly startedAt: number;
-  private callStamps: number[] = [];
+  private callStamps: { at: number; by: string }[] = [];
   private eventSeq = 0;
   private dead = false;
   private paused = false;
@@ -730,10 +732,15 @@ export class PluginSession {
     if (!sensitive && !GLOBAL_METHODS.has(method)) return reply(false, 'forbidden_method');
     if (method !== 'close' && !handler) return reply(false, 'forbidden_method');
     const now = this.pool.clock.now();
-    this.callStamps = this.callStamps.filter((t) => now - t < 1000);
-    if (this.callStamps.length >= LIMITS.callsPerSecond) return reply(false, 'rate_limited');
-    this.callStamps.push(now);
-    if (this.calls.size >= LIMITS.pendingCalls) return reply(false, 'too_many_calls');
+    if (!sensitive) {
+      // 编造的实例号都算在同一份里，换号绕不过上限
+      const by = instance ? iid : '';
+      this.callStamps = this.callStamps.filter((x) => now - x.at < 1000);
+      if (this.callStamps.filter((x) => x.by === by).length >= LIMITS.callsPerSecond) return reply(false, 'rate_limited');
+      this.callStamps.push({ at: now, by });
+      if ([...this.calls.values()].filter((x) => (this.instances.has(x.iid) ? x.iid : '') === by).length >= LIMITS.pendingCalls)
+        return reply(false, 'too_many_calls');
+    }
     if ((JSON.stringify(m.args ?? null) ?? '').length > LIMITS.argsBytes) return reply(false, 'args_too_large');
     if (sensitive) {
       if (!instance) return reply(false, 'closed');

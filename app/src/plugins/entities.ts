@@ -26,6 +26,8 @@ export interface AutoSegment {
 
 export interface EntityResolver {
   baseCurrency: string;
+  /** 月历的周起始日跟随账本设置 */
+  weekStart: 0 | 1;
   resolve<K extends EntityKind>(kind: K, id: string): Entity<K> | undefined;
   list<K extends EntityKind>(kind: K): Entity<K>[];
   /** 订阅扣款分段；未授权扣款数据或订阅在投影外时没有 */
@@ -56,6 +58,7 @@ export function pluginEntities(state: AppState, grants: readonly string[], today
   const pick = <K extends EntityKind>(kind: K) => (kind === 'subscription' ? subs : people) as unknown as Map<string, Entity<K>>;
   return {
     baseCurrency: state.settings.baseCurrency,
+    weekStart: state.settings.weekStart ?? 1,
     resolve: (kind, id) => pick(kind).get(id),
     list: (kind) => [...pick(kind).values()],
     charges(id, win) {

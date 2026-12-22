@@ -132,6 +132,17 @@ const SAMPLES: Record<NodeType, { ok: object; bad: object[] }> = {
       { type: 'Timeline', window: { start: '2026-01-01', end: '2026-02-01' }, rows: [{ key: 'r', kind: 'other' }] },
     ],
   },
+  MonthGrid: {
+    ok: { type: 'MonthGrid', month: '2026-12', selected: '2026-12-01', days: [{ date: '2026-12-31', lines: [money(), text()] }], onSelect: 'h1' },
+    bad: [
+      { type: 'MonthGrid', month: '2026-13' },
+      { type: 'MonthGrid' },
+      { type: 'MonthGrid', month: '2026-12', days: [{ date: '2026/12/1', lines: [] }] },
+      { type: 'MonthGrid', month: '2026-12', days: [{ date: '2026-12-01', lines: [money(), money(), money()] }] },
+      { type: 'MonthGrid', month: '2026-12', days: [{ date: '2026-12-01', lines: [{ type: 'Button', label: 'b' }] }] },
+      { type: 'MonthGrid', month: '2026-12', weekStart: 1, onSelect: 'alert(1)' },
+    ],
+  },
   Table: {
     ok: { type: 'Table', columns: [{ label: 'a', align: 'end' }], rows: [{ key: 'r', cells: [text()] }] },
     bad: [

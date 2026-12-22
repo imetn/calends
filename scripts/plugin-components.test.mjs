@@ -75,7 +75,7 @@ before(async () => {
   globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   app = await import(pathToFileURL(file));
   const messages = {};
-  for (const ns of ['plugins', 'family', 'picker', 'common', 'ui'])
+  for (const ns of ['plugins', 'family', 'picker', 'common', 'ui', 'calendar'])
     app.flatten(ns, JSON.parse(readFileSync(join(root, `shared/locales/en/${ns}.json`), 'utf8')), messages);
   app.setLocale('en', [messages]);
 });

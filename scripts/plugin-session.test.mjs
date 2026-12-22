@@ -669,3 +669,87 @@ test('失效时带上新的 ctx：跨天、换语言后插件看到的是新值�
   await t.clock.advance(100);
   assert.equal(text(a, 'c'), '2026-01-16 en demo');
 });
+
+const ERRORS = `
+calends.surface('main', {
+  init: () => ({ errors: {} }),
+  render: ({ state }) => ui.Form({ id: 'f', errors: state.errors, onSubmit: (e, api) => api.setState({ errors: e.values.note ? {} : { note: 'need note', total: 'need total' } }) }, [
+    ui.TextField({ name: 'note' }),
+    ui.MoneyField({ name: 'total', currency: 'CNY' }),
+  ]),
+});
+`;
+
+test('字段错误：改过的字段立即消失，没改的保留，再次提交仍不合格则重新出现', async () => {
+  const t = setup();
+  await t.prepare();
+  const a = t.open(t.pluginHost('demo-errors', ERRORS), 'main');
+  await t.clock.advance(100);
+  const shown = () => [a.fieldError('f', 'note'), a.fieldError('f', 'total')];
+  const submit = async () => {
+    const sent = a.submit('f');
+    await t.clock.advance(200);
+    assert.equal(await sent, 'sent');
+    await t.clock.advance(200);
+  };
+  await submit();
+  assert.deepEqual(shown(), ['need note', 'need total']);
+  a.change('f', field('total'), '5', { immediate: true });
+  await t.clock.advance(200);
+  assert.deepEqual(shown(), ['need note', undefined]);
+  await submit();
+  assert.deepEqual(shown(), ['need note', 'need total']);
+});
+
+const MONTH = `
+calends.surface('main', {
+  init: () => ({ month: '2026-12', day: '-' }),
+  render: ({ state }) => ui.Stack({}, [
+    ui.Text({ key: 'log', text: state.month + ' ' + state.day }),
+    ui.MonthGrid({ key: 'grid', month: state.month, onSelect: ({ date }, api) => api.setState({ day: date }), onMonthChange: ({ month }, api) => api.setState({ month }), junk: () => {} }),
+  ]),
+});
+`;
+
+test('节点表里的每种事件都能送到插件，不只点按与表单', async () => {
+  const t = setup();
+  await t.prepare();
+  const a = t.open(t.pluginHost('demo-month', MONTH), 'main');
+  await t.clock.advance(100);
+  const grid = () => a.getSnapshot().tree.children.find((n) => n.type === 'MonthGrid');
+  a.press(grid().onSelect, { date: '2026-12-05' });
+  await t.clock.advance(200);
+  a.press(grid().onMonthChange, { month: '2027-01' });
+  await t.clock.advance(200);
+  assert.equal(text(a, 'log'), '2027-01 2026-12-05');
+  assert.equal('junk' in grid(), false);
+});
+
+const BUSY = `
+calends.surface('main', {
+  init: () => ({ got: '-' }),
+  render: ({ state }) => ui.Stack({}, [
+    ui.Text({ key: 'log', text: state.got }),
+    ui.Button({ key: 'read', label: 'r', onPress: async (_, api) => {
+      const out = await Promise.all(Array.from({ length: 25 }, () => calends.getData().then(() => 'ok', (e) => e.code)));
+      api.setState({ got: out.filter((x) => x === 'ok').length + '/' + [...new Set(out)].sort().join('|') });
+      await api.navigate('done');
+    } }),
+  ]),
+});
+`;
+
+test('调用上限按界面计：读满额度仍有上限，但不挡同一次点击里带许可的操作，也不连累别的界面', async () => {
+  const t = setup();
+  await t.prepare();
+  const seen = [];
+  const host = t.pluginHost('demo-busy', BUSY, { getData: () => ({}), navigate: (x) => seen.push(x) });
+  const a = t.open(host, 'main');
+  const b = t.open(host, 'main');
+  await t.clock.advance(100);
+  a.press(a.getSnapshot().tree.children.find((n) => n.key === 'read').onPress, {});
+  b.press(b.getSnapshot().tree.children.find((n) => n.key === 'read').onPress, {});
+  await t.clock.advance(300);
+  for (const x of [a, b]) assert.match(text(x, 'log'), /^1\d\/ok\|(rate_limited\|)?too_many_calls$|^20\/ok\|rate_limited$/);
+  assert.equal(seen.length, 2);
+});

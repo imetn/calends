@@ -503,6 +503,7 @@ export const UI_NODE_TYPES = [
   'PersonPicker',
   'CheckList',
   'Timeline',
+  'MonthGrid',
   'Table',
   'EntityCard',
   'Empty',
@@ -587,12 +588,14 @@ export interface UIProps {
   ChipsField: UIField & { options: UIOption[]; multiple?: boolean };
   SubPicker: UIField;
   PersonPicker: UIField;
-  CheckList: { name: string; items: Array<{ key: string; value: string; label: UILabel; sub?: UILabel; icon?: UINode; trailing?: UINode }> };
+  CheckList: { name: string; title?: UILabel; items: Array<{ key: string; value: string; label: UILabel; sub?: UILabel; icon?: UINode; trailing?: UINode }> };
   Timeline: {
     window: { start: string; end: string };
     today?: string;
     columns?: UILabel[];
     pan?: boolean;
+    /** Thumbnail form for cards: name and track per row, no axis, columns or folding */
+    compact?: boolean;
     rows: Array<{
       key: string;
       kind: 'group' | 'item' | 'child' | 'vacant';
@@ -609,10 +612,24 @@ export interface UIProps {
       action?: UINode;
     }>;
   };
+  /**
+   * One month (YYYY-MM). The host draws weekdays from the ledger's week start and language.
+   * onSelect receives { date }; onMonthChange receives { month, date? } (date is set by the today button)
+   */
+  MonthGrid: {
+    month: string;
+    today?: string;
+    selected?: string;
+    /** At most two Money or Text lines per day; narrow layouts show a dot per line in its tone */
+    days?: Array<{ date: string; lines: UINode[] }>;
+    onSelect?: UIHandler;
+    onMonthChange?: UIHandler;
+  };
   Table: {
     columns: Array<{ label: UILabel; align?: 'start' | 'end' }>;
     rows: Array<{ key: string; heading?: UILabel; cells?: UINode[]; onPress?: UIHandler }>;
   };
+  /** A card in a list: head, children, footer; Metrics children are drawn as one line at the bottom. A Grid of cards picks its own columns */
   EntityCard: { title: UILabel; icon?: UINode; badge?: UINode; meta?: UILabel; aside?: UINode[]; footer?: UINode[]; onPress?: UIHandler };
   Empty: {
     title: UILabel;
