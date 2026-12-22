@@ -527,7 +527,7 @@ async function write(ctx: ToolCtx, plugin: InstalledPlugin, ticket: Ticket, out:
   } catch (e) {
     // 提交后回应丢了，或同一个 plan 并发提交：以库里的票据为准
     const now = await readTicket(env, plugin.id, ticket.id).catch(() => fail(UNKNOWN));
-    if (now?.output) return now.output;
+    if (now?.output) return { ...now.output, already_saved: true };
     if (e instanceof WriteConflict || e instanceof RevConflictError || guardFailure(e) === 'cas' || (await getRev(env)) !== rev) throw new WriteConflict();
     throw recordWriteError(e) ?? e;
   }
@@ -587,7 +587,11 @@ export const run_plugin_tool: Tool = {
     // 版本号先读：之后到达的写入会让守卫失败，不会被漏看
     const dataRev = await getPluginDataRev(env);
     const { st, today } = await state(ctx);
-    const out = await execute(ctx, plugin, tool, checked.value as Obj, st, today, ticket?.pins).catch((e) => {
+    // 算不出来或结果对不上，也可能是同一个计划刚被另一次提交写成：先看票据，别让人重做一遍
+    const savedMeanwhile = async () => (ticket && !dry ? (await readTicket(env, plugin.id, ticket.id).catch(() => fail(UNKNOWN)))?.output : undefined);
+    const out = await execute(ctx, plugin, tool, checked.value as Obj, st, today, ticket?.pins).catch(async (e) => {
+      const output = await savedMeanwhile();
+      if (output) return { output };
       if (!(e instanceof Error)) throw e;
       const text = `${clipText(e.message, ERROR_MAX)}${UNTRUSTED}`;
       // 预览时能算出来，现在算不出来：说明依据变了（例如前一张草稿没有保存）
@@ -595,7 +599,11 @@ export const run_plugin_tool: Tool = {
       e.message = text;
       throw e;
     });
-    if (ticket && ticket.hash !== out.hash) fail(STALE);
+    if ('output' in out) return { ...out.output, already_saved: true };
+    if (ticket && ticket.hash !== out.hash) {
+      const output = await savedMeanwhile();
+      return output ? { ...output, already_saved: true } : fail(STALE);
+    }
     if (!dry) return write(ctx, plugin, ticket!, out, st, dataRev);
     const full = {
       dry_run: true,

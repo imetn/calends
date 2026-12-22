@@ -770,6 +770,78 @@ test('外部 MCP：写成后回应与票据查询都失败，说明无法确认�
   assert.equal((await L.records('bundles')).length, 1);
 });
 
+test('同一个计划同时提交两次：对方在任何一步抢先写成，都只写一次并说明已经保存过', async () => {
+  const notes = manifest([tool()]);
+  const MEMBER = { bundle: 'Fictional media', member: 'Fictional Zed', price: 9 };
+  for (const [tool, input, plugin = PID] of [
+    ['create-bundle', BUNDLE],
+    ['add-member', MEMBER],
+    ['update-bundle', { bundle: 'Fictional media', price: 12 }],
+    ['log-payment', { subscription: 'sa', amount: 3 }, OTHER],
+  ]) {
+    let hits = 0;
+    for (let at = 1; ; at++) {
+      const L = await setup();
+      const { env } = L;
+      if (plugin === OTHER) {
+        await installBundle(env, { manifest: notes });
+        await setPluginConfig(env, OTHER, { grants: { mcpToolsEnabled: true } });
+      } else if (tool !== 'create-bundle') await save(env, 'create-bundle', BUNDLE);
+      const pv = await ok(env, { tool, input, dry_run: true }, plugin);
+      const run = { tool, plan: pv.plan, dry_run: false };
+      const prepare = env.DB.prepare;
+      const batch = env.DB.batch;
+      let n = 0;
+      let first;
+      // 第 at 次访问数据库之前，另一次提交完整写成；票据已经读过之后才算撞上
+      let read = false;
+      const step = async () => {
+        if (first || !read || ++n !== at) return;
+        Object.assign(env.DB, { prepare, batch });
+        first = await ok(env, run, plugin);
+      };
+      env.DB.batch = async function (stmts) {
+        await step();
+        return batch.call(this, stmts);
+      };
+      env.DB.prepare = function (sql) {
+        const stmt = prepare.call(this, sql);
+        if (/FROM plugin_proposals WHERE id/.test(sql)) read = true;
+        else if (/^\s*SELECT/i.test(sql)) {
+          const bind = stmt.bind;
+          const wrap = (x) => {
+            for (const m of ['first', 'all']) {
+              const f = x[m];
+              x[m] = async function (...a) {
+                await step();
+                return f.apply(this, a);
+              };
+            }
+            return x;
+          };
+          stmt.bind = function (...a) {
+            return wrap(bind.apply(this, a));
+          };
+          wrap(stmt);
+        }
+        return stmt;
+      };
+      const second = await ok(env, run, plugin);
+      Object.assign(env.DB, { prepare, batch });
+      if (!first) break;
+      hits++;
+      assert.equal(first.already_saved, undefined);
+      assert.deepEqual(second, { ...first, already_saved: true }, `${tool} @${at}`);
+      if (plugin === OTHER) {
+        const paid = (await loadState(env, false)).subscriptions.find((x) => x.id === 'sa').payments ?? [];
+        assert.equal(paid.filter((x) => x.amount === 3).length, 1, `${tool} @${at}`);
+      } else assert.equal((await L.records('bundles')).length, 1);
+      if (tool === 'add-member') assert.equal((await L.records('memberships')).length, 1);
+    }
+    assert.ok(hits >= 3, `${tool} 只撞上 ${hits} 次`);
+  }
+});
+
 test('16 条订阅加一个新称呼：没有草稿层时预览不留痕，同一上下文接着保存也一致', async () => {
   const subs = Array.from({ length: 16 }, (_, i) => sub(`s${i}`, { price: 5 + i }));
   const { env } = await setup({ subs });
