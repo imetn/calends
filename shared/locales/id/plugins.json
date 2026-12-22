@@ -225,6 +225,7 @@
       "memberAdded": "Anggota baru: {name}",
       "memberFee": "Perubahan iuran: {name}",
       "memberRule": "Aturan iuran: {name}",
+      "memberPerson": "Orang tertaut: {name}",
       "receipt": "Penerimaan: {name}",
       "waiver": "Pembebasan: {name}",
       "waiverCount": "Periode dibebaskan: {count}",

@@ -372,7 +372,7 @@ calends.surface('main', {
 
 `propose` 的结果是 `{ status: 'confirmed', results, synced }`、`{ status: 'cancelled' }` 或 `{ status: 'unknown', proposalId }`。`unknown` 时表单锁住：不要自行再提交同一笔写入。`open` 在弹层关闭时返回。
 
-`propose` 只接受 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share`、`save_share_member`（没有删除），1 到 8 步一起写入或都不写。代付订阅对它不可见。确认卡展示宿主自己算出的差异，不展示你的文字，按钮在前 500 ms 不可点。`set_share` 只能把并非仅参与的订阅设为 `owner`，`rule_from` 不早于今天，`seats` 不少于在车成员加车主；更新成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 和不早于今天的 `fee_from`。新增成员不能带 `left`、`leave_refund`、`fee_from`；`record_payment` 不能带 `replace`、`allow_duplicate`；什么都不改的提案被拒绝。`record_receivable` 只记合租收款，`update_subscription` 不可设 `shift_billing`。`url`、`manage_url` 只接受 http(s) 地址。
+`propose` 只接受 `create_subscription`、`update_subscription`、`record_payment`、`record_receivable`、`set_share`、`save_share_member`（没有删除），1 到 8 步一起写入或都不写。代付订阅对它不可见。确认卡展示宿主自己算出的差异，不展示你的文字，按钮在前 500 ms 不可点。`set_share` 只能把并非仅参与的订阅设为 `owner`，`rule_from` 不早于今天，`seats` 不少于在车成员加车主；更新成员只接受 `fee`、`fee_currency`、`bill_every`、`follow_rule` 和不早于今天的 `fee_from`。新增成员不能带 `left`、`leave_refund`、`fee_from`，给了 `bill_every` 或 `fee_currency` 就必须给 `fee`；`bundle.parent` 只认订阅 id；`record_payment` 不能带 `replace`、`allow_duplicate`；什么都不改的提案被拒绝。`record_receivable` 只记合租收款，`update_subscription` 不可设 `shift_billing`。`url`、`manage_url` 只接受 http(s) 地址。
 
 ### 语言
 

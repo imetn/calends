@@ -1020,8 +1020,8 @@ export const record_payment: Tool = {
     }
     const sign = kind === 'refund' ? -1 : 1;
     const amount = sign * Math.abs(num(a.amount, 'amount'));
-    // 按实际付款日找：账单与缴费分开记时，权责口径的 charge 落在账单日
-    const existing = cashChargesBetween(s, d, d, today).filter((c) => !c.projected && Math.abs(c.amount - amount) < 0.005);
+    // 按实际付款日找：账单与缴费分开记时，权责口径的 charge 落在账单日；提前记下的未来付款也算推算，由下面的 isRecorded 把关
+    const existing = cashChargesBetween(s, d, d, today).filter((c) => (!c.projected || d > today) && Math.abs(c.amount - amount) < 0.005);
     if (a.periods != null && (!Array.isArray(a.periods) || !isSeparate(currentPhase(s, d)))) throw new Error(t('mcp.error.invalidInput', { field: 'periods' }));
     const isRecorded = allPayments(s).some((p) => p.date === d && Math.abs(p.amount - amount) < 0.005);
     if (isRecorded && existing.length && !a.allow_duplicate && !a.replace) throw new Error(t('mcp.error.duplicatePayment', { date: d, amount }));

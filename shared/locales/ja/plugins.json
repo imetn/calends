@@ -225,6 +225,7 @@
       "memberAdded": "新しいメンバー：{name}",
       "memberFee": "料金の変更：{name}",
       "memberRule": "料金ルール：{name}",
+      "memberPerson": "紐付ける人：{name}",
       "receipt": "受け取り：{name}",
       "waiver": "免除：{name}",
       "waiverCount": "免除する期間：{count}",

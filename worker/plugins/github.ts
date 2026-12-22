@@ -112,11 +112,12 @@ export function pointerBundlePath(raw: unknown): string {
 /**
  * 已知的吊销名单：只读缓存，不为此发请求。只采信验过签的来源：官方签名目录（地址与当前配置一致）与验签通过的社区索引；
  * 未签名的社区数据（旧版缓存、实时搜索）里的吊销名单一概不用。
+ * 没有缓存时是空集；数据库读失败照常抛出，由调用方停下，不能当成「没有吊销」。
  */
 export async function knownRevokedIds(env: Env): Promise<Set<string>> {
   const [official, community] = await Promise.all([
-    readMetaJson<CachedRegistry>(env, OFFICIAL_REGISTRY_KEY).catch(() => undefined),
-    readMetaJson<CachedCommunity>(env, COMMUNITY_INDEX_KEY).catch(() => undefined),
+    readMetaJson<CachedRegistry>(env, OFFICIAL_REGISTRY_KEY),
+    readMetaJson<CachedCommunity>(env, COMMUNITY_INDEX_KEY),
   ]);
   const officialIds = official?.registry && official.registry.url === env.PLUGIN_OFFICIAL_REGISTRY_URL ? (official.registry.revokedIds ?? []) : [];
   const communityIds = community?.source === 'index' && community.signed === true ? (community.revokedIds ?? []) : [];

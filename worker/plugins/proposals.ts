@@ -113,6 +113,9 @@ export type ShareChange =
     }
   | { kind: 'memberFee'; member: string; fee: number; currency: string; billEvery: number; from?: string }
   | { kind: 'memberRule'; member: string; custom: boolean }
+  /** 收款对齐起点的变化：之后各期从哪天重新算起 */
+  | { kind: 'memberSchedule'; member: string; added: string[]; removed: string[] }
+  | { kind: 'memberPerson'; member: string; personId: string }
   | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[]; note?: string }
   | { kind: 'waiver'; member: string; date: string; periods: string[]; note?: string };
 
@@ -251,6 +254,9 @@ function cleanArgs(action: ProposalAction, raw: unknown): Record<string, unknown
     const updating = args.member !== undefined;
     const allowed = updating ? MEMBER_UPDATE_KEYS : MEMBER_CREATE_KEYS;
     for (const k of Object.keys(args)) if (!allowed.has(k)) throw forbid(`setting ${k} of ${updating ? 'an existing' : 'a new'} member is not allowed`);
+    // 只给周期或币种不给金额：账本会记成一个没有收费标准的自定义成员，确认卡也说不清要收多少
+    if (!updating && args.follow_rule !== true && args.fee == null && (args.bill_every != null || args.fee_currency != null))
+      throw forbid('fee is required with bill_every or fee_currency');
   }
   return args;
 }
@@ -424,6 +430,9 @@ function exactMember(s: Subscription, ref: unknown): ShareMember {
  */
 function pinArgs(action: ProposalAction, raw: Record<string, unknown>, view: AppState, today: string): Record<string, unknown> {
   const args = { ...raw };
+  // 主订阅只认精确 id：按名称模糊匹配等于让插件逐个试名字
+  const link = action === 'update_subscription' && isObj(args.set) ? args.set.bundle : args.bundle;
+  if (isObj(link) && !view.subscriptions.some((s) => s.id === link.parent)) throw notFound();
   if (action === 'create_subscription') return args;
   const sub = typeof args.subscription === 'string' ? view.subscriptions.find((s) => s.id === args.subscription) : undefined;
   if (!sub) throw notFound();
@@ -454,11 +463,14 @@ function pinArgs(action: ProposalAction, raw: Record<string, unknown>, view: App
 }
 
 const keep = (v: unknown) => v !== undefined && v !== null && v !== '';
+/** 既有成员身上允许变化的字段：每一项都在 diffShare 里有对应的显示（share 是由收费换算出来的） */
+const MEMBER_DIFFED = new Set(['fee', 'feeCurrency', 'billEvery', 'feeHistory', 'custom', 'share', 'receipts', 'waivers', 'anchor', 'restarts', 'personId']);
 const MEMBER_KEPT_FIELDS = ['contact', 'contactVia', 'account', 'note', 'source', 'personId', 'joined', 'left', 'leaveRefund'] as const;
 
 /**
  * 后置不变量（纵深防御）：既有成员不许消失；既有收款（含期初结清）与免收逐条原样保留；
- * 已有的联系方式、备注、来源、名册关联、加入日、退出日与退款不许被清空或改写；合租角色不许翻转或被关掉。
+ * 已有的联系方式、备注、来源、名册关联、加入日、退出日与退款不许被清空或改写；合租角色不许翻转或被关掉；
+ * 确认卡显示不出来的字段一律不许动。
  */
 export function assertPreserved(prev: Subscription | undefined, after: Subscription): void {
   if (!prev?.share) return;
@@ -472,6 +484,9 @@ export function assertPreserved(prev: Subscription | undefined, after: Subscript
       for (const r of m[kind] ?? []) if (now.get(r.id) !== canonicalJson(r)) throw rewriteError();
     }
     for (const f of MEMBER_KEPT_FIELDS) if (keep(m[f]) && canonicalJson(m[f]) !== canonicalJson(n[f])) throw rewriteError();
+    const [was, is] = [m, n] as unknown as Array<Record<string, unknown>>;
+    for (const k of new Set([...Object.keys(was), ...Object.keys(is)]))
+      if (!MEMBER_DIFFED.has(k) && (keep(was[k]) || keep(is[k])) && canonicalJson(was[k] ?? null) !== canonicalJson(is[k] ?? null)) throw rewriteError();
   }
 }
 
@@ -528,6 +543,11 @@ export function diffShare(before: Subscription['share'], after: Subscription['sh
       if (!changed.length && (p.fee !== m.fee || p.feeCurrency !== m.feeCurrency || p.billEvery !== m.billEvery) && m.fee != null)
         out.push({ kind: 'memberFee', member: m.name, fee: m.fee, currency: m.feeCurrency ?? '', billEvery: m.billEvery ?? 1 });
       if (!!p.custom !== !!m.custom) out.push({ kind: 'memberRule', member: m.name, custom: !!m.custom });
+      const starts = (x: typeof m) => [...(x.anchor ? [x.anchor] : []), ...(x.restarts ?? [])];
+      const added = starts(m).filter((d) => !starts(p).includes(d));
+      const removed = starts(p).filter((d) => !starts(m).includes(d));
+      if (added.length || removed.length) out.push({ kind: 'memberSchedule', member: m.name, added, removed });
+      if (m.personId && p.personId !== m.personId) out.push({ kind: 'memberPerson', member: m.name, personId: m.personId });
     }
     const seen = new Set([...(p?.receipts ?? []), ...(p?.waivers ?? [])].map((r) => r.id));
     for (const r of m.receipts ?? [])

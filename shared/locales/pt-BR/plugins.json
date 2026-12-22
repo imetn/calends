@@ -225,6 +225,7 @@
       "memberAdded": "Novo membro: {name}",
       "memberFee": "Mudança de valor: {name}",
       "memberRule": "Regra de valor: {name}",
+      "memberPerson": "Pessoa vinculada: {name}",
       "receipt": "Recebimento: {name}",
       "waiver": "Isenção: {name}",
       "waiverCount": "Períodos isentos: {count}",

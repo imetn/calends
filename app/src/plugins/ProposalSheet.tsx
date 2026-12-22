@@ -69,6 +69,8 @@ export type ShareChange =
     }
   | { kind: 'memberFee'; member: string; fee: number; currency: string; billEvery: number; from?: string }
   | { kind: 'memberRule'; member: string; custom: boolean }
+  | { kind: 'memberSchedule'; member: string; added: string[]; removed: string[] }
+  | { kind: 'memberPerson'; member: string; personId: string }
   | { kind: 'receipt'; member: string; amount: number; currency: string; date: string; periods: string[]; note?: string }
   | { kind: 'waiver'; member: string; date: string; periods: string[]; note?: string };
 
@@ -172,7 +174,7 @@ const fieldLabel = (field: string) => (FIELD_LABELS[field] ? t(FIELD_LABELS[fiel
 const HIDDEN_FIELDS = new Set(['id']);
 
 /** 把内部标识换成账本里的名字所需的数据 */
-export type ProposalLedger = Pick<AppState, 'methods' | 'subscriptions'>;
+export type ProposalLedger = Pick<AppState, 'methods' | 'subscriptions' | 'people'>;
 
 /** 动作徽标：只认宿主已知的动作，未知的显示原样标识（不会来自插件文案，服务端已白名单） */
 const actionLabel = (a: string) => ((ACTIONS as readonly string[]).includes(a) ? t(`plugins.proposal.action.${a}`) : a);
@@ -257,7 +259,7 @@ function Lines({ lines }: { lines: Array<string | false | undefined> }) {
 }
 
 /** 合租的一项变化：标签与取值都由宿主按结构化数据本地化，不含插件文案 */
-function ShareRow({ c }: { c: ShareChange }) {
+function ShareRow({ c, ledger }: { c: ShareChange; ledger?: ProposalLedger }) {
   const L = (k: string, p?: Record<string, string | number>) => t(`plugins.proposal.share.${k}`, p);
   switch (c.kind) {
     case 'role':
@@ -293,7 +295,7 @@ function ShareRow({ c }: { c: ShareChange }) {
               c.exempt ? L('exempt') : c.fee != null && c.currency ? fee(c.fee, c.currency, c.billEvery ?? 1) : L('ruleFee'),
               c.joined && L('joined', { date: day(c.joined) }),
               c.firstPeriod && L(`first.${c.firstPeriod}`),
-              c.firstAmount != null && c.currency && L('firstAmount', { amount: money(c.firstAmount, c.currency) }),
+              c.firstAmount != null && L('firstAmount', { amount: c.currency ? money(c.firstAmount, c.currency) : String(c.firstAmount) }),
               !!c.openingPeriods && L('opening', { count: c.openingPeriods }),
               c.ownDay && `${t('family.member.collectDay')} ${t('family.member.collectDayOwn')}`,
               labelled('family.member.contact', [c.contactVia, c.contact].filter(Boolean).join(' ')),
@@ -314,6 +316,26 @@ function ShareRow({ c }: { c: ShareChange }) {
       return (
         <Cell label={L('memberRule', { name: c.member })}>
           <Change after={c.custom ? L('customFee') : L('ruleFee')} />
+        </Cell>
+      );
+    case 'memberSchedule':
+      return (
+        <Cell label={t('family.member.collectionAnchor')}>
+          <span className="plg-diff plg-diff-lines">
+            <strong>{c.member}</strong>
+            {c.removed.map((d) => (
+              <s key={d}>{day(d)}</s>
+            ))}
+            {c.added.map((d) => (
+              <span key={d}>{day(d)}</span>
+            ))}
+          </span>
+        </Cell>
+      );
+    case 'memberPerson':
+      return (
+        <Cell label={L('memberPerson', { name: c.member })}>
+          <Change after={ledger?.people?.find((x) => x.id === c.personId)?.name ?? c.member} />
         </Cell>
       );
     case 'receipt':
@@ -346,7 +368,7 @@ function ShareRow({ c }: { c: ShareChange }) {
 }
 
 function DiffRow({ d, before, after }: { d: ProposalDiff; before: ShowContext; after: ShowContext }) {
-  if (d.share) return d.share.length ? d.share.map((c, i) => <ShareRow key={`${c.kind}:${i}`} c={c} />) : null;
+  if (d.share) return d.share.length ? d.share.map((c, i) => <ShareRow key={`${c.kind}:${i}`} c={c} ledger={after.ledger} />) : null;
   const label = fieldLabel(d.field);
   if (d.phases)
     return d.phases.map((p, i) => (

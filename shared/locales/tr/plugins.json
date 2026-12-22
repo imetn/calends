@@ -225,6 +225,7 @@
       "memberAdded": "Yeni üye: {name}",
       "memberFee": "Ücret değişikliği: {name}",
       "memberRule": "Ücret kuralı: {name}",
+      "memberPerson": "Bağlı kişi: {name}",
       "receipt": "Tahsilat: {name}",
       "waiver": "Muafiyet: {name}",
       "waiverCount": "Muaf dönem: {count}",

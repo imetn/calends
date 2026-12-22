@@ -466,11 +466,13 @@ test('安全审查回归：确认卡只用宿主文案，语言包改不了周�
             source: 'grp-1',
             note: 'memo-1',
           },
+          { kind: 'memberSchedule', member: 'Fictional Bob', added: ['2027-02-15'], removed: ['2027-12-09'] },
+          { kind: 'memberPerson', member: 'Fictional Bob', personId: 'p1' },
         ],
       },
     ],
   };
-  const ledger = { methods: [{ id: 'card', name: 'Fictional Card' }], subscriptions: [] };
+  const ledger = { methods: [{ id: 'card', name: 'Fictional Card' }], subscriptions: [], people: [{ id: 'p1', name: 'Fictional Person' }] };
   const html = () => app.renderToStaticMarkup(app.createElement(app.StepRows, { step, ledger }));
   const plain = html();
   app.setLocaleOverlay('en', { 'core.cycle.every.year': 'SPOOFED', 'core.paymentKind.refund': 'SPOOFED', 'editor.field.method': 'SPOOFED' });
@@ -478,7 +480,21 @@ test('安全审查回归：确认卡只用宿主文案，语言包改不了周�
   app.setLocaleOverlay('en', null);
   assert.ok(plain.includes(messages['core.cycle.every.year']));
   assert.ok(plain.includes(messages['core.paymentKind.refund']));
-  for (const x of ['fresh', 'stale', 'Fictional Card', 'Fictional memo', '€2.00', 'n'.repeat(300), '@bob', 'acc-1', 'grp-1', 'memo-1'])
+  for (const x of [
+    'fresh',
+    'stale',
+    'Fictional Card',
+    'Fictional memo',
+    '€2.00',
+    'n'.repeat(300),
+    '@bob',
+    'acc-1',
+    'grp-1',
+    'memo-1',
+    'Feb 15, 2027',
+    'Dec 9, 2027',
+    'Fictional Person',
+  ])
     assert.ok(plain.includes(x), x);
 });
 

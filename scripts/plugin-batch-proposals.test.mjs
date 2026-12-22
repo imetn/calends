@@ -584,7 +584,9 @@ test('后置不变量：既有收款、免收、联系方式与名册关联被�
     base,
     withMember({ receipts: [...base.share.members[0].receipts, { id: 'r2', date: '2026-03-05', amount: 4, currency: 'USD', periods: ['2026-03-01'] }] }),
   );
-  assertPreserved(base, withMember({ fee: 5, left: '2026-06-01' }));
+  assertPreserved(base, withMember({ fee: 5 }));
+  // 确认卡没有对应显示的字段：补上也不行
+  forbidden(withMember({ left: '2026-06-01' }));
 });
 
 test('确认卡：合租差异结构化列出角色、座位、起始日、新成员与每笔收款，新建的名册人员单列', async () => {
@@ -720,6 +722,69 @@ test('安全审查回归：付款不许带重复标志；同批里内容相同�
   const one = { date: '2026-02-01', amount: 500 };
   const d = diffSubscription(sub('sa', { payments: [one] }), sub('sa', { payments: [one, { ...one }] }), '2026-03-01');
   assert.equal(d.find((x) => x.field === 'payments').payments.length, 1);
+});
+
+test('安全审查回归：未来日期的同额付款不能重复记', async () => {
+  const env = await batchEnv('future-dup');
+  const pay = step('record_payment', { ...PAY, date: `${Number(todayIn().slice(0, 4)) + 1}-02-01`, amount: 12 });
+  await rejects(createProposal(env, PLUGIN, { steps: [pay, pay] }), 400, 'invalid_proposal');
+  await confirmProposal(env, (await createProposal(env, PLUGIN, pay)).proposalId);
+  await rejects(createProposal(env, PLUGIN, pay), 400, 'invalid_proposal');
+});
+
+test('安全审查回归：付款的对应账单与实扣金额列在差异里', async () => {
+  const env = await batchEnv('periods');
+  await upsert(env, 'subscriptions', 'sa', sub('sa', { settlement: 'separate' }));
+  const v = await createProposal(
+    env,
+    PLUGIN,
+    step('record_payment', { ...PAY, amount: 12, periods: ['2026-02-01'], settled: { amount: 80, currency: 'CNY' } }),
+  );
+  const [p] = v.diff.find((x) => x.field === 'payments').payments;
+  assert.deepEqual(p.periods, ['2026-02-01']);
+  assert.deepEqual(p.settled, { amount: 80, currency: 'CNY' });
+});
+
+test('安全审查回归：主订阅只认精确 id，不能按名称试探', async () => {
+  const env = await batchEnv('parent-id');
+  const link = (parent) => createProposal(env, PLUGIN, step('update_subscription', { subscription: 'sa', set: { bundle: { parent } } }));
+  await rejects(link('Fictional sb'), 404, 'not_found');
+  const create = { name: 'Fictional child', start: '2026-01-01', price: 0, bundle: { parent: 'Fictional sb' } };
+  await rejects(createProposal(env, PLUGIN, step('create_subscription', create)), 404, 'not_found');
+});
+
+test('安全审查回归：新成员给了周期或币种就必须给金额；只给首期金额时金额照列', async () => {
+  const env = await batchEnv('member-fee');
+  await confirmProposal(env, (await createProposal(env, PLUGIN, ownerShare('sa'))).proposalId);
+  const add = (extra) => createProposal(env, PLUGIN, step('save_share_member', { subscription: 'sa', name: 'Fictional Bob', joined: '2026-01-15', ...extra }));
+  await rejects(add({ bill_every: 3, first_amount: 500 }), 403, 'action_forbidden');
+  await rejects(add({ fee_currency: 'USD' }), 403, 'action_forbidden');
+  const c = (await add({ first_amount: 500 })).diff.find((x) => x.field === 'share').share.find((x) => x.kind === 'memberAdded');
+  assert.equal(c.firstAmount, 500);
+  assert.ok(c.fee != null && c.currency);
+});
+
+test('安全审查回归：既有成员的收款起点与名册关联变化都列在差异里；卡上显示不出来的字段一律不许动', async () => {
+  const env = await batchEnv('member-schedule');
+  const member = { id: 'm1', name: 'Fictional Bob', share: 4, fee: 4, feeCurrency: 'USD', billEvery: 1, joined: '2026-01-01' };
+  const shareOf = (v) => v.diff.find((x) => x.field === 'share')?.share ?? [];
+  await upsert(env, 'subscriptions', 'sa', sub('sa', { share: { role: 'owner', seats: 3, members: [member] } }));
+  const moved = await createProposal(env, PLUGIN, step('set_share', { subscription: 'sa', role: 'owner', collect_from: '2026-02-15' }));
+  const row = shareOf(moved).find((x) => x.kind === 'memberSchedule');
+  assert.ok(row.added.includes('2026-02-15'));
+  await confirmProposal(env, moved.proposalId);
+  const saved = (await subOf(env, 'sa')).share.members[0];
+  assert.deepEqual([...row.added].sort(), [...new Set([saved.anchor, ...(saved.restarts ?? [])])].filter(Boolean).sort());
+
+  const share = { role: 'owner', seats: 3, since: '2026-01-01', members: [{ ...member, custom: true, restarts: ['2027-12-09'] }] };
+  await upsert(env, 'subscriptions', 'sb', sub('sb', { share }));
+  const follow = shareOf(await createProposal(env, PLUGIN, step('save_share_member', { subscription: 'sb', member: 'm1', follow_rule: true })));
+  assert.ok(follow.some((x) => x.kind === 'memberSchedule' && x.removed.includes('2027-12-09')));
+  assert.ok(follow.some((x) => x.kind === 'memberPerson'));
+
+  const before = sub('sb', { share });
+  const hidden = { ...before, share: { ...share, members: [{ ...share.members[0], firstAmount: 999 }] } };
+  assert.throws(() => assertPreserved(before, hidden));
 });
 
 test('安全审查回归：提案写入的网址只收 http(s)', async () => {

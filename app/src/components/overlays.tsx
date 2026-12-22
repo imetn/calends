@@ -15,6 +15,9 @@ import { usePopNestedOverlay } from './Pop.tsx';
 import { IconButton } from './ui.tsx';
 import { Cell } from './ui.tsx';
 
+/** 确认框与弹层外壳的文字只用宿主自带的，插件语言包改不了 */
+const hostText = (key: string) => withoutOverlay(() => t(key));
+
 // ---------- 弹层 ----------
 /** 打开中的弹窗，按打开顺序（seq 在首次渲染时取，父弹窗先于里面嵌的子弹窗），后开的在上面 */
 export const openSheets: Array<{ seq: number }> = [];
@@ -109,7 +112,7 @@ export function Sheet(props: {
             <div className={`sheet-head ${props.bare ? 'bare-head' : ''}`} data-snapshot-hide>
               <div className="sheet-grab" aria-hidden="true" data-snapshot-hide />
               {nested && (
-                <IconButton className="sheet-back" onClick={props.onClose} aria-label={t('common.back')}>
+                <IconButton className="sheet-back" onClick={props.onClose} aria-label={hostText('common.back')}>
                   <Icon name="left" />
                 </IconButton>
               )}
@@ -121,7 +124,7 @@ export function Sheet(props: {
               <div className="sheet-head-actions">
                 {props.actions}
                 {!nested && (
-                  <IconButton onClick={props.onClose} aria-label={t('ui.close')}>
+                  <IconButton onClick={props.onClose} aria-label={hostText('ui.close')}>
                     <Icon name="x" />
                   </IconButton>
                 )}
@@ -159,8 +162,6 @@ export function ask(message: AskText | ReactElement, opts: { ok?: AskText } = {}
     askSet(asking);
   });
 }
-
-const hostText = (key: string) => withoutOverlay(() => t(key));
 
 export function AskLayer() {
   const [req, setReq] = useState<AskReq | null>(null);

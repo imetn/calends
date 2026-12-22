@@ -828,6 +828,9 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.plg-diff-lines s {
+  font-size: 12px;
+}
 
 /* 嵌入视图上方的来源标识：靠右的一枚小徽标，不占整行高度 */
 .plg-view-source {

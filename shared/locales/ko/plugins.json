@@ -225,6 +225,7 @@
       "memberAdded": "새 멤버: {name}",
       "memberFee": "요금 변경: {name}",
       "memberRule": "요금 규칙: {name}",
+      "memberPerson": "연결된 사람: {name}",
       "receipt": "수금: {name}",
       "waiver": "면제: {name}",
       "waiverCount": "면제 기간: {count}",

@@ -225,6 +225,7 @@
       "memberAdded": "New member: {name}",
       "memberFee": "Fee change: {name}",
       "memberRule": "Fee rule: {name}",
+      "memberPerson": "Linked person: {name}",
       "receipt": "Receipt: {name}",
       "waiver": "Waiver: {name}",
       "waiverCount": "Periods waived: {count}",

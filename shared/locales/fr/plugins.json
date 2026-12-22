@@ -225,6 +225,7 @@
       "memberAdded": "Nouveau membre : {name}",
       "memberFee": "Changement de tarif : {name}",
       "memberRule": "Règle de tarif : {name}",
+      "memberPerson": "Personne associée : {name}",
       "receipt": "Encaissement : {name}",
       "waiver": "Exonération : {name}",
       "waiverCount": "Périodes exonérées : {count}",

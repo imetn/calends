@@ -225,6 +225,7 @@
       "memberAdded": "新成员：{name}",
       "memberFee": "调价：{name}",
       "memberRule": "收费方式：{name}",
+      "memberPerson": "关联人员：{name}",
       "receipt": "收款：{name}",
       "waiver": "免收：{name}",
       "waiverCount": "免收 {count} 期",

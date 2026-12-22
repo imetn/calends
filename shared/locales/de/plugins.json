@@ -225,6 +225,7 @@
       "memberAdded": "Neues Mitglied: {name}",
       "memberFee": "Beitragsänderung: {name}",
       "memberRule": "Beitragsregel: {name}",
+      "memberPerson": "Verknüpfte Person: {name}",
       "receipt": "Zahlungseingang: {name}",
       "waiver": "Erlass: {name}",
       "waiverCount": "Erlassene Zeiträume: {count}",

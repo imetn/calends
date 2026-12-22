@@ -225,6 +225,7 @@
       "memberAdded": "Thành viên mới: {name}",
       "memberFee": "Đổi phí: {name}",
       "memberRule": "Quy tắc phí: {name}",
+      "memberPerson": "Người được liên kết: {name}",
       "receipt": "Đã thu: {name}",
       "waiver": "Miễn: {name}",
       "waiverCount": "Số kỳ được miễn: {count}",

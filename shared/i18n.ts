@@ -131,7 +131,7 @@ export function setLocaleOverlay(lang: string, messages: Record<string, string> 
   overlay = Object.keys(safe).length ? { lang, messages: safe } : null;
 }
 
-/** 只用宿主自带的文案执行 fn：确认卡这类要用户据此授权的地方，插件语言包一个字都改不了 */
+/** 只用宿主自带的文案执行 fn：确认卡这类要用户据此授权的地方，插件语言包一个字都改不了。fn 必须是同步的 */
 export function withoutOverlay<T>(fn: () => T): T {
   const saved = overlay;
   overlay = null;

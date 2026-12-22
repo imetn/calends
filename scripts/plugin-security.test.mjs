@@ -14,7 +14,17 @@ import server from '../shared/locales/en/server.json' with { type: 'json' };
 import { ensureMigrated } from '../worker/migrate.ts';
 import { loadState, putKv, upsert } from '../worker/store.ts';
 import { exportAll } from '../worker/backup.ts';
-import { canonicalJson, getPlugin, installBundle, listKv, previewBundle, readSecrets, setPluginConfig, setPluginEnabled } from '../worker/plugins/store.ts';
+import {
+  canonicalJson,
+  getPlugin,
+  installBundle,
+  listKv,
+  previewBundle,
+  readSecrets,
+  setActiveTheme,
+  setPluginConfig,
+  setPluginEnabled,
+} from '../worker/plugins/store.ts';
 import { confirmProposal, createProposal, MAX_PROPOSAL_STEPS, PROPOSAL_RATE_LIMIT, PROPOSAL_TTL_MS, rejectProposal } from '../worker/plugins/proposals.ts';
 import { fetchPluginFxRates, remoteBackupStore, rollbackPluginFx, screenFxRates, signRemoteRequest, verifyRemoteSignature } from '../worker/plugins/remote.ts';
 import {
@@ -28,6 +38,8 @@ import {
   scheduledPluginEvents,
   viewOutbox,
 } from '../worker/plugins/outbox.ts';
+import { pluginChannels } from '../worker/plugins/webhook.ts';
+import { readPublicPlugins } from '../worker/plugins/public.ts';
 import { verifyRegistryPayload, writeMetaJson } from '../worker/plugins/registry.ts';
 import { pluginPreAuth, pluginRoutes } from '../worker/plugins/routes.ts';
 import { list_plugin_collections, pluginMcpTools, query_plugin_records } from '../worker/plugins/mcp.ts';
@@ -343,6 +355,32 @@ test('插件备份位置：只收密文，并强制不带插件密钥', async ()
   await rejects(store.put('../escape.json', plain), 400);
   assert.equal(calls.length, 0);
   assert.equal((await readSecrets(env, p.id)).signingSecret, 'fictional-signing-secret');
+});
+
+test('安全审查回归：已吊销的远程插件，备份、汇率、提醒渠道与公开主题全部停下', async () => {
+  const env = await freshEnv('revoked-remote');
+  const at = (x) => ({ endpoint: `https://remote.example.com/${x}` });
+  const p = await installRemote(env, { backupStore: at('backup'), fxProvider: at('rates'), notifyChannel: { ...at('notify'), name: 'Fictional' } });
+  mockRemote(() => jsonRes({}));
+  assert.equal((await pluginChannels(env)).length, 1);
+  const theme = { id: 'warm', name: 'Warm', targets: ['app', 'public'], light: { accent: '#9a3412' } };
+  const themed = 'dev.fictional.theme';
+  await installBundle(env, {
+    manifest: { id: themed, name: 'Fictional Theme', version: '1.0.0', api: '^1.0', tier: 1, contributes: { themes: [theme] } },
+  });
+  await setActiveTheme(env, { pluginId: themed, themeId: 'warm' });
+  assert.ok((await readPublicPlugins(env)).theme);
+  const url = 'https://registry.example/r.json';
+  await writeMetaJson(env, 'official_registry', {
+    cachedAt: new Date().toISOString(),
+    registry: { url, entries: [], skippedCount: 0, revokedIds: [p.id, themed] },
+  });
+  const revoked = { ...env, PLUGIN_OFFICIAL_REGISTRY_URL: url };
+  assert.deepEqual(await pluginChannels(revoked), []);
+  assert.equal((await readPublicPlugins(revoked)).theme, undefined);
+  await rejects(fetchPluginFxRates(revoked, p.id, '2026-06-02'), 403, 'plugin_revoked');
+  await rejects(remoteBackupStore(revoked, p.id).list(), 403, 'plugin_revoked');
+  assert.equal(calls.length, 0);
 });
 
 // ---------- outbox ----------

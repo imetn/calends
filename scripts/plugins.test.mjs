@@ -42,6 +42,7 @@ import {
   sweepPluginOrphans,
   uninstallPlugin,
 } from '../worker/plugins/store.ts';
+import { knownRevokedIds } from '../worker/plugins/github.ts';
 import { pluginChannels, renderTemplate } from '../worker/plugins/webhook.ts';
 import { putPublicSnapshot, readPublicPlugins } from '../worker/plugins/public.ts';
 import { pluginPreAuth, pluginRoutes } from '../worker/plugins/routes.ts';
@@ -508,6 +509,9 @@ test('Webhook：模板按 JSON 转义，地址只发往用户填的主机，密�
     registry: { url, entries: [], skippedCount: 0, revokedIds: ['dev.fictional.hook'] },
   });
   assert.deepEqual(await pluginChannels(revokedEnv), []);
+  // 吊销名单读不出来：不能当成没有吊销
+  const broken = { ...revokedEnv, DB: { prepare: () => ({ bind: () => ({ first: () => Promise.reject(new Error('fictional outage')) }) }) } };
+  await assert.rejects(knownRevokedIds(broken));
   // 停用后不再出现在提醒渠道里
   await setPluginEnabled(env, 'dev.fictional.hook', false);
   assert.deepEqual(await pluginChannels(env), []);

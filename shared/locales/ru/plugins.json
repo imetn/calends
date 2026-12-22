@@ -225,6 +225,7 @@
       "memberAdded": "Новый участник: {name}",
       "memberFee": "Изменение взноса: {name}",
       "memberRule": "Правило взноса: {name}",
+      "memberPerson": "Связанный человек: {name}",
       "receipt": "Получено: {name}",
       "waiver": "Освобождение: {name}",
       "waiverCount": "Освобождённых периодов: {count}",

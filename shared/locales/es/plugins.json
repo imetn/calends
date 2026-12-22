@@ -225,6 +225,7 @@
       "memberAdded": "Nuevo miembro: {name}",
       "memberFee": "Cambio de cuota: {name}",
       "memberRule": "Regla de cuota: {name}",
+      "memberPerson": "Persona vinculada: {name}",
       "receipt": "Cobro: {name}",
       "waiver": "Exención: {name}",
       "waiverCount": "Periodos exentos: {count}",
