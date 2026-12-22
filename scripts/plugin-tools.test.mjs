@@ -983,7 +983,22 @@ test('网页与 AI 一致：沿用的人按实际收费入账；手填价格对�
   assert.ok(late.state.errors._);
   const yen = await L.open('edit');
   await yen.submit('bundle', { name: 'Yen', subs: ['sa', 'sb'], seats: 4, every: '1', fee: 10, currency: 'JPY', manual: true, split: { sa: 5.4, sb: 5.4 } });
-  assert.ok(yen.state.errors._);
+  assert.match(yen.state.errors._, /decimal places for JPY/);
+
+  // 小数位过多与没填金额分开说
+  for (const [fee, re] of [
+    [10.005, /decimal places for USD/],
+    [undefined, /Enter an amount/],
+    [-1, /Enter an amount/],
+  ]) {
+    const form = await L.open('edit');
+    await form.submit('bundle', { name: 'Fine', subs: ['sa', 'sb'], seats: 4, every: '1', fee, currency: 'USD' });
+    assert.match(form.state.errors.fee, re);
+    if (fee === undefined) continue;
+    const member = await L.open('member', { bundleId });
+    await member.submit('member', { name: 'Fictional Zed', fee });
+    assert.match(member.state.errors.fee, re);
+  }
 });
 
 test('沿用成员的收费比币种最小单位还细：AI 与网页都停下，不取整', async () => {

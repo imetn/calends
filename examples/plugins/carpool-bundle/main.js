@@ -1011,7 +1011,7 @@ const saveBundle = async ({ values }, api, m, rec, today) => {
   const amount = values.fee;
   if (!name) errors.name = t0('error.name');
   if (ids.length < 2) errors.subs = t0('error.subs');
-  if (!exact(amount, currency)) errors.fee = t0('error.fee');
+  if (!exact(amount, currency)) errors.fee = amount > 0 ? t0('error.places', { c: currency }) : t0('error.fee');
   if (!/^[A-Z]{3}$/.test(currency)) errors.currency = t0('error.currency');
   let manualSplits;
   if (values.manual && !errors.fee && !errors.currency) {
@@ -1023,7 +1023,8 @@ const saveBundle = async ({ values }, api, m, rec, today) => {
       return { subscriptionId: id, amount: own !== undefined ? own : auto[id] };
     });
     const sum = manualSplits.reduce((a, x) => a + toUnits(x.amount, currency), 0);
-    if (manualSplits.some((x) => !exact(x.amount, currency)) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
+    if (manualSplits.some((x) => x.amount > 0 && !exact(x.amount, currency))) errors._ = t0('error.places', { c: currency });
+    else if (manualSplits.some((x) => !exact(x.amount, currency)) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
   }
   if (Object.keys(errors).length) return api.setState({ errors });
   const key = rec ? rec.id : 'new';
@@ -1202,7 +1203,7 @@ const addMember = async ({ values }, api, m, rec) => {
   let amount = values.fee !== undefined ? values.fee : currency === b.currency ? usual : undefined;
   if (!name) errors.name = t0('error.who');
   if (!covered.length) errors.subs = t0('error.cover');
-  if (!exact(amount, currency)) errors.fee = t0('error.fee');
+  if (!exact(amount, currency)) errors.fee = amount > 0 ? t0('error.places', { c: currency }) : t0('error.fee');
   const same = m.members.find(
     (r) =>
       r.data.bundleId === rec.id &&
@@ -1216,7 +1217,8 @@ const addMember = async ({ values }, api, m, rec) => {
     const typed = values.split || {};
     parts = Object.fromEntries(covered.map((id) => [id, values.custom && typed[id] !== undefined ? typed[id] : auto[id]]));
     const sum = covered.reduce((a, id) => a + toUnits(parts[id], currency), 0);
-    if (covered.some((id) => !exact(parts[id], currency)) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
+    if (covered.some((id) => parts[id] > 0 && !exact(parts[id], currency))) errors._ = t0('error.places', { c: currency });
+    else if (covered.some((id) => !exact(parts[id], currency)) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
   }
   const links = [];
   const steps = [];

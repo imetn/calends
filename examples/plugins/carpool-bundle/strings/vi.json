@@ -128,6 +128,7 @@
   "error.seatFull": "{s} không còn chỗ trống",
   "error.terms": "Đã được tính phí theo cách khác ở {s}",
   "error.decimals": "Số tiền ở {s} có nhiều chữ số thập phân hơn mức {c} cho phép",
+  "error.places": "Quá nhiều chữ số thập phân cho {c}",
   "error.kept": "Các phần hiện tại cộng lại là {v}",
   "error.steps": "Quá nhiều gói cho một lần xác nhận",
   "error.date": "Hãy chọn ngày",

@@ -128,6 +128,7 @@
   "error.seatFull": "{s} n’a plus de place libre",
   "error.terms": "Déjà facturé autrement sur {s}",
   "error.decimals": "Le montant sur {s} a plus de décimales que {c} n’en permet",
+  "error.places": "Trop de décimales pour {c}",
   "error.kept": "Les parts actuelles totalisent {v}",
   "error.steps": "Trop d’abonnements pour une seule confirmation",
   "error.date": "Choisissez une date",

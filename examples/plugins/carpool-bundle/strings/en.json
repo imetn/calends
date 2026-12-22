@@ -128,6 +128,7 @@
   "error.seatFull": "{s} has no free seat",
   "error.terms": "Already billed differently on {s}",
   "error.decimals": "The amount on {s} has more decimals than {c} allows",
+  "error.places": "Too many decimal places for {c}",
   "error.kept": "Current shares add up to {v}",
   "error.steps": "Too many plans for one confirmation",
   "error.date": "Pick a date",
