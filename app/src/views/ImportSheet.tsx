@@ -141,7 +141,7 @@ export function ImportSheet({ source, state, today, onClose }: { source: ImportS
                     />
                   </Cell>
                   {row.nextDue && <Cell label={t('settings.import.next')}>{validDay(row.nextDue) ? cnDateFull(row.nextDue) : row.nextDue}</Cell>}
-                  {(row.inactive || row.manual) && <Cell label={t('settings.import.paused')} />}
+                  {row.inactive && <Cell label={t('settings.import.paused')} />}
                 </>
               )}
             </Group>
