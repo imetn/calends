@@ -1133,6 +1133,8 @@ export async function prepareEntityWrites(
 ): Promise<{ ok: true; stmts: D1PreparedStatement[] } | { ok: false; fieldErrors: EntityFieldError[] }> {
   checkEntityTarget(entityType, entityId);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, fieldErrors: [{ pluginId: '', path: '$', code: 'not-object' }] };
+  // 没带任何插件数据：不查插件与吊销名单，它们读失败不该拖累订阅保存
+  if (!Object.keys(raw).length) return { ok: true, stmts: [] };
   const [{ plugins }, revoked] = await Promise.all([listPlugins(env), knownRevokedIds(env)]);
   const errors: EntityFieldError[] = [];
   const stmts: D1PreparedStatement[] = [];

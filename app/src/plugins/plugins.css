@@ -828,7 +828,7 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.plg-diff-lines s {
+.plg-diff-lines strong ~ s {
   font-size: 12px;
 }
 
