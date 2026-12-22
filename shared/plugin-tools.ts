@@ -42,7 +42,8 @@ export const TOOL_STEPS: Readonly<Record<ToolStepUse, StepSpec>> = {
   sum: { required: ['of', 'currency'], optional: ['only'], gives: ['total'] },
   join: {
     required: ['subscriptions', 'person', 'amounts', 'currency', 'billEvery', 'seats'],
-    gives: ['links', 'person'],
+    optional: ['total'],
+    gives: ['links', 'person', 'parts', 'total'],
     data: ['subscriptions:summary', 'people:summary', 'share:summary', 'share:collections'],
     writes: ['proposal:write'],
   },
@@ -122,6 +123,8 @@ export function checkSteps(
     for (const k of spec.required) if (x[k] === undefined) issues.push({ path: `${p}.${k}`, code: 'required' });
     for (const k of ['collection', 'by', 'action']) if (allowed.includes(k) && typeof x[k] !== 'string') issues.push({ path: `${p}.${k}`, code: 'not-string' });
     if (use === 'ledger' && !TOOL_LEDGER_ACTIONS.includes(x.action as string)) issues.push({ path: `${p}.action`, code: 'unknown-value' });
+    if (use === 'ledger' && x.args !== undefined && (!isObject(x.args) || ['$', '$if', '$each', '$id'].some((k) => k in (x.args as object))))
+      issues.push({ path: `${p}.args`, code: 'not-object' });
     if (use === 'put' && !isObject(x.data)) issues.push({ path: `${p}.data`, code: 'not-object' });
     if (use === 'subscriptions' && x.refs === undefined && x.within === undefined) issues.push({ path: `${p}.refs`, code: 'required' });
     if (x.shareable !== undefined && typeof x.shareable !== 'boolean') issues.push({ path: `${p}.shareable`, code: 'not-boolean' });
@@ -181,10 +184,9 @@ export function evalExpr(v: unknown, scope: ExprScope): unknown {
   if ('$each' in v) {
     const list = evalExpr(v.$each, scope);
     if (!Array.isArray(list)) return undefined;
-    return list
-      .slice(0, EACH_MAX)
-      .map((item) => evalExpr(v.value, { ...scope, vars: { ...scope.vars, item } }))
-      .filter((x) => x !== undefined);
+    // 超出就停下，不悄悄截掉后面的
+    if (list.length > EACH_MAX) throw new Error(`a list may have at most ${EACH_MAX} items`);
+    return list.map((item) => evalExpr(v.value, { ...scope, vars: { ...scope.vars, item } })).filter((x) => x !== undefined);
   }
   if ('$id' in v) return scope.newId(String(v.$id));
   const out: Record<string, unknown> = {};

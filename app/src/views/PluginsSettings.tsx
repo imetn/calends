@@ -39,7 +39,17 @@ import {
 } from '../components/ui-icons.tsx';
 import { Cell, Group, IconButton, Toolbar } from '../components/ui.tsx';
 import { SchemaField } from '../plugins/EditorSchemaSection.tsx';
-import { exitSafeMode, familyViewPath, loadPlugins, notePluginRev, pluginPagePath, safeMode, usePlugins, type ClientPlugin } from '../plugins/runtime.ts';
+import {
+  exitSafeMode,
+  familyViewPath,
+  loadPlugins,
+  notePluginRev,
+  pluginPagePath,
+  safeMode,
+  titleOf,
+  usePlugins,
+  type ClientPlugin,
+} from '../plugins/runtime.ts';
 import { resetSandbox } from '../plugins/sandbox.ts';
 import { href } from '../router.ts';
 import { run, toast } from '../toast.ts';
@@ -58,7 +68,7 @@ interface Preview {
   upgrade?: {
     from: string;
     expanded: boolean;
-    added: { data: string[]; writes: string[]; contexts: string[]; egress: string[]; reasons: RiskReason[] };
+    added: { data: string[]; writes: string[]; contexts: string[]; egress: string[]; reasons: RiskReason[]; mcpCollections?: string[]; mcpTools?: string[] };
     versionNotNewer?: true;
   };
   /** 与已装插件的来源归属不同：确认后会关掉 MCP 与事件投递授权、清掉旧密钥 */
@@ -169,8 +179,28 @@ function Capabilities({
   );
 }
 
-function RiskCard({ risk, added }: { risk: PluginRisk; added?: Preview['upgrade'] }) {
-  const reasons = added?.expanded ? added.added.reasons : risk.reasons;
+/** added.mcpTools 里是「操作」与「操作:改账动作」：按操作并成一行，写明新用到的动作 */
+export function grownTools(added: readonly string[], tools: NonNullable<PluginManifest['contributes']['tools']>): string[] {
+  const by = new Map<string, string[]>();
+  for (const x of added) {
+    const [id, action] = x.split(':');
+    by.set(id, [...(by.get(id) ?? []), ...(action ? [t(`plugins.proposal.action.${action}`)] : [])]);
+  }
+  return [...by].map(([id, actions]) => {
+    const own = tools.find((x) => x.id === id);
+    const title = own ? titleOf(own.title) : id;
+    return actions.length ? `${title}: ${actions.join(', ')}` : title;
+  });
+}
+
+function RiskCard({ risk, added, tools = [] }: { risk: PluginRisk; added?: Preview['upgrade']; tools?: PluginManifest['contributes']['tools'] }) {
+  // 新增的 AI 操作或可读集合：原因类型以前就有时也要说出来
+  const grown: RiskReason[] = [
+    ...(added?.added.reasons ?? []),
+    ...(added?.added.mcpTools?.length ? (['mcp-tools'] as const) : []),
+    ...(added?.added.mcpCollections?.length ? (['mcp-records-read'] as const) : []),
+  ];
+  const reasons = added?.expanded ? [...new Set(grown)] : risk.reasons;
   return (
     <div className={`plg-risk ${risk.highRisk ? 'high' : ''}`} role={risk.highRisk ? 'alert' : undefined}>
       <span className="plg-risk-ico" aria-hidden="true">
@@ -183,6 +213,13 @@ function RiskCard({ risk, added }: { risk: PluginRisk; added?: Preview['upgrade'
           <ul className="plg-risk-list">
             {reasons.map((r) => (
               <li key={r}>{t(`plugins.risk.reason.${r}`)}</li>
+            ))}
+          </ul>
+        )}
+        {added?.expanded && !!added.added.mcpTools?.length && (
+          <ul className="plg-risk-list">
+            {grownTools(added.added.mcpTools, tools).map((x) => (
+              <li key={x}>{x}</li>
             ))}
           </ul>
         )}
@@ -276,7 +313,7 @@ function InstallSheet({ pending, hasActiveTheme, onClose }: { pending: Pending; 
             {desc && <p className="plg-review-desc">{desc}</p>}
           </div>
         </div>
-        <RiskCard risk={preview.risk} added={preview.upgrade} />
+        <RiskCard risk={preview.risk} added={preview.upgrade} tools={preview.manifest.contributes.tools} />
         {conflict && (
           <div className="plg-risk high" role="alert">
             <span className="plg-risk-ico" aria-hidden="true">

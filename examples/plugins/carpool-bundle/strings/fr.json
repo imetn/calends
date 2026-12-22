@@ -126,6 +126,8 @@
   "error.duplicate": "Déjà dans ce forfait",
   "error.unfinished": "Vérifiez d’abord l’ajout inachevé",
   "error.seatFull": "{s} n’a plus de place libre",
+  "error.terms": "Déjà facturé autrement sur {s}",
+  "error.kept": "Les parts actuelles totalisent {v}",
   "error.steps": "Trop d’abonnements pour une seule confirmation",
   "error.date": "Choisissez une date",
   "error.rows": "Choisissez au moins un abonnement",

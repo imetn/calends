@@ -126,6 +126,8 @@
   "error.duplicate": "Sudah ada di bundel ini",
   "error.unfinished": "Periksa dulu penambahan yang belum selesai",
   "error.seatFull": "{s} tidak punya kursi kosong",
+  "error.terms": "Sudah ditagih dengan cara lain di {s}",
+  "error.kept": "Total bagian saat ini {v}",
   "error.steps": "Terlalu banyak paket untuk satu konfirmasi",
   "error.date": "Pilih tanggal",
   "error.rows": "Pilih minimal satu paket",

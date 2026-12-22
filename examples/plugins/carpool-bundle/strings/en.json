@@ -126,6 +126,8 @@
   "error.duplicate": "Already in this bundle",
   "error.unfinished": "Check the unfinished addition first",
   "error.seatFull": "{s} has no free seat",
+  "error.terms": "Already billed differently on {s}",
+  "error.kept": "Current shares add up to {v}",
   "error.steps": "Too many plans for one confirmation",
   "error.date": "Pick a date",
   "error.rows": "Pick at least one plan",

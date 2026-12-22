@@ -4,18 +4,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { splitByCost, splitByWeight } from '../shared/split.ts';
-import { TOOL_LEDGER_ACTIONS } from '../shared/plugin-tools.ts';
+import { evalExpr, TOOL_LEDGER_ACTIONS } from '../shared/plugin-tools.ts';
 import { validatePluginManifest } from '../shared/plugin-contract.ts';
 import { remainingFailures } from '../shared/assistant-result.ts';
 import { mcpHandler } from '../worker/ai/mcp.ts';
 import { TOOLS } from '../worker/ai/mcp-tools.ts';
-import { apply, confirmationArgs } from '../worker/ai/assistant.ts';
+import { apply, ApplyUncertainError, confirmationArgs } from '../worker/ai/assistant.ts';
 import { getRev, loadState, putKv, upsert } from '../worker/store.ts';
 import { pluginMcpTools } from '../worker/plugins/mcp.ts';
 import { PROPOSAL_ACTIONS, confirmProposal } from '../worker/plugins/proposals.ts';
 import { putRecord } from '../worker/plugins/records.ts';
 import { writeMetaJson } from '../worker/plugins/registry.ts';
-import { getPlugin, installBundle, setPluginConfig, setPluginEnabled } from '../worker/plugins/store.ts';
+import { getPlugin, installBundle, setPluginConfig, setPluginEnabled, riskExpansion, uninstallPlugin } from '../worker/plugins/store.ts';
 import { ledger, sub, today, installHarness } from './plugin-official-harness.mjs';
 
 installHarness();
@@ -203,12 +203,20 @@ test('拆账与插件网页代码随机对拍：同样输入得到同样结果�
   const code = `${cut('const DAYS_PER_MONTH', 'const BILLING')}\n${cut('const converter', 'const money')}\n${cut('const ZERO_DECIMALS', 'const bundleSplit')}\nreturn { split, autoSplit };`;
   const web = new Function(code)();
   let seed = 7;
-  const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  // mulberry32：低位也均匀，6 条订阅、4 倍周期这类组合都要抽得到
+  const rnd = (n) => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) % n;
+  };
+  const drawn = new Set();
   const currencies = ['USD', 'CNY', 'JPY', 'KRW', 'XYZ'];
   const fx = { base: 'USD', rates: { USD: 1, CNY: 7.13, JPY: 151.7 } };
   for (let i = 0; i < 3000; i++) {
     const ids = Array.from({ length: 1 + rnd(6) }, (_, k) => `s${k}`);
     const cur = currencies[rnd(5)];
+    drawn.add(`n${ids.length}`);
     const total = rnd(200000) / 100;
     const list = ids.map((id) => ({
       id,
@@ -216,22 +224,42 @@ test('拆账与插件网页代码随机对拍：同样输入得到同样结果�
       currency: currencies[rnd(5)],
       cycle: { unit: ['month', 'year', 'week', 'day', 'lifetime'][rnd(5)], every: 1 + rnd(4) },
     }));
+    list.forEach((x) => drawn.add(`e${x.cycle.every}`));
     const subs = new Map(list.map((s) => [s.id, s]));
     const plain = (x) => Object.fromEntries(x.map((p) => [p.subscriptionId, p.amount]));
     const mine = splitByCost(total, ids, subs, cur, fx);
     assert.deepEqual(plain(mine), web.autoSplit({ fx, subs }, total, ids, cur).parts);
+    const factor = ['JPY', 'KRW'].includes(cur) ? 1 : 100;
+    const sum = (xs) => xs.reduce((n, x) => n + Math.round(x.amount * factor), 0);
+    assert.equal(sum(mine), Math.round(total * factor), `${total} ${cur}`);
     const w = ids.map(() => rnd(900) / 100);
+    assert.equal(sum(splitByWeight(total, ids, w, cur)), Math.round(total * factor));
     assert.deepEqual(
       plain(splitByWeight(total, ids, w, cur)),
       web.split(total, ids, (id) => w[ids.indexOf(id)], cur),
     );
   }
+  assert.equal(drawn.size, 10, '1 到 6 条订阅、1 到 4 倍周期都要抽到');
 });
 
 test('手动拆账、改套餐、归档：只改给到的字段，合计不对就拒绝，成员原价不动', async () => {
   const L = await setup();
   const { env } = L;
-  await denied(env, { tool: 'create-bundle', dry_run: true, input: { ...BUNDLE, splits: [{ subscription: 'sa', amount: 5 }] } }, /adds up to 5, not 9 USD/);
+  await denied(
+    env,
+    {
+      tool: 'create-bundle',
+      dry_run: true,
+      input: {
+        ...BUNDLE,
+        splits: [
+          { subscription: 'sa', amount: 5 },
+          { subscription: 'sb', amount: 0 },
+        ],
+      },
+    },
+    /adds up to 5, not 9 USD/,
+  );
   const splits = [
     { subscription: 'Fictional sa', amount: 5 },
     { subscription: 'sb', amount: 4 },
@@ -525,4 +553,344 @@ test('清单校验：未知步骤、引用、集合、字段、权限与多余�
   assert.ok(codes(tool(), noWrite).includes('tool-needs:proposal:write'));
   const nested = { $each: { $: 'subs.items' }, value: { $each: { $: 'subs.items' }, value: 1 } };
   assert.ok(codes(tool({ summary: [{ label: 'x', value: nested }] })).includes('nested-each'));
+});
+
+// ---------- 独立审核（GPT-6.3 Astra）复现过的问题 ----------
+
+test('提交前一刻被吊销：整批不写；get_settings 不再说它可用', async () => {
+  const L = await setup();
+  const { env } = L;
+  env.PLUGIN_OFFICIAL_REGISTRY_URL = 'https://registry.example.test/index.json';
+  const pv = await ok(env, { tool: 'create-bundle', input: BUNDLE, dry_run: true });
+  const revoke = () =>
+    writeMetaJson(env, 'official_registry', { cachedAt: Date.now(), registry: { url: env.PLUGIN_OFFICIAL_REGISTRY_URL, entries: [], revokedIds: [PID] } });
+  // 名单在授权检查之后才更新：只有提交批次里的守卫能拦住
+  const { prepare } = env.DB;
+  const { batch } = env.DB;
+  let hit = 0;
+  const sqlOf = new WeakMap();
+  env.DB.prepare = function (sql) {
+    const st = prepare.call(this, sql);
+    sqlOf.set(st, sql);
+    const { bind } = st;
+    st.bind = function (...a) {
+      const out = bind.apply(this, a);
+      sqlOf.set(out, sql);
+      return out;
+    };
+    return st;
+  };
+  env.DB.batch = async function (stmts) {
+    if (!hit && stmts.some((x) => /UPDATE plugin_proposals SET payload/.test(sqlOf.get(x) ?? ''))) {
+      hit++;
+      await revoke();
+    }
+    return batch.call(this, stmts);
+  };
+  const res = await call(env, 'run_plugin_tool', { plugin_id: PID, tool: 'create-bundle', plan: pv.plan, dry_run: false });
+  env.DB.batch = batch;
+  env.DB.prepare = prepare;
+  assert.equal(hit, 1);
+  assert.equal(res.isError, true, JSON.stringify(res));
+  const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM plugin_data WHERE plugin_id = ?1 AND kind = 'record'").bind(PID).first();
+  assert.equal(left.n, 0);
+  const { plugins } = (await call(env, 'get_settings')).structuredContent;
+  assert.deepEqual(plugins, [{ id: PID, version: '1.3.0', enabled: false, revoked: true, ai_read: false, ai_tools: false }]);
+});
+
+test('授权变过之后旧计划作废：关掉再打开也一样；已写成的计划仍能取回结果', async () => {
+  const L = await setup();
+  const { env } = L;
+  const pv = await ok(env, { tool: 'create-bundle', input: BUNDLE, dry_run: true });
+  await setPluginConfig(env, PID, { grants: { mcpToolsEnabled: false } });
+  await setPluginConfig(env, PID, { grants: { mcpToolsEnabled: true } });
+  await denied(env, { tool: 'create-bundle', plan: pv.plan, dry_run: false }, /permissions changed/);
+  assert.deepEqual(await L.records('bundles'), []);
+  const { pv: next } = await save(env, 'create-bundle', BUNDLE);
+  await setPluginEnabled(env, PID, false);
+  await setPluginEnabled(env, PID, true);
+  assert.equal((await ok(env, { tool: 'create-bundle', plan: next.plan, dry_run: false })).already_saved, true);
+});
+
+test('金额精度：超过币种小数位、漏写某条订阅都拒绝；存下来的各份之和等于总价', async () => {
+  const L = await setup();
+  const { env } = L;
+  const tryIt = (patch) => ({ tool: 'create-bundle', dry_run: true, input: { ...BUNDLE, ...patch } });
+  const two = (a, b) => [
+    { subscription: 'sa', amount: a },
+    { subscription: 'sb', amount: b },
+  ];
+  await denied(env, tryIt({ price: 10, currency: 'JPY', splits: two(5.4, 5.4) }), /more decimals than JPY/);
+  await denied(env, tryIt({ price: 9.004, splits: two(5.004, 4.004) }), /more decimals than USD/);
+  await denied(env, tryIt({ price: 9.005 }), /more decimals than USD/);
+  await denied(env, tryIt({ price: 9, splits: [{ subscription: 'sa', amount: 9 }] }), /no amount for Fictional sb/);
+  for (const [price, currency] of [
+    [0.01, 'USD'],
+    [0.03, 'USD'],
+    [19.99, 'USD'],
+    [1, 'JPY'],
+    [1000, 'JPY'],
+    [0, 'USD'],
+  ]) {
+    const name = `Fictional ${price} ${currency}`;
+    await save(env, 'create-bundle', { ...BUNDLE, name, price, currency, seats: 9 });
+    const { pv } = await save(env, 'add-member', { bundle: name, member: `Fictional ${price}${currency}` });
+    const { splits, fee } = pv.records[0].data;
+    const f = currency === 'JPY' ? 1 : 100;
+    assert.equal(
+      splits.reduce((n, x) => n + Math.round(x.amount * f), 0),
+      Math.round(price * f),
+      name,
+    );
+    assert.equal(fee, price);
+    assert.ok(
+      splits.every((x) => Number.isInteger(Math.round(x.amount * f * 1e6) / 1e6)),
+      name,
+    );
+  }
+});
+
+test('沿用已有成员：记录写他实际付的钱并在预览列出；币种或周期不同就停下，原约定不动', async () => {
+  const L = await setup();
+  const { env } = L;
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'First' });
+  await save(env, 'add-member', { bundle: 'First', member: 'Fictional Ann' });
+  const before = [await shareOf(env, 'sa'), await shareOf(env, 'sb')];
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'Yearly', price: 90, bill_every: 12 });
+  await denied(
+    env,
+    { tool: 'add-member', dry_run: true, input: { bundle: 'Yearly', member: 'Fictional Ann' } },
+    /already on Fictional sa and pays 6 USD every 1 month/,
+  );
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'Wider', subscriptions: ['sa', 'sb', 'sc'], price: 30 });
+  // 说了价格就不能悄悄换成别的数：告诉调用方实际合计
+  await denied(
+    env,
+    { tool: 'add-member', dry_run: true, input: { bundle: 'Wider', member: 'Fictional Ann', price: 30 } },
+    /would pay [\d.]+ USD in total, not 30 USD, because they already pay 6 USD on Fictional sa, 3 USD on Fictional sb/,
+  );
+  const { pv } = await save(env, 'add-member', { bundle: 'Wider', member: 'Fictional Ann' });
+  assert.deepEqual(
+    pv.kept_members.map((x) => [x.subscription, x.fee, x.currency, x.months]),
+    [
+      ['Fictional sa', 6, 'USD', 1],
+      ['Fictional sb', 3, 'USD', 1],
+    ],
+  );
+  const { fee, splits } = pv.records[0].data;
+  assert.equal(pv.summary.find((x) => x.currency).value, fee, '卡片上的价格就是记录里的价格');
+  assert.deepEqual(
+    splits.slice(0, 2).map((x) => x.amount),
+    [6, 3],
+  );
+  const st = await loadState(env, false);
+  const paid = splits.map((x) => st.subscriptions.find((s) => s.id === x.subscriptionId).share.members.find((m) => m.name === 'Fictional Ann'));
+  assert.equal(paid[2].fee, splits[2].amount);
+  assert.deepEqual([await shareOf(env, 'sa'), await shareOf(env, 'sb')], before);
+});
+
+test('助手回读插件记录：别处改过就不说已核对；回应丢了、票据读不到时不说没写，再确认取回结果', async () => {
+  const L = await setup();
+  const { env } = L;
+  const { batch, prepare } = env.DB;
+  const draft = async (name) => {
+    const args = { plugin_id: PID, tool: 'create-bundle', input: { ...BUNDLE, name } };
+    const pv = await ok(env, { tool: args.tool, input: args.input, dry_run: true });
+    return confirmationArgs('run_plugin_tool', args, pv);
+  };
+  assert.deepEqual((await apply(env, { tool: 'run_plugin_tool', args: await draft('A') })).verification, { status: 'verified', fields: [] });
+
+  // 提交成功后、回读之前，别处改了价格
+  const b = await draft('B');
+  let changed = 0;
+  env.DB.batch = async function (stmts) {
+    const res = await batch.call(this, stmts);
+    const row = await prepare.call(env.DB, 'SELECT used_at FROM plugin_proposals WHERE id = ?1').bind(b.plan).first();
+    if (!changed && row.used_at) {
+      changed++;
+      const rec = (await L.records('bundles')).find((r) => r.data.name === 'B');
+      await putRecord(env, PID, 'bundles', rec.id, { data: { ...rec.data, defaultFee: 100 }, expectedVersion: rec.version });
+    }
+    return res;
+  };
+  const raced = await apply(env, { tool: 'run_plugin_tool', args: b });
+  env.DB.batch = batch;
+  assert.equal(changed, 1);
+  assert.equal(raced.verification.status, 'unverified');
+  assert.match(raced.verification.fields[0], /^records\.bundles\./);
+
+  // 写成了，但回应与随后的票据查询都失败
+  const c = await draft('C');
+  let lost = false;
+  env.DB.batch = async function (stmts) {
+    const res = await batch.call(this, stmts);
+    const row = await prepare.call(env.DB, 'SELECT used_at FROM plugin_proposals WHERE id = ?1').bind(c.plan).first();
+    if (!row.used_at || lost) return res;
+    lost = true;
+    throw new Error('connection lost');
+  };
+  env.DB.prepare = function (sql) {
+    if (lost && /FROM plugin_proposals WHERE id/.test(sql)) throw new Error('database unavailable');
+    return prepare.call(this, sql);
+  };
+  await assert.rejects(apply(env, { tool: 'run_plugin_tool', args: c, key: 'card-c' }), ApplyUncertainError);
+  env.DB.batch = batch;
+  env.DB.prepare = prepare;
+  assert.equal(lost, true);
+  const again = await apply(env, { tool: 'run_plugin_tool', args: c, key: 'card-c' });
+  assert.equal(again.saved, true);
+  assert.equal((await apply(env, { tool: 'run_plugin_tool', args: c })).already_saved, true);
+  assert.equal((await L.records('bundles')).filter((r) => r.data.name === 'C').length, 1);
+});
+
+test('外部 MCP：写成后回应与票据查询都失败，说明无法确认；同一计划再提交取回结果', async () => {
+  const L = await setup();
+  const { env } = L;
+  const { batch, prepare } = env.DB;
+  const pv = await ok(env, { tool: 'create-bundle', input: BUNDLE, dry_run: true });
+  let lost = false;
+  env.DB.batch = async function (stmts) {
+    const res = await batch.call(this, stmts);
+    const row = await prepare.call(env.DB, 'SELECT used_at FROM plugin_proposals WHERE id = ?1').bind(pv.plan).first();
+    if (!row.used_at || lost) return res;
+    lost = true;
+    throw new Error('connection lost');
+  };
+  env.DB.prepare = function (sql) {
+    if (lost && /FROM plugin_proposals WHERE id/.test(sql)) throw new Error('database unavailable');
+    return prepare.call(this, sql);
+  };
+  await denied(env, { tool: 'create-bundle', plan: pv.plan, dry_run: false }, /could not confirm whether this was saved/);
+  env.DB.batch = batch;
+  env.DB.prepare = prepare;
+  assert.equal(lost, true);
+  assert.equal((await ok(env, { tool: 'create-bundle', plan: pv.plan, dry_run: false })).already_saved, true);
+  assert.equal((await L.records('bundles')).length, 1);
+});
+
+test('16 条订阅加一个新称呼：没有草稿层时预览不留痕，同一上下文接着保存也一致', async () => {
+  const subs = Array.from({ length: 16 }, (_, i) => sub(`s${i}`, { price: 5 + i }));
+  const { env } = await setup({ subs });
+  await save(env, 'create-bundle', { name: 'Big', subscriptions: subs.map((s) => s.id), seats: 5, price: 100 });
+  const access = { client: 'mcp', scope: 'write' };
+  const { run } = (await pluginMcpTools(env, access)).find((x) => x.name === 'run_plugin_tool');
+  const ctx = { env, access };
+  const base = { plugin_id: PID, tool: 'add-member' };
+  const pv = await run({ ...base, input: { bundle: 'Big', member: 'Fictional Ann' }, dry_run: true }, ctx);
+  assert.equal(ctx.draftState, undefined);
+  assert.equal((await run({ ...base, plan: pv.plan, dry_run: false }, ctx)).saved, true);
+  const st = await loadState(env, false);
+  const [ann, ...rest] = st.people.filter((p) => p.name === 'Fictional Ann');
+  assert.equal(rest.length, 0);
+  assert.ok(st.subscriptions.every((s) => s.share.members.length === 1 && s.share.members[0].personId === ann.id));
+});
+
+test('预览后目标订阅改了名：旧计划作废', async () => {
+  const { env } = await setup();
+  await installBundle(env, { manifest: manifest([tool()]) });
+  await setPluginConfig(env, OTHER, { grants: { mcpToolsEnabled: true } });
+  const pv = await ok(env, { tool: 'log-payment', input: { subscription: 'sa', amount: 3 }, dry_run: true }, OTHER);
+  const s = (await loadState(env, false)).subscriptions.find((x) => x.id === 'sa');
+  await upsert(env, 'subscriptions', 'sa', { ...s, name: 'Fictional renamed' });
+  await denied(env, { tool: 'log-payment', plan: pv.plan, dry_run: false }, /changed since this preview/, OTHER);
+});
+
+test('同名订阅的候选只给名称与 ID，不带登录账号', async () => {
+  const { env } = await setup({ subs: [sub('t1', { name: 'Twin', account: 'private@example.test' }), sub('t2', { name: 'Twin' }), sub('sa')] });
+  const r = await call(env, 'run_plugin_tool', { plugin_id: PID, tool: 'create-bundle', dry_run: true, input: { ...BUNDLE, subscriptions: ['Twin', 'sa'] } });
+  assert.match(r.content[0].text, /more than one subscription matches/);
+  assert.doesNotMatch(r.content[0].text, /private@/);
+});
+
+test('步骤约束：ledger 参数须是对象；列表过长直接停下，不截断', async () => {
+  const bad = validatePluginManifest(manifest([tool({ steps: [{ use: 'ledger', action: 'record_payment', args: 42 }] })]));
+  assert.ok(bad.issues.some((x) => x.path.endsWith('.args') && x.code === 'not-object'));
+  const scope = { vars: { input: { xs: Array.from({ length: 51 }, (_, i) => i) } }, newId: (p) => p };
+  assert.throws(() => evalExpr({ $each: { $: 'input.xs' }, value: { $: 'item' } }, scope), /at most 50/);
+});
+
+test('助手草稿：查询插件记录能看到并标明未保存；跳过前一张直接确认后一张会说明要重新预览', async () => {
+  const { env } = await setup();
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true, mcpAllowWriteToken: true } });
+  const access = { client: 'assistant', scope: 'write' };
+  const tools = await pluginMcpTools(env, access);
+  const run = (name) => tools.find((x) => x.name === name).run;
+  const ctx = { env, access, overlay: new Map(), pluginRecords: new Map() };
+  const args = (t, input) => ({ plugin_id: PID, tool: t, input });
+  const step = async (t, input) => confirmationArgs('run_plugin_tool', args(t, input), await run('run_plugin_tool')({ ...args(t, input), dry_run: true }, ctx));
+  const one = await step('create-bundle', BUNDLE);
+  const seen = await run('query_plugin_records')({ plugin_id: PID, collection: 'bundles' }, ctx);
+  assert.deepEqual(seen.records, []);
+  assert.equal(seen.unsavedDrafts[0].data.name, BUNDLE.name);
+  await step('add-member', { bundle: BUNDLE.name, member: 'Fictional Ann' });
+  const three = await step('add-member', { bundle: BUNDLE.name, member: 'Fictional Bo' });
+  await apply(env, { tool: 'run_plugin_tool', args: one });
+  await assert.rejects(apply(env, { tool: 'run_plugin_tool', args: three }), /changed since this preview/);
+  assert.equal(await shareOf(env, 'sa'), undefined);
+});
+
+test('失败判定：同一个人加进另一条订阅，不算补上前一条', () => {
+  const at = (subscriptions, price) => ({ plugin_id: PID, tool: 'add-member', input: { bundle: 'b', member: 'A', subscriptions, price } });
+  const failed = [{ id: '1', name: 'run_plugin_tool', args: at(['sa'], 9.005), error: 'x' }];
+  assert.equal(remainingFailures(failed, 'run_plugin_tool', at(['sb'], 9), {}).length, 1);
+  assert.equal(remainingFailures(failed, 'run_plugin_tool', at(['sa'], 9), {}).length, 0);
+});
+
+test('没装插件：get_settings 与工具列表都不多查，一次请求只读一次插件版本号', async () => {
+  const L = await setup();
+  const { env } = L;
+  await uninstallPlugin(env, PID);
+  await names(env, 'write');
+  const { prepare } = env.DB;
+  let reads = 0;
+  env.DB.prepare = function (sql) {
+    if (/plugins:rev/.test(sql)) reads++;
+    return prepare.call(this, sql);
+  };
+  const r = (await call(env, 'get_settings')).structuredContent;
+  env.DB.prepare = prepare;
+  assert.equal(
+    Object.keys(r).some((k) => k.startsWith('plugins')),
+    false,
+  );
+  assert.equal(reads, 1);
+});
+
+test('升级风险：已有操作新用到改账动作也要重新同意，并逐项列出', async () => {
+  const { env } = await setup();
+  const plain = { ...tool(), steps: [{ use: 'put', collection: 'notes', data: { note: 'x' } }] };
+  await installBundle(env, { manifest: manifest([plain, tool({ id: 'other' })]) });
+  const next = manifest([tool(), tool({ id: 'other' })], { version: '1.1.0' });
+  const { expanded, added } = riskExpansion(await getPlugin(env, OTHER), next);
+  assert.equal(expanded, true);
+  assert.deepEqual(added.mcpTools, ['log-payment:record_payment']);
+  assert.deepEqual(added.reasons, [], '原因类型没变，所以界面必须另外列出操作');
+});
+
+test('网页与 AI 一致：沿用的人按实际收费入账；手填价格对不上、周期不同、小数过多都不悄悄存', async () => {
+  const L = await setup();
+  const { env } = L;
+  await save(env, 'create-bundle', { ...BUNDLE, name: 'First' });
+  await save(env, 'add-member', { bundle: 'First', member: 'Fictional Ann' });
+  const wide = await save(env, 'create-bundle', { ...BUNDLE, name: 'Wider', subscriptions: ['sa', 'sb', 'sc'], price: 30 });
+  const bundleId = wide.done.records[0].id;
+  const { records } = await ok(env, { tool: 'add-member', dry_run: true, input: { bundle: 'Wider', member: 'Fictional Ann' } });
+
+  const typed = await L.open('member', { bundleId });
+  await typed.submit('member', { name: 'Fictional Ann', fee: 30 });
+  assert.match(typed.state.errors.fee, /USD/);
+  const add = await L.open('member', { bundleId });
+  await add.submit('member', { name: 'Fictional Ann' });
+  assert.equal(add.log.closed.length, 1, JSON.stringify(add.state));
+  const mine = (await L.records('memberships')).find((r) => r.data.bundleId === bundleId).data;
+  assert.equal(mine.fee, records[0].data.fee);
+  assert.deepEqual(mine.splits, records[0].data.splits);
+
+  const yearly = await save(env, 'create-bundle', { ...BUNDLE, name: 'Yearly', price: 90, bill_every: 12 });
+  const late = await L.open('member', { bundleId: yearly.done.records[0].id });
+  await late.submit('member', { name: 'Fictional Ann' });
+  assert.ok(late.state.errors._);
+  const yen = await L.open('edit');
+  await yen.submit('bundle', { name: 'Yen', subs: ['sa', 'sb'], seats: 4, every: '1', fee: 10, currency: 'JPY', manual: true, split: { sa: 5.4, sb: 5.4 } });
+  assert.ok(yen.state.errors._);
 });

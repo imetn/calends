@@ -27,7 +27,7 @@ import {
   sha256Hex,
   type InstalledPlugin,
 } from './store.ts';
-import { assertNotRevoked } from './github.ts';
+import { assertNotRevoked, notRevokedGuardStmt } from './github.ts';
 
 /** 开放的动作：都只新增或修改，不删除任何东西 */
 export const PROPOSAL_ACTIONS = [
@@ -838,7 +838,12 @@ export async function confirmProposal(
   // 存储层会给订阅记 updatedAt：写副本
   const patch: Partial<AppState> = { subscriptions: pv.changed.map((s) => ({ ...s })), ...(pv.people ? { people: pv.people } : {}) };
   try {
-    await saveLedgerEdit(env, patch, [], [], st.rev, [pluginLiveGuardStmt(env, plugin), ...ticketStmts(env, row.id, nowIso), keep]);
+    await saveLedgerEdit(env, patch, [], [], st.rev, [
+      pluginLiveGuardStmt(env, plugin),
+      notRevokedGuardStmt(env, plugin.id),
+      ...ticketStmts(env, row.id, nowIso),
+      keep,
+    ]);
   } catch (e) {
     if (guardFailure(e) === 'cas') throw bad('proposal already used', 'proposal_used', 409);
     if (guardFailure(e) === 'live') throw pluginUnavailable();

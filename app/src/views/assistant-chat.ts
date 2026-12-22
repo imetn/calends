@@ -40,6 +40,9 @@ export interface Preview {
   summary?: Array<{ label: string; value: unknown; currency?: string; months?: number }>;
   steps?: ProposalStep[];
   created_people?: string[];
+  /** 已在这条订阅上的人沿用原来的约定 */
+  kept_members?: Array<{ subscription: string; member: string; fee: number; currency: string; months: number }>;
+  records?: Array<{ collection: string; new?: boolean; fields?: string[] }>;
   subscription?: {
     id: string;
     name: string;

@@ -126,6 +126,8 @@
   "error.duplicate": "このメンバーはセットに参加済みです",
   "error.unfinished": "先に未完了の追加を照合してください",
   "error.seatFull": "{s}に空席がありません",
+  "error.terms": "{s}ではすでに別の条件で請求中です",
+  "error.kept": "現在の負担額の合計は{v}です",
   "error.steps": "プランが多すぎて一度で確認できません",
   "error.date": "日付を選んでください",
   "error.rows": "プランを1件以上選んでください",

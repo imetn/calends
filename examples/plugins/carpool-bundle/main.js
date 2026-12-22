@@ -254,6 +254,8 @@ const colsOf = (m, md) => md.coveredSubIds.map((id) => colFor(m, md, id)).filter
 const ZERO_DECIMALS = ['JPY', 'KRW', 'VND', 'IDR', 'CLP', 'HUF', 'TWD', 'PYG', 'MGA', 'BIF'];
 const decimals = (cur) => (ZERO_DECIMALS.includes(cur) ? 0 : 2);
 const toUnits = (n, cur) => Math.round(n * 10 ** decimals(cur));
+/** No more decimals than the currency has: what is checked is exactly what is stored */
+const exact = (n, cur) => n >= 0 && Math.abs(n * 10 ** decimals(cur) - toUnits(n, cur)) < 1e-6;
 /** Splits a total by weight in the currency's smallest unit; the remainder goes to the largest fractions so parts always add up */
 const split = (total, ids, weights, cur) => {
   const factor = 10 ** decimals(cur);
@@ -1009,7 +1011,7 @@ const saveBundle = async ({ values }, api, m, rec, today) => {
   const amount = values.fee;
   if (!name) errors.name = t0('error.name');
   if (ids.length < 2) errors.subs = t0('error.subs');
-  if (!(amount >= 0)) errors.fee = t0('error.fee');
+  if (!exact(amount, currency)) errors.fee = t0('error.fee');
   if (!/^[A-Z]{3}$/.test(currency)) errors.currency = t0('error.currency');
   let manualSplits;
   if (values.manual && !errors.fee && !errors.currency) {
@@ -1021,7 +1023,7 @@ const saveBundle = async ({ values }, api, m, rec, today) => {
       return { subscriptionId: id, amount: own !== undefined ? own : auto[id] };
     });
     const sum = manualSplits.reduce((a, x) => a + toUnits(x.amount, currency), 0);
-    if (manualSplits.some((x) => x.amount < 0) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
+    if (manualSplits.some((x) => !exact(x.amount, currency)) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
   }
   if (Object.keys(errors).length) return api.setState({ errors });
   const key = rec ? rec.id : 'new';
@@ -1197,10 +1199,10 @@ const addMember = async ({ values }, api, m, rec) => {
   const currency = String(values.currency || b.currency).toUpperCase();
   const whole = bundleSplit(m, b).parts;
   const usual = covered.reduce((a, id) => a + toUnits(whole[id] || 0, b.currency), 0) / 10 ** decimals(b.currency);
-  const amount = values.fee !== undefined ? values.fee : currency === b.currency ? usual : undefined;
+  let amount = values.fee !== undefined ? values.fee : currency === b.currency ? usual : undefined;
   if (!name) errors.name = t0('error.who');
   if (!covered.length) errors.subs = t0('error.cover');
-  if (!(amount >= 0)) errors.fee = t0('error.fee');
+  if (!exact(amount, currency)) errors.fee = t0('error.fee');
   const same = m.members.find(
     (r) =>
       r.data.bundleId === rec.id &&
@@ -1214,7 +1216,7 @@ const addMember = async ({ values }, api, m, rec) => {
     const typed = values.split || {};
     parts = Object.fromEntries(covered.map((id) => [id, values.custom && typed[id] !== undefined ? typed[id] : auto[id]]));
     const sum = covered.reduce((a, id) => a + toUnits(parts[id], currency), 0);
-    if (covered.some((id) => parts[id] < 0) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
+    if (covered.some((id) => !exact(parts[id], currency)) || sum !== toUnits(amount, currency)) errors._ = t0('error.splitSum');
   }
   const links = [];
   const steps = [];
@@ -1225,6 +1227,13 @@ const addMember = async ({ values }, api, m, rec) => {
         (c) => c.subscriptionId === id && c.status !== 'left' && (personId && c.personId ? c.personId === personId : lower(c.name) === lower(name)),
       );
       if (existing) {
+        // They keep paying what they pay there, so the record says that and not the bundle's share
+        const free = existing.status === 'exempt' || existing.fee === 0;
+        if (!free && !(existing.fee > 0 && (existing.feeCurrency || existing.currency) === currency && existing.billEvery === b.billEvery)) {
+          errors._ = t0('error.terms', { s: (m.subs.get(id) || {}).name || id });
+          break;
+        }
+        parts[id] = free ? 0 : toUnits(existing.fee, currency) / 10 ** decimals(currency);
         links.push({ subscriptionId: id, memberId: existing.memberId });
         continue;
       }
@@ -1244,6 +1253,13 @@ const addMember = async ({ values }, api, m, rec) => {
       });
     }
   if (steps.length > 8) errors._ = t0('error.steps');
+  if (!Object.keys(errors).length && links.length) {
+    const units = covered.reduce((a, id) => a + toUnits(parts[id], currency), 0);
+    const actual = units / 10 ** decimals(currency);
+    // A typed price must not change silently
+    if (values.fee !== undefined && units !== toUnits(amount, currency)) errors.fee = t0('error.kept', { v: `${actual} ${currency}` });
+    amount = actual;
+  }
   if (Object.keys(errors).length) return api.setState({ errors, outcome: null });
   const key = `add:${rec.id}`;
   if (busy.has(key)) return;

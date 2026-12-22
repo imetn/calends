@@ -126,6 +126,8 @@
   "error.duplicate": "Ya está en este paquete",
   "error.unfinished": "Comprueba antes el alta sin terminar",
   "error.seatFull": "{s} no tiene plazas libres",
+  "error.terms": "Ya paga con otras condiciones en {s}",
+  "error.kept": "Las cuotas actuales suman {v}",
   "error.steps": "Demasiados planes para una sola confirmación",
   "error.date": "Elige una fecha",
   "error.rows": "Elige al menos un plan",

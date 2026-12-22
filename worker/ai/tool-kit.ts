@@ -1,3 +1,4 @@
+import type { PluginSnapshot } from '../plugins/discovery.ts';
 import { personSummary } from '../../shared/avatar.ts';
 import { addDays, addMonths, chargesBetween, isPaidOnDay, nextChargeHorizon, todayIn, type Charge, validDay } from '../../shared/billing.ts';
 import { bundleView, resolveState } from '../../shared/bundle.ts';
@@ -36,6 +37,8 @@ export interface ToolCtx {
   pluginRecords?: Map<string, Map<string, Record<string, unknown>>>;
   /** 本次请求额外可见的插件元工具（worker/plugins/mcp.ts）；连接信息里的工具清单据此列出 */
   pluginTools?: readonly Tool[];
+  /** 组装上面这些工具时读到的已装插件，get_settings 直接用 */
+  installed?: PluginSnapshot;
 }
 
 export interface LedgerStore {

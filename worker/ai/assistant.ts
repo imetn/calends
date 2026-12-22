@@ -38,7 +38,9 @@ import { searchAppStore } from '../appstore.ts';
 import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
 import { sha256 } from '../auth.ts';
+import type { PluginSnapshot } from '../plugins/discovery.ts';
 import { pluginMcpTools } from '../plugins/mcp.ts';
+import { pluginRecordMismatches, savedPluginRun } from '../plugins/tools.ts';
 
 const KEY = 'assistant';
 /** 一次提问里最多跟模型来回几轮（每轮可能调用多个工具） */
@@ -270,9 +272,17 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       const liveMessages: ModelMessage[] = toModelMessages([...history, user], preset.protocol);
       // 这一问里的草稿叠在一起，后面的工具能看到前面的草稿
       // 按请求拼装工具：静态 40 个加上用户放行的插件元工具（零插件库 plugin_rev 为 0 时不多查）
-      const pluginTools = await pluginMcpTools(env, { client: 'assistant', scope: 'write' });
+      const installed: PluginSnapshot = {};
+      const pluginTools = await pluginMcpTools(env, { client: 'assistant', scope: 'write' }, installed);
       const tools: Tool[] = pluginTools.length ? [...ASSISTANT_TOOLS, ...pluginTools] : ASSISTANT_TOOLS;
-      const ctx = { env, overlay: new Map(), pluginRecords: new Map(), access: { client: 'assistant', scope: 'write' }, pluginTools } satisfies ToolCtx;
+      const ctx = {
+        env,
+        overlay: new Map(),
+        pluginRecords: new Map(),
+        access: { client: 'assistant', scope: 'write' },
+        pluginTools,
+        installed,
+      } satisfies ToolCtx;
       const sysPrompt = await systemPrompt(env);
       const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
       let forceOpenCode = false;
@@ -457,6 +467,9 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
     if (!reserved.meta.changes) {
       const prior = await getKv<ApplyRecord>(env, slot);
       if (prior?.state === 'done' && prior.tool === tool.name && prior.result) return { ...prior.result, replayed: true };
+      // 插件操作按计划落了票据：上次没等到结果时，票据说已写就是已写
+      const saved = tool.name === 'run_plugin_tool' ? await savedPluginRun(env, b.args ?? {}).catch(() => undefined) : undefined;
+      if (saved) return { ...saved, verification: VERIFIED, replayed: true };
       // Same card still saving, or a previous attempt ended without a known outcome.
       throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
     }
@@ -476,10 +489,16 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
   return committed;
 }
 
+const VERIFIED: WriteVerification = { status: 'verified', fields: [] };
+
 /** Preview, write, then read back. Errors thrown before the commit propagate; after it, the result is unverified instead. */
 async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const byPlugin = tool.name === 'run_plugin_tool';
+  // 上次其实写成了（回应丢了）：直接交回当时的结果，不再预览
+  const done = byPlugin ? await savedPluginRun(env, input) : undefined;
+  if (done) return { ...done, verification: VERIFIED };
   const before = await loadState(env, false);
-  const ctx: ToolCtx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' } };
+  const ctx: ToolCtx = { env, overlay: new Map(), pluginRecords: new Map(), access: { client: 'assistant', scope: 'write' } };
   const preview = await tool.run({ ...input, dry_run: true }, ctx);
   const args = confirmationArgs(tool.name, input, preview);
   const expected = (await state(ctx)).st;
@@ -490,6 +509,14 @@ async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Pro
   } catch (e) {
     // A rejected revision/CAS guard rolls the whole batch back; nothing was written.
     if (e instanceof RevConflictError || e instanceof WriteConflict) throw e;
+    // 只写插件记录时账本版本不变，不能拿它判断：以票据为准，票据读不到就是结果未知
+    if (byPlugin) {
+      const saved = await savedPluginRun(env, args).catch(() => {
+        throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+      });
+      if (saved) return { ...saved, verification: VERIFIED };
+      throw e;
+    }
     // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
     const rev = await getRev(env).catch(() => undefined);
     if (rev === revBefore) throw e;
@@ -503,7 +530,7 @@ async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Pro
   // The write has committed: a failed read-back must never invite blind retries.
   let verification: WriteVerification;
   try {
-    const fields = writeMismatches(before, expected, await loadState(env, false));
+    const fields = [...writeMismatches(before, expected, await loadState(env, false)), ...(await pluginRecordMismatches(env, ctx.pluginRecords!))];
     verification = { status: fields.length ? 'unverified' : 'verified', fields };
   } catch {
     verification = { status: 'unverified', fields: [] };

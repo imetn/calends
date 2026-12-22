@@ -12,7 +12,7 @@ import { PayBadge, PerkIcon, SubIcon } from '../components/marks.tsx';
 import { sizeLabel } from '../files.ts';
 import { catColor } from '../derive.ts';
 import { StepRows, type ProposalStep } from '../plugins/ProposalSheet.tsx';
-import { Group } from '../components/ui.tsx';
+import { Cell, Group } from '../components/ui.tsx';
 import '../plugins/plugins.css';
 import { draftMoney, isDateField, proposalDay } from './assistant-fields.ts';
 import './assistant.css';
@@ -143,6 +143,13 @@ export function summaryRows(
                 : undefined,
         );
       }
+      // 宿主自己列出动了哪些插件记录：插件的摘要写不写、写什么都不影响
+      add(
+        t('plugins.cap.scope.pluginRecords'),
+        ((preview?.records as Preview['records']) ?? [])
+          .map((r) => (r.new ? `${r.collection} (${t('plugins.proposal.new')})` : `${r.collection}: ${(r.fields ?? []).join(', ')}`))
+          .join('\n'),
+      );
       break;
     case 'record_receivable': {
       // 预览里带着写入后的那一笔：抵扣哪几期、金额（没写金额时按应收算出来的）
@@ -700,6 +707,18 @@ export function Proposal(props: {
           {mergeShareSteps(part.preview.steps).map((step, i) => (
             <Group key={i}>
               <StepRows step={step} ledger={state} />
+            </Group>
+          ))}
+        </div>
+      )}
+      {!!part.preview.kept_members?.length && (
+        <div className="as-card-steps">
+          {part.preview.kept_members.map((k) => (
+            <Group key={k.subscription}>
+              <Cell label={t('plugins.proposal.target')}>{k.subscription}</Cell>
+              <Cell label={k.member}>
+                {money(k.fee, k.currency)} / {cycleLabel({ unit: 'month', every: k.months })}
+              </Cell>
             </Group>
           ))}
         </div>

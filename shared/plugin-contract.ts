@@ -91,6 +91,7 @@ export const EXTENSION_POINTS = {
   'backup.store': 'experimental',
   'importer.parser': 'experimental',
   outbox: 'experimental',
+  tool: 'experimental',
 } as const satisfies Record<string, Stability>;
 export type ExtensionPoint = keyof typeof EXTENSION_POINTS;
 

@@ -64,6 +64,7 @@ export const EXTENSION_POINTS = {
   'backup.store': 'experimental',
   'importer.parser': 'experimental',
   outbox: 'experimental',
+  tool: 'experimental',
 } as const;
 export type ExtensionPoint = keyof typeof EXTENSION_POINTS;
 
@@ -152,12 +153,38 @@ export interface PluginToolDecl {
   /** Object schema with additionalProperties: false; property names must be identifiers */
   input: JsonSchema;
   /** 1 to 16 steps, see docs/plugins.md */
-  steps: Array<{ use: ToolStepUse; as?: string; [arg: string]: unknown }>;
+  steps: ToolStep[];
   /** Up to 12 rows shown on the confirmation card; ledger changes are always listed by the host */
   summary?: Array<{ label: LocalizedTitle; value?: unknown; text?: LocalizedTitle; currency?: unknown; months?: unknown; when?: unknown }>;
 }
 export const TOOL_STEP_USES = ['find', 'absent', 'put', 'subscriptions', 'person', 'currency', 'split', 'sum', 'join', 'ledger'] as const;
 export type ToolStepUse = (typeof TOOL_STEP_USES)[number];
+/** A literal, or `{ $ }`, `{ $if }`, `{ $each }`, `{ $id }`; objects and lists may hold expressions */
+export type ToolExpr<T = unknown> =
+  T | { $: string; or?: unknown } | { $if: unknown; is?: unknown; then?: unknown; else?: unknown } | { $each: unknown; value: unknown } | { $id: string };
+type Fields = Record<string, unknown>;
+export type ToolStep = { as?: string } & (
+  | { use: 'find'; collection: string; ref: ToolExpr<string>; by: string; where?: Fields }
+  | { use: 'absent'; collection: string; same: Array<{ field: string; value: unknown }>; where?: Fields; not?: Fields }
+  | { use: 'put'; collection: string; data: Fields; id?: ToolExpr<string> }
+  | { use: 'subscriptions'; refs?: ToolExpr<ToolExpr<string>[]>; within?: ToolExpr<string[]>; shareable?: boolean; min?: number }
+  | { use: 'person'; ref: ToolExpr<string> }
+  | { use: 'currency'; value: ToolExpr<string> }
+  | { use: 'split'; total: ToolExpr<number>; currency: ToolExpr<string>; over: ToolExpr<string[]>; weights?: ToolExpr; manual?: ToolExpr }
+  | { use: 'sum'; of: ToolExpr; currency: ToolExpr<string>; only?: ToolExpr<string[]> }
+  | {
+      use: 'join';
+      subscriptions: ToolExpr<string[]>;
+      person: ToolExpr;
+      amounts: ToolExpr;
+      currency: ToolExpr<string>;
+      billEvery: ToolExpr<number>;
+      seats: ToolExpr<number>;
+      /** Price the user gave: the run stops if the real total differs */
+      total?: ToolExpr<number>;
+    }
+  | { use: 'ledger'; action: ProposalAction; args: Fields }
+);
 
 export interface PluginContributes {
   themes?: Array<{ id: string; name: string; targets?: Array<'app' | 'public'>; light?: Record<string, string>; dark?: Record<string, string> }>;

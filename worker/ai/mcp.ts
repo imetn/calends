@@ -12,6 +12,7 @@ import { getPrompt, getSkill, listPrompts, listSkillResources, listSkills, PRIMA
 import { MCP_CONTENT, state, type ToolCtx } from './tool-kit.ts';
 import { t } from '../../shared/i18n.ts';
 import { withWriteGuard } from '../write-guard.ts';
+import type { PluginSnapshot } from '../plugins/discovery.ts';
 import { pluginMcpTools } from '../plugins/mcp.ts';
 import type { Tool } from './tool-kit.ts';
 
@@ -120,11 +121,14 @@ async function handle(msg: Rpc, env: Env, token: McpIdentity): Promise<unknown |
   // 通知（没有 id）只需确认收到
   if (msg.id === undefined) return undefined;
   // 插件只读元工具：只有 initialize / tools/list / tools/call 需要，零插件库在 plugin_rev 为 0 时不多查
-  const extras = ['initialize', 'tools/list', 'tools/call'].includes(msg.method) ? await pluginMcpTools(env, { client: 'mcp', scope: token.scope }) : [];
+  const installed: PluginSnapshot = {};
+  const extras = ['initialize', 'tools/list', 'tools/call'].includes(msg.method)
+    ? await pluginMcpTools(env, { client: 'mcp', scope: token.scope }, installed)
+    : [];
   switch (msg.method) {
     case 'initialize': {
       const asked = String(msg.params?.protocolVersion ?? PROTOCOL);
-      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope }, pluginTools: extras };
+      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope }, pluginTools: extras, installed };
       const { st, today } = await state(ctx);
       return ok(msg.id, {
         protocolVersion: SUPPORTED.includes(asked) ? asked : PROTOCOL,
@@ -179,7 +183,7 @@ async function handle(msg: Rpc, env: Env, token: McpIdentity): Promise<unknown |
       if (!tool) return fail(msg.id, -32602, t('mcp.error.noTool', { name }));
       if (tool.write && token.scope !== 'write') return ok(msg.id, { isError: true, content: [{ type: 'text', text: t('mcp.error.readOnly') }] });
       await countServer(env, 'mcp.calls');
-      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope }, pluginTools: extras };
+      const ctx: ToolCtx = { env, access: { client: 'mcp', scope: token.scope }, pluginTools: extras, installed };
       try {
         const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
         // 写工具在读改写守卫里执行：别处抢先写入时重读重算一次，仍冲突作为工具错误返回（write-guard.ts）

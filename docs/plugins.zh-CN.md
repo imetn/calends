@@ -135,25 +135,27 @@
 | `steps`       | 1 到 16 步，按顺序执行，至少有一步是 `put`、`join` 或 `ledger`                                                        |
 | `summary`     | 卡片上最多 12 行：`{ label, value 或 text, currency?, months?, when? }`。账本改动一律由宿主另行列出，与摘要怎么写无关 |
 
-| 步骤（`use`）   | 作用                                                      | 参数                                                                   | 结果                                      |
-| --------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------- |
-| `find`          | 按 ID 或唯一名称找自己的一条记录                          | `collection`、`ref`、`by`、`where?`                                    | `id`、`data`                              |
-| `absent`        | 已有同类记录就停下                                        | `collection`、`same: [{ field, value }]`、`where?`、`not?`             |                                           |
-| `put`           | 新建记录，或合并进 `id` 那条；值为 `null` 表示去掉该字段  | `collection`、`data`、`id?`                                            | `id`、`data`                              |
-| `subscriptions` | 把名称或 ID 解析成订阅                                    | `refs?`、`within?`、`shareable?`、`min?`                               | `ids`、`names`、`items`                   |
-| `person`        | 名册里的人，或一个新称呼                                  | `ref`                                                                  | `id`、`name`、`key`                       |
-| `currency`      | 校验币种代码                                              | `value`                                                                | `code`                                    |
-| `split`         | 按最小货币单位拆账：按月成本、按 `weights`，或照 `manual` | `total`、`currency`、`over`、`weights?`、`manual?`                     | `total`、`parts`、`manual`                |
-| `sum`           | 把拆账的几份加起来                                        | `of`、`currency`、`only?`                                              | `total`                                   |
-| `join`          | 把一个人加进每条订阅的合租，没开合租的先开                | `subscriptions`、`person`、`amounts`、`currency`、`billEvery`、`seats` | `links`、`person`                         |
-| `ledger`        | 六个提案动作之一                                          | `action`、`args`                                                       | `subscriptionId`、`memberId`、`receiptId` |
+| 步骤（`use`）   | 作用                                                      | 参数                                                                             | 结果                                      |
+| --------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------- |
+| `find`          | 按 ID 或唯一名称找自己的一条记录                          | `collection`、`ref`、`by`、`where?`                                              | `id`、`data`                              |
+| `absent`        | 已有同类记录就停下                                        | `collection`、`same: [{ field, value }]`、`where?`、`not?`                       |                                           |
+| `put`           | 新建记录，或合并进 `id` 那条；值为 `null` 表示去掉该字段  | `collection`、`data`、`id?`                                                      | `id`、`data`                              |
+| `subscriptions` | 把名称或 ID 解析成订阅                                    | `refs?`、`within?`、`shareable?`、`min?`                                         | `ids`、`names`、`items`                   |
+| `person`        | 名册里的人，或一个新称呼                                  | `ref`                                                                            | `id`、`name`、`key`                       |
+| `currency`      | 校验币种代码                                              | `value`                                                                          | `code`                                    |
+| `split`         | 按最小货币单位拆账：按月成本、按 `weights`，或照 `manual` | `total`、`currency`、`over`、`weights?`、`manual?`                               | `total`、`parts`、`manual`                |
+| `sum`           | 把拆账的几份加起来                                        | `of`、`currency`、`only?`                                                        | `total`                                   |
+| `join`          | 把一个人加进每条订阅的合租，没开合租的先开                | `subscriptions`、`person`、`amounts`、`currency`、`billEvery`、`seats`、`total?` | `links`、`person`、`parts`、`total`       |
+| `ledger`        | 六个提案动作之一                                          | `action`、`args`                                                                 | `subscriptionId`、`memberId`、`receiptId` |
 
 用 `as` 给结果起名，后面就能引用。表达式只有四种，没有运算：
 
 - `{ "$": "bundle.data.seats", "or": 2 }`：读 `input`、`today`、`base`（本位币）或前面某步的结果。
 - `{ "$if": <表达式>, "is": <表达式>, "then": <表达式>, "else": <表达式> }`：不写 `is` 时看有没有值。
-- `{ "$each": <列表>, "value": <表达式> }`：里面用 `item`，不可嵌套。
+- `{ "$each": <列表>, "value": <表达式> }`：里面用 `item`，不可嵌套；列表超过 50 项会直接停下。
 - `{ "$id": "s" }`：生成带该前缀的 ID。
+
+金额不得超过币种的最小单位，手动拆账要给每条订阅各写一个金额。`join` 不改已在订阅上的人原来的收费：`links`、`parts` 与 `total` 给的是实际金额，币种或计费周期不同时直接停下。把用户说的价格传给 `total`，实际合计对不上时也会停下。
 
 每一步都要有对应能力：动自己的记录要 `plugin:records`，`join` 与 `ledger` 要 `proposal:write`，读数据要对应投影；没授予的操作不会提供给 AI。声明操作会记一条风险原因 `mcp-tools`；升级时新增操作，或已有操作新用到某个改账动作，都要用户重新同意。[`carpool-bundle`](../examples/plugins/carpool-bundle/bundle.json) 里有三个现成例子。
 
@@ -168,9 +170,9 @@ Calends 将**彩色卡片 Logo**与**单色导航图标**拆分为两个独立�
 
 ### 稳定与实验扩展点
 
-| 跨全部 `1.x` 宿主稳定                          | 实验性（宿主次版本可能调整）                                                                                                                                                                             |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `theme`、`locale`、`catalog`、`notify.webhook` | `card.overview`、`card.report`、`public.widget`、`editor.section`、`nav.page`、`row.action`、`palette.command`、`proposal`、`fx.provider`、`notify.channel`、`backup.store`、`importer.parser`、`outbox` |
+| 跨全部 `1.x` 宿主稳定                          | 实验性（宿主次版本可能调整）                                                                                                                                                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `theme`、`locale`、`catalog`、`notify.webhook` | `card.overview`、`card.report`、`public.widget`、`editor.section`、`nav.page`、`row.action`、`palette.command`、`proposal`、`fx.provider`、`notify.channel`、`backup.store`、`importer.parser`、`outbox`、`tool` |
 
 `1.x` 兼容承诺：在 `1.x` 内，宿主不会移除稳定扩展点，不会把稳定上限收紧到拒收此前合法的稳定插件包，也不会改变任何能力的含义。实验扩展点可能在次版本新增字段或调整结构；此时宿主只跳过不兼容的那一条（例如签名目录里的单个条目），不会拖垮整份目录。对稳定扩展点的破坏性变更需要 API `2.0`，声明 `^1.0` 的插件不会与之匹配。
 
@@ -524,9 +526,9 @@ calends.surface('main', {
 不管装了多少插件，AI 客户端最多只多三个工具，细节用到才读：`list_plugin_tools`（ID 与一句话说明）、`describe_plugin_tool`（某一个的输入格式）与 `run_plugin_tool`。只有已启用插件声明了[操作](#给-ai-用的操作)，**并且**用户为它打开了 **允许 AI 执行操作** 时才出现。新装、恢复备份与更换来源后都是关闭的，与读取权限互不影响。
 
 - 只有读写令牌与内置助手看得到。助手每次保存前仍要用户在卡片上确认。
-- `run_plugin_tool` 带 `dry_run: true` 时返回账本差异、要写的记录与一个 `plan`。保存必须带这个 `plan`；宿主会重算一遍，与预览有任何不同就拒绝。
+- `run_plugin_tool` 带 `dry_run: true` 时返回账本差异、要写的记录、沿用原价的成员与一个 `plan`。保存必须带这个 `plan`；宿主会重算一遍，与预览有任何不同就拒绝。
 - 账本、插件记录与已用的 `plan` 在同一批里保存，要么全写要么全不写。同一个 `plan` 重复提交，返回第一次的结果并带 `already_saved: true`。
-- `plan` 有效 24 小时；每个插件每小时最多预览 120 次，一次最多改 32 项账本内容。
+- 插件升级、停用、重装或权限变过之后，旧的 `plan` 作废。`plan` 有效 24 小时；每个插件每小时最多预览 120 次，一次最多改 32 项账本内容。
 - 装了插件时 `get_settings` 会多一项 `plugins`（ID、版本、是否启用、`ai_read`、`ai_tools`），客户端据此告诉用户去打开什么。安装与授权只能在应用里做。
 
 ### 吊销、防降级、换来源与回滚

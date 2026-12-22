@@ -7,6 +7,7 @@
 // 持有 write 作用域的外部 MCP 令牌默认看不到也调不了它们：还要用户对这个插件另外打开 mcpAllowWriteToken，
 // 切断「插件记录里写提示注入 -> 诱导写令牌改账本」的链路；只读令牌与应用内助手（写入需逐次确认）只要求 mcpReadEnabled。
 // 零插件库先看 plugin_rev：为 0 时直接返回空列表，不多查一次库。
+import type { PluginSnapshot } from './discovery.ts';
 import { MCP_FIELD_RE, type PluginCollectionDecl } from '../../shared/plugin-contract.ts';
 import { objectSchema, validateToolInput, type Schema } from '../../shared/tool-schema.ts';
 import type { Tool, ToolCtx } from '../ai/tool-kit.ts';
@@ -54,7 +55,9 @@ export async function visiblePlugins(env: Env, allow: (p: InstalledPlugin) => bo
     console.error('[plugins:mcp]', e);
     return { plugins: [] as InstalledPlugin[] };
   });
-  const allowed = plugins.filter(allow);
+  return unrevoked(env, plugins.filter(allow));
+}
+async function unrevoked(env: Env, allowed: InstalledPlugin[]): Promise<InstalledPlugin[]> {
   if (!allowed.length) return [];
   const revoked = await knownRevokedIds(env).catch(() => undefined);
   if (!revoked) return [];
@@ -169,6 +172,9 @@ export const query_plugin_records: Tool = {
       nextCursor: page.nextCursor,
       truncated: false,
     };
+    // 助手同一轮里还没确认的草稿：单独列出并标明未保存，只在第一页给
+    const drafts = q.cursor ? [] : [...(ctx.pluginRecords?.get(`${pluginId}/${collection}`) ?? [])];
+    if (drafts.length) Object.assign(envelope, { unsavedDrafts: drafts.slice(0, 5).map(([id, data]) => ({ id, data: clip(data, { cut: false }) })) });
     // 按整条装入：按调用方真实的序列化方式（含缩进）计算整个封套，超出上限时这一条及之后的都不放，
     // 游标停在最后放进去的那条之后，绝不截出半截 JSON；测量时游标按本页最长的那个占位
     const max = budgetOf(caller, 'query');
@@ -201,8 +207,16 @@ export const query_plugin_records: Tool = {
 export const PLUGIN_MCP_TOOLS: readonly Tool[] = [list_plugin_collections, query_plugin_records];
 
 /** 本次请求可见的插件元工具：读取两个、操作三个，各自没有可用插件时不出现（静态 42 个工具保持不变） */
-export async function pluginMcpTools(env: Env, caller: PluginMcpCaller): Promise<Tool[]> {
-  const plugins = await visiblePlugins(env, (p) => pluginMcpAllowed(p, caller) || pluginToolsAllowed(p, caller));
+export async function pluginMcpTools(env: Env, caller: PluginMcpCaller, seen?: PluginSnapshot): Promise<Tool[]> {
+  const all = await listPlugins(env).then(
+    (x) => x.plugins,
+    (e) => (console.error('[plugins:mcp]', e), null),
+  );
+  if (seen) seen.plugins = all;
+  const plugins = await unrevoked(
+    env,
+    (all ?? []).filter((p) => pluginMcpAllowed(p, caller) || pluginToolsAllowed(p, caller)),
+  );
   return [
     ...(plugins.some((p) => pluginMcpAllowed(p, caller)) ? PLUGIN_MCP_TOOLS : []),
     ...(plugins.some((p) => pluginToolsAllowed(p, caller)) ? PLUGIN_ACTION_TOOLS : []),

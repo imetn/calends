@@ -22,7 +22,7 @@ import {
   validateMethod,
 } from '../../shared/ledger-edit.ts';
 import { PERSON_COLOR_PATTERN, personColor, personLink } from '../../shared/people.ts';
-import { listPlugins } from '../plugins/store.ts';
+import { installedForAi } from '../plugins/discovery.ts';
 import { state, findSub, findPerson, methodRef, commit, writeLedger, type Tool, type ToolCtx } from './tool-kit.ts';
 
 const action = (values: string[]) => ({ type: 'string', enum: values });
@@ -230,20 +230,7 @@ export const ledgerTools = (connectionInfo: (ctx: ToolCtx, st: AppState, today: 
     inputSchema: obj({}),
     async run(_a, ctx) {
       const { st, today } = await state(ctx);
-      // 已装插件：只给标识符与开关，不带插件写的文字；没装插件时不多这一项，读不到时给 null 而不是当成没装
-      const listed = await listPlugins(ctx.env).catch(() => null);
-      const installed = (listed?.plugins ?? []).map((p) => ({
-        id: p.id,
-        version: p.version,
-        enabled: p.status === 'enabled',
-        ...(p.manifest.contributes.collections?.some((c) => c.mcpReadable) ? { ai_read: p.userConfig.mcpReadEnabled === true } : {}),
-        ...(p.manifest.contributes.tools?.length ? { ai_tools: p.userConfig.mcpToolsEnabled === true } : {}),
-      }));
-      return {
-        ...safeSettings(st),
-        connection: connectionInfo(ctx, st, today),
-        ...(!listed ? { plugins: null } : installed.length ? { plugins: installed } : {}),
-      };
+      return { ...safeSettings(st), connection: connectionInfo(ctx, st, today), ...(await installedForAi(ctx)) };
     },
   },
   {

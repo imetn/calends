@@ -24,7 +24,7 @@ import {
   type CachedRegistry,
 } from './registry.ts';
 import { metaKey } from './schema.ts';
-import { listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
+import { guardStmt, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
 
 export const GITHUB_USER_AGENT = 'Calends-Plugin-Platform/1.0';
 export const RAW_HOST = 'raw.githubusercontent.com';
@@ -124,6 +124,21 @@ export async function knownRevokedIds(env: Env): Promise<Set<string>> {
   const communityIds = community?.source === 'index' && community.signed === true ? (community.revokedIds ?? []) : [];
   return new Set(parseRevokedIds([...officialIds, ...communityIds]));
 }
+
+/** 提交那一刻仍没被吊销：名单与 knownRevokedIds 同一口径，放进写入的同一个 batch */
+export const notRevokedGuardStmt = (env: Env, id: string): D1PreparedStatement =>
+  guardStmt(
+    env,
+    'live',
+    `EXISTS (SELECT 1 FROM kv, json_each(kv.value, '$.registry.revokedIds') j
+             WHERE kv.key = ?1 AND json_extract(kv.value, '$.registry.url') = ?2 AND j.value = ?4)
+     OR EXISTS (SELECT 1 FROM kv, json_each(kv.value, '$.revokedIds') j
+                WHERE kv.key = ?3 AND json_extract(kv.value, '$.source') = 'index' AND json_extract(kv.value, '$.signed') = 1 AND j.value = ?4)`,
+    metaKey(OFFICIAL_REGISTRY_KEY),
+    env.PLUGIN_OFFICIAL_REGISTRY_URL ?? null,
+    metaKey(COMMUNITY_INDEX_KEY),
+    id,
+  );
 
 /** 已吊销的插件：安装、预览、升级、回滚与运行路径统一拒绝 */
 export async function assertNotRevoked(env: Env, id: unknown): Promise<void> {

@@ -126,6 +126,8 @@
   "error.duplicate": "Já está neste pacote",
   "error.unfinished": "Verifique antes a adição incompleta",
   "error.seatFull": "{s} não tem vaga livre",
+  "error.terms": "Já é cobrado de outra forma em {s}",
+  "error.kept": "As cotas atuais somam {v}",
   "error.steps": "Planos demais para uma só confirmação",
   "error.date": "Escolha uma data",
   "error.rows": "Escolha ao menos um plano",

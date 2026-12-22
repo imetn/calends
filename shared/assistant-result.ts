@@ -66,10 +66,17 @@ export function writeMismatches(before: AppState, expected: AppState, actual: Ap
   return fields;
 }
 
+/** 逐层比较文字（含列表与嵌套）；数字与开关是金额、座位这类可以改正的值，不参与 */
+function sameText(a: unknown, b: unknown): boolean {
+  if (typeof a === 'string') return a === b;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameText(x, b[i]));
+  if (a && typeof a === 'object') return !!b && typeof b === 'object' && Object.entries(a).every(([k, v]) => sameText(v, (b as Record<string, unknown>)[k]));
+  return true;
+}
+
 function samePluginCall(failed: Record<string, unknown>, retry: Record<string, unknown>): boolean {
   if (failed.plugin_id !== retry.plugin_id || failed.tool !== retry.tool) return false;
-  const next = (retry.input ?? {}) as Record<string, unknown>;
-  return Object.entries(failed.input as object).every(([k, v]) => typeof v !== 'string' || v === next[k]);
+  return sameText(failed.input, retry.input ?? {});
 }
 
 /** Recover a failed operation only when the same tool, target and dated operation succeeds. */

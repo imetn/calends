@@ -18,6 +18,13 @@ type Rates = { rates: Record<string, number> } | undefined;
 /** 金额换成最小货币单位的整数 */
 export const toUnits = (n: number, currency: string) => Math.round(n * 10 ** currencyDecimals(currency));
 
+export const unitsToAmount = (units: number, currency: string) => units / 10 ** currencyDecimals(currency);
+/** 金额正好落在这个币种的最小单位上（日元不许有小数，美元最多两位），且换算后仍是安全整数 */
+export function fitsCurrency(n: number, currency: string): boolean {
+  const scaled = n * 10 ** currencyDecimals(currency);
+  return Number.isSafeInteger(Math.round(scaled)) && Math.abs(scaled - Math.round(scaled)) < 1e-6;
+}
+
 export function splitByWeight(total: number, ids: readonly string[], weights: readonly number[], currency: string): SplitPart[] {
   const factor = 10 ** currencyDecimals(currency);
   const units = Math.round(total * factor);
