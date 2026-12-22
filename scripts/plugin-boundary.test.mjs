@@ -153,7 +153,7 @@ test('零插件零 DOM：插件导航、手机更多、详情行操作与 ⌘K �
   }
   assert.match(runtime, /const pageHost = \(p: ClientPlugin\) => enabled\(p\) && p\.tier >= 2 && !!p\.manifest\.contributes\.pages\?\.length;/);
   const nav = read('app/src/plugins/PluginNav.tsx');
-  assert.match(nav, /const pages = pagesFor\(usePlugins\(\)\);\n\s*if \(!pages\.length\) return null;/);
+  assert.match(nav, /const shown = shownPluginNav\(usePlugins\(\), hiddenNav\);\n\s*if \(!shown\.length\) return null;/);
   const app = read('app/src/app.tsx');
   // 插件页只进「更多」，底栏胶囊始终是核心的 mobile.bar
   assert.match(app, /const mobileMore = mobile && pluginMore\.length \? \[\.\.\.mobile\.more, \.\.\.pluginMore\] : mobile\?\.more;/);
@@ -206,8 +206,9 @@ test('零插件零变化：原生视图槽在没有贡献时短路，合租页�
   assert.match(car, /const PluginSandboxFrame = lazy\(\(\) => import\('\.\.\/plugins\/PluginPageView\.tsx'\)/);
   assert.doesNotMatch(car, /^import .*PluginPageView/m);
   const app = read('app/src/app.tsx');
-  assert.match(app, /route\.startsWith\('family\/view\/'\)\) view = <FamilyPluginMode /);
-  assert.match(app, /const FamilyPluginMode = lazy\(/);
+  const modules = read('app/src/modules.tsx');
+  assert.match(modules, /match: 'family\/view\/\*', eager: false, render: \(app\) => <FamilyPluginMode /);
+  assert.match(modules, /const FamilyPluginMode = lazy\(/);
   for (const f of ['app/src/views/FamilyPluginMode.tsx', 'app/src/views/Carpool.tsx', 'app/src/views/person-fields.tsx'])
     assert.doesNotMatch(read(f), /\u00b7|\u2728|sparkle/iu, f);
 });
@@ -240,7 +241,9 @@ test('三方审查回归：提案确认先刷新再结算、读最新快照、�
   assert.match(store, /export function currentState\(\): AppState \| undefined/);
   const mode = read('app/src/views/FamilyPluginMode.tsx');
   assert.match(mode, /if \(readonly \|\| \(snap\.loaded && !hit\)\) replaceRoute\('family'\);/);
-  assert.match(read('app/src/components/MobileNav.tsx'), /route === 'family\/people' \|\| route\.startsWith\('family\/view\/'\)\) return 'family';/);
+  // 成员页与插件视图都登记在合租模块下，手机底栏按所属模块高亮
+  assert.match(read('app/src/modules.tsx'), /id: 'family',[\s\S]*?match: 'family\/people',[\s\S]*?match: 'family\/view\/\*',[\s\S]*?id: 'behalf',/);
+  assert.match(read('app/src/app.tsx'), /active=\{owner \? mobileKey\(owner\.id\) : route\}/);
   const car = read('app/src/views/Carpool.tsx');
   assert.match(car, /const picked = empty \? undefined : found;/);
   assert.match(car, /\{!empty && !picked && \(\n\s*<Seg\n\s*small\n\s*value=\{filter\}/);

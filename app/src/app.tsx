@@ -10,7 +10,7 @@ import { money, nearDate, setSignedAmounts } from '../../shared/format.ts';
 import { avatarOf, type AppState, type Subscription } from '../../shared/types.ts';
 import { IconButton } from './components/ui.tsx';
 import { AiSwitch, Dock, type MobileItem } from './components/MobileNav.tsx';
-import { mobileNav, navPath, WIDE_DOCK } from './mobile-nav.ts';
+import { mobileKey, mobileNav, navPath, WIDE_DOCK } from './mobile-nav.ts';
 import { AskLayer, TipLayer, Toasts } from './components/overlays.tsx';
 import { Icon } from './components/icons.tsx';
 import { SubIcon } from './components/marks.tsx';
@@ -25,48 +25,27 @@ import { CurrencyPicker } from './components/CurrencyPicker.tsx';
 import { THEME_LABEL, ThemeIcon, useThemeMode, type ThemeMode } from './theme.tsx';
 import './heroui.css';
 import './styles.css';
-import { Carpool } from './views/Carpool.tsx';
-import { ProxyPage } from './views/Proxy.tsx';
-import { PeopleView } from './views/People.tsx';
+import { loadAi, loadAssistant, loadCalendar, loadFiles, loadWallet, MODULES, ROUTES, SETTINGS } from './modules.tsx';
+import { coreNav, moduleFor, pluginCommands, routeFor, shownPluginNav, type AppContext } from './registry.ts';
 import { Detail } from './views/Detail.tsx';
 import { Editor } from './views/Editor.tsx';
 import { newSub } from './views/editor/new-sub.ts';
-import { List } from './views/List.tsx';
-import { Overview } from './views/Overview.tsx';
-import { Report } from './views/Report.tsx';
-import { IcsSheet, Settings } from './views/Settings.tsx';
-import { PublicPageEditor } from './views/PublicPageEditor.tsx';
+import { IcsSheet } from './views/Settings.tsx';
 import { countPage, startTelemetry } from './telemetry.ts';
-import { currentRoute, go as navigate, href, initRouter, loginNext, onRoute, replaceRoute, sortNav } from './router.ts';
+import { currentRoute, go as navigate, href, initRouter, loginNext, onRoute, replaceRoute } from './router.ts';
 import { locale, t } from '../../shared/i18n.ts';
 import { initialLocale, loadLocale, preferredLocale } from './i18n.ts';
 import { loadPlugins, refreshLocaleOverlay, usePlugins } from './plugins/runtime.ts';
 import { PublicSnapshotPublisher } from './plugins/CardSpecRenderer.tsx';
-import { PluginNav, usePluginCommands, usePluginMobileItems } from './plugins/PluginNav.tsx';
+import { PluginNav } from './plugins/PluginNav.tsx';
 import { setSubscriptionOpener } from './plugins/navigate.ts';
 import { monthEnd } from '../../shared/metrics.ts';
 import { useTextSearch } from './use-search.ts';
 import { installTitleTips } from './components/title-tips.ts';
 
-// AI 助手页带着 Markdown 渲染器（Streamdown），按需加载，不拖慢其他页面的首屏
-const loadAssistant = () => import('./views/Assistant.tsx');
-const Assistant = lazy(() => loadAssistant().then((m) => ({ default: m.Assistant })));
-// 日历、钱包、连接与年度回顾不在首屏：按需加载，首屏渲染后空闲时预取，切过去不用等
-const loadCalendar = () => import('./views/Calendar.tsx');
-const loadWallet = () => import('./views/Wallet.tsx');
-const loadAi = () => import('./views/Ai.tsx');
 const loadReview = () => import('./views/Review.tsx');
-const loadFiles = () => import('./views/Files.tsx');
 const loadOAuthAuthorize = () => import('./views/OAuthAuthorize.tsx');
-const Calendar = lazy(() => loadCalendar().then((m) => ({ default: m.Calendar })));
-const Wallet = lazy(() => loadWallet().then((m) => ({ default: m.Wallet })));
-const Ai = lazy(() => loadAi().then((m) => ({ default: m.Ai })));
 const Review = lazy(() => loadReview().then((m) => ({ default: m.Review })));
-const Files = lazy(() => loadFiles().then((m) => ({ default: m.Files })));
-const PluginsSettings = lazy(() => import('./views/PluginsSettings.tsx').then((m) => ({ default: m.PluginsSettings })));
-// 插件独立页：只有装了声明 nav.page 的插件并打开时才加载
-const PluginPageView = lazy(() => import('./plugins/PluginPageView.tsx').then((m) => ({ default: m.PluginPageView })));
-const FamilyPluginMode = lazy(() => import('./views/FamilyPluginMode.tsx').then((m) => ({ default: m.FamilyPluginMode })));
 const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
 function prefetchViews() {
   const run = () => [loadCalendar, loadWallet, loadAi, loadReview, loadAssistant, loadFiles].forEach((load) => void load().catch(() => {}));
@@ -74,46 +53,22 @@ function prefetchViews() {
   else setTimeout(run, 1500);
 }
 
-/** label 是 app.nav.* 的键，取用时再翻译 */
-const NAV = [
-  { path: 'overview', label: 'overview', icon: 'home' },
-  { path: 'list', label: 'list', icon: 'list' },
-  { path: 'calendar', label: 'calendar', icon: 'cal' },
-  { path: 'report', label: 'report', icon: 'chart' },
-  { path: 'wallet', label: 'wallet', icon: 'wallet' },
-  { path: 'family', label: 'family', icon: 'users' },
-  { path: 'behalf', label: 'behalf', icon: 'swap' },
-  { path: 'files', label: 'files', icon: 'folder' },
-  { path: 'assistant', label: 'assistant', icon: 'chat' },
-  { path: 'connect', label: 'ai', icon: 'bot' },
-];
-
 /**
  * 手机导航：助手与连接合成一个入口，名称同桌面「助手」（只读时没有助手，退回「连接」）；底栏按侧边栏顺序放前 4 项，其余进「更多」；
  * wide（平板、横屏）时模块全部上底栏
  */
 function mobileOf(st: AppState['settings'], ro: boolean, wide: boolean) {
-  const shown = navOf(st).filter((n) => !(ro && n.path === 'assistant'));
+  const shown = coreNav(MODULES, st).filter((n) => !(ro && n.phoneNeedsWrite));
   const hasAssistant = shown.some((n) => n.path === 'assistant');
   const hasConnect = shown.some((n) => n.path === 'connect');
   const paths = shown.map((n) => n.path);
   const item = (key: string): MobileItem => {
     const n = shown.find((x) => x.path === navPath(key, paths))!;
     // 手机上的圆按钮与底栏放不下全称，用短名
-    return { key, path: n.path, label: t(`app.navShort.${NAV.find((x) => x.path === n.path)!.label}`), icon: n.icon };
+    return { key, path: n.path, label: t(`app.navShort.${n.labelKey}`), icon: n.icon };
   };
   const { bar, more } = mobileNav(paths, wide ? Infinity : undefined);
   return { bar: bar.map(item), more: more.map(item), aiSwitch: hasAssistant && hasConnect };
-}
-
-/** 侧边栏实际显示的模块：去掉设置里隐藏的；AI 接入关掉时也不显示 */
-function navOf(st: AppState['settings']) {
-  const hidden = st.hiddenNav ?? [];
-  const shown = NAV.filter((n) => !hidden.includes(n.path) && (n.path !== 'connect' || st.aiEnabled !== false));
-  return sortNav(shown, (n) => n.path, st.navOrder).map((n) => ({
-    ...n,
-    label: t(`app.nav.${n.label}`),
-  }));
 }
 
 function useRoute() {
@@ -335,11 +290,8 @@ function Sidebar({
         <kbd>{commandLabel()}K</kbd>
       </button>
       <div className="side-gap" />
-      {navOf(state.settings).map((n) => {
-        const active =
-          route === n.path ||
-          (n.path === 'list' && route.startsWith('cat/')) ||
-          (n.path === 'family' && (route === 'family/people' || route.startsWith('family/view/')));
+      {coreNav(MODULES, state.settings).map((n) => {
+        const active = moduleFor(MODULES, route)?.id === n.path;
         return (
           <a key={n.path} className={`side-item ${active ? 'active' : ''}`} href={href(n.path)}>
             <Icon name={n.icon} active={active} />
@@ -370,11 +322,8 @@ function Sidebar({
           <small>{THEME_LABEL[theme]}</small>
         </button>
         {!state.readonly && (
-          <a
-            className={`side-item ${route === 'settings' || route === 'settings/public' || route === 'settings/plugins' ? 'active' : ''}`}
-            href={href('settings')}
-          >
-            <Icon name="gear" active={route === 'settings' || route === 'settings/public' || route === 'settings/plugins'} />
+          <a className={`side-item ${moduleFor([SETTINGS], route) ? 'active' : ''}`} href={href('settings')}>
+            <Icon name="gear" active={!!moduleFor([SETTINGS], route)} />
             <span>{t('app.nav.settings')}</span>
             {update && <span className="side-dot" role="img" aria-label={t('settings.update.available')} />}
           </a>
@@ -429,10 +378,10 @@ function Palette({
       .join(' ');
     return `${s.name} ${s.category} ${s.tags.join(' ')} ${m} ${s.region ?? ''} ${s.notes ?? ''} ${s.proxy?.forName ?? ''} ${parent} ${perks}`;
   };
-  const nav = [...navOf(state.settings), { path: 'settings', label: t('app.nav.settings'), icon: 'gear' }];
+  const nav = [...coreNav(MODULES, state.settings), { path: 'settings', label: t('app.nav.settings'), icon: 'gear' }];
   const addKeywords = t('app.palette.addKeywords');
   // 插件命令：没有时是空数组，搜索索引与条目都与原来一样
-  const commands = usePluginCommands();
+  const commands = pluginCommands(usePlugins());
   const matches = useTextSearch([...state.subscriptions.map(haystack), ...nav.map((n) => n.label), addKeywords, ...commands.map((c) => c.label)]);
   const subs = state.subscriptions
     // Multiple words must all match, as before.
@@ -569,7 +518,7 @@ function App() {
   const collapsed = collapsedPref === '1';
   const setCollapsed = (v: boolean) => setCollapsedPref(v ? '1' : '0');
   const [more, setMore] = useState(false);
-  const pluginMore = usePluginMobileItems(state?.settings.hiddenNav);
+  const pluginMore: MobileItem[] = shownPluginNav(usePlugins(), state?.settings.hiddenNav).map(({ path, label, icon }) => ({ key: path, path, label, icon }));
   const loaded = !!state;
   useEffect(() => {
     if (loaded) prefetchViews();
@@ -625,7 +574,7 @@ function App() {
   useEffect(() => {
     if (!state || (route !== '' && route !== 'login')) return;
     const sp = state.settings.startPage;
-    const start = sp && navOf(state.settings).some((n) => n.path === sp) ? sp : 'overview';
+    const start = sp && coreNav(MODULES, state.settings).some((n) => n.path === sp) ? sp : 'overview';
     replaceRoute((route === 'login' && loginNext()) || start);
   }, [state, route]);
   useEffect(() => {
@@ -655,8 +604,9 @@ function App() {
       } else if (action === 'new' && state && !state.readonly) {
         e.preventDefault();
         setEditing(newSub(today(), state.settings.defaultMethodId, state.settings.baseCurrency));
-      } else if (typeof action === 'number' && state && action <= navOf(state.settings).length) {
-        navigate(navOf(state.settings)[action - 1].path);
+      } else if (typeof action === 'number' && state) {
+        const target = coreNav(MODULES, state.settings)[action - 1];
+        if (target) navigate(target.path);
       }
     };
     // 可以带着草稿（AI 助手「编辑后添加」）
@@ -709,64 +659,23 @@ function App() {
   // 手机端 AI 入口里的「助手 | 连接」切换
   const aiSwitch = mobile?.aiSwitch ? <AiSwitch route={route} /> : undefined;
 
-  let view;
-  if (route.startsWith('plugins/')) view = <PluginPageView route={route} state={state} today={d} />;
-  else if (route.startsWith('family/view/')) view = <FamilyPluginMode route={route} state={state} today={d} />;
-  else if (route.startsWith('cat/')) view = <List key={route} state={state} today={d} onOpen={open} onAdd={add} category={route.slice(4)} />;
-  else
-    switch (route) {
-      case 'calendar':
-        view = <Calendar state={state} today={d} onOpen={open} onIcs={() => setIcs(true)} />;
-        break;
-      case 'list':
-        view = <List key="all" state={state} today={d} onOpen={open} onAdd={add} />;
-        break;
-      case 'wallet':
-        view = <Wallet state={state} today={d} onOpen={open} />;
-        break;
-      case 'files':
-        view = <Files state={state} today={d} onOpen={open} />;
-        break;
-      case 'family':
-        view = <Carpool state={state} today={d} onOpen={open} />;
-        break;
-      case 'family/people':
-        view = ro ? <Carpool state={state} today={d} onOpen={open} /> : <PeopleView state={state} today={d} onOpen={open} />;
-        break;
-      case 'behalf':
-        view = <ProxyPage state={state} today={d} onOpen={open} />;
-        break;
-      case 'connect':
-        view = <Ai state={state} switcher={aiSwitch} />;
-        break;
-      case 'assistant':
-        view = ro ? null : <Assistant state={state} today={d} onOpen={open} switcher={aiSwitch} />;
-        break;
-      case 'report':
-        view = <Report state={state} today={d} onOpen={open} onReview={(y) => setReview(String(y))} />;
-        break;
-      case 'settings':
-        view = ro ? null : <Settings state={state} today={d} />;
-        break;
-      case 'settings/public':
-        view = ro ? null : <PublicPageEditor state={state} />;
-        break;
-      case 'settings/plugins':
-        view = ro ? null : <PluginsSettings />;
-        break;
-      case '':
-      case 'login':
-        // 等上面的副作用跳到启动页或原地址
-        view = null;
-        break;
-      case 'overview':
-        view = <Overview state={state} today={d} onOpen={open} onAdd={add} />;
-        break;
-      default:
-        // 不认识的地址回到概览，地址栏也一并改正
-        queueMicrotask(() => replaceRoute('overview'));
-        view = null;
-    }
+  const app: AppContext = {
+    route,
+    state,
+    today: d,
+    readonly: ro,
+    onOpen: open,
+    onAdd: add,
+    onIcs: () => setIcs(true),
+    onReview: (y) => setReview(String(y)),
+    switcher: aiSwitch,
+  };
+  const match = routeFor(ROUTES, route);
+  const view = match ? match.render(app) : null;
+  // 不认识的地址回到概览，地址栏也一并改正；根路径与登录页等上面的副作用跳到启动页或原地址
+  if (!match && route !== '' && route !== 'login') queueMicrotask(() => replaceRoute('overview'));
+  // 手机底栏与「更多」按模块高亮（助手与连接合一），插件页按路由
+  const owner = moduleFor(MODULES, route);
 
   const sidebar = (
     <Sidebar
@@ -805,7 +714,8 @@ function App() {
         <Dock
           bar={mobile.bar}
           more={mobileMore!}
-          route={route}
+          active={owner ? mobileKey(owner.id) : route}
+          settingsActive={!!moduleFor([SETTINGS], route)}
           open={more}
           onOpen={setMore}
           currency={<CurrencyItem state={state} arc />}

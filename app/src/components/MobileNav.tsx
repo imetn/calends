@@ -15,14 +15,6 @@ export interface MobileItem {
   icon: string;
 }
 
-/** 当前路由属于哪个入口：分类页算订阅，成员页算合租，助手与连接算 AI */
-export function routeKey(route: string) {
-  if (route.startsWith('cat/')) return 'list';
-  if (route === 'family/people' || route.startsWith('family/view/')) return 'family';
-  if (route === 'assistant' || route === 'connect') return 'ai';
-  return route;
-}
-
 /** 输入框聚焦时软键盘会顶起底栏、挡住内容：触屏上这时先把底栏收起 */
 function useTyping() {
   const [typing, setTyping] = useState(false);
@@ -76,7 +68,8 @@ function Slot({ r, i, n, delay, children }: { r: number; i: number; n: number; d
 export function Dock({
   bar,
   more,
-  route,
+  active,
+  settingsActive,
   open,
   onOpen,
   currency,
@@ -87,7 +80,9 @@ export function Dock({
 }: {
   bar: MobileItem[];
   more: MobileItem[];
-  route: string;
+  /** 当前路由所在入口的 key */
+  active: string;
+  settingsActive: boolean;
   open: boolean;
   onOpen: (open: boolean) => void;
   /** 货币切换（CurrencyPicker 的圆弧形态） */
@@ -99,8 +94,7 @@ export function Dock({
 }) {
   const typing = useTyping();
   const update = availableUpdate(useUpdateState());
-  const key = routeKey(route);
-  const inBar = bar.some((n) => n.key === key);
+  const inBar = bar.some((n) => n.key === active);
   const btn = useRef<HTMLButtonElement>(null);
   const arc = useRef<HTMLDivElement>(null);
   // 关上时先播收起动画再卸载；打开时先挂上收起态，下一帧再展开
@@ -144,8 +138,14 @@ export function Dock({
   const pageAdd = usePageAdd();
   const add = onAdd && (pageAdd?.run ?? onAdd);
   const outer: ReactNode[] = more.map((n) => (
-    <a key={n.key} className={`arc-item ${n.key === key ? 'on' : ''}`} href={href(n.path)} aria-current={n.key === key ? 'page' : undefined} onClick={close}>
-      <Icon name={n.icon} active={n.key === key} />
+    <a
+      key={n.key}
+      className={`arc-item ${n.key === active ? 'on' : ''}`}
+      href={href(n.path)}
+      aria-current={n.key === active ? 'page' : undefined}
+      onClick={close}
+    >
+      <Icon name={n.icon} active={n.key === active} />
       <span className="arc-label">{n.label}</span>
     </a>
   ));
@@ -158,13 +158,8 @@ export function Dock({
   ];
   if (settings)
     inner.push(
-      <a
-        key="settings"
-        className={`arc-item ${route === 'settings' || route === 'settings/public' || route === 'settings/plugins' ? 'on' : ''}`}
-        href={href('settings')}
-        onClick={close}
-      >
-        <Icon name="gear" active={route === 'settings' || route === 'settings/public' || route === 'settings/plugins'} />
+      <a key="settings" className={`arc-item ${settingsActive ? 'on' : ''}`} href={href('settings')} onClick={close}>
+        <Icon name="gear" active={settingsActive} />
         <span className="arc-label">{t('app.navShort.settings')}</span>
         {update && <span className="side-dot" role="img" aria-label={t('settings.update.available')} />}
       </a>,
@@ -209,8 +204,8 @@ export function Dock({
       <nav className={`dock ${typing ? 'hide' : ''} ${open ? 'open' : ''}`} aria-label={t('app.nav.label')}>
         <div className="dock-bar" inert={open}>
           {bar.map((n) => (
-            <a key={n.key} className={`tab ${n.key === key ? 'on' : ''}`} href={href(n.path)} aria-current={n.key === key ? 'page' : undefined}>
-              <Icon name={n.icon} active={n.key === key} />
+            <a key={n.key} className={`tab ${n.key === active ? 'on' : ''}`} href={href(n.path)} aria-current={n.key === active ? 'page' : undefined}>
+              <Icon name={n.icon} active={n.key === active} />
               <span>{n.label}</span>
             </a>
           ))}
