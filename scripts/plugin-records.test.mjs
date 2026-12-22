@@ -460,7 +460,7 @@ test('升级：严格 SemVer 防降级、本地重装与同包修复、跨源冲
   assert.equal((await installBundle(env, { manifest: added })).version, '2.0.0');
 
   // 跨源：官方 / 目录 / GitHub / 本地互相覆盖必须显式确认，确认后关掉 MCP 授权
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true, mcpAllowWriteToken: true, keep: 1 } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { config: { keep: 1 }, grants: { mcpReadEnabled: true, mcpAllowWriteToken: true } });
   const v3 = ledgerManifest({ version: '3.0.0' }, added.contributes.collections);
   const src = { sourceType: 'github', sourceRef: 'github:fictional/ledger@v3.0.0' };
   const conflict = await previewBundle(env, { manifest: v3 }, src);
@@ -470,7 +470,7 @@ test('升级：严格 SemVer 防降级、本地重装与同包修复、跨源冲
   assert.equal(switched.sourceType, 'github');
   assert.deepEqual(switched.userConfig, { keep: 1 });
   // 同一 GitHub 仓库换 tag 与大小写：不算换源
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true, keep: 1 } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { config: { keep: 1 }, grants: { mcpReadEnabled: true } });
   const v4 = await installBundle(
     env,
     { manifest: ledgerManifest({ version: '4.0.0' }, added.contributes.collections) },
@@ -666,7 +666,7 @@ test('清扫与卸载：过期软删除按插件扣回用量，卸载带走记�
 test('备份恢复：v6 带未删除记录，恢复重建用量与索引；结构演进与集合移除不拒收；MCP 授权与来源按白名单收', async () => {
   const env = await freshEnv('backup-records');
   await installBundle(env, { manifest: ledgerManifest() });
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true, mcpAllowWriteToken: true, keep: 'yes' } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { config: { keep: 'yes' }, grants: { mcpReadEnabled: true, mcpAllowWriteToken: true } });
   await batchRecords(env, PID, {
     ops: [
       { op: 'put', collection: 'items', recordId: 'a', data: { title: 'A', amount: -2 } },
@@ -890,12 +890,11 @@ test('回归：跨来源覆盖与跨来源回滚都关掉 outboxEnabled 与 MCP 
   const env = await freshEnv('cross-source');
   await installBundle(env, { manifest: ledgerManifest() });
   const arm = async (tag) => {
-    await setPluginConfig(
-      env,
-      PID,
-      { config: { outboxEnabled: true, mcpReadEnabled: true, keep: 'yes' }, secrets: { apiToken: 'fictional-token' } },
-      { hostKeys: true },
-    );
+    await setPluginConfig(env, PID, {
+      config: { keep: 'yes' },
+      grants: { outboxEnabled: true, mcpReadEnabled: true },
+      secrets: { apiToken: 'fictional-token' },
+    });
     await outboxRow(env, `p-${tag}`);
     await outboxRow(env, `d-${tag}`, 'dead');
   };
@@ -1059,7 +1058,7 @@ test('回归：v6 恢复清洗来源配置、拒收超大版本号、跳过孤�
     },
   });
   await installBundle(env, { manifest: hookManifest, config: { mode: 'quiet' } });
-  await setPluginConfig(env, PID, { config: { url: 'https://hooks.example/fictional', outboxEnabled: true } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { config: { url: 'https://hooks.example/fictional' }, grants: { outboxEnabled: true } });
   const b = JSON.parse(JSON.stringify(await exportAll(env)));
   assert.equal(b.version, 6);
   // 伪造的来源配置预设了宿主开关与 Webhook 目标地址：恢复时去掉

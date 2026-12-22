@@ -283,12 +283,18 @@ test('core migrations create no plugin tables; plugin migrations are separate, a
     // v1.101.0 基线 15 个
     assert.equal(triggers.length, 15);
     const coreTables = objects('table');
+    const definitions = () => db.prepare("SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE 'plugin%' ORDER BY name").all();
+    const coreDefinitions = definitions();
+    assert.ok(db.prepare("SELECT 1 AS x FROM pragma_table_info('files') WHERE name = 'receipt_group'").get());
+    // 插件结构版本按条数记：编号必须从 0001 连续递增，只能往后加
+    PLUGIN_MIGRATIONS.forEach((m, i) => assert.ok(m.name.startsWith(`${String(i + 1).padStart(4, '0')}_`), m.name));
     for (const m of PLUGIN_MIGRATIONS) {
       const sql = readFileSync(new URL(`../worker/plugins/migrations/${m.name}`, import.meta.url), 'utf8');
       assert.doesNotMatch(sql, /CREATE\s+TRIGGER/i, m.name);
       for (const st of m.statements) db.exec(st);
     }
     assert.deepEqual(objects('trigger'), triggers);
+    assert.deepEqual(definitions(), coreDefinitions);
     assert.deepEqual(
       objects('table').filter((n) => !coreTables.includes(n)),
       ['plugin_blobs', 'plugin_data', 'plugin_outbox', 'plugin_proposals', 'plugin_public_snapshots', 'plugin_secrets', 'plugins'],

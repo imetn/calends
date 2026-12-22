@@ -24,7 +24,7 @@ import {
   type CachedRegistry,
 } from './registry.ts';
 import { metaKey } from './schema.ts';
-import { getPluginRev, listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
+import { listPlugins, sha256Hex, type InstalledPlugin } from './store.ts';
 
 export const GITHUB_USER_AGENT = 'Calends-Plugin-Platform/1.0';
 export const RAW_HOST = 'raw.githubusercontent.com';
@@ -396,7 +396,6 @@ export const updateCheckHour = (env: Env) => fnv1a(env.SITE_URL || env.PLUGIN_OF
  * 结果只写 available_updates 缓存，不推进 plugin_rev / plugin_data_rev，也从不自动升级。
  */
 export async function checkPluginUpdates(env: Env, now = Date.now()): Promise<AvailableUpdates | undefined> {
-  if ((await getPluginRev(env).catch(() => 0)) === 0) return undefined;
   const { plugins } = await listPlugins(env);
   if (!plugins.length) return undefined;
   const prev = await readAvailableUpdates(env);

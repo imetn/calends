@@ -12,7 +12,6 @@ import type { Env } from './env.ts';
 import { backupAdapter, type BackupStore } from './integrations/backup.ts';
 import { normalizeEndpoint, type S3Config } from './s3.ts';
 import { getKv, getRev, putKv } from './store.ts';
-import { exportPluginSecrets } from './plugins/backup.ts';
 import { remoteBackupStore } from './plugins/remote.ts';
 import { getPluginChangeRev } from './plugins/store.ts';
 import type { DavConfig } from './webdav.ts';
@@ -89,8 +88,6 @@ export interface AutoBackupInput {
 
 /** 备份目标是否由第三方插件提供：这种目标永远不随备份带插件密钥 */
 const thirdParty = (c: Pick<AutoBackupConfig, 'kind'>) => c.kind !== 's3' && c.kind !== 'webdav';
-/** 插件表不存在（旧库、测试替身）时按 0 算，与没装插件一样 */
-const pluginRevOf = (env: Env) => getPluginChangeRev(env).catch(() => 0);
 
 const getConfig = (env: Env) => getKv<AutoBackupConfig>(env, CONFIG_KEY);
 const getStatus = async (env: Env) => (await getKv<AutoBackupStatus>(env, STATUS_KEY)) ?? {};
@@ -292,11 +289,9 @@ export async function runAutoBackup(env: Env, o: { force?: boolean; reason?: 'be
   await putKv(env, STATUS_KEY, { ...prev, lastTryAt: now, failures: (prev.failures ?? 0) + 1, lastError: t('server.autobackup.interrupted') });
   try {
     const rev = await getRev(env);
-    const pluginRev = await pluginRevOf(env);
-    const exported = await exportAll(env);
-    // 加密备份可选带插件密钥：只在有插件数据、用户打开开关、目标不是第三方插件时
-    const secrets = exported.plugins && c.includePluginSecrets && !thirdParty(c) ? await exportPluginSecrets(env) : [];
-    const backup = secrets.length ? { ...exported, pluginSecrets: secrets } : exported;
+    const pluginRev = await getPluginChangeRev(env);
+    // 加密备份可选带插件密钥：只在用户打开开关、目标不是第三方插件时
+    const backup = await exportAll(env, { secrets: !!c.includePluginSecrets && !thirdParty(c) });
     const hash = await digest(JSON.stringify({ ...backup, exportedAt: '' }));
     const revs = { lastRev: rev, ...(pluginRev ? { lastPluginRev: pluginRev } : {}) };
     if (!o.force && hash === prev.lastHash) {
@@ -331,7 +326,7 @@ export async function runAutoBackup(env: Env, o: { force?: boolean; reason?: 'be
 export async function scheduledAutoBackup(env: Env, now: number): Promise<void> {
   const c = await getConfig(env);
   if (!c?.enabled) return;
-  if (!backupDue(c, await getStatus(env), await getRev(env), now, await pluginRevOf(env))) return;
+  if (!backupDue(c, await getStatus(env), await getRev(env), now, await getPluginChangeRev(env))) return;
   try {
     await runAutoBackup(env, { now });
   } catch (e) {

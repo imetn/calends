@@ -193,7 +193,7 @@ test('双门禁：声明 mcpReadable 还要用户打开；写令牌默认看不�
   assert.equal((await names(env, 'read')).length, 18);
 
   // 停用插件：即使授权还在也不可见
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true } });
   assert.equal((await names(env, 'read')).length, 20);
   await pluginRoutes(
     new Request(`https://ledger.example/api/plugins/${PID}/enabled`, {
@@ -210,7 +210,7 @@ test('双门禁：声明 mcpReadable 还要用户打开；写令牌默认看不�
 test('list_plugin_collections：只给标识符、类型与索引，剥掉标题、描述、默认值与清单描述', async () => {
   const env = await freshEnv('schema');
   await installBundle(env, { manifest: manifest() });
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true } });
   const out = await call(env, 'read', 'list_plugin_collections');
   assert.equal(out.isError, undefined);
   const s = out.structuredContent;
@@ -238,7 +238,7 @@ test('list_plugin_collections：只给标识符、类型与索引，剥掉标题
 test('query_plugin_records：不可信封套、过滤软删除、字符串截断、40 KiB 上限整条省略与续读游标', async () => {
   const env = await freshEnv('query');
   await installBundle(env, { manifest: manifest() });
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true } });
   await putRecord(env, PID, 'servers', 'long', { data: { host: 'long.example', cost: 1, note: `${'x'.repeat(5000)}${INJECT}` } });
   await putRecord(env, PID, 'servers', 'gone', { data: { host: 'gone.example', cost: 2 } });
   await deleteRecord(env, PID, 'servers', 'gone');
@@ -317,7 +317,7 @@ test('回归：助手封套查询不超过 20 KiB、列集合不超过 16 KiB，
     indexes: [],
   });
   await installBundle(env, { manifest: wide });
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true } });
   // 每条约 9 KiB：短字符串很多，缩进输出比紧凑输出大得多
   for (let i = 0; i < 12; i++) await putRecord(env, PID, 'wide', `w${i}`, { data: { blob: Array.from({ length: 450 }, () => 'yyyyyyyyyyyyyyyy') } });
   const assistant = { env, access: { client: 'assistant', scope: 'write' } };
@@ -354,7 +354,7 @@ test('回归：已吊销的插件零 MCP 暴露（即使用户打开了只读授
   const url = 'https://registry.fictional.example/official.json';
   const env = { ...(await freshEnv('revoked')), PLUGIN_OFFICIAL_REGISTRY_URL: url };
   await installBundle(env, { manifest: manifest() });
-  await setPluginConfig(env, PID, { config: { mcpReadEnabled: true } }, { hostKeys: true });
+  await setPluginConfig(env, PID, { grants: { mcpReadEnabled: true } });
   assert.equal((await names(env, 'read')).length, 20);
   await writeMetaJson(env, 'official_registry', { cachedAt: new Date().toISOString(), registry: { url, entries: [], skippedCount: 0, revokedIds: [PID] } });
   assert.equal((await names(env, 'read')).length, 18);

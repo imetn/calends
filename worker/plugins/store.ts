@@ -42,6 +42,8 @@ export const asSourceType = (v: unknown): PluginSourceType => (PLUGIN_SOURCE_TYP
 
 export interface InstalledPlugin {
   id: string;
+  /** 安装实例号：只在服务端用，不给浏览器、不进备份 */
+  instance: string;
   version: string;
   tier: 1 | 2 | 3;
   status: PluginStatus;
@@ -141,10 +143,14 @@ export const guardStmt = (env: Env, kind: GuardKind, failWhen: string, ...binds:
 
 /**
  * 插件仍是读到的那次安装且已启用：放进插件数据写入的同一个 batch，与卸载、停用、卸载后重装并发时整批回滚，不留孤儿行。
- * 安装时间在升级与回滚时不变，卸载重装才会变。
+ * 实例号在同来源升级与回滚时不变，卸载重装、换来源与恢复备份都会换新。
  */
-export const pluginLiveGuardStmt = (env: Env, p: Pick<InstalledPlugin, 'id' | 'installedAt'>): D1PreparedStatement =>
-  guardStmt(env, 'live', "(SELECT installed_at FROM plugins WHERE id = ?1 AND status = 'enabled') IS NOT ?2", p.id, p.installedAt);
+export const pluginLiveGuardStmt = (env: Env, p: Pick<InstalledPlugin, 'id' | 'instance'>): D1PreparedStatement =>
+  guardStmt(env, 'live', "(SELECT instance FROM plugins WHERE id = ?1 AND status = 'enabled') IS NOT ?2", p.id, p.instance);
+
+/** 插件元数据自读取以来没有任何改动（安装、升级、授权、启停、恢复都会推进它）；配置保存与事件入队据此避免盖掉或绕过刚做的改动 */
+export const pluginRevGuardStmt = (env: Env, rev: number): D1PreparedStatement =>
+  guardStmt(env, 'cas', `(SELECT CAST(value AS INTEGER) FROM kv WHERE key = '${REV_KEY}') IS NOT ?1`, rev);
 
 /** 守卫失败的类型；其他错误返回 undefined */
 export function guardFailure(e: unknown): GuardKind | undefined {
@@ -157,6 +163,7 @@ const registry = new WeakMap<D1Database, { rev: number; plugins: InstalledPlugin
 
 interface PluginRow {
   id: string;
+  instance: string;
   version: string;
   tier: number;
   status: string;
@@ -191,6 +198,7 @@ function fromRow(r: PluginRow): InstalledPlugin {
   const lastError = valid ? r.last_error : 'invalid_manifest';
   return {
     id: r.id,
+    instance: r.instance,
     version: r.version,
     tier: (r.tier === 2 || r.tier === 3 ? r.tier : 1) as 1 | 2 | 3,
     // 停用的保持停用，升级到新版后不会被顺带打开
@@ -209,7 +217,7 @@ function fromRow(r: PluginRow): InstalledPlugin {
 
 export const pluginRowsStmt = (env: Env) =>
   env.DB.prepare(
-    `SELECT id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error
+    `SELECT id, instance, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error
      FROM plugins ORDER BY installed_at, id`,
   );
 
@@ -673,23 +681,23 @@ async function installOnce(env: Env, b: PluginBundle, source: InstallSource, opt
   const now = new Date().toISOString();
   const stmts = [
     ...(first ? pluginSchemaStmts(env) : []),
-    // 与读取之间有并发安装 / 升级：新装时行已出现、升级时版本或来源变了，整批回滚
+    // 与读取之间有并发安装 / 升级：新装时行已出现、升级时版本或安装实例变了，整批回滚
     prev
       ? guardStmt(
           env,
           'cas',
-          '(SELECT version FROM plugins WHERE id = ?1) IS NOT ?2 OR (SELECT source_type FROM plugins WHERE id = ?1) IS NOT ?3',
+          '(SELECT version FROM plugins WHERE id = ?1) IS NOT ?2 OR (SELECT instance FROM plugins WHERE id = ?1) IS NOT ?3',
           prev.id,
           prev.version,
-          prev.sourceType,
+          prev.instance,
         )
       : guardStmt(env, 'cas', '(SELECT id FROM plugins WHERE id = ?1) IS NOT NULL', manifest.id),
     ...(prev && upgrade?.versionChanged ? [snapshotStmt(env, prev.id, now)] : []),
     ...(await PluginAssetStore.writeStmts(env, items, { repair })),
     env.DB.prepare(
-      `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?12, ?6, ?7, ?8, ?9, ?9, ?10)
-       ON CONFLICT(id) DO UPDATE SET version = excluded.version, tier = excluded.tier, status = excluded.status, manifest = excluded.manifest,
+      `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error, instance)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?12, ?6, ?7, ?8, ?9, ?9, ?10, ?14)
+       ON CONFLICT(id) DO UPDATE SET instance = excluded.instance, version = excluded.version, tier = excluded.tier, status = excluded.status, manifest = excluded.manifest,
          source_type = excluded.source_type, source_ref = excluded.source_ref,
          user_config = CASE WHEN ?13 = 1 THEN ${stripHostGrantsSql('plugins.user_config')} ELSE plugins.user_config END,
          source_config = excluded.source_config, granted_caps = excluded.granted_caps, updated_at = excluded.updated_at, last_error = excluded.last_error`,
@@ -707,6 +715,7 @@ async function installOnce(env: Env, b: PluginBundle, source: InstallSource, opt
       sourceType,
       sourceRef,
       sourceChanged ? 1 : 0,
+      prev && !sourceChanged ? prev.instance : crypto.randomUUID(),
     ),
     // 并发新装把总数推过上限时整批回滚
     guardStmt(env, 'quota', '(SELECT COUNT(*) FROM plugins) > ?1', MAX_PLUGINS),
@@ -815,16 +824,17 @@ export async function rollbackPlugin(env: Env, id: string, b: { expectedCurrentV
       guardStmt(
         env,
         'cas',
-        "(SELECT version FROM plugins WHERE id = ?1) IS NOT ?2 OR (SELECT json_extract(previous, '$.savedAt') FROM plugins WHERE id = ?1) IS NOT ?3",
+        "(SELECT version FROM plugins WHERE id = ?1) IS NOT ?2 OR (SELECT json_extract(previous, '$.savedAt') FROM plugins WHERE id = ?1) IS NOT ?3 OR (SELECT instance FROM plugins WHERE id = ?1) IS NOT ?4",
         id,
         current.version,
         rev.savedAt,
+        current.instance,
       ),
       env.DB.prepare(
         // 用户配置留在 SQL 里处理：并发改的配置不被读取时的快照覆盖，换来源时只去掉宿主授权
         `UPDATE plugins SET version = ?2, tier = ?3, manifest = ?4, source_type = ?5, source_ref = ?6, source_config = ?7, granted_caps = ?8,
            user_config = CASE WHEN ?9 = 1 THEN ${stripHostGrantsSql('user_config')} ELSE user_config END, status = ?10, last_error = ?11, updated_at = ?12,
-           previous = NULL WHERE id = ?1`,
+           instance = ?13, previous = NULL WHERE id = ?1`,
       ).bind(
         id,
         rev.version,
@@ -838,6 +848,7 @@ export async function rollbackPlugin(env: Env, id: string, b: { expectedCurrentV
         status,
         cfg.ok ? null : 'invalid_config',
         now,
+        sourceChanged ? crypto.randomUUID() : current.instance,
       ),
       env.DB.prepare('DELETE FROM plugin_public_snapshots WHERE plugin_id = ?1').bind(id),
       dropMissingThemeStmt(env, id, rev.manifest),
@@ -876,36 +887,34 @@ export async function setPluginEnabled(env: Env, id: string, enabled: boolean): 
   return mustGet(env, id);
 }
 
+/** 宿主授权的改动：true 打开，false 关掉，缺省不动 */
+export type HostGrants = Partial<Record<(typeof HOST_CONFIG_KEYS)[number], boolean>>;
+
 /**
  * 改用户配置与密钥；新配置不合格时插件停用并记下原因（fail-closed）。
- * 通用配置接口（hostKeys 缺省）丢掉请求里的宿主开关并原样保留已有的那几项：只有专用接口传 hostKeys: true 才能改它们。
- * 与卸载、重装或换来源并发时整批不写：密钥不能留给同一 ID 的下一次安装或另一个来源。also：同一事务里的附带语句。
+ * config 整体替换插件自己的配置，其中的宿主开关一律丢弃；宿主开关只经 grants 逐项改，其余保持库里的现值。
+ * 读取之后插件元数据有任何改动（卸载、重装、换来源、恢复、别处改了授权）都整批不写，由用户重试：
+ * 密钥不能留给另一份安装，刚关掉的授权也不能被旧请求写回来。also：同一事务里的附带语句。
  */
 export async function setPluginConfig(
   env: Env,
   id: string,
-  b: { config?: unknown; secrets?: unknown },
-  opts: { hostKeys?: boolean; also?: D1PreparedStatement[] } = {},
+  b: { config?: unknown; secrets?: unknown; grants?: HostGrants },
+  also: D1PreparedStatement[] = [],
 ): Promise<InstalledPlugin> {
-  const p = await mustGet(env, id);
-  const userConfig =
-    b.config === undefined
-      ? p.userConfig
-      : opts.hostKeys === true
-        ? cleanConfig(b.config, 'config')
-        : { ...withoutHostGrants(cleanConfig(b.config, 'config')), ...hostGrantsOf(p.userConfig) };
+  const { rev, plugins } = await listPlugins(env);
+  const p = plugins.find((x) => x.id === id);
+  if (!p) throw bad('plugin not found', 'not_found', 404);
+  const userConfig: Record<string, unknown> =
+    b.config === undefined ? { ...p.userConfig } : { ...withoutHostGrants(cleanConfig(b.config, 'config')), ...hostGrantsOf(p.userConfig) };
+  for (const [k, on] of Object.entries(b.grants ?? {})) {
+    if (on === true) userConfig[k] = true;
+    else if (on === false) delete userConfig[k];
+  }
   const cfg = effectiveConfig({ ...p, userConfig });
   const now = new Date().toISOString();
   const stmts = [
-    guardStmt(
-      env,
-      'live',
-      'NOT EXISTS (SELECT 1 FROM plugins WHERE id = ?1 AND installed_at = ?2 AND source_type = ?3 AND source_ref IS ?4)',
-      id,
-      p.installedAt,
-      p.sourceType,
-      p.sourceRef ?? null,
-    ),
+    pluginRevGuardStmt(env, rev),
     cfg.ok
       ? env.DB.prepare(
           "UPDATE plugins SET user_config = ?2, updated_at = ?3, last_error = CASE WHEN last_error = 'invalid_config' THEN NULL ELSE last_error END WHERE id = ?1",
@@ -916,13 +925,13 @@ export async function setPluginConfig(
           now,
         ),
     ...secretStmts(env, id, b.secrets),
-    ...(opts.also ?? []),
+    ...also,
   ];
   try {
     await commit(env, stmts);
   } catch (e) {
     const kind = guardFailure(e);
-    if (kind === 'live') throw bad('plugin changed elsewhere', 'write_conflict', 409);
+    if (kind === 'cas') throw bad('plugin changed elsewhere', 'write_conflict', 409);
     if (kind === 'quota') throw bad('too many secrets', 'invalid_secrets');
     throw e;
   }
@@ -1061,8 +1070,8 @@ export async function readEntities(env: Env, entityType: string, entityId: strin
   );
 }
 
-/** 扩展数据的版本号对不上，整批已回滚；调用方据此回 409 */
-export const isEntityConflict = (e: unknown) => guardFailure(e) === 'cas';
+/** 扩展数据的版本号对不上，或插件在提交前被卸载、停用、换掉：整批已回滚；调用方据此回 409 */
+export const isEntityConflict = (e: unknown) => ['cas', 'live'].includes(guardFailure(e) ?? '');
 
 /**
  * 一条扩展数据的乐观锁写入：expectedVersion 缺省或 0 表示「此前不存在」。
@@ -1145,7 +1154,7 @@ export async function prepareEntityWrites(
       else errors.push(...r.issues.map((i) => ({ pluginId, section: sectionId, path: i.path, code: i.code })));
     }
     if (bytesOf(JSON.stringify(clean)) > ENTITY_MAX_BYTES) errors.push({ pluginId, path: '$', code: 'too-large' });
-    stmts.push(...entityCasStmts(env, pluginId, entityType, entityId, version, clean));
+    stmts.push(pluginLiveGuardStmt(env, p), ...entityCasStmts(env, pluginId, entityType, entityId, version, clean));
   }
   if (errors.length) return { ok: false, fieldErrors: errors };
   return { ok: true, stmts: stmts.length ? [...stmts, bumpPluginDataRevStmt(env)] : [] };

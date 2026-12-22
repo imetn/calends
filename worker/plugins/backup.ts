@@ -53,7 +53,7 @@ import {
 } from './store.ts';
 
 export interface BackupPlugins {
-  installed: Array<Omit<InstalledPlugin, 'sourceType'> & { sourceType: string }>;
+  installed: Array<Omit<InstalledPlugin, 'sourceType' | 'instance'> & { sourceType: string }>;
   entities: Array<{
     pluginId: string;
     entityType: string;
@@ -96,14 +96,10 @@ export interface BackupPluginSecret {
 
 /**
  * 与账本同一个 batch 读插件数据的语句，以及把结果整理成备份段（没有插件时返回 undefined）。
- * 插件表还没建时只在快照里复核这一点：准备之后恰好有首次安装提交，返回 stale，调用方重新导出。
+ * rev 为 0 表示插件表还没建；导出途中恰好首次安装时由 exportAll 的前后版本复核发现并重读。
  */
-export async function exportPluginSection(env: Env): Promise<{ stmts: D1PreparedStatement[]; read(rows: D1Result[]): BackupPlugins | undefined | 'stale' }> {
-  if ((await getPluginRev(env)) === 0)
-    return {
-      stmts: [env.DB.prepare(`SELECT 1 AS x FROM kv WHERE key = '${REV_KEY}'`)],
-      read: ([row]) => (row.results.length ? 'stale' : undefined),
-    };
+export function exportPluginSection(env: Env, rev: number): { stmts: D1PreparedStatement[]; read(rows: D1Result[]): BackupPlugins | undefined } {
+  if (rev === 0) return { stmts: [], read: () => undefined };
   return {
     stmts: [
       pluginRowsStmt(env),
@@ -135,7 +131,10 @@ export async function exportPluginSection(env: Env): Promise<{ stmts: D1Prepared
         activeTheme = null;
       }
       return {
-        installed: p.results.map(pluginFromRow),
+        installed: p.results.map((r) => {
+          const { instance: _instance, ...x } = pluginFromRow(r);
+          return x;
+        }),
         entities: e.results.map((r) => ({
           pluginId: r.plugin_id,
           entityType: r.entity_type,
@@ -453,8 +452,8 @@ export async function pluginRestoreStmts(
     const restoredSource = asSourceType(p.sourceType) === 'official' && !complete ? 'local' : asSourceType(p.sourceType);
     stmts.push(
       env.DB.prepare(
-        `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?12, ?13, ?6, ?7, ?8, ?9, ?10, ?11)`,
+        `INSERT INTO plugins (id, version, tier, status, manifest, source_type, source_ref, source_config, user_config, granted_caps, installed_at, updated_at, last_error, instance)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?12, ?13, ?6, ?7, ?8, ?9, ?10, ?11, ?14)`,
       ).bind(
         p.id,
         p.version,
@@ -469,6 +468,7 @@ export async function pluginRestoreStmts(
         lastError,
         restoredSource,
         restoredSource === 'registry' || restoredSource === 'github' ? (p.sourceRef ?? null) : null,
+        crypto.randomUUID(),
       ),
     );
   }

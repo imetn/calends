@@ -9,9 +9,17 @@ import { migrateRenewalRules } from '../shared/billing.ts';
 import { t } from '../shared/i18n.ts';
 import { restorablePublicPage } from '../shared/public-layout.ts';
 import { backupFileRows, exportFiles, type BackupFile } from './files.ts';
-import { getFx, getPeople, getSettings, restoreLedger } from './store.ts';
-import { retryIfSchemaAppeared } from './plugins/schema.ts';
-import { exportPluginSection, parsePluginSection, pluginRestoreStmts, type BackupPlugins, type BackupPluginSecret } from './plugins/backup.ts';
+import { getFx, getPeople, getRev, getSettings, restoreLedger } from './store.ts';
+import { WriteConflict } from './write-guard.ts';
+import { getPluginRev, retryIfSchemaAppeared } from './plugins/schema.ts';
+import {
+  exportPluginSecrets,
+  exportPluginSection,
+  parsePluginSection,
+  pluginRestoreStmts,
+  type BackupPlugins,
+  type BackupPluginSecret,
+} from './plugins/backup.ts';
 
 const BACKUP_FORMAT = 'calends-backup';
 /** 改名前的备份格式名，照样能导入 */
@@ -38,9 +46,25 @@ export interface Backup {
   pluginSecrets?: BackupPluginSecret[];
 }
 
-export async function exportAll(env: Env): Promise<Backup> {
+/** 导出期间账本或插件被改时最多重读几次 */
+const EXPORT_ATTEMPTS = 4;
+
+/**
+ * 导出整本。名册、设置、汇率与文件分几次读，前后核对账本与插件的版本号：中途有写入（尤其是整本恢复）就重读，
+ * 绝不产出混着两个状态的备份。secrets：带上插件密钥（只给加密自动备份用），与插件清单同属一次核对。
+ */
+export async function exportAll(env: Env, o: { secrets?: boolean } = {}): Promise<Backup> {
+  for (let attempt = 0; attempt < EXPORT_ATTEMPTS; attempt++) {
+    const [rev, pluginRev] = [await getRev(env), await getPluginRev(env)];
+    const out = await readAll(env, pluginRev, o.secrets === true);
+    if ((await getRev(env)) === rev && (await getPluginRev(env)) === pluginRev) return out;
+  }
+  throw new WriteConflict();
+}
+
+async function readAll(env: Env, pluginRev: number, withSecrets: boolean): Promise<Backup> {
   // 账本与插件数据在同一个 D1 batch 快照里读出，含插件数据时两边不会对不上
-  const plugin = await exportPluginSection(env);
+  const plugin = exportPluginSection(env, pluginRev);
   const [subs, methods, fxDaily, ...pluginRows] = (await env.DB.batch([
     env.DB.prepare('SELECT data FROM subscriptions ORDER BY id'),
     env.DB.prepare('SELECT data FROM methods ORDER BY id'),
@@ -48,8 +72,7 @@ export async function exportAll(env: Env): Promise<Backup> {
     ...plugin.stmts,
   ])) as [D1Result<{ data: string }>, D1Result<{ data: string }>, D1Result<{ date: string; rates: string; source: string }>, ...D1Result[]];
   const plugins = plugin.read(pluginRows);
-  // 准备与读取之间恰好第一次安装了插件：重新导出，绝不产出缺插件数据的备份
-  if (plugins === 'stale') return exportAll(env);
+  const pluginSecrets = plugins && withSecrets ? await exportPluginSecrets(env) : [];
   return {
     format: BACKUP_FORMAT,
     // 没有插件数据：与 v1.101.0 逐字节相同的 v4（自动备份的内容指纹不变，回滚旧版也能导入）
@@ -63,6 +86,7 @@ export async function exportAll(env: Env): Promise<Backup> {
     fxDaily: fxDaily.results.map((r) => ({ date: r.date, rates: JSON.parse(r.rates) as Record<string, number>, source: r.source })),
     files: await exportFiles(env),
     ...(plugins ? { plugins } : {}),
+    ...(pluginSecrets.length ? { pluginSecrets } : {}),
   };
 }
 

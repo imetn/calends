@@ -28,23 +28,24 @@ export const pluginSchemaStmts = (env: Env): D1PreparedStatement[] => [
   ...PLUGIN_MIGRATIONS.flatMap((m) => m.statements.map((s) => env.DB.prepare(s))),
 ];
 
-/** 事务守卫：插件表在读取之后被别处建好时让整批回滚（用核心的 write_cas，此时还没有插件表可用） */
+/** 事务守卫：插件表在读取之后被别处建好时让整批回滚。与建表语句撞同一个主键，两种情况是同一个错误 */
 export const stillWithoutSchemaStmt = (env: Env): D1PreparedStatement =>
-  env.DB.prepare(`INSERT INTO write_cas (ok) SELECT 0 WHERE EXISTS (SELECT 1 FROM kv WHERE key = '${REV_KEY}')`);
+  env.DB.prepare(`INSERT INTO kv (key, value, updated_at) SELECT key, value, updated_at FROM kv WHERE key = '${REV_KEY}'`);
+
+/** 只有首次建表撞车才是这个错误：约束失败说明整批已经回滚，重跑不会重复执行已提交的写入 */
+const isSchemaRace = (e: unknown) => /UNIQUE constraint failed: kv\.key/i.test(String((e as { message?: unknown })?.message ?? e));
 
 /**
  * 在「表还没建」的前提下写入；前提在提交前被别处的首次安装推翻时，重新准备并再写一次。
- * run 必须能整段重跑，并返回它是否以「还没建表」为前提。
+ * 其他错误（提交后响应丢失、提交后读取失败等）一律原样抛出：那时写入可能已经生效，重跑会盖掉别处的新改动。
  */
 export async function retryIfSchemaAppeared<T>(env: Env, run: (rev: number) => Promise<T>): Promise<T> {
   const rev = await getPluginRev(env);
   try {
     return await run(rev);
   } catch (e) {
-    if (rev !== 0) throw e;
-    const now = await getPluginRev(env).catch(() => 0);
-    if (now === 0) throw e;
-    return run(now);
+    if (rev !== 0 || !isSchemaRace(e)) throw e;
+    return run(await getPluginRev(env));
   }
 }
 
@@ -60,6 +61,8 @@ export async function upgradePluginSchema(env: Env, migrations = PLUGIN_MIGRATIO
     const next = version + 1;
     try {
       await env.DB.batch([
+        // 首条核对版本仍是读到的那个：并发冷启动时后到的整批回滚，同一条迁移绝不执行两次
+        env.DB.prepare(`INSERT INTO write_cas (ok) SELECT 0 WHERE (SELECT CAST(value AS INTEGER) FROM kv WHERE key = '${SCHEMA_KEY}') IS NOT ?1`).bind(version),
         ...m.statements.map((s) => env.DB.prepare(s)),
         env.DB.prepare(`UPDATE kv SET value = ?1, updated_at = datetime('now') WHERE key = '${SCHEMA_KEY}'`).bind(String(next)),
       ]);

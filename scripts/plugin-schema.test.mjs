@@ -27,8 +27,10 @@ import {
   SECRET_MAX,
   getPlugin,
   installBundle,
+  isEntityConflict,
   listPlugins,
   pluginsDormant,
+  prepareEntityWrites,
   previewBundle,
   readEntities,
   readSecrets,
@@ -38,7 +40,7 @@ import {
   uninstallPlugin,
 } from '../worker/plugins/store.ts';
 import { pluginChannels } from '../worker/plugins/webhook.ts';
-import { getRev, loadState, upsert } from '../worker/store.ts';
+import { getRev, loadState, putKv, upsert } from '../worker/store.ts';
 
 const hook = registerHooks({
   load(url, ctx, next) {
@@ -191,16 +193,37 @@ test('不用插件：读写账本、每个插件接口、备份、恢复、定�
   assert.equal(await getPluginRev(env), 0);
 
   const jobs = [];
+  // 定时任务：一条 SQL 也不碰插件表，插件相关步骤没有报错
+  const touched = [];
+  const watched = {
+    ...env,
+    DB: {
+      batch: (st) => env.DB.batch(st),
+      prepare: (sql) => {
+        if (/\b(FROM|INTO|UPDATE|TABLE)\s+plugin/i.test(sql)) touched.push(sql);
+        return env.DB.prepare(sql);
+      },
+    },
+  };
+  const errors = [];
+  const realError = console.error;
+  console.error = (...a) => errors.push(a.map(String).join(' '));
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => {
     throw new Error('offline');
   };
   try {
-    await worker.scheduled({ scheduledTime: Date.parse('2026-06-15T05:00:00Z'), cron: '0 * * * *' }, env, { waitUntil: (p) => jobs.push(p) });
+    await worker.scheduled({ scheduledTime: Date.parse('2026-06-15T05:00:00Z'), cron: '0 * * * *' }, watched, { waitUntil: (p) => jobs.push(p) });
     await Promise.allSettled(jobs);
   } finally {
     globalThis.fetch = realFetch;
+    console.error = realError;
   }
+  assert.deepEqual(touched, []);
+  assert.deepEqual(
+    errors.filter((e) => /plugin|no such table/i.test(e)),
+    [],
+  );
   assert.deepEqual(await traces(env), []);
 
   // 市场缓存存核心 kv：逛过市场也不建表，不算装过插件
@@ -297,14 +320,15 @@ test('结构升级：没有插件表的库跳过；有的按顺序补，失败�
   assert.equal((await env.DB.prepare('SELECT fictional FROM plugin_blobs').all()).results.length, 1);
 });
 
-test('回归：保存密钥途中插件被卸载（或又重装）时整批不写，同一 ID 的新安装读不到旧密钥', async () => {
+test('回归：保存密钥途中插件被卸载（或又重装）时整批不写，同一 ID 的新安装读不到旧密钥', async (t) => {
   const id = 'dev.fictional.page';
+  // 冻结时钟：同一毫秒里卸载重装也要认得出来
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-06-15T00:00:00Z') });
   for (const again of [false, true]) {
     const env = await freshEnv(`secret-race-${again}`);
     await installBundle(env, bundle());
     const race = hooked(env, /INSERT INTO plugin_secrets/, async () => {
       await uninstallPlugin(env, id);
-      await new Promise((r) => setTimeout(r, 5));
       if (again) await installBundle(env, bundle());
     });
     await rejects(setPluginConfig(race, id, { secrets: { token: 'fictional-secret' } }), 409, 'write_conflict');
@@ -336,4 +360,156 @@ test('回归：换来源后旧死信不能再被重试', async () => {
     .run();
   await installBundle(env, bundle({ version: '1.1.0' }), { sourceType: 'github', sourceRef: 'github:fictional/page@v1.1.0' }, { acceptSourceChange: true });
   assert.equal(await retryOutbox(env, id), 0);
+});
+
+test('回归：恢复已提交但响应丢失时不再重跑，不盖掉别处的新改动；安装提交后读取失败也不误报', async () => {
+  const src = await freshEnv('lost-src');
+  await upsert(src, 'subscriptions', 's1', sub('s1'));
+  await installBundle(src, bundle());
+  const b = parseBackup(JSON.parse(JSON.stringify(await exportAll(src))));
+  const env = await freshEnv('lost-dst');
+  const lost = {
+    ...env,
+    DB: {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: async (st) => {
+        const out = await env.DB.batch(st);
+        if (!st.some((q) => /CREATE TABLE plugins/.test(q.sql))) return out;
+        await upsert(env, 'subscriptions', 's2', sub('s2'));
+        throw new Error('fictional connection lost');
+      },
+    },
+  };
+  await assert.rejects(restoreAll(lost, b), /connection lost/);
+  assert.deepEqual((await loadState(env, false)).subscriptions.map((x) => x.id).sort(), ['s1', 's2']);
+
+  const fresh = await freshEnv('lost-install');
+  let done = false;
+  const flaky = {
+    ...fresh,
+    DB: {
+      prepare: (sql) => {
+        if (done && /plugins:rev/.test(sql)) throw new Error('fictional read failure');
+        return fresh.DB.prepare(sql);
+      },
+      batch: async (st) => {
+        const out = await fresh.DB.batch(st);
+        done = true;
+        return out;
+      },
+    },
+  };
+  await assert.rejects(installBundle(flaky, bundle()), /fictional read failure/);
+  assert.equal((await listPlugins(fresh)).plugins.length, 1);
+});
+
+test('回归：旧请求不能把刚关掉的授权写回来，也不能把密钥写进恢复后的插件', async () => {
+  const id = 'dev.fictional.page';
+  const env = await freshEnv('grant-race');
+  await installBundle(env, bundle());
+  await setPluginConfig(env, id, { config: { a: 1 }, grants: { outboxEnabled: true } });
+  const off = hooked(env, /UPDATE plugins SET user_config/, () => setPluginConfig(env, id, { grants: { outboxEnabled: false } }));
+  await rejects(setPluginConfig(off, id, { config: { a: 2 } }), 409, 'write_conflict');
+  assert.deepEqual((await getPlugin(env, id)).userConfig, { a: 1 });
+  // 配置接口写不到授权，也不影响现有授权
+  await setPluginConfig(env, id, { grants: { mcpReadEnabled: true } });
+  await setPluginConfig(env, id, { config: { a: 3, outboxEnabled: true, mcpReadEnabled: false } });
+  assert.deepEqual((await getPlugin(env, id)).userConfig, { a: 3, mcpReadEnabled: true });
+
+  const b = parseBackup(JSON.parse(JSON.stringify(await exportAll(env))));
+  assert.equal(JSON.stringify(b).includes('instance'), false);
+  const restoring = hooked(env, /INSERT INTO plugin_secrets/, () => restoreAll(env, b));
+  await rejects(setPluginConfig(restoring, id, { secrets: { token: 'fictional-secret' } }), 409, 'write_conflict');
+  assert.deepEqual(await readSecrets(env, id), {});
+});
+
+test('回归：订阅扩展数据提交前插件被卸载或重装，订阅与扩展数据都不写', async () => {
+  const id = 'dev.fictional.page';
+  const ext = {
+    capabilities: { data: [], writes: ['plugin:entity'], contexts: ['app'], egress: [] },
+    contributes: {
+      surfaces: [{ id: 'main', slot: 'nav.page', title: 'Main' }],
+      editorSections: [
+        { id: 'warranty', title: 'Warranty', schema: { type: 'object', properties: { months: { type: 'integer' } }, additionalProperties: false } },
+      ],
+    },
+  };
+  for (const again of [false, true]) {
+    const env = await freshEnv(`entity-race-${again}`);
+    await upsert(env, 'subscriptions', 's1', sub('s1'));
+    await installBundle(env, bundle(ext));
+    const w = await prepareEntityWrites(env, 'subscription', 's1', { [id]: { data: { warranty: { months: 3 } } } });
+    assert.equal(w.ok, true, JSON.stringify(w));
+    await uninstallPlugin(env, id);
+    if (again) await installBundle(env, bundle(ext));
+    await assert.rejects(upsert(env, 'subscriptions', 's1', sub('s1x'), undefined, w.stmts), isEntityConflict);
+    assert.equal((await loadState(env, false)).subscriptions[0].name, 'Fictional s1');
+    assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_data').first()).n, 0);
+  }
+});
+
+test('回归：导出途中整本被恢复或插件换来源时重读，不产出混着两个状态的备份', async () => {
+  const make = async (name, tz) => {
+    const e = await freshEnv(name);
+    await upsert(e, 'subscriptions', name, sub(name));
+    await putKv(e, 'settings', { ...(await loadState(e, false)).settings, timezone: tz });
+    await installBundle(e, bundle());
+    return e;
+  };
+  const other = parseBackup(JSON.parse(JSON.stringify(await exportAll(await make('ledger-b', 'Asia/Tokyo')))));
+  const env = await make('ledger-a', 'Europe/Paris');
+  /** 第一次读完订阅后跑 hook */
+  const afterRead = (hook) => {
+    let fired = false;
+    return {
+      ...env,
+      DB: {
+        prepare: (sql) => env.DB.prepare(sql),
+        batch: async (st) => {
+          const out = await env.DB.batch(st);
+          if (!fired && st.some((q) => /SELECT data FROM subscriptions/.test(q.sql))) {
+            fired = true;
+            await hook();
+          }
+          return out;
+        },
+      },
+    };
+  };
+  const mixed = await exportAll(afterRead(() => restoreAll(env, other)));
+  assert.deepEqual([mixed.subscriptions[0].id, mixed.settings.timezone, mixed.plugins.installed.length], ['ledger-b', 'Asia/Tokyo', 1]);
+  // 密钥与插件清单同属一次核对
+  const id = 'dev.fictional.page';
+  await setPluginConfig(env, id, { secrets: { token: 'fictional-old' } });
+  const swapped = await exportAll(
+    afterRead(async () => {
+      await installBundle(env, bundle({ version: '2.0.0' }), { sourceType: 'github', sourceRef: 'github:fictional/page@v2.0.0' }, { acceptSourceChange: true });
+      await setPluginConfig(env, id, { secrets: { token: 'fictional-new' } });
+    }),
+    { secrets: true },
+  );
+  assert.deepEqual([swapped.plugins.installed[0].version, swapped.pluginSecrets[0].value], ['2.0.0', 'fictional-new']);
+  // 一直有人在写：明确失败，不给出不一致的备份
+  let n = 0;
+  const busy = {
+    ...env,
+    DB: {
+      prepare: (sql) => env.DB.prepare(sql),
+      batch: async (st) => {
+        const out = await env.DB.batch(st);
+        await upsert(env, 'methods', 'm', { id: 'm', name: `Fictional ${n++}` });
+        return out;
+      },
+    },
+  };
+  await assert.rejects(exportAll(busy), (e) => e.code === 'write_conflict');
+});
+
+test('回归：两个冷启动同时升级插件结构，同一条数据迁移只执行一次', async () => {
+  const env = await freshEnv('upgrade-race');
+  await installBundle(env, bundle());
+  const next = [...PLUGIN_MIGRATIONS, { name: '0002_fictional.sql', statements: ['UPDATE plugins SET record_rows = record_rows + 1'] }];
+  const race = hooked(env, /record_rows = record_rows \+ 1/, () => upgradePluginSchema(env, next));
+  await upgradePluginSchema(race, next);
+  assert.equal((await env.DB.prepare('SELECT record_rows AS n FROM plugins').first()).n, 1);
 });

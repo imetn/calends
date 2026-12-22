@@ -602,10 +602,9 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
       if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'invalid enabled', 'invalid_request');
       if (b.enabled && !p.manifest.contributes.remote?.outbox) throw new HttpError(409, 'plugin does not provide outbox', 'hook_unavailable');
       if (b.enabled) await assertNotRevoked(env, id);
-      const { outboxEnabled: _prev, ...rest } = p.userConfig;
       // 关闭投递时在同一个事务里清掉尚未发出的待投递快照，防止日后重新打开时把旧数据发出去
       const also = b.enabled ? [] : [env.DB.prepare("DELETE FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(id)];
-      const updated = await setPluginConfig(env, id, { config: b.enabled ? { ...rest, outboxEnabled: true } : rest }, { hostKeys: true, also });
+      const updated = await setPluginConfig(env, id, { grants: { outboxEnabled: b.enabled } }, also);
       return json({ plugin: await view(env, updated) });
     }
   }
@@ -619,10 +618,9 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     if (b.readEnabled && !p.manifest.contributes.collections?.some((c) => c.mcpReadable))
       throw new HttpError(409, 'plugin has no MCP-readable collections', 'hook_unavailable');
     if (b.readEnabled) await assertNotRevoked(env, id);
-    const { mcpReadEnabled: _r, mcpAllowWriteToken: _w, ...rest } = p.userConfig;
-    const allowWrite = b.readEnabled && (b.allowWriteToken ?? p.userConfig.mcpAllowWriteToken === true) === true;
-    const config = { ...rest, ...(b.readEnabled ? { mcpReadEnabled: true } : {}), ...(allowWrite ? { mcpAllowWriteToken: true } : {}) };
-    return json({ plugin: await view(env, await setPluginConfig(env, id, { config }, { hostKeys: true })) });
+    // 关掉只读授权时写令牌放行一并关掉；没带写令牌选项时保持现值
+    const grants = { mcpReadEnabled: b.readEnabled, mcpAllowWriteToken: b.readEnabled ? b.allowWriteToken : false };
+    return json({ plugin: await view(env, await setPluginConfig(env, id, { grants })) });
   }
   if (rest === 'webhook/test' && method === 'POST') {
     const b = await asObject(req);

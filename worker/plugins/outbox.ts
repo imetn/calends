@@ -9,11 +9,11 @@ import type { AppState } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
 import { EgressError } from '../egress.ts';
 import { HttpError } from '../http.ts';
-import { getRev, loadState } from '../store.ts';
+import { loadState } from '../store.ts';
 import { knownRevokedIds } from './github.ts';
 import { callRemote, hasRemoteHook } from './remote.ts';
 import { OUTBOX_REV_KEY } from './schema.ts';
-import { listPlugins, type InstalledPlugin } from './store.ts';
+import { guardFailure, guardStmt, listPlugins, pluginRevGuardStmt, type InstalledPlugin } from './store.ts';
 
 /** 每轮定时任务最多投递几次：每次投递是一个子请求，免费版每次调用总共只有 50 个 */
 export const OUTBOX_BUDGET = 10;
@@ -28,68 +28,61 @@ const enc = new TextEncoder();
 /** 用户亲手打开了事件投递的 Tier 3 插件 */
 export const outboxEnabled = (p: InstalledPlugin) => hasRemoteHook(p, 'outbox') && p.userConfig.outboxEnabled === true;
 
-/** 打开了投递且未被吊销的插件；吊销名单读不到时一个都不投（fail-closed） */
-async function optedIn(env: Env): Promise<InstalledPlugin[]> {
-  try {
-    const on = (await listPlugins(env)).plugins.filter(outboxEnabled);
-    if (!on.length) return [];
-    const revoked = await knownRevokedIds(env);
-    return on.filter((p) => !revoked.has(p.id));
-  } catch {
-    return [];
-  }
+/** 打开了投递且未被吊销的插件，以及读到它们时的插件版本号；读库或读吊销名单失败时抛出，本轮不投也不推进游标 */
+async function optedIn(env: Env): Promise<{ rev: number; plugins: InstalledPlugin[] }> {
+  const { rev, plugins } = await listPlugins(env);
+  const on = plugins.filter(outboxEnabled);
+  if (!on.length) return { rev, plugins: [] };
+  const revoked = await knownRevokedIds(env);
+  return { rev, plugins: on.filter((p) => !revoked.has(p.id)) };
+}
+
+/** 把一个事件排进订阅了它的插件的队列。数据按各插件授权投影（cron 上下文）；超过 256 KiB 时只发事件本身 */
+function eventStmts(env: Env, plugins: InstalledPlugin[], eventType: OutboxEvent, state: AppState, detail: Record<string, unknown>, now: number) {
+  const at = new Date(now).toISOString();
+  const today = todayIn(state.settings.timezone);
+  return plugins
+    .filter((p) => p.manifest.contributes.remote!.outbox!.events.includes(eventType))
+    .map((p) => {
+      // 只有声明了 cron 上下文的插件才拿得到账本投影；否则只发事件本身
+      const data = maskForPlugin(state, p.grantedCaps.contexts.includes('cron') ? p.grantedCaps.data : [], 'cron', { today });
+      let payload = JSON.stringify({ event: eventType, at, data, detail });
+      if (enc.encode(payload).byteLength > PAYLOAD_MAX_BYTES) payload = JSON.stringify({ event: eventType, at, truncated: true });
+      return env.DB.prepare(
+        `INSERT INTO plugin_outbox (id, plugin_id, event_type, payload, status, attempts, next_at, created_at, updated_at)
+         SELECT ?1, ?2, ?3, ?4, 'pending', 0, ?5, ?5, ?5
+         WHERE (SELECT COUNT(*) FROM plugin_outbox WHERE plugin_id = ?2 AND status = 'pending') < ?6`,
+      ).bind(crypto.randomUUID(), p.id, eventType, payload, at, OUTBOX_MAX_PENDING);
+    });
 }
 
 /**
- * 把一个事件排进所有订阅了它的插件的队列。数据按各插件授权投影（cron 上下文）；超过 256 KiB 时只发事件本身。
- * 返回写入的行数；没有打开投递的插件时为 0，且不碰数据库。
+ * 定时任务：账本自上次投递以来有改动时排一条 ledger.changed；没有打开投递的插件时什么都不做。返回写入的行数。
+ * 投递游标与入队同一个事务，并核对两件事：插件元数据没变（换来源、关投递之后，旧授权算出的数据不得再入队），
+ * 游标没变（两个定时任务同时跑只排一次）。任一不符整批不写，留给下一轮。游标是运行状态，不推进 plugin_rev，也不进备份。
  */
-export async function enqueuePluginEvent(
-  env: Env,
-  eventType: OutboxEvent,
-  state: AppState,
-  detail?: Record<string, unknown>,
-  now = Date.now(),
-  /** 与入队同一个事务提交的语句（投递游标） */
-  also: D1PreparedStatement[] = [],
-): Promise<number> {
-  const targets = (await optedIn(env)).filter((p) => p.manifest.contributes.remote!.outbox!.events.includes(eventType));
-  if (!targets.length) {
-    if (also.length) await env.DB.batch(also);
-    return 0;
-  }
-  const at = new Date(now).toISOString();
-  const today = todayIn(state.settings.timezone);
-  const stmts: D1PreparedStatement[] = [];
-  for (const p of targets) {
-    // 只有声明了 cron 上下文的插件才拿得到账本投影；否则只发事件本身
-    const data = maskForPlugin(state, p.grantedCaps.contexts.includes('cron') ? p.grantedCaps.data : [], 'cron', { today });
-    let payload = JSON.stringify({ event: eventType, at, data, ...(detail ? { detail } : {}) });
-    if (enc.encode(payload).byteLength > PAYLOAD_MAX_BYTES) payload = JSON.stringify({ event: eventType, at, truncated: true });
-    stmts.push(
-      env.DB.prepare(
-        `INSERT INTO plugin_outbox (id, plugin_id, event_type, payload, status, attempts, next_at, created_at, updated_at)
-         SELECT ?1, ?2, ?3, ?4, 'pending', 0, ?5, ?5, ?5
-         WHERE (SELECT COUNT(*) FROM plugin_outbox WHERE plugin_id = ?2 AND status = 'pending') < ?6
-           AND EXISTS (SELECT 1 FROM plugins WHERE id = ?2)`,
-      ).bind(crypto.randomUUID(), p.id, eventType, payload, at, OUTBOX_MAX_PENDING),
-    );
-  }
-  const res = await env.DB.batch([...stmts, ...also]);
-  return res.slice(0, stmts.length).reduce((n, r) => n + Number(r.meta?.changes ?? 0), 0);
-}
-
-/** 定时任务：账本自上次投递以来有改动时排一条 ledger.changed；没有打开投递的插件时什么都不做 */
 export async function scheduledPluginEvents(env: Env, now = Date.now()): Promise<number> {
-  if (!(await optedIn(env)).length) return 0;
-  const rev = await getRev(env);
-  const row = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind(OUTBOX_REV_KEY).first<{ value: string }>();
-  if (row && Number(row.value) === rev) return 0;
-  // 投递游标与入队同一个事务：中途失败不会重复排同一次改动。它是运行状态，不推进 plugin_rev，也不进备份
-  const cursor = env.DB.prepare(
-    "INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-  ).bind(OUTBOX_REV_KEY, String(rev));
-  return enqueuePluginEvent(env, 'ledger.changed', await loadState(env, false), { rev }, now, [cursor]);
+  const { rev: pluginRev, plugins } = await optedIn(env);
+  if (!plugins.length) return 0;
+  const state = await loadState(env, false);
+  const rev = state.rev;
+  const cursor = await env.DB.prepare('SELECT value FROM kv WHERE key = ?1').bind(OUTBOX_REV_KEY).first<{ value: string }>();
+  if (cursor && Number(cursor.value) === rev) return 0;
+  const stmts = eventStmts(env, plugins, 'ledger.changed', state, { rev }, now);
+  try {
+    const res = await env.DB.batch([
+      pluginRevGuardStmt(env, pluginRev),
+      guardStmt(env, 'cas', '(SELECT value FROM kv WHERE key = ?1) IS NOT ?2', OUTBOX_REV_KEY, cursor?.value ?? null),
+      ...stmts,
+      env.DB.prepare(
+        "INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+      ).bind(OUTBOX_REV_KEY, String(rev)),
+    ]);
+    return res.slice(2, 2 + stmts.length).reduce((n, r) => n + Number(r.meta?.changes ?? 0), 0);
+  } catch (e) {
+    if (guardFailure(e) === 'cas') return 0;
+    throw e;
+  }
 }
 
 export interface FlushResult {
@@ -117,7 +110,7 @@ export const backoffMs = (attempts: number) => OUTBOX_BACKOFF_MS[Math.min(Math.m
  */
 export async function flushPluginOutbox(env: Env, now = Date.now()): Promise<FlushResult> {
   const result: FlushResult = { delivered: 0, retried: 0, dead: 0, deferred: 0 };
-  const plugins = await optedIn(env);
+  const { plugins } = await optedIn(env);
   if (!plugins.length) return result;
   const byId = new Map(plugins.map((p) => [p.id, p]));
   const nowIso = new Date(now).toISOString();

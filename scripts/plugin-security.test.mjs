@@ -32,7 +32,6 @@ import {
   OUTBOX_BUDGET,
   OUTBOX_MAX_ATTEMPTS,
   clearOutbox,
-  enqueuePluginEvent,
   flushPluginOutbox,
   retryOutbox,
   scheduledPluginEvents,
@@ -384,9 +383,14 @@ test('安全审查回归：已吊销的远程插件，备份、汇率、提醒�
 });
 
 // ---------- outbox ----------
+/** 改一次账本再跑一轮定时排队，返回排进的条数 */
+let edits = 0;
+const editAndEnqueue = async (env, now) => {
+  await upsert(env, 'methods', 'fictional-card', { id: 'fictional-card', name: `Fictional ${++edits}` });
+  return scheduledPluginEvents(env, now);
+};
 test('事件投递：没有插件打开投递时一行都不写', async () => {
   const env = await freshEnv('outbox-off');
-  assert.equal(await enqueuePluginEvent(env, 'ledger.changed', await loadState(env, false)), 0);
   assert.equal(await scheduledPluginEvents(env), 0);
   await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
   // 装了但用户没亲手打开
@@ -402,23 +406,22 @@ test('事件投递：没有插件打开投递时一行都不写', async () => {
 test('事件投递：每轮最多 10 次，失败退避，5 次后转死信，可重试与清空', async () => {
   const env = await freshEnv('outbox');
   const p = await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
-  await setPluginConfig(env, p.id, { config: { outboxEnabled: true } }, { hostKeys: true });
-  // 游标与入队同一个事务：提交失败时两样都不留，下一轮照常补排且只排一次
+  await setPluginConfig(env, p.id, { grants: { outboxEnabled: true } });
+  // 游标与入队同一个事务：游标写入失败时排队也不留，下一轮照常补排且只排一次
   const broken = {
     ...env,
     DB: {
-      prepare: (sql) => env.DB.prepare(sql),
-      batch: (st) =>
-        env.DB.batch(
-          st.some((q) => /plugins:outbox_rev|INSERT INTO plugin_outbox/.test(q.sql)) ? [...st, env.DB.prepare('INSERT INTO no_such_table VALUES (1)')] : st,
-        ),
+      batch: (st) => env.DB.batch(st),
+      prepare: (sql) => env.DB.prepare(/^INSERT INTO kv .*DO UPDATE/s.test(sql) ? 'INSERT INTO no_such_table VALUES (?1, ?2)' : sql),
     },
   };
   await assert.rejects(scheduledPluginEvents(broken), /no_such_table/);
-  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n, 0);
-  assert.equal(await env.DB.prepare("SELECT value FROM kv WHERE key = 'plugins:outbox_rev'").first(), null);
-  const st = await loadState(env, false);
-  for (let i = 0; i < 12; i++) assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i }), 1);
+  const queued = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n;
+  assert.equal(await queued(), 0);
+  assert.equal(await scheduledPluginEvents(env), 1);
+  assert.equal(await scheduledPluginEvents(env), 0);
+  assert.equal(await queued(), 1);
+  for (let i = 1; i < 12; i++) assert.equal(await editAndEnqueue(env), 1);
   let t0 = Date.now() + 1000;
   mockRemote(() => jsonRes({ ok: true }));
   const first = await flushPluginOutbox(env, t0);
@@ -426,7 +429,7 @@ test('事件投递：每轮最多 10 次，失败退避，5 次后转死信，�
   assert.equal(calls.length, OUTBOX_BUDGET);
   assert.equal((await flushPluginOutbox(env, t0)).delivered, 2);
 
-  await enqueuePluginEvent(env, 'ledger.changed', st, { failing: true }, t0);
+  await editAndEnqueue(env, t0);
   mockRemote(() => jsonRes({ error: 'fictional' }, 400));
   for (let attempt = 1; attempt <= OUTBOX_MAX_ATTEMPTS; attempt++) {
     const r = await flushPluginOutbox(env, t0);
@@ -446,6 +449,64 @@ test('事件投递：每轮最多 10 次，失败退避，5 次后转死信，�
   await env.DB.prepare("UPDATE plugin_outbox SET status = 'dead'").run();
   assert.equal(await clearOutbox(env, p.id), 1);
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n, 0);
+});
+
+test('回归：换来源、关投递、读取失败与两个定时任务并发时，事件不错发、不漏发、不重复', async () => {
+  const outbox = { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } };
+  const armed = async (name) => {
+    const env = await freshEnv(name);
+    const p = await installRemote(env, outbox);
+    await setPluginConfig(env, p.id, { grants: { outboxEnabled: true } });
+    return { env, p };
+  };
+  const rows = async (env) => (await env.DB.prepare('SELECT COUNT(*) AS n FROM plugin_outbox').first()).n;
+  /** 算好投影、提交之前跑 hook */
+  const before = (env, hook) => {
+    let fired = false;
+    return {
+      ...env,
+      DB: {
+        prepare: (sql) => env.DB.prepare(sql),
+        batch: async (st) => {
+          if (!fired && st.some((q) => /INSERT INTO plugin_outbox/.test(q.sql))) {
+            fired = true;
+            await hook();
+          }
+          return env.DB.batch(st);
+        },
+      },
+    };
+  };
+  // 换来源：旧授权算出的数据不得进新来源的队列
+  const a = await armed('outbox-source');
+  const next = { manifest: { ...a.p.manifest, version: '9.0.0' }, acceptRiskExpansion: true };
+  const src = { sourceType: 'github', sourceRef: 'github:fictional/remote@v9.0.0' };
+  assert.equal(await scheduledPluginEvents(before(a.env, () => installBundle(a.env, next, src, { acceptSourceChange: true }))), 0);
+  assert.equal(await rows(a.env), 0);
+  // 关投递：不再入队；重新打开后这次改动仍会补排
+  const b = await armed('outbox-off-race');
+  assert.equal(await scheduledPluginEvents(before(b.env, () => setPluginConfig(b.env, b.p.id, { grants: { outboxEnabled: false } }))), 0);
+  assert.equal(await rows(b.env), 0);
+  await setPluginConfig(b.env, b.p.id, { grants: { outboxEnabled: true } });
+  assert.equal(await scheduledPluginEvents(b.env), 1);
+  // 两个定时任务同时跑：同一次改动只排一条
+  const c = await armed('outbox-twice');
+  assert.equal(await scheduledPluginEvents(before(c.env, () => scheduledPluginEvents(c.env))), 0);
+  assert.equal(await rows(c.env), 1);
+  // 读插件失败：报错且不推进游标，下一轮补排
+  const d = await armed('outbox-read');
+  const unreadable = {
+    ...d.env,
+    DB: {
+      batch: (st) => d.env.DB.batch(st),
+      prepare: (sql) => {
+        if (/plugins:rev/.test(sql)) throw new Error('fictional read failure');
+        return d.env.DB.prepare(sql);
+      },
+    },
+  };
+  await assert.rejects(scheduledPluginEvents(unreadable), /fictional read failure/);
+  assert.equal(await scheduledPluginEvents(d.env), 1);
 });
 
 // ---------- 注册表签名 ----------
@@ -539,9 +600,8 @@ test('双审回归：未授权插件禁读 KV、提案禁改历史锚点、伪�
   assert.equal(await verifyRemoteSignature('', new Headers(), '{}'), false);
 
   // 5. 关闭 outbox 时清理该插件 pending 待发队列
-  await setPluginConfig(env, remote.id, { config: { outboxEnabled: true } }, { hostKeys: true });
-  const st = await loadState(env, false);
-  await enqueuePluginEvent(env, 'ledger.changed', st, { rev: st.rev });
+  await setPluginConfig(env, remote.id, { grants: { outboxEnabled: true } });
+  assert.equal(await editAndEnqueue(env), 1);
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM plugin_outbox WHERE plugin_id = ?1 AND status = 'pending'").bind(remote.id).first()).n, 1);
   const disableRes = await pluginRoutes(
     new Request(`https://ledger.example/api/plugins/${remote.id}/outbox/enabled`, {
@@ -560,15 +620,14 @@ test('回归：已吊销的插件不再收到事件投递，也不能重新打�
   const url = 'https://registry.fictional.example/official.json';
   const env = { ...(await freshEnv('outbox-revoked')), PLUGIN_OFFICIAL_REGISTRY_URL: url };
   const p = await installRemote(env, { outbox: { endpoint: 'https://remote.example.com/events', events: ['ledger.changed'] } });
-  await setPluginConfig(env, p.id, { config: { outboxEnabled: true } }, { hostKeys: true });
-  const st = await loadState(env, false);
-  assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i: 1 }), 1);
+  await setPluginConfig(env, p.id, { grants: { outboxEnabled: true } });
+  assert.equal(await editAndEnqueue(env), 1);
   await writeMetaJson(env, 'official_registry', { cachedAt: new Date().toISOString(), registry: { url, entries: [], skippedCount: 0, revokedIds: [p.id] } });
   // 排队中的事件也不发出
   mockRemote(() => jsonRes({ ok: true }));
   assert.deepEqual(await flushPluginOutbox(env, Date.now() + 1000), { delivered: 0, retried: 0, dead: 0, deferred: 0 });
   assert.equal(calls.length, 0);
-  assert.equal(await enqueuePluginEvent(env, 'ledger.changed', st, { i: 2 }), 0);
+  assert.equal(await editAndEnqueue(env), 0);
   // 关掉之后不能再打开
   const put = (enabled) =>
     pluginRoutes(
