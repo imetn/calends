@@ -658,6 +658,111 @@ function annualizedPrice(price: number, cycle: Cycle): number {
   return Number.isFinite(days) && days > 0 ? (price * DAYS_PER_YEAR) / days : NaN;
 }
 
+const pricingDay = (c: Charge) => (isPostpaid(c.sub) ? (c.serviceDate ?? c.date) : c.date);
+
+/**
+ * 生效后 12 个月内仍有后续排期调价、首期优惠到期或顺接阶段切换时，按实际排期扣款累计满一年成本，
+ * 避免仅把首次新价简单年化而忽略同年后续已排期价格（例如保险首期与其余 11 期金额不同）。
+ * 覆盖不足一年、阶段中途切换/重叠/断档、含未确认计划阶段、存在暂停/赠送/附赠缺口、跨币种或转为买断/免费附赠时返回 undefined，回退单价年化。
+ */
+function scheduledNextAnnual(
+  s: Subscription,
+  cur: Subscription,
+  best: { kind: UpcomingPriceChange['kind']; date: string; planned?: boolean; nextPrice: number; nextCurrency: string; nextCycle: Cycle },
+  today: string,
+): number | undefined {
+  const firstDays = cycleDays(best.nextCycle);
+  if (!Number.isFinite(firstDays) || firstDays <= 0 || best.date >= '9998-01-01') return undefined;
+
+  const vs = phaseSubs(s);
+  const startIdx = best.kind === 'phase' ? vs.findIndex((v) => v.start === best.date) : vs.findIndex((v) => v.start === cur.start);
+  if (startIdx < 0) return undefined;
+  const tail = vs.slice(startIdx);
+  const firstPhase = tail[0];
+  const hasLaterChange =
+    tail.length > 1 || (firstPhase.intro != null && firstPhase.intro.until > best.date) || !!firstPhase.priceHistory?.some((h) => h.from > best.date);
+  if (!hasLaterChange) return undefined;
+
+  const scheduleOf = (v: Subscription) => (isSeparate(v) ? billsOnly(v) : v);
+  const findTo = addFutureDays(best.date, Math.ceil(firstDays) * 2 + (firstPhase.renewalOffsetDays ?? 0) + 10);
+  const first = chargesBetween(scheduleOf(firstPhase), best.date, findTo, today)
+    .filter((c) => !c.kind && pricingDay(c) >= best.date)
+    .sort((a, b) => pricingDay(a).localeCompare(pricingDay(b)) || a.date.localeCompare(b.date))[0];
+  if (!first) return undefined;
+
+  const winStart = pricingDay(first);
+  if (winStart >= '9998-01-01') return undefined;
+  const winEndExclusive = addMonths(winStart, 12);
+  const winLastDay = addDays(winEndExclusive, -1);
+
+  const windowPhases = tail.filter((v, i) => i === 0 || v.start < winEndExclusive);
+  for (let i = 0; i < windowPhases.length; i++) {
+    const v = windowPhases[i];
+    if (v.currency !== best.nextCurrency || v.cycle.unit === 'lifetime' || isFreeBundlePhase(v) || isManual(v)) return undefined;
+    if (i > 0 && !best.planned && v.planned) return undefined;
+    if (v.pauses?.some((p) => p.from < winEndExclusive && p.to > winStart)) return undefined;
+    if (v.bonus && validDay(v.bonus.from) && validDay(v.bonus.until) && v.bonus.from < winEndExclusive && v.bonus.until > winStart) return undefined;
+    const sliceFrom = v.start > winStart ? v.start : winStart;
+    const sliceTo = i + 1 < windowPhases.length ? windowPhases[i + 1].start : winEndExclusive;
+    if (v.bundleAvail && sliceFrom < sliceTo && availActiveDays(v.bundleAvail, sliceFrom, sliceTo) < diffDays(sliceFrom, sliceTo)) return undefined;
+    if (i + 1 < windowPhases.length) {
+      const next = windowPhases[i + 1];
+      if (v.start >= next.start || !v.end || v.end >= next.start || addDays(v.end, 1) < next.start) return undefined;
+    } else {
+      const pausedFrom = pausedFromOf(v);
+      if ((v.end && v.end < winLastDay) || (v.stop && v.stop.date < winLastDay) || (pausedFrom && pausedFrom < winEndExclusive)) return undefined;
+    }
+  }
+
+  const hasChangeInWindow =
+    windowPhases.length > 1 ||
+    (firstPhase.intro != null && firstPhase.intro.until > best.date && firstPhase.intro.until < winEndExclusive) ||
+    !!firstPhase.priceHistory?.some((h) => h.from > best.date && h.from < winEndExclusive);
+  if (!hasChangeInWindow) return undefined;
+
+  const maxLag = windowPhases.reduce((m, v) => Math.max(m, isPostpaid(v) ? Math.ceil(cycleDays(v.cycle)) + (v.renewalOffsetDays ?? 0) : 0), 0);
+  const queryTo = addFutureDays(winEndExclusive, maxLag + 2);
+  const all = windowPhases
+    .flatMap((v, i) => {
+      const nextStart = i + 1 < windowPhases.length ? windowPhases[i + 1].start : undefined;
+      return chargesBetween(scheduleOf(v), winStart, queryTo, today).map((charge) => ({ charge, nextStart }));
+    })
+    .filter(({ charge }) => !charge.kind && pricingDay(charge) >= winStart && pricingDay(charge) <= winEndExclusive)
+    .sort((a, b) => pricingDay(a.charge).localeCompare(pricingDay(b.charge)) || a.charge.date.localeCompare(b.charge.date));
+
+  const inWindow = all.filter(({ charge }) => pricingDay(charge) < winEndExclusive);
+  const boundaryEntry = all.find(({ charge }) => pricingDay(charge) === winEndExclusive);
+
+  let covered = 0;
+  let total = 0;
+  for (const { charge: c, nextStart } of inWindow) {
+    if (nextStart && chargeServicePeriod(c.sub, c.date, c.serviceDate).until > nextStart) return undefined;
+    const days = cycleDays(c.sub.cycle);
+    if (!Number.isFinite(days) || days <= 0) return undefined;
+    const rem = DAYS_PER_YEAR - covered;
+    if (rem <= 1e-9) break;
+    if (days <= rem + 1e-9) {
+      total += c.amount;
+      covered += days;
+    } else {
+      total += c.amount * (rem / days);
+      covered = DAYS_PER_YEAR;
+      break;
+    }
+  }
+
+  // 平年 365 天按日周期差 0.25 天时，从满一年边界当天那笔按比例补足
+  if (DAYS_PER_YEAR - covered > 1e-6 && DAYS_PER_YEAR - covered <= 1 + 1e-6 && boundaryEntry) {
+    const days = cycleDays(boundaryEntry.charge.sub.cycle);
+    if (Number.isFinite(days) && days > 0) {
+      total += boundaryEntry.charge.amount * ((DAYS_PER_YEAR - covered) / days);
+      covered = DAYS_PER_YEAR;
+    }
+  }
+
+  return Math.abs(covered - DAYS_PER_YEAR) <= 1e-6 ? total : undefined;
+}
+
 /**
  * 最近一次尚未生效的价格变动：统一涵盖首期优惠到期、同阶段未来 priceHistory 与 upcomingPhase。
  * 已停止、买断、未开始或免费附赠订阅返回 undefined；到期不续且在变更日及之后已无扣款时也不误报。
@@ -688,7 +793,10 @@ export function upcomingPriceChange(s: Subscription, today: string): UpcomingPri
       .sort()[0];
     if (!upper) return true;
     if (upper < from) return false;
-    return chargesBetween(cur, from, upper, today).some((c) => !c.kind);
+    const sched = isSeparate(cur) ? billsOnly(cur) : cur;
+    const lag = isPostpaid(sched) ? Math.ceil(cycleDays(sched.cycle)) + (sched.renewalOffsetDays ?? 0) + 2 : 0;
+    const queryTo = lag > 0 ? addFutureDays(upper, lag) : upper;
+    return chargesBetween(sched, from, queryTo, today).some((c) => !c.kind && pricingDay(c) >= from && pricingDay(c) <= upper);
   };
 
   const sortedHist = cur.priceHistory?.length ? cur.priceHistory.slice().sort((a, b) => a.from.localeCompare(b.from)) : [];
@@ -736,7 +844,8 @@ export function upcomingPriceChange(s: Subscription, today: string): UpcomingPri
   const best = candidates[0];
   const sameCurrency = best.nextCurrency === cur.currency;
   const curAnnual = annualizedPrice(curPrice, cur.cycle);
-  const nextAnnual = annualizedPrice(best.nextPrice, best.nextCycle);
+  const singleNextAnnual = annualizedPrice(best.nextPrice, best.nextCycle);
+  const nextAnnual = sameCurrency && Number.isFinite(singleNextAnnual) ? (scheduledNextAnnual(s, cur, best, today) ?? singleNextAnnual) : singleNextAnnual;
   let pct: number | undefined;
   let annualDiff: number | undefined;
   let direction: -1 | 0 | 1 = 0;
@@ -1211,14 +1320,16 @@ export interface Settlement {
 const cents = (n: number) => (Math.abs(n) <= Number.MAX_SAFE_INTEGER / 100 ? Math.round(n * 100) / 100 : n);
 
 /** 不看缴费的账单：分开记的账单只由周期、价格历史与停止、暂停、试用等规则决定 */
-const billsOnly = (s: Subscription): Subscription => ({
-  ...s,
-  payments: undefined,
-  nextDue: undefined,
-  estimateFrom: undefined,
-  settlement: undefined,
-  settledBefore: undefined,
-});
+function billsOnly(s: Subscription): Subscription {
+  return {
+    ...s,
+    payments: undefined,
+    nextDue: undefined,
+    estimateFrom: undefined,
+    settlement: undefined,
+    settledBefore: undefined,
+  };
+}
 
 /** at 当天或之前最近的一期账单日（缴费日当天或之前的那期才是这笔缴的）；at 之前没有账单时取之后最早的一期，都没有时为开始日 */
 function billOnOrBefore(v: Subscription, at: string): string {

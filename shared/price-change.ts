@@ -11,6 +11,15 @@ export function formatChangePct(pct: number): string {
   return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)}%`;
 }
 
+/** 格式化带正负号的简短百分比（如 +4.1%、-12.5%），年差额不足 0.005 或四舍五入为 0% 时返回 undefined */
+export function priceChangePctText(ch: UpcomingPriceChange): string | undefined {
+  if (!ch.sameCurrency || ch.annualDiff == null || !Number.isFinite(ch.annualDiff) || Math.abs(ch.annualDiff) < 0.005) return undefined;
+  if (ch.pct == null || !Number.isFinite(ch.pct)) return undefined;
+  const pct = formatChangePct(ch.pct);
+  if (pct === '0%') return undefined;
+  return `${ch.annualDiff > 0 ? '+' : '-'}${pct}`;
+}
+
 /** 格式化「百分比 + 年化差额」摘要，跨币种或无年化差额时返回 undefined */
 export function priceChangeDeltaText(ch: UpcomingPriceChange): string | undefined {
   if (!ch.sameCurrency || ch.annualDiff == null || !Number.isFinite(ch.annualDiff) || Math.abs(ch.annualDiff) < 0.005) return undefined;
@@ -18,7 +27,7 @@ export function priceChangeDeltaText(ch: UpcomingPriceChange): string | undefine
   const up = ch.annualDiff > 0;
   if (ch.pct != null && Number.isFinite(ch.pct)) {
     const pct = formatChangePct(ch.pct);
-    return t(up ? 'list.priceChange.diffUp' : 'list.priceChange.diffDown', { pct, annual });
+    if (pct !== '0%') return t(up ? 'list.priceChange.diffUp' : 'list.priceChange.diffDown', { pct, annual });
   }
   return t(up ? 'list.priceChange.diffAnnualUp' : 'list.priceChange.diffAnnualDown', { annual });
 }

@@ -43,7 +43,7 @@ import { useOrig } from '../display.ts';
 import { Gantt } from './Gantt.tsx';
 import { PerksView } from './PerksView.tsx';
 import { hasPerksOrBundles, perksOf, perkStatus } from '../../../shared/perks.ts';
-import { formatChangePct, priceChangeDeltaText, priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
+import { priceChangeDeltaText, priceChangePctText, priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import { perLabel } from './Overview.tsx';
 import { SortControl } from '../components/SortControl.tsx';
 import { FacetRow } from '../components/FacetRow.tsx';
@@ -751,7 +751,8 @@ function ChangeNote({
   const m = state.methods.find((x) => x.id === up.methodId);
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
-  const pctBadge = priceCh?.pct != null ? `(${priceCh.direction > 0 ? '+' : '-'}${formatChangePct(Math.abs(priceCh.pct))})` : undefined;
+  const pctText = priceCh ? priceChangePctText(priceCh) : undefined;
+  const pctBadge = pctText ? `(${pctText})` : undefined;
   const parts = [
     up.region && up.region !== cur.region ? up.region : '',
     st === 'upcoming' || Math.abs(upPrice - curPrice) > 1e-9 || up.currency !== cur.currency
@@ -782,7 +783,8 @@ function ChangeNote({
 /** 同阶段即将调价或首期优惠到期的一行提示：与 ChangeNote 同一版式，悬停展示完整涨跌明细 */
 function PriceChangeNote({ ch }: { ch: UpcomingPriceChange }) {
   const nextText = priceWithCycle(ch.nextPrice, ch.nextCurrency, ch.nextCycle);
-  const pct = ch.pct != null && Number.isFinite(ch.pct) ? ` (${ch.pct > 0 ? '+' : '-'}${formatChangePct(ch.pct)})` : '';
+  const pctText = priceChangePctText(ch);
+  const pct = pctText ? ` (${pctText})` : '';
   const cls = ch.direction > 0 ? 'loss' : ch.direction < 0 ? 'gain' : '';
   return (
     <div className="change-note" data-tip-instant="" title={priceChangeTooltip(ch)}>
