@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before } from 'node:test';
+import { after, before, mock } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { openD1 } from '../docker/d1.mjs';
@@ -23,6 +23,8 @@ import { getPlugin, installBundle } from '../worker/plugins/store.ts';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const today = '2026-12-22';
+// 服务端按系统时钟取当天（如新成员的加入日），与界面的 today 固定在同一天，用例结果不随运行日期变
+mock.timers.enable({ apis: ['Date'], now: Date.parse(`${today}T12:00:00Z`) });
 const read = (path) => readFileSync(join(root, path), 'utf8');
 
 const dirs = [];
