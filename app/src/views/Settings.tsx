@@ -47,7 +47,7 @@ import { timeZones } from '../timezones.ts';
 import { zoneCountry } from '../zone-countries.ts';
 import { preferredLocale } from '../i18n.ts';
 import { APP_VERSION, autoCheckUpdate, availableUpdate, checkUpdateNow, clearUpdateCache, useUpdateState } from '../update-check.ts';
-import { RELEASES_PAGE, SETTINGS_CHECK_INTERVAL, type ReleaseInfo } from '../../../shared/version.ts';
+import { notesForLocale, RELEASES_PAGE, SETTINGS_CHECK_INTERVAL, type ReleaseInfo } from '../../../shared/version.ts';
 import { isUpdateActive, type UpdatePhase, type UpdateStateRecord, type UpdateStatusResponse } from '../../../shared/update.ts';
 
 import { CurrencySelect, Picker } from '../components/Picker.tsx';
@@ -1270,6 +1270,7 @@ function UpgradeSheet({
   const phaseKey = liveState?.phase ? PHASE_KEYS[liveState.phase] : undefined;
   const phaseText = reconnecting ? t('settings.update.reconnecting') : phaseKey ? t(phaseKey, { version: targetVersion ?? '' }) : t('settings.update.updating');
   const manifestReady = isCloudflare ? release?.cfManifestReady : release?.manifestReady;
+  const localizedNotes = notesForLocale(release, locale());
   const waitingManifest = supported && manifestReady === false && !inProgress && !reloading;
   const canRollbackCf = Boolean(isCloudflare && supported && info?.cf?.previousVersionId && !inProgress && !reloading);
   const canResumeCf = Boolean(isCloudflare && supported && info?.stepPending && cfStepError && !reloading);
@@ -1373,11 +1374,11 @@ function UpgradeSheet({
               )}
             </>
           )}
-          {/* 摘录只有纯文本，唯一的链接是校验过的发布页；旧缓存没有摘录时只留链接 */}
+          {/* 摘录只有纯文本，唯一的链接是校验过的发布页；优先按用户当前语言展示，旧缓存没有摘录时只留链接 */}
           {release && (
             <section className="release-notes">
-              {release.notes && <h3>{t('settings.update.notes')}</h3>}
-              {release.notes?.map((n, i) =>
+              {localizedNotes && <h3>{t('settings.update.notes')}</h3>}
+              {localizedNotes?.map((n, i) =>
                 n.kind === 'h' ? (
                   <h4 key={i}>{n.text}</h4>
                 ) : n.kind === 'li' ? (

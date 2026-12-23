@@ -9,11 +9,14 @@ import {
   isNewer,
   LATEST_RELEASE_API,
   nextUpdateCache,
+  notesForLocale,
   parseRelease,
+  parseReleaseLocale,
   parseUpdateCache,
   parseVersion,
   RELEASE_NOTES_MAX,
   releaseNotes,
+  releaseNotesByLocale,
   SETTINGS_CHECK_INTERVAL,
   UPDATE_CHECK_INTERVAL,
 } from './version.ts';
@@ -232,4 +235,113 @@ test('issue #21：一天发多个版本时不会整天停在「已是最新」',
   assert.match(settings, /useEffect\(\(\) => autoCheckUpdate\(SETTINGS_CHECK_INTERVAL\), \[\]\);/);
   const check = readFileSync(join(root, 'update-check.ts'), 'utf8');
   assert.match(check, /autoCheckDue\(state\.cache, now, interval, APP_VERSION\)/);
+});
+
+test('多语言更新说明：支持注释标记、折叠语言块与语言标题，按用户语言回落链展示并兼容缓存', () => {
+  assert.equal(parseReleaseLocale('zh-CN'), 'zh-CN');
+  assert.equal(parseReleaseLocale('简体中文'), 'zh-CN');
+  assert.equal(parseReleaseLocale('日本語'), 'ja');
+  assert.equal(parseReleaseLocale('Highlights'), undefined);
+
+  const url = 'https://github.com/imetn/calends/releases/tag/v1.103.0';
+
+  // 1. 显式 <!-- locale:xx --> 标记
+  const markerBody = [
+    '<!-- locale:en -->',
+    '## Highlights',
+    '- Separated current price from upcoming renewals.',
+    '<!-- locale:zh-CN -->',
+    '## 更新亮点',
+    '- 区分当前生效价与即将调价，并新增本地图标整理工具。',
+    '<!-- locale:ja -->',
+    '## ハイライト',
+    '- 現在の価格と今後の価格改定を分けて表示します。',
+  ].join('\n');
+  const parsedMarker = parseRelease({ tag_name: 'v1.103.0', html_url: url, body: markerBody });
+  assert.ok(parsedMarker?.notesByLocale);
+  assert.deepEqual(notesForLocale(parsedMarker, 'zh-CN'), [
+    { kind: 'h', text: '更新亮点' },
+    { kind: 'li', text: '区分当前生效价与即将调价，并新增本地图标整理工具。' },
+  ]);
+  // 港繁 / 台繁无单独段时沿 fallbackChain 回落到简体中文，再回落英文
+  assert.deepEqual(notesForLocale(parsedMarker, 'zh-HK'), notesForLocale(parsedMarker, 'zh-CN'));
+  assert.deepEqual(notesForLocale(parsedMarker, 'ja'), [
+    { kind: 'h', text: 'ハイライト' },
+    { kind: 'li', text: '現在の価格と今後の価格改定を分けて表示します。' },
+  ]);
+  assert.deepEqual(notesForLocale(parsedMarker, 'fr'), [
+    { kind: 'h', text: 'Highlights' },
+    { kind: 'li', text: 'Separated current price from upcoming renewals.' },
+  ]);
+
+  // 2. 英文主文 + <details><summary>简体中文</summary>...</details> 折叠块
+  const detailsBody = [
+    '## Highlights',
+    '- Local smart icon formatting studio.',
+    '',
+    '<details>',
+    '<summary>简体中文</summary>',
+    '',
+    '## 更新亮点',
+    '- 新增纯本地图标智能整理工作台。',
+    '',
+    '## 升级说明',
+    '- 无需新增数据库迁移。',
+    '</details>',
+  ].join('\n');
+  const parsedDetails = parseRelease({ tag_name: 'v1.103.0', html_url: url, body: detailsBody });
+  assert.deepEqual(notesForLocale(parsedDetails, 'en'), [
+    { kind: 'h', text: 'Highlights' },
+    { kind: 'li', text: 'Local smart icon formatting studio.' },
+  ]);
+  assert.deepEqual(notesForLocale(parsedDetails, 'zh-CN'), [
+    { kind: 'h', text: '更新亮点' },
+    { kind: 'li', text: '新增纯本地图标智能整理工作台。' },
+    { kind: 'h', text: '升级说明' },
+    { kind: 'li', text: '无需新增数据库迁移。' },
+  ]);
+
+  // 3. 顶级语言标题（## English / ## 简体中文）
+  const headingBody = ['## English', '- Faster sync.', '', '## 简体中文', '- 同步更快。'].join('\n');
+  const byHeading = releaseNotesByLocale(headingBody);
+  assert.deepEqual(byHeading?.en, [{ kind: 'li', text: 'Faster sync.' }]);
+  assert.deepEqual(byHeading?.['zh-CN'], [{ kind: 'li', text: '同步更快。' }]);
+
+  // 4. 缓存读写完整保留 notesByLocale，单语言旧缓存兼容
+  const cached = parseUpdateCache(JSON.stringify({ checkedAt: 10, latest: parsedDetails }));
+  assert.deepEqual(cached?.latest?.notesByLocale, parsedDetails?.notesByLocale);
+  // 损坏的 notesByLocale 只丢多语言字段，不破坏版本与默认 notes
+  const badCached = parseUpdateCache(JSON.stringify({ checkedAt: 10, latest: { ...parsedDetails, notesByLocale: { badLocale: [] } } }));
+  assert.equal(badCached?.latest?.notesByLocale, undefined);
+  assert.deepEqual(badCached?.latest?.notes, parsedDetails?.notes);
+
+  // 5. 回归：代码围栏里的 <details> 不得误判为语言块；「更新说明」不作为语言别名；支持旗帜前缀与同行标记
+  const fencedDetails = [
+    '## Highlights',
+    '- Real English note.',
+    '',
+    '```html',
+    '<details><summary>简体中文</summary>',
+    '- Example inside code block',
+    '</details>',
+    '```',
+  ].join('\n');
+  assert.equal(releaseNotesByLocale(fencedDetails), undefined);
+
+  assert.equal(parseReleaseLocale('更新说明'), undefined);
+  assert.equal(parseReleaseLocale('中文说明'), undefined);
+  assert.equal(parseReleaseLocale('🇨🇳 简体中文'), 'zh-CN');
+
+  const flagDetails = ['## Highlights', '- English summary.', '', '<details><summary>🇨🇳 简体中文</summary>', '- 中文摘要。', '</details>'].join('\n');
+  const byFlag = releaseNotesByLocale(flagDetails);
+  assert.deepEqual(byFlag?.en, [
+    { kind: 'h', text: 'Highlights' },
+    { kind: 'li', text: 'English summary.' },
+  ]);
+  assert.deepEqual(byFlag?.['zh-CN'], [{ kind: 'li', text: '中文摘要。' }]);
+
+  const inlineMarker = ['<!-- locale:en --> English inline release note.', '<!-- locale:zh-CN --> 中文同行更新说明。'].join('\n');
+  const byInline = releaseNotesByLocale(inlineMarker);
+  assert.deepEqual(byInline?.en, [{ kind: 'p', text: 'English inline release note.' }]);
+  assert.deepEqual(byInline?.['zh-CN'], [{ kind: 'p', text: '中文同行更新说明。' }]);
 });
