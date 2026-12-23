@@ -31,7 +31,7 @@ docker logs calends
 
 Open `http://localhost:8787/` and use the setup token printed in the logs on the login page. The named volume `calends-data` persists all of `/data`, including the SQLite database state and generated setup token. No Cloudflare account is required.
 
-For production, pin a full version tag such as `xizozhe/calends:1.102.0` and change it deliberately when upgrading. `latest` tracks the latest stable release; `main` follows the main branch; `1.102` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
+For production, pin a full version tag such as `xizozhe/calends:1.103.0` and change it deliberately when upgrading. `latest` tracks the latest stable release; `main` follows the main branch; `1.103` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
 
 If you use the [Compose file from the quick start](../README.md#docker) or `docker run`, you can update directly under **Settings → General** (with an optional **Automatic updates** toggle, off by default) without mounting `docker.sock` or installing Watchtower: Calends verifies the signed release manifest and checksum, unpacks the release under `/data/updater` on your persistent volume (so recreating the container keeps the updated version), backs up your SQLite ledger, and rolls back automatically if health checks fail. Pulling a newer Docker image later (`docker compose pull && docker compose up -d`) automatically takes precedence and cleans up older overlays. Set `CALENDS_IN_APP_UPDATE=0` if you prefer strictly immutable containers managed externally.
 
@@ -54,7 +54,7 @@ Since v1.1.0, prebuilt images are published to both registries and can be pulled
 - Docker Hub: `xizozhe/calends` (equivalently `docker.io/xizozhe/calends`).
 - GitHub Container Registry (GHCR): `ghcr.io/imetn/calends`.
 
-Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `main` for main-branch builds and version tags (`1.102.0`, `1.102`, and `latest`) for stable `v1.102.0` releases.
+Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `main` for main-branch builds and version tags (`1.103.0`, `1.103`, and `latest`) for stable `v1.103.0` releases.
 
 Building from source does not depend on a published Calends image; it still downloads base images and build dependencies.
 
@@ -72,7 +72,7 @@ Compose builds `calends:local`, starts the service on port 8787 and mounts the n
 
 The supplied `docker/docker-compose.yml` builds from source. To use a prebuilt image instead, use [`docker/compose.prebuilt.yml`](../docker/compose.prebuilt.yml).
 
-Use `ghcr.io/imetn/calends:latest` as an alternative, or pin a version such as `1.102.0`. In `docker/`, run `docker compose -f compose.prebuilt.yml pull` followed by `docker compose -f compose.prebuilt.yml up -d` to start or upgrade this configuration. Compose recreates the container when the image changes and retains `calends_calends-data`.
+Use `ghcr.io/imetn/calends:latest` as an alternative, or pin a version such as `1.103.0`. In `docker/`, run `docker compose -f compose.prebuilt.yml pull` followed by `docker compose -f compose.prebuilt.yml up -d` to start or upgrade this configuration. Compose recreates the container when the image changes and retains `calends_calends-data`.
 
 To build and run without Compose, from the repository root:
 
@@ -103,14 +103,14 @@ On Debian or Ubuntu, one command installs Calends with its own copy of Node and 
 curl -fsSL https://calends.date/install.sh | sudo bash
 ```
 
-Run the same command to upgrade, or click **Update** directly under **Settings → General** (which also includes an opt-in **Automatic updates** toggle, off by default). Both paths verify the signed release manifest and checksum, stop the service, back up your SQLite ledger, and automatically restore the previous version and ledger if the new release fails health checks. `--version 1.102.0` installs a specific version, and `--uninstall` removes the program and updater units while keeping your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
+Run the same command to upgrade, or click **Update** directly under **Settings → General** (which also includes an opt-in **Automatic updates** toggle, off by default). Both paths verify the signed release manifest and checksum, stop the service, back up your SQLite ledger, and automatically restore the previous version and ledger if the new release fails health checks. `--version 1.103.0` installs a specific version, and `--uninstall` removes the program and updater units while keeping your data and settings. To read the script first, download it and run it with `sudo bash install.sh`.
 
 The rest of this section is the same installation done by hand, for other distributions.
 
 A small VPS doesn't need Docker. Since 1.26.0, each [release](https://github.com/imetn/calends/releases) includes a tarball that runs the same code as the image, needs no npm install, and works on x86 and ARM. It requires Linux, systemd and a system-wide Node 24 (check with `node -v`); the service can't read a Node installed under a home directory, such as with nvm.
 
 ```bash
-VERSION=1.102.0
+VERSION=1.103.0
 curl -fLO https://github.com/imetn/calends/releases/download/v$VERSION/calends-$VERSION.tar.gz
 curl -fLO https://github.com/imetn/calends/releases/download/v$VERSION/calends-$VERSION.tar.gz.sha256
 sha256sum -c calends-$VERSION.tar.gz.sha256
@@ -155,7 +155,7 @@ sudo systemctl start calends
 
 When a newer release is out, Settings marks the version row; open it for an excerpt of the release notes, a short note on how your installation type upgrades with a link to this section, and the upgrade command for one-line installs. Export a backup in Settings before upgrading.
 
-- **Deploy to Cloudflare button / GitHub fork (recommended default for Cloudflare)**: the button copied this repository into your Git account and connected Workers Builds, which deploys every push with zero Cloudflare API tokens required. Open **Actions → Sync upstream → Run workflow** in your GitHub copy to fast-forward your default branch to upstream `main`, `latest` (newest stable release tag), or a specific tag such as `v1.102.0`. To automate this every 6 hours, first make sure GitHub Actions is enabled on your fork's **Actions** tab, then add a repository Actions variable `CALENDS_AUTO_SYNC=true` under **Settings → Secrets and variables → Actions → Variables** (defaults to `latest`; override with `CALENDS_AUTO_SYNC_REF` if needed; note that GitHub automatically pauses scheduled workflows on public repositories after 60 days without activity). If upstream changed `.github/workflows/`, either sync once locally or set an `UPSTREAM_SYNC_TOKEN` secret to a fine-grained PAT with Contents and Workflows write access (or a classic PAT with `workflow` scope). If your copy has local commits, update from a local clone with `git pull https://github.com/imetn/calends main` and `git push`; if Git refuses to merge unrelated histories, clone `imetn/calends` and deploy from source instead.
+- **Deploy to Cloudflare button / GitHub fork (recommended default for Cloudflare)**: the button copied this repository into your Git account and connected Workers Builds, which deploys every push with zero Cloudflare API tokens required. Open **Actions → Sync upstream → Run workflow** in your GitHub copy to fast-forward your default branch to upstream `main`, `latest` (newest stable release tag), or a specific tag such as `v1.103.0`. To automate this every 6 hours, first make sure GitHub Actions is enabled on your fork's **Actions** tab, then add a repository Actions variable `CALENDS_AUTO_SYNC=true` under **Settings → Secrets and variables → Actions → Variables** (defaults to `latest`; override with `CALENDS_AUTO_SYNC_REF` if needed; note that GitHub automatically pauses scheduled workflows on public repositories after 60 days without activity). If upstream changed `.github/workflows/`, either sync once locally or set an `UPSTREAM_SYNC_TOKEN` secret to a fine-grained PAT with Contents and Workflows write access (or a classic PAT with `workflow` scope). If your copy has local commits, update from a local clone with `git pull https://github.com/imetn/calends main` and `git push`; if Git refuses to merge unrelated histories, clone `imetn/calends` and deploy from source instead.
 - **Cloudflare in-app updates (optional / CLI deploys)**: for `wrangler deploy` users without Workers Builds, or anyone wanting one-click updates, 6-hour automatic updates, and one-click rollback directly inside **Settings → General → Cloudflare updates**. Provide your Account ID, Worker name, and a Cloudflare API token with `Workers Scripts: Edit`. Note that Cloudflare's `Workers Scripts: Edit` permission applies at the account level (scoped to an account, not a single Worker): to avoid storing the token in D1, set it as the `CF_UPDATE_API_TOKEN` Worker secret via `node scripts/wrangler.mjs secret put CF_UPDATE_API_TOKEN` (or encrypted in Cloudflare Dashboard), then leave the token field blank in Settings; alternatively use a dedicated account or revoke the token after manual updates. **Choose either in-app updates or Git / Workers Builds auto-deploy, not both**: pushing to a connected fork or running Sync upstream will redeploy from Git and can overwrite an in-app update.
 - **Cloudflare from source**: `git pull && npm ci && npm run deploy`. The deploy applies new migrations.
 - **Docker (Compose / `docker run` / NAS panels)**: click **Update** under **Settings → General** (with optional automatic updates every 6 hours, no `docker.sock` required), or upgrade the image externally with `docker compose pull && docker compose up -d`. For `docker run` image upgrades, recreate the container as described in [Using prebuilt images](#using-prebuilt-images); for subpath (`BASE_PATH`) or custom source builds, `git pull` and run `docker compose up -d --build`.
@@ -294,7 +294,7 @@ Read the README and docs/self-hosting.md first.
    set it with node scripts/wrangler.mjs secret put SETUP_TOKEN, then run npm run deploy.
    Configure my custom domain in the active Wrangler configuration before deploying, if requested.
 3. Docker: prefer a prebuilt image from xizozhe/calends (or ghcr.io/imetn/calends).
-   Pin a version such as 1.102.0 for production, pull it, then run it on port 8787 with
+   Pin a version such as 1.103.0 for production, pull it, then run it on port 8787 with
    calends-data mounted at /data. Read the setup token with docker logs calends.
    Build from source only when needed, for example for subpath deployment.
    For public access, configure HTTPS with my chosen proxy.
