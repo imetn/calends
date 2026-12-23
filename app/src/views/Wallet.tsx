@@ -7,10 +7,12 @@ import { base } from '../base.ts';
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   activePhases,
   addDays,
   currentPhase,
+  currentPrice,
   cycleLabel,
   diffDays,
   effectiveStatus,
@@ -39,6 +41,10 @@ import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, today }
 import { run } from '../toast.ts';
 import { compressLogo } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
+import { IconStudioSheet } from '../components/IconStudioSheet.tsx';
+import type { StudioInput } from '../icon-studio.ts';
+import type { IconFormatState } from '../../../shared/icon-format.ts';
+import { faviconOf, isImageIcon } from '../../../shared/icon.ts';
 import { methodReferences } from '../../../shared/ledger-edit.ts';
 import { go } from '../router.ts';
 import { BANKS } from '../../../shared/banks.ts';
@@ -333,7 +339,11 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
                 }
                 onClick={() => onOpen(s)}
               >
-                {money(s.price, s.currency)}
+                {(() => {
+                  const vs = bundleView(s, state.subscriptions);
+                  const cur = currentPhase(vs, today);
+                  return money(currentPrice(vs, today), cur.currency);
+                })()}
               </Cell>
             ))}
           </Group>
@@ -466,7 +476,15 @@ function MethodSheet({
               }
               onClick={() => onOpen(s)}
             >
-              {money(s.price, s.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(s.cycle)}
+              {(() => {
+                const vs = bundleView(s, state.subscriptions);
+                const cur = currentPhase(vs, today);
+                return (
+                  <>
+                    {money(currentPrice(vs, today), cur.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(cur.cycle)}
+                  </>
+                );
+              })()}
             </Cell>
           ))}
         </Group>
@@ -982,10 +1000,27 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
  */
 function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<PaymentMethod>) => void; onBusy?: (busy: boolean) => void }) {
   const file = useRef<HTMLInputElement>(null);
+  const sessionRef = useRef<{
+    original: StudioInput;
+    sourceKey: string;
+    appliedValue?: string;
+    lastFmt?: IconFormatState;
+    restoreValue?: string;
+    restoreWide?: boolean;
+  } | null>(null);
+  const [studioState, setStudioState] = useState<{ input: StudioInput; original: StudioInput; initialState?: IconFormatState } | null>(null);
   const remote = useRemoteImagePaste({
-    compress: compressLogo,
+    compress: async (blob) => {
+      const logo = await compressLogo(blob);
+      // 仅在压缩成功后再记住原始 Blob，避免坏文件或超大文件污染原图引用
+      sessionRef.current = { original: { kind: 'blob', blob }, sourceKey: logo, restoreValue: logo, restoreWide: !!f.logoWide };
+      return logo;
+    },
     onSave: (logo) => up({ logo }),
-    onFallback: (logo) => up({ logo }),
+    onFallback: (logo) => {
+      sessionRef.current = { original: { kind: 'src', src: logo }, sourceKey: logo, restoreValue: logo, restoreWide: !!f.logoWide };
+      up({ logo });
+    },
   });
   useEffect(() => {
     onBusy?.(remote.busy);
@@ -998,6 +1033,20 @@ function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<Paymen
     if (fl) void remote.runFile(fl);
   };
   const favicon = domainOf(f.url);
+  const formatSrc = isImageIcon(f.logo) ? f.logo!.trim() : faviconOf(f.url);
+  const openStudio = () => {
+    if (!formatSrc) return;
+    const prev = sessionRef.current;
+    const matchesPrev = prev && (formatSrc === prev.sourceKey || formatSrc === prev.appliedValue);
+    if (matchesPrev) {
+      const nextInitial = prev.lastFmt ? { ...prev.lastFmt, aspect: f.logoWide ? ('wide' as const) : ('square' as const) } : undefined;
+      setStudioState({ input: prev.original, original: prev.original, initialState: nextInitial });
+      return;
+    }
+    const entry: StudioInput = { kind: 'src', src: formatSrc };
+    sessionRef.current = { original: entry, sourceKey: formatSrc, restoreValue: f.logo?.trim() || undefined, restoreWide: !!f.logoWide };
+    setStudioState({ input: entry, original: entry });
+  };
   let source = t('wallet.logo.none');
   if (f.logo) source = f.logo.startsWith('data:') ? t('wallet.logo.uploaded') : t('wallet.logo.link');
   else if (favicon) source = t('wallet.logo.favicon');
@@ -1018,6 +1067,7 @@ function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<Paymen
             disabled={remote.busy}
             onChange={(e) => {
               remote.cancel();
+              sessionRef.current = null;
               up({ logo: (e.target as HTMLInputElement).value.trim() || undefined });
             }}
             onPaste={remote.onPaste}
@@ -1025,6 +1075,11 @@ function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<Paymen
           <button type="button" className="chip-btn" disabled={remote.busy} onClick={() => file.current?.click()}>
             {t('wallet.logo.upload')}
           </button>
+          {formatSrc && (
+            <button type="button" className="chip-btn" disabled={remote.busy} title={t('editor.iconStudio.triggerHelp')} onClick={openStudio}>
+              {t('editor.iconStudio.trigger')}
+            </button>
+          )}
           <ClearablePreview
             label={t('wallet.logo.clear')}
             disabled={remote.busy}
@@ -1032,6 +1087,7 @@ function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<Paymen
               f.logo?.startsWith('data:')
                 ? () => {
                     remote.cancel();
+                    sessionRef.current = null;
                     up({ logo: undefined });
                   }
                 : undefined
@@ -1047,6 +1103,33 @@ function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<Paymen
           <Toggle label={t('wallet.logo.wide')} checked={!!f.logoWide} onChange={(v) => up({ logoWide: v || undefined })} />
         </Cell>
       )}
+      {studioState &&
+        createPortal(
+          <IconStudioSheet
+            input={studioState.input}
+            originalInput={studioState.original}
+            initialState={studioState.initialState}
+            target="logo"
+            initialWide={!!f.logoWide}
+            onApply={({ dataUrl, state, wide, restoredOriginal }) => {
+              const cur = sessionRef.current;
+              if (restoredOriginal && cur) {
+                cur.appliedValue = cur.restoreValue;
+                cur.lastFmt = undefined;
+                up({ logo: cur.restoreValue, logoWide: cur.restoreWide || undefined });
+              } else {
+                if (cur) {
+                  cur.appliedValue = dataUrl;
+                  cur.lastFmt = state;
+                }
+                up({ logo: dataUrl, logoWide: wide || undefined });
+              }
+              setStudioState(null);
+            }}
+            onClose={() => setStudioState(null)}
+          />,
+          document.body,
+        )}
     </>
   );
 }

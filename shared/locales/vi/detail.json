@@ -351,5 +351,9 @@
     "previewAuto": "Hiệu lực: {start} – {until}, sau đó tự động gia hạn từ {due}",
     "previewLifetime": "Chuyển sang mua trọn đời vào {start}, không gia hạn thêm",
     "previewGap": "Giữ khoảng trống {duration} ({from} – {to}), hiển thị nét đứt trên dòng thời gian"
+  },
+  "priceChange": {
+    "title": "Thay đổi giá sắp tới",
+    "impact": "Chênh lệch"
   }
 }

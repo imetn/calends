@@ -349,5 +349,9 @@
     "previewAuto": "対象期間：{start} – {until}、{due} から自動更新",
     "previewLifetime": "{start} に買い切りへ移行し、以降の更新はありません",
     "previewGap": "{duration}の空白期間（{from} – {to}）をタイムラインに破線で表示します"
+  },
+  "priceChange": {
+    "title": "予定されている価格改定",
+    "impact": "年間差額"
   }
 }

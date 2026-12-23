@@ -71,6 +71,16 @@
   color: var(--dt-bad);
   box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--dt-bad) 25%, transparent);
 }
+.dt-badge.gain {
+  background: var(--gain-3);
+  color: var(--gain);
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--gain) 25%, transparent);
+}
+.dt-badge.loss {
+  background: var(--loss-3);
+  color: var(--loss);
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--loss) 25%, transparent);
+}
 .dt-badge.warn {
   background: var(--dt-warn-soft);
   color: var(--dt-warn);

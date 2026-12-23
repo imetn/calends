@@ -142,7 +142,7 @@ const REMOTE_ICON_TYPES = new Set([
 const UPSCALE_ICON_TYPES = new Set(['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']);
 const IMG_ELEMENT_ONLY_TYPES = new Set(['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']);
 
-function normalizeImageMime(raw: string): string {
+export function normalizeImageMime(raw: string): string {
   const mime = raw.split(';')[0].trim().toLowerCase();
   return mime === 'image/jpg' ? 'image/jpeg' : mime;
 }
@@ -188,7 +188,7 @@ async function patchSvgDimensions(file: Blob): Promise<string | undefined> {
   return blobToDataUrl(new Blob([patched], { type: 'image/svg+xml' }));
 }
 
-function safeToDataUrl(canvas: HTMLCanvasElement, type: string, quality?: number): string | undefined {
+export function safeToDataUrl(canvas: HTMLCanvasElement, type: string, quality?: number): string | undefined {
   try {
     const url = canvas.toDataURL(type, quality);
     return isDataIcon(url) ? url : undefined;
@@ -198,7 +198,7 @@ function safeToDataUrl(canvas: HTMLCanvasElement, type: string, quality?: number
 }
 
 /** 在浏览器内把图片 Blob 解码成可画进 canvas 的图像：优先 createImageBitmap，SVG/ICO 回落 data URL + Image（不依赖 blob: CSP） */
-async function decodeImage(file: Blob, mime: string): Promise<{ source: CanvasImageSource; width: number; height: number; close?: () => void }> {
+export async function decodeImage(file: Blob, mime: string): Promise<{ source: CanvasImageSource; width: number; height: number; close?: () => void }> {
   if (!IMG_ELEMENT_ONLY_TYPES.has(mime) && typeof createImageBitmap === 'function') {
     try {
       const bmp = await createImageBitmap(file);
@@ -215,6 +215,40 @@ async function decodeImage(file: Blob, mime: string): Promise<{ source: CanvasIm
   }
   if (!img.naturalWidth || !img.naturalHeight) throw new Error('decode failed');
   return { source: img, width: img.naturalWidth, height: img.naturalHeight };
+}
+
+/** 把 128×128 图标画布按 64 KB 上限编码为 WebP（不支持时回落 PNG）并过一遍 iconInput */
+export function encodeIconCanvas(canvas: HTMLCanvasElement): string {
+  const invalid = () => new Error(t('editor.field.iconUploadInvalid'));
+  let encodedAny = false;
+  for (const q of [0.9, 0.8, 0.65, 0.5]) {
+    const webp = safeToDataUrl(canvas, 'image/webp', q);
+    const data = webp ?? safeToDataUrl(canvas, 'image/png');
+    if (!data) throw invalid();
+    encodedAny = true;
+    try {
+      const icon = iconInput(data);
+      if (icon) return icon;
+    } catch {
+      /* 超出大小上限：降低质量再试；PNG 没有质量可调，直接失败 */
+    }
+    if (!webp) break;
+  }
+  if (!encodedAny) throw invalid();
+  throw new Error(t('editor.field.iconUploadTooLarge'));
+}
+
+/** 把支付方式 Logo 画布按 200 KB 字符上限编码为 WebP（回落 PNG） */
+export function encodeLogoCanvas(canvas: HTMLCanvasElement): string {
+  const invalid = () => new Error(t('editor.field.iconUploadInvalid'));
+  for (const q of [0.9, 0.8, 0.65, 0.5]) {
+    const webp = safeToDataUrl(canvas, 'image/webp', q);
+    const data = webp ?? safeToDataUrl(canvas, 'image/png');
+    if (!data) throw invalid();
+    if (data.length <= 200_000) return data;
+    if (!webp) break;
+  }
+  throw new Error(t('editor.field.iconUploadTooLarge'));
 }
 
 /**
@@ -241,23 +275,7 @@ export async function compressIcon(file: Blob, opts: { remote?: boolean } = {}):
     if (!ctx) throw invalid();
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(decoded.source, fit.x, fit.y, fit.w, fit.h);
-    let encodedAny = false;
-    for (const q of [0.9, 0.8, 0.65, 0.5]) {
-      const webp = safeToDataUrl(canvas, 'image/webp', q);
-      const data = webp ?? safeToDataUrl(canvas, 'image/png');
-      if (!data) throw invalid();
-      encodedAny = true;
-      try {
-        const icon = iconInput(data);
-        if (icon) return icon;
-      } catch {
-        /* 超出大小上限：降低质量再试；PNG 没有质量可调，直接失败 */
-      }
-      if (!webp) break;
-    }
-    if (!encodedAny) throw invalid();
-    // 图能解码、只是压不进 64 KB（多见于不支持 WebP 编码、回落 PNG 的浏览器）：别让人以为是格式或 8 MB 的问题
-    throw new Error(t('editor.field.iconUploadTooLarge'));
+    return encodeIconCanvas(canvas);
   } finally {
     decoded.close?.();
   }
@@ -292,14 +310,7 @@ export async function compressLogo(file: Blob): Promise<string> {
     if (!ctx) throw invalid();
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
-    for (const q of [0.9, 0.8, 0.65, 0.5]) {
-      const webp = safeToDataUrl(canvas, 'image/webp', q);
-      const data = webp ?? safeToDataUrl(canvas, 'image/png');
-      if (!data) throw invalid();
-      if (data.length <= 200_000) return data;
-      if (!webp) break;
-    }
-    throw new Error(t('editor.field.iconUploadTooLarge'));
+    return encodeLogoCanvas(canvas);
   } finally {
     decoded.close?.();
   }

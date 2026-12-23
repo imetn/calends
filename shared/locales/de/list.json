@@ -161,5 +161,15 @@
   "manualOverdue": {
     "one": "{count} Tag überfällig",
     "other": "{count} Tage überfällig"
+  },
+  "priceChange": {
+    "renewsAt": "Danach {price}",
+    "currentLine": "Aktuell: {price}",
+    "nextLine": "Nächste Verlängerung: {price}",
+    "effectiveLine": "Ab: {date}",
+    "diffUp": "+{pct} (+{annual}/Jahr)",
+    "diffDown": "-{pct} (-{annual}/Jahr)",
+    "diffAnnualUp": "+{annual}/Jahr",
+    "diffAnnualDown": "-{annual}/Jahr"
   }
 }

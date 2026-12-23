@@ -161,5 +161,15 @@
   "manualOverdue": {
     "one": "En retard de {count} jour",
     "other": "En retard de {count} jours"
+  },
+  "priceChange": {
+    "renewsAt": "Puis {price}",
+    "currentLine": "Actuel : {price}",
+    "nextLine": "Prochain renouvellement : {price}",
+    "effectiveLine": "À partir du : {date}",
+    "diffUp": "+{pct} (+{annual}/an)",
+    "diffDown": "-{pct} (-{annual}/an)",
+    "diffAnnualUp": "+{annual}/an",
+    "diffAnnualDown": "-{annual}/an"
   }
 }

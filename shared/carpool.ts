@@ -4,6 +4,7 @@ import { chargesTotal, convertedTotal, emptyTotal, scaleTotal, sumTotals } from 
 import {
   chargesBetween,
   currentPhase,
+  currentPrice,
   cycleDays,
   monthlyGross,
   memberAboard,
@@ -324,8 +325,9 @@ export function carRule(state: AppState, s: Subscription, today: string): CarRul
   }
   const top = [...counts.values()].sort((a, b) => b.n - a.n)[0];
   if (top) return top.rule;
-  const months = Math.max(1, Math.round(cycleMonths(s)));
-  const fee = toBaseAt(state, s.price / Math.max(1, s.share?.seats ?? 1), s.currency, undefined, ccy);
+  const cur = currentPhase(s, today);
+  const months = Math.max(1, Math.round(cycleMonths(cur)));
+  const fee = toBaseAt(state, currentPrice(s, today) / Math.max(1, s.share?.seats ?? 1), cur.currency, undefined, ccy);
   return { billEvery: months, fee: Math.round(fee * 100) / 100, currency: ccy };
 }
 

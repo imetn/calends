@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { currentPhase, currentPrice } from '../../../../shared/billing.ts';
 import { money } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
@@ -21,7 +22,9 @@ export function ConvertSheet({ state, s, today, onClose }: { state: AppState; s:
   const [role, setRole] = useState<'owner' | 'member'>('owner');
   const [seats, setSeats] = useState(defaultSeats(s.name));
   const [ownerName, setOwnerName] = useState('');
-  const perHead = seats > 0 ? s.price / seats : s.price;
+  const cur = currentPhase(s, today);
+  const nowPrice = currentPrice(s, today);
+  const perHead = seats > 0 ? nowPrice / seats : nowPrice;
   // 我发起时一起定收费标准：默认按价格和席位推算，改了就用改的（之后在合租详情的收费规则里也是这一份）
   const [rule, setRule] = useState<CarRule | null>(null);
   const shown = rule ?? carRule(state, { ...s, share: { role: 'owner', seats, members: [] } }, today);
@@ -72,7 +75,7 @@ export function ConvertSheet({ state, s, today, onClose }: { state: AppState; s:
             ['member', t('family.convert.roleMember')],
           ]}
         />
-        <Group foot={role === 'owner' ? t('family.convert.footOwner', { count: seats, amount: money(perHead, s.currency) }) : t('family.convert.footMember')}>
+        <Group foot={role === 'owner' ? t('family.convert.footOwner', { count: seats, amount: money(perHead, cur.currency) }) : t('family.convert.footMember')}>
           <Cell label={t('family.convert.seats')}>
             <Stepper
               label={t('family.convert.seats')}

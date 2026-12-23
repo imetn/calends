@@ -116,6 +116,7 @@ export function Form({
           </span>
         </button>
         {pick.input}
+        {pick.studio}
         <div className="ed-id-main">
           <NameField
             value={f.name}

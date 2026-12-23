@@ -140,5 +140,15 @@
     "addon": "加购"
   },
   "manualDueToday": "今日待续订",
-  "manualOverdue": "已逾期 {count} 天"
+  "manualOverdue": "已逾期 {count} 天",
+  "priceChange": {
+    "renewsAt": "下期 {price}",
+    "currentLine": "当前：{price}",
+    "nextLine": "下期续费：{price}",
+    "effectiveLine": "生效日期：{date}",
+    "diffUp": "+{pct}（每年多 {annual}）",
+    "diffDown": "-{pct}（每年省 {annual}）",
+    "diffAnnualUp": "每年多 {annual}",
+    "diffAnnualDown": "每年省 {annual}"
+  }
 }

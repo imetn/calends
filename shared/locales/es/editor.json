@@ -328,5 +328,28 @@
   "renewal": {
     "auto": "Automática",
     "manual": "Manual"
+  },
+  "iconStudio": {
+    "title": "Ajustar icono",
+    "trigger": "Ajustar",
+    "triggerHelp": "Recortar márgenes, ajustar fondo, zoom y vista previa clara y oscura",
+    "apply": "Aplicar",
+    "stageAria": "Vista previa del ajuste de icono",
+    "lightPreview": "Claro",
+    "darkPreview": "Oscuro",
+    "autoFormat": "Autoajustar",
+    "restoreOriginal": "Restaurar original",
+    "mode": "Fondo",
+    "modeFit": "Ajustar",
+    "modeBleed": "Extender color",
+    "modeRemoveBg": "Quitar fondo",
+    "fillColor": "Color de fondo",
+    "tolerance": "Tolerancia",
+    "aspect": "Forma",
+    "aspectSquare": "Cuadrado",
+    "aspectWide": "Ancho",
+    "autoTrim": "Recortar márgenes automáticamente",
+    "zoom": "Zoom",
+    "padding": "Margen"
   }
 }

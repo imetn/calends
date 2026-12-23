@@ -328,5 +328,28 @@
   "renewal": {
     "auto": "Automatisch",
     "manual": "Manuell"
+  },
+  "iconStudio": {
+    "title": "Icon anpassen",
+    "trigger": "Anpassen",
+    "triggerHelp": "Ränder zuschneiden, Hintergrund anpassen, zoomen und hell/dunkel prüfen",
+    "apply": "Übernehmen",
+    "stageAria": "Vorschau der Icon-Anpassung",
+    "lightPreview": "Hell",
+    "darkPreview": "Dunkel",
+    "autoFormat": "Auto-Anpassen",
+    "restoreOriginal": "Original wiederherstellen",
+    "mode": "Hintergrund",
+    "modeFit": "Einpassen",
+    "modeBleed": "Farbe erweitern",
+    "modeRemoveBg": "Hintergrund entfernen",
+    "fillColor": "Füllfarbe",
+    "tolerance": "Toleranz",
+    "aspect": "Format",
+    "aspectSquare": "Quadratisch",
+    "aspectWide": "Breit",
+    "autoTrim": "Ränder automatisch beschneiden",
+    "zoom": "Zoom",
+    "padding": "Abstand"
   }
 }

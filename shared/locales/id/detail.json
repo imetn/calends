@@ -351,5 +351,9 @@
     "previewAuto": "Berlaku {start} – {until}, lalu perpanjang otomatis mulai {due}",
     "previewLifetime": "Beralih ke seumur hidup pada {start} tanpa perpanjangan lagi",
     "previewGap": "Menyisakan jeda {duration} ({from} – {to}), ditampilkan putus-putus di linimasa"
+  },
+  "priceChange": {
+    "title": "Perubahan harga mendatang",
+    "impact": "Selisih"
   }
 }

@@ -1,0 +1,316 @@
+/* 图标整理弹窗：单一克制画布 + 底部浅/深实寸双预览切换 + 全局墨色单色控件，全部沿用 Radix 语义色 */
+.istudio {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 单一主画布：纯净素面底，点击底部浅色/深色小预览可直接切换整块画布背景 */
+.istudio-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 244px;
+  padding: 46px 16px 14px;
+  border-radius: var(--radius-lg);
+  background-color: var(--gray-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--gray-6);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  transition:
+    background-color var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+
+/* 右上角轻操作：自动整理，克制轻胶囊不抢图标主视觉 */
+.istudio-auto-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gray-1);
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--gray-6),
+    0 1px 2px var(--black-a2);
+  color: var(--gray-11);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+
+.istudio-auto-btn:hover {
+  background: var(--gray-3);
+  color: var(--gray-12);
+}
+
+.istudio-frame {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  border-radius: 32px;
+  overflow: hidden;
+  cursor: grab;
+  background-color: var(--gray-3);
+  background-image:
+    linear-gradient(45deg, var(--gray-4) 25%, transparent 25%), linear-gradient(-45deg, var(--gray-4) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--gray-4) 75%), linear-gradient(-45deg, transparent 75%, var(--gray-4) 75%);
+  background-size: 12px 12px;
+  background-position:
+    0 0,
+    0 6px,
+    6px -6px,
+    -6px 0;
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--gray-12) 12%, transparent),
+    0 14px 32px -8px var(--black-a4),
+    0 2px 8px var(--black-a2);
+}
+
+.istudio-frame.wide {
+  width: 224px;
+  height: auto;
+  max-height: 120px;
+  border-radius: var(--radius-md);
+}
+
+.istudio-frame.dragging {
+  cursor: grabbing;
+}
+
+.istudio-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 底部浅色/深色实寸预览切换条：同时看明暗实寸，点击即切换上方大画布明暗底面 */
+.istudio-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--gray-3);
+  box-shadow: inset 0 0 0 var(--hairline) var(--gray-6);
+}
+
+.istudio-dock-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gray-11);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration) var(--ease),
+    color var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+
+.istudio-dock-item:hover {
+  color: var(--gray-12);
+}
+
+.istudio-dock-item.on {
+  background: var(--gray-1);
+  color: var(--gray-12);
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--gray-6),
+    0 1px 2px var(--black-a2);
+}
+
+.istudio-dock-tile {
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--gray-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--gray-6);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.istudio-dock-tile.dark {
+  background: var(--gray-3);
+}
+
+.istudio-dock-tile.wide {
+  width: 38px;
+  height: 22px;
+  padding: 2px 3px;
+}
+
+.istudio-dock-tile canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 4px;
+}
+
+.istudio-dock-tile:not(.wide) canvas {
+  width: 20px;
+  height: 20px;
+}
+
+/* 底部左侧静默恢复按钮 */
+.istudio-reset-btn {
+  color: var(--label-2);
+  font-size: var(--fs-1);
+}
+
+.istudio-reset-btn:hover {
+  color: var(--label);
+}
+
+/* 滑块全部沿用全局墨色（--ink），与黑灰单色开关、主按钮保持同一套质感 */
+.istudio-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.istudio-slider {
+  width: 140px;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.istudio-slider-track {
+  position: relative;
+  width: 100%;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.istudio-slider-track::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--gray-5);
+}
+
+.istudio-slider-fill {
+  position: absolute;
+  left: 0;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  pointer-events: none;
+}
+
+.istudio-slider-thumb {
+  width: 14px;
+  height: 14px;
+  top: 50%;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--gray-8),
+    0 1px 3px var(--black-a4);
+  cursor: grab;
+  transition: transform var(--duration) var(--ease);
+}
+
+.istudio-slider-thumb:hover,
+.istudio-slider-thumb[data-dragging] {
+  transform: translate(-50%, -50%) scale(1.12);
+}
+
+.istudio-slider-thumb[data-dragging] {
+  cursor: grabbing;
+}
+
+.istudio-num {
+  width: 38px;
+  text-align: right;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.istudio-colors {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.istudio-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 var(--hairline) var(--black-a4);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform var(--duration) var(--ease);
+}
+
+.istudio-swatch:hover {
+  transform: scale(1.08);
+}
+
+.istudio-swatch.on {
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--black-a4),
+    0 0 0 2px var(--card),
+    0 0 0 3.5px var(--ink);
+}
+
+.istudio-hex-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--sep);
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.istudio-hex-btn:hover {
+  background: var(--fill);
+  color: var(--label);
+}
+
+.istudio-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 236px;
+  color: var(--label-3);
+  font-size: var(--fs-2);
+}

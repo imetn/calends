@@ -318,5 +318,28 @@
   "renewal": {
     "auto": "自動更新",
     "manual": "手動更新"
+  },
+  "iconStudio": {
+    "title": "アイコンを整形",
+    "trigger": "整形",
+    "triggerHelp": "余白の自動トリミング、背景の調整、拡大縮小、明暗プレビュー",
+    "apply": "適用",
+    "stageAria": "アイコン整形プレビュー",
+    "lightPreview": "ライト",
+    "darkPreview": "ダーク",
+    "autoFormat": "自動整形",
+    "restoreOriginal": "元に戻す",
+    "mode": "背景",
+    "modeFit": "中央配置",
+    "modeBleed": "背景色を拡張",
+    "modeRemoveBg": "背景を削除",
+    "fillColor": "背景色",
+    "tolerance": "許容値",
+    "aspect": "比率",
+    "aspectSquare": "正方形",
+    "aspectWide": "横長ロゴ",
+    "autoTrim": "余白を自動トリミング",
+    "zoom": "拡大縮小",
+    "padding": "余白"
   }
 }

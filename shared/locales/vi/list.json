@@ -150,5 +150,15 @@
     "addon": "Mua kèm"
   },
   "manualDueToday": "Hết hạn hôm nay",
-  "manualOverdue": "Quá hạn {count} ngày"
+  "manualOverdue": "Quá hạn {count} ngày",
+  "priceChange": {
+    "renewsAt": "Gia hạn {price}",
+    "currentLine": "Hiện tại: {price}",
+    "nextLine": "Gia hạn tiếp theo: {price}",
+    "effectiveLine": "Hiệu lực: {date}",
+    "diffUp": "+{pct} (+{annual}/năm)",
+    "diffDown": "-{pct} (-{annual}/năm)",
+    "diffAnnualUp": "+{annual}/năm",
+    "diffAnnualDown": "-{annual}/năm"
+  }
 }

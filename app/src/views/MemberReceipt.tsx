@@ -1,5 +1,15 @@
 import { personFor } from '../components/PersonAvatar.tsx';
-import { addMonths, cycleLabel, todayIn, memberBillMonths, memberLedger, collectionAnchor, collectCurrencyOf } from '../../../shared/billing.ts';
+import {
+  addMonths,
+  currentPhase,
+  currentPrice,
+  cycleLabel,
+  todayIn,
+  memberBillMonths,
+  memberLedger,
+  collectionAnchor,
+  collectCurrencyOf,
+} from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
 import { money } from '../../../shared/format.ts';
 import type { AppState, ShareMember, Subscription } from '../../../shared/types.ts';
@@ -67,7 +77,10 @@ export function ReceiptForm({
               <span className="collect-sub-id">
                 <b>{s.name}</b>
                 <small>
-                  {money(s.price, s.currency)} {cycleLabel(s.cycle)}
+                  {(() => {
+                    const phase = currentPhase(s, today);
+                    return `${money(currentPrice(s, today), phase.currency)} ${cycleLabel(phase.cycle)}`;
+                  })()}
                 </small>
               </span>
               <button type="button" className="collect-sub-link" onClick={onOpenSub}>

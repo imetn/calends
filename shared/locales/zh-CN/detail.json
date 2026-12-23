@@ -339,5 +339,9 @@
     "previewAuto": "服务期：{start} – {until}，之后于 {due} 起自动续订",
     "previewLifetime": "将于 {start} 转为买断，不再续费",
     "previewGap": "保留 {duration} 断档（{from} – {to}），时间轴将以虚线显示"
+  },
+  "priceChange": {
+    "title": "即将调价",
+    "impact": "年度差额"
   }
 }

@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import {
   activePhases,
   currentPhase,
+  currentPrice,
   diffDays,
   effectiveStatus,
   isManual,
@@ -16,20 +17,23 @@ import {
   nextCharge,
   priceAt,
   upcomingPhase,
+  upcomingPriceChange,
   isStopped,
+  type UpcomingPriceChange,
 } from '../../../shared/billing.ts';
 import { bundleSource, bundleView, childrenOf, displayCycle, followsParent, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { detailHistoryEnd } from './detail-data.ts';
 import { cnDate, cnDateAuto, money, nearDate, relDays } from '../../../shared/format.ts';
 import { toBaseOrNaN } from '../../../shared/fx.ts';
 import { registrarIcon } from '../../../shared/icon.ts';
-import type { AppState, Subscription } from '../../../shared/types.ts';
+import type { AppState, Perk, Subscription } from '../../../shared/types.ts';
 import { EmptyState } from '../components/EmptyGraphic.tsx';
 import { IconButton, Toolbar } from '../components/ui.tsx';
 import { Amount, Seg } from '../components/inputs.tsx';
 import { CatChip, CatIcon, MethodMark, PayBadge, RegionTag, FlagImg, SubIcon } from '../components/marks.tsx';
 import { regionLabel, subRegion } from '../region.ts';
 import { Icon } from '../components/icons.tsx';
+import { Tag, TrendingDown, TrendingUp } from '../components/ui-icons.tsx';
 import { proxyOwed } from './proxy/common.tsx';
 import { locale, t } from '../../../shared/i18n.ts';
 import { tx } from '../i18n.ts';
@@ -38,7 +42,8 @@ import { useIconPalette } from '../iconTint.ts';
 import { useOrig } from '../display.ts';
 import { Gantt } from './Gantt.tsx';
 import { PerksView } from './PerksView.tsx';
-import { hasPerksOrBundles } from '../../../shared/perks.ts';
+import { hasPerksOrBundles, perksOf, perkStatus } from '../../../shared/perks.ts';
+import { formatChangePct, priceChangeDeltaText, priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import { perLabel } from './Overview.tsx';
 import { SortControl } from '../components/SortControl.tsx';
 import { FacetRow } from '../components/FacetRow.tsx';
@@ -123,25 +128,27 @@ export function List({
   // 金额显示：原币，或折算成侧边栏选的货币（大字为折算后，小字为原币）
   const orig = useOrig();
   const money2 = orig ? 'orig' : state.settings.baseCurrency;
-  // 显示今天生效的那一段：下次扣款落在下一段时，金额仍按当前这段，变更另起一行提示
-  const shown = (s: Subscription, n?: string): { value: number; ccy: string; sub?: string } => {
+  // 显示今天生效的那一段与当天价格：与月均同一口径，未来调价或首期优惠到期另用角标/变更行提示
+  const shown = (s: Subscription): { value: number; ccy: string; sub?: string } => {
     const cur = currentPhase(s, today);
-    s = cur;
-    if (n && cur.end && n >= cur.end) n = undefined;
-    const price = n ? priceAt(s, n) : s.price;
+    const price = currentPrice(s, today);
     const live = !['lifetime', 'ended', 'terminated'].includes(effectiveStatus(s, today));
-    if (money2 === 'orig' || s.currency === money2) {
+    if (money2 === 'orig' || cur.currency === money2) {
       return {
         value: price,
-        ccy: s.currency,
-        sub: s.proxy
+        ccy: cur.currency,
+        sub: cur.proxy
           ? t('list.proxyExcluded')
-          : live && (s.currency !== base || s.cycle.unit !== 'month' || s.cycle.every !== 1)
+          : live && (cur.currency !== base || cur.cycle.unit !== 'month' || cur.cycle.every !== 1)
             ? t('list.perMonthApprox', { amount: money(mo(s), base, { compact: true }) })
             : undefined,
       }; // 外币或不是按月付的，都折成每月多少
     }
-    return { value: toBaseOrNaN(state, price, s.currency, undefined, money2), ccy: money2, sub: t('list.originalPrice', { amount: money(price, s.currency) }) };
+    return {
+      value: toBaseOrNaN(state, price, cur.currency, undefined, money2),
+      ccy: money2,
+      sub: t('list.originalPrice', { amount: money(price, cur.currency) }),
+    };
   };
   const base = state.settings.baseCurrency;
 
@@ -183,13 +190,11 @@ export function List({
     const i = catOrder.indexOf(s.category);
     return i < 0 ? catOrder.length : i;
   };
-  // 金额列显示的是「当前阶段、下次扣款日的价格」折算后的值，排序也用同一个数
+  // 金额列显示的是「当前生效价格」折算后的值，排序也用同一个数
   const amountOf = (s: Subscription) => {
     const vs = viewOf(s);
     const cur = currentPhase(vs, today);
-    const n = nextCharge(vs, today);
-    const price = n && !(cur.end && n >= cur.end) ? priceAt(cur, n) : cur.price;
-    return toBase(state, price, cur.currency);
+    return toBase(state, currentPrice(vs, today), cur.currency);
   };
   // 排序时缺汇率（NaN）按 0 比较，与显示无关，保持原有顺序
   const n0 = (v: number) => (Number.isFinite(v) ? v : 0);
@@ -375,7 +380,7 @@ export function List({
                 : (vs.end ?? (st === 'ending' && cur.bundleAvail?.ended && cur.bundleAvail.ended.kind !== 'undated' ? cur.bundleAvail.ended.date : undefined));
               // 不续订且已无扣款时按停止日算临近
               const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
-              const v = shown(vs, n);
+              const v = shown(vs);
               const m = state.methods.find((x) => x.id === cur.methodId);
               const region = subRegion(cur, m);
               const badges = cardBadges(state, s, today);
@@ -505,8 +510,9 @@ export function List({
                 // 不续订且已无扣款时按停止日算临近
                 const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
                 const up = upcomingPhase(vs, today);
+                const priceCh = upcomingPriceChange(vs, today);
                 const m = state.methods.find((x) => x.id === cur.methodId);
-                const v = shown(vs, n);
+                const v = shown(vs);
                 const live = !['lifetime', 'ended', 'terminated'].includes(st);
                 const freeBundle = isFreeBundlePhase(cur);
                 const parentInfo = cur.bundle?.parentId ? bundleSource(s, state.subscriptions, today) : undefined;
@@ -532,7 +538,8 @@ export function List({
                             <StopText sub={cur} today={today} />
                           </small>
                         )}
-                        {up && <ChangeNote cur={cur} up={up} st={st} today={today} state={state} />}
+                        {priceCh && priceCh.kind !== 'phase' && <PriceChangeNote ch={priceCh} />}
+                        {up && <ChangeNote cur={cur} up={up} st={st} today={today} state={state} priceCh={priceCh?.kind === 'phase' ? priceCh : undefined} />}
                         <ParallelNote sub={vs} cur={cur} today={today} />
                       </span>
                     </span>
@@ -695,15 +702,19 @@ function readReportPref(pref: string, key: string): { key: string; open: boolean
 }
 
 /** 待生效变更的简短说明（卡片右上角标签）与完整说明（悬停提示），和 ChangeNote 同一口径 */
-function changeSummary(cur: Subscription, up: Subscription, st: string, today: string, state: AppState) {
+function changeSummary(cur: Subscription, up: Subscription, st: string, today: string, state: AppState, priceCh?: UpcomingPriceChange) {
   const when = nearDate(up.start, today);
   const m = state.methods.find((x) => x.id === up.methodId);
   const short = t(st === 'upcoming' ? 'list.change.starts' : 'list.change.from', { when });
+  const curPrice = currentPrice(cur, today);
+  const upPrice = priceAt(up, up.start);
+  const delta = priceCh ? priceChangeDeltaText(priceCh) : undefined;
   const parts = [
     up.planned ? t('list.change.planned').trim() : '',
     short,
     up.region && up.region !== cur.region ? up.region : '',
-    st === 'upcoming' || up.price !== cur.price || up.currency !== cur.currency ? `${money(up.price, up.currency)}/${perLabel(up)}` : '',
+    st === 'upcoming' || Math.abs(upPrice - curPrice) > 1e-9 || up.currency !== cur.currency ? `${money(upPrice, up.currency)}/${perLabel(up)}` : '',
+    delta ?? '',
     up.methodId !== cur.methodId || st === 'upcoming' ? (m ? m.name : t('list.change.noMethod')) : '',
   ].filter(Boolean);
   return { short, full: parts.join('\n') };
@@ -720,22 +731,71 @@ function parallelSummary(sub: Subscription, cur: Subscription, today: string): s
     .join('\n');
 }
 
-/** 待生效变更的一行提示：「10月27日起 🇺🇸 $9.99/月 · 支付方式」，未来才开始的订阅写「10月27日开始」 */
-function ChangeNote({ cur, up, st, today, state }: { cur: Subscription; up: Subscription; st: string; today: string; state: AppState }) {
+/** 待生效变更的一行提示：「10月27日起 🇺🇸 $9.99/月 支付方式」，未来才开始的订阅写「10月27日开始」 */
+function ChangeNote({
+  cur,
+  up,
+  st,
+  today,
+  state,
+  priceCh,
+}: {
+  cur: Subscription;
+  up: Subscription;
+  st: string;
+  today: string;
+  state: AppState;
+  priceCh?: UpcomingPriceChange;
+}) {
   const when = nearDate(up.start, today);
   const m = state.methods.find((x) => x.id === up.methodId);
+  const curPrice = currentPrice(cur, today);
+  const upPrice = priceAt(up, up.start);
+  const pctBadge = priceCh?.pct != null ? `(${priceCh.direction > 0 ? '+' : '-'}${formatChangePct(Math.abs(priceCh.pct))})` : undefined;
   const parts = [
     up.region && up.region !== cur.region ? up.region : '',
-    st === 'upcoming' || up.price !== cur.price || up.currency !== cur.currency ? `${money(up.price, up.currency)}/${perLabel(up)}` : '',
+    st === 'upcoming' || Math.abs(upPrice - curPrice) > 1e-9 || up.currency !== cur.currency
+      ? `${money(upPrice, up.currency, { compact: true })}/${perLabel(up)}`
+      : '',
+    pctBadge ?? '',
     up.methodId !== cur.methodId || st === 'upcoming' ? (m ? m.name : t('list.change.noMethod')) : '',
   ].filter(Boolean);
+  const cls = priceCh && priceCh.direction > 0 ? 'loss' : priceCh && priceCh.direction < 0 ? 'gain' : '';
   return (
-    <div className="change-note">
-      <Icon name="right" size={12} />
-      <span>
+    <div className="change-note" data-tip-instant={priceCh ? '' : undefined} title={priceCh ? priceChangeTooltip(priceCh) : undefined}>
+      {priceCh && priceCh.direction > 0 ? (
+        <TrendingUp size={12} className="loss" />
+      ) : priceCh && priceCh.direction < 0 ? (
+        <TrendingDown size={12} className="gain" />
+      ) : (
+        <Icon name="right" size={12} />
+      )}
+      <span className={cls}>
         {copyParts(up.planned ? t('list.change.planned') : '')}
         {t(st === 'upcoming' ? 'list.change.starts' : 'list.change.from', { when })}
         {copyParts(parts.length ? `\n${parts.join('\n')}` : '')}
+      </span>
+    </div>
+  );
+}
+
+/** 同阶段即将调价或首期优惠到期的一行提示：与 ChangeNote 同一版式，悬停展示完整涨跌明细 */
+function PriceChangeNote({ ch }: { ch: UpcomingPriceChange }) {
+  const nextText = priceWithCycle(ch.nextPrice, ch.nextCurrency, ch.nextCycle);
+  const pct = ch.pct != null && Number.isFinite(ch.pct) ? ` (${ch.pct > 0 ? '+' : '-'}${formatChangePct(ch.pct)})` : '';
+  const cls = ch.direction > 0 ? 'loss' : ch.direction < 0 ? 'gain' : '';
+  return (
+    <div className="change-note" data-tip-instant="" title={priceChangeTooltip(ch)}>
+      {ch.direction > 0 ? (
+        <TrendingUp size={12} className="loss" />
+      ) : ch.direction < 0 ? (
+        <TrendingDown size={12} className="gain" />
+      ) : (
+        <Icon name="right" size={12} />
+      )}
+      <span className={cls}>
+        {t('list.priceChange.renewsAt', { price: nextText })}
+        {pct}
       </span>
     </div>
   );
@@ -817,8 +877,25 @@ function StatusBadges({ st }: { st: string }) {
   );
 }
 
-/** 套餐子项「+N」悬停提示：先写明是关联订阅及数量，再逐行列出子项名称 */
-const kidsTitle = (kids: ReturnType<typeof childrenOf>) => `${t('detail.bundle.title', { count: kids.length })}\n${kids.map((k) => k.sub.name).join('\n')}`;
+/** 汇总关联子订阅与未开通成子订阅的在用附带权益，卡片与列表行共用 */
+function linkedBenefits(s: Subscription, subs: Subscription[], today: string) {
+  const kids = childrenOf(s.id, subs, today);
+  const kidIds = new Set(kids.map((k) => k.sub.id));
+  const perks = perksOf(s).filter((pk) => {
+    if (pk.linkedSubId && kidIds.has(pk.linkedSubId)) return false;
+    const pst = perkStatus(s, pk, today);
+    return pst === 'active' || pst === 'paused';
+  });
+  return { kids, perks, count: kids.length + perks.length };
+}
+
+/** 关联权益悬停提示：分列关联订阅与附带权益名称 */
+function benefitsTitle(kids: ReturnType<typeof childrenOf>, perks: Perk[]): string {
+  const blocks: string[] = [];
+  if (kids.length) blocks.push(`${t('detail.bundle.title', { count: kids.length })}\n${kids.map((k) => k.sub.name).join('\n')}`);
+  if (perks.length) blocks.push(`${t('detail.perk.title', { count: perks.length })}\n${perks.map((p) => p.name).join('\n')}`);
+  return blocks.join('\n\n');
+}
 
 /** Both list layouts use the same relationship and upcoming-state rules. */
 function SubBadges({ state, s, today, children }: { state: AppState; s: Subscription; today: string; children?: React.ReactNode }) {
@@ -829,7 +906,7 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
   const md = manualDue(vs, today);
   const up = upcomingPhase(vs, today);
   const freeBundle = isFreeBundlePhase(cur);
-  const kids = childrenOf(s.id, subs, today);
+  const benefits = linkedBenefits(s, subs, today);
   return (
     <>
       {st === 'upcoming' && !up && <span className="badge blue">{t('list.status.upcoming')}</span>}
@@ -844,9 +921,9 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
       {children}
       {freeBundle && <span className="badge blue">{t('list.badge.included')}</span>}
       {!freeBundle && cur.bundle?.parentId && <span className="badge">{t('list.badge.addon')}</span>}
-      {kids.length > 0 && (
-        <span className="badge" data-tip-instant="" title={kidsTitle(kids)}>
-          +{kids.length}
+      {benefits.count > 0 && (
+        <span className="badge icon-text" data-tip-instant="" title={benefitsTitle(benefits.kids, benefits.perks)}>
+          <Tag size={11} />+{benefits.count}
         </span>
       )}
       {s.share?.role === 'owner' && s.share.members.length > 0 && <span className="badge blue">{t('list.badge.share')}</span>}
@@ -862,7 +939,7 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
  * 2. 待生效变动（将调价或换方案 > 并行）
  * 3. 停用退款明细
  * 4. 共享或套餐角色（合租 / 拼车 > 含在套餐 / 附加）
- * 5. 套餐子项数（+N，放最后避免与窄卡折叠计数「+N」相邻撞车）
+ * 5. 关联权益数（子订阅 + 在用附带权益，放最后避免与窄卡折叠计数「+N」相邻撞车）
  */
 function cardBadges(state: AppState, s: Subscription, today: string): Array<{ key: string; label: string; tip?: string; node: React.ReactNode }> {
   const subs = state.subscriptions ?? [];
@@ -871,8 +948,9 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
   const cur = currentPhase(vs, today);
   const md = manualDue(vs, today);
   const up = upcomingPhase(vs, today);
+  const priceCh = upcomingPriceChange(vs, today);
   const freeBundle = isFreeBundlePhase(cur);
-  const kids = childrenOf(s.id, subs, today);
+  const benefits = linkedBenefits(s, subs, today);
   const out: Array<{ key: string; label: string; tip?: string; node: React.ReactNode }> = [];
 
   if (!state.readonly && md?.state === 'overdue') {
@@ -993,18 +1071,53 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
     });
   }
 
-  if (up) {
-    const ch = changeSummary(cur, up, st, today, state);
+  const pushPriceBadge = (ch: UpcomingPriceChange) => {
+    const label = priceWithCycle(ch.nextPrice, ch.nextCurrency, ch.nextCycle, true);
+    const tip = priceChangeTooltip(ch);
+    const tone = ch.direction > 0 ? 'loss' : ch.direction < 0 ? 'gain' : 'blue';
     out.push({
-      key: 'up',
-      label: ch.short,
-      tip: ch.full,
+      key: 'price-change',
+      label,
+      tip,
       node: (
-        <span key="up" className="badge blue" title={ch.full}>
-          {ch.short}
+        <span key="price-change" className={`badge ${tone} icon-text`} data-tip-instant="" title={tip}>
+          {ch.direction > 0 ? <TrendingUp size={11} /> : ch.direction < 0 ? <TrendingDown size={11} /> : null}
+          {label}
         </span>
       ),
     });
+  };
+
+  if (priceCh && priceCh.kind !== 'phase') {
+    pushPriceBadge(priceCh);
+  }
+
+  if (up) {
+    const purePricePhase =
+      st !== 'upcoming' &&
+      !up.planned &&
+      priceCh?.kind === 'phase' &&
+      priceCh.direction !== 0 &&
+      up.methodId === cur.methodId &&
+      up.region === cur.region &&
+      up.currency === cur.currency;
+    if (purePricePhase && priceCh) {
+      pushPriceBadge(priceCh);
+    } else {
+      const phasePriceCh = priceCh?.kind === 'phase' ? priceCh : undefined;
+      const ch = changeSummary(cur, up, st, today, state, phasePriceCh);
+      const tone = !up.planned && phasePriceCh && phasePriceCh.direction !== 0 ? (phasePriceCh.direction > 0 ? 'loss' : 'gain') : 'blue';
+      out.push({
+        key: 'up',
+        label: ch.short,
+        tip: ch.full,
+        node: (
+          <span key="up" className={`badge ${tone}`} data-tip-instant="" title={ch.full}>
+            {ch.short}
+          </span>
+        ),
+      });
+    }
   }
   const parallel = parallelSummary(vs, cur, today);
   if (parallel) {
@@ -1077,16 +1190,19 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
     });
   }
 
-  if (kids.length > 0) {
-    const label = `+${kids.length}`;
-    const tip = kidsTitle(kids);
+  if (benefits.count > 0) {
+    const label = `+${benefits.count}`;
+    const tip = benefitsTitle(benefits.kids, benefits.perks);
     out.push({
       key: 'kids',
       label,
       tip,
       node: (
         <span key="kids" className="badge" data-tip-instant="" title={tip}>
-          {label}
+          <span className="icon-text">
+            <Tag size={11} />
+            {label}
+          </span>
         </span>
       ),
     });

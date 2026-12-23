@@ -161,5 +161,15 @@
   "manualOverdue": {
     "one": "Overdue {count} day",
     "other": "Overdue {count} days"
+  },
+  "priceChange": {
+    "renewsAt": "Renews at {price}",
+    "currentLine": "Current: {price}",
+    "nextLine": "Renews at: {price}",
+    "effectiveLine": "Effective: {date}",
+    "diffUp": "+{pct} (+{annual}/yr)",
+    "diffDown": "-{pct} (-{annual}/yr)",
+    "diffAnnualUp": "+{annual}/yr",
+    "diffAnnualDown": "-{annual}/yr"
   }
 }

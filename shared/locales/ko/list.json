@@ -150,5 +150,15 @@
     "addon": "추가 구독"
   },
   "manualDueToday": "오늘 만료",
-  "manualOverdue": "{count}일 지남"
+  "manualOverdue": "{count}일 지남",
+  "priceChange": {
+    "renewsAt": "다음 갱신 {price}",
+    "currentLine": "현재: {price}",
+    "nextLine": "다음 갱신: {price}",
+    "effectiveLine": "적용일: {date}",
+    "diffUp": "+{pct} (연 +{annual})",
+    "diffDown": "-{pct} (연 -{annual})",
+    "diffAnnualUp": "연 +{annual}",
+    "diffAnnualDown": "연 -{annual}"
+  }
 }

@@ -150,5 +150,15 @@
     "addon": "Tambahan"
   },
   "manualDueToday": "Berakhir hari ini",
-  "manualOverdue": "Lewat {count} hari"
+  "manualOverdue": "Lewat {count} hari",
+  "priceChange": {
+    "renewsAt": "Perpanjangan {price}",
+    "currentLine": "Saat ini: {price}",
+    "nextLine": "Perpanjangan berikutnya: {price}",
+    "effectiveLine": "Berlaku: {date}",
+    "diffUp": "+{pct} (+{annual}/thn)",
+    "diffDown": "-{pct} (-{annual}/thn)",
+    "diffAnnualUp": "+{annual}/thn",
+    "diffAnnualDown": "-{annual}/thn"
+  }
 }

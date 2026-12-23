@@ -16,7 +16,7 @@ test('compiled new payment initializes settlement without an edit record', () =>
   const code = compiled.code.replace(/^import .*;$/gm, '').replace('export function PaymentSheet', 'function PaymentSheet');
   const initialized = Symbol('settlement initialized');
   let states = 0;
-  const PaymentSheet = new Function('_c', 'useState', 'currentPhase', 'isManual', 'effectiveStatus', code + '; return PaymentSheet;')(
+  const PaymentSheet = new Function('_c', 'useState', 'currentPhase', 'priceAt', 'isManual', 'effectiveStatus', code + '; return PaymentSheet;')(
     (n) => Array(n).fill(Symbol.for('react.memo_cache_sentinel')),
     (initial) => {
       if (++states === 6) {
@@ -26,6 +26,7 @@ test('compiled new payment initializes settlement without an edit record', () =>
       return [initial, () => {}];
     },
     (s) => s,
+    billing.priceAt,
     () => false,
     () => 'active',
   );
@@ -45,6 +46,7 @@ test('compiled payment renders the whole new form including its unused delete ca
     _c: (n) => Array(n).fill(Symbol.for('react.memo_cache_sentinel')),
     useState: (v) => [v, () => {}],
     currentPhase: (s) => s,
+    priceAt: billing.priceAt,
     effectiveStatus: () => 'active',
     isManual: () => false,
     chargesBetween: () => [],

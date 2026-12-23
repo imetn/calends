@@ -150,5 +150,15 @@
     "addon": "アドオン"
   },
   "manualDueToday": "本日満了",
-  "manualOverdue": "{count}日超過"
+  "manualOverdue": "{count}日超過",
+  "priceChange": {
+    "renewsAt": "次回 {price}",
+    "currentLine": "現在：{price}",
+    "nextLine": "次回更新：{price}",
+    "effectiveLine": "適用日：{date}",
+    "diffUp": "+{pct}（年 +{annual}）",
+    "diffDown": "-{pct}（年 -{annual}）",
+    "diffAnnualUp": "年 +{annual}",
+    "diffAnnualDown": "年 -{annual}"
+  }
 }

@@ -175,5 +175,15 @@
     "few": "Просрочено {count} дня",
     "many": "Просрочено {count} дней",
     "other": "Просрочено {count} дн."
+  },
+  "priceChange": {
+    "renewsAt": "Далее {price}",
+    "currentLine": "Сейчас: {price}",
+    "nextLine": "Следующее продление: {price}",
+    "effectiveLine": "С даты: {date}",
+    "diffUp": "+{pct} (+{annual}/год)",
+    "diffDown": "-{pct} (-{annual}/год)",
+    "diffAnnualUp": "+{annual}/год",
+    "diffAnnualDown": "-{annual}/год"
   }
 }

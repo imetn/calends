@@ -161,5 +161,15 @@
   "manualOverdue": {
     "one": "Vencida hace {count} día",
     "other": "Vencida hace {count} días"
+  },
+  "priceChange": {
+    "renewsAt": "Renueva a {price}",
+    "currentLine": "Actual: {price}",
+    "nextLine": "Próxima renovación: {price}",
+    "effectiveLine": "Desde: {date}",
+    "diffUp": "+{pct} (+{annual}/año)",
+    "diffDown": "-{pct} (-{annual}/año)",
+    "diffAnnualUp": "+{annual}/año",
+    "diffAnnualDown": "-{annual}/año"
   }
 }

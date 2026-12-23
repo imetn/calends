@@ -1,4 +1,4 @@
-import { currentPhase, LIFETIME_BILL_MONTHS, perLabel } from '../../../shared/billing.ts';
+import { currentPhase, currentPrice, LIFETIME_BILL_MONTHS, perLabel } from '../../../shared/billing.ts';
 import { money } from '../../../shared/format.ts';
 import { yearCost } from '../../../shared/metrics.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -29,7 +29,7 @@ export function PlanPrice({ state, s, today, cost }: { state: AppState; s: Subsc
   return (
     <span className="lt-num" data-p={3}>
       <span>
-        {money(cur.price, cur.currency)}
+        {money(currentPrice(s, today), cur.currency)}
         {/* 买断同样写成「/买断」，和订阅列表的单位写法一致 */}
         {`/${perLabel(cur)}`}
       </span>

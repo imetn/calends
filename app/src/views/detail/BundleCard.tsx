@@ -1,6 +1,6 @@
 import { ChevronRight } from '../../components/ui-icons.tsx';
 import { amountTotal, formatTotal, sumTotals } from '../../../../shared/fx-total.ts';
-import { currentPhase, effectiveStatus, perLabel } from '../../../../shared/billing.ts';
+import { currentPhase, currentPrice, effectiveStatus, perLabel } from '../../../../shared/billing.ts';
 import { bundleSource, bundleView, childrenOf, displayCycle, followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { money } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
@@ -50,7 +50,7 @@ export function BundleCard({ sub, state, today, onOpen }: { sub: Subscription; s
                   <span className="dt-badge acc">{t('list.badge.included')}</span>
                 ) : (
                   <span className="num">
-                    {money(cur.price, cur.currency)}
+                    {money(currentPrice(cur, upcoming ? cur.start : today), cur.currency)}
                     <small>/{perLabel({ cycle })}</small>
                   </span>
                 )}

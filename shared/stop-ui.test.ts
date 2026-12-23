@@ -11,6 +11,7 @@ import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
 import { prepareSubWrite } from './sub-write.ts';
 import * as bundle from './bundle.ts';
+import * as iconMod from './icon.ts';
 import * as phases from './phases.ts';
 import * as stopForm from './stop-form.ts';
 import * as format from './format.ts';
@@ -85,6 +86,7 @@ function runtime(file: string, extra: Record<string, unknown>, names = file.incl
     useEffectEvent: (fn: unknown) => fn,
     ...billing,
     ...bundle,
+    ...iconMod,
     ...transfers,
     ...phases,
     ...stopForm,

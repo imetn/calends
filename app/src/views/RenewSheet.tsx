@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addDays, currentPhase, durationLabel, manualDueOf, nthCharge } from '../../../shared/billing.ts';
+import { addDays, currentPhase, currentPrice, durationLabel, manualDueOf, nthCharge } from '../../../shared/billing.ts';
 import { cnDateFull, currencyDecimals, money } from '../../../shared/format.ts';
 import { settlementCurrencyOf } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -25,7 +25,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   const cur = currentPhase(sub, today);
   const [payDate, setPayDate] = useState(today);
   const [anchor, setAnchor] = useState<'payDate' | 'due'>('due');
-  const [price, setPrice] = useState<number | undefined>(cur.price);
+  const [price, setPrice] = useState<number | undefined>(() => currentPrice(sub, today));
   const [currency, setCurrency] = useState(cur.currency);
   const [cycle, setCycle] = useState<Cycle>(cur.cycle);
   const initialPreset = CYCLES.find(([, c]) => c.unit === cur.cycle.unit && c.every === cur.cycle.every)?.[0];

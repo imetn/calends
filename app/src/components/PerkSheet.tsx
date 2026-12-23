@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { cycleLabel, uid } from '../../../shared/billing.ts';
 import { cnDateFull } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
-import { iconInput, isDataIcon } from '../../../shared/icon.ts';
+import { iconInput, isDataIcon, isImageIcon } from '../../../shared/icon.ts';
 import type { Cycle, Perk, Subscription } from '../../../shared/types.ts';
 import { CYCLES as RENEW_CYCLES, cycleName } from './ChangePanel.tsx';
 import { DatePicker } from './DatePicker.tsx';
@@ -284,6 +284,17 @@ export function PerkSheet({
               <button type="button" className="chip-btn" disabled={pick.busy} title={t('editor.field.iconUploadHelp')} onClick={pick.open}>
                 {t('editor.field.iconUpload')}
               </button>
+              {isImageIcon(icon) && (
+                <button
+                  type="button"
+                  className="chip-btn"
+                  disabled={pick.busy}
+                  title={t('editor.iconStudio.triggerHelp')}
+                  onClick={() => pick.openStudio(icon.trim(), icon)}
+                >
+                  {t('editor.iconStudio.trigger')}
+                </button>
+              )}
               <ClearablePreview
                 label={t('editor.field.iconClear')}
                 disabled={pick.busy}
@@ -299,6 +310,7 @@ export function PerkSheet({
                 <PerkIcon perk={{ name: name || ' ', icon: icon.trim() || undefined }} size={28} />
               </ClearablePreview>
               {pick.input}
+              {pick.studio}
             </span>
           </div>
           <Cell label={t('detail.perk.cycle')}>

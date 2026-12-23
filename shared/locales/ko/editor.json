@@ -318,5 +318,28 @@
   "renewal": {
     "auto": "자동 갱신",
     "manual": "수동 갱신"
+  },
+  "iconStudio": {
+    "title": "아이콘 다듬기",
+    "trigger": "다듬기",
+    "triggerHelp": "여백 자동 자르기, 배경 조정, 확대 및 라이트/다크 미리보기",
+    "apply": "적용",
+    "stageAria": "아이콘 다듬기 미리보기",
+    "lightPreview": "라이트",
+    "darkPreview": "다크",
+    "autoFormat": "자동 다듬기",
+    "restoreOriginal": "원본 복원",
+    "mode": "배경",
+    "modeFit": "맞춤",
+    "modeBleed": "배경 채우기",
+    "modeRemoveBg": "배경 제거",
+    "fillColor": "배경색",
+    "tolerance": "허용 오차",
+    "aspect": "비율",
+    "aspectSquare": "정사각형",
+    "aspectWide": "가로 로고",
+    "autoTrim": "여백 자동 자르기",
+    "zoom": "확대",
+    "padding": "여백"
   }
 }

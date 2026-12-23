@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { amountTotal, formatTotal, sumTotals } from '../../../shared/fx-total.ts';
-import { currentPhase, cycleLabel, effectiveStatus, isStopped, perLabel } from '../../../shared/billing.ts';
+import { currentPhase, currentPrice, cycleLabel, effectiveStatus, isStopped, perLabel } from '../../../shared/billing.ts';
 import { allChildrenOf, bundleView, childrenOf, displayCycle, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { cnDateFull, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -167,7 +167,7 @@ export function PerksView({ state, today, query, onOpen }: { state: AppState; to
                       <b>{parent.name}</b>
                     </span>
                     <small className="muted">
-                      {money(pcur.price, pcur.currency)}/{perLabel({ cycle: pcur.cycle })}
+                      {money(currentPrice(bundleView(parent, state.subscriptions), today), pcur.currency)}/{perLabel({ cycle: pcur.cycle })}
                     </small>
                   </span>
                   {cost && !cost.incomplete && (
@@ -195,7 +195,9 @@ export function PerksView({ state, today, query, onOpen }: { state: AppState; to
                             {st === 'paused' && <span className="dt-badge warn">{t('list.status.paused')}</span>}
                             {!historical && isStopped(st) && <span className="dt-badge">{t(`list.status.${st}`)}</span>}
                           </span>
-                          <small className="muted">{free ? cycleLabel(cycle) : `${money(cur.price, cur.currency)}/${perLabel({ cycle })}`}</small>
+                          <small className="muted">
+                            {free ? cycleLabel(cycle) : `${money(currentPrice(cur, upcoming ? cur.start : today), cur.currency)}/${perLabel({ cycle })}`}
+                          </small>
                         </span>
                         {rec && (
                           <span className="dt-bundle-price">

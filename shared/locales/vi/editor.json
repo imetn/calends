@@ -318,5 +318,28 @@
   "renewal": {
     "auto": "Tự động",
     "manual": "Thủ công"
+  },
+  "iconStudio": {
+    "title": "Căn chỉnh biểu tượng",
+    "trigger": "Căn chỉnh",
+    "triggerHelp": "Cắt lề thừa, chỉnh nền, thu phóng và xem trước trên nền sáng và tối",
+    "apply": "Áp dụng",
+    "stageAria": "Xem trước căn chỉnh biểu tượng",
+    "lightPreview": "Sáng",
+    "darkPreview": "Tối",
+    "autoFormat": "Tự động căn chỉnh",
+    "restoreOriginal": "Khôi phục ảnh gốc",
+    "mode": "Nền",
+    "modeFit": "Vừa khung",
+    "modeBleed": "Phủ màu nền",
+    "modeRemoveBg": "Xóa nền",
+    "fillColor": "Màu nền",
+    "tolerance": "Độ nhạy",
+    "aspect": "Tỉ lệ",
+    "aspectSquare": "Vuông",
+    "aspectWide": "Logo ngang",
+    "autoTrim": "Tự động cắt lề thừa",
+    "zoom": "Thu phóng",
+    "padding": "Lề"
   }
 }

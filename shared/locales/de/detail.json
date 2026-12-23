@@ -372,5 +372,9 @@
     "previewAuto": "Zeitraum: {start} – {until}, danach automatische Verlängerung ab {due}",
     "previewLifetime": "Wechselt ab {start} auf Einmalkauf ohne weitere Verlängerungen",
     "previewGap": "Behält eine Lücke von {duration} ({from} – {to}), gestrichelt in der Zeitleiste"
+  },
+  "priceChange": {
+    "title": "Geplante Preisänderung",
+    "impact": "Unterschied"
   }
 }

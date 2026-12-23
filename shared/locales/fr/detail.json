@@ -372,5 +372,9 @@
     "previewAuto": "Couvre {start} – {until}, puis renouvellement auto à partir du {due}",
     "previewLifetime": "Passe en achat définitif le {start} sans renouvellement ultérieur",
     "previewGap": "Laisse une interruption de {duration} ({from} – {to}), en pointillés sur la frise"
+  },
+  "priceChange": {
+    "title": "Changement de tarif prévu",
+    "impact": "Différence"
   }
 }

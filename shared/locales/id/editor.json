@@ -318,5 +318,28 @@
   "renewal": {
     "auto": "Otomatis",
     "manual": "Manual"
+  },
+  "iconStudio": {
+    "title": "Rapikan ikon",
+    "trigger": "Rapikan",
+    "triggerHelp": "Potong margin, atur latar belakang, perbesar, dan pratinjau di tema terang dan gelap",
+    "apply": "Terapkan",
+    "stageAria": "Pratinjau perapian ikon",
+    "lightPreview": "Terang",
+    "darkPreview": "Gelap",
+    "autoFormat": "Rapikan otomatis",
+    "restoreOriginal": "Pulihkan asli",
+    "mode": "Latar",
+    "modeFit": "Pas",
+    "modeBleed": "Perluas warna",
+    "modeRemoveBg": "Hapus latar",
+    "fillColor": "Warna latar",
+    "tolerance": "Toleransi",
+    "aspect": "Bentuk",
+    "aspectSquare": "Persegi",
+    "aspectWide": "Lebar",
+    "autoTrim": "Potong margin otomatis",
+    "zoom": "Perbesar",
+    "padding": "Jarak"
   }
 }

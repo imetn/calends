@@ -372,5 +372,9 @@
     "previewAuto": "Cobre {start} – {until}, depois renova automaticamente em {due}",
     "previewLifetime": "Muda para vitalício em {start} sem novas renovações",
     "previewGap": "Mantém intervalo de {duration} ({from} – {to}), exibido tracejado na linha do tempo"
+  },
+  "priceChange": {
+    "title": "Alteração de preço prevista",
+    "impact": "Diferença"
   }
 }

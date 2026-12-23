@@ -328,5 +328,28 @@
   "renewal": {
     "auto": "Automática",
     "manual": "Manual"
+  },
+  "iconStudio": {
+    "title": "Formatar ícone",
+    "trigger": "Formatar",
+    "triggerHelp": "Recortar margens, ajustar fundo, zoom e visualizar em claro e escuro",
+    "apply": "Aplicar",
+    "stageAria": "Prévia da formatação do ícone",
+    "lightPreview": "Claro",
+    "darkPreview": "Escuro",
+    "autoFormat": "Autoformatar",
+    "restoreOriginal": "Restaurar original",
+    "mode": "Fundo",
+    "modeFit": "Ajustar",
+    "modeBleed": "Estender cor",
+    "modeRemoveBg": "Remover fundo",
+    "fillColor": "Cor de fundo",
+    "tolerance": "Tolerância",
+    "aspect": "Formato",
+    "aspectSquare": "Quadrado",
+    "aspectWide": "Largo",
+    "autoTrim": "Recortar margens automaticamente",
+    "zoom": "Zoom",
+    "padding": "Margem"
   }
 }

@@ -327,5 +327,28 @@
   "renewal": {
     "auto": "Otomatik",
     "manual": "Manuel"
+  },
+  "iconStudio": {
+    "title": "Simgeyi düzenle",
+    "trigger": "Düzenle",
+    "triggerHelp": "Kenar boşluklarını kırpın, arka planı ayarlayın, yakınlaştırın ve açık/koyu önizleyin",
+    "apply": "Uygula",
+    "stageAria": "Simge düzenleme önizlemesi",
+    "lightPreview": "Açık",
+    "darkPreview": "Koyu",
+    "autoFormat": "Otomatik düzenle",
+    "restoreOriginal": "Orijinale dön",
+    "mode": "Arka plan",
+    "modeFit": "Sığdır",
+    "modeBleed": "Rengi yay",
+    "modeRemoveBg": "Arka planı sil",
+    "fillColor": "Dolgu rengi",
+    "tolerance": "Tolerans",
+    "aspect": "Biçim",
+    "aspectSquare": "Kare",
+    "aspectWide": "Geniş",
+    "autoTrim": "Boşlukları otomatik kırp",
+    "zoom": "Yakınlaştırma",
+    "padding": "Boşluk"
   }
 }

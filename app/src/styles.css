@@ -3581,6 +3581,14 @@ button.bl-col {
   color: var(--green);
   background: var(--green-3);
 }
+.badge.gain {
+  color: var(--gain);
+  background: var(--gain-3);
+}
+.badge.loss {
+  color: var(--loss);
+  background: var(--loss-3);
+}
 .badge.orange {
   color: var(--orange);
   background: var(--orange-3);
@@ -5922,10 +5930,17 @@ button.h-price-row:focus-visible {
   color: var(--label-3);
   flex-shrink: 0;
 }
-.change-note span {
+.change-note > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+.change-note .copy-parts {
+  display: inline;
+}
+.change-note .copy-parts > span + span {
+  margin-left: 0.45em;
 }
 .mmark.bank {
   background: none;

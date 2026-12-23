@@ -328,5 +328,28 @@
   "renewal": {
     "auto": "Auto-renew",
     "manual": "Manual"
+  },
+  "iconStudio": {
+    "title": "Format icon",
+    "trigger": "Format",
+    "triggerHelp": "Trim margins, adjust background, zoom and preview on light and dark cards",
+    "apply": "Apply",
+    "stageAria": "Icon formatting preview",
+    "lightPreview": "Light",
+    "darkPreview": "Dark",
+    "autoFormat": "Auto-format",
+    "restoreOriginal": "Restore original",
+    "mode": "Background",
+    "modeFit": "Fit",
+    "modeBleed": "Extend fill",
+    "modeRemoveBg": "Remove bg",
+    "fillColor": "Fill colour",
+    "tolerance": "Tolerance",
+    "aspect": "Shape",
+    "aspectSquare": "Square",
+    "aspectWide": "Wide",
+    "autoTrim": "Auto-trim margins",
+    "zoom": "Zoom",
+    "padding": "Padding"
   }
 }

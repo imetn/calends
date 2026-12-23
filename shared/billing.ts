@@ -617,6 +617,152 @@ export function priceAt(s: Subscription, day: string): number {
   return p;
 }
 
+/**
+ * 当前展示价：与 monthlyGross(s, today) 同一口径，始终返回今天生效的价格
+ * （未开始取起始日，已停止取停止日/结束日），避免未来调价或首期优惠到期价提前混入当前标价。
+ */
+export function currentPrice(s: Subscription, today: string): number {
+  const cur = currentPhase(s, today);
+  const st = effectiveStatus(s, today);
+  if (st === 'upcoming') return priceAt(cur, cur.start);
+  if (isStopped(st)) {
+    const stopDay = cur.stop?.date ?? cur.end;
+    return priceAt(cur, stopDay && stopDay < today ? stopDay : today);
+  }
+  return priceAt(cur, today);
+}
+
+export interface UpcomingPriceChange {
+  kind: 'price' | 'intro' | 'phase';
+  date: string;
+  planned?: boolean;
+  currentPrice: number;
+  currentCurrency: string;
+  currentCycle: Cycle;
+  nextPrice: number;
+  nextCurrency: string;
+  nextCycle: Cycle;
+  sameCurrency: boolean;
+  /** 同币种且当前年化大于 0 时的变动比例（正数为涨价，负数为降价） */
+  pct?: number;
+  /** 同币种年化差额（nextAnnual - currentAnnual） */
+  annualDiff?: number;
+  /** 1 涨价（loss），-1 降价（gain），0 持平或跨币种不可直比 */
+  direction: -1 | 0 | 1;
+}
+
+const DAYS_PER_YEAR = DAYS_PER_MONTH * 12;
+
+function annualizedPrice(price: number, cycle: Cycle): number {
+  const days = cycleDays(cycle);
+  return Number.isFinite(days) && days > 0 ? (price * DAYS_PER_YEAR) / days : NaN;
+}
+
+/**
+ * 最近一次尚未生效的价格变动：统一涵盖首期优惠到期、同阶段未来 priceHistory 与 upcomingPhase。
+ * 已停止、买断、未开始或免费附赠订阅返回 undefined；到期不续且在变更日及之后已无扣款时也不误报。
+ */
+export function upcomingPriceChange(s: Subscription, today: string): UpcomingPriceChange | undefined {
+  const st = effectiveStatus(s, today);
+  if (isStopped(st) || st === 'lifetime' || st === 'upcoming' || st === 'paused') return undefined;
+  const cur = currentPhase(s, today);
+  if (isFreeBundlePhase(cur)) return undefined;
+  const curPrice = currentPrice(s, today);
+  const up = upcomingPhase(s, today);
+
+  type Candidate = {
+    kind: UpcomingPriceChange['kind'];
+    date: string;
+    planned?: boolean;
+    nextPrice: number;
+    nextCurrency: string;
+    nextCycle: Cycle;
+  };
+  const candidates: Candidate[] = [];
+
+  const samePhaseWillCharge = (from: string, untilExclusive?: string): boolean => {
+    if (up && from >= up.start) return false;
+    if (cur.end && from > cur.end) return false;
+    const upper = [cur.end, up ? addDays(up.start, -1) : undefined, untilExclusive ? addDays(untilExclusive, -1) : undefined]
+      .filter((d): d is string => !!d)
+      .sort()[0];
+    if (!upper) return true;
+    if (upper < from) return false;
+    return chargesBetween(cur, from, upper, today).some((c) => !c.kind);
+  };
+
+  const sortedHist = cur.priceHistory?.length ? cur.priceHistory.slice().sort((a, b) => a.from.localeCompare(b.from)) : [];
+
+  if (cur.intro && cur.intro.until > today) {
+    const nextHistAfterIntro = sortedHist.find((h) => h.from > cur.intro!.until)?.from;
+    if (samePhaseWillCharge(cur.intro.until, nextHistAfterIntro)) {
+      const nextPrice = priceAt(cur, cur.intro.until);
+      if (Math.abs(nextPrice - curPrice) > 1e-9) {
+        candidates.push({ kind: 'intro', date: cur.intro.until, nextPrice, nextCurrency: cur.currency, nextCycle: cur.cycle });
+      }
+    }
+  }
+
+  for (let i = 0; i < sortedHist.length; i++) {
+    const h = sortedHist[i];
+    if (h.from <= today) continue;
+    if (cur.intro && h.from < cur.intro.until) continue;
+    const nextFrom = sortedHist[i + 1]?.from;
+    if (!samePhaseWillCharge(h.from, nextFrom)) continue;
+    const nextPrice = priceAt(cur, h.from);
+    if (Math.abs(nextPrice - curPrice) > 1e-9) {
+      candidates.push({ kind: 'price', date: h.from, nextPrice, nextCurrency: cur.currency, nextCycle: cur.cycle });
+      break;
+    }
+  }
+
+  if (up && up.start > today) {
+    const nextPrice = priceAt(up, up.start);
+    const changed = Math.abs(nextPrice - curPrice) > 1e-9 || up.currency !== cur.currency || cycleDays(up.cycle) !== cycleDays(cur.cycle);
+    if (changed) {
+      candidates.push({
+        kind: 'phase',
+        date: up.start,
+        planned: !!up.planned,
+        nextPrice,
+        nextCurrency: up.currency,
+        nextCycle: up.cycle,
+      });
+    }
+  }
+
+  if (!candidates.length) return undefined;
+  candidates.sort((a, b) => a.date.localeCompare(b.date));
+  const best = candidates[0];
+  const sameCurrency = best.nextCurrency === cur.currency;
+  const curAnnual = annualizedPrice(curPrice, cur.cycle);
+  const nextAnnual = annualizedPrice(best.nextPrice, best.nextCycle);
+  let pct: number | undefined;
+  let annualDiff: number | undefined;
+  let direction: -1 | 0 | 1 = 0;
+  if (sameCurrency && Number.isFinite(curAnnual) && Number.isFinite(nextAnnual)) {
+    const diff = nextAnnual - curAnnual;
+    annualDiff = Math.abs(diff) < 1e-9 ? 0 : diff;
+    pct = curAnnual > 1e-9 ? annualDiff / curAnnual : undefined;
+    direction = annualDiff > 1e-9 ? 1 : annualDiff < -1e-9 ? -1 : 0;
+  }
+  return {
+    kind: best.kind,
+    date: best.date,
+    ...(best.planned ? { planned: true } : {}),
+    currentPrice: curPrice,
+    currentCurrency: cur.currency,
+    currentCycle: cur.cycle,
+    nextPrice: best.nextPrice,
+    nextCurrency: best.nextCurrency,
+    nextCycle: best.nextCycle,
+    sameCurrency,
+    pct,
+    annualDiff,
+    direction,
+  };
+}
+
 export interface Charge {
   sub: Subscription;
   date: string;

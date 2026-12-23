@@ -349,5 +349,9 @@
     "previewAuto": "이용 기간: {start} – {until}, {due}부터 자동 갱신",
     "previewLifetime": "{start}에 영구 소장으로 전환되며 추가 갱신이 없습니다",
     "previewGap": "{duration} 공백({from} – {to})이 타임라인에 점선으로 표시됩니다"
+  },
+  "priceChange": {
+    "title": "예정된 가격 변경",
+    "impact": "연간 차액"
   }
 }

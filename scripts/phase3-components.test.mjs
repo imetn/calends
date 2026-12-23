@@ -5,13 +5,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { transformSync } from 'oxc-transform-react';
 import { extractUiFunction } from './ui-test-source.ts';
-import { currentPhase } from '../shared/billing.ts';
+import { currentPhase, currentPrice, priceAt } from '../shared/billing.ts';
+import * as perks from '../shared/perks.ts';
 import * as formatMod from '../shared/format.ts';
 
 const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), Fragment: 'fragment' };
 function component(file, name, deps) {
   deps = { ...fxTotals, ...deps };
-  const code = transformSync(name + '.tsx', extractUiFunction(new URL('../app/src/views/' + file, import.meta.url), name), {
+  const base = file.startsWith('../') ? new URL(file, new URL('../app/src/views/', import.meta.url)) : new URL('../app/src/views/' + file, import.meta.url);
+  const code = transformSync(name + '.tsx', extractUiFunction(base, name), {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
@@ -24,6 +26,7 @@ test('proxy card price stays in the current phase when a future plan is schedule
   const noop = () => null;
   const deps = {
     currentPhase,
+    currentPrice,
     useState: (v) => [v, noop],
     todayIn: () => '2026-10-25',
     rows: () => [],
@@ -79,6 +82,7 @@ test('proxy card metrics share one precision: a cents-only profit keeps the larg
   const render = (charged, received) => {
     const deps = {
       currentPhase,
+      currentPrice,
       useState: (v) => [v, noop],
       todayIn: () => '2026-10-25',
       rows: () => [],
@@ -130,11 +134,20 @@ test('proxy card metrics share one precision: a cents-only profit keeps the larg
 test('card and row badge rules distinguish empty owners, joined members and scheduled starts', () => {
   const SubBadges = component('List.tsx', 'SubBadges', {
     ...bundle,
+    ...perks,
     currentPhase: (s) => s,
     effectiveStatus: (s) => s.testStatus ?? 'active',
     isManual: (s) => s.renewal === 'manual',
     manualDue: (s) => s.testManualDue,
     upcomingPhase: (s) => s.testUp,
+    linkedBenefits: (s, subs, today) => {
+      const kids = bundle.childrenOf(s.id, subs, today);
+      const kidIds = new Set(kids.map((k) => k.sub.id));
+      const ps = perks.perksOf(s).filter((pk) => !pk.linkedSubId || !kidIds.has(pk.linkedSubId));
+      return { kids, perks: ps, count: kids.length + ps.length };
+    },
+    benefitsTitle: () => '',
+    Tag: 'Tag',
     t: String,
     StatusBadges: 'status',
     ProxyBadge: 'proxy',
@@ -232,4 +245,91 @@ test('issue #18: a subscription that has not started has no current period or ca
 test('issue #18: non-renewing tiles label the stop date as the last day of service', () => {
   const src = readFileSync(new URL('../app/src/views/List.tsx', import.meta.url), 'utf8');
   assert.equal(src.match(/list\.serviceUntil/g)?.length, 2);
+});
+
+test('issue #60: PlanPrice renders current active price rather than future priceHistory amount', () => {
+  const amounts = [];
+  const PlanPrice = component('../components/LtHead.tsx', 'PlanPrice', {
+    currentPhase,
+    currentPrice,
+    yearCost: () => 79,
+    perLabel: () => 'yr',
+    money: (v, c) => {
+      amounts.push([v, c]);
+      return `${c} ${v}`;
+    },
+    t: String,
+  });
+  PlanPrice({
+    state: { settings: { baseCurrency: 'AUD' } },
+    today: '2026-12-23',
+    s: {
+      id: 's1',
+      name: 'Prime',
+      start: '2026-08-25',
+      price: 99,
+      currency: 'AUD',
+      cycle: { unit: 'year', every: 1 },
+      status: 'active',
+      priceHistory: [
+        { from: '2026-08-25', amount: 79 },
+        { from: '2027-08-25', amount: 99 },
+      ],
+    },
+  });
+  assert.deepEqual(amounts[0], [79, 'AUD']);
+});
+
+test('issue #60: changeSummary compares currentPrice against priceAt(up, up.start) for intro phases', () => {
+  const changeSummary = component('List.tsx', 'changeSummary', {
+    currentPrice,
+    priceAt,
+    nearDate: (d) => d,
+    perLabel: () => 'mo',
+    money: (v, c) => `${c}${v}`,
+    priceChangeDeltaText: () => '-75%',
+    t: (k, p) => (p?.when ? `${k}:${p.when}` : k),
+  });
+  // Next phase has regular price $30 but starts with $5 intro -> summary shows $5 (matching -75%), not $30.
+  const cur = { id: 's1', name: 'Plan', start: '2026-01-01', price: 20, currency: 'USD', cycle: { unit: 'month', every: 1 }, status: 'active' };
+  const up = {
+    id: 's1',
+    name: 'Plan',
+    start: '2027-06-01',
+    price: 30,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    intro: { price: 5, until: '2027-09-01' },
+    status: 'active',
+  };
+  const summaryIntro = changeSummary(cur, up, 'active', '2027-01-10', { methods: [] }, { kind: 'phase' });
+  assert.ok(summaryIntro.full.includes('USD5/mo'), summaryIntro.full);
+  assert.ok(!summaryIntro.full.includes('USD30/mo'), summaryIntro.full);
+
+  // Active intro ($10) moving to next phase whose regular price equals cur.price ($20) still prints USD20/mo.
+  const curIntro = { ...cur, intro: { price: 10, until: '2027-06-01' } };
+  const upSameNominal = { ...up, price: 20, intro: undefined };
+  const summaryNominal = changeSummary(curIntro, upSameNominal, 'active', '2027-01-10', { methods: [] }, { kind: 'phase' });
+  assert.ok(summaryNominal.full.includes('USD20/mo'), summaryNominal.full);
+});
+
+test('issue #59: icon studio enforces pixel limit and invalidates stale source session', () => {
+  const studioSrc = readFileSync(new URL('../app/src/icon-studio.ts', import.meta.url), 'utf8');
+  assert.match(studioSrc, /40_000_000/);
+
+  const uploadSrc = readFileSync(new URL('../app/src/views/editor/icon-upload.tsx', import.meta.url), 'utf8');
+  assert.match(uploadSrc, /clean === prev\.sourceKey \|\| clean === prev\.appliedValue/);
+  assert.match(uploadSrc, /if \(restoredOriginal && cur\)/);
+
+  const walletSrc = readFileSync(new URL('../app/src/views/Wallet.tsx', import.meta.url), 'utf8');
+  const compressIdx = walletSrc.indexOf('await compressLogo(blob)');
+  const sessionAssignIdx = walletSrc.indexOf("sessionRef.current = { original: { kind: 'blob', blob }");
+  assert.ok(compressIdx > 0 && sessionAssignIdx > compressIdx, 'Wallet sessionRef must only be assigned after compressLogo succeeds');
+
+  const convertSrc = readFileSync(new URL('../app/src/views/carpool/ConvertSheet.tsx', import.meta.url), 'utf8');
+  assert.match(convertSrc, /money\(perHead, cur\.currency\)/);
+
+  const paymentSrc = readFileSync(new URL('../app/src/views/PaymentSheet.tsx', import.meta.url), 'utf8');
+  assert.match(paymentSrc, /setAmount\(String\(priceAt\(p, date\)\)\)/);
+  assert.match(paymentSrc, /money\(priceAt\(v, date\), v\.currency\)/);
 });

@@ -161,5 +161,15 @@
   "manualOverdue": {
     "one": "{count} gün gecikti",
     "other": "{count} gün gecikti"
+  },
+  "priceChange": {
+    "renewsAt": "Yenileme {price}",
+    "currentLine": "Mevcut: {price}",
+    "nextLine": "Sonraki yenileme: {price}",
+    "effectiveLine": "Geçerlilik: {date}",
+    "diffUp": "+{pct} (+{annual}/yıl)",
+    "diffDown": "-{pct} (-{annual}/yıl)",
+    "diffAnnualUp": "+{annual}/yıl",
+    "diffAnnualDown": "-{annual}/yıl"
   }
 }

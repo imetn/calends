@@ -12,6 +12,7 @@ import {
   isSeparate,
   nextChargeHorizon,
   phaseSubs,
+  priceAt,
   setSettlement,
   settleBills,
   uid,
@@ -73,7 +74,7 @@ export function PaymentSheet({
   const phase = (lanes.length > 1 && lanes.find((v) => v.start === lane)) || stored || currentPhase(sub, date);
   const pick = lanes.length > 1 ? phase.start : edit?.phase;
   const ccy = phase.currency;
-  const [amount, setAmount] = useState(edit ? String(Math.abs(edit.pay.amount)) : String(phase.price));
+  const [amount, setAmount] = useState(edit ? String(Math.abs(edit.pay.amount)) : String(priceAt(phase, date)));
   const [settled, setSettled] = useState(existingPay?.settled ? String(Math.abs(existingPay.settled.amount)) : '');
   const [settledCcyOverride, setSettledCcy] = useState(existingPay?.settled?.currency);
   const [note, setNote] = useState(existingPay?.note ?? '');
@@ -314,11 +315,11 @@ export function PaymentSheet({
                   setLane(v);
                   untrack();
                   const p = lanes.find((x) => x.start === v);
-                  if (!edit && p) setAmount(String(p.price));
+                  if (!edit && p) setAmount(String(priceAt(p, date)));
                 }}
                 options={lanes.map((v) => ({
                   value: v.start,
-                  label: `${v.region ? `${v.region}\n` : ''}${money(v.price, v.currency)} ${cycleLabel(v.cycle)}`,
+                  label: `${v.region ? `${v.region}\n` : ''}${money(priceAt(v, date), v.currency)} ${cycleLabel(v.cycle)}`,
                 }))}
                 ariaLabel={t('editor.overlap.payPhase')}
               />

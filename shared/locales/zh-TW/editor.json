@@ -302,5 +302,28 @@
   "renewal": {
     "auto": "自動續訂",
     "manual": "手動續訂"
+  },
+  "iconStudio": {
+    "title": "整理圖示",
+    "trigger": "整理",
+    "triggerHelp": "自動裁邊、延展品牌底色或去背景，支援縮放裁切與明暗背景預覽",
+    "apply": "套用",
+    "stageAria": "圖示規整預覽",
+    "lightPreview": "淺色",
+    "darkPreview": "深色",
+    "autoFormat": "自動整理",
+    "restoreOriginal": "還原原圖",
+    "mode": "背景處理",
+    "modeFit": "置中留白",
+    "modeBleed": "底色填滿",
+    "modeRemoveBg": "去除純色底",
+    "fillColor": "填充色",
+    "tolerance": "去底容差",
+    "aspect": "比例",
+    "aspectSquare": "方形",
+    "aspectWide": "橫向字標",
+    "autoTrim": "自動裁去多餘邊距",
+    "zoom": "縮放",
+    "padding": "邊距"
   }
 }

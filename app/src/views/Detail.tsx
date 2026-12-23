@@ -10,24 +10,25 @@ import { meterView } from '../../../shared/meters.ts';
 import { createPortal } from 'react-dom';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Paperclip, Pause, Pencil, Play, Plus, Repeat2, Settings2, Share } from '../components/ui-icons.tsx';
+import { Paperclip, Pause, Pencil, Play, Plus, Repeat2, Settings2, Share, TrendingDown, TrendingUp } from '../components/ui-icons.tsx';
 import {
   cashChargesBetween,
   chargesBetween,
   historyStart,
   currentPhase,
+  currentPrice,
   cycleLabel,
   effectiveStatus,
   isManual,
   isPostpaid,
   isSeparate,
   manualDue,
-  nextCharge,
   phaseSubs,
-  priceAt,
   upcomingPhase,
+  upcomingPriceChange,
   type Charge,
 } from '../../../shared/billing.ts';
+import { priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import type { AppState, Payment, ShareMember, Subscription } from '../../../shared/types.ts';
 import { CarSheet } from './carpool/CarSheet.tsx';
 import { carLedger } from '../../../shared/carpool.ts';
@@ -142,7 +143,6 @@ export function Detail({
   // view 带父订阅可用期（只读展示与计算），所有保存/编辑动作仍用原始 sub
   const view = bundleView(sub, state.subscriptions);
   const st = effectiveStatus(view, today);
-  const next = nextCharge(view, today);
   // 显示今天生效的那一段（换区前仍是旧区的价格与支付方式），未来的变更单独列出
   const cur = currentPhase(view, today);
   const freeBundle = isFreeBundlePhase(cur);
@@ -183,7 +183,8 @@ export function Detail({
   const attach = useUpload({ subId: sub.id, kind: 'sub', date: null });
   const [picker, pickFiles] = useFilePicker(attach.upload);
 
-  const nowPrice = next && (!cur.end || next < cur.end) ? priceAt(view, next) : cur.price;
+  const nowPrice = currentPrice(view, today);
+  const priceCh = upcomingPriceChange(view, today);
   const forecast = detailForecast(view, today);
   const showForecast = !forecast.sparse && forecast.charges.length > 0;
   const once = view.cycle.unit === 'lifetime' && phaseSubs(view).length === 1;
@@ -307,6 +308,16 @@ export function Detail({
                   {big.main} {st !== 'lifetime' && cycleLabel(cur.cycle)}
                 </b>
                 {big.alt && <span>{big.alt}</span>}
+                {priceCh && (
+                  <span
+                    className={`dt-badge ${priceCh.direction > 0 ? 'loss' : priceCh.direction < 0 ? 'gain' : ''}`}
+                    data-tip-instant=""
+                    title={priceChangeTooltip(priceCh)}
+                  >
+                    {priceCh.direction > 0 ? <TrendingUp size={12} /> : priceCh.direction < 0 ? <TrendingDown size={12} /> : null}
+                    {t('list.priceChange.renewsAt', { price: priceWithCycle(priceCh.nextPrice, priceCh.nextCurrency, priceCh.nextCycle, true) })}
+                  </span>
+                )}
               </>
             )}
             {parentMissing && <span className="dt-badge warn">{t('detail.bundle.parentMissing')}</span>}

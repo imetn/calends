@@ -372,5 +372,9 @@
     "previewAuto": "Covers {start} – {until}, then auto-renews from {due}",
     "previewLifetime": "Switches to lifetime on {start} with no further renewals",
     "previewGap": "Leaves a {duration} gap ({from} – {to}), shown dashed on the timeline"
+  },
+  "priceChange": {
+    "title": "Upcoming price change",
+    "impact": "Difference"
   }
 }

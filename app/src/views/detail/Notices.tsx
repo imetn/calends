@@ -2,6 +2,7 @@ import { copyParts } from '../../components/copy.tsx';
 import {
   activePhases,
   currentPhase,
+  currentPrice,
   cycleLabel,
   diffDays,
   effectiveStatus,
@@ -10,7 +11,9 @@ import {
   priceAt,
   stopSummary,
   upcomingPhase,
+  upcomingPriceChange,
 } from '../../../../shared/billing.ts';
+import { priceChangeDeltaText } from '../../../../shared/price-change.ts';
 import { bundleView } from '../../../../shared/bundle.ts';
 import { flow, cnDateFull, money, relDays } from '../../../../shared/format.ts';
 import { stopLosses } from '../../../../shared/metrics.ts';
@@ -100,6 +103,11 @@ export function Notices({ sub, state, today, onOpen }: { sub: Subscription; stat
   const st = effectiveStatus(view, today);
   const cur = currentPhase(view, today);
   const up = upcomingPhase(view, today);
+  const priceCh = upcomingPriceChange(view, today);
+  const curPrice = currentPrice(view, today);
+  const deltaText = priceCh ? priceChangeDeltaText(priceCh) : undefined;
+  const deltaClass = priceCh ? (priceCh.direction > 0 ? 'loss' : priceCh.direction < 0 ? 'gain' : '') : '';
+  const upPrice = up ? priceAt(up, up.start) : 0;
   const parallel = view.phases?.length ? activePhases(view, today).filter((v) => v.start !== cur.start) : [];
   return (
     <div className="dt-notices">
@@ -164,9 +172,14 @@ export function Notices({ sub, state, today, onOpen }: { sub: Subscription; stat
               </Prop>
             )}
             <Prop k={t('detail.field.amount')}>
-              {st !== 'upcoming' && (up.price !== cur.price || up.currency !== cur.currency) ? `${money(cur.price, cur.currency)} → ` : ''}
-              {money(up.price, up.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(up.cycle)}
+              {st !== 'upcoming' && (Math.abs(upPrice - curPrice) > 1e-9 || up.currency !== cur.currency) ? `${money(curPrice, cur.currency)} → ` : ''}
+              {money(upPrice, up.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(up.cycle)}
             </Prop>
+            {priceCh?.kind === 'phase' && deltaText && (
+              <Prop k={t('detail.priceChange.impact')}>
+                <span className={deltaClass}>{deltaText}</span>
+              </Prop>
+            )}
             <Prop k={t('detail.field.method')}>
               <PayBadge m={methodOf(state, up.methodId)} />
             </Prop>
@@ -174,13 +187,37 @@ export function Notices({ sub, state, today, onOpen }: { sub: Subscription; stat
         </Panel>
       )}
 
+      {priceCh && priceCh.kind === 'price' && (
+        <Panel title={t('detail.priceChange.title')}>
+          <dl className="dt-props one">
+            <Prop k={t('detail.up.effective')} hint={relDays(diffDays(today, priceCh.date))}>
+              {cnDateFull(priceCh.date)}
+            </Prop>
+            <Prop k={t('detail.field.amount')}>
+              {money(priceCh.currentPrice, priceCh.currentCurrency)} → {money(priceCh.nextPrice, priceCh.nextCurrency)}{' '}
+              <span className="copy-gap" aria-hidden="true" /> {cycleLabel(priceCh.nextCycle)}
+            </Prop>
+            {deltaText && (
+              <Prop k={t('detail.priceChange.impact')}>
+                <span className={deltaClass}>{deltaText}</span>
+              </Prop>
+            )}
+          </dl>
+        </Panel>
+      )}
+
       {/* 首期优惠还没结束才提醒；结束后写在历程里，图表里也画了省下的部分 */}
-      {sub.intro && sub.intro.until > today && (
+      {cur.intro && cur.intro.until > today && (
         <Panel title={t('detail.intro.title')}>
           <dl className="dt-props one">
-            <Prop k={t('detail.intro.price')}>{money(sub.intro.price, sub.currency)}</Prop>
-            <Prop k={t('detail.intro.until')}>{cnDateFull(sub.intro.until)}</Prop>
-            <Prop k={t('detail.intro.then')}>{money(priceAt({ ...sub, intro: undefined }, sub.intro.until), sub.currency)}</Prop>
+            <Prop k={t('detail.intro.price')}>{money(cur.intro.price, cur.currency)}</Prop>
+            <Prop k={t('detail.intro.until')}>{cnDateFull(cur.intro.until)}</Prop>
+            <Prop k={t('detail.intro.then')}>{money(priceAt({ ...cur, intro: undefined }, cur.intro.until), cur.currency)}</Prop>
+            {priceCh?.kind === 'intro' && deltaText && (
+              <Prop k={t('detail.priceChange.impact')}>
+                <span className={deltaClass}>{deltaText}</span>
+              </Prop>
+            )}
           </dl>
         </Panel>
       )}

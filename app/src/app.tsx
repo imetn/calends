@@ -4,7 +4,7 @@ import { isPasskeyCancellation } from './passkey-autofill.ts';
 import { base } from './base.ts';
 import { createRoot } from 'react-dom/client';
 import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { addDays, currentPhase, diffDays, effectiveStatus, manualDue, nextCharge, isStopped } from '../../shared/billing.ts';
+import { addDays, currentPhase, currentPrice, diffDays, effectiveStatus, manualDue, nextCharge, isStopped } from '../../shared/billing.ts';
 import { bundleSource, bundleView, isFreeBundlePhase } from '../../shared/bundle.ts';
 import { money, nearDate, setSignedAmounts } from '../../shared/format.ts';
 import { avatarOf, type AppState, type Subscription } from '../../shared/types.ts';
@@ -398,7 +398,8 @@ function Palette({
   const pages = nav.filter((n) => matches(lower, n.label));
   const items: Array<{ key: string; run: () => void; el: React.JSX.Element }> = [
     ...subs.map((s) => {
-      const cur = currentPhase(bundleView(s, state.subscriptions), d);
+      const view = bundleView(s, state.subscriptions);
+      const cur = currentPhase(view, d);
       return {
         key: s.id,
         run: () => onOpen(s),
@@ -406,7 +407,7 @@ function Palette({
           <>
             <SubIcon sub={s} size={24} />
             {s.name}
-            <small>{isFreeBundlePhase(cur) ? t('list.badge.included') : money(cur.price, cur.currency)}</small>
+            <small>{isFreeBundlePhase(cur) ? t('list.badge.included') : money(currentPrice(view, d), cur.currency)}</small>
           </>
         ),
       };

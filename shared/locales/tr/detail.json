@@ -363,5 +363,9 @@
     "previewAuto": "Kapsam: {start} – {until}, ardından {due} itibarıyla otomatik yenilenir",
     "previewLifetime": "{start} tarihinde ömür boyu plana geçer, tekrar yenilenmez",
     "previewGap": "{duration} boşluk ({from} – {to}) bırakır, zaman çizelgesinde kesikli gösterilir"
+  },
+  "priceChange": {
+    "title": "Planlanan fiyat değişikliği",
+    "impact": "Fark"
   }
 }

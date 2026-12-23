@@ -348,5 +348,28 @@
   "renewal": {
     "auto": "Автопродление",
     "manual": "Вручную"
+  },
+  "iconStudio": {
+    "title": "Настроить значок",
+    "trigger": "Настроить",
+    "triggerHelp": "Обрезать поля, настроить фон, масштаб и проверить на светлой и тёмной теме",
+    "apply": "Применить",
+    "stageAria": "Предпросмотр значка",
+    "lightPreview": "Светлая",
+    "darkPreview": "Тёмная",
+    "autoFormat": "Автоподгонка",
+    "restoreOriginal": "Вернуть оригинал",
+    "mode": "Фон",
+    "modeFit": "По размеру",
+    "modeBleed": "Залить цветом",
+    "modeRemoveBg": "Убрать фон",
+    "fillColor": "Цвет заливки",
+    "tolerance": "Допуск",
+    "aspect": "Форма",
+    "aspectSquare": "Квадрат",
+    "aspectWide": "Широкий",
+    "autoTrim": "Автообрезка полей",
+    "zoom": "Масштаб",
+    "padding": "Отступ"
   }
 }
