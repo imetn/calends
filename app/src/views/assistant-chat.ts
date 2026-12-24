@@ -119,7 +119,14 @@ export function persist(s: Saved) {
     const turns = s.turns
       .slice()
       .reverse()
-      .map((x) => (x.role === 'user' && x.images.length && ++users > 2 ? { ...x, images: [] } : x))
+      .map((x) => {
+        // 空回复可能被重试，尚未结束的思考只在当前页面流式显示。
+        if (x.role === 'assistant' && x.status === 'streaming') {
+          const last = x.parts.at(-1);
+          if (last?.kind === 'reasoning' && last.ms == null) return { ...x, parts: x.parts.slice(0, -1) };
+        }
+        return x.role === 'user' && x.images.length && ++users > 2 ? { ...x, images: [] } : x;
+      })
       .reverse();
     localStorage.setItem(ASSISTANT_KEY, JSON.stringify({ id: s.id, createdAt: s.createdAt, turns, history: dropOldImages(s.history, 0, '[image]') }));
   } catch {
@@ -131,7 +138,7 @@ export function persist(s: Saved) {
 export type ServerEvent =
   | { type: 'reasoning'; delta: string }
   | { type: 'text'; delta: string }
-  | { type: 'step' }
+  | { type: 'step'; discardReasoning?: boolean }
   | { type: 'tool'; id: string; name: string; args: Record<string, unknown>; status: ToolStatus; result?: unknown; error?: string }
   | { type: 'proposal'; id: string; tool: string; args: Record<string, unknown>; preview: Preview; filled?: string[] }
   | { type: 'usage' }
@@ -187,7 +194,8 @@ export function reduce(turn: Extract<ChatTurn, { role: 'assistant' }>, e: Server
       } else parts.push({ kind: 'text', text: e.delta });
       break;
     case 'step':
-      closeReasoning();
+      if (e.discardReasoning && last?.kind === 'reasoning' && last.ms == null) parts.pop();
+      else closeReasoning();
       break;
     case 'tool': {
       closeReasoning();

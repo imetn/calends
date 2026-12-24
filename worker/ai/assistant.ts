@@ -32,7 +32,7 @@ import {
 } from '../../shared/assistant-result.ts';
 import type { Env } from '../env.ts';
 import { TOOLS } from './mcp-tools.ts';
-import { classifyError, fetchProviderModels, probeProviderModel, streamTurn, toModelMessages } from './provider.ts';
+import { classifyError, fetchProviderModels, probeProviderModel, streamTurn, toModelMessages, type StreamTurnResult } from './provider.ts';
 import { decodeEntities, state, type Tool, type ToolCtx } from './tool-kit.ts';
 import { searchAppStore } from '../appstore.ts';
 import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
@@ -303,6 +303,8 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
           turnSignal.throwIfAborted();
           let prefix: string | undefined = '';
           const forward: Emit = (event) => {
+            // A tool-free summary can still fail mid-stream. Only show it once it is complete.
+            if (closing) return;
             if (event.type === 'text' && prefix !== undefined) {
               prefix += String(event.delta);
               if (!prefix.trim()) return;
@@ -310,24 +312,38 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
               prefix = undefined;
             } else emit(event);
           };
-          const result = await streamTurn(
-            cfg,
-            sysPrompt,
-            closing ? [...liveMessages, { role: 'user', content: closing }] : liveMessages,
-            closing ? undefined : tools,
-            forward,
-            turnSignal,
-            undefined,
-            retry || closing ? 0 : 2,
-            { id: sessionId, forceOpenCode },
-          );
+          let result: StreamTurnResult;
+          try {
+            result = await streamTurn(
+              cfg,
+              sysPrompt,
+              closing ? [...liveMessages, { role: 'user', content: closing }] : liveMessages,
+              closing ? undefined : tools,
+              forward,
+              turnSignal,
+              undefined,
+              retry || closing ? 0 : 2,
+              { id: sessionId, forceOpenCode },
+            );
+            turnSignal.throwIfAborted();
+          } catch (error) {
+            // The tool results still determine the outcome when a summary fails.
+            if (!closing || signal.aborted) throw error;
+            return;
+          }
           if (result.openCodeSession) forceOpenCode = true;
           const { turn } = result;
           if (turn.usage) emit({ type: 'usage', ...turn.usage });
-          turnSignal.throwIfAborted();
           // A provider ignoring a tool-free request must never start another operation.
           if (turn.toolCalls.some(Boolean)) return closing ? undefined : result;
-          if (turn.content.trim()) return result;
+          if (turn.content.trim()) {
+            if (closing) {
+              if (turn.reasoning) emit({ type: 'reasoning', delta: turn.reasoning });
+              emit({ type: 'text', delta: turn.content });
+            }
+            return result;
+          }
+          if (!closing && turn.reasoning) emit({ type: 'step', discardReasoning: true });
           if (retriedEmpty || turn.finish === 'content-filter' || turn.finish === 'error') return;
           retriedEmpty = true;
           retry = true;
@@ -341,8 +357,6 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
         const result = await nextTurn(round > 0);
         if (!result) {
           if (!round) throw Object.assign(new Error(t('server.assistant.emptyReply')), { kind: 'server' });
-          // Keep completed tools, pending confirmation cards and unresolved failures.
-          if (!failures.length) emit({ type: 'text', delta: t('server.assistant.noSummary') });
           exhausted = false;
           break;
         }
@@ -451,14 +465,11 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       }
       failures = settleProtocolFailures(failures, lastSuccessRound, finalReply);
       if (exhausted) {
-        try {
-          const limitNote = `[Execution limit] No tool calls remain. Summarize only successfully prepared drafts and list unfinished steps. Nothing has been saved. Unresolved errors: ${JSON.stringify(failures.map(({ name, error }) => ({ name, error })))}`;
-          const closing = await nextTurn(true, limitNote);
-          if (closing) added.push(assistantMessage(closing.turn));
-        } catch {
-          // Even if the provider cannot summarize, finish with an authoritative limit outcome.
-          if (signal.aborted) throw new Error('aborted');
-        }
+        const limitNote = `[Execution limit] No tool calls remain. Summarize only successfully prepared drafts and list unfinished steps. Nothing has been saved. Unresolved errors: ${JSON.stringify(failures.map(({ name, error }) => ({ name, error })))}`;
+        const closing = await nextTurn(true, limitNote);
+        if (closing) added.push(assistantMessage(closing.turn));
+      } else if (!finalReply && !failures.length) {
+        emit({ type: 'text', delta: t('server.assistant.noSummary') });
       }
       const outcome: AssistantOutcome = {
         status: exhausted ? 'limit' : failures.length ? 'partial' : 'complete',

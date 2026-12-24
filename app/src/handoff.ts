@@ -10,6 +10,9 @@ import { go } from './router.ts';
 
 const KEY = HANDOFF_KEY;
 
+// Only the exact draft handed to the editor can complete its proposal. Never persist the callback on a subscription.
+export const onDraftCreated = new WeakMap<Subscription, (saved: Subscription) => void>();
+
 export interface HandoffReturn {
   /** 离开新建订阅弹窗前所在路由，返回时先切回原页面再重开表单 */
   route: string;

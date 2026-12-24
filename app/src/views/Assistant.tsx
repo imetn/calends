@@ -42,7 +42,7 @@ import { copyText, toast } from '../toast.ts';
 import { newSub } from './editor/new-sub.ts';
 import { draftKey, writeDraft } from './editor/draft.ts';
 import { appendTurn, draftMoney, followAfterScroll, headAlignDelta, interrupted, retryHistory, settleTurns } from './assistant-fields.ts';
-import { compressImage as compress, renderPdfToImages, setAssistantConfigured, takeHandoff, type HandoffReturn } from '../handoff.ts';
+import { compressImage as compress, renderPdfToImages, setAssistantConfigured, takeHandoff, onDraftCreated, type HandoffReturn } from '../handoff.ts';
 import './assistant.css';
 import { Streamdown, type Components } from 'streamdown';
 import type { Part } from './assistant-chat.ts';
@@ -340,9 +340,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
   /** 全部确认：同一轮的草稿按出现顺序逐张执行（后面的可能依赖前面的，例如先建订阅再加成员） */
   const applyAll = async (turnId: string) => {
     const turn = chat.turns.find((x) => x.id === turnId);
-    if (turn?.role !== 'assistant') return;
-    if (turn.outcome && turn.outcome.status !== 'complete') return;
-    if (turn.parts.some((p) => p.kind === 'proposal' && p.state === 'unverified')) return;
+    if (turn?.role !== 'assistant' || !canApplyAll(turn)) return;
     await confirmInOrder(
       turn.parts.filter((p): p is Extract<Part, { kind: 'proposal' }> => p.kind === 'proposal' && (p.state === 'pending' || p.state === 'error')),
       (p) => applyProposal(turnId, p),
@@ -350,7 +348,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
   };
 
   /** 编辑后再添加：用草稿填好新建表单 */
-  const editProposal = (p: Extract<Part, { kind: 'proposal' }>) => {
+  const editProposal = (turnId: string, p: Extract<Part, { kind: 'proposal' }>) => {
     const a = p.args;
     const after = p.preview.after as Partial<Subscription> | undefined;
     const cyc = (a.cycle ?? after?.cycle ?? {}) as { unit?: Subscription['cycle']['unit']; every?: number };
@@ -387,6 +385,23 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         ? { payments: (a.payments as Array<{ date: string; amount: number; note?: string }>).map((x) => ({ date: x.date, amount: x.amount, note: x.note })) }
         : {}),
     };
+    onDraftCreated.set(draft, (saved) => {
+      setPart(turnId, p.id, { state: 'applied', subId: saved.id, error: undefined });
+      setChat((c) =>
+        c.id === chat.id
+          ? {
+              ...c,
+              history: [
+                ...c.history,
+                {
+                  role: 'user',
+                  content: `[note] The user edited and saved this draft as subscription ${saved.id}. Read the saved record for its current details.`,
+                },
+              ],
+            }
+          : c,
+      );
+    });
     endHandoff();
     window.dispatchEvent(new CustomEvent('ledger:add', { detail: draft }));
   };
@@ -493,7 +508,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
                         onRetry={retry}
                         onSetup={() => setSetup(true)}
                         onApply={(p) => void applyProposal(turn.id, p)}
-                        onEdit={editProposal}
+                        onEdit={(p) => editProposal(turn.id, p)}
                         onDismiss={(p) => setPart(turn.id, p.id, { state: 'dismissed' })}
                         onApplyAll={() => void applyAll(turn.id)}
                         onOpen={(id) => {
@@ -634,6 +649,14 @@ export function UserBubble({ turn, onPreviewImage }: { turn: Extract<ChatTurn, {
   );
 }
 
+export function canApplyAll(turn: Extract<ChatTurn, { role: 'assistant' }>) {
+  return (
+    turn.status === 'done' &&
+    (!turn.outcome || turn.outcome.status === 'complete') &&
+    !turn.parts.some((p) => p.kind === 'proposal' && p.state === 'unverified')
+  );
+}
+
 export function BotMessage(props: {
   turn: Extract<ChatTurn, { role: 'assistant' }>;
   state: AppState;
@@ -653,7 +676,6 @@ export function BotMessage(props: {
   const incomplete = turn.outcome && turn.outcome.status !== 'complete';
   const lastText = turn.parts.findLastIndex((p) => p.kind === 'text');
   const text = turn.parts.flatMap((p, i) => (p.kind === 'text' && (!incomplete || i !== lastText) ? [p.text] : [])).join('\n\n');
-  const unverified = turn.parts.some((p) => p.kind === 'proposal' && p.state === 'unverified');
   const waiting = turn.status === 'streaming' && !turn.parts.length;
   return (
     <div className="as-bot">
@@ -692,7 +714,7 @@ export function BotMessage(props: {
         {pending > 1 && turn.status !== 'streaming' && (
           <div className="as-applyall">
             <span>{t('assistant.card.pendingCount', { count: pending })}</span>
-            <button className="btn primary" onClick={props.onApplyAll} disabled={props.confirming || !!incomplete || unverified}>
+            <button className="btn primary" onClick={props.onApplyAll} disabled={props.confirming || !canApplyAll(turn)}>
               <Check size={14} /> {t('assistant.card.applyAll')}
             </button>
           </div>

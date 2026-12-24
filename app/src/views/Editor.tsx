@@ -5,7 +5,7 @@ import { prepareEditorSave, mergeEditorSave } from './editor/save.ts';
 
 import { ArrowUpRight, ReceiptText } from '../components/ui-icons.tsx';
 import type { AssistantConfigView } from '../../../shared/deepseek.ts';
-import { cachedAssistantConfigured, compressImage, handoff, loadAssistantConfigured } from '../handoff.ts';
+import { cachedAssistantConfigured, compressImage, handoff, loadAssistantConfigured, onDraftCreated } from '../handoff.ts';
 import { t } from '../../../shared/i18n.ts';
 import { filesOf } from '../../../shared/files.ts';
 import { relinkFile } from '../files.ts';
@@ -143,6 +143,10 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
           const fieldErrors = (e as { fieldErrors?: EntityFieldError[] }).fieldErrors;
           if (Array.isArray(fieldErrors)) plg.setErrors(fieldErrors);
           throw e;
+        }
+        if (isNew && final.id === sub.id) {
+          onDraftCreated.get(sub)?.(final);
+          onDraftCreated.delete(sub);
         }
         if (link.after) await savePerson(link.after);
         writeDraft(key, undefined);

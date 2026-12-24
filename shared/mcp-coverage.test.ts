@@ -3344,7 +3344,8 @@ async function scriptedAssistant(t: import('node:test').TestContext, responses: 
     if (String(url).includes('itunes.apple.com')) return Response.json({ results: [] });
     assert.match(String(url), /^https:\/\/fictional\.example\.test\//);
     requests.push(JSON.parse(String(init?.body)));
-    return modelReply(responses[requests.length - 1] ?? { content: 'Unexpected extra request' });
+    const reply = responses[requests.length - 1] ?? { content: 'Unexpected extra request' };
+    return reply instanceof Response ? reply : modelReply(reply);
   });
   const ask = async () => {
     const res = await f.request('assistant/chat', 'POST', { text: 'Review the fictional subscription.' });
@@ -3374,6 +3375,9 @@ test('assistant compatibility: retry a blank initial response once without alter
   );
   assert.equal(done.messages[1].content, 'Try again tomorrow.');
   assert.doesNotMatch(JSON.stringify(done.messages), /empty attempt/);
+  const discarded = es.findIndex((e) => e.type === 'reasoning' && e.delta === 'empty attempt');
+  const reset = es.findIndex((e) => e.type === 'step' && e.discardReasoning);
+  assert.ok(discarded >= 0 && reset > discarded && reset < es.findIndex((e) => e.type === 'text'));
 });
 
 test('assistant compatibility: an empty summary retries without tools and keeps just one confirmable reminder draft', async (t) => {
@@ -3484,4 +3488,51 @@ test('assistant compatibility: blank closing response at the tool limit still ge
   assert.equal(done.messages.at(-2).content, 'No actions saved.');
   assert.equal(done.messages.filter((x: { role: string }) => x.role === 'assistant').length, 13);
   assert.doesNotMatch(JSON.stringify(done.messages), /\[Execution limit\]/);
+});
+
+test('assistant compatibility: failed tool-free retry keeps both drafts and the unresolved failure', async (t) => {
+  const f = await scriptedAssistant(t, [
+    functionCall('a', 'create_subscription', website),
+    functionCall('b', 'create_subscription', { ...website, name: 'Fictional Calendar' }),
+    functionCall('c', 'set_status', { subscription: 'missing', action: 'cancel' }),
+    {},
+    new Response('{}', { status: 400 }),
+  ]);
+  const before = await f.snapshot();
+  const es = await f.ask();
+  assert.equal(f.requests.length, 5);
+  assert.equal(f.requests[4].tools, undefined);
+  assert.ok(!es.some((e) => e.type === 'error'));
+  assert.equal(es.filter((e) => e.type === 'proposal').length, 2);
+  const done = es.at(-1);
+  assert.equal(done.type, 'done');
+  assert.equal(done.outcome.status, 'partial');
+  assert.equal(done.outcome.drafts, 2);
+  assert.deepEqual(
+    done.outcome.failures.map((x: { id: string }) => x.id),
+    ['c'],
+  );
+  assert.deepEqual(
+    done.messages.filter((m: { role: string }) => m.role === 'tool').map((m: { tool_call_id: string }) => m.tool_call_id),
+    ['a', 'b', 'c'],
+  );
+  assert.doesNotMatch(JSON.stringify(done.messages), /Reply briefly/);
+  assert.deepEqual((await f.snapshot()).subscriptions, before.subscriptions);
+});
+
+test('assistant compatibility: corrected protocol error and two blank summaries still produce visible feedback', async (t) => {
+  const f = await scriptedAssistant(t, [functionCall('typo', 'missing_tool', {}), functionCall('ok', 'get_settings', {}), {}, {}]);
+  const es = await f.ask();
+  assert.equal(f.requests.length, 4);
+  assert.deepEqual(es.at(-1).outcome, { status: 'complete', drafts: 0, failures: [] });
+  assert.ok(es.some((e) => e.type === 'text' && e.delta.trim() && !e.delta.includes('server.assistant')));
+});
+
+test('assistant compatibility: errors while retrying the first response remain errors', async (t) => {
+  const f = await scriptedAssistant(t, [{}, new Response('{}', { status: 503 })]);
+  const es = await f.ask();
+  assert.equal(f.requests.length, 2);
+  assert.equal(es.at(-1).type, 'error');
+  assert.equal(es.at(-1).status, 503);
+  assert.ok(!es.some((e) => e.type === 'done'));
 });
