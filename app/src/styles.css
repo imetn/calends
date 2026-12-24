@@ -3265,10 +3265,16 @@ button.bl-col {
   padding: 18px 10px 6px;
 }
 .side-recent .side-item {
-  height: 34px;
+  height: auto;
+  min-height: 34px;
+  padding-block: 5px;
   font-size: var(--fs-2);
 }
 .side-recent .side-item small {
+  display: grid;
+  text-align: end;
+  max-width: 60%;
+  overflow-wrap: anywhere;
   margin-left: auto;
   font-size: var(--fs-1);
   color: var(--label-3);

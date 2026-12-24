@@ -306,12 +306,12 @@ function Sidebar({
           upcoming.map(({ s, date, kind, parallel }) => {
             const days = diffDays(d, date);
             return (
-              <button key={`${s.id}-${kind}`} className={`side-item ${days <= 3 ? 'soon' : ''}`} onClick={() => onOpen(s)}>
+              <button key={`${s.id}-${kind}`} className={`side-item ${days <= 3 ? 'soon' : ''}`} title={s.name} onClick={() => onOpen(s)}>
                 <SubIcon sub={s} size={18} />
                 <span>{s.name}</span>
                 <small>
-                  {kind === 'manual' && days >= 0 && t('list.badge.manual') + ' '}
-                  {kind === 'auto' && parallel && t('editor.renewal.auto') + ' '}
+                  {kind === 'manual' && days >= 0 && <span>{t('list.badge.manual')}</span>}
+                  {kind === 'auto' && parallel && <span>{t('editor.renewal.auto')}</span>}
                   {days < 0 ? t('list.manualOverdue', { count: -days }) : nearDate(date, d)}
                 </small>
               </button>
