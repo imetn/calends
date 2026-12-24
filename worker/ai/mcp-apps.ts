@@ -168,6 +168,7 @@ button.row { cursor: pointer; }
 button.row:hover { background: var(--surface); }
 .row-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.insight-body { white-space: pre-line; overflow-wrap: anywhere; }
 .row-meta { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .row-right { text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .badge-ext {
@@ -620,6 +621,9 @@ const SPENDING_DASHBOARD_SCRIPT = `
       kpis.push({ label: 'Active', value: String(d.active_count), note: (d.subscription_count || 0) + ' total' });
       if (d.share_recovered_mrr > 0) kpis.push({ label: 'Shared Recovered', value: app.fmtMoney(d.share_recovered_mrr, ccy) });
       if (Array.isArray(d.insights)) insights = d.insights;
+    } else if (Array.isArray(d.items) && d.items.length && d.items.every((i) => i && typeof i.title === 'string' && typeof i.body === 'string')) {
+      title = 'Insights';
+      insights = d.items;
     } else if (Array.isArray(d.blocks)) {
       const hl = d.blocks.find((b) => b && b.type === 'headline');
       const comp = d.blocks.find((b) => b && b.type === 'composition');
@@ -658,8 +662,8 @@ const SPENDING_DASHBOARD_SCRIPT = `
         : '') +
       (bars.length ? '<div class="section-title">Breakdown</div>' + renderBars(bars.slice(0, 12), ccy) : '') +
       (insights.length
-        ? '<div class="section-title">Insights</div><div class="list">' + insights.map((i) =>
-            '<div class="row"><div class="row-main"><div class="row-title">' + app.esc(i.title) + '</div><div class="row-meta">' + app.esc(i.body) + '</div></div>' +
+        ? (title === 'Insights' ? '' : '<div class="section-title">Insights</div>') + '<div class="list">' + insights.map((i) =>
+            '<div class="row"><div class="row-main"><div class="row-title">' + app.esc(i.title) + '</div><div class="row-meta insight-body">' + app.esc(i.body) + '</div></div>' +
             (i.tone ? '<span class="pill ' + (i.tone === 'warn' ? 'warn' : i.tone === 'bad' ? 'bad' : '') + '">' + app.esc(i.tone) + '</span>' : '') + '</div>'
           ).join('') + '</div>'
         : '');

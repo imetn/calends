@@ -19,13 +19,13 @@ import {
   isGap,
   isManual,
   isSeparate,
-  isStopped,
-  FALLBACK_FX,
+  isPostpaid,
   manualDueOf,
   myShareFactor,
   monthlyGross,
-  manualDue,
-  isPaidOnDay,
+  pendingRenewals,
+  isStopped,
+  FALLBACK_FX,
   nthCharge,
   paidServedDays,
   priceAt,
@@ -760,24 +760,23 @@ export function subscriptionRates(state: AppState, today: string) {
 }
 
 /** 手动到期日不是扣款。按实际排期行取各阶段的币种与金额，不读取末段镜像。 */
-function renewalWindow(state: AppState, live: Subscription[], today: string): Insight | undefined {
+function renewalWindow(state: AppState, today: string): Insight | undefined {
   const until = addDays(today, 60);
   const groups: Record<'auto' | 'bill' | 'manual', FxTotal[]> = { auto: [], bill: [], manual: [] };
   const rows: { sub: Subscription; date: string }[] = [];
-  for (const sub of live) {
-    if (effectiveStatus(sub, today) !== 'active') continue;
-    const cur = currentPhase(sub, today);
-    const due = manualDue(sub, today);
-    if (due && due.date >= today && due.date <= until && cycleDays(cur.cycle) >= 180) {
-      groups.manual.push(convertedTotal(state, priceAt(cur, due.date), cur.currency));
-      rows.push({ sub, date: due.date });
-    }
-    if (!phaseSubs(sub).some((p) => !isManual(p) && p.cycle.unit !== 'lifetime' && cycleDays(p.cycle) >= 180)) continue;
-    for (const c of chargesBetween(sub, today, until, today)) {
-      if (c.kind || c.paidOn || c.amount <= 0 || isPaidOnDay(c, today) || isManual(c.sub) || c.sub.cycle.unit === 'lifetime' || cycleDays(c.sub.cycle) < 180)
-        continue;
-      groups[isSeparate(c.sub) ? 'bill' : 'auto'].push(chargeTotal(state, c));
-      rows.push({ sub, date: c.date });
+  const longCycle = (s: Subscription) => s.cycle.unit !== 'lifetime' && cycleDays(s.cycle) >= 180;
+  for (const sub of state.subscriptions) {
+    if (sub.proxy) continue;
+    // 停用或暂停后仍可有后付费尾账，但不能把尚未开始的订阅当作续费。
+    const status = effectiveStatus(sub, today);
+    const tail = isStopped(status) || status === 'paused';
+    if (!tail && !['active', 'ending', 'trial'].includes(status)) continue;
+    if (!phaseSubs(sub).some((p) => longCycle(p) && (!tail || isPostpaid(p)))) continue;
+    for (const event of pendingRenewals(sub, today, until)) {
+      if (event.amount <= 0 || !longCycle(event.phase) || (tail && !isPostpaid(event.phase))) continue;
+      // 今天到期但尚未记账的款项也是预测，不套用历史汇率。
+      groups[event.kind].push(convertedTotal(state, event.amount, event.currency));
+      rows.push({ sub, date: event.date });
     }
   }
   if (!rows.length) return;
@@ -814,7 +813,7 @@ export function insights(state: AppState, today: string): Insight[] {
   const live = state.subscriptions.filter((s) => !s.proxy && ['active', 'ending', 'trial'].includes(effectiveStatus(s, today)));
   const names = (ss: Subscription[]) => ss.map((s) => s.name).join(t('core.listSep'));
 
-  const yearly = renewalWindow(state, live, today);
+  const yearly = renewalWindow(state, today);
   if (yearly) out.push(yearly);
 
   // 2. 疑似重复：同名、同币种、价格相近、同一账号才算。合租的车各收各的钱，Plus / Pro 这种不同档位、

@@ -2,8 +2,8 @@ import { flatten, setLocale } from './i18n.ts';
 import core from './locales/en/core.json' with { type: 'json' };
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stopSubscription, stopUndated, switchPlan } from './phases.ts';
-import { DAYS_PER_MONTH, FALLBACK_FX } from './billing.ts';
+import { cancelAtEnd, stopSubscription, stopUndated, switchPlan } from './phases.ts';
+import { DAYS_PER_MONTH, FALLBACK_FX, nextRenewals } from './billing.ts';
 import {
   cancelSavings,
   cashVsAccrual,
@@ -555,6 +555,63 @@ test('60-day checkup separates optional renewals from automatic charges (#63)', 
   assert.equal(window(phased), undefined, 'a scheduled plan change closes the old manual phase');
 });
 
+test('checkup uses outstanding amounts through the last bill and ignores free renewals (#63)', (ctx) => {
+  setLocale('en-AU', [flatten('core', core)]);
+  ctx.after(() => setLocale('en', []));
+  const today = '2026-12-01';
+  const body = (...subs: Subscription[]) => insights(state(subs), today).find((i) => i.id === 'yearly-window')?.body ?? '';
+  const manual = sub({ renewal: 'manual', price: 18, nextDue: '2027-01-01' });
+  const bill = sub({ price: 100, settlement: 'separate' });
+  const prepaid = (period: string, amount: number) => ({ ...bill, payments: [{ date: '2026-11-01', amount, periods: [period] }] });
+  assert.equal(body(prepaid('2028-01-01', 100), manual), body(manual), 'inferred paid before tracking');
+  assert.equal(body(prepaid('2027-01-01', 100)), '');
+  assert.match(body(prepaid('2027-01-01', 40)), /Bills due \(1\).*60\.00/);
+  assert.match(body({ ...bill, end: '2027-01-31' }), /Bills due \(1\).*100\.00/);
+  assert.equal(body({ ...manual, price: 0 }, bill), body(bill));
+  assert.equal(body({ ...manual, price: 0 }), '');
+  assert.equal(body({ ...bill, end: '2026-12-20' }), '');
+  const late = sub({ start: '2025-12-05', price: 100, cancelLeadDays: 7 });
+  assert.match(body(cancelAtEnd(late, '2027-12-04', today)), /Automatic charges \(1\).*100\.00/);
+  assert.match(body(sub({ billing: 'postpaid', price: 365, end: '2026-12-20' })), /Automatic charges \(1\).*354\.00/);
+  const ended = sub({ billing: 'postpaid', price: 365, end: '2026-11-29' });
+  assert.match(body(ended), /Automatic charges \(1\).*333\.00/);
+  assert.equal(body({ ...ended, proxy: { forName: 'Fictional' } }), '');
+  assert.equal(body(sub({ start: '2027-01-01' })), '');
+  assert.match(body(sub({ status: 'trial', trialEnd: '2026-12-15', price: 199 })), /Automatic charges \(1\).*199\.00/);
+  assert.equal(body(sub({ status: 'trial', trialEnd: '2026-12-15', end: '2026-12-14' })), '');
+});
+
+test('current FX is shared by all pending renewals today, without changing historical valuation (#63)', (ctx) => {
+  setLocale('en-AU', [flatten('core', core)]);
+  ctx.after(() => setLocale('en', []));
+  const today = '2026-12-01';
+  const auto = sub({ start: '2025-12-01', price: 100 });
+  const manual = sub({ ...auto, id: 'manual', renewal: 'manual', nextDue: today });
+  const st = state([auto, manual], {
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'AUD' },
+    fx: { base: 'USD', fetchedAt: today, rates: { USD: 1, AUD: 1.5 } },
+    fxHistory: { '2026-11-30': { USD: 1, AUD: 2 } },
+  });
+  const body = () => insights(st, today).find((i) => i.id === 'yearly-window')!.body;
+  assert.match(body(), /Automatic charges \(1\).*150\.00\nManual renewals \(1\).*150\.00\nIf all renewed.*300\.00/);
+  auto.payments = [{ date: today, amount: 100 }];
+  assert.doesNotMatch(body(), /Automatic|If all/);
+});
+
+test('a scheduled change to a manual annual plan appears once and never as automatic (#63)', (ctx) => {
+  setLocale('en-AU', [flatten('core', core)]);
+  ctx.after(() => setLocale('en', []));
+  const s = sub({
+    phases: [
+      { start: '2026-01-01', end: '2026-12-31', price: 8, currency: 'USD', cycle: { unit: 'month', every: 1 } },
+      { start: '2027-01-01', price: 200, currency: 'USD', cycle: { unit: 'year', every: 1 }, renewal: 'manual', nextDue: '2028-01-01' },
+    ],
+  });
+  const window = (day: string) => insights(state([s]), day).find((i) => i.id === 'yearly-window');
+  assert.match(window('2026-12-01')!.body, /^Manual renewals \(1\).*200\.00$/);
+  assert.equal(window('2027-01-01'), undefined, 'first period already in effect');
+});
+
 test('foreign quotes drop stopped overlaps and included services (#64)', () => {
   const today = '2026-12-01';
   const parent = sub({ id: 'parent' });
@@ -564,4 +621,25 @@ test('foreign quotes drop stopped overlaps and included services (#64)', () => {
   assert.deepEqual(codes(overlap), ['EUR', 'GBP']);
   assert.deepEqual(codes(stopSubscription(overlap, today, 'cancel')), []);
   assert.deepEqual(codes(stopUndated(overlap, 'terminate', today)), []);
+});
+
+test('parallel phases keep the earlier charge and a distinct same-day manual renewal (#63)', () => {
+  const today = '2026-12-01';
+  const overlap = (nextDue: string) =>
+    sub({
+      phases: [
+        { start: '2025-12-15', end: '2027-01-31', price: 150, currency: 'USD', cycle: { unit: 'year', every: 1 } },
+        { start: '2026-02-01', price: 18, currency: 'USD', cycle: { unit: 'year', every: 1 }, renewal: 'manual', nextDue },
+      ],
+    });
+  const events = (due: string, until?: string, overdue = false) => nextRenewals(overlap(due), today, until, overdue).map(({ date, kind }) => [date, kind]);
+  const charge = ['2026-12-15', 'auto'];
+  assert.deepEqual(events('2027-02-01', '2027-01-15'), [charge]);
+  assert.deepEqual(events('2027-02-01'), [charge, ['2027-02-01', 'manual']]);
+  assert.deepEqual(events('2026-12-15'), [charge, ['2026-12-15', 'manual']]);
+  assert.deepEqual(events('2026-11-30'), [charge]);
+  assert.deepEqual(events('2026-11-30', undefined, true), [['2026-11-30', 'manual'], charge]);
+  const same = insights(state([overlap('2026-12-15')]), today).find((i) => i.id === 'yearly-window')!;
+  assert.equal(same.subs?.length, 1);
+  assert.equal(same.body.split('\n').length, 3);
 });

@@ -2375,6 +2375,49 @@ export function reconcileRenewalRules(previous: Subscription | undefined, next: 
   return out;
 }
 
+interface PendingRenewal {
+  kind: 'auto' | 'bill' | 'manual';
+  phase: Subscription;
+  date: string;
+  amount: number;
+  currency: string;
+}
+
+/** 提醒和体检共用。手动到期只是选择，不写入扣款排期；并行阶段的实际扣款独立保留。 */
+export function pendingRenewals(s: Subscription, today: string, until: string, includeOverdue = false): PendingRenewal[] {
+  const events: PendingRenewal[] = [];
+  const stopped = isStopped(effectiveStatus(s, today));
+  for (const c of chargesBetween(s, today, until, today)) {
+    if (c.kind || c.paidOn || isPaidOnDay(c, today)) continue;
+    const phase = c.sub;
+    if (stopped && !isPostpaid(phase)) continue;
+    // 追踪起点之前的账单视为已缴，只有明确待缴的余款才提示。
+    if (isSeparate(phase) && c.unpaid !== 'due') continue;
+    // 手动阶段生效后的推算行是已购服务，只有未来切入手动阶段的首笔另列。
+    if (isManual(phase) && phase.start <= today) continue;
+    if (phase.cycle.unit === 'lifetime' && c.date === today) continue;
+    const kind = isManual(phase) ? 'manual' : isSeparate(phase) ? 'bill' : 'auto';
+    events.push({ kind, phase, date: c.date, amount: c.amount, currency: c.currency });
+  }
+  const due = manualDue(s, today);
+  if (due && (includeOverdue || due.date >= today) && due.date <= until) {
+    const phase = currentPhase(s, today);
+    events.push({ kind: 'manual', phase, date: due.date, amount: priceAt(phase, due.date), currency: phase.currency });
+    events.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  return events;
+}
+
+/** 同一订阅的下次扣款与手动到期可能来自两个并行阶段，即使同日也不能合并。 */
+export function nextRenewals(s: Subscription, today: string, until?: string, includeOverdue = false): PendingRenewal[] {
+  const horizon = until ?? (!s.phases?.length && s.cycle.unit === 'lifetime' ? s.start : nextChargeHorizon(s, today));
+  const events = pendingRenewals(s, today, horizon, includeOverdue);
+  const first = events[0];
+  if (!first) return [];
+  const other = events.find((e) => (e.kind === 'manual') !== (first.kind === 'manual'));
+  return other ? [first, other] : [first];
+}
+
 /** 今天及以后的第一次扣款；今天该扣的仍算下次扣款，今天已记的付款不算。界面、MCP 与提醒都传今天；
  * 按某天起的排期推算（第二个参数不是今天）时传 asOf = false，那天记下的付款照样算一笔 */
 export function nextCharge(s: Subscription, today: string, asOf = true): string | undefined {

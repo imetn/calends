@@ -14,7 +14,7 @@ import {
   isManual,
   manualDue,
   monthlyMine,
-  nextCharge,
+  nextRenewals,
   priceAt,
   upcomingPhase,
   upcomingPriceChange,
@@ -157,6 +157,12 @@ export function List({
   const viewOf = (s: Subscription) => bundleView(s, state.subscriptions);
   const mine = state.subscriptions.filter((s) => !s.proxy);
   const payOf = (s: Subscription) => listMethod(viewOf(s), today);
+  // 排序、相对天数和显示日期使用同一个事件，避免并行阶段中较晚的手动到期盖过扣款。
+  const nextDates = new Map<string, string | undefined>();
+  const nextOf = (s: Subscription) => {
+    if (!nextDates.has(s.id)) nextDates.set(s.id, nextRenewals(viewOf(s), today, undefined, !state.readonly)[0]?.date);
+    return nextDates.get(s.id);
+  };
   // 搜索也是一个筛选条件：名称、分类、标签、备注、地区、支付方式、网址、关联主订阅名都能搜，各维度的计数随之变化
   const words = listWords(q);
   const methodName = new Map(state.methods.map((m) => [m.id, m.name]));
@@ -215,14 +221,14 @@ export function List({
     // 金额按列里显示的那个数（当前阶段、下次扣款日的价格）折算成本位币，跨币种才比得准
     if (sort === 'amount') return n0(amountOf(a)) - n0(amountOf(b));
     if (sort === 'start') return a.start.localeCompare(b.start);
-    const da = manualDue(viewOf(a), today)?.date ?? nextCharge(viewOf(a), today) ?? '';
-    const db = manualDue(viewOf(b), today)?.date ?? nextCharge(viewOf(b), today) ?? '';
+    const da = nextOf(a) ?? '';
+    const db = nextOf(b) ?? '';
     return da.localeCompare(db);
   };
   const rows = mine.filter(match).sort((a, b) => {
     if (sort === 'next') {
-      const na = manualDue(viewOf(a), today)?.date ?? nextCharge(viewOf(a), today);
-      const nb = manualDue(viewOf(b), today)?.date ?? nextCharge(viewOf(b), today);
+      const na = nextOf(a);
+      const nb = nextOf(b);
       if (!na || !nb) return na ? -1 : nb ? 1 : 0;
     }
     return dir === 'asc' ? asc(a, b) : asc(b, a);
@@ -372,8 +378,8 @@ export function List({
               const vs = viewOf(s);
               const st = effectiveStatus(vs, today);
               const md = manualDue(vs, today);
-              const n = nextCharge(vs, today);
-              const d = md && (!state.readonly || md.state === 'active') ? diffDays(today, md.date) : n ? diffDays(today, n) : undefined;
+              const n = nextOf(s);
+              const d = n ? diffDays(today, n) : undefined;
               const cur = currentPhase(vs, today);
               const histEnd = isStopped(st)
                 ? detailHistoryEnd(vs, today).date
@@ -396,15 +402,13 @@ export function List({
                       ? t('list.manualDueToday')
                       : n && !isStopped(st)
                         ? nearDate(n, today)
-                        : md && !isStopped(st)
-                          ? cnDateAuto(md.date, today)
-                          : histEnd && isStopped(st)
-                            ? cnDateAuto(histEnd, today)
-                            : histEnd && st === 'ending'
-                              ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
-                              : freeBundle && followsParent(cur) && !isStopped(st)
-                                ? t('list.bundle.followsParent')
-                                : '';
+                        : histEnd && isStopped(st)
+                          ? cnDateAuto(histEnd, today)
+                          : histEnd && st === 'ending'
+                            ? t('list.serviceUntil', { date: cnDateAuto(histEnd, today) })
+                            : freeBundle && followsParent(cur) && !isStopped(st)
+                              ? t('list.bundle.followsParent')
+                              : '';
               return (
                 <button key={s.id} className={`scard st-${st}`} onClick={() => onOpen(s)}>
                   <CardGlow sub={s} />
@@ -500,8 +504,8 @@ export function List({
                 const vs = viewOf(s);
                 const st = effectiveStatus(vs, today);
                 const md = manualDue(vs, today);
-                const n = nextCharge(vs, today);
-                const d = md && (!state.readonly || md.state === 'active') ? diffDays(today, md.date) : n ? diffDays(today, n) : undefined;
+                const n = nextOf(s);
+                const d = n ? diffDays(today, n) : undefined;
                 const cur = currentPhase(vs, today);
                 const histEnd = isStopped(st)
                   ? detailHistoryEnd(vs, today).date
@@ -607,8 +611,6 @@ export function List({
                           {cnDate(n)}
                           <small>{relDays(d!)}</small>
                         </>
-                      ) : md ? (
-                        cnDate(md.date)
                       ) : st === 'ending' && histEnd ? (
                         // 不续订、已无下次扣款时显示停止日（含当天的最后服务日），与网格卡片一致
                         <>{tx('list.serviceUntil', { date: <small>{cnDateAuto(histEnd, today)}</small> })}</>

@@ -4,7 +4,7 @@ import { isPasskeyCancellation } from './passkey-autofill.ts';
 import { base } from './base.ts';
 import { createRoot } from 'react-dom/client';
 import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { addDays, currentPhase, currentPrice, diffDays, effectiveStatus, manualDue, nextCharge, isStopped } from '../../shared/billing.ts';
+import { addDays, currentPhase, currentPrice, diffDays, effectiveStatus, nextRenewals, isStopped } from '../../shared/billing.ts';
 import { bundleSource, bundleView, isFreeBundlePhase } from '../../shared/bundle.ts';
 import { money, nearDate, setSignedAmounts } from '../../shared/format.ts';
 import { avatarOf, type AppState, type Subscription } from '../../shared/types.ts';
@@ -258,14 +258,11 @@ function Sidebar({
   const horizon = days === 0 ? monthEnd(d.slice(0, 7)) : addDays(d, days);
   const upcoming = state.subscriptions
     .filter((s) => !s.proxy) // 代付在「代付」页单独管
-    .map((s) => {
-      const vs = bundleView(s, state.subscriptions);
-      const md = manualDue(vs, d);
-      const manualDate = md && (!state.readonly || md.date >= d) ? md.date : undefined;
-      return { s, n: manualDate ?? nextCharge(vs, d), manual: !!manualDate };
+    .flatMap((s) => {
+      const renewals = nextRenewals(bundleView(s, state.subscriptions), d, horizon, !state.readonly);
+      return renewals.map(({ date, kind }) => ({ s, date, kind, parallel: renewals.length > 1 }));
     })
-    .filter((x) => x.n && x.n <= horizon)
-    .sort((a, b) => a.n!.localeCompare(b.n!))
+    .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 12);
   const showUpcoming = state.settings.sidebarUpcoming !== false;
   return (
@@ -306,15 +303,16 @@ function Sidebar({
       <div className="side-scroll side-recent">
         {showUpcoming && upcoming.length > 0 && <div className="side-label">{t('app.sidebar.upcoming')}</div>}
         {showUpcoming &&
-          upcoming.map(({ s, n, manual }) => {
-            const days = diffDays(d, n!);
+          upcoming.map(({ s, date, kind, parallel }) => {
+            const days = diffDays(d, date);
             return (
-              <button key={s.id} className={`side-item ${days <= 3 ? 'soon' : ''}`} onClick={() => onOpen(s)}>
+              <button key={`${s.id}-${kind}`} className={`side-item ${days <= 3 ? 'soon' : ''}`} onClick={() => onOpen(s)}>
                 <SubIcon sub={s} size={18} />
                 <span>{s.name}</span>
                 <small>
-                  {manual && days >= 0 && t('list.badge.manual') + ' '}
-                  {days < 0 ? t('list.manualOverdue', { count: -days }) : nearDate(n!, d)}
+                  {kind === 'manual' && days >= 0 && t('list.badge.manual') + ' '}
+                  {kind === 'auto' && parallel && t('editor.renewal.auto') + ' '}
+                  {days < 0 ? t('list.manualOverdue', { count: -days }) : nearDate(date, d)}
                 </small>
               </button>
             );

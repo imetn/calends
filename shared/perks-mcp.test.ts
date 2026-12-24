@@ -415,3 +415,36 @@ test('MCP App subscription-card & in-app assistant cards render perks, perk icon
   assert.match(proposal, /resolvePreviewPerks/);
   assert.match(proposal, /PerkPreviewList/);
 });
+
+test('MCP dashboard renders multiline renewal insights and still distinguishes amount rows (#63)', () => {
+  const html = readMcpAppResource(MCP_APP_URIS.spendingDashboard)!.contents[0].text;
+  const dashboard = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1];
+  const root = { innerHTML: '' };
+  let render!: (message: unknown) => void;
+  const app = {
+    onMessage(handler: typeof render) {
+      render = handler;
+    },
+    init() {},
+    scheduleSize() {},
+    esc: (s: string) => s.replaceAll('<', '&lt;'),
+    fmtMoney: String,
+    extractData: (data: unknown) => ({ data }),
+  };
+  new Function('window', 'document', dashboard)({ CalendsMcpApp: app }, { getElementById: () => root });
+  const show = (params: unknown) => {
+    render({ method: 'ui/notifications/tool-result', params });
+    return root.innerHTML;
+  };
+  const items = [{ title: 'Renewals', tone: 'warn', body: 'Auto 150\nManual 18\n<All> 168' }];
+  for (const data of [{ items }, { mrr: 10, active_count: 1, insights: items }]) {
+    const card = show(data);
+    assert.match(card, /Renewals/);
+    assert.match(card, /Auto 150\nManual 18\n&lt;All> 168/);
+    assert.doesNotMatch(card, /bar-row|<All>/);
+    assert.equal(card.match(/Insights/g)?.length, 1);
+  }
+  assert.match(html, /\.insight-body\s*\{[^}]*white-space:\s*pre-line/);
+  assert.match(show({ items: [{ name: 'Games', amount: 42 }] }), /bar-row.*Games.*42/);
+  assert.match(show({ groups: [{ label: 'Audio', total: 18 }] }), /bar-row.*Audio.*18/);
+});
