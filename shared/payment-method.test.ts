@@ -4,9 +4,9 @@ import { listScope } from './list-scope.ts';
 import { fileMethod } from './files.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FALLBACK_FX, chargeMethodId, chargesBetween } from './billing.ts';
+import { FALLBACK_FX, chargeMethodId, chargesBetween, phaseSubs, runwayFor } from './billing.ts';
 import { deleteMethodData } from './ledger-edit.ts';
-import { savePayment, setPhaseMethod, switchPlan } from './phases.ts';
+import { savePayment, setPhaseMethod, stopSubscription, switchPlan } from './phases.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
 
 // 虚构月付：两张卡 A、B，三笔已记录的扣款
@@ -200,4 +200,39 @@ test('#62 invalid method references are unassigned without rewriting old receipt
   const updated = setPhaseMethod(sub, sub.start, 'card-a', { preserveOverrides: true });
   assert.deepEqual(updated.payments, sub.payments);
   assert.equal(updated.methodId, 'card-a');
+});
+
+test('#62 assigning a new phase validates the earlier stop against its paused parent', () => {
+  const parent = { ...base, id: 'parent', payments: undefined, pauses: [{ from: '2026-02-01', to: '2026-03-15' }] };
+  const addon = { ...unpaid, price: 5, bundle: { parentId: parent.id, follow: true } };
+  const stopped = stopSubscription(addon, '2026-02-20', 'cancel', '2026-02-20', undefined, undefined, [parent, addon]);
+  const resumed = switchPlan(stopped, '2026-04-01', { price: 5, currency: 'USD', cycle: base.cycle });
+  const subs = [parent, resumed];
+  const rows = missingMethods({ ...methodLedger(), subscriptions: subs }, today);
+  assert.deepEqual(
+    rows.map((r) => [r.sub.id, ...r.phases.map((p) => p.start)]),
+    [[addon.id, '2026-04-01']],
+  );
+  const assigned = setPhaseMethod(resumed, '2026-04-01', 'card-a', { preserveOverrides: true, subs });
+  assert.deepEqual(assigned.phases?.[0], resumed.phases?.[0]);
+  assert.equal(assigned.phases?.[1].methodId, 'card-a');
+  assert.deepEqual(missingMethods({ ...methodLedger(), subscriptions: [parent, assigned] }, today), []);
+});
+
+test('#62 preview warns about a future phase prepaid more than one cycle early when its source will change', () => {
+  const stage = '2026-06-01';
+  const plans = switchPlan({ ...base, payments: undefined }, stage, { price: 15, currency: 'USD', cycle: base.cycle });
+  const paid = savePayment(plans, today, { date: today, amount: 15 }, undefined, stage);
+  const phase = phaseSubs(paid)[1];
+  assert.equal(missing(paid)[0]?.date, '2026-07-01');
+  assert.equal(hasMethodHistory(phase, today), true);
+  assert.equal(hasMethodHistory(phase, '2026-04-09'), false);
+  const assigned = setPhaseMethod(paid, stage, 'card-a', { preserveOverrides: true });
+  const ledger = methodLedger();
+  const card = { ...ledger.methods[0], balance: 100, balanceAsOf: '2026-04-01' };
+  const balance = (s: Subscription) => runwayFor(card, { ...ledger, methods: [card], subscriptions: [s] }, today)?.current;
+  assert.equal(balance(paid), 90);
+  assert.equal(balance(assigned), 75);
+  const ownCard = savePayment(plans, today, { date: today, amount: 15, methodId: 'card-b' }, undefined, stage);
+  assert.equal(hasMethodHistory(phaseSubs(ownCard)[1], today), false);
 });

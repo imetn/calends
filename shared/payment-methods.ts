@@ -3,7 +3,6 @@ import {
   chargesBetween,
   diffDays,
   effectiveStatus,
-  historyStart,
   isManual,
   isPaidOnDay,
   isPostpaid,
@@ -89,7 +88,9 @@ export function missingMethods(state: Pick<AppState, 'subscriptions' | 'methods'
 
 /** Only called when opening the preview. Split funding and single-payment overrides keep their own sources. */
 export function hasMethodHistory(phase: Subscription, today: string) {
-  return chargesBetween(phase, historyStart(phase), today, today).some(
+  // Wallet balances include recorded cash payments even when they predate the first cycle.
+  const from = (phase.payments ?? []).reduce((day, p) => (p.date < day ? p.date : day), phase.start);
+  return chargesBetween(phase, from, today, today).some(
     (c) => (c.date < today || isPaidOnDay(c, today) || !!c.kind) && c.amount !== 0 && !c.funding?.length && !c.methodId,
   );
 }
