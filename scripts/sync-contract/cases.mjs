@@ -1,4 +1,4 @@
-// 移植自 iOS 仓库 spikes/sync-sim/cases.mjs（61 个固定用例），服务器换成 calends Worker 的同步实现，用例正文不变。
+// 移植自 iOS 仓库 spikes/sync-sim/cases.mjs（61 个固定用例），服务器换成 calends Worker 的同步实现，F22 用真实灾备流程构造相同序号的两条时间线。
 // 固定用例：时序问题、每种故障各一个、v3 审查的每个实测反例各一个，手工编排消息顺序。
 // 每个用例结尾都做静止 + 全部不变量检查；naive 用例证明对应的错误写法会被抓到。
 // 服务器侧的 naive 错误写法只存在于参考服务器，真实实现无法打开：这些半边记为 ServerNaive 跳过（正确写法的半边照常运行）。
@@ -417,19 +417,44 @@ export const cases = {
     }
   },
   async F22_代际必须随机() {
-    // 自增代际在物理回滚后会回到客户端见过的旧值，增量拉取漏数据。（两边都关掉作废，单独验证代际）
-    for (const naive of [false, true]) {
-      const t = new T(7, naive ? { naiveGen: true, naivePitr: true } : { naivePitr: true });
-      const snap = t.w.server.physicalSnapshot();
-      await t.w.server.restoreBackup((t.w.server.takeBackup(), 0)); // 代际 +1
-      await t.op(t.A, S('s1'));
-      await t.round(t.A);
-      await t.w.server.physicalRestore(snap);
-      await t.op(t.B, S('b1'));
-      await t.round(t.B);
-      await t.round(t.A);
-      eq(t.A.baseText() === t.w.server.ledgerText(), !naive, naive ? 'naive 增量漏数据' : '随机代际触发全量');
-    }
+    // 从同一个同步快照恢复两次，分别写入不同的订阅。自增代际会和序号一起被复用。
+    const t = new T();
+    const { server } = t.w;
+    await t.round(t.A);
+    const snap = server.physicalSnapshot();
+    server.takeBackup();
+    await server.restoreBackup(0);
+    const restored = server.meta('generation');
+    await server.physicalRestore(snap);
+    await t.op(t.B, S('s1'));
+    await t.round(t.B);
+    const old = t.B.s.cookie;
+    eq(t.subs(), ['s1'], '第一次恢复后的账本');
+    await server.physicalRestore(snap);
+    await t.op(t.C, S('b1'));
+    await t.round(t.C);
+    const current = t.C.s.cookie;
+    eq(t.subs(), ['b1'], '第二次恢复后的账本');
+    eq(old.seq, current.seq, '两个版本复用了同一序号');
+    eq(new Set([t.A.s.cookie.gen, restored, old.gen, current.gen]).size, 4, '备份恢复和两次灾备均须换成未用过的代际');
+
+    // 原安装仍按真实灾备规程作废。用已注册的 C 单独验证游标，不让作废机制掩盖代际碰撞。
+    eq(await t.round(t.B), 'reset', '旧设备重新注册');
+    const collision = await t.srv(await t.send(t.C));
+    eq([collision.full, collision.objects], [false, []], '同代际同序号只返回空增量，碰撞会漏掉新账本');
+    await t.cli(collision);
+    const req = await t.send(t.C);
+    req.cookie = old;
+    const res = await t.srv(req);
+    eq(res.full, true, '旧代际即使序号相同也要全量');
+    eq(
+      res.objects.filter(([key]) => key.startsWith('sub/')).map(([key]) => key),
+      ['sub/b1'],
+      '全量只含恢复后的订阅',
+    );
+    await t.cli(res);
+    await t.done();
+    eq(t.B.baseText(), server.ledgerText(), '重新注册后设备与新账本一致');
   },
   async F23_撤销排队操作() {
     {

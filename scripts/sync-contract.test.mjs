@@ -11,10 +11,9 @@ for (const [name, fn] of Object.entries(cases)) {
     try {
       await fn();
     } catch (e) {
-      if (!(e instanceof ServerNaive)) throw e;
-      // 正确写法的半边已通过，只略过错误写法的半边；整个用例都依赖参考服务器的错误写法时（F22）记为跳过
-      if (progress.built) t.diagnostic(`正确写法通过；服务器侧错误写法 ${e.message} 仅参考服务器可开，略过该半边`);
-      else t.skip(`整个用例依赖服务器侧错误写法 ${e.message}，不适用于真实实现`);
+      // 必须先跑完 Worker 路径。若用例一开始就依赖模拟器独有的故障开关，直接失败。
+      if (!(e instanceof ServerNaive) || !progress.built) throw e;
+      t.diagnostic(`Worker 路径通过，故障开关 ${e.message} 仅参考服务器支持`);
     }
   });
 }

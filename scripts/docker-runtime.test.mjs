@@ -295,6 +295,77 @@ test('HTTP 层：SSE 不压缩、逐条送达；客户端断开时订阅立即�
   assert.equal(hub.size, 0, '断开后不留订阅');
 });
 
+test('F22 端到端：同一卷恢复两次，旧设备作废，同序号旧游标仍全量拉取新账本', async () => {
+  const snapshot = join(root, 'f22-snapshot');
+  const env = { HOST: '127.0.0.1', SETUP_TOKEN: 'fictional-token', CALENDS_TELEMETRY: '0' };
+  const original = await start(snapshot, env);
+  const setup = await json(original.port, '/api/auth/setup', { setupToken: env.SETUP_TOKEN, password: 'fictional-password-1' });
+  assert.equal(setup.status, 200);
+  const cookie = setup.headers['set-cookie'][0].split(';')[0];
+  const issued = await json(original.port, '/api/sync/tokens', { name: 'Fixture' }, { cookie });
+  assert.equal(issued.status, 200);
+  const auth = { authorization: `Bearer ${JSON.parse(issued.text()).token}` };
+  let n = 0;
+  const pull = async (port, installId, extra) => {
+    const res = await json(
+      port,
+      '/api/sync/v1/sync',
+      { protocol: 1, reqId: 'f22-' + ++n, installId, ledgerId: null, cookie: null, register: true, ...extra },
+      auth,
+    );
+    assert.equal(res.status, 200, res.text());
+    return JSON.parse(res.text());
+  };
+  const first = await pull(original.port, 'old');
+  assert.equal(await stop(original), 0);
+
+  // Only copy the stopped fictional volume. Both branches must start at exactly the same head.
+  let previous;
+  for (const id of ['branch-a', 'branch-b']) {
+    const data = join(root, id);
+    cpSync(snapshot, data, { recursive: true });
+    const recovery = spawnSync(process.execPath, [bundle, '--after-volume-restore'], {
+      env: { PATH: process.env.PATH, DATA_DIR: data },
+      timeout: 15000,
+      encoding: 'utf8',
+    });
+    assert.equal(recovery.status, 0, recovery.stderr);
+    const run = await start(data, env);
+    try {
+      const retired = await pull(run.port, 'old', { register: false, drEpoch: first.drEpoch, ledgerId: first.ledgerId, cookie: first.cookie });
+      assert.ok(retired.gone);
+      assert.notEqual(retired.drEpoch, first.drEpoch);
+      const sub = {
+        id,
+        name: id,
+        price: 9,
+        currency: 'USD',
+        cycle: { unit: 'month', every: 1 },
+        category: 'Test',
+        start: '2026-01-01',
+        tags: [],
+        status: 'active',
+      };
+      const write = await json(run.port, '/api/subscriptions/batch', { subscriptions: [sub] }, { cookie });
+      assert.equal(write.status, 200, write.text());
+      const current = await pull(run.port, id, { cookie: previous ?? null });
+      assert.equal(current.full, true);
+      assert.notEqual(current.cookie.gen, first.cookie.gen);
+      assert.deepEqual(
+        current.objects.filter(([key]) => key.startsWith('sub/')).map(([key]) => key),
+        ['sub/' + id],
+      );
+      if (previous) {
+        assert.equal(current.cookie.seq, previous.seq);
+        assert.notEqual(current.cookie.gen, previous.gen);
+      }
+      previous = current.cookie;
+    } finally {
+      await stop(run);
+    }
+  }
+});
+
 test('运行时：Docker 的 hello 声明 SSE 实时提醒，网页写入推送 changed，停止时关掉长连接干净退出', async () => {
   const data = join(root, 'live');
   const run = await start(data, { SETUP_TOKEN: 'fictional-token' });
