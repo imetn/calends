@@ -142,3 +142,25 @@ test('searchServices and exactServices normalize width/punctuation, rank exact >
     'Gemini',
   );
 });
+
+test('Apple Arcade and HBO Max resolve to local brand icons in Web and MCP suggestions', () => {
+  for (const [query, name, cat] of [
+    ['Apple Arcade', 'Apple Arcade', 'games'],
+    ['applearcade', 'Apple Arcade', 'games'],
+    ['苹果街机', 'Apple Arcade', 'games'],
+    ['HBO Max', 'HBO Max', 'media'],
+    ['hbomax', 'HBO Max', 'media'],
+    ['Max', 'HBO Max', 'media'],
+    ['HBO', 'HBO Max', 'media'],
+  ]) {
+    const match = searchServices(SERVICES, query, 1)[0];
+    assert.equal(match?.name, name, query);
+    assert.equal(match.cat, cat);
+    assert.match(match.icon, /^\/brands\/[a-z]+\.webp$/);
+    const data = readFileSync(new URL('../app/public' + match.icon, import.meta.url));
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+  }
+  assert.equal(exactServices(SERVICES, 'hbomax')[0]?.name, 'HBO Max');
+  assert.deepEqual(exactServices(SERVICES, 'Max'), []);
+  assert.deepEqual(exactServices(SERVICES, 'Apple One'), []);
+});

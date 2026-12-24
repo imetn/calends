@@ -2,7 +2,7 @@
 import { CATALOG_ALIASES } from './locales/catalog-aliases.gen.ts';
 
 export type CatalogCat =
-  'ai' | 'tools' | 'productivity' | 'domains' | 'storage' | 'media' | 'music' | 'shopping' | 'education' | 'news' | 'social' | 'developer';
+  'ai' | 'tools' | 'productivity' | 'domains' | 'storage' | 'media' | 'games' | 'music' | 'shopping' | 'education' | 'news' | 'social' | 'developer';
 
 export interface ServiceEntry {
   name: string;

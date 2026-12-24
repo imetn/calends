@@ -83,12 +83,28 @@ const entries: CatalogEntry[] = [
     icon: '/brands/netflix.webp',
   },
   {
+    name: 'HBO Max',
+    file: 'hbomax',
+    aka: ['hbomax', 'hbo', 'max'],
+    cat: 'media',
+    url: 'https://www.hbomax.com/',
+    icon: '/brands/hbomax.webp',
+  },
+  {
     name: 'Spotify',
     file: 'spotify',
     aka: ['声田'],
     cat: 'music',
     url: 'https://www.spotify.com/',
     icon: '/brands/spotify.webp',
+  },
+  {
+    name: 'Apple Arcade',
+    file: 'applearcade',
+    aka: ['applearcade', 'arcade', '苹果街机', '蘋果街機'],
+    cat: 'games',
+    url: 'https://www.apple.com/apple-arcade/',
+    icon: '/brands/applearcade.webp',
   },
   {
     name: 'Apple Music',
