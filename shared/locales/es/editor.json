@@ -187,8 +187,7 @@
     "never": "Nunca"
   },
   "name": {
-    "placeholder": "Nombre, o pega un enlace de App Store",
-    "catalog": "Servicios populares\ncompleta logo, categoría y sitio web"
+    "placeholder": "Nombre, o pega un enlace de App Store"
   },
   "change": {
     "title": "Historial y cambios",

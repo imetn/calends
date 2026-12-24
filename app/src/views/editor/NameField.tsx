@@ -147,7 +147,6 @@ export function NameField({
         <div className="ed-suggest" role="listbox">
           {all.map((x, i) => (
             <div key={x.c ? `c-${x.c.name}` : `h-${x.h!.url}`}>
-              {i === 0 && x.c && <div className="ed-suggest-h">{copyParts(t('editor.name.catalog'))}</div>}
               {x.h && (i === 0 || all[i - 1].c) && (
                 <div className="ed-suggest-h">
                   App Store <span className="copy-gap" aria-hidden="true" /> <img className="pk-flag" src={base(`/flags/${x.h.country}.png`)} alt="" />

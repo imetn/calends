@@ -168,8 +168,7 @@
     "never": "不提醒"
   },
   "name": {
-    "placeholder": "名稱，或貼上 App Store 連結",
-    "catalog": "常用服務\n自動帶入 logo、分類和官網"
+    "placeholder": "名稱，或貼上 App Store 連結"
   },
   "change": {
     "title": "歷程與變更",

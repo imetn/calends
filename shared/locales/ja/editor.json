@@ -180,8 +180,7 @@
     "never": "しない"
   },
   "name": {
-    "placeholder": "名前、または App Store のリンクを貼り付け",
-    "catalog": "人気のサービス\nロゴ・カテゴリ・Web サイトを自動入力"
+    "placeholder": "名前、または App Store のリンクを貼り付け"
   },
   "change": {
     "title": "履歴と変更",

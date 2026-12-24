@@ -187,8 +187,7 @@
     "never": "Nie"
   },
   "name": {
-    "placeholder": "Name oder App Store-Link einfügen",
-    "catalog": "Beliebte Dienste\nfüllt Logo, Kategorie und Website aus"
+    "placeholder": "Name oder App Store-Link einfügen"
   },
   "change": {
     "title": "Verlauf & Änderungen",

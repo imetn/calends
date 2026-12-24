@@ -77,6 +77,7 @@ function harness({ catalog = true } = {}) {
     picks,
     input,
     buttons: () => nodes(tree, 'button').map((n) => n.props),
+    headings: () => nodes(tree, 'div').filter((n) => n.props.className === 'ed-suggest-h'),
     render,
     async search() {
       await scheduled();
@@ -101,6 +102,19 @@ function harness({ catalog = true } = {}) {
     },
   };
 }
+
+test('catalogue suggestions start with the match and only distinguish App Store results when present', async () => {
+  const h = harness();
+  assert.equal(h.buttons().length, 1);
+  assert.equal(h.headings().length, 0);
+  await h.search();
+  assert.equal(h.buttons().length, 2);
+  assert.equal(h.headings().length, 1);
+  assert.ok(React.Children.toArray(h.headings()[0].props.children).some((child) => typeof child === 'string' && child.includes('App Store')));
+  h.buttons()[0].onClick();
+  assert.equal(h.picks[0].name, 'Claude');
+  assert.equal(h.picks[0].url, 'https://example.test');
+});
 
 for (const catalog of [true, false]) {
   const source = catalog ? 'catalogue' : 'App Store';

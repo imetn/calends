@@ -168,8 +168,7 @@
     "never": "不提醒"
   },
   "name": {
-    "placeholder": "名称，或粘贴 App Store 链接",
-    "catalog": "常用服务\n带出 logo、分类和官网"
+    "placeholder": "名称，或粘贴 App Store 链接"
   },
   "change": {
     "title": "历程与变更",

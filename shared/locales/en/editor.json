@@ -187,8 +187,7 @@
     "never": "Never"
   },
   "name": {
-    "placeholder": "Name, or paste an App Store link",
-    "catalog": "Popular services\nfills in logo, category and website"
+    "placeholder": "Name, or paste an App Store link"
   },
   "change": {
     "title": "History & changes",

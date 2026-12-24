@@ -187,8 +187,7 @@
     "never": "Jamais"
   },
   "name": {
-    "placeholder": "Nom, ou collez un lien App Store",
-    "catalog": "Services populaires\nremplit le logo, la catégorie et le site"
+    "placeholder": "Nom, ou collez un lien App Store"
   },
   "change": {
     "title": "Historique et changements",
