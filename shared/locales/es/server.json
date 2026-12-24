@@ -56,6 +56,8 @@
     "duplicate": "Categoría duplicada: {name}"
   },
   "assistant": {
+    "emptyReply": "El asistente no devolvió texto. Inténtalo de nuevo.",
+    "noSummary": "No se pudo generar el resumen. Revisa los resultados anteriores.",
     "noKey": "Aún no hay una clave API de DeepSeek.",
     "badTool": "Acción no admitida.",
     "applyUncertain": "No se pudo confirmar si se guardó. Revisa el registro antes de volver a intentarlo."

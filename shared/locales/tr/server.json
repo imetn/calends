@@ -56,6 +56,8 @@
     "duplicate": "Yinelenen kategori: {name}"
   },
   "assistant": {
+    "emptyReply": "Asistan metin döndürmedi. Lütfen tekrar deneyin.",
+    "noSummary": "Özet oluşturulamadı. Yukarıdaki sonuçları inceleyin.",
     "noKey": "Henüz DeepSeek API anahtarı ayarlanmadı.",
     "badTool": "Desteklenmeyen işlem.",
     "applyUncertain": "Kaydedilip kaydedilmediği doğrulanamadı. Yeniden denemeden önce defteri kontrol edin."

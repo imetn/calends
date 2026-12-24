@@ -47,6 +47,8 @@
     "duplicate": "分類重名：{name}"
   },
   "assistant": {
+    "emptyReply": "助理沒有回覆，請重試。",
+    "noSummary": "暫時無法產生摘要，請查看上方的操作結果。",
     "noKey": "尚未設定 DeepSeek API Key。",
     "badTool": "不支援的操作。",
     "applyUncertain": "無法確認是否儲存成功。請先核對帳簿，勿重複提交。"

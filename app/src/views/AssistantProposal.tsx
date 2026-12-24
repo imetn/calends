@@ -635,6 +635,14 @@ export function Proposal(props: {
         ...(perks.length ? [[t('detail.perk.titleShort'), <PerkPreviewList key="pk" items={perks} />] as [string, ReactNode]] : []),
         [t('assistant.card.start'), proposalDay(a.start) ?? t('assistant.card.today')],
         ...(a.renewal === 'manual' ? [[t('editor.field.renewal'), t('editor.renewal.manual')] as [string, ReactNode]] : []),
+        ...(typeof a.remind_days === 'number'
+          ? [
+              [t('editor.more.remind'), a.remind_days === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: a.remind_days })] as [
+                string,
+                ReactNode,
+              ],
+            ]
+          : []),
         ...(a.next_due
           ? [[t(a.renewal === 'manual' ? 'editor.field.manualDue' : 'assistant.f.next_due'), proposalDay(a.next_due)] as [string, ReactNode]]
           : []),

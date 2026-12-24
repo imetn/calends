@@ -51,6 +51,8 @@
     "duplicate": "Kategori ganda: {name}"
   },
   "assistant": {
+    "emptyReply": "Asisten tidak mengirim teks. Coba lagi.",
+    "noSummary": "Ringkasan tidak tersedia. Periksa hasil di atas.",
     "noKey": "Kunci API DeepSeek belum diatur.",
     "badTool": "Tindakan tidak didukung.",
     "applyUncertain": "Tidak dapat memastikan apakah perubahan tersimpan. Periksa buku sebelum mencoba lagi."

@@ -374,6 +374,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       ...(a.icon ? { icon: String(a.icon) } : {}),
       ...(a.notes ? { notes: String(a.notes) } : {}),
       ...(a.account ? { account: String(a.account) } : {}),
+      ...(typeof a.remind_days === 'number' ? { remindDays: a.remind_days } : {}),
       ...(a.status === 'trial' ? { status: 'trial' as const } : {}),
       ...(a.trial_end ? { trialEnd: String(a.trial_end) } : {}),
       ...(a.billing === 'postpaid' || after?.billing === 'postpaid' ? { billing: 'postpaid' as const } : {}),

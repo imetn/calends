@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -3194,4 +3194,294 @@ test('令牌列表只存开头和末 4 位，用于遮蔽显示', async () => {
   assert.equal(item.last4, token.slice(-4));
   const stored = JSON.stringify(f.db.prepare("SELECT value FROM kv WHERE key = 'mcpTokens'").get());
   assert.ok(!stored.includes(token), 'plaintext token must not be stored');
+});
+
+const website = {
+  name: 'Fictional Notebook',
+  price: 12,
+  currency: 'USD',
+  cycle: { unit: 'month', every: 1 },
+  category: 'Test',
+  url: 'https://notebook.example.test/',
+};
+
+test('assistant compatibility: create reminder bounds, previews, permissions and persisted zero', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const before = await f.snapshot();
+  for (const remind_days of [-1, 61, 1.25, '5', null]) {
+    assert.equal((await f.call('create_subscription', { ...website, remind_days })).isError, true);
+  }
+  assert.equal((await f.call('create_subscription', { ...website, remind_days: 7 }, f.read)).isError, true);
+  for (const n of [0, 7, 60]) {
+    const preview = await f.call('create_subscription', { ...website, remind_days: n, dry_run: true });
+    assert.equal(preview.isError, undefined, JSON.stringify(preview.content));
+    assert.equal(preview.structuredContent.after.remindDays, n);
+  }
+  assert.deepEqual(await f.snapshot(), before);
+  const saved = await f.call('create_subscription', { ...website, remind_days: 0 });
+  const id = saved.structuredContent.after.id;
+  const stored = async () => (await f.snapshot()).subscriptions.find((s) => s.id === id)!;
+  assert.equal((await stored()).remindDays, 0);
+  for (const n of [-1, 90, null]) {
+    const change = await f.call('update_subscription', { subscription: id, set: { remind_days: n } });
+    assert.equal(change.isError, undefined);
+    assert.equal((await stored()).remindDays, n ?? undefined);
+  }
+});
+
+test('assistant compatibility: auto is input shorthand, including linked plans and updates of the current phase', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const today = todayIn('UTC');
+  const created = await f.call('create_subscription', { ...website, renewal: 'auto' });
+  assert.equal(created.isError, undefined, JSON.stringify(created.content));
+  const id = created.structuredContent.after.id;
+  const stored = async () => (await f.snapshot()).subscriptions.find((s) => s.id === id)!;
+  assert.equal((await stored()).renewal, undefined);
+  const linked = await f.call('create_subscription', {
+    name: 'Fictional included plan',
+    category: 'Test',
+    price: 0,
+    renewal: 'auto',
+    remind_days: 5,
+    bundle: { parent: id, follow: false, end: addDays(today, 15), after: { price: 5 } },
+    dry_run: true,
+  });
+  assert.equal(linked.isError, undefined, JSON.stringify(linked.content));
+  assert.equal(linked.structuredContent.after.remindDays, 5);
+  assert.ok(linked.structuredContent.after.phases.every((p: Subscription) => !p.renewal));
+  const update = (renewal: unknown, dry_run = false) => f.call('update_subscription', { subscription: id, set: { renewal }, dry_run });
+  assert.equal((await update('manual')).isError, undefined);
+  assert.equal((await stored()).renewal, 'manual');
+  const auto = await update('auto', true);
+  assert.equal(auto.isError, undefined, JSON.stringify(auto.content));
+  assert.equal(auto.structuredContent.after.renewal, undefined);
+  assert.equal((await update(null, true)).structuredContent.after.renewal, undefined);
+  assert.equal((await stored()).renewal, 'manual');
+  assert.equal((await update('automatic')).isError, true);
+  assert.equal((await update('auto')).isError, undefined);
+  assert.equal((await stored()).renewal, undefined);
+  assert.equal((await f.call('create_subscription', { ...website, renewal: 'automatic', force: true })).isError, true);
+});
+
+test('assistant compatibility: switch inherits the effective currency and pins it across confirmation', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const today = todayIn('UTC');
+  const start = addDays(today, -60);
+  const phases = [
+    { start, currency: 'EUR', price: 12, cycle: website.cycle, renewal: 'manual' as const },
+    { start: addDays(today, 10), currency: 'USD', price: 14, cycle: website.cycle, renewal: 'manual' as const },
+  ];
+  const original = { ...sub(), start, share: undefined, proxy: undefined, price: 14, phases, renewal: 'manual' as const };
+  await upsert(f.env, 'subscriptions', 's', original);
+  const change = await f.call('update_subscription', { subscription: 's', set: { renewal: 'auto' }, dry_run: true });
+  const args = { subscription: 's', action: 'switch', at: addDays(today, 45), plan: { price: 268, cycle: { unit: 'year', every: 1 } } };
+  const preview = await f.call('change_plan', { ...args, dry_run: true });
+  assert.equal(preview.isError, undefined, JSON.stringify(preview.content));
+  assert.equal(preview.structuredContent.after.phases.at(-1).currency, 'EUR');
+  assert.deepEqual(
+    change.structuredContent.after.phases.map((p: Subscription) => p.renewal),
+    [undefined, 'manual'],
+  );
+  const { confirmationArgs } = await import('../worker/ai/assistant.ts');
+  const pinned = confirmationArgs('change_plan', args, preview.structuredContent);
+  assert.equal((pinned.plan as { currency: string }).currency, 'EUR');
+  const explicit = await f.call('change_plan', { ...args, plan: { ...args.plan, currency: 'usd' }, dry_run: true });
+  assert.equal(explicit.structuredContent.after.phases.at(-1).currency, 'USD');
+  for (const currency of ['', 'XYZ', null])
+    assert.equal((await f.call('change_plan', { ...args, plan: { ...args.plan, currency }, dry_run: true })).isError, true);
+  for (const action of ['earlier', 'resume']) assert.equal((await f.call('change_plan', { ...args, action, dry_run: true })).isError, true);
+  const before = await f.snapshot();
+  assert.equal(before.subscriptions[0].phases?.length, 2);
+  await upsert(f.env, 'subscriptions', 's', { ...original, phases: phases.map((p) => ({ ...p, currency: 'USD' })) });
+  assert.equal((await apply(f.env, { tool: 'change_plan', args: pinned })).verification.status, 'verified');
+  assert.deepEqual(
+    (await f.snapshot()).subscriptions[0].phases?.map((p) => p.currency),
+    ['USD', 'USD', 'EUR'],
+  );
+  await upsert(f.env, 'subscriptions', 'parent', {
+    ...sub(),
+    id: 'parent',
+    name: 'Fictional parent',
+    start,
+    share: undefined,
+    proxy: undefined,
+    currency: 'EUR',
+  });
+  const bundled = await f.call('change_plan', { ...args, at: addDays(today, 90), plan: { price: 5, bundle: { parent: 'parent' } }, dry_run: true });
+  assert.equal(bundled.isError, undefined, JSON.stringify(bundled.content));
+  assert.equal(bundled.structuredContent.after.phases.at(-1).currency, 'EUR');
+  const unlinked = await f.call('change_plan', { ...args, at: addDays(today, 90), plan: { ...args.plan, bundle: null }, dry_run: true });
+  assert.equal(unlinked.structuredContent.after.phases.at(-1).currency, 'USD');
+});
+
+test('assistant compatibility: stop errors stay conversational while the tool explains unknown dates', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  await upsert(f.env, 'subscriptions', 's', { ...sub(), start: addDays(todayIn('UTC'), -7), share: undefined, proxy: undefined });
+  const missing = await f.call('set_status', { subscription: 's', action: 'terminate', dry_run: true });
+  assert.equal(missing.isError, true);
+  assert.doesNotMatch(missing.content[0].text, /\bat\b|null|set_status/);
+  assert.match(TOOLS.find((tool) => tool.name === 'set_status')!.description, /at=null/);
+  for (const dir of readdirSync(new URL('./locales/', import.meta.url), { withFileTypes: true })) {
+    if (!dir.isDirectory()) continue;
+    const loc = dir.name;
+    const { error } = JSON.parse(readFileSync(new URL('./locales/' + loc + '/mcp.json', import.meta.url), 'utf8'));
+    for (const key of ['stopDateRequired', 'unknownStopDetails', 'editStopDate', 'notStopped'])
+      assert.doesNotMatch(error[key], /\bat\b|null|set_status|edit=true/i, loc + ' ' + key);
+  }
+  assert.equal((await f.call('set_status', { subscription: 's', action: 'terminate', at: null, dry_run: true })).isError, undefined);
+});
+
+async function scriptedAssistant(t: import('node:test').TestContext, responses: object[]) {
+  const f = await setup();
+  t.after(() => f.db.close());
+  await putKv(f.env, 'assistant', { apiKey: 'fictional', baseUrl: 'https://fictional.example.test' });
+  const requests: Array<{ tools?: unknown[]; messages: Array<{ role: string; content: unknown }> }> = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(url).includes('itunes.apple.com')) return Response.json({ results: [] });
+    assert.match(String(url), /^https:\/\/fictional\.example\.test\//);
+    requests.push(JSON.parse(String(init?.body)));
+    return modelReply(responses[requests.length - 1] ?? { content: 'Unexpected extra request' });
+  });
+  const ask = async () => {
+    const res = await f.request('assistant/chat', 'POST', { text: 'Review the fictional subscription.' });
+    assert.equal(res.status, 200);
+    return eventsOf(await res.text());
+  };
+  return { ...f, requests, ask };
+}
+
+test('assistant compatibility: retry a blank initial response once without altering the prompt, tools or history', async (t) => {
+  const f = await scriptedAssistant(t, [{ content: '  ', reasoning_content: 'empty attempt' }, { content: 'Try again tomorrow.' }]);
+  const es = await f.ask();
+  assert.equal(f.requests.length, 2);
+  assert.ok(f.requests[1].tools?.length);
+  assert.deepEqual(f.requests[0], f.requests[1]);
+  assert.equal(
+    es
+      .filter((e) => e.type === 'text')
+      .map((e) => e.delta)
+      .join(''),
+    'Try again tomorrow.',
+  );
+  const done = es.find((e) => e.type === 'done');
+  assert.deepEqual(
+    done.messages.map((m: { role: string }) => m.role),
+    ['user', 'assistant'],
+  );
+  assert.equal(done.messages[1].content, 'Try again tomorrow.');
+  assert.doesNotMatch(JSON.stringify(done.messages), /empty attempt/);
+});
+
+test('assistant compatibility: an empty summary retries without tools and keeps just one confirmable reminder draft', async (t) => {
+  const f = await scriptedAssistant(t, [
+    functionCall('draft-1', 'create_subscription', { ...website, remind_days: 60, renewal: 'auto' }),
+    {},
+    { content: 'Draft ready.' },
+  ]);
+  const before = await f.snapshot();
+  const es = await f.ask();
+  assert.equal(f.requests.length, 3);
+  assert.ok(f.requests[1].tools?.length);
+  assert.equal(f.requests[2].tools, undefined);
+  assert.deepEqual(f.requests[2].messages.slice(0, -1), f.requests[1].messages);
+  const guide = f.requests[2].messages.at(-1)!;
+  assert.equal(guide.role, 'user');
+  assert.match(String(guide.content), /draft/i);
+  const done = es.find((e) => e.type === 'done');
+  assert.equal(done.outcome.status, 'complete');
+  assert.equal(done.outcome.drafts, 1);
+  assert.deepEqual(
+    done.messages.map((m: { role: string }) => m.role),
+    ['user', 'assistant', 'tool', 'assistant'],
+  );
+  assert.equal(done.messages.at(-1).content, 'Draft ready.');
+  assert.ok(!done.messages.some((m: { content: unknown }) => m.content === guide.content));
+  const proposals = es.filter((e) => e.type === 'proposal');
+  assert.equal(proposals.length, 1);
+  const { tool, args, preview } = proposals[0];
+  assert.equal(preview.after.remindDays, 60);
+  assert.equal(args.remind_days, 60);
+  assert.equal(preview.after.renewal, undefined);
+  assert.deepEqual((await f.snapshot()).subscriptions, before.subscriptions);
+  const res = await f.request('assistant/apply', 'POST', { tool, args });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).verification.status, 'verified');
+  const saved = (await f.snapshot()).subscriptions.find((s) => s.id === args.id)!;
+  assert.equal(saved.remindDays, 60);
+  assert.equal(saved.url, website.url);
+  assert.equal(saved.icon, undefined);
+});
+
+test('assistant compatibility: two blank responses give a retryable error, never a blank success', async (t) => {
+  const f = await scriptedAssistant(t, [{}, {}]);
+  const es = await f.ask();
+  assert.equal(f.requests.length, 2);
+  assert.ok(es.some((e) => e.type === 'error' && e.message?.trim()));
+  assert.ok(!es.some((e) => e.type === 'done'));
+});
+
+test('assistant compatibility: a failed tool plus empty summaries preserves partial outcome and the original error', async (t) => {
+  const f = await scriptedAssistant(t, [functionCall('stop', 'set_status', { subscription: 's', action: 'cancel' }), {}, {}]);
+  await upsert(f.env, 'subscriptions', 's', { ...sub(), start: addDays(todayIn('UTC'), -3), share: undefined, proxy: undefined });
+  const es = await f.ask();
+  assert.equal(f.requests.length, 3);
+  const done = es.find((e) => e.type === 'done');
+  assert.equal(done.outcome.status, 'partial');
+  assert.equal(done.outcome.failures.length, 1);
+  assert.doesNotMatch(JSON.stringify(done), /at=null/);
+  assert.equal(done.messages.filter((m: { role: string }) => m.role === 'assistant').length, 1);
+  assert.equal(done.messages[2].role, 'tool');
+  assert.equal(done.messages[3].role, 'user');
+});
+
+test('assistant compatibility: website favicon guidance reaches MCP and the assistant without inventing an icon', async (t) => {
+  const f = await scriptedAssistant(t, [{ content: 'OK' }]);
+  await f.ask();
+  const tool = TOOLS.find((t) => t.name === 'create_subscription')!;
+  assert.match(JSON.stringify(tool.inputSchema), /favicon/i);
+  assert.match(String(f.requests[0].messages[0].content), /favicon/i);
+  const { faviconOf } = await import('./icon.ts');
+  const preview = await f.call('create_subscription', { ...website, dry_run: true });
+  assert.equal(preview.structuredContent.after.icon, undefined);
+  assert.match(faviconOf(preview.structuredContent.after.url)!, /notebook\.example\.test/);
+});
+
+test('assistant compatibility: one retry per question even when the recovered response calls a tool', async (t) => {
+  const f = await scriptedAssistant(t, [{}, functionCall('read', 'get_settings', {}), {}]);
+  const es = await f.ask();
+  assert.equal(f.requests.length, 3);
+  const done = es.find((e) => e.type === 'done');
+  assert.equal(done.outcome.status, 'complete');
+  assert.deepEqual(
+    done.messages.map((m: { role: string }) => m.role),
+    ['user', 'assistant', 'tool'],
+  );
+  assert.ok(es.some((e) => e.type === 'text' && e.delta.trim() && !e.delta.includes('server.assistant')));
+});
+
+test('assistant compatibility: cancellation never retries or records an empty turn', async (t) => {
+  const f = await scriptedAssistant(t, [{}]);
+  const controller = new AbortController();
+  controller.abort();
+  const es = eventsOf(await chat(f.env, { text: 'Fictional cancellation' }, controller.signal).text());
+  assert.equal(f.requests.length, 0);
+  assert.ok(es.find((e) => e.type === 'done')?.aborted);
+});
+
+test('assistant compatibility: blank closing response at the tool limit still gets a tool-free retry', async (t) => {
+  const reads = Array.from({ length: 12 }, (_, i) => functionCall('read-' + i, 'get_settings', {}));
+  const f = await scriptedAssistant(t, [...reads, {}, { content: 'No actions saved.' }]);
+  const es = await f.ask();
+  assert.equal(f.requests.length, 14);
+  assert.equal(f.requests[12].tools, undefined);
+  assert.deepEqual(f.requests[13], f.requests[12]);
+  const done = es.find((e) => e.type === 'done');
+  assert.equal(done.outcome.status, 'limit');
+  assert.equal(done.messages.at(-2).content, 'No actions saved.');
+  assert.equal(done.messages.filter((x: { role: string }) => x.role === 'assistant').length, 13);
+  assert.doesNotMatch(JSON.stringify(done.messages), /\[Execution limit\]/);
 });

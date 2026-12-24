@@ -15,11 +15,11 @@ setLocale('en', [messages]);
 
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
-  create_subscription: '35dac75e386534c1c0e2283529c0aa6411e734e28d5572a552c8da5650a094c2',
+  create_subscription: 'af67a6a009831a80465db8d02aff5fbc4f6787b0d3e501239a9947f79c965c54',
   list_subscriptions: 'd59e43f2191bf32735c575b8145a7505984fb9e44cd59ee639b50df546a3bd50',
   save_subscription: '02179fc21efc1203635abef33c30b6e591eb7b1b5bd3ca8b461cd5771247150a',
-  update_subscription: '53ed8a2b3ae071e8f7097b6d7b5ed67f99057f386212b2a4f4b935be7d03e9d2',
-  change_plan: 'c7700dda5230327397c811963b5c6da5d263b42cc0fa642aa7014299ba81e321',
+  update_subscription: 'ed9e526ed3edf96c2622b67e97c4a011dc3d51d0c9992608340e2dbad599121a',
+  change_plan: '0803afd9012694cd2a3a91faaac5a236d6c93cada6da804068c60d31d68f48a1',
   record_payment: 'b49e6c473e61c13efcc57f4654711cff57af3e6910955c01f38f352e0cf4b131',
   spending_stats: '6237a3f461b17fc8a9010920d15769e53059017def5072a521d1764cce09ea27',
   get_insights: 'dd7078afff21208623104beafa2fe7b5c84bad31f7fc1bcc00fd34c41e72f993',

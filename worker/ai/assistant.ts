@@ -122,13 +122,13 @@ export async function systemPrompt(env: Env): Promise<string> {
     '- Figures in replies (yearly cost, my share, per month) come from tool results such as get_carpool or get_subscription; do not do mental arithmetic.',
     '- Reuse an existing category name from the ledger context below (call list_categories only if you need icons, colors or counts). If the requested category is missing, use save_category action=create or explicitly pass create_category=true (optional category_icon/category_color). Unknown or ambiguous references fail. Pick the payment method that matches the card, store account or wallet mentioned; omit method if unclear.',
     '- Fill in details clearly supported by the input: name with the plan/tier (e.g. "Spotify Premium Family", "iCloud+ 200GB", "ChatGPT Plus"), price, currency, cycle, start, region, method, category, url, icon, account (the login email, phone number for carriers, or username shown), and notes for useful extras (order number, seats).',
-    '- Icons & URLs: create_subscription and save_subscription auto-match exact built-in services when icon is omitted, and missing app icons/URLs are enriched automatically. Call search_services or search_app_store (country = store region, else us; prefer 256x256 artwork) only when auto-match is unlikely or you need to disambiguate; for web-only services (carriers, utilities, cloud hosting), use the official homepage as url.',
+    '- Icons & URLs: create_subscription and save_subscription auto-match exact built-in services when icon is omitted, and missing app icons/URLs are enriched automatically. Call search_services or search_app_store (country = store region, else us; prefer 256x256 artwork) only when auto-match is unlikely or you need to disambiguate; for websites, supply the official homepage as url and omit icon. Calends derives the favicon automatically. Never invent an icon URL.',
     '- Bill tables and statements covering several months (one row per month, one column per service or line): each column/service is one subscription (not one per month or per amount). Keep each name as written (fix only obvious typos such as "T-Moblie" → "T-Mobile"); do not translate it or swap it for a different provider. start = its first month with an amount (billing day 1 unless a day is shown); months shown as —/blank are before it started or unknown, not charges. price = the latest month’s amount. Usage-based amounts that vary month to month are actual charges, not price changes: pass every listed month in create_subscription.payments (including ones equal to price), and do not call change_price or record_payment for them. Ignore total/sum columns. If no currency is shown, use the currency of the provider’s home market (T-Mobile, AT&T → USD; CUniq → HKD) and say in the reply which currency you assumed.',
     '- Use list_subscriptions with method="none" to find unassigned current plans. Use needs_payment_method=true for upcoming automatic charges missing a method, including future phases. Keep these counts distinct.',
     '- When the user might already track a service or mentions an existing account, check list_subscriptions by service/account before creating. Same-name subscriptions may intentionally have different accounts, regions or uses: preserve each independently and do not recommend merging or cancelling merely because names match. Update an existing record only when its identity and the user intent match; clarify ambiguous candidates using account, region and payment method.',
     '- If a required field (price, currency or cycle) truly cannot be inferred, ask one short question instead of guessing.',
     '- Distinguish three ways to stop: non-renewal uses set_status cancel (immediate=false) with at as the last service day; voluntary early stopping uses cancel with immediate=true; provider-disabled access uses terminate with an optional reason. Immediate stops may include refund {amount,date?,settled?}; omit refund when none occurred. When service really stopped and later restarted, resubscribe with change_plan action=resume and a new phase; use set_status reactivate only to undo a stop recorded by mistake (it removes the stop entirely). Refund currency must equal the subscription currency, and total refunds cannot exceed the current period paid amount.',
-    '- Stopping dates are not assumed: set_status cancel/terminate needs at = the real date, or at=null when the user only says it already stopped. To correct an existing stop (its date, non-renewal vs immediate, reason or refund), call set_status with edit=true and only the changed fields rather than resubscribing or deleting. A whole history in one go (several phases, every past charge, an already-stopped record) can use save_subscription with the complete record; split payments use funding [{method, amount}] in record_payment / create_subscription payments.',
+    '- Ask about missing dates in plain language without showing parameter names or null syntax. Stopping dates are not assumed: set_status cancel/terminate needs at = the real date, or at=null when the user only says it already stopped. To correct an existing stop (its date, non-renewal vs immediate, reason or refund), call set_status with edit=true and only the changed fields rather than resubscribing or deleting. A whole history in one go (several phases, every past charge, an already-stopped record) can use save_subscription with the complete record; split payments use funding [{method, amount}] in record_payment / create_subscription payments.',
     '- Bundled perks and add-ons (附赠 / 关联订阅 / 附带权益): non-subscription perks (quotas, API credits, discount vouchers) go in create_subscription.perks or update_subscription set.perks (omit id to generate one). When a subscription includes another service for free (e.g. Google AI Ultra includes YouTube Premium) or unlocks a discounted add-on, pass bundle: { parent: "<parent id or name>", follow: true } (default follow=true follows the parent lifecycle; follow=false for an independent billing cycle, optionally with end and after {price, currency?, cycle?} for a promo-to-full-price transition, or from_perk to activate a parent perk atomically). Use price 0 for free included perks (do not invent a hypothetical MSRP; leave method omitted or null so no card is attached) and the actual discounted price for paid add-ons. If the user already has a standalone subscription for that service that becomes bundled from a date, use change_plan action=switch with plan.bundle to preserve its paid history instead of overwriting it. When creating both parent and bundled child in the same turn, create the parent first and link the child to its returned id.',
     '- Other changes use the matching tool: update_subscription (details, notes, bonus, end, renewal), change_price (price change from a date), change_plan (switch plan/region, or action=renew for manual renewals), set_status (pause/cancel/terminate/reactivate; also accepts optional notes), delete_subscription (remove completely), record_payment (a charge happened / refund), record_resale (receipt for a perk or add-on; preview posting owner, and ask for owner or for_date when ambiguous), record_transfer (cash paid to a previous owner when taking over a second-hand service, or received when handing it on), set_meters + add_readings (custom business data such as electricity, mileage or traffic recorded by date, separate from payments; usage, totals and unit price come from get_subscription.meters).',
     '- Manual renewal (手动续订): set renewal="manual" (with optional next_due) on create_subscription or update_subscription for subscriptions that do not auto-charge on expiry. To record a manual renewal and advance its expiry date — or to switch a due/overdue manual subscription back to auto-renewal — always call change_plan with action="renew", at="<pay date>", and optional renew={anchor ("due" default continues from previous expiry; "payDate" starts from at leaving a gap), periods, paid_amount, price (required if cycle or currency changes), currency, cycle, method, region, renewal ("manual"|"auto"), settled, note}; never call record_payment for normal manual renewals (use record_payment only for refund/adjust/failed or replacing an existing entry).',
@@ -293,19 +293,67 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       let exhausted = true;
       const TURN_TIMEOUT_MS = 180_000;
       const withTurnTimeout = () => AbortSignal.any([signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
+      // A blank model response gets one extra attempt per user request. Neither the
+      // discarded response nor a temporary closing prompt belongs in the conversation.
+      let retriedEmpty = false;
+      const nextTurn = async (afterTools: boolean, closing?: string) => {
+        let retry = false;
+        for (;;) {
+          const turnSignal = withTurnTimeout();
+          turnSignal.throwIfAborted();
+          let prefix: string | undefined = '';
+          const forward: Emit = (event) => {
+            if (event.type === 'text' && prefix !== undefined) {
+              prefix += String(event.delta);
+              if (!prefix.trim()) return;
+              emit({ ...event, delta: prefix });
+              prefix = undefined;
+            } else emit(event);
+          };
+          const result = await streamTurn(
+            cfg,
+            sysPrompt,
+            closing ? [...liveMessages, { role: 'user', content: closing }] : liveMessages,
+            closing ? undefined : tools,
+            forward,
+            turnSignal,
+            undefined,
+            retry || closing ? 0 : 2,
+            { id: sessionId, forceOpenCode },
+          );
+          if (result.openCodeSession) forceOpenCode = true;
+          const { turn } = result;
+          if (turn.usage) emit({ type: 'usage', ...turn.usage });
+          turnSignal.throwIfAborted();
+          // A provider ignoring a tool-free request must never start another operation.
+          if (turn.toolCalls.some(Boolean)) return closing ? undefined : result;
+          if (turn.content.trim()) return result;
+          if (retriedEmpty || turn.finish === 'content-filter' || turn.finish === 'error') return;
+          retriedEmpty = true;
+          retry = true;
+          if (afterTools)
+            closing ??=
+              'Reply briefly in the user’s language using only the tool results above. Summarize prepared drafts and any unresolved steps. Drafts have not been saved. Do not call tools.';
+        }
+      };
+      let finalReply = false;
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const { turn, responseMessages, openCodeSession } = await streamTurn(cfg, sysPrompt, liveMessages, tools, emit, withTurnTimeout(), undefined, 2, {
-          id: sessionId,
-          forceOpenCode,
-        });
-        if (openCodeSession) forceOpenCode = true;
+        const result = await nextTurn(round > 0);
+        if (!result) {
+          if (!round) throw Object.assign(new Error(t('server.assistant.emptyReply')), { kind: 'server' });
+          // Keep completed tools, pending confirmation cards and unresolved failures.
+          if (!failures.length) emit({ type: 'text', delta: t('server.assistant.noSummary') });
+          exhausted = false;
+          break;
+        }
+        const { turn, responseMessages } = result;
         const asstMsg = assistantMessage(turn);
         added.push(asstMsg);
         const calls = turn.toolCalls.filter(Boolean);
         if (responseMessages.length) liveMessages.push(...withoutSdkToolResults(responseMessages, new Set(calls.map((c) => c.id))));
         else liveMessages.push(...toModelMessages([asstMsg], preset.protocol));
-        if (turn.usage) emit({ type: 'usage', ...turn.usage });
         if (!calls.length) {
+          finalReply = true;
           exhausted = false;
           break;
         }
@@ -401,23 +449,12 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
         }
         if (toolResults.length) liveMessages.push({ role: 'tool', content: toolResults });
       }
-      failures = settleProtocolFailures(failures, lastSuccessRound, !exhausted);
+      failures = settleProtocolFailures(failures, lastSuccessRound, finalReply);
       if (exhausted) {
         try {
           const limitNote = `[Execution limit] No tool calls remain. Summarize only successfully prepared drafts and list unfinished steps. Nothing has been saved. Unresolved errors: ${JSON.stringify(failures.map(({ name, error }) => ({ name, error })))}`;
-          const { turn: closing } = await streamTurn(
-            cfg,
-            sysPrompt,
-            [...liveMessages, { role: 'user', content: limitNote }],
-            undefined,
-            emit,
-            withTurnTimeout(),
-            undefined,
-            0,
-            { id: sessionId, forceOpenCode },
-          );
-          added.push(assistantMessage(closing));
-          if (closing.usage) emit({ type: 'usage', ...closing.usage });
+          const closing = await nextTurn(true, limitNote);
+          if (closing) added.push(assistantMessage(closing.turn));
         } catch {
           // Even if the provider cannot summarize, finish with an authoritative limit outcome.
           if (signal.aborted) throw new Error('aborted');
@@ -643,8 +680,12 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
           ...(plan.cycle === undefined && created.cycle ? { cycle: created.cycle } : {}),
           ...(plan.method === undefined && !created.methodId ? { method: null } : {}),
         };
-      } else if (clean.action === 'switch' && plan.bundle === undefined) {
-        clean.plan = { ...plan, bundle: null };
+      } else if (clean.action === 'switch') {
+        clean.plan = {
+          ...plan,
+          ...(plan.bundle === undefined ? { bundle: null } : {}),
+          ...(plan.currency === undefined && created?.currency ? { currency: created.currency } : {}),
+        };
       }
     }
   }

@@ -51,6 +51,8 @@
     "duplicate": "Danh mục bị trùng: {name}"
   },
   "assistant": {
+    "emptyReply": "Trợ lý không trả về nội dung. Vui lòng thử lại.",
+    "noSummary": "Không thể tạo tóm tắt. Hãy kiểm tra kết quả ở trên.",
     "noKey": "Chưa cấu hình khóa API DeepSeek.",
     "badTool": "Thao tác không được hỗ trợ.",
     "applyUncertain": "Không thể xác nhận thay đổi đã được lưu. Hãy kiểm tra sổ trước khi thử lại."

@@ -749,6 +749,10 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                             ? t('editor.remind.defaultSameDay')
                             : t('editor.remind.default', { count: state.settings.remindDays }),
                     },
+                    // 通过助手或导入设置的非预设天数，编辑时也要显示并保留。
+                    ...(f.remindDays != null && f.remindDays > 0 && !REMIND_DAYS.some((n) => n === f.remindDays)
+                      ? [{ value: String(f.remindDays), label: t('editor.remind.before', { count: f.remindDays }) }]
+                      : []),
                     ...REMIND_DAYS.map((n) => ({ value: String(n), label: n === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: n }) })),
                     { value: '-1', label: t('editor.remind.never') },
                   ]}

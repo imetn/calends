@@ -56,6 +56,8 @@
     "duplicate": "Categoria duplicada: {name}"
   },
   "assistant": {
+    "emptyReply": "O assistente não retornou texto. Tente de novo.",
+    "noSummary": "Não foi possível gerar um resumo. Confira os resultados acima.",
     "noKey": "Nenhuma chave de API do DeepSeek configurada.",
     "badTool": "Ação não suportada.",
     "applyUncertain": "Não foi possível confirmar o salvamento. Confira o registro antes de tentar novamente."
