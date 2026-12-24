@@ -26,6 +26,7 @@
   },
   "pickDay": "Selecione uma data para ver as cobranças",
   "nextCharge": "Próxima cobrança\n{date}",
+  "manualRenewal": "Renovação manual\n{date}",
   "expandReport": "Expandir relatório completo",
   "nextBill": "Próxima fatura\n{date}"
 }

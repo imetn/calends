@@ -102,11 +102,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "one": "{count} long-term subscription renews within 60 days",
-        "other": "{count} long-term subscriptions renew within 60 days"
-      },
-      "body": "About {sum} in total. Annual charges are hard to refund, so now is the time to decide what stays."
+      "title": "Long-term renewals in the next 60 days",
+      "auto": "Automatic charges ({count}) {sum}",
+      "bill": "Bills due ({count}) {sum}",
+      "manual": "Manual renewals ({count}) {sum}",
+      "all": "If all renewed {sum}"
     },
     "dup": {
       "title": "{names} may be duplicates",

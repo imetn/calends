@@ -24,6 +24,7 @@
   },
   "pickDay": "Chọn ngày để xem các khoản thu trong ngày",
   "nextCharge": "Lần thu tiếp theo\n{date}",
+  "manualRenewal": "Gia hạn thủ công\n{date}",
   "expandReport": "Mở báo cáo đầy đủ",
   "nextBill": "Hóa đơn tiếp theo\n{date}"
 }

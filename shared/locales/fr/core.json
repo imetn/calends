@@ -102,11 +102,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "one": "{count} abonnement longue durée se renouvelle d’ici 60 jours",
-        "other": "{count} abonnements longue durée se renouvellent d’ici 60 jours"
-      },
-      "body": "Environ {sum} au total. Les prélèvements annuels sont difficiles à rembourser : c’est le moment de décider ce que vous gardez."
+      "title": "Renouvellements de longue durée dans les 60 prochains jours",
+      "auto": "Prélèvements automatiques ({count}) {sum}",
+      "bill": "Factures à régler ({count}) {sum}",
+      "manual": "Renouvellements manuels ({count}) {sum}",
+      "all": "Si tout est renouvelé {sum}"
     },
     "dup": {
       "title": "{names} font peut-être doublon",

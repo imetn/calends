@@ -102,11 +102,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "one": "{count} suscripción de largo plazo se renueva en los próximos 60 días",
-        "other": "{count} suscripciones de largo plazo se renuevan en los próximos 60 días"
-      },
-      "body": "Unos {sum} en total. Los cobros anuales son difíciles de reembolsar, así que es buen momento para decidir cuáles conservar."
+      "title": "Renovaciones de larga duración en los próximos 60 días",
+      "auto": "Cobros automáticos ({count}) {sum}",
+      "bill": "Facturas pendientes ({count}) {sum}",
+      "manual": "Renovaciones manuales ({count}) {sum}",
+      "all": "Si se renuevan todas {sum}"
     },
     "dup": {
       "title": "{names} podrían estar duplicadas",

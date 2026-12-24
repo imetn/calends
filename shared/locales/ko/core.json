@@ -97,10 +97,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "other": "장기 구독 {count}개가 60일 안에 갱신됩니다"
-      },
-      "body": "합계 약 {sum}입니다. 연간 결제는 환불이 어려우니 지금 유지할 구독을 정해 두세요."
+      "title": "향후 60일 이내 장기 구독 갱신",
+      "auto": "자동 결제 ({count}) {sum}",
+      "bill": "납부할 청구서 ({count}) {sum}",
+      "manual": "수동 갱신 ({count}) {sum}",
+      "all": "모두 갱신할 경우 {sum}"
     },
     "dup": {
       "title": "{names}은(는) 중복일 수 있습니다",

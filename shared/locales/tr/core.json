@@ -102,11 +102,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "one": "{count} uzun vadeli abonelik 60 gün içinde yenileniyor",
-        "other": "{count} uzun vadeli abonelik 60 gün içinde yenileniyor"
-      },
-      "body": "Toplam yaklaşık {sum}. Yıllık ödemelerin iadesi zordur; neyin kalacağına karar vermenin tam zamanı."
+      "title": "Önümüzdeki 60 gündeki uzun süreli abonelik yenilemeleri",
+      "auto": "Otomatik ödemeler ({count}) {sum}",
+      "bill": "Ödenecek faturalar ({count}) {sum}",
+      "manual": "Manuel yenilemeler ({count}) {sum}",
+      "all": "Tümü yenilenirse {sum}"
     },
     "dup": {
       "title": "{names} birbirinin tekrarı olabilir",

@@ -22,7 +22,8 @@ import {
   manualDueOf,
   myShareFactor,
   monthlyGross,
-  nextCharge,
+  manualDue,
+  isPaidOnDay,
   nthCharge,
   paidServedDays,
   priceAt,
@@ -740,6 +741,44 @@ export function subscriptionRates(state: AppState, today: string) {
   });
 }
 
+/** 手动到期日不是扣款。按实际排期行取各阶段的币种与金额，不读取末段镜像。 */
+function renewalWindow(state: AppState, live: Subscription[], today: string): Insight | undefined {
+  const until = addDays(today, 60);
+  const groups: Record<'auto' | 'bill' | 'manual', FxTotal[]> = { auto: [], bill: [], manual: [] };
+  const rows: { sub: Subscription; date: string }[] = [];
+  for (const sub of live) {
+    if (effectiveStatus(sub, today) !== 'active') continue;
+    const cur = currentPhase(sub, today);
+    const due = manualDue(sub, today);
+    if (due && due.date >= today && due.date <= until && cycleDays(cur.cycle) >= 180) {
+      groups.manual.push(convertedTotal(state, priceAt(cur, due.date), cur.currency));
+      rows.push({ sub, date: due.date });
+    }
+    if (!phaseSubs(sub).some((p) => !isManual(p) && p.cycle.unit !== 'lifetime' && cycleDays(p.cycle) >= 180)) continue;
+    for (const c of chargesBetween(sub, today, until, today)) {
+      if (c.kind || c.paidOn || c.amount <= 0 || isPaidOnDay(c, today) || isManual(c.sub) || c.sub.cycle.unit === 'lifetime' || cycleDays(c.sub.cycle) < 180)
+        continue;
+      groups[isSeparate(c.sub) ? 'bill' : 'auto'].push(chargeTotal(state, c));
+      rows.push({ sub, date: c.date });
+    }
+  }
+  if (!rows.length) return;
+  const base = state.settings.baseCurrency;
+  const lines = (['auto', 'bill', 'manual'] as const)
+    .filter((k) => groups[k].length)
+    .map((k) => t(`core.insight.yearly.${k}`, { count: groups[k].length, sum: formatTotal(sumTotals(groups[k]), base) }));
+  if (groups.manual.length && lines.length > 1) {
+    lines.push(t('core.insight.yearly.all', { sum: formatTotal(sumTotals(Object.values(groups).flat()), base) }));
+  }
+  return {
+    id: 'yearly-window',
+    tone: 'warn',
+    title: t('core.insight.yearly.title'),
+    body: lines.join('\n'),
+    subs: [...new Set(rows.sort((a, b) => a.date.localeCompare(b.date)).map((r) => r.sub))],
+  };
+}
+
 export function insights(state: AppState, today: string): Insight[] {
   state = resolveState(state);
   const out: Insight[] = [];
@@ -757,22 +796,8 @@ export function insights(state: AppState, today: string): Insight[] {
   const live = state.subscriptions.filter((s) => !s.proxy && ['active', 'ending', 'trial'].includes(effectiveStatus(s, today)));
   const names = (ss: Subscription[]) => ss.map((s) => s.name).join(t('core.listSep'));
 
-  // 1. 年付续费窗口：60 天内要自动续费的长周期订阅
-  const yearly = live
-    .filter((s) => cycleDays(s.cycle) >= 180 && effectiveStatus(s, today) === 'active')
-    .map((s) => ({ s, n: nextCharge(s, today) }))
-    .filter((x) => x.n && diffDays(today, x.n) <= 60)
-    .sort((a, b) => a.n!.localeCompare(b.n!));
-  if (yearly.length) {
-    const sum = sumTotals(yearly.map((x) => convertedTotal(state, priceAt(x.s, x.n!), x.s.currency)));
-    out.push({
-      id: 'yearly-window',
-      tone: 'warn',
-      title: t('core.insight.yearly.title', { count: yearly.length }),
-      body: t('core.insight.yearly.body', { sum: formatTotal(sum, base, { compact: true }) }),
-      subs: yearly.map((x) => x.s),
-    });
-  }
+  const yearly = renewalWindow(state, live, today);
+  if (yearly) out.push(yearly);
 
   // 2. 疑似重复：同名、同币种、价格相近、同一账号才算。合租的车各收各的钱，Plus / Pro 这种不同档位、
   // 填了不同账号的多开也是有意为之，都不提示；没填账号的同名订阅仍视为可能重复

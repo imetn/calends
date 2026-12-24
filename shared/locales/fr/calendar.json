@@ -26,6 +26,7 @@
   },
   "pickDay": "Choisissez une date pour voir ses prélèvements",
   "nextCharge": "Prochain prélèvement\n{date}",
+  "manualRenewal": "Renouvellement manuel\n{date}",
   "expandReport": "Afficher le rapport complet",
   "nextBill": "Prochaine facture\n{date}"
 }

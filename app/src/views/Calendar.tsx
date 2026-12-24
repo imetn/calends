@@ -15,6 +15,7 @@ import {
   cycleLabel,
   currentPhase,
   effectiveStatus,
+  manualDue,
   nextCharge,
   type Charge,
   chargeMethodId,
@@ -336,7 +337,18 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                               </small>
                             ) : next && next !== c.date ? (
                               // 下次扣款就是选中的这一天时，标题已写明日期，不再重复
-                              <small>{copyParts(t(isPostpaid(cur) ? 'calendar.nextBill' : 'calendar.nextCharge', { date: cnDateAuto(next, today) }))}</small>
+                              <small>
+                                {copyParts(
+                                  t(
+                                    manualDue(view, today)?.date === next
+                                      ? 'calendar.manualRenewal'
+                                      : isPostpaid(cur)
+                                        ? 'calendar.nextBill'
+                                        : 'calendar.nextCharge',
+                                    { date: cnDateAuto(next, today) },
+                                  ),
+                                )}
+                              </small>
                             ) : null}
                             {renewal && (
                               <small>

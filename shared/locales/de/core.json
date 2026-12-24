@@ -102,11 +102,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "one": "{count} langfristiges Abo verlängert sich in den nächsten 60 Tagen",
-        "other": "{count} langfristige Abos verlängern sich in den nächsten 60 Tagen"
-      },
-      "body": "Insgesamt etwa {sum}. Jahresabbuchungen lassen sich schwer erstatten – jetzt ist der Moment, zu entscheiden, was bleibt."
+      "title": "Verlängerungen langfristiger Abos in den nächsten 60 Tagen",
+      "auto": "Automatische Abbuchungen ({count}) {sum}",
+      "bill": "Fällige Rechnungen ({count}) {sum}",
+      "manual": "Manuelle Verlängerungen ({count}) {sum}",
+      "all": "Bei Verlängerung aller Abos {sum}"
     },
     "dup": {
       "title": "{names} sind vielleicht doppelt",

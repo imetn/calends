@@ -97,10 +97,11 @@
   "listSep": "、",
   "insight": {
     "yearly": {
-      "title": {
-        "other": "長期サブスク{count}件が60日以内に更新されます"
-      },
-      "body": "合計約{sum}。年額の請求は返金が難しいので、続けるものを今のうちに決めましょう。"
+      "title": "今後60日間の長期契約の更新",
+      "auto": "自動引き落とし（{count}）{sum}",
+      "bill": "支払い予定の請求書（{count}）{sum}",
+      "manual": "手動更新（{count}）{sum}",
+      "all": "すべて更新した場合 {sum}"
     },
     "dup": {
       "title": "{names}は重複しているかもしれません",

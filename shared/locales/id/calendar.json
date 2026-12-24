@@ -24,6 +24,7 @@
   },
   "pickDay": "Pilih tanggal untuk melihat tagihan hari itu",
   "nextCharge": "Tagihan berikutnya\n{date}",
+  "manualRenewal": "Perpanjangan manual\n{date}",
   "expandReport": "Buka laporan lengkap",
   "nextBill": "Tagihan berikutnya\n{date}"
 }

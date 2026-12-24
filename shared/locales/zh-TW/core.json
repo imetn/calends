@@ -87,8 +87,11 @@
   "listSep": "、",
   "insight": {
     "yearly": {
-      "title": "{count} 個長週期訂閱 60 天內續訂",
-      "body": "合計約 {sum}。年繳一旦扣款就很難退款，現在正是決定去留的時候。"
+      "title": "未來 60 天的長週期續訂",
+      "auto": "自動扣款（{count}）{sum}",
+      "bill": "待繳帳單（{count}）{sum}",
+      "manual": "手動續訂（{count}）{sum}",
+      "all": "若全部續訂 {sum}"
     },
     "dup": {
       "title": "{names} 可能重複",

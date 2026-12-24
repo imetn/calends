@@ -87,8 +87,11 @@
   "listSep": "、",
   "insight": {
     "yearly": {
-      "title": "{count} 个长周期订阅 60 天内续费",
-      "body": "合计约 {sum}。年付一旦扣款就很难退，现在是决定留不留的时候。"
+      "title": "未来 60 天的长周期续费",
+      "auto": "自动扣款（{count}）{sum}",
+      "bill": "待缴账单（{count}）{sum}",
+      "manual": "手动续订（{count}）{sum}",
+      "all": "若全部续订 {sum}"
     },
     "dup": {
       "title": "{names} 可能重复",

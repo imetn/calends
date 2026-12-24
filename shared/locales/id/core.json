@@ -97,10 +97,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "other": "{count} langganan jangka panjang diperpanjang dalam 60 hari"
-      },
-      "body": "Totalnya sekitar {sum}. Tagihan tahunan sulit di-refund, jadi sekarang saatnya memutuskan mana yang dipertahankan."
+      "title": "Perpanjangan langganan jangka panjang dalam 60 hari ke depan",
+      "auto": "Tagihan otomatis ({count}) {sum}",
+      "bill": "Tagihan jatuh tempo ({count}) {sum}",
+      "manual": "Perpanjangan manual ({count}) {sum}",
+      "all": "Jika semua diperpanjang {sum}"
     },
     "dup": {
       "title": "{names} mungkin duplikat",

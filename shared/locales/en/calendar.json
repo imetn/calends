@@ -26,6 +26,7 @@
   },
   "pickDay": "Click a date to view its charges",
   "nextCharge": "Next charge\n{date}",
+  "manualRenewal": "Manual renewal\n{date}",
   "expandReport": "Expand full report",
   "nextBill": "Next bill\n{date}"
 }

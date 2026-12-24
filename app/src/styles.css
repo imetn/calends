@@ -2518,6 +2518,7 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   line-height: 1.4;
 }
 .ins-b {
+  white-space: pre-line;
   font-size: var(--fs-1);
   color: var(--label-2);
   margin-top: 2px;
@@ -4325,6 +4326,7 @@ button.bl-col {
   line-height: 1.4;
 }
 .tip-card p {
+  white-space: pre-line;
   margin: 0;
   font-size: var(--fs-2);
   color: var(--label-2);

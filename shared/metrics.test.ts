@@ -1,3 +1,5 @@
+import { flatten, setLocale } from './i18n.ts';
+import core from './locales/en/core.json' with { type: 'json' };
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAYS_PER_MONTH, FALLBACK_FX } from './billing.ts';
@@ -7,6 +9,7 @@ import {
   chartMonths,
   contributionOn,
   events,
+  insights,
   monthMovement,
   mrrChangeSinceLastMonth,
   movement,
@@ -517,4 +520,36 @@ test('settings exchange rates reflect live phases and base currency, without gue
   assert.ok(subscriptionRates(aud, day).every((q) => q.rate === null));
   assert.deepEqual(subscriptionRates(state([sub({})]), day), []);
   assert.deepEqual(subscriptionRates(state([]), day), []);
+});
+
+test('60-day checkup separates optional renewals from automatic charges (#63)', (ctx) => {
+  setLocale('en-AU', [flatten('core', core)]);
+  ctx.after(() => setLocale('en', []));
+  const day = '2026-12-01';
+  const auto = sub({ name: 'Auto', currency: 'AUD', price: 134.28 });
+  const other = sub({ name: 'Second', currency: 'AUD', price: 175 });
+  const manual = sub({ name: 'Manual', currency: 'AUD', renewal: 'manual', nextDue: '2027-01-01', price: 18 });
+  const window = (...subs: Subscription[]) =>
+    insights(state(subs, { settings: { ...DEFAULT_SETTINGS, baseCurrency: 'AUD' } }), day).find((i) => i.id === 'yearly-window');
+  const mixed = window(auto, manual, other)!;
+  assert.equal(mixed.subs?.length, 3);
+  assert.match(mixed.body, /Automatic charges \(2\).*309\.28/);
+  assert.match(mixed.body, /Manual renewals \(1\).*18\.00/);
+  assert.match(mixed.body, /If all renewed.*327\.28/);
+  assert.doesNotMatch(window(auto)!.body, /Manual|If all/);
+  assert.doesNotMatch(window(manual)!.body, /Automatic|If all/);
+  assert.match(window({ ...manual, nextDue: day })!.body, /Manual/);
+  assert.match(window({ ...manual, nextDue: '2027-01-30' })!.body, /Manual/);
+  assert.equal(window({ ...manual, nextDue: '2027-01-31' }), undefined);
+  assert.equal(window({ ...manual, nextDue: '2026-11-30' }), undefined);
+  assert.equal(window({ ...manual, cycle: { unit: 'month', every: 1 } }), undefined);
+  assert.match(window(auto, { ...manual, currency: 'XYZ' })!.body, /XYZ/);
+  assert.match(window({ ...auto, settlement: 'separate' })!.body, /Bills due/);
+  const phased = sub({
+    phases: [
+      { start: '2026-01-01', price: 18, currency: 'AUD', cycle: manual.cycle, renewal: 'manual', nextDue: '2027-01-01' },
+      { start: '2027-04-01', price: 999, currency: 'USD', cycle: { unit: 'month', every: 1 } },
+    ],
+  });
+  assert.equal(window(phased), undefined, 'a scheduled plan change closes the old manual phase');
 });

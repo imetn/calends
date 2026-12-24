@@ -262,7 +262,7 @@ function Sidebar({
       const vs = bundleView(s, state.subscriptions);
       const md = manualDue(vs, d);
       const manualDate = md && (!state.readonly || md.date >= d) ? md.date : undefined;
-      return { s, n: manualDate ?? nextCharge(vs, d) };
+      return { s, n: manualDate ?? nextCharge(vs, d), manual: !!manualDate };
     })
     .filter((x) => x.n && x.n <= horizon)
     .sort((a, b) => a.n!.localeCompare(b.n!))
@@ -306,13 +306,16 @@ function Sidebar({
       <div className="side-scroll side-recent">
         {showUpcoming && upcoming.length > 0 && <div className="side-label">{t('app.sidebar.upcoming')}</div>}
         {showUpcoming &&
-          upcoming.map(({ s, n }) => {
+          upcoming.map(({ s, n, manual }) => {
             const days = diffDays(d, n!);
             return (
               <button key={s.id} className={`side-item ${days <= 3 ? 'soon' : ''}`} onClick={() => onOpen(s)}>
                 <SubIcon sub={s} size={18} />
                 <span>{s.name}</span>
-                <small>{days < 0 ? t('list.manualOverdue', { count: -days }) : nearDate(n!, d)}</small>
+                <small>
+                  {manual && days >= 0 && t('list.badge.manual') + ' '}
+                  {days < 0 ? t('list.manualOverdue', { count: -days }) : nearDate(n!, d)}
+                </small>
               </button>
             );
           })}

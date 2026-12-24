@@ -97,10 +97,11 @@
   "listSep": ", ",
   "insight": {
     "yearly": {
-      "title": {
-        "other": "{count} gói đăng ký dài hạn sẽ gia hạn trong 60 ngày tới"
-      },
-      "body": "Tổng cộng khoảng {sum}. Phí hằng năm khó hoàn tiền, nên đây là lúc quyết định giữ lại gói nào."
+      "title": "Gia hạn đăng ký dài hạn trong 60 ngày tới",
+      "auto": "Khoản trừ tự động ({count}) {sum}",
+      "bill": "Hóa đơn cần thanh toán ({count}) {sum}",
+      "manual": "Gia hạn thủ công ({count}) {sum}",
+      "all": "Nếu gia hạn tất cả {sum}"
     },
     "dup": {
       "title": "{names} có thể bị trùng",
