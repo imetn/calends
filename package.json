@@ -11,6 +11,7 @@
     "package:tarball": "npm run build && npm run build:docker && node scripts/package-tarball.mjs",
     "package:cf": "node scripts/package-cf.mjs",
     "test": "node --experimental-strip-types --test shared/*.test.ts scripts/*.test.mjs",
+    "test:e2e": "node --experimental-strip-types scripts/assistant-e2e.mjs",
     "lint": "oxlint --deny-warnings app shared worker scripts docker",
     "format": "node scripts/format.mjs --write",
     "format:check": "node scripts/format.mjs --check",

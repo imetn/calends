@@ -24,6 +24,10 @@ Before opening a PR, make sure these pass:
 npm run typecheck && npm run lint && npm run format:check && npm run i18n:check && npm test && npm run build
 ```
 
+`npm test` includes the bundled self-hosted recovery flow and an HTTP test against workerd with a fresh D1 database. The latter drives MCP, streamed assistant responses, draft confirmation, replay and ledger read-back. A scripted provider running locally supplies the model responses.
+
+For changes to the assistant, subscription editor or batch payment method assignment, also run `npm run test:e2e` before release. It requires a running Ego Lite browser and the `ego-browser` CLI. The test opens a temporary TaskSpace and uses an isolated Vite server and Worker on loopback ports. It checks Chinese mobile and English desktop layouts, editing and confirming reminders, blank model responses, partial failures after reload and selective assignment of payment methods. It fails if browser automation is unavailable. It does not require an AI key or a personal ledger.
+
 For MCP release verification, run `node --experimental-strip-types scripts/mcp-release-check.mjs`.
 It starts a loopback-only Worker with a fresh temporary persistence directory, creates fictional monthly,
 quarterly and half-yearly carpools through the API, checks JSON-RPC schemas, permissions, previews,
