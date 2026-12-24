@@ -12,6 +12,7 @@ import {
   movement,
   mrrOn,
   prepaidValue,
+  subscriptionRates,
   spendingFocus,
   spendingMonths,
   spendingYearMark,
@@ -477,4 +478,43 @@ test('订阅分享指标：当天起订已扣款时按已覆盖期均摊，不�
   assert.equal(uRes.total, 0);
   assert.equal(uRes.perMonth, 0);
   assert.equal(uRes.perDay, 0);
+});
+
+test('settings exchange rates reflect live phases and base currency, without guessing missing quotes (#64)', () => {
+  const day = '2026-12-01';
+  const aud = state(
+    [
+      sub({ currency: 'AUD' }),
+      sub({ currency: 'USD' }),
+      sub({ currency: 'USD' }),
+      sub({ currency: 'JPY', status: 'paused' }),
+      sub({ currency: 'CHF', end: '2026-11-30' }),
+      sub({ currency: 'XXX' }),
+      sub({
+        currency: 'CNY',
+        phases: [
+          { ...sub({ currency: 'CAD' }), end: '2026-06-30' },
+          { ...sub({ currency: 'EUR', start: '2026-07-01' }), end: '2026-12-31' },
+          { ...sub({ currency: 'GBP', start: '2026-11-01' }), end: '2026-12-31' },
+          sub({ currency: 'CNY', start: '2027-01-01' }),
+        ],
+      }),
+    ],
+    {
+      settings: { ...DEFAULT_SETTINGS, baseCurrency: 'AUD' },
+      fx: { base: 'USD', rates: { USD: 1, AUD: 1.5, EUR: 0.75, GBP: 0.6 }, fetchedAt: day },
+    },
+  );
+  assert.deepEqual(subscriptionRates(aud, day), [
+    { currency: 'EUR', rate: 2 },
+    { currency: 'GBP', rate: 2.5 },
+    { currency: 'USD', rate: 1.5 },
+    { currency: 'XXX', rate: null },
+  ]);
+  aud.settings.baseCurrency = 'USD';
+  assert.deepEqual(subscriptionRates(aud, day)[0], { currency: 'AUD', rate: 1 / 1.5 });
+  aud.settings.baseCurrency = 'JPY';
+  assert.ok(subscriptionRates(aud, day).every((q) => q.rate === null));
+  assert.deepEqual(subscriptionRates(state([sub({})]), day), []);
+  assert.deepEqual(subscriptionRates(state([]), day), []);
 });

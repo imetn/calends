@@ -724,6 +724,22 @@ export function spendingFocus(keys: string[], cur: string): string {
   return keys[keys.length - 1] < cur ? keys[keys.length - 1] : keys[0];
 }
 
+/** 当前在用的每个外币只报一次，不能用已排期的末段覆盖今天仍生效的阶段。 */
+export function subscriptionRates(state: AppState, today: string) {
+  const currencies = new Set<string>();
+  for (const s of resolveState(state).subscriptions) {
+    for (const phase of activePhases(s, today)) {
+      if (phase.currency !== state.settings.baseCurrency && ['active', 'ending', 'trial'].includes(effectiveStatus(phase, today))) {
+        currencies.add(phase.currency);
+      }
+    }
+  }
+  return [...currencies].sort().map((currency) => {
+    const rate = toBaseOrNaN(state, 1, currency);
+    return { currency, rate: Number.isFinite(rate) && rate > 0 ? rate : null };
+  });
+}
+
 export function insights(state: AppState, today: string): Insight[] {
   state = resolveState(state);
   const out: Insight[] = [];

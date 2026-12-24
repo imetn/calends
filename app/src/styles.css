@@ -916,6 +916,14 @@ a {
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
+.cell-r:has(> .fx-quotes) {
+  flex: 1 0 auto;
+}
+.fx-quotes {
+  display: grid;
+  text-align: right;
+  gap: 4px;
+}
 .cell-r:has(> .confirm-btn) {
   min-width: max-content;
 }

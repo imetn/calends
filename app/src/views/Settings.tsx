@@ -1,3 +1,4 @@
+import { subscriptionRates } from '../../../shared/metrics.ts';
 import { collectCurrencyOf } from '../../../shared/billing.ts';
 import { copyParts } from '../components/copy.tsx';
 import { base } from '../base.ts';
@@ -152,6 +153,9 @@ function ReminderPreview({ preview, timezone }: { preview: Preview | null; timez
 export function Settings({ state, today, modules }: { state: AppState; today: string; modules: ModuleDef[] }) {
   const s = state.settings;
   const lang = intlLocale();
+  const [showAllRates, setShowAllRates] = useState(false);
+  const rates = useMemo(() => subscriptionRates(state, today), [state, today]);
+  const rateFormat = useMemo(() => new Intl.NumberFormat(lang, { maximumSignificantDigits: 5 }), [lang]);
   // 约 400 个时区各建两次 Intl 格式器，按时区、语言和日期（夏令时偏移）缓存
   const zones = useMemo(() => timeZones(s.timezone, lang).map((z) => ({ ...z, icon: <FlagBox cc={zoneCountry(z.value)} /> })), [s.timezone, lang, today]);
   // 侧边栏模块按设置里的顺序列出，拖动后存回 navOrder（服务端，多台设备一致）
@@ -579,8 +583,24 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
             sub={t('settings.fx.updatedAt', { time: localTime(state.fx.fetchedAt, state.settings.timezone) })}
             onClick={() => run(refreshFx, t('settings.fx.updated'))}
           >
-            1 USD = {state.fx.rates.CNY?.toFixed(2)} CNY
+            {rates.length ? (
+              <span className="fx-quotes" dir="ltr">
+                {(showAllRates ? rates : rates.slice(0, 3)).map(({ currency, rate }) => (
+                  <span key={currency}>
+                    1 {currency} = {rate === null ? '—' : rateFormat.format(rate)} {s.baseCurrency}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              s.baseCurrency
+            )}
           </Cell>
+          {rates.length > 3 && (
+            <Cell
+              label={showAllRates ? t('report.checkup.less') : t('report.checkup.more', { count: rates.length - 3 })}
+              onClick={() => setShowAllRates(!showAllRates)}
+            />
+          )}
           {failed.fx && !fxs ? (
             <LoadFailed onRetry={() => void loadFx()} />
           ) : (
