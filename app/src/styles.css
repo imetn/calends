@@ -916,6 +916,9 @@ a {
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
+.cell:has(.fx-quotes) .cell-l small {
+  text-wrap: balance;
+}
 .cell-r:has(> .fx-quotes) {
   flex: 1 0 auto;
 }

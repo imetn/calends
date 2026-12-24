@@ -2,6 +2,7 @@ import { flatten, setLocale } from './i18n.ts';
 import core from './locales/en/core.json' with { type: 'json' };
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { stopSubscription, stopUndated, switchPlan } from './phases.ts';
 import { DAYS_PER_MONTH, FALLBACK_FX } from './billing.ts';
 import {
   cancelSavings,
@@ -552,4 +553,15 @@ test('60-day checkup separates optional renewals from automatic charges (#63)', 
     ],
   });
   assert.equal(window(phased), undefined, 'a scheduled plan change closes the old manual phase');
+});
+
+test('foreign quotes drop stopped overlaps and included services (#64)', () => {
+  const today = '2026-12-01';
+  const parent = sub({ id: 'parent' });
+  const gift = sub({ price: 0, currency: 'JPY', bundle: { parentId: parent.id } });
+  const overlap = switchPlan(sub({ currency: 'EUR' }), '2026-11-01', { price: 20, currency: 'GBP', cycle: parent.cycle }, '2027-01-31');
+  const codes = (s: Subscription) => subscriptionRates(state([parent, gift, s]), today).map((q) => q.currency);
+  assert.deepEqual(codes(overlap), ['EUR', 'GBP']);
+  assert.deepEqual(codes(stopSubscription(overlap, today, 'cancel')), []);
+  assert.deepEqual(codes(stopUndated(overlap, 'terminate', today)), []);
 });

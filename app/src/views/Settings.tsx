@@ -1,4 +1,4 @@
-import { subscriptionRates } from '../../../shared/metrics.ts';
+import { quoteUpdatedAt, subscriptionRates } from '../../../shared/metrics.ts';
 import { collectCurrencyOf } from '../../../shared/billing.ts';
 import { copyParts } from '../components/copy.tsx';
 import { base } from '../base.ts';
@@ -154,6 +154,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
   const s = state.settings;
   const lang = intlLocale();
   const [showAllRates, setShowAllRates] = useState(false);
+  const ratesUpdatedAt = quoteUpdatedAt(state.fx);
   const rates = useMemo(() => subscriptionRates(state, today), [state, today]);
   const rateFormat = useMemo(() => new Intl.NumberFormat(lang, { maximumSignificantDigits: 5 }), [lang]);
   // 约 400 个时区各建两次 Intl 格式器，按时区、语言和日期（夏令时偏移）缓存
@@ -580,7 +581,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
         <Group title={t('settings.fx.title')}>
           <Cell
             label={<span style={{ color: 'var(--accent)' }}>{t('settings.fx.current')}</span>}
-            sub={t('settings.fx.updatedAt', { time: localTime(state.fx.fetchedAt, state.settings.timezone) })}
+            sub={ratesUpdatedAt && t('settings.fx.updatedAt', { time: localTime(ratesUpdatedAt, state.settings.timezone, { today }) })}
             onClick={() => run(refreshFx, t('settings.fx.updated'))}
           >
             {rates.length ? (

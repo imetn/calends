@@ -19,6 +19,8 @@ import {
   isGap,
   isManual,
   isSeparate,
+  isStopped,
+  FALLBACK_FX,
   manualDueOf,
   myShareFactor,
   monthlyGross,
@@ -725,18 +727,34 @@ export function spendingFocus(keys: string[], cur: string): string {
   return keys[keys.length - 1] < cur ? keys[keys.length - 1] : keys[0];
 }
 
+/** 新账本和旧备份都可能带着内置表。比对整份快照，不能仅凭日期否定同日获取的真实汇率。 */
+export function quoteUpdatedAt(fx: AppState['fx']): string | undefined {
+  if (!Number.isFinite(Date.parse(fx.fetchedAt))) return;
+  if (
+    fx.fetchedAt === FALLBACK_FX.fetchedAt &&
+    fx.base === FALLBACK_FX.base &&
+    Object.keys(fx.rates).length === Object.keys(FALLBACK_FX.rates).length &&
+    Object.entries(FALLBACK_FX.rates).every(([key, value]) => fx.rates[key] === value)
+  )
+    return;
+  return fx.fetchedAt;
+}
+
 /** 当前在用的每个外币只报一次，不能用已排期的末段覆盖今天仍生效的阶段。 */
 export function subscriptionRates(state: AppState, today: string) {
   const currencies = new Set<string>();
+  const updated = quoteUpdatedAt(state.fx);
   for (const s of resolveState(state).subscriptions) {
+    if (isStopped(effectiveStatus(s, today))) continue;
     for (const phase of activePhases(s, today)) {
+      if (isFreeBundlePhase(phase)) continue;
       if (phase.currency !== state.settings.baseCurrency && ['active', 'ending', 'trial'].includes(effectiveStatus(phase, today))) {
         currencies.add(phase.currency);
       }
     }
   }
   return [...currencies].sort().map((currency) => {
-    const rate = toBaseOrNaN(state, 1, currency);
+    const rate = updated ? toBaseOrNaN(state, 1, currency) : NaN;
     return { currency, rate: Number.isFinite(rate) && rate > 0 ? rate : null };
   });
 }

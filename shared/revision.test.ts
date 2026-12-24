@@ -12,6 +12,7 @@ import { TOOLS } from '../worker/ai/mcp-tools.ts';
 import { apply, clearChats, saveChat, saveConfig } from '../worker/ai/assistant.ts';
 import { createToken } from '../worker/ai/mcp.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
+import { subscriptionRates } from './metrics.ts';
 import { FALLBACK_FX, todayIn } from './billing.ts';
 
 const hook = registerHooks({
@@ -295,6 +296,22 @@ test('kv revision allow-list prevents recursion with recursive_triggers both OFF
       f.db.exec("UPDATE kv SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev'");
       assert.equal(await getRev(f.env), before + 1); // no second bump from the kv UPDATE trigger
     }
+  } finally {
+    f.db.close();
+  }
+});
+
+test('settings never present the built-in rates as fetched on a fresh or restored ledger (#64)', async () => {
+  const f = fixture();
+  try {
+    await putKv(f.env, 'settings', { ...settings, baseCurrency: 'AUD' });
+    await upsert(f.env, 'subscriptions', 'sub', sub());
+    const quotes = async () => subscriptionRates(await (await f.request('state')).json(), todayIn('UTC'));
+    assert.deepEqual(await quotes(), [{ currency: 'USD', rate: null }]);
+    await putKv(f.env, 'fx', FALLBACK_FX);
+    assert.deepEqual(await quotes(), [{ currency: 'USD', rate: null }]);
+    await putKv(f.env, 'fx', { ...FALLBACK_FX, rates: { USD: 1, AUD: 1.51 } });
+    assert.deepEqual(await quotes(), [{ currency: 'USD', rate: 1.51 }]);
   } finally {
     f.db.close();
   }
