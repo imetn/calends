@@ -78,6 +78,7 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
       { status: 400 },
       {},
       {},
+      { content: 'Retry succeeded.' },
     );
     const due = addDays(todayIn('UTC'), 10);
     const dates = { due, start: addMonths(due, -12), year: Number(todayIn('UTC').slice(0, 4)) };
@@ -96,7 +97,7 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
     assert.match(output, /PASS renewal breakdown/);
     assert.deepEqual(
       requests.map((r) => !!r.tools),
-      [true, true, false, true, true, true, true, true, true, true, false, true, true],
+      [true, true, false, true, true, true, true, true, true, true, false, true, true, true],
     );
     const { subscriptions } = await api('state');
     assert.deepEqual(
@@ -203,20 +204,62 @@ async function runBrowser(url, assignments, { due, start, year }) {
       { timeout: 8000 },
     );
     assert.doesNotMatch(await page.evaluate(async () => await (await fetch('/api/assistant/chats')).text()), /Discard this attempt|Reply briefly/);
+    await resize(390, 844);
     await open();
     await partial();
+    const placeholderFits = () => {
+      const area = document.querySelector('.as-composer textarea');
+      return !area.disabled && !area.value && area.scrollHeight <= area.clientHeight + 1;
+    };
+    await page.waitForFunction(placeholderFits, undefined, { timeout: 3000 });
+    const mobileHeight = await page.evaluate(() => document.querySelector('.as-composer textarea').clientHeight);
+    await resize(1200, 820);
+    await page.waitForFunction(
+      () => {
+        const area = document.querySelector('.as-composer textarea');
+        return (
+          parseFloat(getComputedStyle(document.querySelector('.main')).marginLeft) > 0 && area.clientHeight <= parseFloat(getComputedStyle(area).minHeight) + 1
+        );
+      },
+      undefined,
+      { timeout: 3000 },
+    );
+    await resize(390, 844);
+    await page.waitForFunction(
+      (height) =>
+        parseFloat(getComputedStyle(document.querySelector('.main')).marginLeft) === 0 &&
+        document.querySelector('.as-composer textarea').clientHeight === height,
+      mobileHeight,
+      { timeout: 3000 },
+    );
+    assert.ok(await page.evaluate(placeholderFits));
     console.log('PASS failed summary preserves draft history and disables batch approval after reload');
     await ask('Try returning two blank replies');
     await page.waitForSelector('.as-error');
     assert.match(await page.evaluate(() => document.querySelector('.as-error').innerText), /retry/i);
-    console.log('PASS visible error and retry control after two blank responses');
+    const retry = '.as-error-acts button';
+    await page.waitForFunction(() => document.querySelector('.dock:not(.hide)'), undefined, { timeout: 5000 });
+    assert.ok(
+      await page.evaluate((selector) => {
+        const button = document.querySelector(selector);
+        const { left, top, width, height, bottom } = button.getBoundingClientRect();
+        return (
+          bottom <= document.querySelector('.as-composer').getBoundingClientRect().top &&
+          button.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+        );
+      }, retry),
+      'the mobile composer must not cover Retry',
+    );
+    await page.click(retry);
+    await page.waitForFunction(() => document.querySelector('.as-session').innerText.includes('Retry succeeded.'));
+    assert.equal((await state()).length, 2);
+    console.log('PASS mobile retry stays above the composer and works after two blank responses');
 
     await write('methods/fixture-card', 'PUT', { id: 'fixture-card', name: 'Fixture', kind: 'credit', currency: 'USD', balance: 100 });
     await write('settings', 'PUT', { defaultMethodId: 'fixture-card' });
     await write('subscriptions/batch', 'POST', { subscriptions: assignments });
     const before = await state();
     assert.equal(before.length, 5);
-    await resize(390, 844);
     await page.goto(url + '/settings');
     await page.click('loc=role:button[name*="4 subscriptions need a payment method"]');
     await page.waitForSelector('.assign-history');

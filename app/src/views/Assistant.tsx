@@ -928,13 +928,30 @@ export function Composer({
       el.setSelectionRange(s.length, s.length);
     });
   }
-  // 高度随内容增长，最多约 8 行
+  // 旧浏览器不支持按内容自动增高。配置加载后提示可能换行，侧栏动画也会改变可用宽度。
+  const placeholder = disabled ? t('assistant.placeholderSetup') : t('assistant.placeholder');
   useLayoutEffect(() => {
     const el = area.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [text]);
+    if (!el || CSS.supports('field-sizing', 'content')) return;
+    const fit = () => {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    let frame = 0;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [text, placeholder]);
 
   const isSupportedAttachment = (f: File) => f.type.startsWith('image/') || f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
   const addFiles = async (files: Iterable<File>) => {
@@ -1009,7 +1026,7 @@ export function Composer({
           rows={1}
           value={text}
           disabled={disabled}
-          placeholder={disabled ? t('assistant.placeholderSetup') : t('assistant.placeholder')}
+          placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
             const files = [...e.clipboardData.files].filter(isSupportedAttachment);

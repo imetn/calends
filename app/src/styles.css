@@ -12491,10 +12491,9 @@ button.name-edit:focus-visible {
     font: 500 11px/1.1 var(--font);
     white-space: nowrap;
   }
-  /* 助手输入框吸在底栏上方，底部安全区已由底栏让出 */
+  /* 让底栏占位计入输入框高度，滚到底时最后一条消息和操作按钮都能露出。 */
   :root:has(.dock:not(.hide)) .as-composer {
-    bottom: var(--tab-h);
-    padding-bottom: 10px;
+    padding-bottom: calc(10px + var(--tab-h));
   }
   /* 「回到底部」跟着输入框一起抬到底栏上方，不被输入框盖住 */
   :root:has(.dock:not(.hide)) .as-bottom {
