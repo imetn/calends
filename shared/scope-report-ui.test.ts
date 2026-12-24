@@ -2219,8 +2219,8 @@ test('calendar lifetime charge has one lifetime label and a purchase date beside
   const info = lifetime.find((n) => n.props.className === 'cal-dc-info')!;
   assert.ok(all(info).some((n) => n.children.includes('editor.field.purchased') && n.children.includes(format.cnDateAuto(today, today))));
   assert.ok(
-    all(cards[0]).some((n) => n.children.includes(format.cnDateAuto('2026-11-21', today))),
-    'recurring coverage remains visible',
+    all(cards[0]).some((n) => n.children.includes(`${format.cnDate(today)} – ${format.cnDate('2026-11-21')}`)),
+    'recurring coverage shows both dates without redundant years',
   );
 });
 

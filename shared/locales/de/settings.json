@@ -74,7 +74,7 @@
     },
     "collectCurrency": "Währung für geteilte Abos",
     "preview": "Prüfen",
-    "history": "Frühere Abbuchungen dieser Phase ohne eigene Zahlungsmethode werden ebenfalls zugeordnet. Das kann den geschätzten Kontostand ändern."
+    "history": "In markierten Phasen gilt die Standardmethode auch für frühere Abbuchungen ohne Zahlungsmethode. Das kann den geschätzten Saldo ändern."
   },
   "fx": {
     "title": "Wechselkurse",

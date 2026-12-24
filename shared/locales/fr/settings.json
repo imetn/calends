@@ -74,7 +74,7 @@
     },
     "collectCurrency": "Devise des abonnements partagés",
     "preview": "Vérifier",
-    "history": "Ce moyen sera aussi attribué aux prélèvements passés de cette période sans moyen spécifique. Le solde estimé peut changer."
+    "history": "Dans les phases marquées, les débits passés sans moyen de paiement utiliseront celui par défaut. Le solde estimé peut changer."
   },
   "fx": {
     "title": "Taux de change",

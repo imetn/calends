@@ -74,7 +74,7 @@
     },
     "collectCurrency": "Moneda de los planes compartidos",
     "preview": "Revisar",
-    "history": "También se asignará a los cargos anteriores de esta fase sin método propio. El saldo estimado podría cambiar."
+    "history": "En las fases marcadas, los cargos anteriores sin método de pago usarán el predeterminado. El saldo estimado puede cambiar."
   },
   "fx": {
     "title": "Tipos de cambio",

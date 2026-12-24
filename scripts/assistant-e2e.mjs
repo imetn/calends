@@ -75,7 +75,9 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
       {},
       {},
     );
-    const code = `const run = ${runBrowser.toString()}; await run(${JSON.stringify(url)}, ${JSON.stringify(assignmentFixture())});`;
+    const due = addDays(todayIn('UTC'), 10);
+    const dates = { due, start: addMonths(due, -12), year: Number(todayIn('UTC').slice(0, 4)) };
+    const code = `const run = ${runBrowser.toString()}; await run(...${JSON.stringify([url, assignmentFixture(), dates])});`;
     const { stdout, stderr } = await exec('ego-browser', ['nodejs', '-e', code], { timeout: 120000 }).catch((error) => {
       throw new Error([error.stdout, error.stderr, error.code].filter(Boolean).join('\n'));
     });
@@ -87,6 +89,7 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
         .join('\n'),
     );
     assert.match(output, /PASS batch assignment/);
+    assert.match(output, /PASS renewal breakdown/);
     assert.deepEqual(
       requests.map((r) => !!r.tools),
       [true, true, false, true, true, true, true, true, true, true, false, true, true],
@@ -110,7 +113,7 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
 });
 
 // Invoked by ego-browser nodejs. Keep all page actions in one temporary TaskSpace.
-async function runBrowser(url, assignments) {
+async function runBrowser(url, assignments, { due, start, year }) {
   const { default: assert } = await import('node:assert/strict');
   const task = await taskSpace('Calends assistant E2E ' + new URL(url).port);
   const page = task.page('p1');
@@ -205,21 +208,40 @@ async function runBrowser(url, assignments) {
     console.log('PASS visible error and retry control after two blank responses');
 
     await write('methods/fixture-card', 'PUT', { id: 'fixture-card', name: 'Fixture', kind: 'credit', currency: 'USD', balance: 100 });
-    await write('settings', 'PUT', { language: 'zh-CN', defaultMethodId: 'fixture-card' });
+    await write('settings', 'PUT', { defaultMethodId: 'fixture-card' });
     await write('subscriptions/batch', 'POST', { subscriptions: assignments });
     const before = await state();
     assert.equal(before.length, 5);
     await resize(390, 844);
     await page.goto(url + '/settings');
+    await page.click('loc=role:button[name*="4 subscriptions need a payment method"]');
+    await page.waitForSelector('.assign-history');
+    assert.ok(
+      await page.evaluate(() => {
+        const title = document.querySelector('.sheet-head .ui-title-text');
+        return title.innerText.includes('4 subscriptions') && title.scrollWidth <= title.clientWidth + 1;
+      }),
+    );
+    await write('settings', 'PUT', { language: 'zh-CN' });
+    await page.goto(url + '/settings');
     await page.click('loc=role:button[name*="4 个订阅待补支付方式"]');
     await page.waitForSelector('.assign-phase');
     for (const name of ['Fictional Zero', 'Fictional Studio']) await page.click(`.assign-phase:has-text("${name}")`);
-    const warned = await page.evaluate(() =>
-      [...document.querySelectorAll('.assign-phase')]
-        .filter((el) => el.querySelector('input').checked && el.querySelector('.due'))
-        .map((el) => el.querySelector('.rv-period-l span').innerText),
-    );
+    const warned = await page.evaluate(() => {
+      const notes = document.querySelectorAll('.assign-history');
+      if (notes.length !== 1) return [];
+      return [...document.querySelectorAll('.assign-phase')]
+        .filter((el) => el.querySelector('input:checked')?.getAttribute('aria-describedby') === notes[0].id && el.querySelector('.assign-marker'))
+        .map((el) => el.querySelector('.rv-period-l span').innerText);
+    });
     assert.deepEqual(warned.sort(), ['Fictional Cloud', 'Fictional Plus']);
+    const toggleHistory = async () => {
+      for (const name of warned) await page.click(`.assign-phase:has-text("${name}")`);
+    };
+    await toggleHistory();
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.assign-history, .assign-marker').length), 0);
+    await toggleHistory();
+    await page.waitForSelector('.assign-history');
     await page.click('[role=dialog] .btn.primary');
     await page.waitForFunction(() => !document.querySelector('[role=dialog]') && document.body.innerText.includes('2 个订阅待补支付方式'));
     const after = await state();
@@ -233,6 +255,32 @@ async function runBrowser(url, assignments) {
       } else assert.deepEqual(now, sub);
     }
     console.log('PASS batch assignment updates only the two selected phases and preserves payment history');
+
+    const annual = { ...assignments[0], cycle: { unit: 'year', every: 1 }, start, pauses: undefined };
+    await write('subscriptions/batch', 'POST', {
+      subscriptions: [
+        { ...annual, id: 'auto', name: 'Annual Auto' },
+        { ...annual, id: 'manual', name: 'Annual Manual', renewal: 'manual', nextDue: due },
+      ],
+    });
+    for (const route of ['/report', '/overview']) {
+      await page.goto(url + route);
+      await page.waitForSelector('.renewal-total');
+      const amounts = await page.evaluate(() =>
+        [...document.querySelectorAll('.renewal-breakdown dd')].map((el) => [el.innerText, Math.round(el.getBoundingClientRect().right)]),
+      );
+      assert.deepEqual(
+        amounts.map(([value]) => value),
+        ['$10.00', '$10.00', '$20.00'],
+      );
+      assert.equal(new Set(amounts.map(([, x]) => x)).size, 1);
+    }
+    await write('subscriptions/batch', 'POST', { subscriptions: [{ ...annual, id: 'past', name: 'Past Period', start: `${year - 1}-06-12` }] });
+    await page.goto(url + '/calendar?month=' + (year - 1) + '-06');
+    await page.click('.cal-cell[aria-label*="6月12日"]');
+    await page.waitForSelector('.cal-daycard');
+    assert.ok(await page.evaluate((y) => document.querySelector('.cal-daycards').innerText.includes(`${y - 1}年6月12日 – ${y}年6月11日`), year));
+    console.log('PASS renewal breakdown aligns amounts across both views and shows both calendar years');
   } catch (error) {
     console.error('Fixture UI', await page.evaluate(() => document.body.innerText.slice(-700)).catch(() => ''));
     throw error;

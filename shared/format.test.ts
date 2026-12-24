@@ -2,7 +2,9 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cnDate,
+  cnDateAuto,
   cnDateFull,
+  cnDateRange,
   currencyDecimals,
   localDay,
   localTime,
@@ -24,6 +26,22 @@ import { DEFAULT_SETTINGS } from './types.ts';
 afterEach(() => {
   setSignedAmounts(true);
   setLocale('en', []);
+});
+
+test('calendar dates show both years across a boundary and keep the selected bill in context (#63)', () => {
+  const today = '2026-12-24';
+  for (const lang of ['zh-CN', 'en']) {
+    setLocale(lang, []);
+    for (const [start, end] of [
+      ['2025-12-28', '2026-12-27'],
+      ['2026-12-28', '2027-12-27'],
+    ]) {
+      assert.equal(cnDateRange(start, end, today), `${cnDateFull(start)} – ${cnDateFull(end)}`);
+    }
+    assert.equal(cnDateAuto('2026-12-28', today, '2025-12-28'), cnDateFull('2026-12-28'));
+    assert.equal(cnDateRange('2026-12-01', today, today), `${cnDate('2026-12-01')} – ${cnDate(today)}`);
+    assert.equal(cnDateAuto('2026-12-28', today, today), cnDate('2026-12-28'));
+  }
 });
 
 test('cash flow signs default on, including settings saved before the option existed', () => {

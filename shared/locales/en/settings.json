@@ -74,7 +74,7 @@
     },
     "collectCurrency": "Shared plan currency",
     "preview": "Review",
-    "history": "Earlier charges in this phase without their own payment method will also use this one. This may affect the estimated balance."
+    "history": "In marked phases, past charges without a payment method will use the default. This may affect the estimated balance."
   },
   "fx": {
     "title": "Exchange rates",

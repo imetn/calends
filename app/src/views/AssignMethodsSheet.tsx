@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { phaseSubs } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
 import { cnDateFull, money } from '../../../shared/format.ts';
@@ -9,6 +9,7 @@ import type { PaymentMethod, Subscription } from '../../../shared/types.ts';
 import { MethodMark, SubIcon } from '../components/marks.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Cell, Group } from '../components/ui.tsx';
+import { Clock } from '../components/ui-icons.tsx';
 import { copyParts } from '../components/copy.tsx';
 import { refreshNow, saveSubsBatch } from '../store.ts';
 import { run } from '../toast.ts';
@@ -38,6 +39,8 @@ export function AssignMethodsSheet({ preview, onClose }: { preview: AssignmentPr
     }),
   );
   const [selected, setSelected] = useState(() => new Set(items));
+  const historyId = useId();
+  const hasHistory = items.some((item) => item.history && selected.has(item));
   const [saving, setSaving] = useState(false);
   const apply = async () => {
     if (!selected.size || saving) return;
@@ -66,13 +69,18 @@ export function AssignMethodsSheet({ preview, onClose }: { preview: AssignmentPr
   return (
     <Sheet
       narrow
-      title={t('core.insight.noMethod.title', { count: rows.length })}
+      title={<span className="assign-title">{copyParts(t('wallet.unassigned', { count: t('wallet.card.subs', { count: rows.length }) }))}</span>}
       onClose={() => {
         if (!saving) onClose();
       }}
       foot={
         <>
-          <span className="grow" />
+          {hasHistory && (
+            <span className="assign-history" id={historyId}>
+              <Clock size={14} />
+              {t('settings.books.history')}
+            </span>
+          )}
           <button className="btn" disabled={saving} onClick={onClose}>
             {t('common.cancel')}
           </button>
@@ -92,10 +100,12 @@ export function AssignMethodsSheet({ preview, onClose }: { preview: AssignmentPr
         <Group>
           {items.map((item) => {
             const { sub, start, date, amount, currency, history } = item;
+            const marked = history && selected.has(item);
             return (
               <label className="cell rv-period assign-phase" key={sub.id + '/' + start}>
                 <input
                   type="checkbox"
+                  aria-describedby={marked ? historyId : undefined}
                   checked={selected.has(item)}
                   disabled={saving}
                   onChange={() =>
@@ -109,7 +119,10 @@ export function AssignMethodsSheet({ preview, onClose }: { preview: AssignmentPr
                 />
                 <SubIcon sub={sub} size={28} />
                 <span className="rv-period-l">
-                  <span>{sub.name}</span>
+                  <span className="icon-text">
+                    {sub.name}
+                    {marked && <Clock size={14} className="assign-marker" />}
+                  </span>
                   {sub.account && <small>{sub.account}</small>}
                   {!!sub.phases?.length && start !== date && (
                     <small>
@@ -117,7 +130,6 @@ export function AssignMethodsSheet({ preview, onClose }: { preview: AssignmentPr
                     </small>
                   )}
                   <small>{copyParts(t('calendar.nextCharge', { date: cnDateFull(date) }))}</small>
-                  {history && selected.has(item) && <small className="due">{t('settings.books.history')}</small>}
                 </span>
                 <span className="rv-period-r">{money(amount, currency)}</span>
               </label>

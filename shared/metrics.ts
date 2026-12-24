@@ -653,6 +653,8 @@ export interface Insight {
   tone: 'warn' | 'info' | 'good';
   title: string;
   body: string;
+  /** Same formatted amounts as the plain-text body, for aligned rows in the Web UI. */
+  renewals?: { kind: 'auto' | 'bill' | 'manual' | 'all'; count?: number; amount: string }[];
   subs?: Subscription[];
   /** 与这条提醒直接相关的支付方式（如余额不足的卡），界面上和订阅图标并排 */
   methods?: PaymentMethod[];
@@ -782,17 +784,18 @@ function renewalWindow(state: AppState, today: string): Insight | undefined {
   }
   if (!rows.length) return;
   const base = state.settings.baseCurrency;
-  const lines = (['auto', 'bill', 'manual'] as const)
+  const renewals: NonNullable<Insight['renewals']> = (['auto', 'bill', 'manual'] as const)
     .filter((k) => groups[k].length)
-    .map((k) => t(`core.insight.yearly.${k}`, { count: groups[k].length, sum: formatTotal(sumTotals(groups[k]), base) }));
-  if (groups.manual.length && lines.length > 1) {
-    lines.push(t('core.insight.yearly.all', { sum: formatTotal(sumTotals(Object.values(groups).flat()), base) }));
+    .map((kind) => ({ kind, count: groups[kind].length, amount: formatTotal(sumTotals(groups[kind]), base) }));
+  if (groups.manual.length && renewals.length > 1) {
+    renewals.push({ kind: 'all', amount: formatTotal(sumTotals(Object.values(groups).flat()), base) });
   }
   return {
     id: 'yearly-window',
     tone: 'warn',
     title: t('core.insight.yearly.title'),
-    body: lines.join('\n'),
+    body: renewals.map(({ kind, count, amount }) => t(`core.insight.yearly.${kind}`, { count, sum: amount })).join('\n'),
+    renewals,
     subs: [...new Set(rows.sort((a, b) => a.date.localeCompare(b.date)).map((r) => r.sub))],
   };
 }

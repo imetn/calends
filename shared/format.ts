@@ -189,9 +189,16 @@ export function weekdayOf(d: string): string {
   return fmtDate(d, { weekday: 'short' });
 }
 
-/** 今年的日期省略年份，往年的带上年份，避免「1月17日」到底是哪一年的歧义 */
-export function cnDateAuto(d: string, today: string): string {
-  return d.slice(0, 4) === today.slice(0, 4) ? cnDate(d) : cnDateFull(d);
+/** 仅当日期与今天、当前查看的账单同年时省略年份。 */
+export function cnDateAuto(d: string, today: string, context = today): string {
+  const year = d.slice(0, 4);
+  return year === today.slice(0, 4) && year === context.slice(0, 4) ? cnDate(d) : cnDateFull(d);
+}
+
+/** 跨年的服务期两端都显示年份。 */
+export function cnDateRange(from: string, through: string, today: string, context = today): string {
+  if (from.slice(0, 4) !== through.slice(0, 4)) return `${cnDateFull(from)} – ${cnDateFull(through)}`;
+  return `${cnDateAuto(from, today, context)} – ${cnDateAuto(through, today, context)}`;
 }
 
 /** 「2026年10月20日」「Oct 20, 2026」 */

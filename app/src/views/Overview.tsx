@@ -12,6 +12,7 @@ import { moneyTick, flow, cnDate, cnDateAuto, money, monthLabel, nearDate } from
 import { t } from '../../../shared/i18n.ts';
 import { chargeBaseOrNaN, chargeValue } from '../../../shared/fx.ts';
 import { contributionOn, insights, isSpendingPeriod, spendingFocus, spendingMonths, SPENDING_PERIODS, type SpendingPeriod } from '../../../shared/metrics.ts';
+import { RenewalBreakdown } from '../components/RenewalBreakdown.tsx';
 import { BALANCE_KINDS, type AppState, type Subscription } from '../../../shared/types.ts';
 import { Activity, packCircles, type Bucket } from '../components/charts.tsx';
 import { Timeline, type TimelineGroup } from '../components/Timeline.tsx';
@@ -627,7 +628,7 @@ function Tips({ state, today, onOpen }: { state: AppState; today: string; onOpen
             {label[i.tone]}
           </span>
           <b>{i.title}</b>
-          <p>{i.body}</p>
+          {i.renewals ? <RenewalBreakdown rows={i.renewals} /> : <p>{i.body}</p>}
           {!!(i.subs?.length || i.methods?.length) && (
             <div className="ins-subs" style={{ '--n': (i.methods?.length ?? 0) + Math.min(12, i.subs?.length ?? 0) } as CSSProperties}>
               {i.methods?.map((m) => (

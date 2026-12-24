@@ -537,6 +537,21 @@ test('60-day checkup separates optional renewals from automatic charges (#63)', 
   assert.match(mixed.body, /Automatic charges \(2\).*309\.28/);
   assert.match(mixed.body, /Manual renewals \(1\).*18\.00/);
   assert.match(mixed.body, /If all renewed.*327\.28/);
+  assert.deepEqual(
+    mixed.renewals?.map((row) => row.kind),
+    ['auto', 'manual', 'all'],
+  );
+  assert.deepEqual(
+    mixed.renewals?.map((row) => row.count),
+    [2, 1, undefined],
+  );
+  const lines = mixed.body.split('\n');
+  mixed.renewals?.forEach((row, index) => assert.ok(row.amount && lines[index].endsWith(row.amount)));
+  assert.deepEqual(
+    window(manual)?.renewals?.map((row) => row.kind),
+    ['manual'],
+  );
+  assert.match(window(auto, { ...manual, currency: 'XYZ' })!.renewals!.at(-1)!.amount, /XYZ/);
   assert.doesNotMatch(window(auto)!.body, /Manual|If all/);
   assert.doesNotMatch(window(manual)!.body, /Automatic|If all/);
   assert.match(window({ ...manual, nextDue: day })!.body, /Manual/);

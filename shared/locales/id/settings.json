@@ -71,7 +71,7 @@
     },
     "collectCurrency": "Mata uang paket bersama",
     "preview": "Tinjau",
-    "history": "Tagihan sebelumnya dalam fase ini tanpa metode pembayaran khusus juga akan menggunakan metode ini. Perkiraan saldo dapat berubah."
+    "history": "Pada fase bertanda, tagihan lama tanpa metode pembayaran akan memakai metode default. Perkiraan saldo bisa berubah."
   },
   "fx": {
     "title": "Kurs",

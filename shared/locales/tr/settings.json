@@ -74,7 +74,7 @@
     },
     "collectCurrency": "Ortak plan para birimi",
     "preview": "İncele",
-    "history": "Bu aşamada ayrı bir yöntem belirtilmeyen geçmiş ödemelere de uygulanır. Tahmini bakiye değişebilir."
+    "history": "İşaretli dönemlerde ödeme yöntemi belirtilmeyen geçmiş ödemeler için de varsayılan yöntem kullanılır. Tahmini bakiye değişebilir."
   },
   "fx": {
     "title": "Döviz kurları",

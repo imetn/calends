@@ -2527,6 +2527,35 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   margin-top: 2px;
   line-height: 1.5;
 }
+.renewal-breakdown {
+  display: grid;
+  gap: 5px;
+  margin: 6px 0 0;
+  color: var(--label-2);
+  font-size: var(--fs-2);
+  line-height: 1.45;
+}
+.renewal-breakdown > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+}
+.renewal-breakdown dd {
+  margin: 0;
+  margin-inline-start: auto;
+  text-align: end;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}
+.renewal-total {
+  margin-top: 2px;
+  padding-top: 7px;
+  border-top: var(--hairline) solid var(--line);
+  color: var(--label);
+  font-weight: 600;
+}
 .ins-subs {
   display: flex;
   gap: 4px;
@@ -10472,6 +10501,8 @@ button.ai-agent:hover {
 .cal-dc-info small {
   font-size: var(--fs-1);
   overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-wrap: balance;
 }
 .cal-dc-amt {
   grid-column: 3;
@@ -11986,8 +12017,42 @@ img.mm-flag {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.assign-title {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.assign-title .copy-parts > :last-child {
+  font-size: var(--fs-1);
+  font-weight: 500;
+  color: var(--label-2);
+}
+.sheet-body:has(.assign-phase) {
+  padding-bottom: 6px;
+}
+.assign-history {
+  flex-basis: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.assign-marker,
+.assign-history > svg {
+  color: var(--orange);
+  flex: none;
+}
 .assign-phase .rv-period-l {
   overflow-wrap: anywhere;
+}
+.assign-phase .rv-period-r {
+  color: var(--label);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .assign-charges {
   display: flex;

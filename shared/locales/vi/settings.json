@@ -71,7 +71,7 @@
     },
     "collectCurrency": "Tiền tệ gói chia sẻ",
     "preview": "Xem trước",
-    "history": "Các khoản thu trước đây trong giai đoạn này chưa có phương thức riêng cũng sẽ dùng phương thức này. Số dư ước tính có thể thay đổi."
+    "history": "Trong các giai đoạn được đánh dấu, khoản thu trước đây chưa có phương thức thanh toán sẽ dùng phương thức mặc định. Số dư ước tính có thể thay đổi."
   },
   "fx": {
     "title": "Tỷ giá",

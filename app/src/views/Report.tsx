@@ -59,6 +59,7 @@ import { go } from '../router.ts';
 import { DayHeat, type DayHeatMode } from '../components/DayHeat.tsx';
 import { usePref } from '../prefs.ts';
 import { isReportPick, resolvePick, stepPick } from './report-pick.ts';
+import { RenewalBreakdown } from '../components/RenewalBreakdown.tsx';
 
 const mLabel = (m: string) => (m.endsWith('-01') ? t('report.axis.year', { yy: m.slice(2, 4), year: m.slice(0, 4) }) : monthLabel(m, { year: false }));
 const perMonth = (amount: string) => t('report.perMonth', { amount });
@@ -740,7 +741,7 @@ function Checkup({ state, today, onOpen }: { state: AppState; today: string; onO
             <i className="dot" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="ins-t">{i.title}</div>
-              <div className="ins-b">{i.body}</div>
+              {i.renewals ? <RenewalBreakdown rows={i.renewals} /> : <div className="ins-b">{i.body}</div>}
               {!!(i.subs?.length || i.methods?.length) && (
                 <div className="ins-subs">
                   {i.methods?.map((m) => (

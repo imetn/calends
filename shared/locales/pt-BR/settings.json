@@ -74,7 +74,7 @@
     },
     "collectCurrency": "Moeda dos planos compartilhados",
     "preview": "Revisar",
-    "history": "Esta forma de pagamento também será usada nas cobranças anteriores desta fase sem forma própria. O saldo estimado pode mudar."
+    "history": "Nas fases marcadas, cobranças anteriores sem forma de pagamento usarão a padrão. O saldo estimado pode mudar."
   },
   "fx": {
     "title": "Câmbio",
