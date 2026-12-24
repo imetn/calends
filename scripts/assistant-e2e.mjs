@@ -32,7 +32,11 @@ function assignmentFixture() {
   const stopped = stopSubscription(addon, at, 'cancel', at, undefined, undefined, [parent, addon]);
   const resumed = switchPlan(stopped, month, { price: 5, currency: 'USD', cycle: base.cycle });
   const future = addMonths(month, 3);
-  const plans = switchPlan({ ...base, id: 'cloud', name: 'Fictional Cloud' }, future, { price: 15, currency: 'USD', cycle: base.cycle });
+  const plans = switchPlan({ ...base, id: 'cloud', name: 'Fictional Cloud International Premium', account: 'Family' }, future, {
+    price: 15,
+    currency: 'USD',
+    cycle: base.cycle,
+  });
   const prepaid = savePayment(plans, today, { date: today, amount: 15 }, undefined, future);
   return [parent, resumed, prepaid];
 }
@@ -216,6 +220,32 @@ async function runBrowser(url, assignments, { due, start, year }) {
     await page.goto(url + '/settings');
     await page.click('loc=role:button[name*="4 subscriptions need a payment method"]');
     await page.waitForSelector('.assign-history');
+    const checkPhaseRows = async () => {
+      const aligned = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.assign-phase')];
+        const account = document.querySelector('.assign-identity small');
+        if (account?.innerText !== 'Family' || account.scrollWidth > account.clientWidth) return false;
+        return rows.every((row) => {
+          const [start, next] = row.querySelectorAll('time');
+          if (!start || !next || row.scrollWidth > row.clientWidth) return false;
+          const box = (el) => el.getBoundingClientRect();
+          const center = (el) => box(el).top + box(el).height / 2;
+          const check = row.querySelector('input');
+          const amount = row.querySelector('.rv-period-r');
+          const top = [...row.querySelectorAll('.ico, .assign-identity > *, .rv-period-r')];
+          return (
+            top.every((el) => Math.abs(center(el) - center(check)) < 1) &&
+            box(start).top >= box(row.querySelector('.ico')).bottom &&
+            Math.abs(center(start) - center(next)) < 1 &&
+            Math.abs(box(start.parentElement).left - box(check).left) < 1 &&
+            Math.abs(box(next).right - box(amount).right) < 1 &&
+            box(start).right < box(next.parentElement).left
+          );
+        });
+      });
+      assert.ok(aligned, 'phase identity and amount share one line above the two edge-aligned dates');
+    };
+    await checkPhaseRows();
     assert.ok(
       await page.evaluate(() => {
         const title = document.querySelector('.sheet-head .ui-title-text');
@@ -226,15 +256,16 @@ async function runBrowser(url, assignments, { due, start, year }) {
     await page.goto(url + '/settings');
     await page.click('loc=role:button[name*="4 个订阅待补支付方式"]');
     await page.waitForSelector('.assign-phase');
+    await checkPhaseRows();
     for (const name of ['Fictional Zero', 'Fictional Studio']) await page.click(`.assign-phase:has-text("${name}")`);
     const warned = await page.evaluate(() => {
       const notes = document.querySelectorAll('.assign-history');
       if (notes.length !== 1) return [];
       return [...document.querySelectorAll('.assign-phase')]
         .filter((el) => el.querySelector('input:checked')?.getAttribute('aria-describedby') === notes[0].id && el.querySelector('.assign-marker'))
-        .map((el) => el.querySelector('.rv-period-l span').innerText);
+        .map((el) => el.querySelector('.assign-identity span').innerText);
     });
-    assert.deepEqual(warned.sort(), ['Fictional Cloud', 'Fictional Plus']);
+    assert.deepEqual(warned.sort(), ['Fictional Cloud International Premium', 'Fictional Plus']);
     const toggleHistory = async () => {
       for (const name of warned) await page.click(`.assign-phase:has-text("${name}")`);
     };

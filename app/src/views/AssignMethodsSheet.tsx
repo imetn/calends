@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { phaseSubs } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
-import { cnDateFull, money } from '../../../shared/format.ts';
+import { money, numericDate } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import { hasMethodHistory, type missingMethods } from '../../../shared/payment-methods.ts';
 import { setPhaseMethod } from '../../../shared/phases.ts';
@@ -118,20 +118,28 @@ export function AssignMethodsSheet({ preview, onClose }: { preview: AssignmentPr
                   }
                 />
                 <SubIcon sub={sub} size={28} />
-                <span className="rv-period-l">
-                  <span className="icon-text">
+                <span className="icon-text assign-identity">
+                  <span className="text-ellipsis" title={sub.name}>
                     {sub.name}
-                    {marked && <Clock size={14} className="assign-marker" />}
                   </span>
-                  {sub.account && <small>{sub.account}</small>}
-                  {!!sub.phases?.length && start !== date && (
-                    <small>
-                      {t('editor.field.start')} {cnDateFull(start)}
+                  {sub.account && (
+                    <small className="text-ellipsis" title={sub.account}>
+                      {sub.account}
                     </small>
                   )}
-                  <small>{copyParts(t('calendar.nextCharge', { date: cnDateFull(date) }))}</small>
+                  {marked && <Clock size={14} className="assign-marker" />}
                 </span>
                 <span className="rv-period-r">{money(amount, currency)}</span>
+                <small className="assign-dates">
+                  <span>
+                    <span className="text-ellipsis">{t('editor.field.start')}</span>
+                    <time dateTime={start}>{numericDate(start, { year: true })}</time>
+                  </span>
+                  <span>
+                    <span className="text-ellipsis">{t('calendar.nextCharge', { date: '' }).trim()}</span>
+                    <time dateTime={date}>{numericDate(date, { year: true })}</time>
+                  </span>
+                </small>
               </label>
             );
           })}

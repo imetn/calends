@@ -12046,13 +12046,40 @@ img.mm-flag {
   color: var(--orange);
   flex: none;
 }
-.assign-phase .rv-period-l {
-  overflow-wrap: anywhere;
+.assign-phase {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  row-gap: 6px;
+  padding-block: 12px;
+}
+.assign-identity small,
+.assign-dates {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.assign-identity small {
+  flex: none;
+  max-width: 40%;
 }
 .assign-phase .rv-period-r {
   color: var(--label);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.assign-dates {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.assign-dates > span {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
 }
 .assign-charges {
   display: flex;
