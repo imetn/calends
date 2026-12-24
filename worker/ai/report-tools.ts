@@ -27,7 +27,11 @@ export const LIST_FILTER = {
       description: 'List status facet: live = active + ending (trial and paused are separate), as in the web list.',
     },
     category: { type: 'string', description: 'Existing category code or name from list_categories.' },
-    method: { type: 'string', description: 'Current payment method id or name; "none" = unassigned.' },
+    method: { type: 'string', description: 'Current payment method id or name. "none" includes intentionally unassigned records.' },
+    needs_payment_method: {
+      type: 'boolean',
+      description: 'True for an upcoming automatic paid charge without a valid payment method, including confirmed future phases.',
+    },
     query: {
       type: 'string',
       description:
@@ -48,6 +52,7 @@ export function listFilter(st: AppState, f: Record<string, unknown> | undefined)
     status: (str(f.status) as ListStatus | undefined) ?? 'all',
     category: f.category == null ? undefined : categoryRef(st, f.category),
     method: method == null ? undefined : method.toLowerCase() === 'none' ? 'none' : methodRef(st, method),
+    needsPaymentMethod: typeof f.needs_payment_method === 'boolean' ? f.needs_payment_method : undefined,
     words: listWords(str(f.query)),
     tag: str(f.tag),
     region: str(f.region),

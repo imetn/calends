@@ -68,16 +68,13 @@
   "books": {
     "title": "Buchführung",
     "defaultMethod": "Standard-Zahlungsmethode",
-    "unassigned": {
-      "one": "{count} Abo hat keine Zahlungsmethode",
-      "other": "{count} Abos haben keine Zahlungsmethode"
-    },
     "assignAllDone": {
       "one": "{count} Abo auf Standard-Zahlungsmethode gesetzt",
       "other": "{count} Abos auf Standard-Zahlungsmethode gesetzt"
     },
-    "assignAll": "Standard für alle verwenden",
-    "collectCurrency": "Währung für geteilte Abos"
+    "collectCurrency": "Währung für geteilte Abos",
+    "preview": "Prüfen",
+    "history": "Frühere Abbuchungen dieser Phase ohne eigene Zahlungsmethode werden ebenfalls zugeordnet. Das kann den geschätzten Kontostand ändern."
   },
   "fx": {
     "title": "Wechselkurse",

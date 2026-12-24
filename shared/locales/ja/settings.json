@@ -66,14 +66,12 @@
   "books": {
     "title": "記帳",
     "defaultMethod": "デフォルトの支払い方法",
-    "unassigned": {
-      "other": "{count}件のサブスクに支払い方法がありません"
-    },
     "assignAllDone": {
       "other": "{count}件のサブスクをデフォルトの支払い方法に設定しました"
     },
-    "assignAll": "すべてにデフォルトを使用",
-    "collectCurrency": "共有プランの通貨"
+    "collectCurrency": "共有プランの通貨",
+    "preview": "確認",
+    "history": "この期間の過去の請求で個別に支払い方法を指定していないものにも適用されます。残高の見積もりが変わる場合があります。"
   },
   "fx": {
     "title": "為替レート",

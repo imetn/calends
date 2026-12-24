@@ -316,3 +316,40 @@ test('settings never present the built-in rates as fetched on a fresh or restore
     f.db.close();
   }
 });
+
+test('#62 batch checks the frozen preview revision and day before saving any assignments', async () => {
+  const f = fixture();
+  try {
+    await putKv(f.env, 'settings', { ...settings, defaultMethodId: 'm' });
+    await upsert(f.env, 'methods', 'm', { id: 'm', name: 'Test Visa', kind: 'credit', currency: 'USD' });
+    const subs = [sub('a'), sub('b')];
+    for (const s of subs) await upsert(f.env, 'subscriptions', s.id, s);
+    const preview = await getRev(f.env);
+    const records = subs.map((s) => ({ ...s, methodId: 'm' }));
+    const batch = (expectedRev: number, expectedDay = todayIn('UTC'), subscriptions = records) =>
+      f.request('subscriptions/batch', 'POST', { subscriptions, expectedRev, expectedDay });
+    await upsert(f.env, 'subscriptions', 'b', { ...subs[1], price: 55 });
+    const rev = await getRev(f.env);
+    assert.equal((await batch(preview)).status, 409);
+    assert.equal((await batch(rev, '2000-01-01')).status, 409);
+    assert.equal((await batch(rev, undefined, [records[0], { ...records[1], price: -1 }])).status, 400);
+    assert.equal(await getRev(f.env), rev);
+    const before = (await loadState(f.env)).subscriptions;
+    assert.equal(before.find((s) => s.id === 'b')?.price, 55);
+    assert.ok(before.every((s) => !s.methodId));
+    assert.equal(
+      (
+        await batch(
+          rev,
+          undefined,
+          before.map((s) => ({ ...s, methodId: 'm' })),
+        )
+      ).status,
+      200,
+    );
+    assert.ok((await loadState(f.env)).subscriptions.every((s) => s.methodId === 'm'));
+    assert.equal((await batch(rev)).status, 409);
+  } finally {
+    f.db.close();
+  }
+});

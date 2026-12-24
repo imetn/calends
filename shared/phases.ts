@@ -1006,8 +1006,9 @@ export function savePayment(
  * 改一段方案的支付方式：这一段的扣款都跟着换；这一段里单独记成同一张卡的扣款去掉单独记录，
  * 单独记成别的卡的保持不变。没有分段的订阅就是改订阅本身
  */
-export function setPhaseMethod(s: Subscription, phaseStart: string, methodId: string | undefined): Subscription {
-  const clear = (pays?: Payment[]) => pays?.map((x) => (x.methodId === methodId ? { ...x, methodId: undefined } : x));
+export function setPhaseMethod(s: Subscription, phaseStart: string, methodId: string | undefined, options?: { preserveOverrides?: boolean }): Subscription {
+  // 批量补全只填阶段默认值，保留原本逐笔指定的来源，即使刚好与新默认值相同。
+  const clear = (pays?: Payment[]) => (options?.preserveOverrides ? pays : pays?.map((x) => (x.methodId === methodId ? { ...x, methodId: undefined } : x)));
   if (!s.phases?.length) return { ...s, methodId, payments: clear(s.payments) };
   const phases = phasesOf(s).map((p) => (p.start === phaseStart ? { ...p, methodId, payments: clear(p.payments) } : p));
   const next = mirror(s, phases);

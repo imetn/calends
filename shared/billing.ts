@@ -969,7 +969,7 @@ function billingAnchor(s: Subscription): string {
 }
 
 /** 当前与历史续费规则里最长的提前扣款天数 */
-function maxChargeLead(s: Subscription): number {
+export function maxChargeLead(s: Subscription): number {
   return Math.max(s.chargeLeadDays ?? 0, ...(s.renewalHistory ?? []).map((r) => r.chargeLeadDays));
 }
 

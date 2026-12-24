@@ -66,14 +66,12 @@
   "books": {
     "title": "Ghi sổ",
     "defaultMethod": "Phương thức thanh toán mặc định",
-    "unassigned": {
-      "other": "{count} gói đăng ký chưa có phương thức thanh toán"
-    },
     "assignAllDone": {
       "other": "Đã đặt {count} gói đăng ký về phương thức thanh toán mặc định"
     },
-    "assignAll": "Dùng mặc định cho tất cả",
-    "collectCurrency": "Tiền tệ gói chia sẻ"
+    "collectCurrency": "Tiền tệ gói chia sẻ",
+    "preview": "Xem trước",
+    "history": "Các khoản thu trước đây trong giai đoạn này chưa có phương thức riêng cũng sẽ dùng phương thức này. Số dư ước tính có thể thay đổi."
   },
   "fx": {
     "title": "Tỷ giá",

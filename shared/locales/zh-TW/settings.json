@@ -66,14 +66,12 @@
   "books": {
     "title": "記帳",
     "defaultMethod": "預設付款方式",
-    "unassigned": {
-      "other": "{count} 個訂閱未指定付款方式"
-    },
     "assignAllDone": {
       "other": "已將 {count} 個訂閱設為預設付款方式"
     },
-    "assignAll": "全部設為預設",
-    "collectCurrency": "共享收款幣別"
+    "collectCurrency": "共享收款幣別",
+    "preview": "預覽",
+    "history": "此階段未個別指定付款方式的過去扣款也會歸到這裡，可能影響餘額估算。"
   },
   "fx": {
     "title": "匯率",

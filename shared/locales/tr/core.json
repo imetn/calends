@@ -140,10 +140,10 @@
     },
     "noMethod": {
       "title": {
-        "one": "{count} aboneliğin ödeme yöntemi yok",
-        "other": "{count} aboneliğin ödeme yöntemi yok"
+        "one": "{count} abonelik için ödeme yöntemi gerekli",
+        "other": "{count} abonelik için ödeme yöntemi gerekli"
       },
-      "body": "Bakiye tahminleri ve ödeme yöntemi istatistikleri eksiksiz olsun diye bir yöntem ekleyin."
+      "body": "Yaklaşan otomatik ödemeler için ödeme yöntemi belirtilmemiş."
     },
     "top": {
       "title": "En pahalı aboneliğiniz: {name}",

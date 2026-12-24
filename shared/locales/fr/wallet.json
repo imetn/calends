@@ -13,7 +13,7 @@
   "runwayGroup": "Autonomie du solde",
   "family": "Abonnements partagés",
   "familyCount": "{count}",
-  "unassigned": "Sans moyen de paiement\n{count}",
+  "unassigned": "Moyen de paiement requis\n{count}",
   "runway": {
     "drain": "Environ {amount}/mois",
     "scale": {

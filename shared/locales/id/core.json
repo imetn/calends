@@ -132,9 +132,9 @@
     },
     "noMethod": {
       "title": {
-        "other": "{count} langganan belum punya metode pembayaran"
+        "other": "{count} langganan memerlukan metode pembayaran"
       },
-      "body": "Tambahkan agar perkiraan saldo dan statistik per metode lengkap."
+      "body": "Ada tagihan otomatis mendatang yang belum memiliki metode pembayaran."
     },
     "top": {
       "title": "{name} adalah langganan termahal Anda",

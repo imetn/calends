@@ -11,7 +11,7 @@
   "runwayGroup": "残高の持ち",
   "family": "共有プラン",
   "familyCount": "{count}件",
-  "unassigned": "支払い方法なし\n{count}",
+  "unassigned": "支払い方法の設定が必要\n{count}",
   "runway": {
     "drain": "月約{amount}",
     "scale": {

@@ -66,14 +66,12 @@
   "books": {
     "title": "Pembukuan",
     "defaultMethod": "Metode pembayaran default",
-    "unassigned": {
-      "other": "{count} langganan belum punya metode pembayaran"
-    },
     "assignAllDone": {
       "other": "{count} langganan diatur ke metode pembayaran default"
     },
-    "assignAll": "Pakai default untuk semua",
-    "collectCurrency": "Mata uang paket bersama"
+    "collectCurrency": "Mata uang paket bersama",
+    "preview": "Tinjau",
+    "history": "Tagihan sebelumnya dalam fase ini tanpa metode pembayaran khusus juga akan menggunakan metode ini. Perkiraan saldo dapat berubah."
   },
   "fx": {
     "title": "Kurs",

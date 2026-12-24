@@ -1,3 +1,4 @@
+import { methodForFilter } from './payment-methods.ts';
 // 文件中心：订阅附件的元数据、挂法与显示名。浏览器与 Worker 共用，不依赖任何运行时接口。
 // 文件软关联到订阅：kind + date 定位到合同期、某笔扣款或订阅本身；对不上时仍属于这个订阅，只是不显示在对应行上。
 import { chargeMethodId, chargesBetween, currentPhase, historyStart, isSeparate, nthCharge, phaseSubs, validDay } from './billing.ts';
@@ -304,14 +305,14 @@ export function downloadName(f: FileMeta, files: readonly FileMeta[], subs: read
 export const fileYear = (f: FileMeta) => (f.date ?? f.orphan?.date ?? f.createdAt).slice(0, 4);
 
 /** 文件页的支付方式筛选：扣款文件看那一笔实际用的方式（合付取金额最大的来源），合同期看那一期的方式，资料看现在的方式；未指定为 none */
-export function fileMethod(f: Pick<FileMeta, 'kind' | 'date'>, s: Subscription, today: string): string {
+export function fileMethod(f: Pick<FileMeta, 'kind' | 'date'>, s: Subscription, today: string, methods?: readonly Pick<PaymentMethod, 'id'>[]): string {
   const day = f.kind !== 'sub' && f.date ? f.date : today;
   if (f.kind === 'charge') {
     const c = chargesBetween(s, day, day, today).find((x) => x.date === day);
     const id = c && chargeMethodId(c);
-    if (id) return id;
+    if (id) return methodForFilter(id, methods);
   }
-  return currentPhase(s, day).methodId ?? 'none';
+  return methodForFilter(currentPhase(s, day).methodId, methods);
 }
 
 export interface ReceiptChoice {

@@ -221,3 +221,41 @@ test('缺汇率：月报、选区报告与 spending_stats 标记不完整，金�
     f.db.close();
   }
 });
+
+test('#62 MCP separates the current unassigned filter from pending automatic payments', async () => {
+  const due = addMonths(first, 2);
+  const missing = sub('Next', {
+    phases: [
+      { start: first, methodId: 'card', currency: 'USD', cycle: { unit: 'month', every: 1 }, price: 10 },
+      { start: due, currency: 'USD', cycle: { unit: 'month', every: 1 }, price: 12 },
+    ],
+  });
+  const f = fixture([
+    missing,
+    sub('Free', { price: 0 }),
+    sub('Manual', { renewal: 'manual' }),
+    sub('Gone', { methodId: 'deleted', price: 0 }),
+    sub('Other', { proxy: { forName: 'Someone' } }),
+    sub('Lifetime', { cycle: { unit: 'lifetime', every: 1 }, price: 0 }),
+  ]);
+  try {
+    const all = await f.run('list_subscriptions', { method: 'none' });
+    assert.deepEqual(all.items.map((i: { id: string }) => i.id).sort(), ['Free', 'Gone', 'Lifetime', 'Manual']);
+    const need = await f.run('list_subscriptions', { needs_payment_method: true });
+    assert.equal(need.count, 1);
+    assert.equal(need.items[0].id, 'Next');
+    assert.equal(need.items[0].method_id, 'card');
+    assert.equal(need.items[0].needs_payment_method, true);
+    assert.equal(need.items[0].missing_payment_method_phases[0].start, due);
+    assert.equal(need.items[0].missing_payment_method_phases[0].next_charge, due);
+    const report = await f.run('get_insights', { section: 'scope_report', filter: { needs_payment_method: true } });
+    assert.deepEqual(
+      report.subscriptions.map((s: { id: string }) => s.id),
+      ['Next'],
+    );
+    assert.equal((await f.run('list_subscriptions', { method: 'none', needs_payment_method: true })).count, 0);
+    assert.equal((await f.run('list_subscriptions', { method: 'none', needs_payment_method: false })).count, 4);
+  } finally {
+    f.db.close();
+  }
+});

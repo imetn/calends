@@ -140,10 +140,10 @@
     },
     "noMethod": {
       "title": {
-        "one": "{count} subscription has no payment method",
-        "other": "{count} subscriptions have no payment method"
+        "one": "{count} subscription needs a payment method",
+        "other": "{count} subscriptions need a payment method"
       },
-      "body": "Add one so balance forecasts and per-method stats are complete."
+      "body": "An upcoming automatic charge has no payment method on file."
     },
     "top": {
       "title": "{name} is your most expensive subscription",

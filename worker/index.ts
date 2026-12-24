@@ -633,7 +633,13 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true });
   }
   if (path === '/api/subscriptions/batch' && method === 'POST') {
-    const body = (await readJson(req)) as { subscriptions?: Subscription[]; pluginEntities?: unknown; pluginTarget?: unknown } | null;
+    const body = (await readJson(req)) as {
+      subscriptions?: Subscription[];
+      pluginEntities?: unknown;
+      pluginTarget?: unknown;
+      expectedRev?: number;
+      expectedDay?: string;
+    } | null;
     const records = body?.subscriptions;
     if (
       !Array.isArray(records) ||
@@ -646,6 +652,9 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       const { subscriptions, rev: expectedRev } = await loadSubsWithRev(env);
       const [methods, fx, settings] = await Promise.all([loadMethods(env), getFx(env), getSettings(env)]);
       const today = todayIn(settings.timezone);
+      // 预览冻结的是用户确认前的快照。重试也要核对，不能把旧草稿升级到新版本。
+      if ((body?.expectedRev !== undefined && body.expectedRev !== expectedRev) || (body?.expectedDay !== undefined && body.expectedDay !== today))
+        return json({ error: t('server.conflict'), code: 'write_conflict' }, 409);
       const preparedList: Subscription[] = [];
       let workingSubs = subscriptions;
       for (const raw of records) {

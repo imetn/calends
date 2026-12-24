@@ -140,10 +140,10 @@
     },
     "noMethod": {
       "title": {
-        "one": "{count} assinatura está sem forma de pagamento",
-        "other": "{count} assinaturas estão sem forma de pagamento"
+        "one": "{count} assinatura precisa de uma forma de pagamento",
+        "other": "{count} assinaturas precisam de uma forma de pagamento"
       },
-      "body": "Adicione uma para que as previsões de saldo e as estatísticas por forma de pagamento fiquem completas."
+      "body": "Há cobranças automáticas futuras sem forma de pagamento."
     },
     "top": {
       "title": "{name} é sua assinatura mais cara",

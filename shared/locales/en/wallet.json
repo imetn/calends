@@ -7,7 +7,7 @@
   "runwayGroup": "Balance runway",
   "family": "Shared plans",
   "familyCount": "{count}",
-  "unassigned": "No payment method\n{count}",
+  "unassigned": "Payment method needed\n{count}",
   "runway": {
     "drain": "About {amount}/mo",
     "scale": { "today": "Today", "m3": "3 mo", "m6": "6 mo", "m9": "9 mo", "y1": "1 yr" },

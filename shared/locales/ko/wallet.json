@@ -11,7 +11,7 @@
   "runwayGroup": "잔액 지속 기간",
   "family": "공유 플랜",
   "familyCount": "{count}개",
-  "unassigned": "결제 수단 없음\n{count}",
+  "unassigned": "결제 수단 필요\n{count}",
   "runway": {
     "drain": "월 약 {amount}",
     "scale": {

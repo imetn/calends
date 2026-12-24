@@ -13,7 +13,7 @@
   "runwayGroup": "Reichweite des Guthabens",
   "family": "Geteilte Abos",
   "familyCount": "{count}",
-  "unassigned": "Ohne Zahlungsmethode\n{count}",
+  "unassigned": "Zahlungsmethode erforderlich\n{count}",
   "runway": {
     "drain": "Etwa {amount}/Mon.",
     "scale": {

@@ -140,10 +140,10 @@
     },
     "noMethod": {
       "title": {
-        "one": "{count} Abo hat keine Zahlungsmethode",
-        "other": "{count} Abos haben keine Zahlungsmethode"
+        "one": "{count} Abo braucht eine Zahlungsmethode",
+        "other": "{count} Abos brauchen eine Zahlungsmethode"
       },
-      "body": "Füge eine hinzu, damit Guthabenprognosen und Statistiken pro Zahlungsmethode vollständig sind."
+      "body": "Für bevorstehende automatische Abbuchungen fehlt eine Zahlungsmethode."
     },
     "top": {
       "title": "{name} ist dein teuerstes Abo",

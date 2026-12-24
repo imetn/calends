@@ -10,7 +10,7 @@
   "runwayGroup": "Duración del saldo",
   "family": "Planes compartidos",
   "familyCount": "{count}",
-  "unassigned": "Sin método de pago\n{count}",
+  "unassigned": "Método de pago necesario\n{count}",
   "runway": {
     "drain": "Unos {amount}/mes",
     "scale": { "today": "Hoy", "m3": "3 meses", "m6": "6 meses", "m9": "9 meses", "y1": "1 año" },

@@ -140,10 +140,10 @@
     },
     "noMethod": {
       "title": {
-        "one": "{count} suscripción no tiene método de pago",
-        "other": "{count} suscripciones no tienen método de pago"
+        "one": "{count} suscripción necesita un método de pago",
+        "other": "{count} suscripciones necesitan un método de pago"
       },
-      "body": "Añade uno para que las previsiones de saldo y las estadísticas por método estén completas."
+      "body": "Falta el método de pago para próximos cargos automáticos."
     },
     "top": {
       "title": "{name} es tu suscripción más cara",

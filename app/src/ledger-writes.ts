@@ -69,7 +69,10 @@ export function createLedgerWrites(
   }
 
   /** 单事务原子保存多条订阅（用于主卡 + 关联子卡同步保存、权益一键开通关联订阅） */
-  function saveSubsBatch(nextList: Subscription[], opts: { pluginEntities?: PluginEntities; pluginTarget?: string } = {}) {
+  function saveSubsBatch(
+    nextList: Subscription[],
+    opts: { pluginEntities?: PluginEntities; pluginTarget?: string; preview?: { expectedRev: number; expectedDay: string } } = {},
+  ) {
     if (!nextList.length) return Promise.resolve({ subscriptions: [] as Subscription[] });
     setTimeout(() => void syncFx(), 500);
     const st = getState();
@@ -89,11 +92,11 @@ export function createLedgerWrites(
       () =>
         api<{ subscriptions: Subscription[] }>('/api/subscriptions/batch', {
           method: 'POST',
-          body: JSON.stringify(
-            opts.pluginEntities && opts.pluginTarget
-              ? { subscriptions: prepared, pluginEntities: opts.pluginEntities, pluginTarget: opts.pluginTarget }
-              : { subscriptions: prepared },
-          ),
+          body: JSON.stringify({
+            subscriptions: prepared,
+            ...opts.preview,
+            ...(opts.pluginEntities && opts.pluginTarget ? { pluginEntities: opts.pluginEntities, pluginTarget: opts.pluginTarget } : {}),
+          }),
         }),
       (s, res) => {
         if (!res?.subscriptions?.length) return s;

@@ -68,16 +68,13 @@
   "books": {
     "title": "Contabilidade",
     "defaultMethod": "Forma de pagamento padrão",
-    "unassigned": {
-      "one": "{count} assinatura está sem forma de pagamento",
-      "other": "{count} assinaturas estão sem forma de pagamento"
-    },
     "assignAllDone": {
       "one": "{count} assinatura definida com a forma de pagamento padrão",
       "other": "{count} assinaturas definidas com a forma de pagamento padrão"
     },
-    "assignAll": "Usar padrão em todas",
-    "collectCurrency": "Moeda dos planos compartilhados"
+    "collectCurrency": "Moeda dos planos compartilhados",
+    "preview": "Revisar",
+    "history": "Esta forma de pagamento também será usada nas cobranças anteriores desta fase sem forma própria. O saldo estimado pode mudar."
   },
   "fx": {
     "title": "Câmbio",

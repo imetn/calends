@@ -12,7 +12,7 @@
   "runwayGroup": "Запас баланса",
   "family": "Совместные подписки",
   "familyCount": "{count}",
-  "unassigned": "Без способа оплаты\n{count}",
+  "unassigned": "Нужен способ оплаты\n{count}",
   "runway": {
     "drain": "Около {amount}/мес.",
     "scale": { "today": "Сегодня", "m3": "3 мес.", "m6": "6 мес.", "m9": "9 мес.", "y1": "1 год" },

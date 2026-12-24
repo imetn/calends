@@ -156,7 +156,7 @@ export function List({
   // 代付是替别人付的，不进「全部订阅」，在「代付」页单独管
   const viewOf = (s: Subscription) => bundleView(s, state.subscriptions);
   const mine = state.subscriptions.filter((s) => !s.proxy);
-  const payOf = (s: Subscription) => listMethod(viewOf(s), today);
+  const payOf = (s: Subscription) => listMethod(viewOf(s), today, state.methods);
   // 排序、相对天数和显示日期使用同一个事件，避免并行阶段中较晚的手动到期盖过扣款。
   const nextDates = new Map<string, string | undefined>();
   const nextOf = (s: Subscription) => {

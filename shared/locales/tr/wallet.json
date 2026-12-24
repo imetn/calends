@@ -7,7 +7,7 @@
   "runwayGroup": "Bakiye ömrü",
   "family": "Ortak planlar",
   "familyCount": "{count}",
-  "unassigned": "Ödeme yöntemi yok\n{count}",
+  "unassigned": "Ödeme yöntemi gerekli\n{count}",
   "runway": {
     "drain": "Ayda yaklaşık {amount}",
     "scale": { "today": "Bugün", "m3": "3 ay", "m6": "6 ay", "m9": "9 ay", "y1": "1 yıl" },

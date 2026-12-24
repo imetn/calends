@@ -237,7 +237,7 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
     if (facets.includes('sub') && s.id !== sel.sub) return false;
     if (facets.includes('status') && listStatus(viewOf(s), today) !== sel.status) return false;
     if (facets.includes('cat') && s.category !== sel.cat) return false;
-    if (facets.includes('pay') && fileMethod(anchor, s, today) !== sel.pay) return false;
+    if (facets.includes('pay') && fileMethod(anchor, s, today, state.methods) !== sel.pay) return false;
     return true;
   };
   /** skip 用于计算某一维度各选项的数量：其他维度的条件照算 */
@@ -281,7 +281,7 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
   const typeN = count('type', (_s, _a, ex) => (ex?.file ? typeKeyOf(ex.file) : ex?.slot ? slotTypeKey(ex.slot) : undefined));
   const statusN = count('status', (s) => s && listStatus(viewOf(s), today));
   const catN = count('cat', (s) => s?.category);
-  const payN = count('pay', (s, a) => s && fileMethod(a, s, today));
+  const payN = count('pay', (s, a) => s && fileMethod(a, s, today, state.methods));
   const yearN = count('year', (_, a) => (a.date ?? '').slice(0, 4) || undefined);
   const typeOpts = FILE_TYPE_OPTS().filter(([k]) => k === 'all' || sel.type === k || (typeN.get(k) ?? 0) > 0);
   const showTypeFacet = typeOpts.length > 2 || typeOpts.some(([k]) => k === 'carpool' || k === 'proxy');
@@ -806,7 +806,7 @@ export function Files({ state, today, onOpen }: { state: AppState; today: string
 
   /** 列表里的支付列：这份文件或占位那一项用的支付方式（与筛选同一口径） */
   function payMark(s: Subscription | undefined, anchor: Pick<FileMeta, 'kind' | 'date'>): ReactNode {
-    const m = s && state.methods.find((x) => x.id === fileMethod(anchor, s, today));
+    const m = s && state.methods.find((x) => x.id === fileMethod(anchor, s, today, state.methods));
     return m ? (
       <>
         <MethodMark m={m} size={14} />

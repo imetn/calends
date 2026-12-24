@@ -132,9 +132,9 @@
     },
     "noMethod": {
       "title": {
-        "other": "{count} gói đăng ký chưa có phương thức thanh toán"
+        "other": "{count} gói đăng ký cần phương thức thanh toán"
       },
-      "body": "Hãy thêm để dự báo số dư và thống kê theo phương thức được đầy đủ."
+      "body": "Có khoản thu tự động sắp tới chưa được chỉ định phương thức thanh toán."
     },
     "top": {
       "title": "{name} là gói đăng ký đắt nhất của bạn",

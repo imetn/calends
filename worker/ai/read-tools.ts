@@ -41,7 +41,7 @@ import { searchAppStore } from '../appstore.ts';
 import { resaleReport, filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
 import { objectSchema as obj } from '../../shared/tool-schema.ts';
 import { categoryCounts, categoryList } from '../../shared/categories.ts';
-import { listHaystack } from '../../shared/list-scope.ts';
+import { listHaystack, listMethod } from '../../shared/list-scope.ts';
 import { resaleRows, resaleValue, resalesForChild, resalesOf } from '../../shared/perks.ts';
 import { perksOut, netCostOut } from './tool-views.ts';
 import { transferRows, transferredStop, transferSign, transfersOf, transferValue } from '../../shared/transfers.ts';
@@ -135,12 +135,12 @@ export const list_subscriptions: Tool = {
     status: {
       type: 'string',
       enum: ['active', 'trial', 'paused', 'ending', 'ended', 'terminated', 'upcoming', 'lifetime', 'live', 'all'],
-      default: 'live',
-      description: 'live = active+trial+ending+paused.',
+      description: 'live = active+trial+ending+paused. Defaults to all for method=none or needs_payment_method filters, live otherwise.',
     },
     kind: { type: 'string', enum: ['mine', 'share_owner', 'share_member', 'proxy', 'all'], default: 'all' },
     category: { type: 'string' },
-    method: { type: 'string', description: 'Payment method id or name.' },
+    method: LIST_FILTER.properties.method,
+    needs_payment_method: LIST_FILTER.properties.needs_payment_method,
     region: { type: 'string', description: 'ISO country code, e.g. TR.' },
     sort: { type: 'string', enum: ['next_charge', 'monthly_cost', 'name', 'start'], default: 'next_charge' },
     limit: { type: 'integer', default: 100 },
@@ -150,24 +150,18 @@ export const list_subscriptions: Tool = {
     const { st, today } = await state(ctx);
     const out = outCcy(st, a);
     const q = str(a.query)?.toLowerCase();
-    const status = str(a.status) ?? 'live';
-    const method = a.method ? methodRef(st, a.method) : undefined;
+    const none = str(a.method)?.toLowerCase() === 'none';
+    const status = str(a.status) ?? (none || a.needs_payment_method != null ? 'all' : 'live');
+    const method = !none && a.method ? methodRef(st, a.method) : undefined;
     let rows = st.subscriptions
-      .filter(
-        (s) =>
-          !q ||
-          listHaystack(st, s, today).includes(q) ||
-          s.account?.toLowerCase().includes(q) ||
-          st.methods
-            .find((m) => m.id === s.methodId)
-            ?.name.toLowerCase()
-            .includes(q),
-      )
+      .filter((s) => !none || (!s.proxy && listMethod(s, today, st.methods) === 'none'))
+      .filter((s) => !q || listHaystack(st, s, today).includes(q) || s.account?.toLowerCase().includes(q))
       .map((s) => row(st, s, today, out))
       .filter((r) => status === 'all' || (status === 'live' ? ['active', 'trial', 'ending', 'paused'].includes(r.status) : r.status === status))
       .filter((r) => !a.kind || a.kind === 'all' || r.kind === a.kind)
       .filter((r) => !a.category || r.category === a.category)
       .filter((r) => !method || r.method_id === method)
+      .filter((r) => a.needs_payment_method == null || r.needs_payment_method === a.needs_payment_method)
       .filter((r) => !a.region || r.region === String(a.region).toUpperCase());
     const sort = str(a.sort) ?? 'next_charge';
     rows.sort((x, y) =>

@@ -140,10 +140,10 @@
     },
     "noMethod": {
       "title": {
-        "one": "{count} abonnement n’a pas de moyen de paiement",
-        "other": "{count} abonnements n’ont pas de moyen de paiement"
+        "one": "{count} abonnement nécessite un moyen de paiement",
+        "other": "{count} abonnements nécessitent un moyen de paiement"
       },
-      "body": "Ajoutez-en un pour des prévisions de solde et des statistiques par moyen de paiement complètes."
+      "body": "Il manque un moyen de paiement pour les prochains prélèvements automatiques."
     },
     "top": {
       "title": "{name} est votre abonnement le plus cher",

@@ -1,3 +1,5 @@
+import { missingMethods } from '../../../shared/payment-methods.ts';
+import { AssignMethodsSheet, type AssignmentPreview } from './AssignMethodsSheet.tsx';
 import { quoteUpdatedAt, subscriptionRates } from '../../../shared/metrics.ts';
 import { collectCurrencyOf } from '../../../shared/billing.ts';
 import { copyParts } from '../components/copy.tsx';
@@ -17,7 +19,7 @@ import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Icon } from '../components/icons.tsx';
 import { ask, LoadFailed, Sheet } from '../components/overlays.tsx';
 import { ClearablePreview, LinkInput, Toggle } from '../components/inputs.tsx';
-import { adoptRestored, api, logout, refreshFx, rotateIcs, saveSettings, saveSub, syncFx } from '../store.ts';
+import { adoptRestored, api, logout, refreshFx, rotateIcs, saveSettings, syncFx } from '../store.ts';
 import { backupFilesUrl, putBlobs, readBackupZip } from '../files.ts';
 import { copyText, run, toast } from '../toast.ts';
 import { compressSiteAvatar } from '../handoff.ts';
@@ -166,8 +168,14 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
     useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  // 只补没有分段、也不是代付的订阅：分段的每段各有支付方式，代付用的是别人的钱
-  const unassigned = state.subscriptions.filter((x) => !x.methodId && !x.phases?.length && !x.proxy);
+  const unassigned = useMemo(() => missingMethods(state, today), [state, today]);
+  const defaultMethod = state.methods.find((m) => m.id === s.defaultMethodId);
+  const [assignment, setAssignment] = useState<AssignmentPreview | null>(null);
+  const { rev } = state;
+  const previewAssignment =
+    defaultMethod && rev !== undefined && !state.readonly
+      ? () => setAssignment({ method: defaultMethod, rev, today, rows: unassigned, subscriptions: state.subscriptions })
+      : undefined;
   const [preview, setPreview] = useState<Preview | null>(null);
   const [name, setName] = useState(s.displayName);
   const [ics, setIcs] = useState(false);
@@ -552,19 +560,9 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           <Cell label={t('settings.books.defaultMethod')}>
             <MethodPicker methods={state.methods} value={s.defaultMethodId} onChange={(id) => run(() => saveSettings({ defaultMethodId: id }))} />
           </Cell>
-          {s.defaultMethodId && unassigned.length > 0 && (
-            <Cell
-              label={t('settings.books.unassigned', { count: unassigned.length })}
-              onClick={() =>
-                run(
-                  async () => {
-                    for (const x of unassigned) await saveSub({ ...x, methodId: s.defaultMethodId });
-                  },
-                  t('settings.books.assignAllDone', { count: unassigned.length }),
-                )
-              }
-            >
-              <span style={{ color: 'var(--accent)' }}>{t('settings.books.assignAll')}</span>
+          {unassigned.length > 0 && (
+            <Cell label={t('core.insight.noMethod.title', { count: unassigned.length })} onClick={previewAssignment}>
+              {previewAssignment && <span style={{ color: 'var(--accent)' }}>{t('settings.books.preview')}</span>}
             </Cell>
           )}
           <Cell label={t('settings.books.collectCurrency')}>
@@ -710,6 +708,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           }}
         />
       )}
+      {assignment && <AssignMethodsSheet preview={assignment} onClose={() => setAssignment(null)} />}
       {restoring && (
         <Sheet
           narrow

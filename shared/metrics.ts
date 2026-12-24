@@ -1,3 +1,4 @@
+import { missingMethods } from './payment-methods.ts';
 import { amountTotal, convertedTotal, formatTotal, chargeTotal, emptyTotal, scaleTotal, sumTotals, type FxTotal } from './fx-total.ts';
 // 把个人订阅当成一家「反向 SaaS 公司」来做财报：MRR 走势、月度变动、权责发生制、预付余值、退订省下的钱。
 // MRR 与退订省钱按当前汇率；历史现金、停用损失按发生日汇率。
@@ -899,8 +900,8 @@ export function insights(state: AppState, today: string): Insight[] {
     });
   }
 
-  // 7. 未指定支付方式（附赠的免费权益不需要绑定支付方式，不报缺失）
-  const noMethod = live.filter((s) => !s.methodId && !isFreeBundlePhase(currentPhase(s, today)));
+  // 7. 待补支付方式，多个阶段缺卡也只算一个订阅。
+  const noMethod = missingMethods(state, today).map(({ sub }) => sub);
   if (noMethod.length)
     out.push({
       id: 'nomethod',

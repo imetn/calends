@@ -7,7 +7,7 @@
   "runwayGroup": "Thời gian dùng của số dư",
   "family": "Gói chia sẻ",
   "familyCount": "{count}",
-  "unassigned": "Chưa có phương thức thanh toán\n{count}",
+  "unassigned": "Cần phương thức thanh toán\n{count}",
   "runway": {
     "drain": "Khoảng {amount}/tháng",
     "scale": { "today": "Hôm nay", "m3": "3 tháng", "m6": "6 tháng", "m9": "9 tháng", "y1": "1 năm" },

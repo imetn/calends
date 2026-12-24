@@ -11986,6 +11986,21 @@ img.mm-flag {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.assign-phase .rv-period-l {
+  overflow-wrap: anywhere;
+}
+.assign-charges {
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  font-size: var(--fs-1);
+}
+.assign-charges strong {
+  color: var(--label);
+  font-weight: 500;
+  font-size: var(--fs-2);
+  margin-inline-start: 4px;
+}
 .rv-period.lost .rv-period-l > span {
   color: var(--orange);
 }

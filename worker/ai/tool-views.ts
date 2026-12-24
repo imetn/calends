@@ -1,3 +1,4 @@
+import { missingMethodPhases } from '../../shared/payment-methods.ts';
 import { netCost } from '../../shared/transfers.ts';
 import { perkStatus, resalesForPerk, resaleValue } from '../../shared/perks.ts';
 import { sumTotals, amountTotal, chargesTotal, dueTotal, type FxTotal } from '../../shared/fx-total.ts';
@@ -222,6 +223,7 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
   const cur = currentPhase(view, today);
   const next = nextCharge(view, today);
   const up = upcomingPhaseOut(view, today);
+  const missing = missingMethodPhases(view, today, st.methods);
   // 换区后旧阶段还在跑：每月成本按并行各段之和，另列出同时进行的旧阶段
   const monthly = monthlyGross(view, today, st.fx);
   const parallel = view.phases?.length ? activePhases(view, today).filter((v) => v.start !== cur.start) : [];
@@ -264,6 +266,18 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
     last_charge: lastCharge(view, today) ?? null,
     method: st.methods.find((m) => m.id === cur.methodId)?.name ?? null,
     method_id: cur.methodId ?? null,
+    needs_payment_method: missing.length > 0,
+    ...(missing.length
+      ? {
+          missing_payment_method_phases: missing.map((p) => ({
+            start: p.start,
+            end: p.end ?? null,
+            next_charge: p.date,
+            amount: p.amount,
+            currency: p.currency,
+          })),
+        }
+      : {}),
     region: cur.region ?? null,
     start: s.start,
     estimate_from: s.estimateFrom ?? null,

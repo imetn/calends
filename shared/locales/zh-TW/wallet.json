@@ -7,7 +7,7 @@
   "runwayGroup": "餘額續航",
   "family": "共享與分攤",
   "familyCount": "{count} 個",
-  "unassigned": "未指定付款方式\n{count}",
+  "unassigned": "待補付款方式\n{count}",
   "runway": {
     "drain": "每月約扣 {amount}",
     "scale": { "today": "今天", "m3": "3 個月", "m6": "半年", "m9": "9 個月", "y1": "1 年" },

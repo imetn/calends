@@ -68,16 +68,13 @@
   "books": {
     "title": "Comptabilité",
     "defaultMethod": "Moyen de paiement par défaut",
-    "unassigned": {
-      "one": "{count} abonnement n’a pas de moyen de paiement",
-      "other": "{count} abonnements n’ont pas de moyen de paiement"
-    },
     "assignAllDone": {
       "one": "{count} abonnement associé au moyen de paiement par défaut",
       "other": "{count} abonnements associés au moyen de paiement par défaut"
     },
-    "assignAll": "Utiliser le défaut pour tous",
-    "collectCurrency": "Devise des abonnements partagés"
+    "collectCurrency": "Devise des abonnements partagés",
+    "preview": "Vérifier",
+    "history": "Ce moyen sera aussi attribué aux prélèvements passés de cette période sans moyen spécifique. Le solde estimé peut changer."
   },
   "fx": {
     "title": "Taux de change",

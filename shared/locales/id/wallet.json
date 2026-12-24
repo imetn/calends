@@ -7,7 +7,7 @@
   "runwayGroup": "Daya tahan saldo",
   "family": "Paket bersama",
   "familyCount": "{count}",
-  "unassigned": "Tanpa metode pembayaran\n{count}",
+  "unassigned": "Perlu metode pembayaran\n{count}",
   "runway": {
     "drain": "Sekitar {amount}/bln",
     "scale": { "today": "Hari ini", "m3": "3 bln", "m6": "6 bln", "m9": "9 bln", "y1": "1 thn" },

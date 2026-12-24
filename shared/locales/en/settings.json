@@ -68,16 +68,13 @@
   "books": {
     "title": "Bookkeeping",
     "defaultMethod": "Default payment method",
-    "unassigned": {
-      "one": "{count} subscription has no payment method",
-      "other": "{count} subscriptions have no payment method"
-    },
     "assignAllDone": {
       "one": "Set {count} subscription to the default payment method",
       "other": "Set {count} subscriptions to the default payment method"
     },
-    "assignAll": "Use default for all",
-    "collectCurrency": "Shared plan currency"
+    "collectCurrency": "Shared plan currency",
+    "preview": "Review",
+    "history": "Earlier charges in this phase without their own payment method will also use this one. This may affect the estimated balance."
   },
   "fx": {
     "title": "Exchange rates",
