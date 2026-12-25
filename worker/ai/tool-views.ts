@@ -33,6 +33,7 @@ import {
 } from '../../shared/billing.ts';
 import { currentContract } from '../../shared/contract.ts';
 import { bundleSource, bundleView, childrenOf, displayCycle, followsParent } from '../../shared/bundle.ts';
+import { paymentRouteAt } from '../../shared/payment-chain.ts';
 import { chargeBaseOrNaN, toBaseOrNaN } from '../../shared/fx.ts';
 import { type LedgerPeriod } from '../../shared/receivables.ts';
 import { personAmounts, type PersonLedger } from '../../shared/people.ts';
@@ -264,8 +265,10 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
     })(),
     ...contractView(view, today),
     last_charge: lastCharge(view, today) ?? null,
-    method: st.methods.find((m) => m.id === cur.methodId)?.name ?? null,
-    method_id: cur.methodId ?? null,
+    method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).methodId)?.name ?? null,
+    method_id: paymentRouteAt(cur, today).methodId ?? null,
+    funding_method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).fundingMethodId)?.name ?? null,
+    funding_method_id: paymentRouteAt(cur, today).fundingMethodId ?? null,
     needs_payment_method: missing.length > 0,
     ...(missing.length
       ? {

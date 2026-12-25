@@ -142,7 +142,8 @@
     "prepaid": "Mağaza bakiyesi",
     "phone": "Hat bakiyesi",
     "crypto": "Kripto kart",
-    "other": "Diğer"
+    "other": "Diğer",
+    "applepay": "Apple Pay"
   },
   "network": {
     "unionpay": "UnionPay"

@@ -35,6 +35,8 @@ export interface Payment {
   settled?: { amount: number; currency: string };
   /** 这一笔单独用的支付方式；缺省为所属阶段的支付方式（偶尔换卡扣了一次时填） */
   methodId?: string;
+  /** 当 methodId 为中间通道（App Store / Apple Pay / 微信 / PayPal 等）时，这一笔实际扣款的底层资金卡；缺省随阶段路由 */
+  fundingMethodId?: string;
   /** 资金拆分：一笔订单由多个来源合付（PayPal 168.05 + 余额 10.75）；金额为订阅币种，合计等于 amount；有它时不填 methodId */
   funding?: FundingPart[];
   /** 提前续费结清的那一期原到期日：下次扣款日因此顺延一期，删除这笔时据此恢复；记账时自动写入 */
@@ -99,6 +101,14 @@ export interface PricePoint {
   /** 自该日起生效 */
   from: string;
   amount: number;
+}
+
+/** 支付路由变更点：像 priceHistory 一样记录某日起换绑卡或换扣款方式，确保历史扣款统计不被改乱 */
+export interface PaymentRoutePoint {
+  /** 自该日起生效（含当天）YYYY-MM-DD */
+  from: string;
+  methodId?: string;
+  fundingMethodId?: string;
 }
 
 export interface MemberFeePoint {
@@ -360,6 +370,10 @@ export interface Phase extends RenewalRules {
   /** 付费方式：缺省为先付费；postpaid 为后付费，每期结束时按刚用完的那一期出账单 */
   billing?: 'postpaid';
   methodId?: string;
+  /** 当 methodId 为中间通道（App Store / Apple Pay / 微信 / PayPal 等）时，实际兜底或扣款的底层资金来源 */
+  fundingMethodId?: string;
+  /** 支付路由按生效日历史：换绑资金卡时按日期切分，不拆阶段、不改乱历史统计 */
+  paymentHistory?: PaymentRoutePoint[];
   region?: string;
   priceHistory?: PricePoint[];
   intro?: { price: number; until: string };
@@ -411,6 +425,10 @@ export interface Subscription extends RenewalRules {
   /** 已结束的暂停：from（暂停日）起、to（恢复日）前不推算扣款；实际扣款记录不受影响 */
   pauses?: Array<{ from: string; to: string }>;
   methodId?: string;
+  /** 当 methodId 为中间通道时，实际兜底或扣款的底层资金来源；有阶段时镜像最后一个阶段 */
+  fundingMethodId?: string;
+  /** 支付路由按生效日历史；无阶段时存在顶层，有阶段时存在各阶段里 */
+  paymentHistory?: PaymentRoutePoint[];
   /** App Store 区域等，例如 TR、NG */
   region?: string;
   share?: Share;
@@ -466,8 +484,9 @@ export type MethodKind =
   | 'alipay'
   | 'wechat'
   | 'paypal'
-  | 'appstore' // App Store 余额 / 礼品卡
-  | 'googleplay' // Google Play 余额
+  | 'applepay' // Apple Pay 纯扣款通道，背后刷绑定的卡
+  | 'appstore' // App Store 账号（可有礼品卡余额，也可绑卡）
+  | 'googleplay' // Google Play 账号（可有余额，也可绑卡）
   | 'giftcard'
   | 'prepaid' // 商家账户余额：先充值，扣费从余额里走（如 Uzuma）
   | 'phone' // 手机话费余额，如 SMART Load
@@ -512,6 +531,17 @@ export interface PaymentMethod {
   url?: string;
   /** 充值记录：充进多少（账户币种），以及实际花了多少（如买礼品卡的人民币成本） */
   topUps?: TopUp[];
+  /**
+   * 通道默认资金来源（仅作新建或切换订阅选中此通道时的快捷预填，不参与历史账务的隐式推导）。
+   * 只能指向已存在的支付方式，不能指自己或成环；公开页不下发。
+   */
+  defaultFundingId?: string;
+  /**
+   * 通道自有余额不足时的扣款策略（同时设有余额与底层资金卡时生效）：
+   * 缺省 / 'split' 先扣光余额、差额刷卡（App Store / PayPal 常见）；
+   * 'whole' 余额不足该笔时余额不动、整笔金额走底层卡（部分微信/支付宝免密场景）。
+   */
+  balanceShortfallMode?: 'split' | 'whole';
 }
 
 export interface TopUp {
@@ -648,6 +678,9 @@ export interface AppState {
 }
 
 export const BALANCE_KINDS: MethodKind[] = ['appstore', 'googleplay', 'giftcard', 'prepaid', 'phone', 'paypal', 'alipay', 'wechat', 'crypto'];
+
+/** 可作为中间扣款通道的类型：可挂载底层资金卡（其中 applepay 为纯通道无余额，其余可兼有余额与底层卡） */
+export const CHANNEL_KINDS: MethodKind[] = ['appstore', 'googleplay', 'applepay', 'paypal', 'alipay', 'wechat'];
 
 /** 头像地址：没设置时用产品图标 */
 export const avatarOf = (s: Pick<Settings, 'avatar'>) => s.avatar || '/icons/logo.svg';

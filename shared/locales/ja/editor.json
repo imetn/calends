@@ -115,7 +115,15 @@
     "renewal": "更新方式",
     "originalDue": "元の日付",
     "alignedDue": "開始日基準",
-    "manualDue": "現在の期限"
+    "manualDue": "現在の期限",
+    "fundingMethod": "Funding card",
+    "fundingMethodNone": "Account balance only / none",
+    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
+    "routeChangeMode": "Payment switch",
+    "routeChangeFrom": "Switch from date",
+    "routeChangeReplace": "Correct current",
+    "routeChangeDate": "Effective date",
+    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
   },
   "share": {
     "none": "自分だけ",

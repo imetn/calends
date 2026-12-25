@@ -36,6 +36,7 @@ import {
 } from './billing.ts';
 import { bundleView, isFreeBundlePhase } from './bundle.ts';
 import type { BundleLink, Cycle, Payment, Phase, PricePoint, Stop, Subscription, RenewalRules } from './types.ts';
+import { appendRouteHistory, paymentRouteAt, type PaymentRoute } from './payment-chain.ts';
 import { t } from './i18n.ts';
 import { applyFields } from './ledger-edit.ts';
 import { currencyDecimals } from './format.ts';
@@ -46,6 +47,7 @@ export interface PlanChange extends RenewalRules {
   cycle: Cycle;
   billing?: 'postpaid';
   methodId?: string;
+  fundingMethodId?: string;
   region?: string;
   note?: string;
   /** 只是计划，还没确定 */
@@ -72,6 +74,8 @@ function fromTop(s: Subscription, start: string): Phase {
     cycle: s.cycle,
     billing: s.billing,
     methodId: s.methodId,
+    fundingMethodId: s.fundingMethodId,
+    paymentHistory: s.paymentHistory,
     region: s.region,
     priceHistory: s.priceHistory,
     intro: s.intro,
@@ -102,6 +106,8 @@ function phaseToTop(s: Subscription, p: Phase): Subscription {
     cycle: p.cycle,
     billing: p.billing,
     methodId: p.methodId,
+    fundingMethodId: p.fundingMethodId,
+    paymentHistory: p.paymentHistory,
     region: p.region,
     priceHistory: p.priceHistory,
     intro: p.intro,
@@ -131,6 +137,8 @@ function phaseBase(sub: Subscription): Subscription {
     stop: undefined,
     billing: undefined,
     methodId: undefined,
+    fundingMethodId: undefined,
+    paymentHistory: undefined,
     region: undefined,
     priceHistory: undefined,
     intro: undefined,
@@ -158,6 +166,7 @@ function mirror(s: Subscription, phases: Phase[]): Subscription {
     cycle: last.cycle,
     billing: last.billing,
     methodId: last.methodId,
+    fundingMethodId: last.fundingMethodId,
     region: last.region,
     renewal: last.renewal,
     chargeLeadDays: last.chargeLeadDays,
@@ -170,6 +179,7 @@ function mirror(s: Subscription, phases: Phase[]): Subscription {
     bundleAvail: undefined,
 
     priceHistory: undefined,
+    paymentHistory: undefined,
     // 首期优惠、赠送时长跟着最后一段走，编辑表单才能看到并修改；计费只读阶段，不会重复生效
     intro: last.intro,
     bonus: last.bonus,
@@ -494,6 +504,8 @@ export function toEditForm(s: Subscription, today: string): Subscription {
     cycle: p.cycle,
     billing: p.billing,
     methodId: p.methodId,
+    fundingMethodId: p.fundingMethodId,
+    paymentHistory: p.paymentHistory,
     region: p.region,
     renewal: p.renewal,
     chargeLeadDays: p.chargeLeadDays,
@@ -521,6 +533,8 @@ export function syncPhase(s: Subscription, today: string): Subscription {
     cycle: s.cycle,
     billing: s.billing,
     methodId: s.methodId,
+    fundingMethodId: s.fundingMethodId,
+    paymentHistory: s.paymentHistory,
     region: s.region,
     renewal: s.renewal,
     chargeLeadDays: s.chargeLeadDays,
@@ -1005,6 +1019,59 @@ export function savePayment(
   const error = subError(next, subs);
   if (error) throw new Error(error);
   return next;
+}
+
+/** 从 from 起变更当前阶段的支付路由（通道 / 底层资金卡），写入 paymentHistory 保护历史统计 */
+export function changePaymentRoute(s: Subscription, from: string, next: PaymentRoute, today: string): Subscription {
+  if (!validDay(from)) throw new Error(t('mcp.error.notDate', { what: 'from' }));
+  if (!s.phases?.length) {
+    const updated = appendRouteHistory(s, from, next);
+    return {
+      ...s,
+      methodId: updated.methodId,
+      fundingMethodId: updated.fundingMethodId,
+      paymentHistory: updated.paymentHistory,
+    };
+  }
+  const phases = phasesOf(s);
+  const idx = editIndex(phases, today);
+  const target = phases[idx];
+  const updated = appendRouteHistory(target, from, next);
+  phases[idx] = {
+    ...target,
+    methodId: updated.methodId,
+    fundingMethodId: updated.fundingMethodId,
+    paymentHistory: updated.paymentHistory,
+  };
+  return mirror(s, phases);
+}
+
+/**
+ * 批量换绑资金卡：把选中的订阅从 from 日起统一切换底层资金卡（或直刷卡）；
+ * 若原订阅是经通道扣款（有 fundingMethodId 或 methodId 为通道），则保持通道不变、仅换 fundingMethodId；
+ * 若原订阅是直接刷旧卡（无通道），则从 from 日起切换 methodId 到新卡。
+ * 历史扣款按 paymentHistory 完整保留旧卡归属，绝不篡改。
+ */
+export function batchRebindFunding(
+  subs: readonly Subscription[],
+  selectedIds: ReadonlySet<string>,
+  from: string,
+  nextFundingId: string | undefined,
+  today: string,
+  channelIds?: ReadonlySet<string>,
+): Subscription[] {
+  const updated: Subscription[] = [];
+  for (const s of subs) {
+    if (!selectedIds.has(s.id)) continue;
+    const cur = currentPhase(s, today);
+    const route = paymentRouteAt(cur, today);
+    const isViaChannel = !!route.fundingMethodId || (!!route.methodId && !!channelIds?.has(route.methodId));
+    const nextRoute: PaymentRoute = isViaChannel
+      ? { methodId: route.methodId, fundingMethodId: nextFundingId === route.methodId ? undefined : nextFundingId }
+      : { methodId: nextFundingId, fundingMethodId: undefined };
+    updated.push(changePaymentRoute(s, from, nextRoute, today));
+  }
+  return updated;
 }
 
 /**

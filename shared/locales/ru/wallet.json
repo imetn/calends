@@ -1,6 +1,11 @@
 {
   "title": "Кошелёк",
-  "sub": { "one": "{count} способ оплаты", "few": "{count} способа оплаты", "many": "{count} способов оплаты", "other": "{count} способа оплаты" },
+  "sub": {
+    "one": "{count} способ оплаты",
+    "few": "{count} способа оплаты",
+    "many": "{count} способов оплаты",
+    "other": "{count} способа оплаты"
+  },
   "subDrag": {
     "one": "{count} способ оплаты\nПеретаскивайте карты, чтобы изменить порядок",
     "few": "{count} способа оплаты\nПеретаскивайте карты, чтобы изменить порядок",
@@ -15,19 +20,40 @@
   "unassigned": "Нужен способ оплаты\n{count}",
   "runway": {
     "drain": "Около {amount}/мес.",
-    "scale": { "today": "Сегодня", "m3": "3 мес.", "m6": "6 мес.", "m9": "9 мес.", "y1": "1 год" },
+    "scale": {
+      "today": "Сегодня",
+      "m3": "3 мес.",
+      "m6": "6 мес.",
+      "m9": "9 мес.",
+      "y1": "1 год"
+    },
     "noSubs": "Нет привязанных платных подписок.",
     "shortNow": "Не хватит на {name} — {amount} {date} ({rel}). Пополните на {topup}, чтобы хватило на год.",
     "shortLater": "Хватит на {periods}, затем закончится до {name} {date} ({rel}). Пополните на {topup}, чтобы хватило на год.",
     "ok": "Хватит на ближайшие 3 года: {periods}.",
-    "periods": { "one": "{count} списание", "few": "{count} списания", "many": "{count} списаний", "other": "{count} списания" },
-    "projFoot": "Последующие списания не покрыты. Пополните на {amount}, чтобы хватило на год."
+    "periods": {
+      "one": "{count} списание",
+      "few": "{count} списания",
+      "many": "{count} списаний",
+      "other": "{count} списания"
+    },
+    "projFoot": "Последующие списания не покрыты. Пополните на {amount}, чтобы хватило на год.",
+    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
+    "depletesShort": "Depletes {date}, switches to {card}",
+    "viaTag": "Via {name}",
+    "splitNote": "{covered} from channel balance",
+    "spillToNote": "Balance exhausted; {amount} billed to {card}"
   },
   "card": {
     "cashback": "Кешбэк {pct}%",
     "balance": "Баланс",
     "monthlySpend": "В месяц",
-    "subs": { "one": "{count} подписка", "few": "{count} подписки", "many": "{count} подписок", "other": "{count} подписки" },
+    "subs": {
+      "one": "{count} подписка",
+      "few": "{count} подписки",
+      "many": "{count} подписок",
+      "other": "{count} подписки"
+    },
     "noCharges": "Нет списаний",
     "periodsLeft": {
       "one": "Осталось {count} списание",
@@ -37,7 +63,11 @@
     },
     "low": "Не хватает",
     "enough": "Хватает",
-    "noBalance": "Баланс не указан"
+    "noBalance": "Баланс не указан",
+    "viaChannel": "Via channel",
+    "defaultFunding": "Default {name}",
+    "fundingCount": "{count} funding cards",
+    "viaCount": "{count} via channel"
   },
   "sheet": {
     "topup": "Пополнить / изменить баланс",
@@ -49,7 +79,15 @@
     "forfeit": "Сгорит при истечении",
     "linked": "Привязанные подписки\n{count}",
     "none": "Нет",
-    "notes": "Заметки"
+    "notes": "Заметки",
+    "defaultFunding": "Default funding card",
+    "fundingCards": "Funding cards",
+    "viaChannel": "Via {name}",
+    "directSubs": "Direct charges\n{count}",
+    "channelSubs": "Via {name}\n{count}",
+    "selfFunded": "Balance only",
+    "rebind": "Rebind funding card",
+    "rebindAction": "Rebind"
   },
   "topup": {
     "toastAdd": "Пополнение записано",
@@ -114,9 +152,21 @@
     "nextCharge": "{name} ({amount}) {date} тоже спишется с этого баланса, останется {after}. Если уже списано, сначала запишите платёж.",
     "todayIncluded": "Сегодняшний платёж {name} ({amount}) считается уже учтённым в этом балансе. Если он ещё не списан, обновите баланс завтра.",
     "lowAlert": "Оповещение о низком балансе",
-    "lowAlertOpt": { "one": "За {count} день", "few": "За {count} дня", "many": "За {count} дней", "other": "За {count} дня" },
+    "lowAlertOpt": {
+      "one": "За {count} день",
+      "few": "За {count} дня",
+      "many": "За {count} дней",
+      "other": "За {count} дня"
+    },
     "lowAlertAria": "Оповещение о балансе",
-    "notes": "Заметки"
+    "notes": "Заметки",
+    "defaultFunding": "Default funding card",
+    "defaultFundingNone": "None",
+    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
+    "shortfallMode": "When balance is short",
+    "shortfallSplit": "Split remainder",
+    "shortfallWhole": "Charge full amount",
+    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
   },
   "logo": {
     "uploaded": "Загружен",
@@ -145,6 +195,30 @@
     "isDefault": "Это способ оплаты по умолчанию для новых подписок.",
     "moveTo": "Перенести ссылки на",
     "clear": "Очистить (без способа оплаты)",
-    "clearHint": "Тарифы с ним останутся без способа оплаты; списания, записанные на него, будут следовать своему тарифу. Разделённые платежи с ним перестанут быть разделёнными."
+    "clearHint": "Тарифы с ним останутся без способа оплаты; списания, записанные на него, будут следовать своему тарифу. Разделённые платежи с ним перестанут быть разделёнными.",
+    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
+    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+  },
+  "view": {
+    "cards": "Cards",
+    "chains": "Chains"
+  },
+  "rebind": {
+    "title": "Rebind funding card",
+    "target": "New funding card",
+    "effective": "Effective from",
+    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
+    "updateDefault": "Also set as default funding card for {name}",
+    "subs": "Subscriptions to switch\n{count}",
+    "none": "No active subscriptions to rebind",
+    "submit": "Rebind {count} subscriptions",
+    "saved": "Rebound {count} subscriptions"
+  },
+  "chain": {
+    "cards": "Funding cards & accounts",
+    "standalone": "Standalone accounts",
+    "direct": "Direct",
+    "monthlyOut": "{amount}/mo",
+    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card."
   }
 }

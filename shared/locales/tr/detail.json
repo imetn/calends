@@ -42,7 +42,10 @@
     "region": "Bölge",
     "period": "Dönem",
     "present": "bugün",
-    "endedUnknown": "Sona erdi; tarih bilinmiyor"
+    "endedUnknown": "Sona erdi; tarih bilinmiyor",
+    "fundingRoute": "Payment route",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "Card switches"
   },
   "up": {
     "planned": "Planlanan değişiklik\nonaylanmadı",

@@ -18,6 +18,7 @@ import {
   effectiveStatus,
   nextRenewals,
   type Charge,
+  chargeFundingMethodId,
   chargeMethodId,
   isStopped,
 } from '../../../shared/billing.ts';
@@ -297,7 +298,10 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
                           <span className="cal-dc-main">
                             <b>{sub.name}</b>
                             <span className="cal-dc-meta">
-                              <PayBadge m={state.methods.find((m) => m.id === chargeMethodId(c))} />
+                              <PayBadge
+                                m={state.methods.find((m) => m.id === chargeMethodId(c))}
+                                funding={state.methods.find((m) => m.id === chargeFundingMethodId(c))}
+                              />
                               <RegionTag
                                 cc={subRegion(
                                   c.sub,

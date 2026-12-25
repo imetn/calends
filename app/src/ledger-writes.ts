@@ -156,10 +156,14 @@ export function createLedgerWrites(
     await write(
       (s) => {
         const d = deleteMethodData(s, id, into);
-        return withSubs({ ...s, methods: s.methods.filter((x) => x.id !== id), settings: d.settings }, d.subscriptions);
+        const moved = new Map(d.methods.map((m) => [m.id, m]));
+        return withSubs({ ...s, methods: s.methods.filter((x) => x.id !== id).map((x) => moved.get(x.id) ?? x), settings: d.settings }, d.subscriptions);
       },
-      () => api<{ subscriptions: Subscription[] }>(`/api/methods/${id}${query}`, { method: 'DELETE' }),
-      (s, r) => withSubs(s, r.subscriptions),
+      () => api<{ subscriptions: Subscription[]; methods?: PaymentMethod[] }>(`/api/methods/${id}${query}`, { method: 'DELETE' }),
+      (s, r) => {
+        const moved = new Map((r.methods ?? []).map((m) => [m.id, m]));
+        return withSubs({ ...s, methods: s.methods.map((x) => moved.get(x.id) ?? x) }, r.subscriptions);
+      },
     );
   }
 

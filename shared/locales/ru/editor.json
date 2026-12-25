@@ -130,7 +130,15 @@
     "renewal": "Продление",
     "originalDue": "Исходная дата",
     "alignedDue": "От даты начала",
-    "manualDue": "Текущий срок до"
+    "manualDue": "Текущий срок до",
+    "fundingMethod": "Funding card",
+    "fundingMethodNone": "Account balance only / none",
+    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
+    "routeChangeMode": "Payment switch",
+    "routeChangeFrom": "Switch from date",
+    "routeChangeReplace": "Correct current",
+    "routeChangeDate": "Effective date",
+    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
   },
   "share": {
     "none": "Только я",

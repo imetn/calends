@@ -124,7 +124,8 @@
     "prepaid": "商家余额",
     "phone": "手机话费",
     "crypto": "加密卡",
-    "other": "其他"
+    "other": "其他",
+    "applepay": "Apple Pay"
   },
   "network": {
     "unionpay": "银联"

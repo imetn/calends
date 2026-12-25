@@ -42,7 +42,10 @@
     "region": "지역",
     "period": "구독 기간",
     "present": "현재",
-    "endedUnknown": "종료됨, 종료일 미상"
+    "endedUnknown": "종료됨, 종료일 미상",
+    "fundingRoute": "Payment route",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "Card switches"
   },
   "up": {
     "planned": "변경 예정\n미확정",

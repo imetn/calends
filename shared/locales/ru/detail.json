@@ -42,7 +42,10 @@
     "region": "Регион",
     "period": "Период",
     "present": "сейчас",
-    "endedUnknown": "Завершено; дата неизвестна"
+    "endedUnknown": "Завершено; дата неизвестна",
+    "fundingRoute": "Payment route",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "Card switches"
   },
   "up": {
     "planned": "Запланированное изменение\nне подтверждено",

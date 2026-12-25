@@ -193,7 +193,9 @@
   "flow": {
     "title": "Geldfluss",
     "showPercent": "Prozente anzeigen",
-    "showAmount": "Beträge anzeigen"
+    "showAmount": "Beträge anzeigen",
+    "basisFunding": "By funding card",
+    "basisChannel": "By channel"
   },
   "profile": {
     "title": "Ausgabenmix",

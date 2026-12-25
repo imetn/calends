@@ -42,7 +42,10 @@
     "region": "Khu vực",
     "period": "Thời gian",
     "present": "nay",
-    "endedUnknown": "Đã kết thúc; chưa rõ ngày"
+    "endedUnknown": "Đã kết thúc; chưa rõ ngày",
+    "fundingRoute": "Payment route",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "Card switches"
   },
   "up": {
     "planned": "Dự định thay đổi\nchưa xác nhận",

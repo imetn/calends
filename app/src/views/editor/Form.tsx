@@ -37,6 +37,11 @@ export function Form({
   up,
   linked,
   setLinked,
+  initialRoute,
+  routeMode,
+  setRouteMode,
+  routeFrom,
+  setRouteFrom,
   state,
   today,
   history,
@@ -51,13 +56,35 @@ export function Form({
   up: (p: Partial<Subscription> | ((prev: Subscription) => Partial<Subscription>)) => void;
   linked: LinkedPlan;
   setLinked: (value: LinkedPlan | ((prev: LinkedPlan) => LinkedPlan)) => void;
+  initialRoute?: { methodId?: string; fundingMethodId?: string };
+  routeMode?: 'from' | 'replace';
+  setRouteMode?: (v: 'from' | 'replace') => void;
+  routeFrom?: string;
+  setRouteFrom?: (v: string) => void;
   state: AppState;
   today: string;
   history?: ReactNode;
   onIconBusy?: (busy: boolean) => void;
   onStart: (start: string, nextStart: string) => void;
 }) {
-  const context = useEditorFields({ isNew, stop, setStop, f, setF, up, linked, setLinked, state, today, history });
+  const context = useEditorFields({
+    isNew,
+    stop,
+    setStop,
+    f,
+    setF,
+    up,
+    linked,
+    setLinked,
+    initialRoute,
+    routeMode,
+    setRouteMode,
+    routeFrom,
+    setRouteFrom,
+    state,
+    today,
+    history,
+  });
   const pick = useIconUpload(up);
   useEffect(() => {
     onIconBusy?.(pick.busy);

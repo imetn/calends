@@ -107,7 +107,15 @@
     "renewal": "續訂方式",
     "originalDue": "原日期",
     "alignedDue": "按開始日期",
-    "manualDue": "目前到期日"
+    "manualDue": "目前到期日",
+    "fundingMethod": "扣款資金卡",
+    "fundingMethodNone": "僅用此帳戶餘額 / 不指定",
+    "fundingHint": "經由 {channel} 扣款，餘額不足或無餘額時由這張卡出錢。",
+    "routeChangeMode": "支付方式變更",
+    "routeChangeFrom": "自某日起換卡",
+    "routeChangeReplace": "修正目前紀錄",
+    "routeChangeDate": "換卡生效日",
+    "routeChangeHint": "保留生效日之前的歷史歸屬，僅後續扣款改歸新卡。"
   },
   "share": {
     "none": "自用",

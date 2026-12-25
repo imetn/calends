@@ -20,15 +20,18 @@ const updatedHashes: Record<string, string> = {
   save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',
   batch_update_subscriptions: '1b9757810321b2fc3622a94813d0df7d7005bc33acef302358d0fe5d45445d73',
   get_subscription: '2f578e2b0601afaa5556a0338c60a14491c8fdb79f6a56cfc0e3b906c79a6ddf',
-  create_subscription: 'bb4a0044312fb3ffd5dbda4df201b0c31df61578f2ca7d8c4b3a707943a263b9',
+  create_subscription: 'e08a3aba642a9605d7e6a1cb2230e18b55238d0981296414bd4b2e367a07b313',
   list_subscriptions: 'daa13cef81e5d4dc85b2ff893ccec2a584795f3df6cd79e21ad06ec40747dddd',
-  save_subscription: '4f332e2bdbe25f9e73f47d6b6d58fae91680016ff91450abed0b39ff6812e3a7',
-  update_subscription: 'ea1240d675962bfcec717c9fddd49f8337916f3ab324e127a8947939a2eade1d',
+  save_subscription: '0022abc9c0b4356503a5a1b5e477eee7e2235e57a5866ebd984aa974a7106f01',
+  update_subscription: '37539f3986f7751a0cc06f73f0172c087c63ae9fcfc9e81eb9953304cea9de3b',
   change_plan: '390d10ad2f925a2531f29ad9a739fa0d48ca90c36b5bc9d29c53b3af84a536d8',
   record_payment: 'e3e5aaa454f7d675798fb9dc74d42185d9addf0f024f1bc56bc5edfa149c69cf',
   spending_stats: '6237a3f461b17fc8a9010920d15769e53059017def5072a521d1764cce09ea27',
   get_insights: 'dd7078afff21208623104beafa2fe7b5c84bad31f7fc1bcc00fd34c41e72f993',
   record_resale: 'a4e9e42866b0ade30be16a3fd34a2c85a4f30c51e45bee030d12de9ac8eaca82',
+  // 支付链路与瀑布流续航（#66）：支付方式支持默认资金卡、余额不足扣款策略与关联订阅
+  update_payment_method: 'ce06d315535d8dd6a751f90c9d20b2215806ec641a6a5f1c74128d72c7607899',
+  list_payment_methods: '40157e5cd9a909cb0182b8d8283d7f15c8b0820563236fc2e05cc1a064459643',
 };
 const originalNames = frozen.catalogue.map((r: unknown[]) => r[0]);
 originalNames.splice(originalNames.indexOf('update_subscription') + 1, 0, 'batch_update_subscriptions');

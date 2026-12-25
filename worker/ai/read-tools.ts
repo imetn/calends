@@ -37,6 +37,7 @@ import { yearOutlook } from '../../shared/scope-report.ts';
 import { paidThrough } from '../../shared/receivables.ts';
 import { namesInQuery, normName, peopleLedger, personAmounts } from '../../shared/people.ts';
 import { t } from '../../shared/i18n.ts';
+import { channelsDefaultingTo, paymentRouteAt } from '../../shared/payment-chain.ts';
 import { searchAppStore } from '../appstore.ts';
 import { resaleReport, filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
 import { objectSchema as obj } from '../../shared/tool-schema.ts';
@@ -680,11 +681,12 @@ export const get_trends: Tool = {
 export const list_payment_methods: Tool = {
   name: 'list_payment_methods',
   description:
-    'Payment methods (bank cards, App Store region balances, crypto cards, prepaid balances…) with current estimated balance, monthly drain, runway (how long the balance lasts, first shortfall) and a top-up suggestion.',
+    'Payment methods (bank cards, App Store / Apple Pay / Google Play channels, crypto cards, prepaid balances…) with current estimated balance, monthly drain, waterfall runway (how long balance lasts, depletion spillover or first shortfall), top-up suggestion, default funding source and funded subscriptions.',
   inputSchema: obj({ topup_months: { type: 'integer', default: 6 } }),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
     const plans = topUpPlan(st, today, Number(a.topup_months ?? 6));
+    const live = resolveSubs(st.subscriptions).filter((s) => ['active', 'trial', 'ending'].includes(effectiveStatus(s, today)));
     return {
       items: st.methods.map((m) => {
         const r = runwayFor(m, st, today);
@@ -697,16 +699,21 @@ export const list_payment_methods: Tool = {
           kind: m.kind,
           currency: m.currency,
           region: m.region ?? null,
+          default_funding_id: m.defaultFundingId ?? null,
+          balance_shortfall_mode: m.balanceShortfallMode ?? null,
+          channels_defaulting_here: channelsDefaultingTo(st.methods, m.id).map((x) => ({ id: x.id, name: x.name, kind: x.kind })),
           balance: r ? fin(r.current) : (m.balance ?? null),
           balance_as_of: m.balanceAsOf ?? null,
           balance_expires: m.balanceExpires ?? null,
-          subscriptions: resolveSubs(st.subscriptions)
-            .filter(
-              (s) =>
-                [currentPhase(s, today), ...activePhases(s, today)].some((v) => v.methodId === m.id) &&
-                ['active', 'trial', 'ending'].includes(effectiveStatus(s, today)),
-            )
+          subscriptions: live
+            .filter((s) => [currentPhase(s, today), ...activePhases(s, today)].some((v) => paymentRouteAt(v, today).methodId === m.id))
             .map((s) => s.name),
+          funded_subscriptions: live
+            .filter((s) => [currentPhase(s, today), ...activePhases(s, today)].some((v) => paymentRouteAt(v, today).fundingMethodId === m.id))
+            .map((s) => ({
+              name: s.name,
+              via: st.methods.find((x) => x.id === paymentRouteAt(currentPhase(s, today), today).methodId)?.name ?? null,
+            })),
           runway: r
             ? {
                 ...partialOut(r.partial.monthlyDrain),
@@ -717,6 +724,8 @@ export const list_payment_methods: Tool = {
                 covered_charges: r.coveredCharges,
                 runs_out_on: r.runsOutOn ?? null,
                 shortfall: r.shortfall ? { date: r.shortfall.date, name: r.shortfall.sub.name, amount: fin(r.shortfall.amount) } : null,
+                depletes_on: r.depletesOn ?? null,
+                depletes_to: r.depletesToMethodId ?? null,
                 // 到期时还剩、将作废（或已作废）的余额，账户币种
                 expiring: r.expiring ? { date: r.expiring.date, amount: fin(r.expiring.amount) } : null,
               }

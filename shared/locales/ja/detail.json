@@ -42,7 +42,10 @@
     "region": "地域",
     "period": "契約期間",
     "present": "現在",
-    "endedUnknown": "終了済み・終了日不明"
+    "endedUnknown": "終了済み・終了日不明",
+    "fundingRoute": "Payment route",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "Card switches"
   },
   "up": {
     "planned": "変更予定\n未確定",

@@ -178,7 +178,9 @@
   "flow": {
     "title": "资金流向",
     "showPercent": "显示百分比",
-    "showAmount": "显示金额"
+    "showAmount": "显示金额",
+    "basisFunding": "按资金卡",
+    "basisChannel": "按通道"
   },
   "profile": {
     "title": "支出结构对比",

@@ -14,6 +14,7 @@ import {
   phaseSubs,
   totals,
   type Charge,
+  chargeEffectiveSources,
   chargeSources,
 } from './billing.ts';
 import { diffDays, effectiveStatus, isManual, isStopped, lastCharge, latestDay, servedTime, undatedStop } from './billing.ts';
@@ -756,13 +757,21 @@ export interface AllOutlook {
 
 export interface SpendPiece {
   sub: Subscription;
-  /** '' when unassigned or a transfer. */
+  /** Direct payment channel/method id; '' when unassigned or a transfer. */
   methodId: string;
+  /** Underlying funding card id when paid via an intermediate channel; '' when direct or unassigned. */
+  fundingMethodId?: string;
   currency: string;
   /** Region recorded on the charged phase (or subscription); '' when none. */
   region: string;
   amount: number;
   partial: FxTotal;
+}
+
+/** Resolve a spend piece's grouping method id by perspective: 'funding' attributes to the underlying card, 'channel' keeps the payment channel. */
+export function pieceMethodId(p: Pick<SpendPiece, 'methodId' | 'fundingMethodId'>, basis: 'funding' | 'channel' = 'channel'): string {
+  if (basis === 'funding') return p.fundingMethodId || p.methodId;
+  return p.methodId;
 }
 
 export interface SpendRank {
@@ -835,9 +844,10 @@ export function spendPiecesBetween(state: AppState, from: string, to: string, to
 }
 
 function spendPieces(rows: CashRow[]): SpendPiece[] {
-  // 1. 先按 (sub, method, currency, region) 聚合有符号扣款，让同卡同币种的原路退款先在本块内部抵消
+  // 1. 先按 (sub, method, fundingMethod, currency, region) 聚合有符号扣款，让同卡同币种的原路退款先在本块内部抵消
   const chargeBuckets = new Map<string, SpendPiece>();
-  const keyOf = (p: { sub: Subscription; methodId: string; currency: string; region: string }) => `${p.sub.id}|${p.methodId}|${p.currency}|${p.region}`;
+  const keyOf = (p: { sub: Subscription; methodId: string; fundingMethodId?: string; currency: string; region: string }) =>
+    `${p.sub.id}|${p.methodId}|${p.fundingMethodId ?? ''}|${p.currency}|${p.region}`;
   const subOrder: Subscription[] = [];
   const subSeen = new Set<string>();
   const trackSub = (s: Subscription) => {
@@ -848,12 +858,21 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
   const charged = rows.filter((r): r is ChargeRow => 'original' in r);
   for (const r of charged) {
     trackSub(r.sub);
-    for (const src of chargeSources(r.original)) {
-      const methodId = src.methodId ?? '';
+    for (const src of chargeEffectiveSources(r.original, 'channel')) {
+      const methodId = src.channelId ?? '';
+      const fundingMethodId = src.fundingMethodId ?? '';
       const currency = r.original.currency;
       const region = r.original.sub.region || '';
-      const k = keyOf({ sub: r.sub, methodId, currency, region });
-      const e = chargeBuckets.get(k) ?? { sub: r.sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+      const k = keyOf({ sub: r.sub, methodId, fundingMethodId, currency, region });
+      const e = chargeBuckets.get(k) ?? {
+        sub: r.sub,
+        methodId,
+        ...(fundingMethodId ? { fundingMethodId } : {}),
+        currency,
+        region,
+        amount: 0,
+        partial: emptyTotal(),
+      };
       e.amount += r.amount * src.share;
       e.partial = sumTotals([e.partial, scaleTotal(rowTotal([r]), src.share)]);
       chargeBuckets.set(k, e);

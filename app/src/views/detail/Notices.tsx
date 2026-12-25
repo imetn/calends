@@ -121,7 +121,7 @@ export function Notices({ sub, state, today, onOpen }: { sub: Subscription; stat
                 k={
                   <span className="dt-inline">
                     {v.region ? <Region cc={v.region} /> : t('detail.overlap.previous')}
-                    <PayBadge m={methodOf(state, v.methodId)} />
+                    <PayBadge m={methodOf(state, v.methodId)} funding={methodOf(state, v.fundingMethodId)} />
                   </span>
                 }
                 hint={t('detail.overlap.until', { date: cnDateFull(v.end!), rel: relDays(diffDays(today, v.end!)) })}
@@ -181,7 +181,7 @@ export function Notices({ sub, state, today, onOpen }: { sub: Subscription; stat
               </Prop>
             )}
             <Prop k={t('detail.field.method')}>
-              <PayBadge m={methodOf(state, up.methodId)} />
+              <PayBadge m={methodOf(state, up.methodId)} funding={methodOf(state, up.fundingMethodId)} />
             </Prop>
           </dl>
         </Panel>

@@ -42,7 +42,10 @@
     "region": "Wilayah",
     "period": "Periode",
     "present": "sekarang",
-    "endedUnknown": "Berakhir; tanggal tidak diketahui"
+    "endedUnknown": "Berakhir; tanggal tidak diketahui",
+    "fundingRoute": "Payment route",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "Card switches"
   },
   "up": {
     "planned": "Rencana perubahan\nbelum pasti",

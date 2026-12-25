@@ -203,7 +203,9 @@
   "flow": {
     "title": "Движение денег",
     "showPercent": "Показать проценты",
-    "showAmount": "Показать суммы"
+    "showAmount": "Показать суммы",
+    "basisFunding": "By funding card",
+    "basisChannel": "By channel"
   },
   "profile": {
     "title": "Структура расходов",

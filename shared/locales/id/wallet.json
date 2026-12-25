@@ -1,7 +1,11 @@
 {
   "title": "Dompet",
-  "sub": { "other": "{count} metode pembayaran" },
-  "subDrag": { "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan" },
+  "sub": {
+    "other": "{count} metode pembayaran"
+  },
+  "subDrag": {
+    "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan"
+  },
   "add": "Tambah",
   "orderSaved": "Urutan disimpan",
   "runwayGroup": "Daya tahan saldo",
@@ -10,24 +14,45 @@
   "unassigned": "Perlu metode pembayaran\n{count}",
   "runway": {
     "drain": "Sekitar {amount}/bln",
-    "scale": { "today": "Hari ini", "m3": "3 bln", "m6": "6 bln", "m9": "9 bln", "y1": "1 thn" },
+    "scale": {
+      "today": "Hari ini",
+      "m3": "3 bln",
+      "m6": "6 bln",
+      "m9": "9 bln",
+      "y1": "1 thn"
+    },
     "noSubs": "Tidak ada langganan berbayar yang terhubung.",
     "shortNow": "Tidak cukup untuk {amount} {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "shortLater": "Cukup untuk {periods}, lalu habis sebelum {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "ok": "Cukup untuk 3 tahun ke depan, mencakup {periods}.",
-    "periods": { "other": "{count} tagihan" },
-    "projFoot": "Tagihan setelahnya tidak tercukupi. Top up {amount} agar cukup setahun penuh."
+    "periods": {
+      "other": "{count} tagihan"
+    },
+    "projFoot": "Tagihan setelahnya tidak tercukupi. Top up {amount} agar cukup setahun penuh.",
+    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
+    "depletesShort": "Depletes {date}, switches to {card}",
+    "viaTag": "Via {name}",
+    "splitNote": "{covered} from channel balance",
+    "spillToNote": "Balance exhausted; {amount} billed to {card}"
   },
   "card": {
     "cashback": "Cashback {pct}%",
     "balance": "Saldo",
     "monthlySpend": "Per bulan",
-    "subs": { "other": "{count} langganan" },
+    "subs": {
+      "other": "{count} langganan"
+    },
     "noCharges": "Tidak ada tagihan",
-    "periodsLeft": { "other": "Sisa {count} tagihan" },
+    "periodsLeft": {
+      "other": "Sisa {count} tagihan"
+    },
     "low": "Tidak cukup",
     "enough": "Cukup",
-    "noBalance": "Saldo belum diatur"
+    "noBalance": "Saldo belum diatur",
+    "viaChannel": "Via channel",
+    "defaultFunding": "Default {name}",
+    "fundingCount": "{count} funding cards",
+    "viaCount": "{count} via channel"
   },
   "sheet": {
     "topup": "Top up / sesuaikan saldo",
@@ -39,7 +64,15 @@
     "forfeit": "Hangus saat kedaluwarsa",
     "linked": "Langganan terhubung\n{count}",
     "none": "Tidak ada",
-    "notes": "Catatan"
+    "notes": "Catatan",
+    "defaultFunding": "Default funding card",
+    "fundingCards": "Funding cards",
+    "viaChannel": "Via {name}",
+    "directSubs": "Direct charges\n{count}",
+    "channelSubs": "Via {name}\n{count}",
+    "selfFunded": "Balance only",
+    "rebind": "Rebind funding card",
+    "rebindAction": "Rebind"
   },
   "topup": {
     "toastAdd": "Top up dicatat",
@@ -104,9 +137,18 @@
     "nextCharge": "{name} ({amount}) pada {date} juga akan dipotong dari saldo ini, sisa {after}. Jika sudah terpotong, catat dulu.",
     "todayIncluded": "{name} ({amount}) hari ini dianggap sudah termasuk dalam saldo ini. Jika belum terpotong, perbarui besok.",
     "lowAlert": "Peringatan saldo rendah",
-    "lowAlertOpt": { "other": "{count} hari sebelumnya" },
+    "lowAlertOpt": {
+      "other": "{count} hari sebelumnya"
+    },
     "lowAlertAria": "Peringatan saldo",
-    "notes": "Catatan"
+    "notes": "Catatan",
+    "defaultFunding": "Default funding card",
+    "defaultFundingNone": "None",
+    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
+    "shortfallMode": "When balance is short",
+    "shortfallSplit": "Split remainder",
+    "shortfallWhole": "Charge full amount",
+    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
   },
   "logo": {
     "uploaded": "Diunggah",
@@ -125,6 +167,30 @@
     "isDefault": "Ini metode pembayaran default untuk langganan baru.",
     "moveTo": "Pindahkan referensi ke",
     "clear": "Kosongkan (tanpa metode pembayaran)",
-    "clearHint": "Paket yang memakainya tidak lagi punya metode pembayaran; tagihan yang dicatat padanya mengikuti paketnya. Pembayaran terpisah yang menyertakannya tidak lagi dipisah."
+    "clearHint": "Paket yang memakainya tidak lagi punya metode pembayaran; tagihan yang dicatat padanya mengikuti paketnya. Pembayaran terpisah yang menyertakannya tidak lagi dipisah.",
+    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
+    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+  },
+  "view": {
+    "cards": "Cards",
+    "chains": "Chains"
+  },
+  "rebind": {
+    "title": "Rebind funding card",
+    "target": "New funding card",
+    "effective": "Effective from",
+    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
+    "updateDefault": "Also set as default funding card for {name}",
+    "subs": "Subscriptions to switch\n{count}",
+    "none": "No active subscriptions to rebind",
+    "submit": "Rebind {count} subscriptions",
+    "saved": "Rebound {count} subscriptions"
+  },
+  "chain": {
+    "cards": "Funding cards & accounts",
+    "standalone": "Standalone accounts",
+    "direct": "Direct",
+    "monthlyOut": "{amount}/mo",
+    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card."
   }
 }

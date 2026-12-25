@@ -42,7 +42,10 @@
     "region": "地區",
     "period": "訂閱期間",
     "present": "至今",
-    "endedUnknown": "已停用，日期未知"
+    "endedUnknown": "已停用，日期未知",
+    "fundingRoute": "支付鏈路",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "換卡紀錄"
   },
   "up": {
     "planned": "計畫變更\n尚未確定",

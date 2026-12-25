@@ -1,7 +1,11 @@
 {
   "title": "Ví",
-  "sub": { "other": "{count} phương thức thanh toán" },
-  "subDrag": { "other": "{count} phương thức thanh toán\nKéo thẻ để sắp xếp" },
+  "sub": {
+    "other": "{count} phương thức thanh toán"
+  },
+  "subDrag": {
+    "other": "{count} phương thức thanh toán\nKéo thẻ để sắp xếp"
+  },
   "add": "Thêm",
   "orderSaved": "Đã lưu thứ tự",
   "runwayGroup": "Thời gian dùng của số dư",
@@ -10,24 +14,45 @@
   "unassigned": "Cần phương thức thanh toán\n{count}",
   "runway": {
     "drain": "Khoảng {amount}/tháng",
-    "scale": { "today": "Hôm nay", "m3": "3 tháng", "m6": "6 tháng", "m9": "9 tháng", "y1": "1 năm" },
+    "scale": {
+      "today": "Hôm nay",
+      "m3": "3 tháng",
+      "m6": "6 tháng",
+      "m9": "9 tháng",
+      "y1": "1 năm"
+    },
     "noSubs": "Chưa liên kết gói đăng ký trả phí nào.",
     "shortNow": "Không đủ cho {amount} của {name} vào {date} ({rel}). Nạp {topup} để đủ dùng cả năm.",
     "shortLater": "Đủ cho {periods}, sau đó hết trước {name} vào {date} ({rel}). Nạp {topup} để đủ dùng cả năm.",
     "ok": "Đủ cho 3 năm tới, gồm {periods}.",
-    "periods": { "other": "{count} khoản phí" },
-    "projFoot": "Các khoản phí sau đó sẽ không đủ. Nạp {amount} để đủ dùng cả năm."
+    "periods": {
+      "other": "{count} khoản phí"
+    },
+    "projFoot": "Các khoản phí sau đó sẽ không đủ. Nạp {amount} để đủ dùng cả năm.",
+    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
+    "depletesShort": "Depletes {date}, switches to {card}",
+    "viaTag": "Via {name}",
+    "splitNote": "{covered} from channel balance",
+    "spillToNote": "Balance exhausted; {amount} billed to {card}"
   },
   "card": {
     "cashback": "Hoàn {pct}%",
     "balance": "Số dư",
     "monthlySpend": "Mỗi tháng",
-    "subs": { "other": "{count} gói đăng ký" },
+    "subs": {
+      "other": "{count} gói đăng ký"
+    },
     "noCharges": "Không có khoản phí",
-    "periodsLeft": { "other": "Còn {count} khoản phí" },
+    "periodsLeft": {
+      "other": "Còn {count} khoản phí"
+    },
     "low": "Không đủ",
     "enough": "Đủ",
-    "noBalance": "Chưa đặt số dư"
+    "noBalance": "Chưa đặt số dư",
+    "viaChannel": "Via channel",
+    "defaultFunding": "Default {name}",
+    "fundingCount": "{count} funding cards",
+    "viaCount": "{count} via channel"
   },
   "sheet": {
     "topup": "Nạp tiền / điều chỉnh số dư",
@@ -39,7 +64,15 @@
     "forfeit": "Mất khi hết hạn",
     "linked": "Gói đăng ký liên kết\n{count}",
     "none": "Không có",
-    "notes": "Ghi chú"
+    "notes": "Ghi chú",
+    "defaultFunding": "Default funding card",
+    "fundingCards": "Funding cards",
+    "viaChannel": "Via {name}",
+    "directSubs": "Direct charges\n{count}",
+    "channelSubs": "Via {name}\n{count}",
+    "selfFunded": "Balance only",
+    "rebind": "Rebind funding card",
+    "rebindAction": "Rebind"
   },
   "topup": {
     "toastAdd": "Đã ghi nhận nạp tiền",
@@ -104,9 +137,18 @@
     "nextCharge": "{name} ({amount}) vào {date} cũng sẽ trừ từ số dư này, còn lại {after}. Nếu đã trừ rồi, hãy ghi lại trước.",
     "todayIncluded": "{name} ({amount}) hôm nay được xem là đã tính trong số dư này. Nếu chưa trừ, hãy cập nhật vào ngày mai.",
     "lowAlert": "Cảnh báo số dư thấp",
-    "lowAlertOpt": { "other": "Trước {count} ngày" },
+    "lowAlertOpt": {
+      "other": "Trước {count} ngày"
+    },
     "lowAlertAria": "Cảnh báo số dư",
-    "notes": "Ghi chú"
+    "notes": "Ghi chú",
+    "defaultFunding": "Default funding card",
+    "defaultFundingNone": "None",
+    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
+    "shortfallMode": "When balance is short",
+    "shortfallSplit": "Split remainder",
+    "shortfallWhole": "Charge full amount",
+    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
   },
   "logo": {
     "uploaded": "Đã tải lên",
@@ -125,6 +167,30 @@
     "isDefault": "Đây là phương thức thanh toán mặc định cho gói đăng ký mới.",
     "moveTo": "Chuyển tham chiếu sang",
     "clear": "Xóa trống (không có phương thức thanh toán)",
-    "clearHint": "Các gói dùng nó sẽ không còn phương thức thanh toán; các khoản phí ghi trên nó theo gói của chúng. Các khoản thanh toán chia nhỏ có nó sẽ không còn chia nhỏ."
+    "clearHint": "Các gói dùng nó sẽ không còn phương thức thanh toán; các khoản phí ghi trên nó theo gói của chúng. Các khoản thanh toán chia nhỏ có nó sẽ không còn chia nhỏ.",
+    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
+    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+  },
+  "view": {
+    "cards": "Cards",
+    "chains": "Chains"
+  },
+  "rebind": {
+    "title": "Rebind funding card",
+    "target": "New funding card",
+    "effective": "Effective from",
+    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
+    "updateDefault": "Also set as default funding card for {name}",
+    "subs": "Subscriptions to switch\n{count}",
+    "none": "No active subscriptions to rebind",
+    "submit": "Rebind {count} subscriptions",
+    "saved": "Rebound {count} subscriptions"
+  },
+  "chain": {
+    "cards": "Funding cards & accounts",
+    "standalone": "Standalone accounts",
+    "direct": "Direct",
+    "monthlyOut": "{amount}/mo",
+    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card."
   }
 }

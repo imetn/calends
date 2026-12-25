@@ -1,6 +1,7 @@
 import { formatTotal, totalNote } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { currentPhase, currentPrice } from '../../../shared/billing.ts';
+import { paymentRouteAt } from '../../../shared/payment-chain.ts';
 import { copyParts } from '../components/copy.tsx';
 import { PersonAvatar, personFor } from '../components/PersonAvatar.tsx';
 import { useState } from 'react';
@@ -80,7 +81,7 @@ export function ProxyCard({ state, s, onOpen }: { state: AppState; s: Subscripti
             {t('proxy.payFor', { name: s.proxy!.forName || t('proxy.unset') })}
             {contactText(s.proxy!) && <em>{contactText(s.proxy!)}</em>}
           </span>
-          <PayBadge m={method} />
+          <PayBadge m={method} funding={state.methods.find((x) => x.id === paymentRouteAt(currentPhase(s, today), today).fundingMethodId)} />
         </div>
 
         <MetricCards inline>
@@ -251,7 +252,10 @@ export function ProxyTable({
                 )}
               </span>
               <span className="lt-pay" data-p={2}>
-                <PayBadge m={state.methods.find((m) => m.id === s.methodId)} />
+                <PayBadge
+                  m={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).methodId)}
+                  funding={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).fundingMethodId)}
+                />
               </span>
               <PlanPrice state={state} s={s} today={today} />
               <span className="lt-num">

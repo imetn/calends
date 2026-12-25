@@ -1,6 +1,9 @@
 {
   "title": "Carteira",
-  "sub": { "one": "{count} forma de pagamento", "other": "{count} formas de pagamento" },
+  "sub": {
+    "one": "{count} forma de pagamento",
+    "other": "{count} formas de pagamento"
+  },
   "subDrag": {
     "one": "{count} forma de pagamento\nArraste os cartões para reordenar",
     "other": "{count} formas de pagamento\nArraste os cartões para reordenar"
@@ -13,24 +16,48 @@
   "unassigned": "Forma de pagamento necessária\n{count}",
   "runway": {
     "drain": "Cerca de {amount}/mês",
-    "scale": { "today": "Hoje", "m3": "3 m", "m6": "6 m", "m9": "9 m", "y1": "1 a" },
+    "scale": {
+      "today": "Hoje",
+      "m3": "3 m",
+      "m6": "6 m",
+      "m9": "9 m",
+      "y1": "1 a"
+    },
     "noSubs": "Nenhuma assinatura com cobrança vinculada.",
     "shortNow": "Não dá para os {amount} de {name} em {date} ({rel}). Recarregue {topup} para cobrir um ano inteiro.",
     "shortLater": "Cobre {periods} e depois acaba antes de {name} em {date} ({rel}). Recarregue {topup} para cobrir um ano inteiro.",
     "ok": "Suficiente para os próximos 3 anos, cobrindo {periods}.",
-    "periods": { "one": "{count} cobrança", "other": "{count} cobranças" },
-    "projFoot": "As cobranças seguintes não serão cobertas. Recarregue {amount} para cobrir um ano inteiro."
+    "periods": {
+      "one": "{count} cobrança",
+      "other": "{count} cobranças"
+    },
+    "projFoot": "As cobranças seguintes não serão cobertas. Recarregue {amount} para cobrir um ano inteiro.",
+    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
+    "depletesShort": "Depletes {date}, switches to {card}",
+    "viaTag": "Via {name}",
+    "splitNote": "{covered} from channel balance",
+    "spillToNote": "Balance exhausted; {amount} billed to {card}"
   },
   "card": {
     "cashback": "{pct}% de cashback",
     "balance": "Saldo",
     "monthlySpend": "Por mês",
-    "subs": { "one": "{count} assinatura", "other": "{count} assinaturas" },
+    "subs": {
+      "one": "{count} assinatura",
+      "other": "{count} assinaturas"
+    },
     "noCharges": "Sem cobranças",
-    "periodsLeft": { "one": "Resta {count} cobrança", "other": "Restam {count} cobranças" },
+    "periodsLeft": {
+      "one": "Resta {count} cobrança",
+      "other": "Restam {count} cobranças"
+    },
     "low": "Insuficiente",
     "enough": "Suficiente",
-    "noBalance": "Saldo não definido"
+    "noBalance": "Saldo não definido",
+    "viaChannel": "Via channel",
+    "defaultFunding": "Default {name}",
+    "fundingCount": "{count} funding cards",
+    "viaCount": "{count} via channel"
   },
   "sheet": {
     "topup": "Recarregar / ajustar saldo",
@@ -42,7 +69,15 @@
     "forfeit": "Perdido no vencimento",
     "linked": "Assinaturas vinculadas\n{count}",
     "none": "Nenhuma",
-    "notes": "Notas"
+    "notes": "Notas",
+    "defaultFunding": "Default funding card",
+    "fundingCards": "Funding cards",
+    "viaChannel": "Via {name}",
+    "directSubs": "Direct charges\n{count}",
+    "channelSubs": "Via {name}\n{count}",
+    "selfFunded": "Balance only",
+    "rebind": "Rebind funding card",
+    "rebindAction": "Rebind"
   },
   "topup": {
     "toastAdd": "Recarga registrada",
@@ -107,9 +142,19 @@
     "nextCharge": "{name} ({amount}) em {date} ainda sairá deste saldo, restando {after}. Se já foi cobrado, registre primeiro.",
     "todayIncluded": "A cobrança de hoje de {name} ({amount}) é considerada incluída neste saldo. Se ainda não foi cobrada, atualize amanhã.",
     "lowAlert": "Alerta de saldo baixo",
-    "lowAlertOpt": { "one": "{count} dia antes", "other": "{count} dias antes" },
+    "lowAlertOpt": {
+      "one": "{count} dia antes",
+      "other": "{count} dias antes"
+    },
     "lowAlertAria": "Alerta de saldo",
-    "notes": "Notas"
+    "notes": "Notas",
+    "defaultFunding": "Default funding card",
+    "defaultFundingNone": "None",
+    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
+    "shortfallMode": "When balance is short",
+    "shortfallSplit": "Split remainder",
+    "shortfallWhole": "Charge full amount",
+    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
   },
   "logo": {
     "uploaded": "Enviado",
@@ -123,11 +168,41 @@
   },
   "delete": {
     "title": "Apagar “{name}”",
-    "usedBy": { "one": "{count} assinatura usa esta forma de pagamento.", "other": "{count} assinaturas usam esta forma de pagamento." },
-    "usedInHistory": { "one": "Mais {count} assinatura a usou no histórico.", "other": "Mais {count} assinaturas a usaram no histórico." },
+    "usedBy": {
+      "one": "{count} assinatura usa esta forma de pagamento.",
+      "other": "{count} assinaturas usam esta forma de pagamento."
+    },
+    "usedInHistory": {
+      "one": "Mais {count} assinatura a usou no histórico.",
+      "other": "Mais {count} assinaturas a usaram no histórico."
+    },
     "isDefault": "É a forma de pagamento padrão para novas assinaturas.",
     "moveTo": "Mover referências para",
     "clear": "Limpar (sem forma de pagamento)",
-    "clearHint": "Os planos que a usam ficarão sem forma de pagamento; cobranças registradas nela seguem o plano. Pagamentos divididos que a incluem deixam de ser divididos."
+    "clearHint": "Os planos que a usam ficarão sem forma de pagamento; cobranças registradas nela seguem o plano. Pagamentos divididos que a incluem deixam de ser divididos.",
+    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
+    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+  },
+  "view": {
+    "cards": "Cards",
+    "chains": "Chains"
+  },
+  "rebind": {
+    "title": "Rebind funding card",
+    "target": "New funding card",
+    "effective": "Effective from",
+    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
+    "updateDefault": "Also set as default funding card for {name}",
+    "subs": "Subscriptions to switch\n{count}",
+    "none": "No active subscriptions to rebind",
+    "submit": "Rebind {count} subscriptions",
+    "saved": "Rebound {count} subscriptions"
+  },
+  "chain": {
+    "cards": "Funding cards & accounts",
+    "standalone": "Standalone accounts",
+    "direct": "Direct",
+    "monthlyOut": "{amount}/mo",
+    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card."
   }
 }

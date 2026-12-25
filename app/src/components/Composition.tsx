@@ -6,7 +6,8 @@ import { paymentMethodGroups } from '../../../shared/payment-groups.ts';
 import { mrrTotal, contributionOn } from '../../../shared/metrics.ts';
 import { flow } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { SpendPiece } from '../../../shared/scope-report.ts';
+import { paymentRouteAt } from '../../../shared/payment-chain.ts';
+import { pieceMethodId, type SpendPiece } from '../../../shared/scope-report.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { EmptyState } from './EmptyGraphic.tsx';
 import { CardTitle } from './ui.tsx';
@@ -19,6 +20,7 @@ import { tipProps } from './overlays.tsx';
 import { catColor, methodTint } from '../derive.ts';
 const perMonth = (amount: string) => t('report.perMonth', { amount });
 type Dim = 'cat' | 'pay' | 'ccy' | 'cycle';
+type PayBasis = 'funding' | 'channel';
 
 type Item = { s: Subscription; v: number; method: string; ccy: string };
 
@@ -34,20 +36,35 @@ export function Composition({
   today: string;
   onOpen: (s: Subscription) => void;
   pieces?: SpendPiece[];
-  snapshotSelection?: { dim: Dim; focus: string | null };
+  snapshotSelection?: { dim: Dim; focus: string | null; basis?: PayBasis };
 }) {
   const base = state.settings.baseCurrency;
   const [dim, setDim] = useState<Dim>(snapshotSelection?.dim ?? 'cat');
+  const [basis, setBasis] = useState<PayBasis>(snapshotSelection?.basis ?? 'funding');
   const [focus, setFocus] = useState<string | null>(snapshotSelection?.focus ?? null);
   const [box, W] = useWidth();
   const captureRef = useRef<HTMLDivElement>(null);
-  useSnapshotRender(captureRef, () => <Composition state={state} today={today} onOpen={onOpen} pieces={pieces} snapshotSelection={{ dim, focus }} />);
+  const hasChain = pieces
+    ? pieces.some((p) => !!p.fundingMethodId)
+    : state.subscriptions.some((s) => !!paymentRouteAt(currentPhase(s, today), today).fundingMethodId);
+  useSnapshotRender(captureRef, () => (
+    <Composition state={state} today={today} onOpen={onOpen} pieces={pieces} snapshotSelection={hasChain ? { dim, focus, basis } : { dim, focus }} />
+  ));
   const H = W < 560 ? 320 : 400;
   const fmt = pieces ? (amount: string) => amount : perMonth;
+  const effectiveBasis: PayBasis = hasChain ? basis : 'channel';
   const items: Item[] = pieces
-    ? pieces.map((p) => ({ s: p.sub, v: p.amount, method: p.methodId, ccy: p.currency }))
+    ? pieces.map((p) => ({ s: p.sub, v: p.amount, method: pieceMethodId(p, effectiveBasis), ccy: p.currency }))
     : state.subscriptions
-        .map((s) => ({ s, v: contributionOn(state, s, today), method: currentPhase(s, today).methodId ?? '', ccy: s.currency }))
+        .map((s) => {
+          const route = paymentRouteAt(currentPhase(s, today), today);
+          return {
+            s,
+            v: contributionOn(state, s, today),
+            method: (effectiveBasis === 'funding' ? (route.fundingMethodId ?? route.methodId) : route.methodId) ?? '',
+            ccy: s.currency,
+          };
+        })
         .filter((x) => x.v > 0);
   const partial = pieces ? sumTotals(pieces.map((p) => p.partial)) : mrrTotal(state, today);
   const keyOf = (x: Item) => {
@@ -138,6 +155,20 @@ export function Composition({
         </CardTitle>
         <div className="copy-controls">
           <CopyImageButton hover />
+          {!sel && dim === 'pay' && hasChain && (
+            <Seg
+              small
+              value={basis}
+              onChange={(v) => {
+                setBasis(v);
+                setFocus(null);
+              }}
+              options={[
+                ['funding', t('report.flow.basisFunding')],
+                ['channel', t('report.flow.basisChannel')],
+              ]}
+            />
+          )}
           {sel ? (
             <button className="btn plain" onClick={() => setFocus(null)}>
               {t('report.comp.back')}

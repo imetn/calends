@@ -32,6 +32,7 @@ import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated, chargeValue
 import { FALLBACK_FX, addMonths, phaseSubs, diffDays } from './billing.ts';
 import { DEFAULT_SETTINGS } from './types.ts';
 import * as billing from './billing.ts';
+import * as paymentChain from './payment-chain.ts';
 import * as bundle from './bundle.ts';
 import * as perks from './perks.ts';
 import { colorFor, isCustomColor } from './people.ts';
@@ -46,7 +47,7 @@ function load(file: string, name: string, source: string, deps: Record<string, u
     reactCompiler: false,
   });
   assert.equal(result.fatal, false);
-  deps = { ...fxTotals, ...fileStubs, ...deps };
+  deps = { ...fxTotals, ...paymentChain, ...fileStubs, ...deps };
   return new Function(...Object.keys(deps), `${result.code}; return ${name};`)(...Object.values(deps));
 }
 const text = (html: string) => html.replace(/<[^>]*>/g, '');

@@ -104,7 +104,7 @@ export function History({
             </span>
           )}
           {isPostpaid(v) && <span className="badge">{t('detail.billing.postpaid')}</span>}
-          {method(v.methodId) && <PayBadge m={method(v.methodId)} />}
+          {method(v.methodId) && <PayBadge m={method(v.methodId)} funding={method(v.fundingMethodId)} />}
           {parallel > 0 && <span className="badge blue h-par">{t('editor.overlap.parallel', { count: parallel })}</span>}
         </div>
         {showPrices && (

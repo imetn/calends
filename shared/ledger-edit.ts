@@ -7,6 +7,7 @@ import { channelsOf, DEFAULT_SETTINGS, type AppState, type Payment, type Payment
 import { PREF_KEYS, mergePrefs } from './prefs.ts';
 import { isLocale, t } from './i18n.ts';
 import { clearable, objectSchema, textSchema, daySchema, nullable } from './tool-schema.ts';
+import { channelsDefaultingTo, defaultFundingError } from './payment-chain.ts';
 import { PUBLIC_TITLE_MAX, validPublicAvatar, validPublicPage } from './public-layout.ts';
 
 const START_PAGE_PATHS = ['overview', 'list', 'calendar', 'report', 'wallet', 'family', 'behalf', 'assistant', 'connect'];
@@ -15,7 +16,7 @@ export const METHOD_FIELDS = objectSchema({
   name: textSchema,
   kind: {
     type: 'string',
-    enum: ['debit', 'credit', 'alipay', 'wechat', 'paypal', 'appstore', 'googleplay', 'giftcard', 'prepaid', 'phone', 'crypto', 'other'],
+    enum: ['debit', 'credit', 'alipay', 'wechat', 'paypal', 'applepay', 'appstore', 'googleplay', 'giftcard', 'prepaid', 'phone', 'crypto', 'other'],
   },
   currency: textSchema,
   balance: nullable({ type: 'number' }),
@@ -27,6 +28,16 @@ export const METHOD_FIELDS = objectSchema({
   order: { type: 'integer', minimum: 0 },
   lowRunwayDays: nullable({ type: 'number', minimum: 0 }),
   cashback: nullable({ type: 'number', minimum: 0 }),
+  defaultFundingId: {
+    ...nullable(textSchema),
+    description:
+      'Default funding card/wallet id for a channel (appstore/googleplay/applepay/paypal/alipay/wechat) used to prefill new subscriptions; null clears.',
+  },
+  balanceShortfallMode: {
+    ...nullable({ type: 'string', enum: ['split', 'whole'] }),
+    description:
+      "When a channel with both balance and a funding card cannot cover a charge: 'split' (default) drains balance then bills remainder to card; 'whole' bills the full charge to the card.",
+  },
 });
 export const TOP_UP_FIELDS = objectSchema({
   date: daySchema,
@@ -84,27 +95,40 @@ export const referenceSummary = (subs: Subscription[]) => subs.map((s) => ({ id:
 export function requireMigration(references: unknown[], into: string | undefined): void {
   if (references.length && !into) throw new Error(t('mcp.error.references', { references: JSON.stringify(references) }));
 }
-/** 一笔扣款引用到的支付方式：单独记的与拆分来源 */
-const payMethodIds = (x: Payment) => [x.methodId, ...(x.funding ?? []).map((f) => f?.methodId)].filter((m): m is string => !!m);
+/** 一笔扣款引用到的支付方式：单独记的、底层资金卡与拆分来源 */
+const payMethodIds = (x: Payment) => [x.methodId, x.fundingMethodId, ...(x.funding ?? []).map((f) => f?.methodId)].filter((m): m is string => !!m);
 const usesMethod = (x: Payment, id: string) => payMethodIds(x).includes(id);
 
 export function methodReferences(st: AppState, id: string) {
   return [
     ...st.subscriptions.flatMap((s) => [
       ...(s.methodId === id ? [{ subscription: s.id, name: s.name, kind: 'subscription' }] : []),
+      ...(s.fundingMethodId === id ? [{ subscription: s.id, name: s.name, kind: 'funding' }] : []),
       ...(s.phases ?? [])
-        .filter((p) => p.methodId === id)
-        .map((p) => ({ subscription: s.id, name: s.name, kind: 'phase', start: p.start, payments: p.payments?.length ?? 0 })),
+        .filter((p) => p.methodId === id || p.fundingMethodId === id)
+        .map((p) => ({
+          subscription: s.id,
+          name: s.name,
+          kind: p.methodId === id ? 'phase' : 'funding',
+          start: p.start,
+          payments: p.payments?.length ?? 0,
+        })),
+      ...[s, ...(s.phases ?? [])].flatMap((p) =>
+        (p.paymentHistory ?? [])
+          .filter((h) => h.methodId === id || h.fundingMethodId === id)
+          .map((h) => ({ subscription: s.id, name: s.name, kind: 'payment_history', from: h.from })),
+      ),
       // 单笔扣款单独记的支付方式也算引用：删卡时一起迁移，不留下指向已删卡的记录
       ...[s, ...(s.phases ?? [])].flatMap((p) =>
         (p.payments ?? []).filter((x) => usesMethod(x, id)).map((x) => ({ subscription: s.id, name: s.name, kind: 'payment', date: x.date })),
       ),
     ]),
+    ...channelsDefaultingTo(st.methods, id).map((m) => ({ method: m.id, name: m.name, kind: 'default_funding' })),
     ...(st.settings.defaultMethodId === id ? [{ kind: 'default_method' }] : []),
   ];
 }
 /**
- * 删除支付方式：所有层级的引用（订阅、阶段、单笔扣款、拆分来源、默认支付方式）一起处理。
+ * 删除支付方式：所有层级的引用（订阅、阶段、底层资金卡、路由历史、单笔扣款、拆分来源、通道默认卡、默认支付方式）一起处理。
  * into 为另一张卡的 id 时迁过去；into === null 表示清空引用（仅网页删卡用，MCP 只给迁移）；
  * 省略时有引用就拒绝。清空时含这张卡的拆分付款不再拆分（剩余金额无法再凑成合计），单笔记的卡回落到所在阶段的支付方式。
  */
@@ -114,6 +138,21 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
   if (into !== null) requireMigration(references, into);
   const target = into ?? undefined;
   const uses = (pays?: Payment[]) => pays?.some((x) => usesMethod(x, id));
+  const usesHistory = (hist?: Subscription['paymentHistory']) => hist?.some((h) => h.methodId === id || h.fundingMethodId === id);
+  const cleanFunding = (methodId: string | undefined, fundingMethodId: string | undefined) => {
+    const nextFunding = fundingMethodId === id ? target : fundingMethodId;
+    return !methodId || !nextFunding || methodId === nextFunding ? undefined : nextFunding;
+  };
+  const moveHistory = (hist?: Subscription['paymentHistory']) =>
+    hist?.map((h) => {
+      const methodId = h.methodId === id ? target : h.methodId;
+      const fundingMethodId = cleanFunding(methodId, h.fundingMethodId);
+      return {
+        from: h.from,
+        ...(methodId ? { methodId } : {}),
+        ...(fundingMethodId ? { fundingMethodId } : {}),
+      };
+    });
   // 拆分付款里的来源一起迁移；迁到同一笔里已有的来源时合并成一份
   const moveFunding = (parts: NonNullable<Payment['funding']>, to: string) => {
     const merged = new Map<string, number>();
@@ -125,7 +164,9 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
   };
   const move = (pays?: Payment[]) =>
     pays?.map((x) => {
-      let next = x.methodId === id ? { ...x, methodId: target } : x;
+      const nextMethodId = x.methodId === id ? target : x.methodId;
+      const nextFundingId = x.fundingMethodId === id ? (target && target !== nextMethodId ? target : undefined) : x.fundingMethodId;
+      let next: Payment = x.methodId === id || x.fundingMethodId === id ? { ...x, methodId: nextMethodId, fundingMethodId: nextFundingId } : x;
       if (x.funding?.some((f) => f.methodId === id)) {
         if (!target) return { ...next, funding: undefined };
         const funding = moveFunding(x.funding, target);
@@ -135,14 +176,46 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
       return next;
     });
   const subscriptions = st.subscriptions
-    .filter((s) => s.methodId === id || uses(s.payments) || s.phases?.some((p) => p.methodId === id || uses(p.payments)))
-    .map((s) => ({
-      ...s,
-      methodId: s.methodId === id ? target : s.methodId,
-      payments: move(s.payments),
-      phases: s.phases?.map((p) => ({ ...p, methodId: p.methodId === id ? target : p.methodId, payments: move(p.payments) })),
-    }));
-  return { references, subscriptions, settings: st.settings.defaultMethodId === id ? { ...st.settings, defaultMethodId: target } : st.settings };
+    .filter(
+      (s) =>
+        s.methodId === id ||
+        s.fundingMethodId === id ||
+        usesHistory(s.paymentHistory) ||
+        uses(s.payments) ||
+        s.phases?.some((p) => p.methodId === id || p.fundingMethodId === id || usesHistory(p.paymentHistory) || uses(p.payments)),
+    )
+    .map((s) => {
+      const methodId = s.methodId === id ? target : s.methodId;
+      return {
+        ...s,
+        methodId,
+        fundingMethodId: cleanFunding(methodId, s.fundingMethodId),
+        paymentHistory: moveHistory(s.paymentHistory),
+        payments: move(s.payments),
+        phases: s.phases?.map((p) => {
+          const pm = p.methodId === id ? target : p.methodId;
+          return {
+            ...p,
+            methodId: pm,
+            fundingMethodId: cleanFunding(pm, p.fundingMethodId),
+            paymentHistory: moveHistory(p.paymentHistory),
+            payments: move(p.payments),
+          };
+        }),
+      };
+    });
+  // 默认资金卡指向此卡的通道：迁到 target 或清空；迁到会成环的条目直接清空
+  const methods = channelsDefaultingTo(st.methods, id).map((m) => {
+    const next = { ...m, defaultFundingId: target };
+    if (!target || defaultFundingError(st.methods, next)) delete next.defaultFundingId;
+    return next;
+  });
+  return {
+    references,
+    subscriptions,
+    methods,
+    settings: st.settings.defaultMethodId === id ? { ...st.settings, defaultMethodId: target } : st.settings,
+  };
 }
 /** 删除订阅时一并去掉它在公开页隐藏列表里的 id（网页删订阅与 MCP delete_subscription 共用） */
 export function deleteSubscriptionSettings(settings: Settings, id: string): Settings {
@@ -214,9 +287,15 @@ export function personEdit(st: AppState, person: Person, deleting: boolean, into
 export function validateCurrency(st: Pick<AppState, 'fx'>, code: string): void {
   if (!CURRENCY_CODE.test(code) || !(st.fx.rates[code] > 0)) throw new Error(t('mcp.error.unsupportedCurrency', { code }));
 }
-export function validateMethod(st: Pick<AppState, 'fx'>, m: PaymentMethod): void {
+export function validateMethod(st: Pick<AppState, 'fx'> & Partial<Pick<AppState, 'methods'>>, m: PaymentMethod, prev?: PaymentMethod): void {
   if (!m.name?.trim()) throw new Error(t('mcp.error.invalidInput', { field: 'name' }));
   validateCurrency(st, m.currency);
+  if (m.balanceShortfallMode != null && m.balanceShortfallMode !== 'split' && m.balanceShortfallMode !== 'whole') {
+    throw new Error(t('mcp.error.invalidInput', { field: 'balanceShortfallMode' }));
+  }
+  if (m.defaultFundingId && m.defaultFundingId !== prev?.defaultFundingId && st.methods && defaultFundingError(st.methods, m)) {
+    throw new Error(t('mcp.error.invalidInput', { field: 'defaultFundingId' }));
+  }
 }
 export function safeSettings(st: AppState) {
   return {
@@ -281,11 +360,16 @@ export function settingsEdit(
   return { settings, prefs: mergePrefs(st.prefs ?? {}, prefs) };
 }
 
-/** 一条订阅里引用到的所有支付方式：顶层、各阶段、单笔与拆分来源 */
+/** 一条订阅里引用到的所有支付方式：顶层、各阶段、底层资金卡、路由历史、单笔与拆分来源 */
 export function methodIdsOf(s: Subscription | undefined): string[] {
   const ids = new Set<string>();
   for (const p of s ? [s, ...(s.phases ?? [])] : []) {
     if (p.methodId) ids.add(p.methodId);
+    if (p.fundingMethodId) ids.add(p.fundingMethodId);
+    for (const h of p.paymentHistory ?? []) {
+      if (h.methodId) ids.add(h.methodId);
+      if (h.fundingMethodId) ids.add(h.fundingMethodId);
+    }
     for (const pay of p.payments ?? []) for (const m of payMethodIds(pay)) ids.add(m);
   }
   return [...ids];

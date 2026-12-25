@@ -28,7 +28,12 @@
     "periods": {
       "other": "결제 {count}건"
     },
-    "projFoot": "이후 결제는 감당할 수 없습니다. {amount}을(를) 충전하면 1년간 충분합니다."
+    "projFoot": "이후 결제는 감당할 수 없습니다. {amount}을(를) 충전하면 1년간 충분합니다.",
+    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
+    "depletesShort": "Depletes {date}, switches to {card}",
+    "viaTag": "Via {name}",
+    "splitNote": "{covered} from channel balance",
+    "spillToNote": "Balance exhausted; {amount} billed to {card}"
   },
   "card": {
     "cashback": "{pct}% 적립",
@@ -43,7 +48,11 @@
     },
     "low": "부족",
     "enough": "충분",
-    "noBalance": "잔액 미설정"
+    "noBalance": "잔액 미설정",
+    "viaChannel": "Via channel",
+    "defaultFunding": "Default {name}",
+    "fundingCount": "{count} funding cards",
+    "viaCount": "{count} via channel"
   },
   "sheet": {
     "topup": "충전 / 잔액 조정",
@@ -55,7 +64,15 @@
     "forfeit": "만료 시 소멸",
     "linked": "연결된 구독\n{count}",
     "none": "없음",
-    "notes": "메모"
+    "notes": "메모",
+    "defaultFunding": "Default funding card",
+    "fundingCards": "Funding cards",
+    "viaChannel": "Via {name}",
+    "directSubs": "Direct charges\n{count}",
+    "channelSubs": "Via {name}\n{count}",
+    "selfFunded": "Balance only",
+    "rebind": "Rebind funding card",
+    "rebindAction": "Rebind"
   },
   "topup": {
     "toastAdd": "충전을 기록했습니다",
@@ -124,7 +141,14 @@
       "other": "{count}일 전"
     },
     "lowAlertAria": "잔액 알림",
-    "notes": "메모"
+    "notes": "메모",
+    "defaultFunding": "Default funding card",
+    "defaultFundingNone": "None",
+    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
+    "shortfallMode": "When balance is short",
+    "shortfallSplit": "Split remainder",
+    "shortfallWhole": "Charge full amount",
+    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
   },
   "logo": {
     "uploaded": "업로드됨",
@@ -143,6 +167,30 @@
     "isDefault": "새 구독의 기본 결제 수단입니다.",
     "moveTo": "참조 이동 대상",
     "clear": "비우기(결제 수단 없음)",
-    "clearHint": "이를 쓰는 플랜은 결제 수단이 없어지고, 여기에 기록된 결제는 해당 플랜을 따릅니다. 이를 포함한 분할 결제는 더 이상 분할되지 않습니다."
+    "clearHint": "이를 쓰는 플랜은 결제 수단이 없어지고, 여기에 기록된 결제는 해당 플랜을 따릅니다. 이를 포함한 분할 결제는 더 이상 분할되지 않습니다.",
+    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
+    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+  },
+  "view": {
+    "cards": "Cards",
+    "chains": "Chains"
+  },
+  "rebind": {
+    "title": "Rebind funding card",
+    "target": "New funding card",
+    "effective": "Effective from",
+    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
+    "updateDefault": "Also set as default funding card for {name}",
+    "subs": "Subscriptions to switch\n{count}",
+    "none": "No active subscriptions to rebind",
+    "submit": "Rebind {count} subscriptions",
+    "saved": "Rebound {count} subscriptions"
+  },
+  "chain": {
+    "cards": "Funding cards & accounts",
+    "standalone": "Standalone accounts",
+    "direct": "Direct",
+    "monthlyOut": "{amount}/mo",
+    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card."
   }
 }

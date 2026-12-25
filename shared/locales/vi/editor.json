@@ -115,7 +115,15 @@
     "renewal": "Gia hạn",
     "originalDue": "Ngày cũ",
     "alignedDue": "Theo ngày bắt đầu",
-    "manualDue": "Ngày hết hạn hiện tại"
+    "manualDue": "Ngày hết hạn hiện tại",
+    "fundingMethod": "Funding card",
+    "fundingMethodNone": "Account balance only / none",
+    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
+    "routeChangeMode": "Payment switch",
+    "routeChangeFrom": "Switch from date",
+    "routeChangeReplace": "Correct current",
+    "routeChangeDate": "Effective date",
+    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
   },
   "share": {
     "none": "Chỉ mình tôi",

@@ -42,7 +42,10 @@
     "region": "Région",
     "period": "Période",
     "present": "aujourd’hui",
-    "endedUnknown": "Terminé ; date inconnue"
+    "endedUnknown": "Terminé ; date inconnue",
+    "fundingRoute": "Payment route",
+    "fundingVia": "{channel} → {card}",
+    "routeHistory": "Card switches"
   },
   "up": {
     "planned": "Changement prévu\nnon confirmé",

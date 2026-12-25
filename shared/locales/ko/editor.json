@@ -115,7 +115,15 @@
     "renewal": "갱신 방식",
     "originalDue": "기존 날짜",
     "alignedDue": "시작일 기준",
-    "manualDue": "현재 만료일"
+    "manualDue": "현재 만료일",
+    "fundingMethod": "Funding card",
+    "fundingMethodNone": "Account balance only / none",
+    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
+    "routeChangeMode": "Payment switch",
+    "routeChangeFrom": "Switch from date",
+    "routeChangeReplace": "Correct current",
+    "routeChangeDate": "Effective date",
+    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
   },
   "share": {
     "none": "나만 사용",

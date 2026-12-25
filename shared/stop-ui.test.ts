@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
+import * as paymentChain from './payment-chain.ts';
 import { prepareSubWrite } from './sub-write.ts';
 import * as bundle from './bundle.ts';
 import * as iconMod from './icon.ts';
@@ -85,6 +86,7 @@ function runtime(file: string, extra: Record<string, unknown>, names = file.incl
     useMedia: () => false,
     useEffectEvent: (fn: unknown) => fn,
     ...billing,
+    ...paymentChain,
     ...bundle,
     ...iconMod,
     ...transfers,

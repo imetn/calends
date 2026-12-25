@@ -5,7 +5,22 @@ import type { ReactNode as ComponentChildren } from 'react';
 import { useState } from 'react';
 import { FLAGS } from '../display.ts';
 import type { CardNetwork, PaymentMethod, Perk, Subscription } from '../../../shared/types.ts';
-import { bankOf, BRANDS, brandOf, catColor, catIcon, faviconOf, isDomainCat, KIND_BG, paletteColor, methodLogo, methodRegion, NETWORKS } from '../derive.ts';
+import {
+  bankOf,
+  BRANDS,
+  brandOf,
+  catColor,
+  catIcon,
+  faviconOf,
+  isDomainCat,
+  KIND_BG,
+  paletteColor,
+  methodLogo,
+  methodName,
+  methodRegion,
+  NETWORKS,
+} from '../derive.ts';
+import { methodWithLast4 } from '../../../shared/payment-chain.ts';
 import { CatGlyph } from './CatGlyph.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { Icon } from './icons.tsx';
@@ -109,14 +124,27 @@ export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name'
 /**
  * 支付方式胶囊：只讲「用什么付」。商店账户显示产品名（App Store、Google Play），用户起的账户名放在提示里；
  * 地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
+ * 传入 funding（底层资金卡）时，悬停提示显示完整扣款链，胶囊右侧紧跟一枚紧凑的资金卡微标（不依赖尾号）。
  */
-export function PayBadge({ m }: { m?: PaymentMethod }) {
+export function PayBadge({ m, funding }: { m?: PaymentMethod; funding?: PaymentMethod }) {
   if (!m) return <span className="pay none">{t('ui.method.none')}</span>;
   const store = m.kind === 'appstore' || m.kind === 'googleplay';
+  const via = funding && funding.id !== m.id ? funding : undefined;
+  const fullTitle = via ? t('detail.field.fundingVia', { channel: methodName(m), card: methodWithLast4(via, methodName(via)) }) : m.name;
+  const shortVia = via ? (via.last4 ? `•••• ${via.last4}` : via.name) : undefined;
+  // 多商店账户挂底卡时显示具体账号名（如 US Apple ID A），单层仍沿用简洁产品名
+  const primaryName = store && !via ? t(`core.methodKind.${m.kind}`) : m.name;
   return (
-    <span className="pay" title={m.name}>
+    <span className={`pay ${via ? 'has-via' : ''}`} title={fullTitle}>
       <MethodMark m={m} size={16} flag={false} />
-      <span className="pay-name">{store ? t(`core.methodKind.${m.kind}`) : m.name}</span>
+      <span className="pay-name">{primaryName}</span>
+      {via && (
+        <span className="pay-via" aria-hidden="true">
+          <span className="pay-arrow">→</span>
+          <MethodMark m={via} size={14} flag={false} />
+          <span className="pay-via-name">{shortVia}</span>
+        </span>
+      )}
     </span>
   );
 }

@@ -5,17 +5,18 @@ import { paymentMethodGroups } from '../../../shared/payment-groups.ts';
 import { flow } from '../../../shared/format.ts';
 import { sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { SpendPiece } from '../../../shared/scope-report.ts';
+import { pieceMethodId, type SpendPiece } from '../../../shared/scope-report.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { catColor } from '../derive.ts';
 import { CardTitle, IconButton } from './ui.tsx';
 import { CopyImageButton } from './CopyImageButton.tsx';
-import { useWidth } from './inputs.tsx';
+import { Seg, useWidth } from './inputs.tsx';
 import { tipProps } from './overlays.tsx';
 import { usePref } from '../prefs.ts';
 import { useSnapshotRender } from '../snapshot-render.tsx';
 
 type FlowUnit = 'amount' | 'pct';
+type PayBasis = 'funding' | 'channel';
 
 /** 并进的小项写「其他」；没填分类的订阅写「未分类」 */
 const otherLabel = (k: string, label: string) => (k === OTHER ? t('common.other') : label || t('scope.uncategorized'));
@@ -24,12 +25,15 @@ const otherLabel = (k: string, label: string) => (k === OTHER ? t('common.other'
  * 钱从哪张卡、经哪个分类、流到哪个订阅：三层桑基。按分类着色，与「钱花在哪」同一套分类色；支付方式一层用中性灰；
  * 宽屏横排（左到右），窄屏竖排（上到下），标签在节点条下方，可以压在带子上。
  */
-export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiece[] }) {
+export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pieces: SpendPiece[]; initialBasis?: PayBasis }) {
   const base = state.settings.baseCurrency;
   const [box, W] = useWidth();
+  const hasChain = useMemo(() => pieces.some((p) => !!p.fundingMethodId), [pieces]);
+  const [basis, setBasis] = useState<PayBasis>(initialBasis ?? 'funding');
+  const effectiveBasis: PayBasis = hasChain ? basis : 'channel';
   // 复制成图片时按导出宽度重画：节点位置、带子路径和标签都由卡片宽度算出，直接拷页面上的像素会裁掉右侧
   const captureRef = useRef<HTMLDivElement>(null);
-  useSnapshotRender(captureRef, () => <FlowCard state={state} pieces={pieces} />);
+  useSnapshotRender(captureRef, () => <FlowCard state={state} pieces={pieces} initialBasis={effectiveBasis} />);
   const [hovered, setHover] = useState<{ lv: number; key: string } | null>(null);
   // 金额 / 百分比与「每日支出」的平面 / 立体一样随账本同步
   const [unit, setUnit] = usePref<FlowUnit>('report-flow', 'amount', (v): v is FlowUnit => v === 'amount' || v === 'pct');
@@ -37,16 +41,18 @@ export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiec
   const g = useMemo(() => {
     const groups = paymentMethodGroups(
       state.methods,
-      pieces.map((p) => ({ methodId: p.methodId || undefined, value: p.amount, item: p })),
+      pieces.map((p) => ({ methodId: pieceMethodId(p, effectiveBasis) || undefined, value: p.amount, item: p })),
       t('report.comp.unassigned'),
     );
     const names = new Map(groups.map((x) => [x.id, x.name]));
-    const rows = netByItem(pieces.map((p) => ({ id: p.sub.id, from: p.methodId || '', to: p.sub.category, value: p.amount, sub: p.sub })));
+    const rows = netByItem(
+      pieces.map((p) => ({ id: p.sub.id, from: pieceMethodId(p, effectiveBasis) || '', to: p.sub.category, value: p.amount, sub: p.sub })),
+    );
     return flowLevels(
       rows.map((x) => ({ path: [x.from, x.to, x.id], labels: [names.get(x.from) ?? '', x.to, x.sub.name], value: x.value })),
       [5, 6, 8],
     );
-  }, [state.methods, pieces]);
+  }, [state.methods, pieces, effectiveBasis]);
   // 缺汇率的部分没算进去：和构成卡一样在标题提示里说明
   const note = useMemo(() => totalNote(sumTotals(pieces.map((p) => p.partial))), [pieces]);
   // 换年份后原来悬停的节点可能已不在，不在就当没悬停
@@ -151,6 +157,20 @@ export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiec
           {t('report.flow.title')}
         </CardTitle>
         <div className="copy-tools">
+          {hasChain && (
+            <Seg
+              small
+              value={basis}
+              onChange={(v) => {
+                setBasis(v);
+                setHover(null);
+              }}
+              options={[
+                ['funding', t('report.flow.basisFunding')],
+                ['channel', t('report.flow.basisChannel')],
+              ]}
+            />
+          )}
           <IconButton
             className="copy-hover"
             data-snapshot-hide

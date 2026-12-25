@@ -81,6 +81,7 @@ const SUB_SET_KEYS: Record<string, string> = {
   show_on_public: 'showOnPublic',
   manage_url: 'manageUrl',
   method: 'methodId',
+  funding_method: 'fundingMethodId',
   remind_days: 'remindDays',
   next_due: 'nextDue',
   trial_end: 'trialEnd',
@@ -158,8 +159,36 @@ export const OP_VERSIONS: Record<string, [number, number]> = Object.fromEntries(
  * 其余（名称、分类、标签、公开页开关，以及支付方式的 logoWide、order）必须给具体值，null 先判 invalid
  */
 const NULLABLE = {
-  sub: ['icon', 'url', 'manageUrl', 'methodId', 'region', 'remindDays', 'account', 'notes', 'expires', 'trialEnd', 'chargeLeadDays', 'cancelLeadDays'],
-  method: ['color', 'region', 'notes', 'lowRunwayDays', 'brand', 'logo', 'bank', 'network', 'phone', 'url', 'balanceExpires'],
+  sub: [
+    'icon',
+    'url',
+    'manageUrl',
+    'methodId',
+    'fundingMethodId',
+    'region',
+    'remindDays',
+    'account',
+    'notes',
+    'expires',
+    'trialEnd',
+    'chargeLeadDays',
+    'cancelLeadDays',
+  ],
+  method: [
+    'color',
+    'region',
+    'notes',
+    'lowRunwayDays',
+    'brand',
+    'logo',
+    'bank',
+    'network',
+    'phone',
+    'url',
+    'balanceExpires',
+    'defaultFundingId',
+    'balanceShortfallMode',
+  ],
 } as const;
 
 /** 没有存值时的等效值：续费提前天数缺省即 0（billing.ts 的 ?? 0），补丁比较与清空都按它 */
@@ -593,7 +622,11 @@ export class SyncExec {
     }
     if (kind === 'method') {
       const pm = { ...(doc as PaymentMethod), id };
-      validateMethod(st, pm);
+      validateMethod(
+        st,
+        pm,
+        st.methods.find((x) => x.id === id),
+      );
       await this.store.saveLedgerEdit({ methods: [pm] });
       return OK;
     }
@@ -621,7 +654,7 @@ export class SyncExec {
       // 与网页 DELETE /api/methods/:id?clear 相同：引用清空为「未指定」
       const st = await this.store.loadState();
       const r = deleteMethodData(st, k.id, null);
-      await this.store.saveLedgerEdit({ settings: r.settings, subscriptions: r.subscriptions, methods: [] }, [k.id]);
+      await this.store.saveLedgerEdit({ settings: r.settings, subscriptions: r.subscriptions, methods: r.methods }, [k.id]);
       return OK;
     }
     return this.tool('update_payment_method', { action: 'delete', method: k.id, ...(op.into ? { migrate_to: op.into } : {}) }, today);

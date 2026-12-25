@@ -51,7 +51,17 @@ import { usePref } from '../prefs.ts';
 import { scopeReport } from '../../../shared/scope-report.ts';
 import { ScopeReport } from '../components/ScopeReport.tsx';
 import { useTextSearch } from '../use-search.ts';
-import { inListScope, listHaystack, listMethod, listStatus, listWords, type ListFacet, type ListStatus } from '../../../shared/list-scope.ts';
+import {
+  inListScope,
+  listFundingMethod,
+  listHaystack,
+  listMatchesMethod,
+  listMethod,
+  listStatus,
+  listWords,
+  type ListFacet,
+  type ListStatus,
+} from '../../../shared/list-scope.ts';
 
 type Filter = ListStatus;
 type Sort = 'next' | 'cost' | 'name' | 'category' | 'method' | 'amount' | 'start';
@@ -184,7 +194,24 @@ export function List({
   };
   const statusN = facet('status', (s) => listStatus(viewOf(s), today));
   const catN = facet('cat', (s) => s.category);
-  const payN = facet('pay', payOf);
+  // 选某张资金卡时同时计入直刷与经通道扣到该卡的订阅，与筛选结果同口径
+  const payN = (() => {
+    const n = new Map<string, number>();
+    let all = 0;
+    for (const s of mine) {
+      if (!hit(s, 'pay')) continue;
+      all++;
+      const vs = viewOf(s);
+      const primary = listMethod(vs, today, state.methods);
+      n.set(primary, (n.get(primary) ?? 0) + 1);
+      const funding = listFundingMethod(vs, today, state.methods);
+      if (funding && funding !== primary && listMatchesMethod(vs, today, funding, state.methods)) {
+        n.set(funding, (n.get(funding) ?? 0) + 1);
+      }
+    }
+    n.set('all', all);
+    return n;
+  })();
   // 按分类表的顺序（设置里可拖动调整）
   const cats = categories()
     .map((c) => c.name)
@@ -388,6 +415,7 @@ export function List({
               const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
               const v = shown(vs);
               const m = state.methods.find((x) => x.id === cur.methodId);
+              const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
               const region = subRegion(cur, m);
               const badges = cardBadges(state, s, today);
               const freeBundle = isFreeBundlePhase(cur);
@@ -446,7 +474,7 @@ export function List({
                   </div>
                   <div className="sc-meta">
                     <CatChip cat={s.category} />
-                    <PayBadge m={m} />
+                    <PayBadge m={m} funding={funding} />
                   </div>
                   <div className="sc-price-row">
                     <div className="sc-price">
@@ -516,6 +544,7 @@ export function List({
                 const up = upcomingPhase(vs, today);
                 const priceCh = upcomingPriceChange(vs, today);
                 const m = state.methods.find((x) => x.id === cur.methodId);
+                const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
                 const v = shown(vs);
                 const live = !['lifetime', 'ended', 'terminated'].includes(st);
                 const freeBundle = isFreeBundlePhase(cur);
@@ -551,7 +580,7 @@ export function List({
                       <CatChip cat={s.category} />
                     </span>
                     <span className="lt-pay">
-                      <PayBadge m={m} />
+                      <PayBadge m={m} funding={funding} />
                     </span>
                     <span className="lt-amt">
                       {freeBundle ? (

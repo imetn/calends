@@ -1588,6 +1588,53 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
 .paycard.light .pc-ccy {
   background: rgba(0, 0, 0, 0.06);
 }
+.dark .paycard.applepay {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.32);
+}
+/* 带关联条的实体卡芯片略紧凑，避免贴住顶部图标与下方胶囊 */
+.paycard:has(.pc-chain-row) .pc-chip {
+  width: clamp(26px, 10.5cqw, 36px);
+  margin: 4px 0 4px;
+}
+/* 卡面中下部专属关联条：独立于余额/订阅数，绝不互相挤压 */
+.pc-chain-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  margin-bottom: 4px;
+  min-width: 0;
+}
+.pc-chain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px 2px 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+}
+.pc-chain-pill .mmark {
+  flex-shrink: 0;
+}
+.pc-chain-pill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paycard.apple .pc-chain-pill,
+.paycard.light .pc-chain-pill {
+  background: rgba(0, 0, 0, 0.06);
+  color: #1d1d1f;
+}
 /* 钱包卡片拖动排序：拿起的卡片微微放大、阴影加深；拖动中不触发悬停光效；长按不弹系统菜单 */
 .paycard {
   -webkit-touch-callout: none;
@@ -1721,9 +1768,12 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   .paycard {
     aspect-ratio: auto;
     height: 100%;
-    gap: 10px;
-    padding: 12px;
+    gap: 8px;
+    padding: 12px 12px 14px;
     border-radius: 14px;
+  }
+  .paycard .pc-chain-row {
+    margin: 0;
   }
   /* 卡面不再按比例，占位卡也去掉比例，随行拉伸与卡面同高（留着比例会按拉高后的高度反推宽度，撑出列外） */
   .wallet-add {
@@ -1753,7 +1803,13 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
     height: 24px;
   }
   .pc-id .pc-name {
-    font-size: 15px;
+    font-size: 13.5px;
+    line-height: 1.25;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .pc-bal {
     font-size: 21px;
@@ -5159,14 +5215,14 @@ button.h-price-row:focus-visible {
 }
 .sc-meta {
   display: flex;
-  /* 名字下只放分类与支付方式两枚胶囊，固定一行；放不下时支付方式截断 */
+  /* 名字下放分类与支付方式胶囊；含两层支付链路时允许优雅换行，不把尾号截碎 */
   align-items: center;
-  gap: 6px;
-  overflow: hidden;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  overflow: visible;
   font-size: var(--fs-1);
   font-weight: 500;
   min-width: 0;
-  white-space: nowrap;
 }
 .sc-meta > * {
   flex-shrink: 0;
@@ -12798,4 +12854,341 @@ button.name-edit:focus-visible {
 }
 .seg button:has(> .seg-icon) {
   padding: 4px 10px;
+}
+
+/* ================================================================
+   双维度支付链路：胶囊微标、卡面关系标、钱包链路拓扑视图、换绑弹层
+   ================================================================ */
+.pay-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pay-via {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+.pay-arrow {
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.pay-via-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 112px;
+}
+.pay .pay-via .mmark {
+  flex-shrink: 0;
+}
+
+/* 扣款推演与详情里的链路小标签：左侧允许自然换行，右侧金额/余额永不折行 */
+.cell:has(.proj-name) {
+  align-items: flex-start;
+  gap: 12px;
+}
+.cell:has(.proj-name) > .cell-l {
+  flex: 1 1 0;
+  max-width: none;
+  min-width: 0;
+}
+.cell:has(.proj-name) > .cell-l > .row {
+  align-items: flex-start;
+  min-width: 0;
+  width: 100%;
+}
+.cell:has(.proj-name) > .cell-r {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding-top: 2px;
+}
+.cell:has(.proj-name) > .cell-r > * {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.proj-via {
+  display: block;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  margin-top: 2px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+.rw-track.deplete span {
+  background: var(--orange);
+}
+.dt-about-grid .dt-prop.dt-route-prop {
+  grid-column: 1 / -1;
+}
+.dt-route-chain {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+.dt-route-arrow {
+  color: var(--label-3);
+  flex-shrink: 0;
+}
+.dt-route-hist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.dt-route-hist-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.dt-route-hist-row > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 钱包「链路」视图：按底层资金卡组织的清晰拓扑，移动端自动单列折叠 */
+.chain-board {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.chain-card {
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.chain-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.chain-card-head:hover {
+  background: var(--hover);
+}
+.chain-card-title {
+  flex: 1;
+  min-width: 0;
+}
+.chain-card-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  min-width: 0;
+}
+.chain-card-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-card-sub {
+  margin-top: 2px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chain-card-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  text-align: right;
+}
+.chain-card-amt {
+  font-size: var(--fs-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.chain-card-bal {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.chain-branches {
+  border-top: var(--hairline) solid var(--sep);
+  display: flex;
+  flex-direction: column;
+}
+.chain-branch {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px 16px;
+  align-items: start;
+}
+.chain-branch + .chain-branch {
+  border-top: var(--hairline) solid var(--sep);
+}
+.chain-via {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--radius-md);
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  font-size: var(--fs-1);
+}
+button.chain-via {
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+button.chain-via:hover {
+  background: var(--hover);
+}
+.chain-via-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chain-via-text b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-via-text small {
+  color: var(--label-2);
+  white-space: normal;
+  line-height: 1.35;
+}
+.chain-chev {
+  color: var(--label-3);
+  flex-shrink: 0;
+}
+.chain-subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.chain-sub-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  color: var(--label);
+  font-size: var(--fs-1);
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.chain-sub-chip:hover {
+  background: var(--hover);
+}
+.chain-sub-chip .chain-sub-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+.chain-sub-chip .chain-sub-price {
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 批量换绑弹窗的订阅勾选行 */
+.rebind-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  cursor: pointer;
+}
+.rebind-row:hover {
+  background: var(--hover);
+}
+.rebind-row + .rebind-row {
+  border-top: var(--hairline) solid var(--sep);
+}
+.rebind-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: var(--hairline) solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--on-ink);
+  transition:
+    background var(--duration) var(--ease),
+    border-color var(--duration) var(--ease);
+}
+.rebind-check.on {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+}
+.rebind-row-meta {
+  flex: 1;
+  min-width: 0;
+}
+.rebind-row-meta b {
+  display: block;
+  font-size: var(--fs-2);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rebind-row-meta small {
+  display: block;
+  color: var(--label-2);
+  margin-top: 2px;
+}
+
+@media (max-width: 680px) {
+  .chain-branch {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .chain-card-head {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .chain-card-metrics {
+    width: 100%;
+    justify-content: space-between;
+    text-align: left;
+  }
 }

@@ -2,7 +2,7 @@ import { shouldGroupYears } from './year-ledger.ts';
 import { Fragment, useState, type ReactNode } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState } from '../../../shared/types.ts';
-import { chargeMethodId, chargeSources, type Charge } from '../../../shared/billing.ts';
+import { chargeFundingMethodId, chargeMethodId, chargeSources, type Charge } from '../../../shared/billing.ts';
 import { money } from '../../../shared/format.ts';
 import { PayBadge } from './marks.tsx';
 import '../views/detail.css';
@@ -177,7 +177,8 @@ export const chargeMethodIds = (cs: Charge[]) => [...new Set(cs.flatMap((c) => c
 
 /** 明细行的支付方式：一个来源是胶囊；拆分付款叠放各来源，悬停看每个来源付了多少 */
 export function ChargeMethods({ c, state }: { c: Charge; state: AppState }) {
-  if (!c.funding?.length) return <PayBadge m={state.methods.find((m) => m.id === chargeMethodId(c))} />;
+  if (!c.funding?.length)
+    return <PayBadge m={state.methods.find((m) => m.id === chargeMethodId(c))} funding={state.methods.find((m) => m.id === chargeFundingMethodId(c))} />;
   const title = c.funding
     .map((f) => `${state.methods.find((m) => m.id === f.methodId)?.name ?? t('ui.method.none')} ${money(Math.abs(f.amount), c.currency)}`)
     .join('\n');

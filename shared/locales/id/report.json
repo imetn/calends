@@ -186,7 +186,9 @@
   "flow": {
     "title": "Aliran dana",
     "showPercent": "Tampilkan persentase",
-    "showAmount": "Tampilkan jumlah"
+    "showAmount": "Tampilkan jumlah",
+    "basisFunding": "By funding card",
+    "basisChannel": "By channel"
   },
   "profile": {
     "title": "Komposisi pengeluaran",

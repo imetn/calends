@@ -19,11 +19,26 @@ function fmtPhone(p: string): string {
 
 const isSim = (m: PaymentMethod) => m.kind === 'phone';
 
-/** 卡面样式：手机话费做成 SIM 卡，App Store 余额做成钛金属卡（参照 Apple Card），Google Play 是白底深字 */
-export const faceClass = (m: PaymentMethod) => (isSim(m) ? 'sim' : brandOf(m) === 'appstore' ? 'apple' : m.kind === 'googleplay' ? 'light' : '');
+/** 卡面样式：手机话费做成 SIM 卡，App Store 余额做成钛金属卡（参照 Apple Card），Google Play 是白底深字，Apple Pay 深色卡加暗底描边 */
+export const faceClass = (m: PaymentMethod) =>
+  isSim(m) ? 'sim' : brandOf(m) === 'appstore' ? 'apple' : m.kind === 'googleplay' ? 'light' : m.kind === 'applepay' ? 'applepay' : '';
 
 /** 卡面：品牌标旋转放大做水印并渐隐，角上放清晰的小 logo；手机话费做成 SIM 卡 */
-export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMethod; label: string; value: ReactNode; right: string; rightSub: string }) {
+export function CardFace({
+  m,
+  label,
+  value,
+  right,
+  rightSub,
+  metaBadge,
+}: {
+  m: PaymentMethod;
+  label: string;
+  value: ReactNode;
+  right: string;
+  rightSub: string;
+  metaBadge?: ReactNode;
+}) {
   const brand = brandOf(m);
   if (isSim(m)) {
     // 三切 SIM 卡托（单位 mm）：Mini 25×15 → Micro 15×12 → Nano 12.3×8.8，倒角都在右上；
@@ -81,6 +96,7 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
             <FlagImg cc={methodRegion(m)} />
           </span>
         </div>
+        {metaBadge && <div className="pc-chain-row">{metaBadge}</div>}
         <div className="pc-foot">
           <div>
             {label && <div className="ac-o">{label}</div>}
@@ -121,6 +137,7 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
         {m.network ? <NetworkMark network={m.network} height={26} /> : <span className="pc-ccy">{m.currency}</span>}
       </div>
       {CARD_KINDS.includes(m.kind) && <CardChip />}
+      {metaBadge && <div className="pc-chain-row">{metaBadge}</div>}
       <div className="pc-foot">
         <div>
           {label && <div className="o">{label}</div>}

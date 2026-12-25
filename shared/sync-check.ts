@@ -51,6 +51,7 @@ export const PATCH_FIELDS = {
     category: 'category',
     tags: 'tags',
     methodId: 'method',
+    fundingMethodId: 'funding_method',
     region: 'region',
     remindDays: 'remind_days',
     showOnPublic: 'show_on_public',
@@ -76,6 +77,8 @@ export const PATCH_FIELDS = {
     phone: 'phone',
     url: 'url',
     balanceExpires: 'balanceExpires',
+    defaultFundingId: 'defaultFundingId',
+    balanceShortfallMode: 'balanceShortfallMode',
   },
 } as const satisfies Record<string, Record<string, string>>;
 

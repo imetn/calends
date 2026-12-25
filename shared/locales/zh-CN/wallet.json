@@ -10,13 +10,24 @@
   "unassigned": "待补支付方式\n{count}",
   "runway": {
     "drain": "每月约扣 {amount}",
-    "scale": { "today": "今天", "m3": "3 个月", "m6": "半年", "m9": "9 个月", "y1": "1 年" },
+    "scale": {
+      "today": "今天",
+      "m3": "3 个月",
+      "m6": "半年",
+      "m9": "9 个月",
+      "y1": "1 年"
+    },
     "noSubs": "没有关联的计费订阅。",
     "shortNow": "余额不够 {date}（{rel}）{name} 的 {amount}。撑满一年需再充 {topup}。",
     "shortLater": "还能扣 {periods}，在 {date}（{rel}）的 {name} 前用完。撑满一年需再充 {topup}。",
     "ok": "未来 3 年都够用，覆盖 {periods}扣款。",
     "periods": "{count} 期",
-    "projFoot": "之后的扣款都不够扣，撑满一年需再充 {amount}。"
+    "projFoot": "之后的扣款都不够扣，撑满一年需再充 {amount}。",
+    "depletes": "余额将于 {date}（{rel}）的 {name} 用完，之后转由 {card} 扣款。",
+    "depletesShort": "{date} 余额用完，转由 {card} 扣款",
+    "viaTag": "经 {name}",
+    "splitNote": "通道余额抵 {covered}，本卡实扣",
+    "spillToNote": "余额抵完，差额 {amount} 转扣 {card}"
   },
   "card": {
     "cashback": "返 {pct}%",
@@ -27,7 +38,11 @@
     "periodsLeft": "还能扣 {count} 期",
     "low": "余额不足",
     "enough": "余额充足",
-    "noBalance": "未设余额"
+    "noBalance": "未设余额",
+    "viaChannel": "经此通道",
+    "defaultFunding": "默认 {name}",
+    "fundingCount": "{count} 张资金卡",
+    "viaCount": "含 {count} 经通道"
   },
   "sheet": {
     "topup": "充值 / 校准余额",
@@ -39,7 +54,15 @@
     "forfeit": "到期作废",
     "linked": "关联订阅\n{count}",
     "none": "暂无",
-    "notes": "备注"
+    "notes": "备注",
+    "defaultFunding": "默认资金卡",
+    "fundingCards": "底层资金卡",
+    "viaChannel": "经 {name}",
+    "directSubs": "直接扣款\n{count}",
+    "channelSubs": "经 {name}\n{count}",
+    "selfFunded": "仅用账户余额",
+    "rebind": "批量换绑资金卡",
+    "rebindAction": "换绑卡"
   },
   "topup": {
     "toastAdd": "已记下这次充值",
@@ -106,7 +129,14 @@
     "lowAlert": "不足提醒",
     "lowAlertOpt": "提前 {count} 天",
     "lowAlertAria": "余额提醒",
-    "notes": "备注"
+    "notes": "备注",
+    "defaultFunding": "默认资金卡",
+    "defaultFundingNone": "不指定",
+    "defaultFundingFoot": "新建或编辑订阅选中此通道时自动预填；每条订阅仍可单独改为其他卡。",
+    "shortfallMode": "余额不足时",
+    "shortfallSplit": "差额刷卡",
+    "shortfallWhole": "整笔刷卡",
+    "shortfallFoot": "差额刷卡：先扣光余额，剩余部分由资金卡补足（App Store / PayPal 常见）。整笔刷卡：余额不足时不动余额，整笔走资金卡。"
   },
   "logo": {
     "uploaded": "已上传",
@@ -125,6 +155,30 @@
     "isDefault": "它是新订阅的默认支付方式。",
     "moveTo": "引用迁移到",
     "clear": "清空（不指定支付方式）",
-    "clearHint": "用它的方案将不指定支付方式；单独记在它上的扣款改随所在方案；含它的拆分付款不再拆分。"
+    "clearHint": "用它的方案将不指定支付方式；单独记在它上的扣款改随所在方案；含它的拆分付款不再拆分。",
+    "usedAsFunding": "有 {count} 个订阅将它作为底层资金卡。",
+    "usedAsDefaultFunding": "有 {count} 个支付通道将它设为默认资金卡。"
+  },
+  "view": {
+    "cards": "卡片",
+    "chains": "链路"
+  },
+  "rebind": {
+    "title": "批量换绑资金卡",
+    "target": "新资金卡",
+    "effective": "生效日期",
+    "effectiveHint": "此前已扣账单保留原卡归属，仅从该日起改走新卡。",
+    "updateDefault": "同时设为「{name}」的默认资金卡",
+    "subs": "跟随换绑的订阅\n{count}",
+    "none": "没有可换绑的活跃订阅",
+    "submit": "换绑 {count} 个订阅",
+    "saved": "已换绑 {count} 个订阅"
+  },
+  "chain": {
+    "cards": "资金卡与账户",
+    "standalone": "独立账户（未绑底层卡）",
+    "direct": "直接刷卡",
+    "monthlyOut": "月流出 {amount}",
+    "empty": "还没有建立两层支付链路。\n编辑订阅并选择 App Store、Apple Pay、微信或 PayPal 后，即可为其指定底层资金卡。"
   }
 }

@@ -14,6 +14,7 @@ import {
 import {
   editPhase,
   removePhase,
+  changePaymentRoute,
   changePrice,
   editPricePoint,
   removePricePoint,
@@ -193,6 +194,10 @@ export const create_subscription: Tool = {
         type: ['string', 'null'],
         description: 'Payment method id or name. Omitted uses the default payment method; null means no payment method.',
       },
+      funding_method: {
+        type: ['string', 'null'],
+        description: 'Underlying funding card/wallet id or name when method is a channel (App Store, Apple Pay, Google Play, PayPal, Alipay, WeChat).',
+      },
       region: { type: 'string', description: 'ISO country code for region-priced stores (App Store TR, NG…).' },
       url: {
         type: 'string',
@@ -316,6 +321,7 @@ export const create_subscription: Tool = {
       status: (['trial', 'cancelled', 'terminated'].includes(String(a.status)) ? a.status : 'active') as Subscription['status'],
       // null 明确不绑定支付方式；免费附赠省略时不套默认卡；普通订阅省略时才用默认的
       methodId: a.method === null ? undefined : a.method !== undefined ? methodRef(st, a.method) : freeBundle ? undefined : st.settings.defaultMethodId,
+      ...(a.funding_method != null ? { fundingMethodId: methodRef(st, a.funding_method) } : {}),
       region: str(a.region)?.toUpperCase(),
       url: str(a.url) ?? service?.url,
       manageUrl: str(a.manage_url),
@@ -571,6 +577,10 @@ export const update_subscription: Tool = {
         notes: { type: ['string', 'null'], description: 'Set to null to clear only the subscription note.' },
         account: { type: ['string', 'null'], description: 'Login account (email / phone / username).' },
         method: { type: ['string', 'null'], description: 'Payment method id or name.' },
+        funding_method: {
+          type: ['string', 'null'],
+          description: 'Underlying funding card/wallet id or name when method is a channel; null clears.',
+        },
         region: { type: ['string', 'null'] },
         billing: { ...nullable(billingSchema), description: `${billingSchema.description} Applies to the current phase.` },
         renewal: { ...RENEWAL_INPUT, description: `${RENEWAL_INPUT.description} Applies to the current phase. Omit to keep the existing setting.` },
@@ -598,6 +608,7 @@ export const update_subscription: Tool = {
         settledBefore: { ...DATE, description: `${SETTLED_BEFORE.description} Requires settlement separate.` },
       }),
       ...CATEGORY_CREATE,
+      funding_from: { ...DATE, description: 'Optional effective date when switching method/funding_method so earlier charges keep the old card.' },
       shift_billing: SHIFT_BILLING,
       dry_run: drySchema,
     },
@@ -656,6 +667,7 @@ export const update_subscription: Tool = {
     if ('notes' in set) put('notes', str(set.notes));
     if ('account' in set) put('account', str(set.account));
     if ('method' in set) put('methodId', methodRef(st, set.method), 'method');
+    if ('funding_method' in set) put('fundingMethodId', set.funding_method === null ? undefined : methodRef(st, set.funding_method), 'funding_method');
     if ('region' in set) put('region', str(set.region)?.toUpperCase());
     if ('billing' in set) put('billing', set.billing === 'postpaid' ? 'postpaid' : undefined);
     if ('renewal' in set) put('renewal', set.renewal === 'manual' ? 'manual' : undefined);
@@ -669,8 +681,19 @@ export const update_subscription: Tool = {
       if (k in set) put(f, set[k] == null ? undefined : date(set[k], k), k);
     }
     if (!changed.length) throw new Error(t('mcp.error.noFields'));
+    const routeDate = a.funding_from != null ? date(a.funding_from, 'funding_from') : undefined;
+    let outSub = syncPhase(preserveRenewalHistory(base, next, today), today);
+    if (routeDate && ('method' in set || 'funding_method' in set)) {
+      const beforeRoute = toEditForm({ ...base }, today);
+      outSub = changePaymentRoute(
+        syncPhase(preserveRenewalHistory(base, { ...next, methodId: beforeRoute.methodId, fundingMethodId: beforeRoute.fundingMethodId }, today), today),
+        routeDate,
+        { methodId: next.methodId, fundingMethodId: next.fundingMethodId },
+        today,
+      );
+    }
     return {
-      ...(await commit(ctx, st, today, syncPhase(preserveRenewalHistory(base, next, today), today), a.dry_run, changed, category?.creation)),
+      ...(await commit(ctx, st, today, outSub, a.dry_run, changed, category?.creation)),
       ...outsidePayments(s, base),
     };
   },

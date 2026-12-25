@@ -190,7 +190,9 @@
   "flow": {
     "title": "Para akışı",
     "showPercent": "Yüzdeleri göster",
-    "showAmount": "Tutarları göster"
+    "showAmount": "Tutarları göster",
+    "basisFunding": "By funding card",
+    "basisChannel": "By channel"
   },
   "profile": {
     "title": "Harcama dağılımı",

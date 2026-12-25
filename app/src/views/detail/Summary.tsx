@@ -4,7 +4,9 @@ import { IconButton } from '../../components/ui.tsx';
 import { currentPhase, effectiveStatus, memberAboard, phaseSubs } from '../../../../shared/billing.ts';
 import { bundleSource, followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { cnDateFull } from '../../../../shared/format.ts';
+import { paymentRouteAt, paymentRoutePoints } from '../../../../shared/payment-chain.ts';
 import type { AppState, ShareMember, Subscription } from '../../../../shared/types.ts';
+import { PayBadge } from '../../components/marks.tsx';
 import { CarMembers } from '../carpool/Members.tsx';
 import { carRule } from '../../../../shared/carpool.ts';
 import { t } from '../../../../shared/i18n.ts';
@@ -27,6 +29,10 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
   // 免费跟随主订阅的权益本身没有扣款期，本期进度直接展示主订阅当前周期
   const barSub = freeFollow && parentInfo && periodLive(parentInfo.parent, today) ? parentInfo.parent : sub;
   const barTitle = barSub !== sub ? t('detail.bundle.parentPeriod') : undefined;
+  const route = paymentRouteAt(cur, today);
+  const channelMethod = state.methods.find((m) => m.id === route.methodId);
+  const fundingMethod = state.methods.find((m) => m.id === route.fundingMethodId);
+  const routeHist = cur.paymentHistory && cur.paymentHistory.length > 1 ? paymentRoutePoints(cur) : undefined;
   return (
     <Panel className="dt-about">
       {collect || contract ? (
@@ -56,6 +62,33 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
         {sub.trialEnd && st !== 'trial' && <Prop k={t('detail.field.trialEnd')}>{cnDateFull(sub.trialEnd)}</Prop>}
         {/* 加入别人的合租只有「付给谁」一项，放在详情里，不单独成卡 */}
         {sub.share?.role === 'member' && <Prop k={t('detail.share.payTo')}>{sub.share.ownerName ?? t('detail.share.host')}</Prop>}
+        {channelMethod && fundingMethod && (
+          <Prop className="dt-route-prop" k={t('detail.field.fundingRoute')}>
+            <span className="dt-route-chain">
+              <PayBadge m={channelMethod} />
+              <span className="dt-route-arrow" aria-hidden="true">
+                →
+              </span>
+              <PayBadge m={fundingMethod} />
+            </span>
+          </Prop>
+        )}
+        {routeHist && (
+          <Prop className="dt-route-prop dt-route-hist-prop" k={t('detail.field.routeHistory')}>
+            <span className="dt-route-hist">
+              {routeHist.map((pt) => {
+                const pm = state.methods.find((x) => x.id === pt.methodId);
+                const fm = state.methods.find((x) => x.id === pt.fundingMethodId);
+                return (
+                  <span key={pt.from} className="dt-route-hist-row">
+                    <span>{cnDateFull(pt.from)}</span>
+                    <PayBadge m={pm} funding={fm} />
+                  </span>
+                );
+              })}
+            </span>
+          </Prop>
+        )}
       </dl>
     </Panel>
   );

@@ -186,7 +186,9 @@
   "flow": {
     "title": "お金の流れ",
     "showPercent": "割合で表示",
-    "showAmount": "金額で表示"
+    "showAmount": "金額で表示",
+    "basisFunding": "By funding card",
+    "basisChannel": "By channel"
   },
   "profile": {
     "title": "支出構成の比較",

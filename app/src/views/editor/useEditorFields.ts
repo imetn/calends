@@ -32,6 +32,11 @@ export function useEditorFields({
   up,
   linked,
   setLinked,
+  initialRoute,
+  routeMode,
+  setRouteMode,
+  routeFrom,
+  setRouteFrom,
   state,
   today,
   history,
@@ -44,6 +49,11 @@ export function useEditorFields({
   up: (p: Partial<Subscription> | ((prev: Subscription) => Partial<Subscription>)) => void;
   linked: LinkedPlan;
   setLinked: (value: LinkedPlan | ((prev: LinkedPlan) => LinkedPlan)) => void;
+  initialRoute?: { methodId?: string; fundingMethodId?: string };
+  routeMode?: 'from' | 'replace';
+  setRouteMode?: (v: 'from' | 'replace') => void;
+  routeFrom?: string;
+  setRouteFrom?: (v: string) => void;
   state: AppState;
   today: string;
   history?: ReactNode;
@@ -125,6 +135,11 @@ export function useEditorFields({
     extras,
     linked,
     setLinked,
+    initialRoute,
+    routeMode,
+    setRouteMode,
+    routeFrom,
+    setRouteFrom,
     linkedItems,
     hasChildren,
     bundleSheet,
