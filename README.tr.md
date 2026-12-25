@@ -77,7 +77,7 @@ Yükseltmeler, HTTPS, yapılandırma ve diğer seçenekler için [kendi sunucunu
 
 ## Yapay zeka ve MCP
 
-“Haftaya ne yenileniyor?”, “Bu yıl ne kadar harcadım?” veya “Netflix bugünden itibaren $17.99 oldu.” diye sorun. Calends, Streamable HTTP kullanarak `/mcp` uç noktasında durumsuz (stateless) bir [MCP](https://modelcontextprotocol.io) üzerinden 41 araç sunar.
+“Haftaya ne yenileniyor?”, “Bu yıl ne kadar harcadım?” veya “Netflix bugünden itibaren $17.99 oldu.” diye sorun. Calends, Streamable HTTP kullanarak `/mcp` uç noktasında durumsuz (stateless) bir [MCP](https://modelcontextprotocol.io) üzerinden 43 araç sunar.
 
 **Yapay zekâ erişimi** sayfasında (`/connect`) salt okunur veya okuma/yazma belirteci oluşturun, ardından istemcinizi bağlayın. Tarayıcıda `/mcp` açmak sizi bu sayfaya yönlendirir; MCP istemcileri `/mcp` uç noktasını kullanır:
 
