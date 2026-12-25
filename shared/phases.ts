@@ -979,6 +979,11 @@ export function savePayment(
     const bare = !phases[k].payments?.length;
     const p = materialize(phases, k, s, today, undefined, subs);
     const v = phaseView(phases, k, s, subs);
+    // A real postpaid bill replaces its same-day estimate. It never prepays
+    // the next period. Keep explicit charges and separate adjustments intact.
+    if (bare && !pay.kind && isPostpaid(v) && p.payments?.some((x) => x.date === pay.date)) {
+      return { phase: { ...p, payments: p.payments.filter((x) => x.date !== pay.date) } };
+    }
     return bare && settles(v, pay, s.trialEnd) ? dropSettledEstimate(p, v, pay, today) : { phase: p };
   };
   // 当前一段已经没有待付期、下一段还没开始：这笔是提前付下一段的首期

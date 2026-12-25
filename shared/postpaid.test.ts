@@ -12,7 +12,7 @@ import {
   subError,
 } from './billing.ts';
 import { maskForPublic } from './mask.ts';
-import { stopSubscription, switchPlan, toEditForm } from './phases.ts';
+import { savePayment, stopSubscription, switchPlan, toEditForm } from './phases.ts';
 import { stopForm, stopPreview } from './stop-form.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 
@@ -54,6 +54,33 @@ test('后付费：serviceDate 是上一边界，服务期为 [上一边界, 本�
     chargesBetween(intro, '2026-01-01', '2026-04-30', '2026-06-01').map((c) => c.amount),
     [5, 5, 10],
   );
+});
+
+test('postpaid split replaces only the inferred bill on the actual charge date', () => {
+  const date = '2026-03-10',
+    today = '2026-04-15';
+  const bill = {
+    date,
+    amount: 6,
+    funding: [
+      { methodId: 'wallet', amount: 4 },
+      { methodId: 'card', amount: 2 },
+    ],
+  };
+  const saved = savePayment(base(), today, bill);
+  assert.deepEqual(saved.payments, [{ date: '2026-02-10', amount: 10 }, bill, { date: '2026-04-10', amount: 10 }]);
+  assert.deepEqual(
+    chargesBetween(saved, date, date, today).map((c) => c.amount),
+    [6],
+  );
+  assert.equal(nextCharge(saved, today), nextCharge(base(), today));
+  assert.equal(savePayment(saved, today, { date, amount: 7 }).payments?.filter((p) => p.date === date).length, 2);
+  for (const kind of ['adjust', 'failed', 'refund'] as const) {
+    const other = savePayment(base(), today, { date, kind, amount: kind === 'refund' ? -2 : 2 });
+    assert.equal(other.payments?.filter((p) => p.date === date).length, 2);
+  }
+  const early = savePayment(base(), today, { date: '2026-03-09', amount: 6 });
+  assert.ok(early.payments?.some((x) => x.date === date));
 });
 
 test('后付费：实付记录之后接着预测，不重复出账单', () => {

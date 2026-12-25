@@ -1,5 +1,6 @@
 import {
   addDays,
+  cashChargesBetween,
   chargesBetween,
   diffDays,
   effectiveStatus,
@@ -90,7 +91,8 @@ export function missingMethods(state: Pick<AppState, 'subscriptions' | 'methods'
 export function hasMethodHistory(phase: Subscription, today: string) {
   // Wallet balances include recorded cash payments even when they predate the first cycle.
   const from = (phase.payments ?? []).reduce((day, p) => (p.date < day ? p.date : day), phase.start);
-  return chargesBetween(phase, from, today, today).some(
+  // Separate billing dates cannot reveal prepayments or mixed-source receipts.
+  return cashChargesBetween(phase, from, today, today).some(
     (c) => (c.date < today || isPaidOnDay(c, today) || !!c.kind) && c.amount !== 0 && !c.funding?.length && !c.methodId,
   );
 }

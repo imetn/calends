@@ -236,3 +236,39 @@ test('#62 preview warns about a future phase prepaid more than one cycle early w
   const ownCard = savePayment(plans, today, { date: today, amount: 15, methodId: 'card-b' }, undefined, stage);
   assert.equal(hasMethodHistory(phaseSubs(ownCard)[1], today), false);
 });
+
+test('separate settlement history matches the cash that moves between wallets on reassignment', () => {
+  const ledger = methodLedger();
+  const card = { ...ledger.methods[0], balance: 100, balanceAsOf: '2026-04-01' };
+  const balance = (s: Subscription) => runwayFor(card, { ...ledger, methods: [card], subscriptions: [s] }, today)?.current;
+  const from = '2026-04-02';
+  const subscription: Subscription = { ...base, start: from, settlement: 'separate', settledBefore: from, payments: [] };
+  const fixtures: [string, NonNullable<Subscription['payments']>, number][] = [
+    ['unpaid bill', [], 0],
+    [
+      'future bill paid early',
+      [
+        { date: from, methodId: 'card-b', amount: 10, periods: [from] },
+        { date: '2026-04-08', amount: 10, periods: ['2026-05-02'] },
+      ],
+      10,
+    ],
+    [
+      'two payments on the same bill',
+      [
+        { date: from, methodId: 'card-b', amount: 6, periods: [from] },
+        { date: '2026-04-08', amount: 4, periods: [from] },
+      ],
+      4,
+    ],
+    ['prepaid on the current date', [{ date: today, amount: 10, periods: ['2026-05-02'] }], 10],
+    ['already attributed', [{ date: from, methodId: 'card-b', amount: 10, periods: [from] }], 0],
+  ];
+  for (const [name, payments, amount] of fixtures) {
+    const s = { ...subscription, payments };
+    const moved = setPhaseMethod(s, from, 'card-b', { preserveOverrides: true });
+    assert.equal(balance(s), 100 - amount, name);
+    assert.equal(balance(moved), 100, name);
+    assert.equal(hasMethodHistory(s, today), amount > 0, name);
+  }
+});
