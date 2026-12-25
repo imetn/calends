@@ -1,4 +1,4 @@
-// 插件集合的 MCP 只读边界：零插件时 42 个静态工具一个不多、最小 Mock 库零额外查询，
+// 插件集合的 MCP 只读边界：零插件时 43 个静态工具一个不多、最小 Mock 库零额外查询，
 // 元工具剥掉插件写的自然语言、不可信封套、字符串截断与 40 KiB 上限、写令牌默认看不到。全部用虚构数据。
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -94,12 +94,12 @@ const manifest = (patch = {}) => ({
   ...patch,
 });
 
-test('零插件：tools/list 精确为 42 个（只读令牌 18 个），助手 40 个，连接信息不多列工具', async () => {
+test('零插件：tools/list 精确为 43 个（只读令牌 18 个），助手 41 个，连接信息不多列工具', async () => {
   const env = await freshEnv('zero');
-  assert.equal(TOOLS.length, 42);
+  assert.equal(TOOLS.length, 43);
   // RFC 写的「只读 23 个」与代码不符：当前静态目录只读工具是 18 个，这里按实际钉死
   assert.equal(TOOLS.filter((x) => !x.write).length, 18);
-  assert.equal(ASSISTANT_TOOLS.length, 40);
+  assert.equal(ASSISTANT_TOOLS.length, 41);
   assert.equal(await getPluginRev(env), 0);
   assert.deepEqual(
     await names(env, 'write'),
@@ -110,11 +110,11 @@ test('零插件：tools/list 精确为 42 个（只读令牌 18 个），助手 
   const init = await rpc(env, 'read', 'initialize');
   const info = JSON.parse(init.instructions.slice(init.instructions.indexOf('\n{') + 1));
   assert.equal(info.tools.length, 18);
-  // 装过又卸载：plugin_rev 已非 0，但没有可读插件，照样精确 42 个
+  // 装过又卸载：plugin_rev 已非 0，但没有可读插件，照样精确 43 个
   await installBundle(env, { manifest: manifest() });
   await uninstallPlugin(env, PID);
   assert.ok((await getPluginRev(env)) > 0);
-  assert.equal((await names(env, 'write')).length, 42);
+  assert.equal((await names(env, 'write')).length, 43);
 });
 
 test('快速短路：最小 Mock 库只查一次 plugin_rev，绝不调用 batch / all', async () => {
@@ -154,7 +154,7 @@ test('双门禁：声明 mcpReadable 还要用户打开；写令牌默认看不�
   await putRecord(env, PID, 'servers', 'a', { data: { host: 'alpha.example', cost: 5 } });
   // 未打开：任何调用方都看不到
   assert.equal((await names(env, 'read')).length, 18);
-  assert.equal((await names(env, 'write')).length, 42);
+  assert.equal((await names(env, 'write')).length, 43);
   assert.deepEqual(await pluginMcpTools(env, { client: 'assistant', scope: 'write' }), []);
   const hidden = await call(env, 'read', 'query_plugin_records', { plugin_id: PID, collection: 'servers' });
   assert.equal(hidden.code, -32602);
@@ -175,7 +175,7 @@ test('双门禁：声明 mcpReadable 还要用户打开；写令牌默认看不�
   assert.equal(readNames.length, 20);
   assert.deepEqual(readNames.slice(-2), ['list_plugin_collections', 'query_plugin_records']);
   // 写令牌：默认隔离，工具列表与调用都看不到
-  assert.equal((await names(env, 'write')).length, 42);
+  assert.equal((await names(env, 'write')).length, 43);
   const denied = await call(env, 'write', 'list_plugin_collections');
   assert.equal(denied.code, -32602);
   // 应用内助手只要求只读授权
@@ -186,10 +186,10 @@ test('双门禁：声明 mcpReadable 还要用户打开；写令牌默认看不�
 
   // 写令牌放行：必须先有只读授权；关只读会一起关掉写令牌放行
   assert.equal((await api({ readEnabled: true, allowWriteToken: true })).status, 200);
-  assert.equal((await names(env, 'write')).length, 44);
+  assert.equal((await names(env, 'write')).length, 45);
   assert.equal((await call(env, 'write', 'list_plugin_collections')).isError, undefined);
   assert.equal((await api({ readEnabled: false, allowWriteToken: true })).status, 200);
-  assert.equal((await names(env, 'write')).length, 42);
+  assert.equal((await names(env, 'write')).length, 43);
   assert.equal((await names(env, 'read')).length, 18);
 
   // 停用插件：即使授权还在也不可见

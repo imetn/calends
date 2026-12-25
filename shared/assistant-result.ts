@@ -34,7 +34,7 @@ export function draftSignature(name: string, args: Record<string, unknown>): str
   )}`;
 }
 
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   return (
     JSON.stringify(value, (_key, v) =>
       v && typeof v === 'object' && !Array.isArray(v)
@@ -176,6 +176,26 @@ export interface ProposalLike {
   state: string;
 }
 
+// Dates can be the very thing the model is correcting. Keep both cards
+// individually reviewable, but never approve both with one click.
+export function duplicateCreation(parts: readonly ProposalLike[]): string | undefined {
+  const seen = new Set<string>();
+  for (const p of parts) {
+    if (p.tool !== 'create_subscription' || p.state === 'dismissed' || p.state === 'superseded') continue;
+    const name = String(p.args.name ?? '').trim();
+    if (!name) continue;
+    const key = JSON.stringify([
+      name.toLowerCase(),
+      String(p.args.account ?? '')
+        .trim()
+        .toLowerCase(),
+    ]);
+    if (seen.has(key)) return name;
+    seen.add(key);
+  }
+  return undefined;
+}
+
 function proposalSubId(p: ProposalLike): string | undefined {
   const fromPreview = p.preview?.subscription?.id;
   if (fromPreview) return fromPreview;
@@ -223,5 +243,24 @@ export function shouldSupersede(earlier: ProposalLike, newer: ProposalLike, same
   const eKey = proposalEntityKey(earlier);
   const nKey = proposalEntityKey(newer);
   if (!eKey || eKey !== nKey) return false;
+  // An edit to a different field is a separate request. Only retire a card
+  // when all of its changes are covered by the replacement.
+  if (earlier.args.set && newer.args.set) {
+    const next = newer.args.set as Record<string, unknown>;
+    if (Object.keys(earlier.args.set).some((key) => !Object.hasOwn(next, key))) return false;
+    if (Object.hasOwn(earlier.args.set, 'tags') && (newer.args.tags_mode === 'add' || newer.args.tags_mode === 'remove')) return false;
+    const prevPerk = (earlier.args.set as Record<string, unknown>).perk_patch as Record<string, unknown> | undefined;
+    if (prevPerk) {
+      const nextPerk = next.perk_patch as Record<string, unknown>;
+      if (prevPerk.id !== nextPerk?.id || (!nextPerk.remove && Object.keys(prevPerk).some((k) => !Object.hasOwn(nextPerk, k)))) return false;
+    }
+  }
+  if (earlier.tool === 'save_share_member' || earlier.tool === 'set_proxy') {
+    if (Object.keys(earlier.args).some((k) => k !== '_review' && !Object.hasOwn(newer.args, k))) return false;
+    if (Array.isArray(earlier.args.period_dues)) {
+      const dues = newer.args.period_dues;
+      if (!Array.isArray(dues) || earlier.args.period_dues.some((old) => !dues.some((next) => old.from === next.from))) return false;
+    }
+  }
   return proposalOpKey(earlier) === proposalOpKey(newer);
 }

@@ -555,6 +555,7 @@ function editorRuntime(
     {
       React: renderedReact,
       StopFields: stops.StopFields,
+      onDraftCreated: new WeakMap(),
       localStorage: {
         getItem: (key: string) => storage.get(key) ?? null,
         setItem: (key: string, value: string) => storage.set(key, value),

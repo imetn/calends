@@ -25,6 +25,8 @@ import {
   renewManual,
   resume,
   savePayment,
+  setPhaseMethod,
+  paymentsOn,
   switchPlan,
   upgradePlan,
   upgradeQuote,
@@ -46,7 +48,8 @@ import { BONUS_DESCRIPTION, SETTLED_BEFORE, SETTLEMENT, SUBSCRIPTION_SCHEMA } fr
 import { prepareSubWrite } from '../../shared/sub-write.ts';
 import { validateCurrency, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
 import { buildLinkedSubRecord, resolveResaleOwner } from '../../shared/perks.ts';
-import { hasAnyBundleLink, validBundleParent } from '../../shared/bundle.ts';
+import { hasMethodHistory } from '../../shared/payment-methods.ts';
+import { bundleView, hasAnyBundleLink, validBundleParent } from '../../shared/bundle.ts';
 import { netCostOut } from './tool-views.ts';
 import { cleanTransfers } from '../../shared/transfers.ts';
 import { allChildrenOf, bundleLinkError, isFreeBundlePhase } from '../../shared/bundle.ts';
@@ -86,11 +89,12 @@ import {
   dropNulls,
   serviceFill,
 } from './tool-kit.ts';
+import { EXACT_SUBSCRIPTION_FILTERS, subscriptionRows } from './read-tools.ts';
 import { row, fieldChanges, computedOf } from './tool-views.ts';
 
 const LEAD_CHARGE =
   'Days before each service period starts that the provider charges (e.g. charged Dec 22 for a year starting Jan 1 = 10); start and service periods stay unchanged.';
-const LEAD_CANCEL = 'Days before renewal by which the user must cancel to avoid the next charge.';
+const LEAD_CANCEL = 'Provider cancellation deadline before renewal. This does not set a reminder. Use remind_days for notification timing.';
 
 // Only the shortcut tools accept "auto". Stored records and phase edits keep their existing schema.
 const RENEWAL_INPUT = nullable({
@@ -172,7 +176,11 @@ export const create_subscription: Tool = {
         maximum: 60,
         description: 'Days before the due date to remind the user. 0 means on the due date. Omit to use the global setting.',
       },
-      next_due: { ...DATE, description: 'Next due / expiry date (especially for manual-renewal subscriptions).' },
+      next_due: {
+        ...DATE,
+        description:
+          'Next regular charge date. For a prorated calendar month or year, give the first full billing date, keep renewal automatic unless explicitly manual, and record the partial first charge in payments.',
+      },
       start: {
         ...DATE,
         description:
@@ -192,6 +200,12 @@ export const create_subscription: Tool = {
       },
       icon: { type: 'string', description: ICON_DESCRIPTION },
       notes: { type: 'string' },
+      manage_url: { type: 'string' },
+      show_on_public: {
+        type: 'boolean',
+        description:
+          'Only controls whether a domain name is unmasked on the public page. To hide or show the entire subscription, use update_settings.visibility.',
+      },
       perks: PERKS_INPUT,
       account: { type: 'string', description: 'Login account: email, phone number (for carriers) or username shown on the receipt.' },
       status: {
@@ -201,11 +215,12 @@ export const create_subscription: Tool = {
         description:
           'cancelled / terminated: already stopped. cancelled + end: did not renew after end (last service day). terminated + end: the provider disabled it on end. Without end the stop date is unknown.',
       },
-      trial_end: DATE,
+      trial_end: { ...DATE, description: 'Use with status=trial. The first paid day after the initial free period.' },
+      bonus: { ...obj({ from: DATE, until: DATE }, ['from', 'until']), description: BONUS_DESCRIPTION },
       chargeLeadDays: { type: 'integer', minimum: 0, maximum: 3660, description: LEAD_CHARGE },
       cancelLeadDays: { type: 'integer', minimum: 0, maximum: 3660, description: LEAD_CANCEL },
       contract: CONTRACT,
-      end: { ...DATE, description: 'Will not renew after this date.' },
+      end: { ...DATE, description: 'Last inclusive service date. For a final free interval this is one day BEFORE bonus.until.' },
       intro: {
         type: 'object',
         properties: { price: { type: 'number' }, until: DATE },
@@ -303,10 +318,13 @@ export const create_subscription: Tool = {
       methodId: a.method === null ? undefined : a.method !== undefined ? methodRef(st, a.method) : freeBundle ? undefined : st.settings.defaultMethodId,
       region: str(a.region)?.toUpperCase(),
       url: str(a.url) ?? service?.url,
+      manageUrl: str(a.manage_url),
+      ...(a.show_on_public != null ? { showOnPublic: !!a.show_on_public } : {}),
       icon: service?.icon ?? iconInput(a.icon),
       notes: str(a.notes),
       account,
       trialEnd: a.trial_end ? date(a.trial_end, 'trial_end') : undefined,
+      ...(a.bonus ? { bonus: a.bonus as Subscription['bonus'] } : {}),
       nextDue: a.next_due ? date(a.next_due, 'next_due') : undefined,
       end: a.end ? date(a.end, 'end') : undefined,
       intro,
@@ -343,6 +361,7 @@ export const create_subscription: Tool = {
           intro ||
           sub.status !== 'active' ||
           sub.contract ||
+          sub.bonus ||
           a.billing ||
           sub.renewal ||
           a.trial_end ||
@@ -409,6 +428,15 @@ export const save_subscription: Tool = {
     const previous = raw.id ? st.subscriptions.find((s) => s.id === raw.id) : undefined;
     // dropNulls 会把显式传的 null 去掉，导致 reconcileRenewalRules 分不清「省略」还是「明确清除」；保留对旧记录的显式清除意图
     const source = a.subscription as Record<string, unknown>;
+    // A partial model reconstruction is not a full replacement. Keep the MCP
+    // replacement contract and require chat edits to keep omitted business fields.
+    if (previous && ctx.access?.client === 'assistant') {
+      const protectedFields = Object.keys(previous).filter(
+        (k) => !['updatedAt', 'createdAt', 'id', 'category'].includes(k) && previous[k as keyof Subscription] != null && !Object.hasOwn(source, k),
+      );
+      if (protectedFields.length) throw new Error(t('mcp.error.incompleteRecord'));
+    }
+    if (raw.share && raw.proxy && !(previous?.share && previous.proxy)) throw new Error(t('mcp.error.mixedRoles'));
     if (previous) {
       if (source.renewalHistory === null) raw.renewalHistory = [];
       if (source.renewalOffsetDays === null) raw.renewalOffsetDays = 0;
@@ -476,6 +504,33 @@ function outsidePayments(previous: Subscription, moved: Subscription) {
   return outside.length ? { payments_outside_service_period: outside } : {};
 }
 
+const tagsMode = {
+  type: 'string',
+  enum: ['add', 'remove', 'replace'],
+  description: 'With set.tags, add or remove only those exact tags, or replace the entire list (default). [] with replace clears all tags.',
+};
+function editTags(current: string[], tags: unknown, mode: unknown) {
+  const values = (tags as string[]).map((x) => x.trim()).filter(Boolean);
+  if (mode === 'remove') return current.filter((tag) => !values.includes(tag));
+  if (mode === 'add') return [...new Set([...current, ...values])];
+  return [...new Set(values)];
+}
+
+const perkPatch = obj(
+  {
+    id: { type: 'string', description: 'Existing perk id. Patch one perk without replacing its siblings.' },
+    name: { type: 'string' },
+    icon: nullable({ type: 'string' }),
+    from: nullable(DATE),
+    until: nullable(DATE),
+    cycle: nullable(CYCLE),
+    used: { type: 'boolean' },
+    note: nullable({ type: 'string' }),
+    remove: { type: 'boolean' },
+  },
+  ['id'],
+);
+
 export const update_subscription: Tool = {
   name: 'update_subscription',
   description:
@@ -484,10 +539,16 @@ export const update_subscription: Tool = {
   inputSchema: obj(
     {
       subscription: SUBREF,
+      tags_mode: tagsMode,
       set: obj({
+        perk_patch: perkPatch,
         perks: nullable(PERKS_INPUT),
         icon: { type: ['string', 'null'], description: `${ICON_DESCRIPTION} null clears it.` },
-        show_on_public: { type: 'boolean' },
+        show_on_public: {
+          type: 'boolean',
+          description:
+            'Only controls whether a domain name is unmasked on the public page. To hide or show the entire subscription, use update_settings.visibility.',
+        },
         start: { ...DATE, description: 'Service start (single-phase only). Keeps the billing anchor unless shift_billing=true.' },
         intro: {
           type: ['object', 'null'],
@@ -505,15 +566,20 @@ export const update_subscription: Tool = {
         name: { type: 'string' },
         category: CATEGORY,
         tags: { type: 'array', items: { type: 'string' } },
-        url: { type: 'string' },
-        manage_url: { type: 'string' },
-        notes: { type: 'string' },
-        account: { type: 'string', description: 'Login account (email / phone / username).' },
+        url: { type: ['string', 'null'] },
+        manage_url: { type: ['string', 'null'] },
+        notes: { type: ['string', 'null'], description: 'Set to null to clear only the subscription note.' },
+        account: { type: ['string', 'null'], description: 'Login account (email / phone / username).' },
         method: { type: ['string', 'null'], description: 'Payment method id or name.' },
-        region: { type: 'string' },
+        region: { type: ['string', 'null'] },
         billing: { ...nullable(billingSchema), description: `${billingSchema.description} Applies to the current phase.` },
         renewal: { ...RENEWAL_INPUT, description: `${RENEWAL_INPUT.description} Applies to the current phase. Omit to keep the existing setting.` },
-        remind_days: { type: ['integer', 'null'], minimum: -1, description: '-1 disables; null restores the global setting.' },
+        remind_days: {
+          type: ['integer', 'null'],
+          minimum: -1,
+          description:
+            'Reminder notification lead time in days (提前提醒). -1 disables, null restores the global setting. Independent of billing and cancellation dates.',
+        },
         end: { type: ['string', 'null'], description: 'YYYY-MM-DD, or null to clear (will renew again).' },
         next_due: { type: ['string', 'null'] },
         trial_end: { type: ['string', 'null'] },
@@ -574,7 +640,17 @@ export const update_subscription: Tool = {
     const category = 'category' in set ? subscriptionCategory(st, set.category, a) : undefined;
     if (category) put('category', category.name);
     if ('perks' in set) put('perks', perksInput(st, set.perks));
-    if ('tags' in set) put('tags', Array.isArray(set.tags) ? set.tags.map(String) : []);
+    if ('perk_patch' in set) {
+      const { id, remove, ...fields } = set.perk_patch as Record<string, unknown>;
+      const existing = s.perks?.find((x) => x.id === id);
+      if (!existing || 'perks' in set || (remove && Object.keys(fields).length)) throw new Error(t('mcp.error.invalidTarget'));
+      const nextPerks = remove
+        ? s.perks!.filter((x) => x.id !== id)
+        : s.perks!.map((x) => (x.id !== id ? x : perksInput(st, [{ ...x, icon: x.icon ?? '', ...fields }])![0]));
+      put('perks', nextPerks.length ? nextPerks : undefined);
+    }
+    if (a.tags_mode && !('tags' in set)) throw new Error(t('mcp.error.invalidInput', { field: 'tags' }));
+    if ('tags' in set) put('tags', editTags(s.tags, set.tags, a.tags_mode));
     if ('url' in set) put('url', str(set.url));
     if ('manage_url' in set) put('manageUrl', str(set.manage_url), 'manage_url');
     if ('notes' in set) put('notes', str(set.notes));
@@ -597,6 +673,119 @@ export const update_subscription: Tool = {
       ...(await commit(ctx, st, today, syncPhase(preserveRenewalHistory(base, next, today), today), a.dry_run, changed, category?.creation)),
       ...outsidePayments(s, base),
     };
+  },
+};
+
+// Validate every exact selection against one snapshot. Do not call N independent
+// write tools: a late validation error or a stale revision must roll back the group.
+export const batch_update_subscriptions: Tool = {
+  name: 'batch_update_subscriptions',
+  write: true,
+  description:
+    'Apply the same change to multiple subscriptions in ONE atomic draft. Changing a phase method also reassigns its unallocated historical charges, which may change wallet balances. Show the user any affected phases from the preview before confirming. Use either targets (exact ids) or match (all exact filters from list_subscriptions with explicit status and expected_count = total). For a large exact group prefer match over copying ids. A tag matches membership even alongside other tags. No fuzzy text searches. Default applies to current plans. Set a target phase start for a specific plan when assigning a payment method. Use tags_mode=add/remove to keep other tags. One invalid target rejects the whole batch.',
+  inputSchema: obj(
+    {
+      confirm_history: {
+        type: 'array',
+        maxItems: 200,
+        description: 'Only after the user confirms the effect on historical charges, echo the exact history array from dry_run. Omit for preview.',
+        items: obj({ id: { type: 'string' }, phase: DATE, previous: nullable({ type: 'string' }) }, ['id', 'phase', 'previous']),
+      },
+      match: obj({ ...EXACT_SUBSCRIPTION_FILTERS, expected_count: { type: 'integer', minimum: 1, maximum: 200 } }, ['status', 'expected_count']),
+      targets: { type: 'array', minItems: 1, maxItems: 200, items: obj({ id: { type: 'string' }, phase: DATE }, ['id']) },
+      set: obj({
+        method: nullable({ type: 'string' }),
+        category: CATEGORY,
+        tags: { type: 'array', items: { type: 'string' } },
+        notes: { type: ['string', 'null'] },
+        remind_days: nullable({ type: 'integer', minimum: -1, maximum: 60 }),
+      }),
+      tags_mode: tagsMode,
+      dry_run: drySchema,
+    },
+    ['set'],
+  ),
+  async run(a, ctx) {
+    const { st, today } = await state(ctx);
+    const set = a.set as Record<string, unknown>;
+    const fields = Object.keys(set);
+    if (!fields.length || (a.tags_mode && !set.tags)) throw new Error(t('mcp.error.noFields'));
+    const category = set.category !== undefined ? subscriptionCategory(st, set.category, {}).name : undefined;
+    const method = 'method' in set ? methodRef(st, set.method) : undefined;
+    const edits = new Map<string, Subscription>();
+    const seen = new Set<string>();
+    const rows = [];
+    const history: { id: string; phase: string; previous: string | null }[] = [];
+    if (!!a.targets === !!a.match) throw new Error(t('mcp.error.invalidTarget'));
+    let targets = a.targets as { id: string; phase?: string }[];
+    if (a.match) {
+      const { expected_count, ...filters } = a.match as Record<string, unknown>;
+      if (Object.values(filters).some((v) => typeof v === 'string' && !v.trim())) throw new Error(t('mcp.error.invalidTarget'));
+      const matches = subscriptionRows(st, today, filters);
+      if (matches.length !== expected_count) throw new Error(t('mcp.error.staleRecord'));
+      targets = matches.flatMap((r) =>
+        filters.needs_payment_method === true && 'method' in set
+          ? (r.missing_payment_method_phases ?? []).map((p) => ({ id: r.id, phase: p.start }))
+          : [{ id: r.id }],
+      );
+      if (!targets.length || targets.length > 200) throw new Error(t('mcp.error.invalidTarget'));
+    }
+    for (const { id, phase } of targets) {
+      const original = st.subscriptions.find((s) => s.id === id);
+      if (!original || (phase && !('method' in set))) throw new Error(t('mcp.error.invalidTarget'));
+      const sub = edits.get(id) ?? original;
+      const plan = phase ? phaseSubs(sub).find((p) => p.start === phase) : currentPhase(sub, today);
+      const key = JSON.stringify([id, 'method' in set ? plan?.start : null]);
+      if (!plan || seen.has(key)) throw new Error(t('mcp.error.invalidTarget'));
+      seen.add(key);
+      let affectsHistory = false;
+      if ('method' in set && plan.methodId !== method) {
+        const view = phaseSubs(bundleView(original, st.subscriptions)).find((x) => x.start === plan.start);
+        if (!view) throw new Error(t('mcp.error.invalidTarget'));
+        affectsHistory = hasMethodHistory(view, today);
+        if (affectsHistory) history.push({ id, phase: plan.start, previous: plan.methodId ?? null });
+      }
+      const next = 'method' in set ? setPhaseMethod(sub, plan.start, method, { preserveOverrides: true, subs: st.subscriptions }) : { ...sub };
+      if (category !== undefined) next.category = category;
+      if ('notes' in set) next.notes = str(set.notes);
+      if ('remind_days' in set) next.remindDays = set.remind_days == null ? undefined : Number(set.remind_days);
+      if ('tags' in set) next.tags = editTags(sub.tags, set.tags, a.tags_mode);
+      const prepared = prepareSubWrite(original, next, today, st);
+      if (prepared.error !== undefined) throw new Error(prepared.error);
+      edits.set(id, prepared.sub);
+      const pick = (s: Subscription, methodId?: string) => ({
+        ...('method' in set ? { method: methodId ?? null } : {}),
+        ...('tags' in set ? { tags: s.tags } : {}),
+        ...('notes' in set ? { notes: s.notes ?? null } : {}),
+        ...('category' in set ? { category: s.category } : {}),
+        ...('remind_days' in set ? { remind_days: s.remindDays ?? null } : {}),
+      });
+      rows.push({
+        id,
+        name: sub.name,
+        account: sub.account,
+        phase: 'method' in set ? plan.start : undefined,
+        ...(affectsHistory ? { affects_history: true } : {}),
+        before: pick(original, plan.methodId),
+        after: pick(prepared.sub, method),
+      });
+    }
+    history.sort((first, second) => first.id.localeCompare(second.id) || first.phase.localeCompare(second.phase));
+    const confirmed = a.confirm_history as typeof history | undefined;
+    if (
+      (confirmed || (!a.dry_run && history.length)) &&
+      (!confirmed ||
+        confirmed.length !== history.length ||
+        history.some(({ id, phase, previous }, i) => confirmed[i].id !== id || confirmed[i].phase !== phase || confirmed[i].previous !== previous))
+    )
+      throw new Error(t('mcp.error.staleRecord'));
+    return writeLedger(
+      ctx,
+      st,
+      { subscriptions: [...edits.values()] },
+      { count: edits.size, items: rows, changed: fields, ...('method' in set ? { history } : {}) },
+      a.dry_run,
+    );
   },
 };
 
@@ -993,7 +1182,7 @@ export const set_status: Tool = {
 export const record_payment: Tool = {
   name: 'record_payment',
   description:
-    "Record or replace an actual charge (replace={date,index}, same-day zero-based index; phase selects overlapping history), refund (positive amount — stored negative; total refunds cannot exceed the current period paid amount), adjustment or failed charge for a subscription, in the subscription’s currency. For active manual-renewal subscriptions, use change_plan with action=renew to record a renewal and extend its expiry date (use kind refund/adjust/failed here for non-renewal entries). Optional currency must equal the selected phase currency for every kind (charge, refund, adjust, failed); a different card currency belongs in settled. settled = what the card was actually charged in another currency (e.g. TRY subscription billed in USD). method = payment method (id or name) used for this one charge when it differs from the phase’s method; null clears it; omitted keeps a replaced charge’s own method. funding = one order paid from several sources (amounts in the subscription currency summing to amount, e.g. 178.80 = PayPal 168.05 + Balance 10.75); wallet balances are reduced by each part. funding and method are exclusive; null clears a split; omitted keeps a replaced charge’s split. periods = bill dates this charge settles, only for subscriptions with settlement 'separate' (one payment may settle several bills, a bill may take several payments); omitted pays the oldest unpaid bills first; null clears; omitted keeps a replaced charge’s periods. When the user pays several bills late in one payment, or pays future bills ahead, on a subscription without settlement 'separate', first switch it with update_subscription set.settlement='separate' (settledBefore = the first unpaid bill), then record the payment with periods; do not delete or rewrite inferred charges to fake the timing. Rejects same-day same-amount duplicates unless allow_duplicate.",
+    "Record or replace an actual charge (replace={date,index}, same-day zero-based index; phase selects overlapping history), refund (positive amount — stored negative; total refunds cannot exceed the current period paid amount), adjustment or failed charge for a subscription, in the subscription’s currency. For active manual-renewal subscriptions, use change_plan with action=renew to record a renewal and extend its expiry date (use kind refund/adjust/failed here for non-renewal entries). Optional currency must equal the selected phase currency for every kind (charge, refund, adjust, failed); a different card currency belongs in settled. settled = what the card was actually charged in another currency (e.g. TRY subscription billed in USD). method = payment method (id or name) used for this one charge when it differs from the phase’s method; null clears it; omitted keeps a replaced charge’s own method. funding = one order paid from several sources (amounts in the subscription currency summing to amount, e.g. 178.80 = PayPal 168.05 + Balance 10.75); wallet balances are reduced by each part. funding and method are exclusive; null clears a split; omitted keeps a replaced charge’s split. periods = bill dates this charge settles, only for subscriptions with settlement 'separate' (one payment may settle several bills, a bill may take several payments); omitted pays the oldest unpaid bills first; null clears; omitted keeps a replaced charge’s periods. When the user pays several bills late in one payment, or pays future bills ahead, on a subscription without settlement 'separate', first switch it with update_subscription set.settlement='separate' (settledBefore = the first unpaid bill), then record the payment with periods; do not delete or rewrite inferred charges to fake the timing. Rejects same-day same-amount duplicates unless allow_duplicate. For a new payment amount is required. For replace send only fields to change. Omitted date, amount, kind, note and settled stay unchanged. Set note or settled to null to clear.",
   write: true,
   inputSchema: obj(
     {
@@ -1005,8 +1194,12 @@ export const record_payment: Tool = {
         type: 'string',
         description: 'Must equal the subscription / selected phase currency for every kind; usually omit. Use settled for a different card currency.',
       },
-      kind: { type: 'string', enum: ['charge', 'refund', 'adjust', 'failed'], default: 'charge' },
-      settled: obj({ amount: { type: 'number' }, currency: { type: 'string' } }, ['amount', 'currency']),
+      kind: {
+        type: 'string',
+        enum: ['charge', 'refund', 'adjust', 'failed'],
+        description: 'Defaults to charge for new payments. Omit to keep the original kind on edits.',
+      },
+      settled: nullable(obj({ amount: { type: 'number' }, currency: { type: 'string' } }, ['amount', 'currency'])),
       method: { type: ['string', 'null'], description: 'Payment method id or name for this single charge; null clears it.' },
       funding: FUNDING,
       periods: {
@@ -1014,7 +1207,7 @@ export const record_payment: Tool = {
         items: DATE,
         description: 'Bill dates settled by this charge (settlement separate only).',
       },
-      note: { type: 'string' },
+      note: { type: ['string', 'null'] },
       allow_duplicate: { type: 'boolean', default: false },
       phase: {
         ...DATE,
@@ -1022,13 +1215,19 @@ export const record_payment: Tool = {
       },
       dry_run: drySchema,
     },
-    ['subscription', 'amount'],
+    ['subscription'],
   ),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
     const s = findSub(st, a.subscription);
-    const d = date(a.date, 'date', today);
-    const kind = str(a.kind) ?? 'charge';
+    const replace = a.replace as { date: string; index: number } | undefined;
+    const phase = a.phase != null ? date(a.phase, 'phase') : undefined;
+    // Sync replays complete editor records. Assistant and MCP edits are patches.
+    const previous = replace && !ctx.store ? paymentsOn(s, today, replace.date, phase, st.subscriptions)[replace.index] : undefined;
+    if (replace && !ctx.store && !previous) throw new Error(t('mcp.error.invalidTarget'));
+    if (!previous && a.amount == null) throw new Error(t('mcp.error.invalidInput', { field: 'amount' }));
+    const d = date(a.date, 'date', previous?.date ?? today);
+    const kind = str(a.kind) ?? previous?.kind ?? (previous && previous.amount < 0 ? 'refund' : 'charge');
     const targetPhase = a.phase ? phaseSubs(s).find((p) => p.start === a.phase) : currentPhase(s, d);
     if (
       !a.replace &&
@@ -1042,21 +1241,28 @@ export const record_payment: Tool = {
       throw new Error(t('mcp.error.manualUseRenew'));
     }
     const sign = kind === 'refund' ? -1 : 1;
-    const amount = sign * Math.abs(num(a.amount, 'amount'));
+    const amount = sign * Math.abs(num(a.amount ?? previous?.amount, 'amount'));
     // 按实际付款日找：账单与缴费分开记时，权责口径的 charge 落在账单日；提前记下的未来付款也算推算，由下面的 isRecorded 把关
     const existing = cashChargesBetween(s, d, d, today).filter((c) => (!c.projected || d > today) && Math.abs(c.amount - amount) < 0.005);
     if (a.periods != null && (!Array.isArray(a.periods) || !isSeparate(currentPhase(s, d)))) throw new Error(t('mcp.error.invalidInput', { field: 'periods' }));
     const isRecorded = allPayments(s).some((p) => p.date === d && Math.abs(p.amount - amount) < 0.005);
-    if (isRecorded && existing.length && !a.allow_duplicate && !a.replace) throw new Error(t('mcp.error.duplicatePayment', { date: d, amount }));
-    const st2 = a.settled as { amount: unknown; currency: unknown } | undefined;
+    // Failed attempts do not appear in cash totals. Retrying the same assistant
+    // instruction must not silently append another failed entry.
+    const repeatedFailure =
+      ctx.access?.client === 'assistant' &&
+      kind === 'failed' &&
+      allPayments(s).some((p) => p.kind === 'failed' && p.date === d && Math.abs(p.amount - amount) < 0.005);
+    if (((isRecorded && existing.length) || repeatedFailure) && !a.allow_duplicate && !a.replace)
+      throw new Error(t('mcp.error.duplicatePayment', { date: d, amount }));
+    const st2 = (a.settled === undefined ? previous?.settled : a.settled) as { amount: unknown; currency: unknown } | undefined;
     if (a.funding != null && a.method != null) throw new Error(t('core.subError.funding'));
     const pay: Payment = {
       date: d,
-      currency: str(a.currency)?.toUpperCase(),
+      currency: str(a.currency)?.toUpperCase() ?? (d === previous?.date ? previous?.currency : undefined),
       amount,
       kind: kind === 'charge' ? undefined : (kind as Payment['kind']),
       settled: st2 ? { amount: sign * Math.abs(num(st2.amount, 'settled.amount')), currency: String(st2.currency).toUpperCase() } : undefined,
-      note: str(a.note),
+      note: a.note === undefined ? previous?.note : str(a.note),
       // 只有显式给了 method（含 null）才带这个键；不给时改写沿用原来那一笔的支付方式
       ...(a.method !== undefined ? { methodId: a.method === null ? undefined : methodRef(st, a.method) } : {}),
       // 拆分同理：给了（含 null）才带键；给了拆分就清掉单独的支付方式
@@ -1064,21 +1270,10 @@ export const record_payment: Tool = {
       ...(a.funding != null ? { methodId: undefined } : {}),
       ...(a.periods !== undefined ? { periods: a.periods === null ? undefined : (a.periods as unknown[]).map((x, i) => date(x, `periods[${i}]`)) } : {}),
     };
-    return commit(
-      ctx,
-      st,
-      today,
-      savePayment(
-        s,
-        today,
-        pay,
-        a.replace as { date: string; index: number } | undefined,
-        a.phase != null ? date(a.phase, 'phase') : undefined,
-        st.subscriptions,
-      ),
-      a.dry_run,
-      ['payment'],
-    );
+    return {
+      ...(await commit(ctx, st, today, savePayment(s, today, pay, replace, phase, st.subscriptions), a.dry_run, ['payment'])),
+      payment: { ...pay, currency: pay.currency ?? targetPhase?.currency },
+    };
   },
 };
 
@@ -1129,12 +1324,12 @@ export const record_resale: Tool = {
     {
       subscription: SUBREF,
       date: DATE,
-      for_date: DATE,
+      for_date: nullable(DATE),
       owner: SUBREF,
       amount: { type: 'number', minimum: 0 },
       currency: { type: 'string' },
       item: { type: 'string' },
-      perk: { type: 'string' },
+      perk: { type: ['string', 'null'] },
       id: { type: 'string' },
       delete_id: { type: 'string' },
       note: { type: 'string' },
@@ -1165,7 +1360,7 @@ export const record_resale: Tool = {
     let owner = matchingHit?.owner ?? explicitOwner ?? target;
     if (!matchingHit && !explicitOwner && child) {
       const day = date(a.date, 'date', today);
-      const forDate = a.for_date === undefined ? undefined : date(a.for_date, 'for_date');
+      const forDate = a.for_date == null ? undefined : date(a.for_date, 'for_date');
       const resolved = resolveResaleOwner(target, st.subscriptions, day, forDate);
       if (resolved.kind === 'ambiguous' || (resolved.crossPhase && !forDate)) {
         const candidates = resolved.kind === 'ambiguous' ? resolved.candidates : [target, resolved.owner];
@@ -1177,7 +1372,7 @@ export const record_resale: Tool = {
     const list = owner.resales ?? [];
     const fromChild = target.id !== owner.id;
     if (a.perk !== undefined && (child || fromChild)) throw new Error(t('mcp.error.invalidInput', { field: 'perk' }));
-    const perk = a.perk === undefined ? undefined : findPerk(owner, String(a.perk));
+    const perk = a.perk == null ? undefined : findPerk(owner, String(a.perk));
     let id: string, next: typeof list;
     if (a.delete_id !== undefined) {
       id = String(a.delete_id);
@@ -1186,7 +1381,7 @@ export const record_resale: Tool = {
     } else {
       const previous = matchingHit?.resale;
       const day = a.date !== undefined ? date(a.date, 'date') : (previous?.date ?? today);
-      const forDate = a.for_date !== undefined ? date(a.for_date, 'for_date') : previous?.forDate;
+      const forDate = a.for_date === null ? undefined : a.for_date !== undefined ? date(a.for_date, 'for_date') : previous?.forDate;
       const amount = a.amount !== undefined ? num(a.amount, 'amount') : (previous?.amount ?? num(a.amount, 'amount'));
       const currency = (a.currency !== undefined ? (str(a.currency) ?? '') : (previous?.currency ?? currentPhase(owner, day).currency)).toUpperCase();
       if (a.currency !== undefined || !previous) validateCurrency(st, currency);
@@ -1195,7 +1390,7 @@ export const record_resale: Tool = {
       const note = a.note !== undefined ? str(a.note)?.trim() || undefined : previous?.note;
       id = str(a.id) ?? 'rs_' + uid();
       const subId = previous?.subId ?? (fromChild ? target.id : undefined);
-      const perkId = perk?.id ?? previous?.perkId;
+      const perkId = a.perk === null ? undefined : (perk?.id ?? previous?.perkId);
       const record = {
         id,
         date: day,
@@ -1225,7 +1420,7 @@ export const record_resale: Tool = {
 export const record_transfer: Tool = {
   name: 'record_transfer',
   description:
-    'Record, replace or delete a transfer of a subscription between owners (e.g. a second-hand VPS): kind=buy is the cash paid to the previous owner when taking it over, kind=sell is the cash received when handing it on. amount is the actual cash (positive), in any currency (converted at the transfer date); do not estimate residual value. Transfers count in lifetime net cost (service charges + buy − sell, averaged over the holding period) and yearly/monthly cash flow, not in MRR, forecasts, wallet runway, refunds or charge counts; a sale inside a stopped phase’s paid period removes its paid-but-unused loss. replace={date,index} edits one (index = zero-based among that date’s transfers, as listed by get_subscription.transfers); delete={date,index} removes one.',
+    'Record, replace or delete a transfer of a subscription between owners (e.g. a second-hand VPS): kind=buy is the cash paid to the previous owner when taking it over, kind=sell is the cash received when handing it on. amount is the actual cash (positive), in any currency (converted at the transfer date); do not estimate residual value. Transfers count in lifetime net cost (service charges + buy − sell, averaged over the holding period) and yearly/monthly cash flow, not in MRR, forecasts, wallet runway, refunds or charge counts; a sale inside a stopped phase’s paid period removes its paid-but-unused loss. replace={date,index} edits one (index = zero-based among that date’s transfers, as listed by get_subscription.transfers); delete={date,index} removes one. With replace, omit unchanged values. Set note to null to clear it.',
   write: true,
   inputSchema: obj(
     {
@@ -1234,7 +1429,7 @@ export const record_transfer: Tool = {
       date: { ...DATE, description: 'Defaults to today.' },
       amount: { type: 'number', minimum: 0 },
       currency: { type: 'string', description: 'ISO code; defaults to the subscription’s current currency.' },
-      note: { type: 'string' },
+      note: { type: ['string', 'null'] },
       replace: obj({ date: DATE, index: { type: 'integer', minimum: 0 } }, ['date', 'index']),
       delete: obj({ date: DATE, index: { type: 'integer', minimum: 0 } }, ['date', 'index']),
       dry_run: drySchema,
@@ -1254,23 +1449,27 @@ export const record_transfer: Tool = {
       return at;
     };
     let next: typeof list;
+    let transfer: (typeof list)[number] | undefined;
     if (a.delete) {
       const at = locate(a.delete, 'delete');
       next = list.filter((_, i) => i !== at);
     } else {
-      const kind = str(a.kind);
+      const at = a.replace ? locate(a.replace, 'replace') : undefined;
+      const previous = at === undefined || ctx.store ? undefined : list[at];
+      const kind = str(a.kind) ?? previous?.kind;
       if (kind !== 'buy' && kind !== 'sell') throw new Error(t('mcp.error.invalidInput', { field: 'kind' }));
-      const amount = num(a.amount, 'amount');
+      const amount = num(a.amount ?? previous?.amount, 'amount');
       if (!(amount > 0)) throw new Error(t('core.subError.transfer'));
-      const currency = (str(a.currency) ?? currentPhase(s, today).currency).toUpperCase();
+      const currency = (str(a.currency) ?? previous?.currency ?? currentPhase(s, today).currency).toUpperCase();
       validateCurrency(st, currency);
-      const item = { kind, date: date(a.date, 'date', today), amount, currency, ...(str(a.note) ? { note: str(a.note)!.trim() } : {}) } as const;
-      if (a.replace) {
-        const at = locate(a.replace, 'replace');
+      const note = a.note === undefined ? previous?.note : str(a.note)?.trim();
+      const item = { kind, date: date(a.date, 'date', previous?.date ?? today), amount, currency, ...(note ? { note } : {}) } as const;
+      transfer = item;
+      if (at !== undefined) {
         next = list.map((x, i) => (i === at ? item : x));
       } else next = [...list, item];
     }
-    return commit(ctx, st, today, { ...s, transfers: cleanTransfers(next) }, a.dry_run, [a.delete ? 'delete_transfer' : 'transfer']);
+    return { ...(await commit(ctx, st, today, { ...s, transfers: cleanTransfers(next) }, a.dry_run, [a.delete ? 'delete_transfer' : 'transfer'])), transfer };
   },
 };
 

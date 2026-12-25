@@ -10,6 +10,8 @@ import core from '../shared/locales/en/core.json' with { type: 'json' };
 import server from '../shared/locales/en/server.json' with { type: 'json' };
 import mcpMsgs from '../shared/locales/en/mcp.json' with { type: 'json' };
 import { readFileSync } from 'node:fs';
+import { sha256 } from '../worker/auth.ts';
+import { canonical } from '../shared/assistant-result.ts';
 import { apply, applyErrorStatus, ApplyUncertainError, ASSISTANT_TOOLS } from '../worker/ai/assistant.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
 import { loadState, upsert } from '../worker/store.ts';
@@ -203,4 +205,38 @@ test('apply 异常的状态码：未写入为 400，结果未知为 503；接口
     2,
     '网页端与同步端 /assistant/apply 都必须按 applyErrorStatus 映射状态码',
   );
+});
+
+test('a concurrent change before the last review releases the reservation when this card never wrote', async () => {
+  const key = 'reviewed-race';
+  const op = pay(785);
+  const tool = ASSISTANT_TOOLS.find((x) => x.name === op.tool);
+  const before = (await loadState(env, false)).subscriptions.find((s) => s.id === 's1');
+  let fingerprint;
+  await tool.run(
+    { ...op.args, dry_run: true },
+    {
+      env,
+      overlay: new Map(),
+      access: { client: 'assistant', scope: 'write' },
+      review: async (effect) => {
+        fingerprint = await sha256(canonical([op.tool, effect]));
+      },
+    },
+  );
+  assert.ok(fingerprint);
+  const request = { ...op, args: { ...op.args, _review: fingerprint }, key };
+  await withWrite(
+    async (run) => {
+      await upsert(env, 'subscriptions', 's1', { ...before, name: 'Another name' });
+      await bumpRev();
+      return run();
+    },
+    () => assert.rejects(apply(env, request), (err) => applyErrorStatus(err) === 400 && !(err instanceof ApplyUncertainError)),
+  );
+  assert.equal(await slotState(key), undefined);
+  assert.equal((await payments(785)).length, 0);
+  await upsert(env, 'subscriptions', 's1', before);
+  assert.equal((await apply(env, request)).verification.status, 'verified');
+  assert.equal((await payments(785)).length, 1);
 });

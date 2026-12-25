@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   confirmInOrder,
   draftSignature,
+  duplicateCreation,
   remainingFailures,
   failureKind,
   settleProtocolFailures,
@@ -123,6 +124,20 @@ test('protocol failures settle after a later success or a final reply; tool fail
   );
 });
 
+test('a second draft with a different year needs a separate decision unless the account differs or one card is dismissed', () => {
+  const create = (id: string, account = '', state = 'pending'): ProposalLike => ({
+    id,
+    kind: 'proposal',
+    state,
+    tool: 'create_subscription',
+    args: { name: 'Parking', start: id + '-11-16', account },
+  });
+  assert.equal(duplicateCreation([create('2025'), create('2026')]), 'Parking');
+  assert.equal(duplicateCreation([create('2025', 'a'), create('2026', 'b')]), undefined);
+  assert.equal(duplicateCreation([create('2025', '', 'dismissed'), create('2026')]), undefined);
+  assert.equal(duplicateCreation([create('2025', '', 'applied'), create('2026')]), 'Parking');
+});
+
 test('shouldSupersede replaces stale drafts while preserving additive steps and settled cards', () => {
   const card = (id: string, tool: string, args: Record<string, unknown>, state = 'pending', subId?: string): ProposalLike => ({
     kind: 'proposal',
@@ -155,6 +170,15 @@ test('shouldSupersede replaces stale drafts while preserving additive steps and 
   assert.equal(shouldSupersede(update1, update2, false), true);
   assert.equal(shouldSupersede(update1, update2, true), false);
   assert.equal(shouldSupersede(pay1, payOtherDate, false), false);
+  const tags = card('tag', 'update_subscription', { subscription: 'sub-1', tags_mode: 'add', set: { tags: ['Work'] } });
+  const edit = (id: string, set: object, mode?: string) => card(id, 'update_subscription', { subscription: 'sub-1', set, tags_mode: mode });
+  assert.equal(shouldSupersede(tags, update2, false), false);
+  assert.equal(shouldSupersede(tags, edit('add', { tags: ['Family'] }, 'add'), false), false);
+  assert.equal(shouldSupersede(tags, edit('replace', { tags: ['Family'] }), false), true);
+  assert.equal(shouldSupersede(edit('multi', { tags: ['New'], notes: 'A' }), update2, false), false);
+  assert.equal(shouldSupersede(edit('one', { perk_patch: { id: 'pk1', used: true } }), edit('two', { perk_patch: { id: 'pk2', used: true } }), false), false);
+  const dues = (from: string) => card(from, 'save_share_member', { subscription: 'sub-1', member: 'Bee', period_dues: [{ from, amount: 9 }] });
+  assert.equal(shouldSupersede(dues('2026-01-01'), dues('2026-02-01'), false), false);
   // Applied / dismissed / unverified cards are never superseded
   for (const state of ['applied', 'dismissed', 'unverified', 'superseded']) {
     assert.equal(shouldSupersede({ ...save1, state }, save2, false), false);

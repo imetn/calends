@@ -1,8 +1,8 @@
 import { copyParts } from '../components/copy.tsx';
 import type { ReactNode } from 'react';
 import { Fragment } from 'react';
-import { CircleX, Check, CircleAlert, Eye, Loader2, Pencil, ReceiptText } from '../components/ui-icons.tsx';
-import { currentPhase, cycleLabel, collectCurrencyOf, todayIn } from '../../../shared/billing.ts';
+import { Clock, CircleX, Check, CircleAlert, Eye, Loader2, Pencil, ReceiptText } from '../components/ui-icons.tsx';
+import { addDays, currentPhase, cycleLabel, collectCurrencyOf, todayIn } from '../../../shared/billing.ts';
 import { FILE_EXT } from '../../../shared/files.ts';
 import { flow, billLabel, cnDate, money, numericDate } from '../../../shared/format.ts';
 import { intlLocale, t } from '../../../shared/i18n.ts';
@@ -106,6 +106,13 @@ export function summaryRows(
   preview?: Record<string, unknown>,
 ): Array<[string, ReactNode]> {
   const rows: Array<[string, ReactNode]> = [];
+  const clear = t('common.clear');
+  const value = (v: unknown) => (v === null || v === '' || (Array.isArray(v) && !v.length) ? clear : Array.isArray(v) ? v.join(', ') : String(v));
+  const member = preview?.member as { name?: string; id?: string } | undefined;
+  const after = preview?.after as Partial<Subscription> | undefined;
+  const intro = after?.intro;
+  const tagText = (tags: unknown) => (a.tags_mode === 'add' || a.tags_mode === 'remove' ? (a.tags_mode === 'add' ? '+ ' : '− ') + value(tags) : value(tags));
+  const days = (n: unknown) => String(n) + ' ' + t('editor.unit.day', { count: Number(n) });
   const add = (label: string, v: ReactNode | undefined | null | false) => {
     if (v !== undefined && v !== null && v !== false && v !== '') rows.push([label, v]);
   };
@@ -126,6 +133,71 @@ export function summaryRows(
     return `${found} (${t(b.follow === false ? 'detail.bundle.modeIndependent' : 'detail.bundle.modeFollow')})`;
   };
   switch (tool) {
+    case 'batch_update_subscriptions':
+    case 'update_subscription':
+    case 'create_subscription': {
+      const fields = (tool === 'create_subscription' ? a : a.set) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(fields ?? {})) {
+        if (
+          tool === 'create_subscription' &&
+          !['tags', 'notes', 'account', 'intro', 'bonus', 'chargeLeadDays', 'cancelLeadDays', 'contract', 'manage_url', 'show_on_public'].includes(k)
+        )
+          continue;
+        if (k === 'tags') add(t('assistant.f.tags'), tagText(v));
+        else if (k === 'account') add(t('editor.field.account'), value(v));
+        else if (k === 'show_on_public') add(t('editor.field.showDomain'), t(v ? 'editor.field.showDomainOn' : 'editor.field.showDomainOff'));
+        else if (k === 'method') add(t('assistant.f.method'), method(v)?.name ?? value(v));
+        else if (k === 'remind_days')
+          add(
+            t('editor.more.remind'),
+            v === null ? clear : v === -1 ? t('editor.remind.never') : v === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: Number(v) }),
+          );
+        else if (k === 'renewal') add(t('editor.field.renewal'), t(v === 'manual' ? 'editor.renewal.manual' : 'editor.renewal.auto'));
+        else if (k === 'billing') add(t('editor.field.billing'), t(v === 'postpaid' ? 'editor.billing.postpaid' : 'editor.billing.prepaid'));
+        else if (k === 'settlement') add(t('editor.field.settlement'), t(v === 'separate' ? 'editor.settlement.separate' : 'editor.settlement.together'));
+        else if (k === 'chargeLeadDays' || k === 'cancelLeadDays')
+          add(t(k === 'chargeLeadDays' ? 'core.renewal.chargeLeadDays' : 'core.renewal.cancelLeadDays'), days(v));
+        else if (k === 'contract') {
+          const contract = after?.contract;
+          add(t('core.contract.term'), contract ? [day(contract.start), cycleLabel(contract.term)].filter(Boolean).join(' / ') : clear);
+          if (contract?.noticeDays != null) add(t('core.contract.noticeDays'), days(contract.noticeDays));
+        } else if (k === 'intro')
+          add(t('editor.intro.price'), intro ? money(intro.price, after?.currency ?? resolvedSubCcy ?? collect) + ' → ' + day(intro.until) : clear);
+        else if (k === 'bonus') add(t('editor.more.bonus'), after?.bonus ? day(after.bonus.from) + ' – ' + day(addDays(after.bonus.until, -1)) : clear);
+        else if (k === 'bundle') add(t('assistant.f.bundle'), bundleLabel(v));
+        else if (k === 'perks' || k === 'perk_patch') {
+          const items = after?.perks ?? [];
+          add(t('detail.perk.titleShort'), items.length ? <PerkPreviewList items={items} /> : clear);
+          if (k === 'perk_patch') {
+            const patch = v as Partial<Perk> & { remove?: boolean };
+            const pk = items.find((x) => x.id === patch.id) ?? (preview?.before as Subscription)?.perks?.find((x) => x.id === patch.id);
+            if (pk) add(t('assistant.f.name'), pk.name);
+            if ('used' in patch) add(t('assistant.f.effect'), t(patch.used ? 'detail.perk.used' : 'detail.perk.unmarkUsed'));
+            if (patch.remove) add(t('assistant.f.effect'), t('common.delete'));
+            if ('note' in patch) add(t('assistant.f.note'), value(patch.note));
+          }
+        } else if (k === 'icon')
+          add(t('editor.field.icon'), v ? <SubIcon sub={{ name: after?.name ?? '', icon: String(v), category: after?.category ?? '' }} size={26} /> : clear);
+        else {
+          const label = t(`assistant.f.${k}`);
+          add(
+            k === 'start'
+              ? t('assistant.card.start')
+              : k === 'settledBefore'
+                ? t('editor.field.settlement') + ' / ' + t('assistant.f.from')
+                : label === 'assistant.f.' + k
+                  ? k
+                  : label,
+            v != null && (k === 'start' || isDateField(k) || k === 'settledBefore') ? day(v) : value(v),
+          );
+        }
+      }
+      if (tool === 'create_subscription') {
+        const actual = after?.payments?.flatMap((p) => (p.settled ? [money(p.settled.amount, p.settled.currency)] : [])) ?? [];
+        if (actual.length) add(t('assistant.f.settled'), actual.join('\n'));
+      }
+      break;
+    }
     case 'run_plugin_tool':
       for (const x of (preview?.summary as Preview['summary']) ?? []) {
         const v = x.value;
@@ -156,16 +228,19 @@ export function summaryRows(
       const r = preview?.after as { periods?: string[]; amount?: number; currency?: string; date?: string } | null | undefined;
       const action = String(a.action ?? 'record');
       add(t('receivable.action'), t(`receivable.actions.${action}`));
-      add(t('assistant.f.member'), a.member ? String(a.member) : a.person ? String(a.person) : undefined);
+      add(t('assistant.f.member'), member?.name ?? (a.member ? String(a.member) : a.person ? String(a.person) : undefined));
       if (action === 'charged') {
         const chargedCcy = typeof a.charged_currency === 'string' && a.charged_currency.trim() ? a.charged_currency.trim().toUpperCase() : undefined;
         add(t('proxy.table.date'), day(a.charge));
         add(
           t('proxy.table.charged'),
-          a.charged_amount != null && a.charged_amount !== ''
-            ? money(Number(a.charged_amount), chargedCcy ?? resolvedSubCcy ?? collect)
-            : t('receivable.chargedClear'),
+          r?.amount != null
+            ? money(r.amount, r.currency ?? chargedCcy ?? resolvedSubCcy ?? collect)
+            : a.charged_amount != null
+              ? money(Number(a.charged_amount), chargedCcy ?? resolvedSubCcy ?? collect)
+              : t('receivable.chargedClear'),
         );
+        if ('note' in a) add(t('receivable.note'), value(a.note));
         break;
       }
       const keys = r?.periods ?? (Array.isArray(a.periods) ? (a.periods as string[]) : undefined);
@@ -178,11 +253,28 @@ export function summaryRows(
         add(t('assistant.f.amount'), amount != null ? <span className="green">{flow(amount, String(r?.currency ?? a.currency ?? collect))}</span> : undefined);
       }
       if (action !== 'delete') add(t('assistant.f.date'), day(r?.date ?? a.date) ?? t('assistant.card.today'));
-      add(t('receivable.note'), a.note ? String(a.note) : undefined);
+      if ('note' in a) add(t('receivable.note'), value(a.note));
       break;
     }
     case 'save_share_member':
-      add(t('assistant.f.member'), String(a.name ?? a.member ?? ''));
+      add(t('assistant.f.member'), member?.name ?? String(a.name ?? a.member ?? ''));
+      if ('account' in a) add(t('family.member.account'), value(a.account));
+      if ('source' in a) add(t('family.member.source'), value(a.source));
+      if ('note' in a) add(t('family.member.note'), value(a.note));
+      if ('follow_rule' in a) add(t('family.rule.mode'), t(a.follow_rule ? 'family.rule.follow' : 'family.rule.custom'));
+      if (Array.isArray(a.period_dues)) {
+        const m = after?.share?.members.find((x) => x.id === member?.id);
+        for (const due of a.period_dues as { from: string; amount: number | null }[])
+          add(t('receivable.grid.due'), day(due.from) + ' / ' + (due.amount == null ? clear : money(due.amount, m?.feeCurrency ?? collect)));
+      }
+      if (Array.isArray(preview?.dropped_periods)) {
+        add(
+          t('common.delete'),
+          <span className="red">
+            {t('family.member.joinDrop', { count: preview.dropped_periods.length })} {preview.dropped_periods.map(day).join(', ')}
+          </span>,
+        );
+      }
       add(
         t('assistant.f.fee'),
         a.exempt
@@ -191,10 +283,10 @@ export function summaryRows(
             ? `${money(Number(a.fee), String(a.fee_currency ?? collect))}\n${billLabel(Number(a.bill_every ?? 1))}`
             : undefined,
       );
-      add(t('assistant.f.paidUntil'), day(a.paid_until));
+      add(t('assistant.f.paidUntil'), a.paid_until === null ? clear : day(a.paid_until));
       add(t('family.member.firstPeriod'), a.first_period ? t(`family.member.firstMode.${String(a.first_period)}`) : undefined);
       add(t('family.member.firstAmount'), a.first_amount != null ? money(Number(a.first_amount), String(a.fee_currency ?? collect)) : undefined);
-      add(t('assistant.f.joined'), day(a.joined));
+      add(t('assistant.f.joined'), a.joined === null ? clear : day(a.joined));
       add(t('assistant.f.left'), a.left === null ? t('family.member.notSet') : day(a.left));
       if ('leave_refund' in a || a.left === null) {
         const r = a.leave_refund as { amount: number; currency?: string; date?: string; note?: string } | null;
@@ -217,6 +309,11 @@ export function summaryRows(
       add(t('assistant.f.ownerName'), a.owner_name ? String(a.owner_name) : undefined);
       add(t('assistant.f.since'), day(a.since));
       add(t('family.member.collectionAnchor'), day(a.collect_from));
+      if (a.rule && preview?.rule) {
+        const rule = preview.rule as { fee: number; currency: string; every_months: number };
+        add(t('family.rule.title'), money(rule.fee, rule.currency) + ' / ' + billLabel(rule.every_months));
+        add(t('assistant.f.from'), day(a.rule_from) ?? t('assistant.card.today'));
+      }
       break;
     case 'change_price':
       add(t('assistant.f.newPrice'), a.amount != null ? money(Number(a.amount), proposalCurrency(a, state, resolvedSubCcy, preview)) : undefined);
@@ -261,14 +358,16 @@ export function summaryRows(
       break;
     }
     case 'record_payment': {
-      const payCcy = proposalCurrency(a, state, resolvedSubCcy, preview);
-      const sign = a.kind === 'refund' ? 1 : -1;
-      const settled = a.settled as { amount?: unknown; currency?: unknown } | undefined;
-      add(t('assistant.f.kind'), a.kind && a.kind !== 'charge' ? t(`core.paymentKind.${String(a.kind)}`) : t('assistant.v.charge'));
+      const payment = preview?.payment as Record<string, unknown> | undefined;
+      const input = payment ? { ...a, ...payment } : a;
+      const payCcy = proposalCurrency(input, state, resolvedSubCcy, preview);
+      const sign = input.kind === 'refund' ? 1 : -1;
+      const settled = input.settled as { amount?: unknown; currency?: unknown } | undefined;
+      add(t('assistant.f.kind'), input.kind && input.kind !== 'charge' ? t(`core.paymentKind.${String(input.kind)}`) : t('assistant.v.charge'));
       add(
         t('assistant.f.amount'),
-        a.amount != null && a.amount !== '' && Number.isFinite(Number(a.amount)) ? (
-          <span className={a.kind === 'refund' ? 'green' : undefined}>{flow(sign * Math.abs(Number(a.amount)), payCcy)}</span>
+        input.amount != null && input.amount !== '' && Number.isFinite(Number(input.amount)) ? (
+          <span className={input.kind === 'refund' ? 'green' : undefined}>{flow(sign * Math.abs(Number(input.amount)), payCcy)}</span>
         ) : undefined,
       );
       if (
@@ -281,12 +380,12 @@ export function summaryRows(
       ) {
         add(
           t('assistant.f.settled'),
-          <span className={a.kind === 'refund' ? 'green' : undefined}>
+          <span className={input.kind === 'refund' ? 'green' : undefined}>
             {flow(sign * Math.abs(Number(settled.amount)), settled.currency.trim().toUpperCase())}
           </span>,
         );
       }
-      add(t('assistant.f.date'), day(a.date) ?? t('assistant.card.today'));
+      add(t('assistant.f.date'), day(input.date) ?? t('assistant.card.today'));
       if (a.method !== undefined) {
         add(t('assistant.f.method'), a.method === null ? t('common.clear') : (method(a.method)?.name ?? String(a.method)));
       }
@@ -297,7 +396,9 @@ export function summaryRows(
             .map((f) => `${method(f.method)?.name ?? f.method} ${money(Number(f.amount), payCcy)}`)
             .join('\n'),
         );
-      if (a.note) add(t('assistant.f.note'), String(a.note));
+      if ('note' in a) add(t('assistant.f.note'), value(a.note));
+      if (a.funding === null) add(t('assistant.f.funding'), clear);
+      if (a.settled === null) add(t('assistant.f.settled'), clear);
       break;
     }
     case 'record_transfer': {
@@ -307,16 +408,21 @@ export function summaryRows(
         add(t('assistant.f.date'), day(del.date));
         break;
       }
-      add(t('assistant.f.kind'), a.kind === 'sell' ? t('detail.transfer.kind.sell') : t('detail.transfer.kind.buy'));
+      const entry = (preview?.transfer as Record<string, unknown> | undefined) ?? a;
+      add(t('assistant.f.kind'), entry.kind === 'sell' ? t('detail.transfer.kind.sell') : t('detail.transfer.kind.buy'));
       add(
         t('assistant.f.amount'),
-        a.amount != null && a.amount !== '' ? (
-          <span className={a.kind === 'sell' ? 'green' : undefined}>
-            {flow(a.kind === 'sell' ? Math.abs(Number(a.amount)) : -Math.abs(Number(a.amount)), proposalCurrency(a, state, resolvedSubCcy, preview))}
+        entry.amount != null && entry.amount !== '' ? (
+          <span className={entry.kind === 'sell' ? 'green' : undefined}>
+            {flow(
+              entry.kind === 'sell' ? Math.abs(Number(entry.amount)) : -Math.abs(Number(entry.amount)),
+              proposalCurrency(entry, state, resolvedSubCcy, preview),
+            )}
           </span>
         ) : undefined,
       );
-      add(t('assistant.f.date'), day(a.date) ?? t('assistant.card.today'));
+      add(t('assistant.f.date'), day(entry.date) ?? t('assistant.card.today'));
+      if ('note' in a) add(t('assistant.f.note'), value(a.note));
       break;
     }
     case 'record_resale': {
@@ -345,7 +451,9 @@ export function summaryRows(
       add(t('detail.resale.date'), day(dateStr) ?? t('assistant.card.today'));
       if (forDateStr && forDateStr !== dateStr) add(t('detail.resale.forDate'), day(forDateStr));
       if (owner?.name && owner.id && owner.id !== sourceId) add(t('detail.resale.owner'), owner.name);
-      add(t('assistant.f.notes'), r?.note ?? (a.note ? String(a.note) : undefined));
+      if (a.for_date === null) add(t('detail.resale.forDate'), clear);
+      if (a.perk === null) add(t('detail.perk.titleShort'), clear);
+      add(t('assistant.f.notes'), 'note' in a ? value(a.note) : r?.note);
       break;
     }
     case 'set_meters': {
@@ -460,10 +568,23 @@ export function summaryRows(
       break;
     }
     default: {
-      // update_subscription 等：逐项列出要改的字段
+      if (tool === 'update_settings' && a.visibility) {
+        const { id, hidden } = a.visibility as { id: string; hidden: boolean };
+        const sub = state.subscriptions.find((s) => s.id === id);
+        add(t('settings.open.public'), t(hidden ? 'settings.open.publicHideOne' : 'settings.open.publicShowOne', { name: sub?.name ?? id }));
+      }
       const set = (a.set && typeof a.set === 'object' ? a.set : a.plan && typeof a.plan === 'object' ? a.plan : a) as Record<string, unknown>;
       for (const [k, v] of Object.entries(set)) {
-        if (['subscription', 'id', 'force', 'dry_run', 'set', 'plan'].includes(k)) continue;
+        if (['subscription', 'id', 'force', 'dry_run', '_review', 'set', 'plan', 'visibility'].includes(k)) continue;
+        if (tool === 'update_settings' && k === 'publicHidden') {
+          const prev = (preview?.before as { settings?: { publicHidden?: string[] } })?.settings?.publicHidden ?? state.settings.publicHidden ?? [];
+          const ids = Array.isArray(v) ? v : [];
+          for (const sub of state.subscriptions) {
+            if (prev.includes(sub.id) !== ids.includes(sub.id))
+              add(t('settings.open.public'), t(ids.includes(sub.id) ? 'settings.open.publicHideOne' : 'settings.open.publicShowOne', { name: sub.name }));
+          }
+          continue;
+        }
         const label =
           k === 'renewal'
             ? t('editor.field.renewal')
@@ -534,16 +655,32 @@ export function Proposal(props: {
   const { amount: subPrice, currency: subCcy } = previewSubPrice(sub);
   const filePreviewTitle = part.tool === 'update_file' ? ((part.preview.before as { title?: string } | undefined)?.title ?? fileMeta?.name) : undefined;
   const byPlugin = part.tool === 'run_plugin_tool';
-  const name = String(
-    (byPlugin ? part.preview.title : filePreviewTitle) ??
-      a.name ??
-      sub?.name ??
-      (a.set as { name?: string } | undefined)?.name ??
-      a.method ??
-      a.person ??
-      a.category ??
-      t(`mcp.tool.${part.tool}`),
-  );
+  const batch =
+    part.tool === 'batch_update_subscriptions'
+      ? (part.preview as {
+          count?: number;
+          items?: Array<{
+            name: string;
+            phase?: string;
+            affects_history?: boolean;
+            account?: string;
+            before: Record<string, unknown>;
+            after: Record<string, unknown>;
+          }>;
+        })
+      : undefined;
+  const name = batch
+    ? t('wallet.card.subs', { count: batch.count ?? 0 })
+    : String(
+        (byPlugin ? part.preview.title : filePreviewTitle) ??
+          a.name ??
+          sub?.name ??
+          (a.set as { name?: string } | undefined)?.name ??
+          a.method ??
+          a.person ??
+          a.category ??
+          t(`mcp.tool.${part.tool}`),
+      );
   const sib = props.siblings.find((x) => x.tool === 'create_subscription' && x.args.id && x.args.id === sub?.id)?.args;
   const sibling = sib ? { icon: sib.icon ? String(sib.icon) : undefined, url: sib.url ? String(sib.url) : undefined } : undefined;
   const previewAfter = (part.preview as { after?: Partial<Subscription> }).after;
@@ -634,6 +771,7 @@ export function Proposal(props: {
           : []),
         ...(perks.length ? [[t('detail.perk.titleShort'), <PerkPreviewList key="pk" items={perks} />] as [string, ReactNode]] : []),
         [t('assistant.card.start'), proposalDay(a.start) ?? t('assistant.card.today')],
+        ...(a.end ? [[t('assistant.f.end'), proposalDay(a.end)] as [string, ReactNode]] : []),
         ...(a.renewal === 'manual' ? [[t('editor.field.renewal'), t('editor.renewal.manual')] as [string, ReactNode]] : []),
         ...(typeof a.remind_days === 'number'
           ? [
@@ -660,6 +798,7 @@ export function Proposal(props: {
               ] as [string, ReactNode],
             ]
           : []),
+        ...summaryRows(part.tool, a, state, draft.currency, part.preview as Record<string, unknown>),
       ]
     : summaryRows(part.tool, a, state, subCcy, part.preview as Record<string, unknown>);
   return (
@@ -685,7 +824,7 @@ export function Proposal(props: {
           </button>
         ) : (
           // 插件操作不是某一条订阅：不拿字母图标冒充
-          !byPlugin && <SubIcon sub={icon} size={44} />
+          !byPlugin && !batch && <SubIcon sub={icon} size={44} />
         )}
         <div className="as-card-id">
           <b className="text-ellipsis">{name}</b>
@@ -738,7 +877,40 @@ export function Proposal(props: {
       ))}
       {part.preview.created_category && <div className="as-card-next">{t('mcp.label.createCategory', { name: part.preview.created_category.name })}</div>}
       {part.preview.created_person && <div className="as-card-next">{t('mcp.label.createPerson', { name: part.preview.created_person.name })}</div>}
-      {!create && part.preview.before !== undefined && (
+      {batch?.items?.some((item) => item.affects_history) && (
+        <div className="as-card-next as-method-history">
+          <Clock size={14} aria-hidden="true" /> {t('mcp.label.methodHistory')}
+        </div>
+      )}
+      {batch?.items && (
+        <details className="as-tool-detail">
+          <summary>{t('assistant.card.changes')}</summary>
+          <div className="as-batch-list">
+            {batch.items.map((item, i) => (
+              <div key={i}>
+                <strong>
+                  {item.affects_history && <Clock size={14} aria-label={t('mcp.label.methodHistory')} />}{' '}
+                  {[item.name, item.account, proposalDay(item.phase)].filter(Boolean).join(' / ')}
+                </strong>
+                {Object.keys(item.after).map((k) => {
+                  const format = (v: unknown) =>
+                    k === 'method'
+                      ? (state.methods.find((m) => m.id === v)?.name ?? t('mcp.label.unassigned'))
+                      : Array.isArray(v)
+                        ? v.join(', ') || '—'
+                        : String(v ?? '—');
+                  return (
+                    <div key={k}>
+                      {t(`assistant.f.${k}`)} {format(item.before[k])} → {format(item.after[k])}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+      {part.preview.after !== undefined && !batch && (
         <details className="as-tool-detail">
           <summary>{t('assistant.card.changes')}</summary>
           <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto', fontSize: 'var(--fs-1)' }}>
@@ -805,7 +977,9 @@ export function Proposal(props: {
                 <Eye size={14} /> {t('assistant.widget.previewFile')}
               </button>
             )}
-            {create && (
+            {/* The editor saves a single new subscription. A parent perk or a
+                new category must commit together with it via the reviewed tool. */}
+            {create && !fromPerkRef && !part.preview.created_category && previewAfter?.id && (
               <button className="btn" onClick={props.onEdit} disabled={props.disabled || part.state === 'applying'}>
                 <Pencil size={14} /> {t('assistant.card.edit')}
               </button>

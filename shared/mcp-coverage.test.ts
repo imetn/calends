@@ -166,6 +166,11 @@ async function setup() {
 
 const mutations: Array<[string, object, (st: AppState) => unknown]> = [
   [
+    'batch_update_subscriptions',
+    { targets: [{ id: 's' }], set: { tags: ['Test batch'], notes: 'fictional' }, tags_mode: 'add' },
+    (st) => st.subscriptions[0].tags.includes('Test batch') && st.subscriptions[0].notes === 'fictional',
+  ],
+  [
     'update_subscription',
     { subscription: 's', set: { remind_days: null, method: null } },
     (st) => st.subscriptions[0].remindDays === undefined && st.subscriptions[0].methodId === undefined,
@@ -235,6 +240,7 @@ const mutations: Array<[string, object, (st: AppState) => unknown]> = [
     (st) => !st.people?.some((p) => p.id === 'person') && st.subscriptions[0].proxy?.personId === 'target',
   ],
   ['set_proxy', { subscription: 's', person: 'target', note: 'Revised' }, (st) => st.subscriptions[0].proxy?.personId === 'target'],
+  ['update_settings', { visibility: { id: 's', hidden: true } }, (st) => !!st.settings.publicHidden?.includes('s')],
   ['set_proxy', { subscription: 's', action: 'remove' }, (st) => !st.subscriptions[0].proxy],
   [
     'update_settings',
@@ -458,7 +464,7 @@ test('every new read tool and connection catalogue: read token visibility, title
   const before = await f.snapshot();
   const listed = await f.rpc('tools/list', {}, f.read);
   assert.equal(listed.tools.length, TOOLS.filter((x) => !x.write).length);
-  assert.equal(TOOLS.length, 42);
+  assert.equal(TOOLS.length, 43);
   // 助手不带搬运文件内容的两个工具：聊天里既交不出文件，也显示不了内容
   assert.deepEqual(
     ASSISTANT_TOOLS.map((x) => x.name),
@@ -3535,4 +3541,30 @@ test('assistant compatibility: errors while retrying the first response remain e
   assert.equal(es.at(-1).type, 'error');
   assert.equal(es.at(-1).status, 503);
   assert.ok(!es.some((e) => e.type === 'done'));
+});
+
+test('a batch payment change requires acknowledgement of exactly the affected past phases', async (t) => {
+  const f = await setup();
+  t.after(() => f.db.close());
+  const start = '2025-01-01';
+  const original = { ...sub(), start, share: undefined, proxy: undefined, methodId: 'wallet', payments: [{ date: start, amount: 10 }] };
+  await upsert(f.env, 'subscriptions', 's', original);
+  const patch = { targets: [{ id: 's' }], set: { method: null } };
+  const send = (args: object) => f.call('batch_update_subscriptions', { ...patch, ...args });
+  const preview = (await send({ dry_run: true })).structuredContent;
+  assert.deepEqual(preview.history, [{ id: 's', phase: start, previous: 'wallet' }]);
+  assert.equal(preview.items[0].affects_history, true);
+  assert.equal((await send({})).isError, true);
+  assert.equal((await send({ confirm_history: [{ id: 's', phase: start, previous: null }] })).isError, true);
+  assert.equal((await f.snapshot()).subscriptions[0].methodId, 'wallet');
+  assert.ok(!(await send({ confirm_history: preview.history })).isError);
+  const saved = (await f.snapshot()).subscriptions[0];
+  assert.equal(saved.methodId, undefined);
+  assert.deepEqual(saved.payments, original.payments);
+  const fill = { ...patch, set: { method: 'wallet' } };
+  const blank = (await send({ ...fill, dry_run: true })).structuredContent;
+  assert.deepEqual(blank.history, [{ id: 's', phase: start, previous: null }]);
+  assert.equal((await send(fill)).isError, true);
+  assert.ok(!(await send({ ...fill, confirm_history: blank.history })).isError);
+  assert.equal((await f.snapshot()).subscriptions[0].methodId, 'wallet');
 });

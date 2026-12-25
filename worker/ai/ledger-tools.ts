@@ -239,6 +239,11 @@ export const ledgerTools = (connectionInfo: (ctx: ToolCtx, st: AppState, today: 
     idempotent: true,
     description: `Patch whitelisted business settings (camelCase keys), channel_enabled [{id,enabled}], and prefs (known UI preference keys, string values; null clears). Only supplied fields change; unknown/security fields are rejected. Null resets optional fields. Returns sanitized before/after, never credentials. ${excludedAccess}`,
     inputSchema: obj({
+      visibility: {
+        ...obj({ id: { type: 'string', pattern: '\\S' }, hidden: { type: 'boolean' } }, ['id', 'hidden']),
+        description:
+          'Hide or show one subscription on the public page by exact subscription ID. Keeps all other hidden IDs. Do not combine with set.publicHidden or set.publicView.',
+      },
       set: SETTINGS_FIELDS,
       channel_enabled: { type: 'array', items: obj({ id: text, enabled: { type: 'boolean' } }, ['id', 'enabled']) },
       prefs: PREF_FIELDS,
@@ -246,9 +251,19 @@ export const ledgerTools = (connectionInfo: (ctx: ToolCtx, st: AppState, today: 
     }),
     async run(a, ctx) {
       const { st } = await state(ctx);
+      const patch = { ...body(a.set) };
+      const visibility = a.visibility as { id: string; hidden: boolean } | undefined;
+      if (visibility) {
+        if ('publicHidden' in patch || 'publicView' in patch || !st.subscriptions.some((s) => s.id === visibility.id))
+          throw new Error(t('mcp.error.invalidTarget'));
+        const hidden = new Set(st.settings.publicHidden ?? []);
+        if (visibility.hidden) hidden.add(visibility.id);
+        else hidden.delete(visibility.id);
+        patch.publicHidden = [...hidden];
+      }
       const result = settingsEdit(
         st,
-        body(a.set),
+        patch,
         a.channel_enabled as Array<{ id: string; enabled: boolean }> | undefined,
         a.prefs as Record<string, string | null> | undefined,
       );
@@ -280,6 +295,7 @@ export const ledgerTools = (connectionInfo: (ctx: ToolCtx, st: AppState, today: 
       let proxy: Proxy | undefined;
       let link: ReturnType<typeof personLink> | undefined;
       if (a.action !== 'remove') {
+        if (!ctx.store && s.share && !s.proxy) throw new Error(t('mcp.error.mixedRoles'));
         const p = a.person ? findPerson(st, a.person) : undefined;
         proxy = {
           ...(s.proxy ?? { forName: '' }),
@@ -297,6 +313,13 @@ export const ledgerTools = (connectionInfo: (ctx: ToolCtx, st: AppState, today: 
         ] as const)
           if (input in a) proxy = applyFields(proxy, { [key]: a[input] });
         if (!proxy.forName.trim()) throw new Error(t('mcp.error.needMemberName'));
+        if (
+          s.proxy?.personId &&
+          s.proxy.personId === proxy.personId &&
+          !ctx.store &&
+          (s.proxy.contact !== proxy.contact || s.proxy.contactVia !== proxy.contactVia)
+        )
+          throw new Error(t('mcp.error.editPerson'));
         // 与网页代付表单同一套建档规则；person=null 明确不关联
         if (!proxy.personId && a.person !== null) {
           link = personLink(st.people ?? [], { name: proxy.forName, contactVia: proxy.contactVia, contact: proxy.contact });

@@ -314,6 +314,7 @@ export const update_file: Tool = {
       ...(sub ? { subscription: { id: sub.id, name: sub.name } } : {}),
       references: { file: f.id, ...(anchor.subId ? { subscription: anchor.subId } : {}) },
     };
+    await ctx.review?.(out);
     if (a.dry_run) return { dry_run: true, ...out };
     if (relink) await relinkFile(ctx.env, f.id, anchor);
     if (set.name != null) await renameFile(ctx.env, f.id, name);

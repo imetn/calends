@@ -361,7 +361,15 @@ async function liveModels({ base, api, seed, subs, spotify, rpc, catalogue }) {
           } else {
             assert.deepEqual(await subs(), before, 'Assistant mutated before confirmation');
             assert.ok(proposals.length > 0, 'Missing confirmation card');
-            for (const p of proposals) await api('assistant/apply', 'POST', p);
+            for (const p of proposals) {
+              const saved = await api('assistant/apply', 'POST', p);
+              assert.equal(saved.verification?.status, 'verified', 'A confirmed proposal failed read-back');
+              // Subsequent turns need the same confirmation signal as the Web assistant.
+              history.push({
+                role: 'user',
+                content: `[note] The user confirmed ${p.tool} for "${p.args.name ?? saved.subscription?.name ?? ''}". Saved; read-back verified.`,
+              });
+            }
           }
           const s = await spotify();
           if (i === 1) {

@@ -30,7 +30,7 @@ import {
 import { t } from '../../../shared/i18n.ts';
 import { FILE_MAX_BYTES, type FileMeta } from '../../../shared/files.ts';
 import { localTime } from '../../../shared/format.ts';
-import { confirmInOrder, type WriteVerification } from '../../../shared/assistant-result.ts';
+import { confirmInOrder, duplicateCreation, type WriteVerification } from '../../../shared/assistant-result.ts';
 import { modelDisplayName, type AssistantConfigView, type ErrorKind, type ProviderId } from '../../../shared/ai-providers.ts';
 import type { ApiMessage } from '../../../shared/deepseek.ts';
 import { dropOldImages } from '../../../shared/deepseek.ts';
@@ -39,9 +39,8 @@ import { FileSheet } from '../components/FileSheet.tsx';
 import { IconButton, Toolbar } from '../components/ui.tsx';
 import { api, getState, refresh } from '../store.ts';
 import { copyText, toast } from '../toast.ts';
-import { newSub } from './editor/new-sub.ts';
 import { draftKey, writeDraft } from './editor/draft.ts';
-import { appendTurn, draftMoney, followAfterScroll, headAlignDelta, interrupted, retryHistory, settleTurns } from './assistant-fields.ts';
+import { appendTurn, followAfterScroll, headAlignDelta, interrupted, retryHistory, settleTurns } from './assistant-fields.ts';
 import { compressImage as compress, renderPdfToImages, setAssistantConfigured, takeHandoff, onDraftCreated, type HandoffReturn } from '../handoff.ts';
 import './assistant.css';
 import { Streamdown, type Components } from 'streamdown';
@@ -324,7 +323,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         toast(t('assistant.savedRefreshFailed'));
         return false;
       }
-      if (verified) toast(t('assistant.applied'));
+      if (verified) toast(t('assistant.applied'), { id: 'assistant-applied', position: 'top-center' });
       return verified;
     } catch (e) {
       const status = (e as { status?: number }).status;
@@ -349,42 +348,14 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
 
   /** 编辑后再添加：用草稿填好新建表单 */
   const editProposal = (turnId: string, p: Extract<Part, { kind: 'proposal' }>) => {
-    const a = p.args;
-    const after = p.preview.after as Partial<Subscription> | undefined;
-    const cyc = (a.cycle ?? after?.cycle ?? {}) as { unit?: Subscription['cycle']['unit']; every?: number };
-    const resolvedMethod =
-      after && 'methodId' in after
-        ? after.methodId
-        : a.method === null
-          ? undefined
-          : (state.methods.find((m) => m.id === a.method || m.name === a.method)?.id ?? state.settings.defaultMethodId);
-    const priced = draftMoney(a, p.preview);
-    const blank = newSub(String(a.start ?? after?.start ?? today), resolvedMethod, priced.currency ?? state.settings.baseCurrency);
-    const draft: Subscription = {
-      ...blank,
-      name: String(a.name ?? ''),
-      // 缺价格时沿用新建表单的默认值：价格框显示为空（占位 0.00），不预填预览之外的数
-      price: priced.amount ?? blank.price,
-      cycle: { unit: cyc.unit ?? 'month', every: Number(cyc.every ?? 1) },
-      ...(a.category ? { category: String(a.category) } : {}),
-      ...(a.region ? { region: String(a.region).toUpperCase() } : {}),
-      ...(a.url ? { url: String(a.url) } : {}),
-      ...(a.icon ? { icon: String(a.icon) } : {}),
-      ...(a.notes ? { notes: String(a.notes) } : {}),
-      ...(a.account ? { account: String(a.account) } : {}),
-      ...(typeof a.remind_days === 'number' ? { remindDays: a.remind_days } : {}),
-      ...(a.status === 'trial' ? { status: 'trial' as const } : {}),
-      ...(a.trial_end ? { trialEnd: String(a.trial_end) } : {}),
-      ...(a.billing === 'postpaid' || after?.billing === 'postpaid' ? { billing: 'postpaid' as const } : {}),
-      ...(a.renewal === 'manual' || after?.renewal === 'manual' ? { renewal: 'manual' as const } : {}),
-      ...(after?.nextDue ? { nextDue: after.nextDue } : a.next_due ? { nextDue: String(a.next_due) } : {}),
-      ...(after?.end ? { end: after.end } : a.end ? { end: String(a.end) } : {}),
-      ...(after?.bundle ? { bundle: after.bundle } : {}),
-      ...(after?.perks?.length ? { perks: after.perks } : {}),
-      ...(Array.isArray(a.payments) && a.payments.length
-        ? { payments: (a.payments as Array<{ date: string; amount: number; note?: string }>).map((x) => ({ date: x.date, amount: x.amount, note: x.note })) }
-        : {}),
-    };
+    const after = p.preview.after as Subscription | undefined;
+    if (!after?.id || !after.cycle || getState().subscriptions.some((s) => s.id === after.id)) {
+      toast(t('mcp.error.staleRecord'));
+      return;
+    }
+    // Start from the validated record, including generated ids, history, contract,
+    // settlement, intro, perks and future phases. Do not rebuild from tool input.
+    const draft = structuredClone(after);
     onDraftCreated.set(draft, (saved) => {
       setPart(turnId, p.id, { state: 'applied', subId: saved.id, error: undefined });
       setChat((c) =>
@@ -653,7 +624,16 @@ export function canApplyAll(turn: Extract<ChatTurn, { role: 'assistant' }>) {
   return (
     turn.status === 'done' &&
     (!turn.outcome || turn.outcome.status === 'complete') &&
-    !turn.parts.some((p) => p.kind === 'proposal' && p.state === 'unverified')
+    !duplicateCreation(turn.parts.filter((p) => p.kind === 'proposal')) &&
+    !turn.parts.some(
+      (p) =>
+        p.kind === 'proposal' &&
+        (p.state === 'unverified' ||
+          (p.tool === 'batch_update_subscriptions' &&
+            (p.state === 'pending' || p.state === 'error') &&
+            Array.isArray(p.args.confirm_history) &&
+            p.args.confirm_history.length > 0)),
+    )
   );
 }
 
@@ -673,6 +653,7 @@ export function BotMessage(props: {
 }) {
   const { turn } = props;
   const pending = turn.parts.filter((p) => p.kind === 'proposal' && (p.state === 'pending' || p.state === 'error')).length;
+  const duplicate = pending > 1 && duplicateCreation(turn.parts.filter((p) => p.kind === 'proposal'));
   const incomplete = turn.outcome && turn.outcome.status !== 'complete';
   const lastText = turn.parts.findLastIndex((p) => p.kind === 'text');
   const text = turn.parts.flatMap((p, i) => (p.kind === 'text' && (!incomplete || i !== lastText) ? [p.text] : [])).join('\n\n');
@@ -713,7 +694,7 @@ export function BotMessage(props: {
         )}
         {pending > 1 && turn.status !== 'streaming' && (
           <div className="as-applyall">
-            <span>{t('assistant.card.pendingCount', { count: pending })}</span>
+            <span>{duplicate ? t('core.insight.dup.title', { names: duplicate }) : t('assistant.card.pendingCount', { count: pending })}</span>
             <button className="btn primary" onClick={props.onApplyAll} disabled={props.confirming || !canApplyAll(turn)}>
               <Check size={14} /> {t('assistant.card.applyAll')}
             </button>

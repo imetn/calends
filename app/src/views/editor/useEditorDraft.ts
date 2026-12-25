@@ -3,13 +3,14 @@ import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { contractFits, migrateRenewalRules } from '../../../../shared/billing.ts';
 import { toEditForm } from '../../../../shared/phases.ts';
 import { stopForm, type StopForm } from '../../../../shared/stop-form.ts';
+import { onDraftCreated } from '../../handoff.ts';
 import { newSub } from './new-sub.ts';
 import { draftKey, sig, readDraft, writeDraft } from './draft.ts';
 import { EMPTY_LINKED, hasLinkedChanges, type LinkedPlan } from './linked.ts';
 
 export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscription; state: AppState; today: string; onClose: () => void }) {
   const [isNew] = useState(() => !state.subscriptions.some((s) => s.id === sub.id));
-  const key = draftKey(isNew, sub.id);
+  const key = isNew && onDraftCreated.has(sub) ? `ledger:draft:assistant:${sub.id}` : draftKey(isNew, sub.id);
   // 有多个阶段时，表单显示今天所在的阶段
   const [initialForm] = useState(() => toEditForm(migrateRenewalRules(structuredClone(sub)), today));
   const [initial] = useState(() => sig(initialForm));

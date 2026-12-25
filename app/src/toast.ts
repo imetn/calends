@@ -7,6 +7,7 @@ import { writeClipboard } from './clipboard.ts';
 export type ToastKind = 'success' | 'error' | 'info' | 'warning';
 export interface ToastOptions {
   kind?: ToastKind;
+  position?: 'top-center' | 'bottom-center';
   /** 第二行的补充说明 */
   description?: string;
   /** 例如「撤销」 */
@@ -20,7 +21,7 @@ export function toast(text: string, how: ToastKind | ToastOptions = {}): string 
   const opts = typeof how === 'string' ? { kind: how } : how;
   const kind = opts.kind ?? 'success';
   const duration = kind === 'error' || opts.action ? 5000 : 3200;
-  return sonner[kind](text, { id: opts.id, description: opts.description, action: opts.action, duration });
+  return sonner[kind](text, { id: opts.id, position: opts.position, description: opts.description, action: opts.action, duration });
 }
 
 /** 复制文字：非 HTTPS 时退回旧式复制；仍失败（被拒绝、旧浏览器）才提示失败，不静默 */

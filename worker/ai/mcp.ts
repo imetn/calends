@@ -101,6 +101,7 @@ export type McpIdentity = Pick<McpToken, 'scope'>;
 
 const MCP_PLAYBOOK = [
   `Read the bundled Calends skill (${PRIMARY_SKILL_URI} via skills/list + resources/read) before complex writes or audits.`,
+  'New member fee instructions are independent of earlier plan changes. Without a date in the CURRENT request (including 以后 or going forward), omit fee_from and apply the member change from today. Do not copy a scheduled group effective date.',
   'Key rules: (1) Reuse exact category names and payment method IDs from the connection JSON below (never invent unknown categories without create_category=true); (2) Search list_subscriptions before creating; preserve independent same-name accounts; (3) Record amounts in the original store currency and region; omit icon on create_subscription to auto-match common services, or call search_services/search_app_store; (4) Never do mental math on spending or carpool dues — use get_insights(section=month_report|scope_report), spending_stats, and get_carpool; (5) Preview writes with dry_run=true first; (6) For receipts/invoices, check files_enabled and use upload_file (kind=charge + date, or upload_link=true for local files).',
 ].join('\n');
 

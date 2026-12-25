@@ -289,7 +289,6 @@ test('依赖方向：页面子目录是所属页面的内部文件，别处引�
     'components/PerkSheet.tsx -> views/editor/NameField.tsx',
     'components/PerkSheet.tsx -> views/editor/icon-upload.tsx',
     'views/Assistant.tsx -> views/editor/draft.ts',
-    'views/Assistant.tsx -> views/editor/new-sub.ts',
     'views/Carpool.tsx -> views/editor/new-sub.ts',
     'views/Detail.tsx -> views/carpool/CarSheet.tsx',
     'views/Detail.tsx -> views/editor/LinkedSubSheet.tsx',

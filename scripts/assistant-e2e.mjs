@@ -55,7 +55,8 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
       configFile: 'app/vite.config.ts',
       envDir: false,
       cacheDir: join(dir, 'cache'),
-      server: { host: '127.0.0.1', port: 0, open: false },
+      // Build and evaluation outputs must not hot-reload the isolated browser session.
+      server: { host: '127.0.0.1', port: 0, open: false, watch: null, hmr: false },
       logLevel: 'error',
     });
     await vite.listen();
@@ -64,12 +65,38 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
     const marker = 'fixture-' + crypto.randomUUID();
     await api('settings', 'PUT', { displayName: marker });
     assert.equal((await (await fetch(url + '/api/state')).json()).settings.displayName, marker);
+    const first = addDays(todayIn('UTC'), -3);
+    const target = { subscription: 'editor-a' };
+    const extra = [
+      ['update_subscription', { ...target, tags_mode: 'add', set: { tags: ['家庭'] } }],
+      ['update_subscription', { ...target, set: { notes: 'Keep the contract' } }],
+      ['batch_update_subscriptions', { targets: [{ id: 'editor-a' }, { id: 'editor-b' }], tags_mode: 'add', set: { tags: ['Team'] } }],
+      ['set_share', { ...target, role: 'owner', seats: 4, since: first, rule: { fee: 5, bill_every: 1, fee_currency: 'EUR' } }],
+      ['save_share_member', { ...target, id: 'member-orchid', name: 'Orchid', joined: first, account: 'Orchid demo', source: 'Club', note: 'Weekends' }],
+      ['save_share_member', { ...target, member: 'member-orchid', period_dues: [{ from: first, amount: 3 }] }],
+      ['record_payment', { ...target, replace: { date: first, index: 0 }, note: 'Confirmed' }],
+      ['update_subscription', { ...target, set: { notes: null } }],
+      ['update_settings', { visibility: { id: 'editor-a', hidden: true } }],
+      ['batch_update_subscriptions', { targets: [{ id: 'editor-a' }], set: { method: 'fixture-card' } }],
+    ];
     replies.push(
-      tool('mobile', 'create_subscription', { ...website('Fictional Studio', 60), start: addDays(todayIn('UTC'), -3) }),
+      tool('mobile', 'create_subscription', {
+        ...website('Fictional Studio', 60),
+        id: 'editor-a',
+        start: first,
+        contract: { start: first, term: { unit: 'year', every: 1 }, noticeDays: 12 },
+        cancelLeadDays: 8,
+        account: 'demo@example.test',
+        tags: ['Alpha', 'Beta'],
+        notes: 'Before',
+        intro: { price: 6, until: addMonths(first, 1) },
+        bonus: { from: addMonths(first, 11), until: addMonths(first, 12) },
+        payments: [{ date: first, amount: 6, settled: { amount: 9, currency: 'AUD' }, note: 'From invoice' }],
+      }),
       { reasoning_content: 'Discard this attempt' },
       { content: 'Draft ready.' },
       { reasoning_content: 'Discard this attempt' },
-      tool('desktop', 'create_subscription', website('Fictional Zero', 0)),
+      tool('desktop', 'create_subscription', { ...website('Fictional Zero', 0), id: 'editor-b' }),
       { content: 'Second draft ready.' },
       tool('a', 'create_subscription', website('Fictional A', 7)),
       tool('b', 'create_subscription', website('Fictional B', 2)),
@@ -79,11 +106,20 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
       {},
       {},
       { content: 'Retry succeeded.' },
+      ...extra.flatMap(([name, args], i) => [tool('extra-' + i, name, args), { content: 'Ready for review.' }]),
+      tool('previous-year', 'create_subscription', { ...website('Demo Parking', 7), start: addMonths(first, -12) }),
+      tool('this-year', 'create_subscription', { ...website('Demo Parking', 7), start: first }),
+      { content: 'Check the date.' },
     );
     const due = addDays(todayIn('UTC'), 10);
-    const dates = { due, start: addMonths(due, -12), year: Number(todayIn('UTC').slice(0, 4)) };
+    const dates = {
+      due,
+      bonus: { from: addMonths(first, 11), until: addMonths(first, 12) },
+      start: addMonths(due, -12),
+      year: Number(todayIn('UTC').slice(0, 4)),
+    };
     const code = `const run = ${runBrowser.toString()}; await run(...${JSON.stringify([url, assignmentFixture(), dates])});`;
-    const { stdout, stderr } = await exec('ego-browser', ['nodejs', '-e', code], { timeout: 120000 }).catch((error) => {
+    const { stdout, stderr } = await exec('ego-browser', ['nodejs', '-e', code], { timeout: 200000 }).catch((error) => {
       throw new Error([error.stdout, error.stderr, error.code].filter(Boolean).join('\n'));
     });
     const output = [stdout, stderr].join('\n');
@@ -97,7 +133,7 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
     assert.match(output, /PASS renewal breakdown/);
     assert.deepEqual(
       requests.map((r) => !!r.tools),
-      [true, true, false, true, true, true, true, true, true, true, false, true, true, true],
+      [true, true, false, true, true, true, true, true, true, true, false, true, true, true, ...Array(extra.length * 2 + 3).fill(true)],
     );
     const { subscriptions } = await api('state');
     assert.deepEqual(
@@ -118,7 +154,7 @@ await withAssistant(async ({ origin, api, replies, requests }) => {
 });
 
 // Invoked by ego-browser nodejs. Keep all page actions in one temporary TaskSpace.
-async function runBrowser(url, assignments, { due, start, year }) {
+async function runBrowser(url, assignments, { due, start, year, bonus }) {
   const { default: assert } = await import('node:assert/strict');
   const task = await taskSpace('Calends assistant E2E ' + new URL(url).port);
   const page = task.page('p1');
@@ -131,7 +167,7 @@ async function runBrowser(url, assignments, { due, start, year }) {
   };
   const open = async () => {
     await page.goto(url + '/assistant');
-    await page.waitForSelector('.as-composer textarea', { timeout: 20000 });
+    await page.waitForSelector('.as-composer textarea', { timeout: 40000 });
   };
   const ask = async (text) => {
     await page.fill('.as-composer textarea', text);
@@ -167,7 +203,17 @@ async function runBrowser(url, assignments, { due, start, year }) {
     assert.equal(await page.evaluate(() => document.querySelector('[role=dialog] button[aria-label="提醒"]').innerText.trim()), '提前 60 天');
     await page.click('[role=dialog] .btn.primary');
     await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
-    assert.equal((await state())[0].remindDays, 60);
+    const studio = async () => (await state()).find((s) => s.id === 'editor-a');
+    const edited = await studio();
+    assert.equal(edited.remindDays, 60);
+    assert.equal(edited.account, 'demo@example.test');
+    assert.deepEqual(edited.tags, ['Alpha', 'Beta']);
+    assert.equal(edited.notes, 'Before');
+    assert.equal(edited.cancelLeadDays, 8);
+    assert.equal(edited.intro.price, 6);
+    assert.deepEqual(edited.bonus, bonus);
+    assert.equal(edited.contract.noticeDays, 12);
+    assert.deepEqual(edited.payments[0], { date: edited.start, amount: 6, settled: { amount: 9, currency: 'AUD' }, note: 'From invoice' });
     assert.equal(await page.evaluate(() => document.querySelectorAll('.as-card.applied').length), 1);
     console.log('PASS 390px Chinese preview, cancellation and edited confirmation');
     await write('settings', 'PUT', { language: 'en' });
@@ -260,13 +306,23 @@ async function runBrowser(url, assignments, { due, start, year }) {
     await write('subscriptions/batch', 'POST', { subscriptions: assignments });
     const before = await state();
     assert.equal(before.length, 5);
-    await page.goto(url + '/settings');
-    await page.click('loc=role:button[name*="4 subscriptions need a payment method"]');
+    const reviewAssignments = async (label) => {
+      await page.goto(url + '/settings');
+      const selector = 'loc=role:button[name*="' + label + '"]';
+      await page.waitForSelector(selector);
+      await page.evaluate(
+        (text) => [...document.querySelectorAll('button')].find((x) => x.innerText.includes(text))?.scrollIntoView({ block: 'center', behavior: 'instant' }),
+        label,
+      );
+      console.log('Open assignment sheet', label);
+      await page.click(selector, { timeout: 9000 });
+    };
+    await reviewAssignments('4 subscriptions need a payment method');
     await page.waitForSelector('.assign-history');
     const checkPhaseRows = async () => {
       const aligned = await page.evaluate(() => {
         const rows = [...document.querySelectorAll('.assign-phase')];
-        const account = document.querySelector('.assign-identity small');
+        const account = rows.find((row) => row.innerText.includes('Fictional Cloud International Premium'))?.querySelector('.assign-identity small');
         if (account?.innerText !== 'Family' || account.scrollWidth > account.clientWidth) return false;
         return rows.every((row) => {
           const [start, next] = row.querySelectorAll('time');
@@ -296,8 +352,7 @@ async function runBrowser(url, assignments, { due, start, year }) {
       }),
     );
     await write('settings', 'PUT', { language: 'zh-CN' });
-    await page.goto(url + '/settings');
-    await page.click('loc=role:button[name*="4 个订阅待补支付方式"]');
+    await reviewAssignments('4 个订阅待补支付方式');
     await page.waitForSelector('.assign-phase');
     await checkPhaseRows();
     for (const name of ['Fictional Zero', 'Fictional Studio']) await page.click(`.assign-phase:has-text("${name}")`);
@@ -355,7 +410,123 @@ async function runBrowser(url, assignments, { due, start, year }) {
     await page.waitForSelector('.cal-daycard');
     assert.ok(await page.evaluate((y) => document.querySelector('.cal-daycards').innerText.includes(`${y - 1}年6月12日 – ${y}年6月11日`), year));
     console.log('PASS renewal breakdown aligns amounts across both views and shows both calendar years');
+
+    await resize(390, 844);
+    await open();
+    const confirm = async (index = -1) => {
+      const count = await page.evaluate(() => document.querySelectorAll('.as-card.applied').length);
+      const selector = '.as-card.pending .as-card-foot .btn.primary';
+      const position = await page.evaluate(
+        ({ selector, index }) => {
+          const buttons = [...document.querySelectorAll(selector)];
+          const target = buttons.at(index);
+          if (!target) throw Error('Missing confirm button');
+          target.scrollIntoView({ block: 'center', behavior: 'instant' });
+          return buttons.indexOf(target);
+        },
+        { selector, index },
+      );
+      console.log('Confirming draft', count + 1, position);
+      await page.click('css=' + selector + ' >> nth=' + position, { timeout: 8000 });
+      await page.waitForFunction((n) => document.querySelectorAll('.as-card.applied').length === n + 1, count, { timeout: 8000 });
+    };
+    const preview = async () =>
+      page.evaluate(() => {
+        const card = [...document.querySelectorAll('.as-card.pending')].at(-1);
+        if (!card || card.scrollWidth > card.clientWidth + 1) throw Error('Missing or overflowing proposal');
+        return card.innerText;
+      });
+    await ask('给 Fictional Studio 加一个家庭标签');
+    assert.match(await preview(), /家庭/);
+    await ask('还要把它的备注改成 Keep the contract');
+    assert.match(await preview(), /Keep the contract/);
+    assert.deepEqual((await studio()).tags, ['Alpha', 'Beta']);
+    await confirm(-2);
+    await confirm();
+    assert.equal((await studio()).notes, 'Keep the contract');
+    assert.ok(
+      await page.evaluate(() => {
+        const send = document.querySelector('.as-send');
+        const box = send.getBoundingClientRect();
+        return send.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      }),
+      'a confirmation toast must not cover the next message',
+    );
+    assert.deepEqual((await studio()).tags, ['Alpha', 'Beta', '家庭']);
+    console.log('PASS independent follow-up proposals preserve tags, notes and original edited fields');
+    await ask('Studio 和 Zero 都追加 Team 标签');
+    await page.click('.as-card.pending details:has(.as-batch-list) summary');
+    const list = await page.evaluate(() => document.querySelector('.as-batch-list').innerText);
+    assert.match(list, /Fictional Studio/);
+    assert.match(list, /Fictional Zero/);
+    assert.match(list, /Alpha, Beta, 家庭, Team/);
+    await confirm();
+    assert.deepEqual((await studio()).tags, ['Alpha', 'Beta', '家庭', 'Team']);
+    assert.deepEqual((await state()).find((s) => s.id === 'editor-b').tags, ['Team']);
+    console.log('PASS batch details and persisted per-subscription tags');
+    await ask('Studio 从开始日合租，4 个座位，每月每人 5 欧元');
+    assert.match(await preview(), /5/);
+    await confirm();
+    await ask('新增合租成员 Orchid，备注 Weekends');
+    assert.match(await preview(), /Weekends/);
+    await confirm();
+    await ask('Orchid 首期只要收 3 欧元');
+    assert.match(await preview(), /3/);
+    await confirm();
+    const member = (await studio()).share.members[0];
+    assert.equal(member.note, 'Weekends');
+    assert.deepEqual(member.periodDues, [{ from: edited.start, amount: 3 }]);
+    await ask('把 Studio 第一笔付款备注改成 Confirmed');
+    assert.match(await preview(), /Confirmed/);
+    await confirm();
+    assert.deepEqual((await studio()).payments[0], { ...edited.payments[0], note: 'Confirmed' });
+    await ask('清空 Studio 订阅的备注');
+    assert.match(await preview(), /清空|清除/);
+    await confirm();
+    assert.ok(!(await studio()).notes);
+    assert.equal((await studio()).share.members[0].note, 'Weekends');
+    console.log('PASS member, single-period charge, foreign payment note and clear action');
+    await ask('只在公开页隐藏 Fictional Studio，保留私有记录');
+    const visibility = await preview();
+    assert.match(visibility, /不展示 Fictional Studio/);
+    assert.doesNotMatch(visibility, /publicHidden|editor-a|visibility/);
+    await confirm();
+    assert.equal((await studio()).id, 'editor-a');
+    const guest = await (await fetch(url + '/api/public')).json();
+    assert.ok(!guest.subscriptions.some((s) => s.name === 'Fictional Studio'));
+    assert.ok(guest.subscriptions.some((s) => s.name === 'Fictional Zero'));
+    console.log('PASS public visibility preview and visitor response after confirmation');
+    await ask('为 Studio 整个计费阶段补上付款卡');
+    assert.match(await preview(), /历史扣款.*钱包余额/);
+    await page.click('.as-card.pending details:has(.as-batch-list) summary');
+    assert.ok(await page.evaluate(() => !!document.querySelector('.as-card.pending .as-batch-list strong svg')));
+    await confirm();
+    assert.equal((await studio()).methodId, 'fixture-card');
+    console.log('PASS batch method history warning, marked phase and individual confirmation');
+    await ask('停车位从上周开始用，注意核对年份');
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('.as-applyall')).some((x) => x.innerText.includes('Demo Parking 可能重复') && x.querySelector('button')?.disabled),
+    );
+    assert.equal(
+      await page.evaluate(() => Array.from(document.querySelectorAll('.as-card.pending')).filter((x) => x.innerText.includes('Demo Parking')).length),
+      2,
+    );
+    assert.ok(!(await (await fetch(url + '/api/state')).json()).subscriptions.some((s) => s.name === 'Demo Parking'));
+    console.log('PASS same-account conflicting years block bulk approval without losing either draft');
   } catch (error) {
+    console.error(
+      'Fixture load',
+      await page
+        .evaluate(() => ({
+          ready: document.readyState,
+          root: document.querySelector('#root')?.childElementCount,
+          resources: performance
+            .getEntriesByType('resource')
+            .slice(-4)
+            .map((x) => new URL(x.name).pathname),
+        }))
+        .catch(() => null),
+    );
     console.error('Fixture UI', await page.evaluate(() => document.body.innerText.slice(-700)).catch(() => ''));
     throw error;
   } finally {

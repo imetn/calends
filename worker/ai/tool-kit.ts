@@ -1,3 +1,4 @@
+import { canonical } from '../../shared/assistant-result.ts';
 import type { PluginSnapshot } from '../plugins/discovery.ts';
 import { personSummary } from '../../shared/avatar.ts';
 import { addDays, addMonths, chargesBetween, isPaidOnDay, nextChargeHorizon, todayIn, type Charge, validDay } from '../../shared/billing.ts';
@@ -29,6 +30,9 @@ export interface ToolCtx {
    */
   overlay?: Map<string, Subscription | null>;
   draftState?: Partial<AppState>;
+  /** Installed by the chat layer only. Called for both preview and the final, revision-guarded write. */
+  review?: (effect: unknown) => Promise<void>;
+  reviewTagPatch?: boolean;
   /** 业务日期（YYYY-MM-DD）：同步重放离线操作时传操作当时的日期；不传按账本时区取今天 */
   today?: string;
   /** 批量执行（同步）：读写走同一份内存快照，整批最后一次提交；不传直接读写库 */
@@ -376,7 +380,61 @@ export interface LedgerWrite extends Pick<Partial<AppState>, 'subscriptions' | '
   deletedSubscriptions?: string[];
 }
 
+// Compare named targets and changed fields, not the whole ledger revision:
+// unrelated edits and earlier cards in the same conversation may already have landed.
+function reviewedFields(before: object | undefined, after: object | undefined, tagPatch = false) {
+  if (!before || !after) return [before, after];
+  const a = before as Record<string, unknown>,
+    b = after as Record<string, unknown>;
+  return [
+    a.name,
+    a.account,
+    ...Array.from(new Set([...Object.keys(a), ...Object.keys(b)]))
+      .sort()
+      .filter((k) => k !== 'updatedAt' && k !== 'createdAt' && canonical(a[k]) !== canonical(b[k]))
+      .map((k) => {
+        // Independent add/remove cards can be confirmed in either order.
+        // Full replacements and batch comparisons still require the original list.
+        if (k === 'tags' && tagPatch && Array.isArray(a.tags) && Array.isArray(b.tags)) {
+          const old = new Set(a.tags),
+            next = new Set(b.tags);
+          return [k, [...old].filter((tag) => !next.has(tag)), [...next].filter((tag) => !old.has(tag))];
+        }
+        return [k, a[k], b[k]];
+      }),
+  ];
+}
+
+function reviewLedger(st: AppState, w: LedgerWrite, tagPatch: boolean) {
+  const changes: unknown[] = [];
+  for (const key of ['subscriptions', 'methods', 'people'] as const) {
+    const removed = key === 'subscriptions' ? w.deletedSubscriptions : key === 'methods' ? w.deletedMethods : undefined;
+    if (!w[key] && !removed?.length) continue;
+    const old = new Map<string, object>((st[key] ?? []).map((x) => [x.id, x]));
+    const next = new Map<string, object>((w[key] ?? []).map((x) => [x.id, x]));
+    const ids = key === 'people' ? [...new Set([...old.keys(), ...next.keys()])] : [...next.keys(), ...(removed ?? [])];
+    for (const id of ids.sort()) {
+      if (key === 'people' && canonical(old.get(id)) === canonical(next.get(id))) continue;
+      changes.push([key, id, reviewedFields(old.get(id), next.get(id), tagPatch)]);
+    }
+  }
+  for (const key of ['settings', 'prefs'] as const) if (w[key]) changes.push([key, reviewedFields(st[key] ?? {}, w[key])]);
+  if (w.settings && canonical(st.settings.publicHidden) !== canonical(w.settings.publicHidden)) {
+    const before = new Set(st.settings.publicHidden ?? []);
+    const after = new Set(w.settings.publicHidden ?? []);
+    changes.push([
+      'visibility',
+      st.subscriptions
+        .filter((s) => before.has(s.id) !== after.has(s.id))
+        .map((s) => [s.id, s.name, s.account])
+        .sort(),
+    ]);
+  }
+  return changes;
+}
+
 export async function writeLedger(ctx: ToolCtx, st: AppState, w: LedgerWrite, preview: object, dry: unknown) {
+  if (ctx.review) await ctx.review(reviewLedger(st, w, ctx.reviewTagPatch === true));
   const { subscriptions, methods, deletedMethods = [], deletedSubscriptions = [], ...rest } = w;
   if (dry) {
     ctx.draftState = {

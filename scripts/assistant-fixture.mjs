@@ -44,6 +44,7 @@ export async function withAssistant(run) {
       compatibilityDate: '2026-10-01',
       compatibilityFlags: ['nodejs_compat'],
       d1Databases: ['DB'],
+      r2Buckets: ['FILES'],
       bindings: { DEV_BYPASS_AUTH: '1', CALENDS_TELEMETRY: '0' },
       outboundService: async (req) => {
         if (new URL(req.url).hostname === 'itunes.apple.com') return Response.json({ results: [] });

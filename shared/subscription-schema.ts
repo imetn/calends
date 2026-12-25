@@ -84,7 +84,7 @@ const renewal = {
   },
 };
 export const BONUS_DESCRIPTION =
-  'Free interval [from, until); until is the first paid day, with no charge in between. The advertised gift list price is not a payment. One bonus per phase: when free time is given both at the start and after the end, split it into two phases, each with its own bonus, instead of a zero-price phase.';
+  'Free interval [from, until). Until is EXCLUSIVE: when service ends with a gift, until is the day AFTER the inclusive service end (e.g. free through May 31 means until June 1). For free time at both ends, use trial status with the first paid date, and a bonus for the final free interval. No zero payments.';
 
 const phaseFields = {
   ...renewal,

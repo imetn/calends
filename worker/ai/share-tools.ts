@@ -16,6 +16,8 @@ import { MAX_BILL_MONTHS, validBillMonths, type Receipt, type ShareMember, type 
 import {
   applyCarRule,
   moveCollectFrom,
+  moveMemberJoin,
+  putPeriodDues,
   waiveExemptSpan,
   suggestedLeaveRefund,
   updateMemberLeave,
@@ -157,6 +159,7 @@ export const set_share: Tool = {
     const { st, today } = await state(ctx);
     const s = findSub(st, a.subscription, { exact: a.role === 'none' });
     if (a.role === 'none') return commit(ctx, st, today, { ...s, share: undefined }, a.dry_run, ['share_removed']);
+    if (!ctx.store && s.proxy && !s.share) throw new Error(t('mcp.error.mixedRoles'));
     const role = a.role === 'member' ? 'member' : 'owner';
     const cur = s.share;
     const share = {
@@ -195,7 +198,7 @@ export const set_share: Tool = {
 export const save_share_member: Tool = {
   name: 'save_share_member',
   description:
-    'Add a member to a shared plan I organize, or update one (pass member = id or name to update). fee = how much they pay each time, in fee_currency (defaults to the collection currency), every bill_every months (1 monthly, 3 quarterly, 6 half-yearly, 12 yearly, or any whole number up to 120). exempt = takes a seat but pays nothing. paid_until = settled before record-keeping through this date (periods starting on/before it become an opening settlement with no amount; null removes it); record real money with record_receivable. Only the joining period aligns to the shared anchor; later periods follow the member’s own billing cycle. Fee changes use fee_from (default today), preserve the old rate and receipts, and apply to whole periods starting on/after that date. A mid-period join covers joined through the aligned period end inclusive: first_period prorate (default, actual days / full period days, rounded to cents), full, or free. first_amount optionally overrides the first amount in fee_currency; free always charges zero. Later periods use the regular fee. Use save_person for name/contact changes of a linked roster person; person=null detaches the link. New members default to the plan collection rule (see get_carpool rule) when fee and bill_every are omitted. follow_rule=true makes the member follow the plan rule from fee_from (default today); follow_rule=false keeps their own fee. Changing fee, fee_currency or bill_every without follow_rule marks the member custom unless the result at fee_from equals the rule. Each call inserts/replaces one dated fee point; later fee_history points remain. For an ongoing custom rate, also replace conflicting later points with the same fee and cycle. Do not postpone fee_from to avoid them; omit it to start today. Set left to retain all join/receipt history. Optional leave_refund stores the actual positive refund, with date defaulting to left and currency to the suggested refund currency; null means no refund. left=null also clears the refund. Preview returns suggested_refund (including original-currency parts) and unused_days; never save the suggestion as an actual refund without user confirmation. Preview and save return member.first_collection (inclusive coverage and amount), follows_rule, collect_from, paid_until, next_collection_date and overdue_days.',
+    'Add a member to a shared plan I organize, or update one (pass member = id or name to update). fee = how much they pay each time, in fee_currency (defaults to the collection currency), every bill_every months (1 monthly, 3 quarterly, 6 half-yearly, 12 yearly, or any whole number up to 120). exempt = takes a seat but pays nothing. paid_until = settled before record-keeping through this date (periods starting on/before it become an opening settlement with no amount; null removes it); record real money with record_receivable. Only the joining period aligns to the shared anchor; later periods follow the member’s own billing cycle. For a member rate change with no explicit date (including 以后 or going forward), omit fee_from, even if a previous request set a future team rate. Fee changes use fee_from (default today), preserve the old rate and receipts, and apply to whole periods starting on/after that date. A mid-period join covers joined through the aligned period end inclusive: first_period prorate (default, actual days / full period days, rounded to cents), full, or free. first_amount optionally overrides the first amount in fee_currency; free always charges zero. Later periods use the regular fee. Use save_person for name/contact changes of a linked roster person; person=null detaches the link. New members default to the plan collection rule (see get_carpool rule) when fee and bill_every are omitted. follow_rule=true makes the member follow the plan rule from fee_from (default today); follow_rule=false keeps their own fee. Changing fee, fee_currency or bill_every without follow_rule marks the member custom unless the result at fee_from equals the rule. Each call inserts/replaces one dated fee point; later fee_history points remain. For an ongoing custom rate, also replace conflicting later points with the same fee and cycle. Do not postpone fee_from to avoid them; omit it to start today. Set left to retain all join/receipt history. Optional leave_refund stores the actual positive refund, with date defaulting to left and currency to the suggested refund currency; null means no refund. left=null also clears the refund. Preview returns suggested_refund (including original-currency parts) and unused_days; never save the suggestion as an actual refund without user confirmation. Preview and save return member.first_collection (inclusive coverage and amount), follows_rule, collect_from, paid_until, next_collection_date and overdue_days.',
   write: true,
   inputSchema: obj(
     {
@@ -213,7 +216,7 @@ export const save_share_member: Tool = {
       fee_from: {
         ...DATE,
         description:
-          'Effective date for a fee/currency/billing-cycle change; omit when the user gave no date (today), including follow_rule switches. Do not align it to a future plan-rule date. Period start selects the whole-period rate; no split at price changes.',
+          'Effective date for a fee/currency/billing-cycle change; omit when the user gave no date (today), including follow_rule switches. Never inherit a date from the preceding turn or a scheduled plan rule. Period start selects the whole-period rate; no split at price changes.',
       },
       bill_every: {
         type: 'integer',
@@ -223,6 +226,20 @@ export const save_share_member: Tool = {
           'Billing interval in months: 1 monthly, 3 quarterly, 6 half-yearly, 12 yearly, or any whole number of months up to 120 (e.g. 2 bimonthly, 24 every two years).',
       },
       follow_rule: { type: 'boolean', description: 'true = follow the plan collection rule (ignores fee/fee_currency/bill_every); false = custom fee.' },
+      drop_periods: {
+        type: 'array',
+        items: DATE,
+        description:
+          'Moving a join date may remove paid or waived periods. Preview first, review dropped_periods with the user, then pass those exact dates to confirm.',
+      },
+      period_dues: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 120,
+        description:
+          'Override the amount due (not a receipt) for specific collection periods. Use the period start date and a non-negative amount, or null to restore its calculated fee. All other periods stay unchanged.',
+        items: obj({ from: DATE, amount: { type: ['number', 'null'], minimum: 0 } }, ['from', 'amount']),
+      },
       first_period: {
         type: 'string',
         enum: ['prorate', 'full', 'free'],
@@ -350,9 +367,16 @@ export const save_share_member: Tool = {
       const joined = m.joined ?? s.share.since ?? s.start;
       if (memberCollection(s, m, joined, collectCcy(st)).partial) m = { ...m, anchor: joined, firstPeriod: undefined, firstAmount: undefined };
     }
-    // 从加入日起收的已有成员改加入日：收款基准日一起挪，与网页一致
-    if (old?.anchor && old.anchor === (old.joined ?? s.share.since ?? s.start) && m.anchor === old.anchor && m.joined && m.joined !== old.joined)
+    if (old?.personId && m.personId === old.personId && !ctx.store && (m.name !== old.name || m.contact !== old.contact || m.contactVia !== old.contactVia))
+      throw new Error(t('mcp.error.editPerson'));
+    // Offline clients already reconcile their own periods. Retain the legacy
+    // anchor adjustment when replaying a joined-day collection schedule.
+    if (ctx.store && old?.anchor && old.anchor === (old.joined ?? s.share.since ?? s.start) && m.anchor === old.anchor && m.joined && m.joined !== old.joined)
       m.anchor = m.joined;
+    const move = old && !ctx.store && 'joined' in a ? moveMemberJoin(bundleView(s, st.subscriptions), old, m, today, collectCcy(st)) : undefined;
+    if (move) m = move.member;
+    if (move?.dropped.length && !a.dry_run && !ctx.store && JSON.stringify(a.drop_periods) !== JSON.stringify(move.dropped.map((p) => p.key)))
+      throw new Error(t('mcp.error.staleRecord'));
     if (!m.name) throw new Error(t('mcp.error.needMemberName'));
     const feeEdited = ['fee', 'fee_currency', 'bill_every'].some((key) => key in a);
     if (old && feeEdited && a.follow_rule !== true) {
@@ -384,7 +408,28 @@ export const save_share_member: Tool = {
     // 取消不分摊：fee_from（缺省今天）之前没结清的期记成免收，与网页成员表单同一个 waiveExemptSpan
     if (old?.exempt && !m.exempt) m = waiveExemptSpan(s, m, date(a.fee_from, 'fee_from', today), today, collectCcy(st));
     // 每期份额（订阅币种）由收费标准换算；不分摊的为 0
-    m.share = m.exempt ? 0 : m.fee != null ? shareFromFee(st, s, m.fee, m.feeCurrency ?? ccy, memberBillMonths(s, m, today)) : m.share;
+    // Notes and individual dues must not reprice earlier membership at today's FX
+    // rate or replace a historical base interval with its current value.
+    if (old && !feeEdited && a.follow_rule !== true && old.exempt === m.exempt && !ctx.store) {
+      m.share = old.share;
+      m.billEvery = old.billEvery;
+    } else m.share = m.exempt ? 0 : m.fee != null ? shareFromFee(st, s, m.fee, m.feeCurrency ?? ccy, memberBillMonths(s, m, today)) : m.share;
+    if (a.period_dues) {
+      const edits = a.period_dues as { from: string; amount: number | null }[];
+      const changes = Object.fromEntries(edits.map((x) => [x.from, x.amount]));
+      const periods = memberPeriods(
+        bundleView(s, st.subscriptions),
+        m,
+        edits
+          .map((x) => x.from)
+          .sort()
+          .at(-1)!,
+        collectCcy(st),
+      );
+      if (Object.keys(changes).length !== edits.length || edits.some((x) => !periods.some((p) => p.from === x.from)))
+        throw new Error(t('mcp.error.invalidInput', { field: 'period_dues' }));
+      m.periodDues = putPeriodDues(m.periodDues, changes);
+    }
     // 期初已付至：这天及之前的期算开始记账前就收清了
     if ('paid_until' in a) {
       const until = a.paid_until == null ? undefined : date(a.paid_until, 'paid_until');
@@ -399,6 +444,7 @@ export const save_share_member: Tool = {
     const suggestion = suggestedLeaveRefund(st, afterView, m);
     return {
       ...(await commit(ctx, st, today, after, a.dry_run, [old ? `member_updated:${m.name}` : `member_added:${m.name}`], undefined, link?.created)),
+      ...(move?.dropped.length ? { dropped_periods: move.dropped.map((p) => p.key) } : {}),
       suggested_refund: suggestion,
       unused_days: suggestion.unusedDays,
       member: {
@@ -486,15 +532,18 @@ export const record_receivable: Tool = {
     if (kind !== 'share' && kind !== 'proxy') throw new Error(t('mcp.error.needKind'));
     if (action === 'charged') {
       if (kind !== 'proxy') throw new Error(t('mcp.error.needKind'));
-      const currency = str(a.charged_currency)?.toUpperCase();
-      if (currency) validateCurrency(st, currency);
+      const old = ctx.store ? undefined : s.proxy?.charged?.find((x) => x.charge === a.charge);
+      const amount = a.charged_amount === undefined ? old?.amount : a.charged_amount == null ? undefined : num(a.charged_amount, 'charged_amount');
+      const currency = amount == null ? undefined : a.charged_currency === undefined ? old?.currency : str(a.charged_currency)?.toUpperCase();
+      const note = a.note === undefined ? old?.note : str(a.note);
+      if (currency && a.charged_currency != null) validateCurrency(st, currency);
       const r = recordProxyCharge(
         s,
         {
           charge: date(a.charge, 'charge'),
-          ...(a.charged_amount != null ? { amount: num(a.charged_amount, 'charged_amount') } : {}),
-          ...(currency ? { currency } : {}),
-          ...(str(a.note) ? { note: str(a.note) } : {}),
+          amount,
+          currency,
+          note,
         },
         today,
       );

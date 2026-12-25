@@ -15,17 +15,23 @@ setLocale('en', [messages]);
 
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
-  create_subscription: 'af67a6a009831a80465db8d02aff5fbc4f6787b0d3e501239a9947f79c965c54',
-  list_subscriptions: 'd59e43f2191bf32735c575b8145a7505984fb9e44cd59ee639b50df546a3bd50',
-  save_subscription: '02179fc21efc1203635abef33c30b6e591eb7b1b5bd3ca8b461cd5771247150a',
-  update_subscription: 'ed9e526ed3edf96c2622b67e97c4a011dc3d51d0c9992608340e2dbad599121a',
-  change_plan: '0803afd9012694cd2a3a91faaac5a236d6c93cada6da804068c60d31d68f48a1',
-  record_payment: 'b49e6c473e61c13efcc57f4654711cff57af3e6910955c01f38f352e0cf4b131',
+  update_settings: 'c134fe676e7c930f4555bc3d4f80208b9bec8e8731d15ff1e0ecedf5832f753d',
+  record_transfer: '4f909ebf5baab0dc134e215ef278f9b419ba4827980fe912fb18af4c9191f654',
+  save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',
+  batch_update_subscriptions: '1b9757810321b2fc3622a94813d0df7d7005bc33acef302358d0fe5d45445d73',
+  get_subscription: '2f578e2b0601afaa5556a0338c60a14491c8fdb79f6a56cfc0e3b906c79a6ddf',
+  create_subscription: 'bb4a0044312fb3ffd5dbda4df201b0c31df61578f2ca7d8c4b3a707943a263b9',
+  list_subscriptions: 'daa13cef81e5d4dc85b2ff893ccec2a584795f3df6cd79e21ad06ec40747dddd',
+  save_subscription: '4f332e2bdbe25f9e73f47d6b6d58fae91680016ff91450abed0b39ff6812e3a7',
+  update_subscription: 'ea1240d675962bfcec717c9fddd49f8337916f3ab324e127a8947939a2eade1d',
+  change_plan: '390d10ad2f925a2531f29ad9a739fa0d48ca90c36b5bc9d29c53b3af84a536d8',
+  record_payment: 'e3e5aaa454f7d675798fb9dc74d42185d9addf0f024f1bc56bc5edfa149c69cf',
   spending_stats: '6237a3f461b17fc8a9010920d15769e53059017def5072a521d1764cce09ea27',
   get_insights: 'dd7078afff21208623104beafa2fe7b5c84bad31f7fc1bcc00fd34c41e72f993',
-  record_resale: '44eb14676dd432bd2c85712463c4c339ebfae53ed0a9666d2d1ebb894ea8df62',
+  record_resale: 'a4e9e42866b0ade30be16a3fd34a2c85a4f30c51e45bee030d12de9ac8eaca82',
 };
 const originalNames = frozen.catalogue.map((r: unknown[]) => r[0]);
+originalNames.splice(originalNames.indexOf('update_subscription') + 1, 0, 'batch_update_subscriptions');
 originalNames.splice(originalNames.indexOf('record_transfer') + 1, 0, 'record_resale');
 const catalogue = TOOLS.map((t) => [t.name, t.write ?? null, t.destructive ?? null, t.idempotent ?? null, t.description, JSON.stringify(t.inputSchema)]);
 const expectedList = originalNames.map((name: string) => {
@@ -35,11 +41,12 @@ const expectedList = originalNames.map((name: string) => {
   return {
     ...(original ?? {
       name,
-      title: messages['mcp.tool.record_resale'] ?? 'mcp.tool.record_resale',
+      title: messages[`mcp.tool.${name}`] ?? `mcp.tool.${name}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     }),
     description: tool.description,
-    inputSchema: tool.inputSchema,
+    // JSON-RPC does not serialize validation-only symbol metadata (emptyAsNull).
+    inputSchema: JSON.parse(JSON.stringify(tool.inputSchema)),
   };
 });
 

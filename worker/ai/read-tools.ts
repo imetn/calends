@@ -45,6 +45,7 @@ import { listHaystack, listMethod } from '../../shared/list-scope.ts';
 import { resaleRows, resaleValue, resalesForChild, resalesOf } from '../../shared/perks.ts';
 import { perksOut, netCostOut } from './tool-views.ts';
 import { transferRows, transferredStop, transferSign, transfersOf, transferValue } from '../../shared/transfers.ts';
+import type { AppState } from '../../shared/types.ts';
 import type { Tool } from './tool-kit.ts';
 import { state, findSub, rangeOf, chargesIn, groupOf, missingRates, outCcy, DATE, SUBREF, CURRENCY_OUT, PERIOD, str, date, methodRef } from './tool-kit.ts';
 import {
@@ -122,66 +123,143 @@ export const list_categories: Tool = {
   },
 };
 
+const offsetSchema = {
+  type: 'integer',
+  minimum: 0,
+  description: 'Zero-based offset. Continue with next_offset until it is null. Totals on a page cover only its items.',
+};
+
+// Leave room for metadata and the remaining-round hint. A page never ends inside
+// a record. A single oversized item is flagged by the generic chat size guard.
+function pageOf<T>(items: T[], offset: number, limit: number, assistant: boolean) {
+  const selected = items.slice(offset, offset + limit);
+  let chars = 0;
+  const end = assistant
+    ? selected.findIndex((x, i) => {
+        chars += JSON.stringify(x).length + 1;
+        return chars > 21000 && i > 0;
+      })
+    : -1;
+  const page = end < 0 ? selected : selected.slice(0, end);
+  const next = offset + page.length;
+  return { total: items.length, offset, count: page.length, next_offset: page.length && next < items.length ? next : null, items: page };
+}
+
+export const EXACT_SUBSCRIPTION_FILTERS = {
+  tag: {
+    type: 'string',
+    pattern: '\\S',
+    description: 'Exact label membership, including subscriptions that also carry other tags. Never matches names, notes or substrings.',
+  },
+  account: { type: 'string', pattern: '\\S', description: 'Exact login account. Use to disambiguate subscriptions with the same service name.' },
+  status: {
+    type: 'string',
+    enum: ['active', 'trial', 'paused', 'ending', 'ended', 'terminated', 'upcoming', 'lifetime', 'live', 'all'],
+    description: 'live = active+trial+ending+paused. Defaults to all for method=none or needs_payment_method filters, live otherwise.',
+  },
+  kind: { type: 'string', enum: ['mine', 'share_owner', 'share_member', 'proxy', 'all'], default: 'all' },
+  category: { type: 'string' },
+  method: LIST_FILTER.properties.method,
+  needs_payment_method: LIST_FILTER.properties.needs_payment_method,
+  region: { type: 'string', description: 'ISO country code, e.g. TR.' },
+};
+
+// Reuse the list predicate on the write snapshot. Batch filters do not accept
+// fuzzy query text, pagination or sorting.
+export function subscriptionRows(st: AppState, today: string, a: Record<string, unknown>) {
+  const out = outCcy(st, a);
+  const q = str(a.query)?.toLowerCase();
+  const none = str(a.method)?.toLowerCase() === 'none';
+  const status = str(a.status) ?? (none || a.needs_payment_method != null ? 'all' : 'live');
+  const method = !none && a.method ? methodRef(st, a.method) : undefined;
+  return st.subscriptions
+    .filter((s) => !a.tag || s.tags.includes(String(a.tag)))
+    .filter((s) => !a.account || s.account === a.account)
+    .filter((s) => !none || (!s.proxy && listMethod(s, today, st.methods) === 'none'))
+    .filter((s) => !q || listHaystack(st, s, today).includes(q) || s.account?.toLowerCase().includes(q))
+    .map((s) => row(st, s, today, out))
+    .filter((r) => status === 'all' || (status === 'live' ? ['active', 'trial', 'ending', 'paused'].includes(r.status) : r.status === status))
+    .filter((r) => !a.kind || a.kind === 'all' || r.kind === a.kind)
+    .filter((r) => !a.category || r.category === a.category)
+    .filter((r) => !method || r.method_id === method)
+    .filter((r) => a.needs_payment_method == null || r.needs_payment_method === a.needs_payment_method)
+    .filter((r) => !a.region || r.region === String(a.region).toUpperCase());
+}
+
 export const list_subscriptions: Tool = {
   name: 'list_subscriptions',
   description:
-    'List subscriptions with status, current price, monthly cost, next/last charge, payment method and region. Filter by fuzzy name query, status, kind (mine / share_owner = shared plan I organize / share_member = shared plan I joined / proxy = paid on behalf of someone), category, method or region. Stop summaries distinguish non-renewal (end only), voluntary immediate cancellation and provider termination; stop includes kind, date, paidThrough, reason, refunded, refundStatus (none / partial / full; a pro-rata refund of the remaining days counts as full), unusedDays (stop date to paidThrough), unusedValue and wastedDays (days not covered by the refund). Use query to find a subscription id.',
+    'Use tag for exact tag membership and compact=true to collect IDs for batch edits. Keep paging with next_offset until null. List subscriptions with status, current price, monthly cost, next/last charge, payment method and region. Filter by fuzzy name query, status, kind (mine / share_owner = shared plan I organize / share_member = shared plan I joined / proxy = paid on behalf of someone), category, method or region. Stop summaries distinguish non-renewal (end only), voluntary immediate cancellation and provider termination; stop includes kind, date, paidThrough, reason, refunded, refundStatus (none / partial / full; a pro-rata refund of the remaining days counts as full), unusedDays (stop date to paidThrough), unusedValue and wastedDays (days not covered by the refund). Use query to find a subscription id.',
   inputSchema: obj({
+    ...EXACT_SUBSCRIPTION_FILTERS,
+    compact: { type: 'boolean', description: 'Return identity, account, category, tags, status, payment method and missing payment phases only.' },
+    offset: offsetSchema,
     query: {
       type: 'string',
       description:
         'Search name, login account, tags, notes, category, region, payment method and attached perks. Same-name subscriptions may belong to different accounts; inspect candidates instead of assuming duplicates.',
     },
-    status: {
-      type: 'string',
-      enum: ['active', 'trial', 'paused', 'ending', 'ended', 'terminated', 'upcoming', 'lifetime', 'live', 'all'],
-      description: 'live = active+trial+ending+paused. Defaults to all for method=none or needs_payment_method filters, live otherwise.',
-    },
-    kind: { type: 'string', enum: ['mine', 'share_owner', 'share_member', 'proxy', 'all'], default: 'all' },
-    category: { type: 'string' },
-    method: LIST_FILTER.properties.method,
-    needs_payment_method: LIST_FILTER.properties.needs_payment_method,
-    region: { type: 'string', description: 'ISO country code, e.g. TR.' },
     sort: { type: 'string', enum: ['next_charge', 'monthly_cost', 'name', 'start'], default: 'next_charge' },
-    limit: { type: 'integer', default: 100 },
+    limit: { type: 'integer', minimum: 1, default: 100 },
     currency_out: CURRENCY_OUT,
   }),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
     const out = outCcy(st, a);
-    const q = str(a.query)?.toLowerCase();
-    const none = str(a.method)?.toLowerCase() === 'none';
-    const status = str(a.status) ?? (none || a.needs_payment_method != null ? 'all' : 'live');
-    const method = !none && a.method ? methodRef(st, a.method) : undefined;
-    let rows = st.subscriptions
-      .filter((s) => !none || (!s.proxy && listMethod(s, today, st.methods) === 'none'))
-      .filter((s) => !q || listHaystack(st, s, today).includes(q) || s.account?.toLowerCase().includes(q))
-      .map((s) => row(st, s, today, out))
-      .filter((r) => status === 'all' || (status === 'live' ? ['active', 'trial', 'ending', 'paused'].includes(r.status) : r.status === status))
-      .filter((r) => !a.kind || a.kind === 'all' || r.kind === a.kind)
-      .filter((r) => !a.category || r.category === a.category)
-      .filter((r) => !method || r.method_id === method)
-      .filter((r) => a.needs_payment_method == null || r.needs_payment_method === a.needs_payment_method)
-      .filter((r) => !a.region || r.region === String(a.region).toUpperCase());
+    const rows = subscriptionRows(st, today, a);
     const sort = str(a.sort) ?? 'next_charge';
-    rows.sort((x, y) =>
-      sort === 'monthly_cost'
-        ? (y.monthly.converted ?? -Infinity) - (x.monthly.converted ?? -Infinity) || 0
-        : sort === 'name'
-          ? x.name.localeCompare(y.name)
-          : sort === 'start'
-            ? y.start.localeCompare(x.start)
-            : (x.next_charge ?? '9').localeCompare(y.next_charge ?? '9'),
+    rows.sort(
+      (x, y) =>
+        (sort === 'monthly_cost'
+          ? (y.monthly.converted ?? -Infinity) - (x.monthly.converted ?? -Infinity) || 0
+          : sort === 'name'
+            ? x.name.localeCompare(y.name)
+            : sort === 'start'
+              ? y.start.localeCompare(x.start)
+              : (x.next_charge ?? '9').localeCompare(y.next_charge ?? '9')) || x.id.localeCompare(y.id),
     );
-    rows = rows.slice(0, Number(a.limit ?? 100));
+    const limit = Number(a.limit ?? 100),
+      offset = Number(a.offset ?? 0);
+    const chat = ctx.access?.client === 'assistant';
+    if (a.compact) {
+      // Only return a reusable filter if it represents the entire query.
+      const match =
+        !a.query && a.status && rows.length > 0 && rows.length <= 200
+          ? Object.fromEntries(
+              Object.keys(EXACT_SUBSCRIPTION_FILTERS)
+                .filter((k) => k in a)
+                .map((k) => [k, a[k]]),
+            )
+          : undefined;
+      return {
+        ...(match ? { batch_match: { ...match, expected_count: rows.length } } : {}),
+        ...(a.tag ? { matched_tag: a.tag, tag_match: 'Exact label, including subscriptions with additional tags.' } : {}),
+        ...pageOf(
+          rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            account: r.account,
+            tags: r.tags,
+            category: r.category,
+            status: r.status,
+            method_id: r.method_id,
+            missing_payment_method_phases: r.missing_payment_method_phases,
+          })),
+          offset,
+          limit,
+          chat,
+        ),
+      };
+    }
+    const page = pageOf(rows, offset, limit, chat);
     const gaps = fxGaps();
-    for (const r of rows) for (const m of [r.price, r.monthly]) gaps.note(m.converted, m.currency);
+    for (const r of page.items) for (const m of [r.price, r.monthly]) gaps.note(m.converted, m.currency);
     return {
-      count: rows.length,
+      ...page,
       ...gaps.out(),
       ...partialOut(
         sumTotals(
-          rows.map((r) =>
+          page.items.map((r) =>
             monthlyPriceTotal(
               st,
               st.subscriptions.find((s) => s.id === r.id)!,
@@ -191,7 +269,6 @@ export const list_subscriptions: Tool = {
           ),
         ),
       ),
-      items: rows,
     };
   },
 };
@@ -201,13 +278,72 @@ export const get_subscription: Tool = {
   description:
     'Full detail of one subscription: every phase (region or plan switches, gaps = lapses), price history, intro/bonus periods, recent and upcoming charges, shared-plan member dues (with per-period receipt_id and attached file_ids), proxy repayments (with per-period receipt_id and attached file_ids), custom business meters (per-period usage, totals, unit price = charges in the period ÷ usage), and totals spent so far. Stop summaries include provider termination reasons, refunds and paid-but-unused days/value for each phase. files lists charge receipts, contracts, shared-plan/proxy collection receipts (kind=receipt with receipt_id, receipt_scope, person, duplicate_receipt) and documents linked in the file center (id for get_file / update_file).',
   inputSchema: obj(
-    { subscription: SUBREF, months_back: { type: 'integer', default: 12 }, months_forward: { type: 'integer', default: 6 }, currency_out: CURRENCY_OUT },
+    {
+      subscription: SUBREF,
+      section: {
+        type: 'string',
+        enum: ['payments', 'readings', 'members', 'phases', 'perks', 'transfers', 'resales', 'receipts', 'price_history'],
+        description:
+          'Instead of full detail return a page of original records. Read large ledgers this way. Payment index is within a phase and date. Phase and member summaries exclude nested records.',
+      },
+      offset: offsetSchema,
+      limit: { type: 'integer', minimum: 1, maximum: 500 },
+      months_back: { type: 'integer', default: 12 },
+      months_forward: { type: 'integer', default: 6 },
+      currency_out: CURRENCY_OUT,
+    },
     ['subscription'],
   ),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
     const out = outCcy(st, a);
     const s = findSub(st, a.subscription);
+    if (a.section) {
+      const phases = s.phases?.length ? s.phases : [s];
+      const { section } = a;
+      const items = () => {
+        switch (section) {
+          case 'payments':
+            return phases.flatMap((p) => {
+              const indices = new Map<string, number>();
+              return (p.payments ?? []).map((pay) => {
+                const index = indices.get(pay.date) ?? 0;
+                indices.set(pay.date, index + 1);
+                return { ...pay, phase: p.start, index };
+              });
+            });
+          case 'price_history':
+            return phases.flatMap((p) => (p.priceHistory ?? []).map((x) => ({ ...x, phase: p.start })));
+          case 'phases':
+            return phases.map((p) => ({
+              start: p.start,
+              end: p.end,
+              price: p.price,
+              currency: p.currency,
+              cycle: p.cycle,
+              note: 'note' in p ? p.note : undefined,
+              method: p.methodId ?? null,
+              planned: p.planned,
+            }));
+          case 'members':
+            return (s.share?.members ?? []).map(({ receipts: _r, waivers: _w, ...member }) => member);
+          case 'receipts':
+            return [
+              ...(s.share?.members ?? []).flatMap((m) => [...(m.receipts ?? []), ...(m.waivers ?? [])].map((r) => ({ ...r, member: m.id }))),
+              ...(s.proxy?.receipts ?? []),
+              ...(s.proxy?.waivers ?? []),
+            ];
+          default:
+            return s[section as 'readings' | 'resales' | 'perks' | 'transfers'] ?? [];
+        }
+      };
+      return {
+        id: s.id,
+        name: s.name,
+        section,
+        ...pageOf<unknown>(items(), Number(a.offset ?? 0), Number(a.limit ?? 100), ctx.access?.client === 'assistant'),
+      };
+    }
     const view = bundleView(s, st.subscriptions);
     // 累计按实际付款，与详情页「累计」同一口径
     const all = cashChargesBetween(view, historyStart(view), today, today);

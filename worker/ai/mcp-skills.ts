@@ -76,6 +76,8 @@ Use this skill whenever reading, creating, updating, or auditing subscriptions, 
 - **Icons & URLs**:
   - When \`icon\` is omitted on \`create_subscription\`, exact matches from \`search_services\` automatically fill \`icon\`, \`url\`, and \`category\` (\`service_match\` reports what was filled).
   - For services not matched automatically, call \`search_services\` or \`search_app_store\` (with \`country = region ?? "us"\`, preferring 256x256 artwork) and pass \`icon\` and \`url\`.
+- Use \`update_subscription.set.remind_days\` for notification lead times, independently of charge dates and cancellation deadlines. Edit tags with \`tags_mode\` (add or remove) to keep unrelated labels.
+- For batch edits, reuse \`list_subscriptions\` compact results with exact filters and explicit status. Pass \`batch_match\` as \`match\` to \`batch_update_subscriptions\`. A tag matches one label in a list, including rows with other labels. For a payment change, disclose affected historical phases. Only after confirmation, echo the preview's \`history\` as \`confirm_history\`.
 - **Preserve history**: Never overwrite historical prices or plans with \`update_subscription\` when a real change happened on a date — use \`change_price\` or \`change_plan\`.
 - **Safe writes**: Preview non-trivial, batch, or destructive writes with \`dry_run: true\` first, verify the returned preview against the user's request, then execute with \`dry_run: false\`.
 
@@ -136,7 +138,7 @@ Load this reference when managing family/group sharing, recording member payment
 - \`set_share\`: enable or update sharing (\`seats\` includes the owner) and set the shared collection \`rule: { fee, bill_every, currency }\` and optional \`collect_from\`.
 - \`save_share_member\`: add or edit a member. New members follow the plan rule by default; pass \`follow_rule: false\` with custom \`fee\` / \`bill_every\` for exceptions.
   - Extra seats used by the owner themselves: add an \`exempt: true\` member (e.g. \`Self · Seat 2\`).
-  - Fee changes default \`fee_from\` to \`today\` and preserve earlier history.
+  - Fee changes default \`fee_from\` to \`today\` and preserve earlier history. Do not inherit the date of an earlier group rate change.
   - Mid-period joins align to the shared anchor (\`first_period\` defaults to \`prorate\`).
 - \`record_receivable\`: settle member periods. Omit \`periods\` and \`amount\` to record the earliest unsettled period; pass \`periods\` (from \`get_subscription\`) or \`count\` for specific/multiple periods; use \`action: "waive"\` to forgive unpaid periods.
 - \`get_carpool\`: always read \`next_collection_date\`, \`pending_amount\`, yearly cost vs. income, and profit directly from \`get_carpool\` — never compute them by mental arithmetic.

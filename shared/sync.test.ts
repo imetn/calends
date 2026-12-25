@@ -479,10 +479,10 @@ test('审查 P1-2：同步操作是显式白名单；save_subscription 等整条
   const ops = (await (await f.call('hello')).json()).ops as Record<string, unknown>;
   const writes = TOOLS.filter((x) => x.write).map((x) => x.name);
   assert.equal(ops.save_subscription, undefined);
-  // 文件中心的写工具（upload_file、update_file）与尚未接入同步协议的新增写工具（record_resale）不在白名单内
+  // 文件中心的写工具（upload_file、update_file）与尚未接入同步协议的新增写工具（batch_update_subscriptions、record_resale）不在白名单内
   assert.deepEqual(
     writes.filter((n) => !ops[n]),
-    ['save_subscription', 'record_resale', 'upload_file', 'update_file'],
+    ['save_subscription', 'batch_update_subscriptions', 'record_resale', 'upload_file', 'update_file'],
   );
   assert.deepEqual(Object.keys(ops).sort(), [...SYNC_INTENTS, 'noop', 'patch', 'create', 'delete', 'replace', 'set_member', 'fx_fill', 'import_ledger'].sort());
   // 反例：先记一笔付款，再用付款前的快照 save_subscription@1 改名 —— 现在整请求 426，付款仍在
@@ -1138,4 +1138,27 @@ test('v1 老设备改名保留手动续订，旧队列重放不覆盖其他设�
   const stale = await a.push([replace(hash, { ...renamed, notes: 'old edit' })]);
   assert.equal(stale.body.rejections?.[0]?.code, 'expect_failed');
   assert.equal((await current()).nextDue, '2026-04-11');
+});
+
+test('legacy replay keeps a joined-day collection anchor aligned without rebuilding old periods', async () => {
+  const f = await fixture();
+  const client = await device(f.env);
+  const add = await client.push([
+    SUB(),
+    { name: 'set_share@1', target: 'sub/s1', args: { subscription: 's1', role: 'owner', seats: 2 }, expect: { share: null } },
+    {
+      name: 'save_share_member@1',
+      target: 'sub/s1',
+      args: { subscription: 's1', name: 'Demo member', id: 'joined-member', joined: '2026-01-12', collect_day: 'joined', fee: 5 },
+    },
+  ]);
+  assert.deepEqual(add.body.rejections, []);
+  const member = async () => ((await rawSub(f.env)).share as { members: Array<Record<string, unknown>> }).members[0];
+  const old = await member();
+  assert.equal(old.anchor, '2026-01-12');
+  const change = await client.push([
+    { name: 'save_share_member@1', target: 'sub/s1', args: { subscription: 's1', member: old.id, joined: '2026-01-24' }, expect: { member: old } },
+  ]);
+  assert.deepEqual(change.body.rejections, []);
+  assert.equal((await member()).anchor, '2026-01-24');
 });
