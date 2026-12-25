@@ -38,33 +38,49 @@
                 document.documentElement.style.setProperty(k, v[k]);
         }
       } catch (e) {}
-      // 刚部署完的几分钟里，新脚本可能还没同步到就近节点：画面出来前有任何一块没加载成功，就隔几秒重载，最多 5 次，不停在空白页（画面出来后由 main.tsx 清零）
-      var retrying = false;
-      function retryBoot() {
-        if (retrying) return;
-        try {
-          var app = document.getElementById('app');
-          if (app && app.childElementCount) return;
-          var n = Number(sessionStorage.getItem('ledger:boot-retry')) || 0;
-          if (n >= 5 || !navigator.onLine) return;
-          sessionStorage.setItem('ledger:boot-retry', n + 1);
-          retrying = true;
-          setTimeout(
-            function () {
-              location.reload();
-            },
-            1000 * (n + 1),
-          );
-        } catch (e) {}
-      }
-      addEventListener(
-        'error',
-        function (e) {
-          if (e.target && e.target.tagName === 'SCRIPT') retryBoot();
-        },
-        true,
-      );
-      addEventListener('unhandledrejection', retryBoot);
+      // 部署后边缘节点可能还缺入口或首屏分包。代理注入的统计脚本被拦截时，应用仍可正常启动。
+      (function () {
+        const key = 'ledger:boot-retry';
+        const rendered = () => document.getElementById('app')?.childElementCount;
+        let timer;
+        function retryBoot() {
+          if (timer || rendered() || !navigator.onLine) return;
+          try {
+            const n = Number(sessionStorage.getItem(key)) || 0;
+            if (n >= 5) return;
+            timer = setTimeout(
+              () => {
+                if (rendered() || !navigator.onLine) return;
+                try {
+                  sessionStorage.setItem(key, n + 1);
+                } catch {
+                  return;
+                }
+                location.reload();
+              },
+              1000 * (n + 1),
+            );
+          } catch {}
+        }
+        function entryError({ target }) {
+          if (target?.tagName !== 'SCRIPT' || target.type !== 'module' || !target.src) return;
+          const url = new URL(target.src);
+          if (url.origin === location.origin && /\/(?:assets\/index-[\w-]+\.js|src\/main\.tsx)$/.test(url.pathname)) retryBoot();
+        }
+        addEventListener('error', entryError, true);
+        addEventListener('vite:preloadError', retryBoot);
+        const observer = new MutationObserver(() => {
+          if (!rendered()) return;
+          observer.disconnect();
+          clearTimeout(timer);
+          removeEventListener('error', entryError, true);
+          removeEventListener('vite:preloadError', retryBoot);
+          try {
+            sessionStorage.removeItem(key);
+          } catch {}
+        });
+        observer.observe(document, { childList: true, subtree: true });
+      })();
     </script>
   </head>
   <body>

@@ -14,6 +14,13 @@ async function client(t: TestContext, broadcast = true, boot = true) {
   const window = new EventTarget();
   const navigator = { onLine: true };
   const values = new Map<string, string>();
+  const caches = new Set([
+    'calends:/ledger/:data-v5',
+    'calends:/ledger/:data-v6',
+    'calends:/ledger/:shell-v6',
+    'calends:/:data-v6',
+    'calends:/ledger/sub/:data-v6',
+  ]);
   const posted: number[] = [];
   const channels: FakeChannel[] = [];
   class FakeChannel {
@@ -34,6 +41,7 @@ async function client(t: TestContext, broadcast = true, boot = true) {
     document,
     window,
     navigator,
+    caches: { keys: async () => [...caches], delete: async (key: string) => caches.delete(key) },
     BroadcastChannel: broadcast ? FakeChannel : undefined,
     localStorage: {
       getItem: (k: string) => values.get(k) ?? null,
@@ -123,6 +131,7 @@ async function client(t: TestContext, broadcast = true, boot = true) {
     state,
     requests,
     values,
+    caches,
     posted,
     channels,
     document,
@@ -247,6 +256,57 @@ test('401 clears private state/cache and failed optimistic writes cannot restore
   const count = c.requests.length;
   await c.tick(90_000);
   assert.equal(c.requests.length, count);
+});
+
+test('#65: a rejected session at the root or login never publishes a cached account or starts polling', async (t) => {
+  const c = await client(t, true, false);
+  c.values.set('ledger:state:v1:/ledger', JSON.stringify(c.state));
+  const phases: string[] = [];
+  const unsubscribe = c.store.onStoreChange(() => phases.push(c.store.useStore().phase));
+  c.expire();
+  await c.store.boot({ waitForSession: true });
+  unsubscribe();
+  assert.deepEqual(phases, ['login']);
+  assert.equal(c.store.currentState(), undefined);
+  assert.equal(c.values.has('ledger:state:v1:/ledger'), false);
+  await c.tick(90_000);
+  assert.deepEqual(c.requests, ['state']);
+});
+
+test('a redirect waits for the signed-in ledger and uses the cached one only on network failure', async (t) => {
+  const c = await client(t, true, false);
+  const cached = { ...c.state, rev: 9 };
+  c.values.set('ledger:state:v1:/ledger', JSON.stringify(cached));
+  let complete!: (response: Response) => void;
+  c.delayState(() => new Promise((resolve) => (complete = resolve)));
+  const pending = c.store.boot({ waitForSession: true });
+  await settle();
+  assert.equal(c.store.currentState(), undefined);
+  complete(Response.json(c.state));
+  await pending;
+  assert.equal(c.store.useStore().phase, 'ready');
+  assert.equal(c.store.currentState()?.rev, c.state.rev);
+  await c.store.logout();
+  c.values.set('ledger:state:v1:/ledger', JSON.stringify(cached));
+  c.store.set({ phase: 'loading' });
+  c.delayState(async () => {
+    throw new TypeError('offline');
+  });
+  await c.store.boot({ waitForSession: true });
+  assert.equal(c.store.useStore().phase, 'offline');
+  assert.equal(c.store.currentState()?.rev, cached.rev);
+});
+
+test('session expiry on a revision check and sign-out remove just the installed ledger data caches', async (t) => {
+  const c = await client(t);
+  c.expire();
+  await c.store.refresh();
+  assert.equal(c.store.useStore().phase, 'login');
+  const keep = ['calends:/ledger/:shell-v6', 'calends:/:data-v6', 'calends:/ledger/sub/:data-v6'];
+  assert.deepEqual([...c.caches], keep);
+  c.caches.add('calends:/ledger/:data-v7');
+  await c.store.logout();
+  assert.deepEqual([...c.caches], keep);
 });
 
 test('公开页没有认证 state 时，主题偏好快照立即更新且不发送同步写入', async (t) => {

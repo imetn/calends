@@ -155,7 +155,14 @@ export function createAuth(core: {
     } catch {
       /* 隐私模式等 */
     }
-    await globalThis.caches?.delete(`calends:${base('/')}:data-v5`).catch(() => false);
+    // 新旧 SW 可能同时存在，只清理本安装的各版账本数据，保留静态资源和其他安装。
+    try {
+      const prefix = `calends:${base('/')}:data-v`;
+      const keys = (await globalThis.caches?.keys()) ?? [];
+      await Promise.allSettled(keys.filter((k) => k.startsWith(prefix) && /^\d+$/.test(k.slice(prefix.length))).map((k) => caches.delete(k)));
+    } catch {
+      /* 禁用离线存储时仍须退出登录 */
+    }
     set({ phase: 'login', state: undefined });
   }
 

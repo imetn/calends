@@ -193,13 +193,17 @@ async function loadState(init?: RequestInit): Promise<AppState> {
   return state;
 }
 
-export async function boot(): Promise<void> {
+export async function boot({ waitForSession = false } = {}): Promise<void> {
+  let offlineCache: AppState | undefined;
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     const state: unknown = raw ? JSON.parse(raw) : undefined;
     if (isLedger(state)) {
-      knownRev = state.rev;
-      set({ phase: 'ready', state });
+      if (waitForSession) offlineCache = state;
+      else {
+        knownRev = state.rev;
+        set({ phase: 'ready', state });
+      }
     } else if (raw) localStorage.removeItem(CACHE_KEY);
   } catch {
     /* ignore */
@@ -230,7 +234,10 @@ export async function boot(): Promise<void> {
     // 401 时 api() 已清掉本机私有数据（含旧缓存），避免他人设备残留
     if (store.phase === 'login') return;
     if (store.state) set({ phase: 'offline' });
-    else set({ phase: 'offline', error: e instanceof Error ? e.message : String(e) });
+    else if (offlineCache) {
+      knownRev = offlineCache.rev;
+      set({ phase: 'offline', state: offlineCache });
+    } else set({ phase: 'offline', error: e instanceof Error ? e.message : String(e) });
   }
 }
 

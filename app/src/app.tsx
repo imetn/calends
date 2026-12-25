@@ -812,5 +812,7 @@ initRouter();
 void loadLocale(initialLocale()).then(() => {
   installTitleTips();
   createRoot(document.getElementById('app')!).render(<Root />);
-  boot();
+  // 根路径和登录页要按当前会话分流。旧缓存不能抢先把访客带到已登录的启动页。
+  const route = currentRoute();
+  void boot({ waitForSession: route === '' || route === 'login' });
 });

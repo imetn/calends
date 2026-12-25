@@ -42,6 +42,33 @@ test('/assets/ 下找不到的文件回 404，不把首页当脚本返回；页�
   assert.equal((await call('/assets/index-here.js', {}, { ASSETS: js })).status, 200);
 });
 
+test('#65: page requests never redirect, expired cookies get a 401 and only the public endpoint follows the sharing switch', async (t) => {
+  const { env, call } = await fixture(t);
+  const setupToken = 'fictional-setup';
+  const setup = await call(
+    '/api/auth/setup',
+    { method: 'POST', headers: { origin: site, 'content-type': 'application/json' }, body: JSON.stringify({ setupToken, password: 'fixture-only-65' }) },
+    { SETUP_TOKEN: setupToken },
+  );
+  assert.equal(setup.status, 200);
+  const headers = { cookie: setup.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await call('/api/state', { headers })).status, 200);
+  await env.DB.prepare('UPDATE sessions SET expires_at = 0').run();
+  for (const publicView of [false, true]) {
+    await putKv(env, 'settings', { ...DEFAULT_SETTINGS, publicView });
+    for (const credentials of [{}, { headers }]) {
+      for (const path of ['/', '/login', '/overview']) {
+        const page = await call(path, credentials);
+        assert.equal(page.status, 200);
+        assert.equal(page.headers.get('location'), null);
+      }
+      assert.equal((await call('/api/state', credentials)).status, 401);
+      assert.equal((await (await call('/api/auth/status', credentials)).json()).publicView, publicView);
+      assert.equal((await call('/api/public', credentials)).status, publicView ? 200 : 404);
+    }
+  }
+});
+
 test('同步令牌经助手 apply 不能改公开页、通知渠道和偏好', async (t) => {
   const { env, call } = await fixture(t);
   const { token } = await createSyncToken(env, 'Fictional phone');
