@@ -31,7 +31,7 @@ docker logs calends
 
 打开 `http://localhost:8787/`，在登录页使用日志中的初始化令牌设置密码。命名卷 `calends-data` 持久化整个 `/data`，包括 SQLite 数据库状态与自动生成的初始化令牌，无需 Cloudflare 账号。
 
-生产环境建议固定完整版本标签，如 `xizozhe/calends:1.107.0`，升级时再主动修改。`latest` 跟随最新稳定发布版，`main` 跟随 main 分支，`1.106` 跟随该次版本系列的发布；这类浮动标签方便更新，但不锁定某次发布。以下命令中的 `xizozhe/calends` 也可替换为 `ghcr.io/imetn/calends`。
+生产环境建议固定完整版本标签，如 `xizozhe/calends:1.107.0`，升级时再主动修改。`latest` 跟随最新稳定发布版，`main` 跟随 main 分支，`1.107` 跟随该次版本系列的发布；这类浮动标签方便更新，但不锁定某次发布。以下命令中的 `xizozhe/calends` 也可替换为 `ghcr.io/imetn/calends`。
 
 无论是[快速开始里的 Compose 文件](../README.zh-CN.md#docker)、`docker run` 还是群晖 / 飞牛 / 1Panel / Portainer 等面板部署，都可以直接在 **设置 → 通用** 点击一键更新（并按需开启默认关闭的「自动更新」），无需挂载 `docker.sock` 或额外安装 Watchtower：应用会校验签名发布清单与哈希、将新版解包到持久卷 `/data/updater`（重建容器也不会回退旧版）、自动备份 SQLite 账本，新版本探活失败时自动成对回滚。后续手动拉取更新镜像（`docker compose pull && docker compose up -d`）时会自动以更新的镜像为准并清理旧覆盖层；若由 Watchtower 等外部工具托管升级，可设 `CALENDS_IN_APP_UPDATE=0` 关闭容器内更新。
 
@@ -54,7 +54,7 @@ docker logs calends
 - Docker Hub：`xizozhe/calends`（等同于 `docker.io/xizozhe/calends`）。
 - GitHub Container Registry（GHCR）：`ghcr.io/imetn/calends`。
 
-两处均提供 `linux/amd64` 和 `linux/arm64` 多架构镜像。[镜像工作流](../.github/workflows/docker.yml) 为 main 分支构建发布 `main` 标签，为正式版本发布生成 `1.107.0`、`1.106` 与 `latest` 标签。
+两处均提供 `linux/amd64` 和 `linux/arm64` 多架构镜像。[镜像工作流](../.github/workflows/docker.yml) 为 main 分支构建发布 `main` 标签，为正式版本发布生成 `1.107.0`、`1.107` 与 `latest` 标签。
 
 从源码构建不依赖已发布的 Calends 镜像，但仍需下载基础镜像与构建依赖。
 

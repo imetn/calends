@@ -31,7 +31,7 @@ docker logs calends
 
 Open `http://localhost:8787/` and use the setup token printed in the logs on the login page. The named volume `calends-data` persists all of `/data`, including the SQLite database state and generated setup token. No Cloudflare account is required.
 
-For production, pin a full version tag such as `xizozhe/calends:1.107.0` and change it deliberately when upgrading. `latest` tracks the latest stable release; `main` follows the main branch; `1.106` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
+For production, pin a full version tag such as `xizozhe/calends:1.107.0` and change it deliberately when upgrading. `latest` tracks the latest stable release; `main` follows the main branch; `1.107` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
 
 If you use the [Compose file from the quick start](../README.md#docker) or `docker run`, you can update directly under **Settings → General** (with an optional **Automatic updates** toggle, off by default) without mounting `docker.sock` or installing Watchtower: Calends verifies the signed release manifest and checksum, unpacks the release under `/data/updater` on your persistent volume (so recreating the container keeps the updated version), backs up your SQLite ledger, and rolls back automatically if health checks fail. Pulling a newer Docker image later (`docker compose pull && docker compose up -d`) automatically takes precedence and cleans up older overlays. Set `CALENDS_IN_APP_UPDATE=0` if you prefer strictly immutable containers managed externally.
 
@@ -54,7 +54,7 @@ Since v1.1.0, prebuilt images are published to both registries and can be pulled
 - Docker Hub: `xizozhe/calends` (equivalently `docker.io/xizozhe/calends`).
 - GitHub Container Registry (GHCR): `ghcr.io/imetn/calends`.
 
-Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `main` for main-branch builds and version tags (`1.107.0`, `1.106`, and `latest`) for stable `v1.107.0` releases.
+Both provide multi-architecture images for `linux/amd64` and `linux/arm64`. [The image workflow](../.github/workflows/docker.yml) publishes `main` for main-branch builds and version tags (`1.107.0`, `1.107`, and `latest`) for stable `v1.107.0` releases.
 
 Building from source does not depend on a published Calends image; it still downloads base images and build dependencies.
 
