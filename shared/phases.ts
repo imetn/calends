@@ -1135,112 +1135,41 @@ export function replacePaymentRoute(s: Subscription, next: PaymentRoute, today: 
 }
 
 /**
- * 批量换绑资金源（全面支持 1 跳 / 2 跳 / 3 跳）：
- * - match.cardId（替换付款来源）：保留上游通道（含 3 跳的 methodId + viaMethodId），将最终资金源切换为 nextFundingId；单跳直付则直接替换 methodId；
- * - match.channelId（给此通道绑/换底卡）：
- *   - 入口为 channelId：保持 methodId，切换 fundingMethodId（清除旧 viaMethodId）；
- *   - 3 跳中间跳为 channelId：保持 methodId 与 viaMethodId，切换 fundingMethodId；
- *   - 2 跳（如 国区 App Store → 微信支付）中 channelId 处于 fundingMethodId：绑底卡时自动升级为 3 跳（国区 App Store → 微信支付 → nextFundingId）；清空时回退 2 跳。
- * 多阶段订阅同时更新覆盖 from 的所有并行阶段以及尚未开始的未来阶段；历史扣款按 paymentHistory 完整保留旧路由归属。
+ * 从 from 起更换一批订阅的支付路径。next 按当前路径给出新路径，返回 undefined 表示这一段不用换。
+ * 多阶段订阅里覆盖 from 的每一段记一条更换，之后才开始的段直接改；from 之前的扣款仍归原来的支付方式。
  */
-export function batchRebindFunding(
+export function rerouteSubs(
   subs: readonly Subscription[],
-  selectedIds: ReadonlySet<string>,
+  ids: ReadonlySet<string>,
   from: string,
-  nextFundingId: string | undefined,
+  next: (route: PaymentRoute) => PaymentRoute | undefined,
   today: string,
-  channelIds?: ReadonlySet<string>,
-  match?: { cardId?: string; channelId?: string },
 ): Subscription[] {
   if (!validDay(from)) throw new Error(t('mcp.error.notDate', { what: 'from' }));
-  const computeNext = (route: PaymentRoute): PaymentRoute => {
-    const clean = normalizeRoute(route);
-    if (match?.channelId) {
-      const chId = match.channelId;
-      if (clean.viaMethodId === chId && clean.methodId) {
-        if (!nextFundingId || nextFundingId === chId || nextFundingId === clean.methodId) {
-          return normalizeRoute({ methodId: clean.methodId, fundingMethodId: chId });
-        }
-        return normalizeRoute({ methodId: clean.methodId, viaMethodId: chId, fundingMethodId: nextFundingId });
-      }
-      if (clean.fundingMethodId === chId && !clean.viaMethodId && clean.methodId && clean.methodId !== chId) {
-        if (!nextFundingId || nextFundingId === chId || nextFundingId === clean.methodId) {
-          return normalizeRoute({ methodId: clean.methodId, fundingMethodId: chId });
-        }
-        return normalizeRoute({ methodId: clean.methodId, viaMethodId: chId, fundingMethodId: nextFundingId });
-      }
-      if (clean.methodId === chId) {
-        return normalizeRoute({ methodId: chId, fundingMethodId: nextFundingId === chId ? undefined : nextFundingId });
-      }
-    }
-    const replacingSelfDirect = !!match?.cardId && clean.methodId === match.cardId && !clean.fundingMethodId;
-    const isViaChannel = !replacingSelfDirect && (!!clean.fundingMethodId || (!!clean.methodId && !!channelIds?.has(clean.methodId)));
-    if (isViaChannel) {
-      if (clean.viaMethodId && nextFundingId && nextFundingId !== clean.methodId && nextFundingId !== clean.viaMethodId) {
-        return normalizeRoute({ methodId: clean.methodId, viaMethodId: clean.viaMethodId, fundingMethodId: nextFundingId });
-      }
-      return normalizeRoute({ methodId: clean.methodId, fundingMethodId: nextFundingId === clean.methodId ? undefined : nextFundingId });
-    }
-    return normalizeRoute({ methodId: nextFundingId, fundingMethodId: undefined });
-  };
-  const matchesFilter = (route: PaymentRoute) => {
-    const clean = normalizeRoute(route);
-    if (match?.channelId && clean.methodId !== match.channelId && clean.viaMethodId !== match.channelId && clean.fundingMethodId !== match.channelId) {
-      return false;
-    }
-    if (match?.cardId && (clean.fundingMethodId ?? clean.methodId) !== match.cardId) return false;
-    return true;
-  };
-  const updated: Subscription[] = [];
+  const out: Subscription[] = [];
   for (const s of subs) {
-    if (!selectedIds.has(s.id)) continue;
+    if (!ids.has(s.id)) continue;
     if (!s.phases?.length) {
-      const route = paymentRouteAt(s, from);
-      updated.push(changePaymentRoute(s, from, computeNext(route), today));
+      const route = next(paymentRouteAt(s, from));
+      if (route) out.push(changePaymentRoute(s, from, route, today));
       continue;
     }
-    const phases = phasesOf(s);
     const views = phaseSubs(s);
     let touched = false;
-    for (let i = 0; i < phases.length; i++) {
+    const phases = phasesOf(s).map((p, i) => {
       const v = views[i];
-      const p = phases[i];
-      if (v.start <= from && (!v.end || from <= v.end)) {
-        const route = paymentRouteAt(p, from);
-        if (!matchesFilter(route)) continue;
-        const nextRoute = appendRouteHistory(p, from, computeNext(route));
-        phases[i] = {
-          ...p,
-          methodId: nextRoute.methodId,
-          viaMethodId: nextRoute.viaMethodId,
-          fundingMethodId: nextRoute.fundingMethodId,
-          paymentHistory: nextRoute.paymentHistory,
-        };
-        touched = true;
-      } else if (p.start > from) {
-        const route = paymentRouteAt(p, p.start);
-        if (!matchesFilter(route)) continue;
-        const clean = normalizeRoute(computeNext(route));
-        phases[i] = { ...p, methodId: clean.methodId, viaMethodId: clean.viaMethodId, fundingMethodId: clean.fundingMethodId, paymentHistory: undefined };
-        touched = true;
-      }
-    }
-    if (!touched) {
-      const idx = editIndex(phases, today);
-      const p = phases[idx];
-      const route = paymentRouteAt(p, from);
-      const nextRoute = appendRouteHistory(p, from, computeNext(route));
-      phases[idx] = {
-        ...p,
-        methodId: nextRoute.methodId,
-        viaMethodId: nextRoute.viaMethodId,
-        fundingMethodId: nextRoute.fundingMethodId,
-        paymentHistory: nextRoute.paymentHistory,
-      };
-    }
-    updated.push(mirror(s, phases));
+      const later = p.start > from;
+      if (!later && v.end && v.end < from) return p;
+      const route = next(paymentRouteAt(p, later ? p.start : from));
+      if (!route) return p;
+      touched = true;
+      if (!later) return { ...p, ...appendRouteHistory(p, from, route) };
+      const clean = normalizeRoute(route);
+      return { ...p, methodId: clean.methodId, viaMethodId: clean.viaMethodId, fundingMethodId: clean.fundingMethodId, paymentHistory: undefined };
+    });
+    if (touched) out.push(mirror(s, phases));
   }
-  return updated;
+  return out;
 }
 
 /**

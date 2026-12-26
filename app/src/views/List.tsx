@@ -43,7 +43,7 @@ import { useOrig } from '../display.ts';
 import { Gantt } from './Gantt.tsx';
 import { PerksView } from './PerksView.tsx';
 import { hasPerksOrBundles, perksOf, perkStatus } from '../../../shared/perks.ts';
-import { methodWithLast4, paymentRouteAt, sameRoute } from '../../../shared/payment-chain.ts';
+import { methodLabel, parentWalletOf, paymentRouteAt, routeLabel, sameRoute } from '../../../shared/payment-chain.ts';
 import { priceChangeDeltaText, priceChangePctText, priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import { perLabel } from './Overview.tsx';
 import { SortControl } from '../components/SortControl.tsx';
@@ -56,8 +56,8 @@ import {
   inListScope,
   listFundingMethod,
   listHaystack,
-  listMatchesMethod,
   listMethod,
+  listMethodKeys,
   listStatus,
   listWords,
   type ListFacet,
@@ -202,13 +202,7 @@ export function List({
     for (const s of mine) {
       if (!hit(s, 'pay')) continue;
       all++;
-      const vs = viewOf(s);
-      const primary = listMethod(vs, today, state.methods);
-      n.set(primary, (n.get(primary) ?? 0) + 1);
-      const funding = listFundingMethod(vs, today, state.methods);
-      if (funding && funding !== primary && listMatchesMethod(vs, today, funding, state.methods)) {
-        n.set(funding, (n.get(funding) ?? 0) + 1);
-      }
+      for (const key of listMethodKeys(viewOf(s), today, state.methods)) n.set(key, (n.get(key) ?? 0) + 1);
     }
     n.set('all', all);
     return n;
@@ -385,7 +379,12 @@ export function List({
               onChange={setPay}
               options={[
                 { key: 'all', label: t('list.all'), n: payN.get('all') ?? 0 },
-                ...state.methods.map((m) => ({ key: m.id, label: m.name, icon: <MethodMark m={m} size={16} />, n: payN.get(m.id) ?? 0 })),
+                ...state.methods.map((m) => ({
+                  key: m.id,
+                  label: parentWalletOf(state.methods, m) ? methodLabel(state.methods, m) : m.name,
+                  icon: <MethodMark m={m} size={16} />,
+                  n: payN.get(m.id) ?? 0,
+                })),
                 { key: 'none', label: t('list.unassigned'), n: payN.get('none') ?? 0 },
               ]}
             />
@@ -419,7 +418,6 @@ export function List({
               const m = state.methods.find((x) => x.id === curRoute.methodId);
               const via = curRoute.viaMethodId ? state.methods.find((x) => x.id === curRoute.viaMethodId) : undefined;
               const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
-              const explicitStore = !!m && state.methods.filter((x) => x.kind === m.kind).length > 1;
               const region = subRegion(cur, m);
               const badges = cardBadges(state, s, today);
               const freeBundle = isFreeBundlePhase(cur);
@@ -478,7 +476,7 @@ export function List({
                   </div>
                   <div className="sc-meta">
                     <CatChip cat={s.category} />
-                    <PayBadge m={m} via={via} funding={funding} explicitName={explicitStore} />
+                    <PayBadge m={m} via={via} funding={funding} />
                   </div>
                   <div className="sc-price-row">
                     <div className="sc-price">
@@ -551,7 +549,6 @@ export function List({
                 const m = state.methods.find((x) => x.id === curRoute.methodId);
                 const via = curRoute.viaMethodId ? state.methods.find((x) => x.id === curRoute.viaMethodId) : undefined;
                 const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
-                const explicitStore = !!m && state.methods.filter((x) => x.kind === m.kind).length > 1;
                 const v = shown(vs);
                 const live = !['lifetime', 'ended', 'terminated'].includes(st);
                 const freeBundle = isFreeBundlePhase(cur);
@@ -582,7 +579,7 @@ export function List({
                       <CatChip cat={s.category} />
                     </span>
                     <span className="lt-pay">
-                      <PayBadge m={m} via={via} funding={funding} explicitName={explicitStore} />
+                      <PayBadge m={m} via={via} funding={funding} />
                     </span>
                     <span className="lt-amt">
                       {freeBundle ? (
@@ -739,16 +736,7 @@ function changeSummary(cur: Subscription, up: Subscription, st: string, today: s
   const when = nearDate(up.start, today);
   const curRoute = paymentRouteAt(cur, today);
   const upRoute = paymentRouteAt(up, up.start);
-  const m = state.methods.find((x) => x.id === upRoute.methodId);
-  const v = upRoute.viaMethodId ? state.methods.find((x) => x.id === upRoute.viaMethodId) : undefined;
-  const f = upRoute.fundingMethodId ? state.methods.find((x) => x.id === upRoute.fundingMethodId) : undefined;
-  const routeText = m
-    ? v && f
-      ? `${m.name} → ${v.name} → ${methodWithLast4(f)}`
-      : f
-        ? `${m.name} → ${methodWithLast4(f)}`
-        : m.name
-    : t('list.change.noMethod');
+  const routeText = routeLabel(state.methods, upRoute) || t('list.change.noMethod');
   const short = t(st === 'upcoming' ? 'list.change.starts' : 'list.change.from', { when });
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
@@ -794,16 +782,7 @@ function ChangeNote({
   const when = nearDate(up.start, today);
   const curRoute = paymentRouteAt(cur, today);
   const upRoute = paymentRouteAt(up, up.start);
-  const m = state.methods.find((x) => x.id === upRoute.methodId);
-  const v = upRoute.viaMethodId ? state.methods.find((x) => x.id === upRoute.viaMethodId) : undefined;
-  const f = upRoute.fundingMethodId ? state.methods.find((x) => x.id === upRoute.fundingMethodId) : undefined;
-  const routeText = m
-    ? v && f
-      ? `${m.name} → ${v.name} → ${methodWithLast4(f)}`
-      : f
-        ? `${m.name} → ${methodWithLast4(f)}`
-        : m.name
-    : t('list.change.noMethod');
+  const routeText = routeLabel(state.methods, upRoute) || t('list.change.noMethod');
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
   const pctText = priceCh ? priceChangePctText(priceCh) : undefined;

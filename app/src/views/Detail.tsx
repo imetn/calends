@@ -36,6 +36,7 @@ import { carLedger } from '../../../shared/carpool.ts';
 import { MemberSheet } from './Members.tsx';
 import { PaymentSheet } from './PaymentSheet.tsx';
 import { RenewSheet } from './RenewSheet.tsx';
+import { RouteSheet } from '../components/RouteSheet.tsx';
 import { IconButton } from '../components/ui.tsx';
 import { CatChip, RegionTag, SubIcon } from '../components/marks.tsx';
 import { PersonAvatar, personFor } from '../components/PersonAvatar.tsx';
@@ -159,6 +160,7 @@ export function Detail({
   const paid = separate ? cashChargesBetween(view, historyStart(view), today, today) : history;
   const [pay, setPay] = useState<{ pay?: Payment; index?: number; phase?: string } | null>(null);
   const [renewOpen, setRenewOpen] = useState(false);
+  const [routeOpen, setRouteOpen] = useState(false);
   const md = manualDue(view, today);
   const [share, setShare] = useState(false);
   // 合租弹窗：从详情的合租区点进去，看收了多少、付了多少；成员资料再叠一层
@@ -359,7 +361,13 @@ export function Detail({
         <ParentCard sub={sub} state={state} today={today} onOpen={onOpen} />
         <Kpis sub={view} state={state} today={today} history={paid} usage={meter && usageMetrics(usageSub, meter, today)} />
         {/* 指标下面：本期进度与属性（不加标题），然后是扣款走势、提醒和记录 */}
-        <Summary key={sub.id} sub={view} state={state} today={today} />
+        <Summary
+          key={sub.id}
+          sub={view}
+          state={state}
+          today={today}
+          onRoute={!state.readonly && state.methods.length > 0 && !isStopped(st) && sub.cycle.unit !== 'lifetime' ? () => setRouteOpen(true) : undefined}
+        />
         {!compact && (
           <Timeline sub={view} state={state} today={today} history={history} range={axis.range} onRange={(range) => setRangePick({ id: sub.id, range })} />
         )}
@@ -553,6 +561,7 @@ export function Detail({
           />,
           document.body,
         )}
+      {routeOpen && createPortal(<RouteSheet sub={sub} state={state} today={today} onClose={() => setRouteOpen(false)} />, document.body)}
       {renewOpen && createPortal(<RenewSheet sub={sub} today={today} onClose={() => setRenewOpen(false)} />, document.body)}
     </div>
   );

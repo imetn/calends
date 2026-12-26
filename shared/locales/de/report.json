@@ -193,10 +193,7 @@
   "flow": {
     "title": "Geldfluss",
     "showPercent": "Prozente anzeigen",
-    "showAmount": "Beträge anzeigen",
-    "basisFunding": "Karte",
-    "basisChannel": "Kanal",
-    "basisChain": "Kette"
+    "showAmount": "Beträge anzeigen"
   },
   "profile": {
     "title": "Ausgabenmix",

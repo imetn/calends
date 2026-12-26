@@ -43,9 +43,8 @@
     "period": "订阅期间",
     "present": "至今",
     "endedUnknown": "已停用，日期未知",
-    "fundingRoute": "扣款链路",
-    "fundingVia": "{channel} → {card}",
-    "routeHistory": "换绑记录"
+    "routeHistory": "更换记录",
+    "changeRoute": "更换支付方式"
   },
   "up": {
     "planned": "计划变更\n还没确定",

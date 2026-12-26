@@ -527,6 +527,23 @@ a {
   height: 64%;
   object-fit: contain;
 }
+.ico-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--white-a12);
+  font-size: var(--fs-1);
+  font-weight: 700;
+  background: var(--tint);
+  /* 正常速度下图标转眼就到，等一会儿还没来才显示 */
+  animation: ico-wait 160ms var(--ease) 300ms backwards;
+}
+@keyframes ico-wait {
+  from {
+    opacity: 0;
+  }
+}
 .ico.emoji {
   font-size: var(--fs-1);
   background: var(--card-2);
@@ -1593,181 +1610,6 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
     inset 0 0 0 1px rgba(255, 255, 255, 0.14),
     0 10px 28px rgba(0, 0, 0, 0.32);
 }
-/* 带关联条的实体卡芯片略紧凑，避免贴住顶部图标与下方胶囊 */
-.paycard:has(.pc-chain-row) .pc-chip {
-  width: clamp(26px, 10.5cqw, 36px);
-  margin: 4px 0 4px;
-}
-/* 卡面中下部专属关联条：独立于余额/订阅数，绝不互相挤压 */
-.pc-chain-row {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: auto;
-  margin-bottom: 4px;
-  min-width: 0;
-}
-.pc-chain-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  padding: 2px 8px 2px 3px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.14);
-  font-size: var(--fs-1);
-  font-weight: 500;
-  line-height: 1.3;
-  overflow: hidden;
-}
-.pc-chain-pill .mmark {
-  flex-shrink: 0;
-}
-.pc-chain-pill > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.paycard.dark .pc-chain-pill {
-  background: rgba(0, 0, 0, 0.22);
-}
-.paycard.apple .pc-chain-pill,
-.paycard.light .pc-chain-pill {
-  background: rgba(0, 0, 0, 0.06);
-  color: #1d1d1f;
-}
-/* 超级钱包容器卡内部的子资金池紧凑行（如微信零钱/零钱通/分付），保持单卡视觉不散落 */
-.pc-pockets {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: auto;
-  margin-bottom: 8px;
-}
-.pc-pocket-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.14);
-  font-size: var(--fs-1);
-  line-height: 1.3;
-  max-width: 100%;
-}
-.pc-pocket-name {
-  opacity: 0.86;
-  white-space: nowrap;
-}
-.pc-pocket-val {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.pc-pocket-more {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.12);
-  font-size: var(--fs-1);
-  opacity: 0.82;
-}
-.paycard.apple .pc-pocket-row,
-.paycard.light .pc-pocket-row,
-.paycard.apple .pc-pocket-more,
-.paycard.light .pc-pocket-more {
-  background: rgba(0, 0, 0, 0.06);
-  color: #1d1d1f;
-}
-.pocket-presets-cell {
-  display: block;
-}
-.pocket-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-/* 订阅编辑器 / 记账弹窗 80/20 渐进式快捷胶囊 */
-.cell:has(.route-picker) {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-.cell:has(.route-picker) > .cell-r {
-  justify-content: flex-start;
-  width: 100%;
-}
-.route-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-.route-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.route-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: var(--ctl-h-sm);
-  padding: 3px 9px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--fill-2);
-  color: var(--label-2);
-  font-size: var(--fs-1);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background var(--duration) var(--ease),
-    color var(--duration) var(--ease),
-    box-shadow var(--duration) var(--ease);
-}
-.route-chip:hover {
-  background: var(--hover);
-  color: var(--label);
-}
-.route-chip.on {
-  background: var(--ink);
-  color: var(--bg);
-  font-weight: 600;
-  box-shadow: none;
-}
-.route-chip small {
-  font-size: var(--fs-1);
-  opacity: 0.78;
-}
-.route-hop2 {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin-top: 2px;
-  padding-top: 10px;
-  border-top: var(--hairline) solid var(--line);
-}
-.route-hop2-label {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-}
-.change-route-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  grid-column: 1 / -1;
-}
-.change-route-lbl {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-}
 /* 钱包卡片拖动排序：拿起的卡片微微放大、阴影加深；拖动中不触发悬停光效；长按不弹系统菜单 */
 .paycard {
   -webkit-touch-callout: none;
@@ -1901,12 +1743,9 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   .paycard {
     aspect-ratio: auto;
     height: 100%;
-    gap: 8px;
-    padding: 12px 12px 14px;
+    gap: 10px;
+    padding: 12px;
     border-radius: 14px;
-  }
-  .paycard .pc-chain-row {
-    margin: 0;
   }
   /* 卡面不再按比例，占位卡也去掉比例，随行拉伸与卡面同高（留着比例会按拉高后的高度反推宽度，撑出列外） */
   .wallet-add {
@@ -1936,13 +1775,7 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
     height: 24px;
   }
   .pc-id .pc-name {
-    font-size: 13.5px;
-    line-height: 1.25;
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    font-size: 15px;
   }
   .pc-bal {
     font-size: 21px;
@@ -5348,20 +5181,35 @@ button.h-price-row:focus-visible {
 }
 .sc-meta {
   display: flex;
-  /* 名字下放分类与支付方式胶囊；含两层支付链路时允许优雅换行，不把尾号截碎 */
+  /* 名字下只放分类与支付方式两枚胶囊，固定一行；放不下时支付方式截断 */
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  overflow: visible;
+  gap: 6px;
+  overflow: hidden;
   font-size: var(--fs-1);
   font-weight: 500;
   min-width: 0;
+  white-space: nowrap;
 }
 .sc-meta > * {
   flex-shrink: 0;
 }
 .sc-meta > .pay {
   flex-shrink: 1;
+}
+/* 手机两列的窄卡放不下两个名字：入口只留图标，最后一站写全 */
+@media (max-width: 680px) {
+  .sc-meta > .pay:has(.pay-end) > .pay-name {
+    display: none;
+  }
+  .sc-meta > .pay:has(.pay-end) {
+    gap: 3px;
+    padding-right: 7px;
+  }
+  .sc-meta > .pay > .pay-end {
+    flex-shrink: 1;
+    gap: 3px;
+    max-width: none;
+  }
 }
 /* 宽屏价格与折算/原价同处基线一行，避免卡片被撑成三行；手机窄卡（≤680px）回退为上下两行 */
 .sc-price-row {
@@ -5892,6 +5740,20 @@ button.h-price-row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 钱从别处出时接着写最后一站；放不下时先截前面的名字，尾号保持完整 */
+.pay-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pay-end::before {
+  content: '›';
+  color: var(--label-3);
+}
 
 /* 手机端：工具栏控件自动换行；输入框 16px 防止 iOS 聚焦时放大页面 */
 @media (max-width: 860px) {
@@ -5926,6 +5788,7 @@ button.h-price-row:focus-visible {
   font-size: var(--fs-1);
   color: var(--label-2);
   margin-top: 1px;
+  white-space: normal;
 }
 
 /* 侧边栏底部：主题一行（右侧显示当前模式）、设置一行 */
@@ -6095,10 +5958,19 @@ button.h-price-row:focus-visible {
   border-radius: var(--radius-sm);
 }
 .mp-pop {
+  display: flex;
+  flex-direction: column;
   width: 280px;
   padding: 6px;
   max-height: 420px;
+  overflow: hidden;
+}
+/* 搜索框不跟着滚；列表高度停在整行上（MethodPicker 里按行量），不露半行 */
+.mp-list {
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-md);
 }
 .mp-opt {
   display: flex;
@@ -6137,6 +6009,11 @@ button.h-price-row:focus-visible {
   font-weight: 400;
   color: var(--label-3);
 }
+.mp-group {
+  padding: 10px 10px 4px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
 .mp-none {
   width: 28px;
   height: 28px;
@@ -6149,6 +6026,15 @@ button.h-price-row:focus-visible {
   max-height: 70vh;
   /* iOS 工具栏显示时 vh 偏大，按可见高度再限一次 */
   max-height: min(70dvh, calc(100dvh - var(--safe-t) - 16px));
+}
+
+/* 编辑订阅时改了支付方式：从哪天起改，或只是更正记录 */
+.route-when {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* 待生效变更：卡片上的一行提示 */
@@ -12865,62 +12751,8 @@ button.name-edit:focus-visible {
 .flow-label.m,
 .flow-label.v {
   text-shadow:
-    0 0 3px var(--card),
-    0 0 6px var(--card),
-    0 1px 2px var(--card);
-}
-.flow-label.m .num {
-  color: var(--label);
-  opacity: 0.78;
-}
-/* 移动端全景桑基图配套链路明细：保证窄屏不丢标签、不截断金额 */
-.flow-chain-list {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: var(--hairline) solid var(--sep);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.flow-chain-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.flow-chain-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  flex-shrink: 0;
-}
-.flow-chain-path {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.flow-chain-path b {
-  font-size: var(--fs-2);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.flow-chain-path small {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  line-height: 1.35;
-  white-space: normal;
-  word-break: break-word;
-}
-.flow-chain-val {
-  font-size: var(--fs-2);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex-shrink: 0;
+    0 0 2px var(--card),
+    0 0 4px var(--card);
 }
 .flow-label.v {
   transform: translateX(-50%);
@@ -13041,761 +12873,4 @@ button.name-edit:focus-visible {
 }
 .seg button:has(> .seg-icon) {
   padding: 4px 10px;
-}
-
-/* ================================================================
-   双维度支付链路：胶囊微标、卡面关系标、钱包链路拓扑视图、换绑弹层
-   ================================================================ */
-.pay-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-.pay-via {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  color: var(--label-3);
-}
-.pay-arrow {
-  opacity: 0.65;
-  flex-shrink: 0;
-}
-.pay-via-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 112px;
-}
-.pay .pay-via .mmark {
-  flex-shrink: 0;
-}
-
-/* 扣款推演与详情里的链路小标签：左侧允许自然换行，右侧金额/余额永不折行 */
-.cell:has(.proj-name) {
-  align-items: flex-start;
-  gap: 12px;
-}
-.cell:has(.proj-name) > .cell-l {
-  flex: 1 1 0;
-  max-width: none;
-  min-width: 0;
-}
-.cell:has(.proj-name) > .cell-l > .row {
-  align-items: flex-start;
-  min-width: 0;
-  width: 100%;
-}
-.cell:has(.proj-name) > .cell-r {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  padding-top: 2px;
-  align-items: center;
-}
-.cell:has(.proj-name) > .chev {
-  margin-top: 4px;
-}
-.cell:has(.proj-name) > .cell-r > * {
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.proj-via {
-  display: block;
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  margin-top: 2px;
-  white-space: normal;
-  overflow-wrap: break-word;
-  line-height: 1.35;
-}
-.rw-track.deplete span {
-  background: var(--orange);
-}
-.dt-about-grid .dt-prop.dt-route-prop {
-  grid-column: 1 / -1;
-}
-.dt-route-chain {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 100%;
-}
-.dt-route-arrow {
-  color: var(--label-3);
-  flex-shrink: 0;
-}
-.dt-route-hist {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-}
-.dt-route-hist-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  font-size: var(--fs-1);
-  color: var(--label-2);
-}
-.dt-route-hist-row > span:first-child {
-  white-space: nowrap;
-  flex-shrink: 0;
-  min-width: 112px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 钱包「链路」视图：按底层资金卡组织的清晰拓扑，移动端自动单列折叠 */
-.chain-board {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  container-type: inline-size;
-}
-.chain-card {
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-}
-.chain-card-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 0;
-  background: transparent;
-  color: var(--label);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--duration) var(--ease);
-}
-.chain-card-head:hover {
-  background: var(--hover);
-}
-.chain-card-title {
-  flex: 1;
-  min-width: 0;
-}
-.chain-card-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-2);
-  font-weight: 600;
-  min-width: 0;
-}
-.chain-card-name > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chain-card-sub {
-  margin-top: 2px;
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.chain-card-metrics {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-  text-align: right;
-}
-.chain-card-amt {
-  font-size: var(--fs-2);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.chain-card-bal {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-}
-.chain-branches {
-  border-top: var(--hairline) solid var(--sep);
-  display: flex;
-  flex-direction: column;
-}
-.chain-branch {
-  display: grid;
-  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
-  gap: 14px;
-  padding: 12px 16px;
-  align-items: start;
-}
-.chain-branch.single {
-  grid-template-columns: minmax(0, 1fr);
-}
-.chain-branch + .chain-branch {
-  border-top: var(--hairline) solid var(--sep);
-}
-.chain-via {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 8px 4px 4px;
-  border-radius: var(--radius-md);
-  border: 0;
-  background: transparent;
-  color: var(--label);
-  text-align: left;
-  font-size: var(--fs-1);
-}
-button.chain-via {
-  cursor: pointer;
-  transition: background var(--duration) var(--ease);
-}
-button.chain-via:hover {
-  background: var(--hover);
-}
-.chain-via-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.chain-via-text b {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chain-via-text small {
-  color: var(--label-2);
-  white-space: normal;
-  line-height: 1.35;
-}
-.chain-chev {
-  color: var(--label-3);
-  flex-shrink: 0;
-}
-.chain-subs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-.chain-sub-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 32px;
-  max-width: 100%;
-  padding: 4px 10px 4px 5px;
-  border-radius: var(--radius-pill);
-  border: 0;
-  background: var(--fill-2);
-  box-shadow: inset 0 0 0 var(--hairline) var(--line);
-  color: var(--label);
-  font-size: var(--fs-1);
-  cursor: pointer;
-  transition: background var(--duration) var(--ease);
-}
-.chain-sub-chip:hover {
-  background: var(--hover);
-}
-.chain-sub-chip .chain-sub-name {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 160px;
-}
-.chain-sub-chip .chain-sub-price {
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* 批量换绑弹窗的订阅勾选行 */
-.rebind-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 14px;
-  border: 0;
-  background: transparent;
-  color: var(--label);
-  text-align: left;
-  cursor: pointer;
-}
-.rebind-row:hover {
-  background: var(--hover);
-}
-.rebind-row + .rebind-row {
-  border-top: var(--hairline) solid var(--sep);
-}
-.rebind-check {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  border: var(--hairline) solid var(--line);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: var(--on-ink);
-  transition:
-    background var(--duration) var(--ease),
-    border-color var(--duration) var(--ease);
-}
-.rebind-check.on {
-  background: var(--accent-solid);
-  border-color: var(--accent-solid);
-}
-.rebind-row-meta {
-  flex: 1;
-  min-width: 0;
-}
-.rebind-row-meta b {
-  display: block;
-  font-size: var(--fs-2);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rebind-row-meta small {
-  display: block;
-  color: var(--label-2);
-  margin-top: 2px;
-}
-
-@container (max-width: 720px) {
-  .chain-branch {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .chain-card-head {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-  .chain-card-metrics {
-    width: 100%;
-    justify-content: flex-start;
-    text-align: left;
-  }
-  .chain-card-metrics .chip-btn {
-    margin-left: auto;
-  }
-  .chain-card-metrics .chain-chev {
-    margin-left: 0;
-  }
-}
-
-/* 钱包「链路」交互式三列拓扑流图 */
-.chain-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.topo-card {
-  padding: 18px 20px 22px;
-  container-type: inline-size;
-}
-.topo-head {
-  align-items: flex-start;
-  margin-bottom: 14px;
-}
-.topo-insight {
-  margin: 5px 0 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  row-gap: 4px;
-  font-size: var(--fs-1);
-  color: var(--label-3);
-  line-height: 1.4;
-  min-height: 1.5em;
-  font-variant-numeric: tabular-nums;
-  transition: color var(--duration) var(--ease);
-}
-.topo-insight.active {
-  color: var(--label-2);
-}
-.topo-insight-seg {
-  display: inline-flex;
-  align-items: center;
-}
-.topo-insight-seg + .topo-insight-seg::before {
-  content: '';
-  display: inline-block;
-  width: var(--hairline);
-  height: 11px;
-  margin: 0 9px;
-  background: var(--line);
-}
-.topo-insight-seg.strong {
-  color: var(--label);
-  font-weight: 600;
-}
-.topo-insight-seg.warn {
-  color: var(--orange-11);
-  font-weight: 600;
-}
-.topo-cols-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1.15fr);
-  column-gap: clamp(32px, 6cqw, 88px);
-  padding: 0 2px 10px;
-  font-size: var(--fs-1);
-  font-weight: 600;
-  color: var(--label-2);
-}
-.topo-cols-head.two-col {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-}
-.topo-cols-head.four-col {
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.86fr) minmax(0, 0.96fr) minmax(0, 1.1fr);
-  column-gap: clamp(22px, 3.8cqw, 52px);
-}
-.topo-cols-head b {
-  font-weight: 600;
-  color: var(--label-3);
-  margin-left: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.topo-stage {
-  position: relative;
-  min-height: 180px;
-}
-.topo-svg {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  overflow: visible;
-}
-.topo-edge-g {
-  transition: opacity var(--duration) var(--ease);
-}
-.topo-grid {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1.15fr);
-  column-gap: clamp(32px, 6cqw, 88px);
-  align-items: stretch;
-}
-.topo-grid.two-col {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-}
-.topo-grid.four-col {
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.86fr) minmax(0, 0.96fr) minmax(0, 1.1fr);
-  column-gap: clamp(22px, 3.8cqw, 52px);
-}
-/* 第 1 列内置子资金池品牌分组浅底框（如微信：零钱/零钱通/分付） */
-.topo-pool-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--group-c, var(--green-9)) 6%, var(--card));
-  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--group-c, var(--green-9)) 26%, var(--line));
-  transition:
-    opacity var(--duration) var(--ease),
-    box-shadow var(--duration) var(--ease);
-}
-.topo-pool-group.dim {
-  opacity: 0.34;
-}
-.topo-pool-group.lit {
-  box-shadow: inset 0 0 0 var(--hairline) var(--group-c, var(--green-9));
-}
-.topo-pool-group-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 3px;
-  border: 0;
-  background: transparent;
-  color: var(--label-2);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  cursor: pointer;
-  text-align: left;
-}
-.topo-pool-group-head:hover {
-  color: var(--label);
-}
-.topo-pool-group-head .mmark {
-  flex-shrink: 0;
-}
-.topo-pool-group-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topo-pool-group-head > small {
-  color: var(--label-3);
-  font-variant-numeric: tabular-nums;
-}
-.topo-pool-group-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.topo-pocket-node {
-  padding: 8px 10px;
-  gap: 5px;
-}
-.topo-col {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.topo-col:not(.topo-col-subs) {
-  justify-content: space-evenly;
-}
-.topo-col-subs {
-  gap: 7px;
-}
-.topo-node {
-  position: relative;
-  width: 100%;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--card);
-  box-shadow: inset 0 0 0 var(--hairline) var(--line);
-  color: var(--label);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    opacity var(--duration) var(--ease),
-    box-shadow var(--duration) var(--ease),
-    background var(--duration) var(--ease);
-}
-.topo-node:hover,
-.topo-node:focus-visible {
-  background: var(--hover);
-}
-.topo-node.dim {
-  opacity: 0.26;
-}
-.topo-node.lit {
-  box-shadow:
-    inset 0 0 0 var(--hairline) var(--node-c, var(--accent-solid)),
-    0 0 0 1px var(--node-c, var(--accent-solid));
-}
-.topo-card-node,
-.topo-ch-node {
-  padding: 11px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.topo-ch-node.alone {
-  background: color-mix(in srgb, var(--fill-2) 45%, var(--card));
-}
-/* 拓扑图中列底部「直接刷卡」虚线中转枢纽：所有直刷虚线汇此再分叉，彻底避免横穿其他通道卡片 */
-.topo-direct-hub {
-  margin-top: 4px;
-  padding: 9px 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: color-mix(in srgb, var(--fill-2) 45%, var(--card));
-  box-shadow: none;
-  border: var(--hairline) dashed var(--line);
-  cursor: default;
-}
-.topo-direct-hub.lit {
-  border-color: var(--label-2);
-}
-.topo-direct-hub-ico {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-sm);
-  background: var(--fill-2);
-  color: var(--label-2);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.topo-direct-hub-name {
-  flex: 1;
-  font-size: var(--fs-1);
-  font-weight: 600;
-  color: var(--label-2);
-}
-.topo-direct-hub-cnt {
-  font-size: var(--fs-1);
-  color: var(--label-3);
-  font-variant-numeric: tabular-nums;
-}
-.topo-node-top {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.topo-node-id {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.topo-node-id b {
-  font-size: var(--fs-2);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topo-node-id small {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topo-act {
-  flex-shrink: 0;
-  opacity: 0.72;
-}
-.topo-act:hover {
-  opacity: 1;
-}
-.topo-bind-btn {
-  flex-shrink: 0;
-  height: var(--ctl-h-sm);
-  padding: 0 8px;
-  font-size: var(--fs-1);
-}
-.topo-node-nums {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-.topo-amt {
-  font-size: var(--fs-2);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.topo-tags {
-  display: inline-flex;
-  align-items: center;
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  white-space: nowrap;
-}
-.topo-tags > span + span::before {
-  content: '';
-  display: inline-block;
-  width: var(--hairline);
-  height: 10px;
-  margin: 0 7px;
-  background: var(--line);
-  vertical-align: -1px;
-}
-.topo-spill-pill {
-  font-size: var(--fs-1);
-  font-weight: 500;
-  color: var(--orange-11);
-  white-space: nowrap;
-}
-.topo-meter-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.topo-meter {
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--fill-2);
-  overflow: hidden;
-}
-.topo-meter > span {
-  display: block;
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--node-c, var(--green-9));
-  transition: width var(--duration) var(--ease);
-}
-.topo-meter.warn > span {
-  background: var(--red-9);
-}
-.topo-meter.deplete > span {
-  background: var(--orange-9);
-}
-.topo-meter-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-}
-.topo-gap {
-  color: var(--orange-11);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.topo-spill-to {
-  color: var(--label-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topo-sub-node {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  min-height: 38px;
-}
-.topo-sub-node.direct {
-  background: color-mix(in srgb, var(--fill-2) 45%, var(--card));
-}
-.topo-sub-name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-2);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topo-hist-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-pill);
-  background: var(--fill-2);
-  color: var(--label-2);
-  flex-shrink: 0;
-}
-.topo-sub-price {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex-shrink: 0;
 }

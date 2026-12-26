@@ -4,9 +4,8 @@ import { IconButton } from '../../components/ui.tsx';
 import { currentPhase, effectiveStatus, memberAboard, phaseSubs } from '../../../../shared/billing.ts';
 import { bundleSource, followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { cnDateFull } from '../../../../shared/format.ts';
-import { paymentRouteAt, paymentRoutePoints } from '../../../../shared/payment-chain.ts';
+import { paymentRouteAt, paymentRoutePoints, routeLabel } from '../../../../shared/payment-chain.ts';
 import type { AppState, ShareMember, Subscription } from '../../../../shared/types.ts';
-import { PayBadge } from '../../components/marks.tsx';
 import { CarMembers } from '../carpool/Members.tsx';
 import { carRule } from '../../../../shared/carpool.ts';
 import { t } from '../../../../shared/i18n.ts';
@@ -16,7 +15,18 @@ import { collectNow, contractNow, PeriodBar, PeriodPair, periodLive } from './Pe
 import { Note, Panel, Prop } from '../../components/DetailKit.tsx';
 
 /** 详情：本期进度（我发起的合租另并排收费周期）、订阅期间、试用截止与付给谁；账号只在编辑里，备注放在详情最下面 */
-export function Summary({ sub, state, today }: { sub: Subscription; state: AppState; today: string }) {
+export function Summary({
+  sub,
+  state,
+  today,
+  onRoute,
+}: {
+  sub: Subscription;
+  state: AppState;
+  today: string;
+  /** 更换支付方式；只读、已停止时不给 */
+  onRoute?: () => void;
+}) {
   const st = effectiveStatus(sub, today);
   const cur = currentPhase(sub, today);
   const lifetime = sub.cycle.unit === 'lifetime' && phaseSubs(sub).length === 1;
@@ -30,10 +40,8 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
   const barSub = freeFollow && parentInfo && periodLive(parentInfo.parent, today) ? parentInfo.parent : sub;
   const barTitle = barSub !== sub ? t('detail.bundle.parentPeriod') : undefined;
   const route = paymentRouteAt(cur, today);
-  const channelMethod = state.methods.find((m) => m.id === route.methodId);
-  const viaMethod = route.viaMethodId ? state.methods.find((m) => m.id === route.viaMethodId) : undefined;
-  const fundingMethod = state.methods.find((m) => m.id === route.fundingMethodId);
-  const routeHist = cur.paymentHistory && cur.paymentHistory.length > 1 ? paymentRoutePoints(cur) : undefined;
+  const path = routeLabel(state.methods, route);
+  const changes = cur.paymentHistory && cur.paymentHistory.length > 1 ? paymentRoutePoints(cur) : [];
   return (
     <Panel className="dt-about">
       {collect || contract ? (
@@ -63,40 +71,24 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
         {sub.trialEnd && st !== 'trial' && <Prop k={t('detail.field.trialEnd')}>{cnDateFull(sub.trialEnd)}</Prop>}
         {/* 加入别人的合租只有「付给谁」一项，放在详情里，不单独成卡 */}
         {sub.share?.role === 'member' && <Prop k={t('detail.share.payTo')}>{sub.share.ownerName ?? t('detail.share.host')}</Prop>}
-        {channelMethod && fundingMethod && (
-          <Prop className="dt-route-prop" k={t('detail.field.fundingRoute')}>
-            <span className="dt-route-chain">
-              <PayBadge m={channelMethod} explicitName />
-              {viaMethod && (
-                <>
-                  <span className="dt-route-arrow" aria-hidden="true">
-                    →
-                  </span>
-                  <PayBadge m={viaMethod} explicitName />
-                </>
-              )}
-              <span className="dt-route-arrow" aria-hidden="true">
-                →
-              </span>
-              <PayBadge m={fundingMethod} explicitName />
-            </span>
+        {!freeFollow && (path || onRoute) && (
+          <Prop className="dt-route" k={t('detail.field.method')}>
+            <span className={path ? undefined : 'muted'}>{path || t('ui.method.none')}</span>
+            {onRoute && (
+              <button type="button" className="dt-link" data-snapshot-hide onClick={onRoute}>
+                {t('detail.field.changeRoute')} ›
+              </button>
+            )}
           </Prop>
         )}
-        {routeHist && (
-          <Prop className="dt-route-prop dt-route-hist-prop" k={t('detail.field.routeHistory')}>
-            <span className="dt-route-hist">
-              {routeHist.map((pt) => {
-                const pm = state.methods.find((x) => x.id === pt.methodId);
-                const vm = pt.viaMethodId ? state.methods.find((x) => x.id === pt.viaMethodId) : undefined;
-                const fm = state.methods.find((x) => x.id === pt.fundingMethodId);
-                return (
-                  <span key={pt.from} className="dt-route-hist-row">
-                    <span>{cnDateFull(pt.from)}</span>
-                    <PayBadge m={pm} via={vm} funding={fm} explicitName />
-                  </span>
-                );
-              })}
-            </span>
+        {changes.length > 0 && (
+          <Prop className="dt-route" k={t('detail.field.routeHistory')}>
+            {changes.map((p) => (
+              <span key={p.from} className="dt-route-from">
+                <span className="muted">{cnDateFull(p.from)}</span>
+                {routeLabel(state.methods, p) || t('ui.method.none')}
+              </span>
+            ))}
           </Prop>
         )}
       </dl>

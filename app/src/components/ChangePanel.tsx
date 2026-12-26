@@ -18,14 +18,14 @@ import {
   type UpgradeMode,
 } from '../../../shared/phases.ts';
 import { cnDateAuto, money } from '../../../shared/format.ts';
-import { fundingCandidates, isChannelMethod, paymentRouteAt, resolveDefaultRoute } from '../../../shared/payment-chain.ts';
+import { paymentRouteAt, pickEntry } from '../../../shared/payment-chain.ts';
 import type { AppState, Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { History } from './History.tsx';
 import { Group } from './ui.tsx';
 import { Icon } from './icons.tsx';
 import { Stepper, Toggle } from './inputs.tsx';
-import { MethodPicker, RouteFundingPicker } from './MethodPicker.tsx';
+import { MethodPicker, SourceField } from './MethodPicker.tsx';
 import { SubIcon } from './marks.tsx';
 import { toast } from '../toast.ts';
 import { CurrencySelect, Picker, RegionSelect } from './Picker.tsx';
@@ -106,9 +106,7 @@ export function ChangePanel({
   const [planCycle, setPlanCycle] = useState<Cycle>(f.cycle);
   const [customCycle, setCustomCycle] = useState(() => !presetCycleKey(f.cycle));
   const cycleKey = customCycle || !presetCycleKey(planCycle) ? 'custom' : presetCycleKey(planCycle)!;
-  const [methodId, setMethodId] = useState(() => paymentRouteAt(f, today).methodId ?? '');
-  const [viaMethodId, setViaMethodId] = useState(() => paymentRouteAt(f, today).viaMethodId ?? '');
-  const [fundingMethodId, setFundingMethodId] = useState(() => paymentRouteAt(f, today).fundingMethodId ?? '');
+  const [route, setRoute] = useState(() => paymentRouteAt(f, today));
   const [region, setRegion] = useState(f.region ?? '');
   const [billing, setBilling] = useState<'prepaid' | 'postpaid'>(f.billing ?? 'prepaid');
   const [bundleParentId, setBundleParentId] = useState(f.bundle?.parentId ?? '');
@@ -135,11 +133,8 @@ export function ChangePanel({
     setCurrency(f.currency);
     setPlanCycle(f.cycle);
     setCustomCycle(!presetCycleKey(f.cycle));
-    const curRoute = paymentRouteAt(f, today);
     setBilling(f.billing ?? 'prepaid');
-    setMethodId(curRoute.methodId ?? '');
-    setViaMethodId(curRoute.viaMethodId ?? '');
-    setFundingMethodId(curRoute.fundingMethodId ?? '');
+    setRoute(paymentRouteAt(f, today));
     setRegion(f.region ?? '');
     setBundleParentId(m === 'switch' ? (f.bundle?.parentId ?? '') : '');
     setBundleFollow(m === 'switch' ? f.bundle?.follow !== false : true);
@@ -193,9 +188,9 @@ export function ChangePanel({
         currency,
         cycle: planCycle,
         billing: planCycle.unit !== 'lifetime' && billing === 'postpaid' ? ('postpaid' as const) : undefined,
-        methodId: methodId || undefined,
-        viaMethodId: viaMethodId || undefined,
-        fundingMethodId: fundingMethodId || undefined,
+        methodId: route.methodId,
+        viaMethodId: route.viaMethodId,
+        fundingMethodId: route.fundingMethodId,
         region: region.trim().toUpperCase() || undefined,
         planned: mode === 'switch' && planned ? true : undefined,
         bundle: bundleParentId ? { parentId: bundleParentId, ...(bundleFollow ? {} : { follow: false }) } : undefined,
@@ -435,38 +430,9 @@ export function ChangePanel({
               )}
               <label>
                 {t('editor.field.method')}
-                <MethodPicker
-                  methods={state.methods.filter((m) => !m.parentId || m.id === methodId)}
-                  allMethods={state.methods}
-                  value={methodId || undefined}
-                  onChange={(id) => {
-                    if ((id ?? '') === methodId) return;
-                    const nextRoute = resolveDefaultRoute(state.methods, id);
-                    setMethodId(nextRoute.methodId ?? '');
-                    setViaMethodId(nextRoute.viaMethodId ?? '');
-                    setFundingMethodId(nextRoute.fundingMethodId ?? '');
-                  }}
-                />
+                <MethodPicker methods={state.methods} value={route.methodId} onChange={(id) => setRoute(pickEntry(state.methods, route, id))} />
               </label>
-              {(() => {
-                const sel = state.methods.find((m) => m.id === methodId);
-                const fOpts = sel && isChannelMethod(sel) ? fundingCandidates(state.methods, sel.id) : [];
-                if (!fOpts.length) return null;
-                return (
-                  <div className="change-route-wrap">
-                    <span className="change-route-lbl">{t('editor.field.fundingMethod')}</span>
-                    <RouteFundingPicker
-                      methods={state.methods}
-                      route={{ methodId: methodId || undefined, viaMethodId: viaMethodId || undefined, fundingMethodId: fundingMethodId || undefined }}
-                      onChange={(next) => {
-                        setMethodId(next.methodId ?? '');
-                        setViaMethodId(next.viaMethodId ?? '');
-                        setFundingMethodId(next.fundingMethodId ?? '');
-                      }}
-                    />
-                  </div>
-                );
-              })()}
+              <SourceField plain methods={state.methods} route={route} onChange={setRoute} />
               <label>
                 {t('editor.field.region')}
                 <RegionSelect

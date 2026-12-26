@@ -38,8 +38,8 @@ import { isDomainCat } from '../../derive.ts';
 import { stopForm } from '../../../../shared/stop-form.ts';
 import { reactivate, syncPhase } from '../../../../shared/phases.ts';
 import { CYCLES as RENEW_CYCLES, cycleName } from '../../components/ChangePanel.tsx';
-import { MethodPicker, RouteFundingPicker } from '../../components/MethodPicker.tsx';
-import { fundingCandidates, isChannelMethod, resolveDefaultRoute, sameRoute } from '../../../../shared/payment-chain.ts';
+import { MethodPicker, SourceField } from '../../components/MethodPicker.tsx';
+import { pickEntry, sameRoute } from '../../../../shared/payment-chain.ts';
 import { ContactField, contactText } from '../../components/Contact.tsx';
 import { getState } from '../../store.ts';
 import { PersonPicker } from '../person-fields.tsx';
@@ -67,18 +67,14 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
     plans,
     setPlans,
     hasChildren,
-    method,
     initialRoute,
     routeMode,
     setRouteMode,
     routeFrom,
     setRouteFrom,
   } = context;
-  const channelMode = isChannelMethod(method);
-  const fundingOpts = channelMode ? fundingCandidates(state.methods, method?.id) : [];
-  const entryMethods = state.methods.filter((m) => !m.parentId || m.id === f.methodId);
-  const routeChanged =
-    !isNew && !!initialRoute && !sameRoute(initialRoute, { methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId });
+  const route = { methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId };
+  const routeChanged = !isNew && !!initialRoute && !sameRoute(initialRoute, route);
   // 订阅开始日始终对应历程中最早的一段，换套餐不会改变订阅的起点。
   const start = isNew ? f.start : phaseSubs(f)[0].start;
   const startLabel = t(
@@ -279,62 +275,41 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
       </Cell>
       <Cell label={t('editor.field.method')}>
         <MethodPicker
-          methods={entryMethods}
-          allMethods={state.methods}
+          methods={state.methods}
           value={f.methodId}
           onChange={(id) => {
             const picked = state.methods.find((m) => m.id === id);
-            const nextRoute =
-              picked && picked.id === f.methodId
-                ? { methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId }
-                : resolveDefaultRoute(state.methods, id);
+            const next = pickEntry(state.methods, route, id);
             up({
-              methodId: nextRoute.methodId,
-              viaMethodId: nextRoute.viaMethodId,
-              fundingMethodId: nextRoute.fundingMethodId,
+              methodId: next.methodId,
+              viaMethodId: next.viaMethodId,
+              fundingMethodId: next.fundingMethodId,
               ...(isNew && f.cancelLeadDays == null && picked?.kind === 'appstore' ? { cancelLeadDays: 1 } : {}),
               ...(!f.region && picked?.region ? { region: picked.region } : {}),
             });
           }}
         />
       </Cell>
-      {channelMode && fundingOpts.length > 0 && (
-        <Cell
-          label={t('editor.field.fundingMethod')}
-          sub={
-            f.fundingMethodId && method
-              ? f.viaMethodId
-                ? `${method.name} → ${state.methods.find((x) => x.id === f.viaMethodId)?.name ?? ''} → ${state.methods.find((x) => x.id === f.fundingMethodId)?.name ?? ''}`
-                : t('editor.field.fundingHint', { channel: method.name })
-              : undefined
-          }
-        >
-          <RouteFundingPicker
-            methods={state.methods}
-            route={{ methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId }}
-            onChange={(next) => up({ methodId: next.methodId, viaMethodId: next.viaMethodId, fundingMethodId: next.fundingMethodId })}
-          />
-        </Cell>
-      )}
+      <SourceField
+        methods={state.methods}
+        route={route}
+        onChange={(next) => up({ methodId: next.methodId, viaMethodId: next.viaMethodId, fundingMethodId: next.fundingMethodId })}
+      />
       {routeChanged && setRouteMode && setRouteFrom && (
-        <>
-          <Cell label={t('editor.field.routeChangeMode')} sub={routeMode === 'from' ? t('editor.field.routeChangeHint') : undefined}>
+        <Cell label={t('editor.field.routeWhen')} sub={routeMode === 'from' ? t('editor.field.routeHint') : undefined}>
+          <span className="route-when">
+            {routeMode === 'from' && <DatePicker ariaLabel={t('editor.field.routeWhen')} value={routeFrom ?? today} onChange={(v) => v && setRouteFrom(v)} />}
             <Seg
               small
               value={routeMode ?? 'from'}
-              onChange={(v) => setRouteMode(v)}
+              onChange={setRouteMode}
               options={[
-                ['from', t('editor.field.routeChangeFrom')],
-                ['replace', t('editor.field.routeChangeReplace')],
+                ['from', t('editor.field.routeSince')],
+                ['replace', t('editor.field.routeFix')],
               ]}
             />
-          </Cell>
-          {routeMode === 'from' && (
-            <Cell label={t('editor.field.routeChangeDate')}>
-              <DatePicker ariaLabel={t('editor.field.routeChangeDate')} value={routeFrom ?? today} onChange={(v) => v && setRouteFrom(v)} />
-            </Cell>
-          )}
-        </>
+          </span>
+        </Cell>
       )}
       <Cell label={startLabel}>
         <DatePicker ariaLabel={startLabel} value={start} onChange={(v) => (isNew ? up({ start: v ?? today }) : v && onStart(start, v))} />

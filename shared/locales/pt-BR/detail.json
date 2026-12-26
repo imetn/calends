@@ -43,9 +43,8 @@
     "period": "Período",
     "present": "hoje",
     "endedUnknown": "Encerrado; data desconhecida",
-    "fundingRoute": "Rota de pagamento",
-    "fundingVia": "{channel} → {card}",
-    "routeHistory": "Trocas de cartão"
+    "routeHistory": "Alterações",
+    "changeRoute": "Trocar forma de pagamento"
   },
   "up": {
     "planned": "Mudança planejada\nnão confirmada",

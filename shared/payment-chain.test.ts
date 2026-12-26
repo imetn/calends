@@ -1,37 +1,54 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FALLBACK_FX, chargeFundingMethodId, chargeMethodId, chargesBetween, fundingError, runwayFor, runwaysFor, subError } from './billing.ts';
+import {
+  FALLBACK_FX,
+  chargeFundingMethodId,
+  chargeMethodId,
+  chargesBetween,
+  chargeViaMethodId,
+  fundingError,
+  runwayFor,
+  runwaysFor,
+  shortWithin,
+  subError,
+} from './billing.ts';
 import { deleteMethodData, methodReferences, validateMethod } from './ledger-edit.ts';
-import { inListScope, listHaystack, listMatchesMethod } from './list-scope.ts';
+import { inListScope, listHaystack, listMatchesMethod, listMethodKeys } from './list-scope.ts';
 import { maskForPublic } from './mask.ts';
 import {
   channelsDefaultingTo,
-  classifyTopologyRoles,
   compactRouteHistory,
   defaultFundingError,
   defaultFundingOptions,
-  fundingCandidates,
-  hasPaymentChains,
+  defaultFundingFor,
   isChannelKind,
+  isPassThrough,
+  methodLabel,
   parentIdError,
   paymentRouteAt,
   paymentRouteError,
+  pickEntry,
+  replaceSource,
+  rerouteChannel,
   resolveDefaultRoute,
+  routeLabel,
+  sourceOptions,
+  type PaymentRoute,
 } from './payment-chain.ts';
 import {
-  batchRebindFunding,
   changePaymentRoute,
   editPhase,
   movePhaseStart,
   renewManual,
   replacePaymentRoute,
+  rerouteSubs,
   savePayment,
   setPhaseMethod,
   switchPlan,
   toEditForm,
   syncPhase,
 } from './phases.ts';
-import { pieceMethodId, spendPiecesBetween } from './scope-report.ts';
+import { pieceSourceId, spendPiecesBetween } from './scope-report.ts';
 import { DEFAULT_SETTINGS, type AppState, type PaymentMethod, type Subscription } from './types.ts';
 
 // 虚构测试数据：多卡挂同一通道 + 多区 App Store + Apple Pay
@@ -97,11 +114,6 @@ test('channel kinds, default funding validation, and cycle guards', () => {
   assert.equal(defaultFundingError(ms, { id: 'store-us', defaultFundingId: 'missing' }), 'missing');
   assert.equal(defaultFundingError(ms, { id: 'card-x', defaultFundingId: 'store-us' }), 'cycle');
 
-  // 终端卡排在通道前面
-  assert.deepEqual(
-    fundingCandidates(ms, 'apple-pay').map((m) => m.id),
-    ['card-x', 'card-y', 'store-us'],
-  );
   assert.deepEqual(
     defaultFundingOptions(ms, 'card-x').map((m) => m.id),
     ['card-y'],
@@ -219,24 +231,25 @@ test('re-binding funding card with effective date preserves historical attributi
   // 报告页 SpendPiece 按历史扣款日期分别归属 card-x（1-3月 = 60）和 card-y（4-6月 = 60）
   const st = mkState([cardX, cardY, appleUs], [rebound]);
   const pieces = spendPiecesBetween(st, '2026-01-01', '2026-06-30', '2026-06-30');
-  const byFunding = new Map<string, number>();
-  const byChannel = new Map<string, number>();
-  for (const p of pieces) {
-    const f = pieceMethodId(p, 'funding');
-    const ch = pieceMethodId(p, 'channel');
-    byFunding.set(f, (byFunding.get(f) ?? 0) + p.amount);
-    byChannel.set(ch, (byChannel.get(ch) ?? 0) + p.amount);
-  }
-  assert.equal(byFunding.get('card-x'), 60);
-  assert.equal(byFunding.get('card-y'), 60);
-  assert.equal(byChannel.get('store-us'), 120);
+  const bySource = new Map<string, number>();
+  for (const p of pieces) bySource.set(pieceSourceId(p), (bySource.get(pieceSourceId(p)) ?? 0) + p.amount);
+  assert.deepEqual([...bySource].sort(), [
+    ['card-x', 60],
+    ['card-y', 60],
+  ]);
 });
 
-test('batchRebindFunding updates selected subs from effective date without mutating unselected or history', () => {
+test('rerouteSubs updates selected subs from effective date without mutating unselected or history', () => {
   const s1 = baseSub({ id: 's1', methodId: 'store-us', fundingMethodId: 'card-x' });
   const s2 = baseSub({ id: 's2', methodId: 'card-x', fundingMethodId: undefined });
   const s3 = baseSub({ id: 's3', methodId: 'store-us', fundingMethodId: 'card-x' });
-  const updated = batchRebindFunding([s1, s2, s3], new Set(['s1', 's2']), '2026-05-01', 'card-y', '2026-05-01', new Set(['store-us']));
+  const updated = rerouteSubs(
+    [s1, s2, s3],
+    new Set(['s1', 's2']),
+    '2026-05-01',
+    (r) => replaceSource([cardX, cardY, appleUs], r, 'card-x', 'card-y'),
+    '2026-05-01',
+  );
   assert.equal(updated.length, 2);
   // 经通道订阅保持通道不变、仅换底层资金卡
   assert.equal(updated[0].methodId, 'store-us');
@@ -256,7 +269,6 @@ test('list scope filter and search include funding cards and last4', () => {
   assert.equal(listMatchesMethod(s, '2026-04-10', 'card-y', st.methods), false);
   assert.equal(inListScope(st, s, '2026-04-10', { method: 'card-x' }), true);
   assert.ok(listHaystack(st, s, '2026-04-10').includes('6988'));
-  assert.equal(hasPaymentChains(st.methods, st.subscriptions), true);
 });
 
 test('deleting a funding card migrates/clears fundingMethodId, paymentHistory and defaultFundingId; maskForPublic strips private chain fields', () => {
@@ -372,9 +384,9 @@ test('replacePaymentRoute, toEditForm/syncPhase, and multi-phase rebind preserve
   const switched = switchPlan(s0, '2026-05-01', { price: 30, currency: 'USD', cycle: { unit: 'month', every: 1 }, methodId: 'store-us' });
   assert.equal(switched.phases?.[1].fundingMethodId, 'card-x');
 
-  // batchRebindFunding updates both active phase and future scheduled phase
-  const chIds = new Set(['store-us']);
-  const [reboundPhased] = batchRebindFunding([switched], new Set(['s-hist']), '2026-04-10', 'card-y', '2026-04-10', chIds, { cardId: 'card-x' });
+  // rerouteSubs updates both active phase and future scheduled phase
+  const toCardY = (r: PaymentRoute) => replaceSource([cardX, cardY, appleUs], r, 'card-x', 'card-y');
+  const [reboundPhased] = rerouteSubs([switched], new Set(['s-hist']), '2026-04-10', toCardY, '2026-04-10');
   assert.equal(paymentRouteAt(reboundPhased.phases![0], '2026-04-10').fundingMethodId, 'card-y');
   assert.equal(paymentRouteAt(reboundPhased.phases![0], '2026-02-01').fundingMethodId, 'card-x');
   assert.equal(reboundPhased.phases![1].fundingMethodId, 'card-y');
@@ -470,79 +482,104 @@ test('spendPiecesBetween preserves fundingMethodId on side-cash resale fallback'
   const pieces = spendPiecesBetween(st, '2026-04-01', '2026-04-30', '2026-04-20');
   assert.ok(pieces.length > 0);
   assert.equal(pieces[0].fundingMethodId, 'card-x');
-  assert.equal(pieceMethodId(pieces[0], 'funding'), 'card-x');
+  assert.equal(pieceSourceId(pieces[0]), 'card-x');
 });
 
-test('classifyTopologyRoles keeps hybrid wallet (funding channel + direct subs) and standalone wallets uniquely in sourceIds', () => {
-  const infini: PaymentMethod = { id: 'infini', name: 'Infini', kind: 'prepaid', currency: 'USD', balance: 7.01, balanceAsOf: '2026-04-01' };
-  const gate: PaymentMethod = { id: 'gate', name: 'Gate', kind: 'prepaid', currency: 'USD' };
-  const wechat: PaymentMethod = { id: 'wechat', name: 'WeChat Pay', kind: 'wechat', currency: 'CNY' };
-  const alipay: PaymentMethod = { id: 'alipay', name: 'Alipay', kind: 'alipay', currency: 'CNY' };
-  const usMain: PaymentMethod = { id: 'us-main', name: 'US App Store', kind: 'appstore', currency: 'USD', defaultFundingId: 'infini' };
-  const usAlt: PaymentMethod = { id: 'us-alt', name: 'US App Store 2', kind: 'appstore', currency: 'USD', defaultFundingId: 'gate' };
-  const cnStore: PaymentMethod = { id: 'cn-store', name: 'CN App Store', kind: 'appstore', currency: 'CNY', defaultFundingId: 'wechat' };
-  const trStore: PaymentMethod = { id: 'tr-store', name: 'TR App Store', kind: 'appstore', currency: 'TRY', balance: 260, balanceAsOf: '2026-04-01' };
-  const methods = [infini, gate, wechat, alipay, usMain, usAlt, cnStore, trStore];
-  const routes = [
-    { methodId: 'us-main', fundingMethodId: 'infini' },
-    { methodId: 'infini' },
-    { methodId: 'gate' },
-    { methodId: 'cn-store', fundingMethodId: 'wechat' },
-    { methodId: 'wechat' },
-    { methodId: 'alipay' },
-    { methodId: 'tr-store' },
-  ];
-  const roles = classifyTopologyRoles(methods, routes);
-  // 严格互斥：任何支付方式不能同时出现在资金来源列与通道列
-  for (const id of roles.sourceIds) assert.equal(roles.channelIds.has(id), false);
-  assert.equal(roles.sourceIds.size + roles.channelIds.size, methods.length);
-  // 微信（直付 + 给国区 App Store 兜底）、支付宝（独立直付）、土区余额商店均唯一归位左列资金来源
-  assert.equal(roles.sourceIds.has('wechat'), true);
-  assert.equal(roles.channelIds.has('wechat'), false);
-  assert.equal(roles.sourceIds.has('alipay'), true);
-  assert.equal(roles.sourceIds.has('tr-store'), true);
-  // 真正中转的 3 个商店（含 0 订阅仅设默认底卡的 us-alt）唯一归位中列支付通道
-  assert.equal(roles.channelIds.has('us-main'), true);
-  assert.equal(roles.channelIds.has('us-alt'), true);
-  assert.equal(roles.channelIds.has('cn-store'), true);
+// 商店、钱包（含零钱）、银行卡各一，覆盖 1–3 站
+const chain: PaymentMethod[] = [
+  { id: 'cmb', name: 'CMB', kind: 'debit', currency: 'CNY', last4: '7466' },
+  { id: 'wx', name: '微信支付', kind: 'wechat', currency: 'CNY', defaultFundingId: 'wx-cash' },
+  { id: 'cn-store', name: '国区 App Store', kind: 'appstore', currency: 'CNY', defaultFundingId: 'wx' },
+  { id: 'visa', name: 'Visa', kind: 'credit', currency: 'USD', last4: '4821' },
+  { id: 'wx-cash', name: '零钱', kind: 'wechat', currency: 'CNY', parentId: 'wx', poolRole: 'stored', balance: 120, balanceAsOf: '2026-04-10' },
+];
+const direct = { viaMethodId: undefined, fundingMethodId: undefined };
 
-  // 三级链（cmb -> wechat -> cn-store）下拓扑自动展开为 4 列：cmb 在资金池列、wechat 在支付钱包列、cn-store 在应用商店列
-  const cmb: PaymentMethod = { id: 'cmb', name: 'CMB', kind: 'debit', currency: 'CNY' };
-  const roles3 = classifyTopologyRoles(
-    [cmb, { ...wechat, defaultFundingId: 'cmb' }, cnStore],
-    [
-      { methodId: 'wechat', fundingMethodId: 'cmb' },
-      { methodId: 'cn-store', viaMethodId: 'wechat', fundingMethodId: 'cmb' },
-    ],
+test('labels name a wallet balance after its wallet and never list the wallet twice', () => {
+  const by = (id: string) => chain.find((m) => m.id === id)!;
+  assert.equal(methodLabel(chain, by('wx-cash')), '微信支付 零钱');
+  assert.equal(methodLabel(chain, by('visa')), 'Visa •••• 4821');
+  assert.equal(routeLabel(chain, { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' }), '国区 App Store › 微信支付 零钱');
+  assert.equal(routeLabel(chain, { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'cmb' }), '国区 App Store › 微信支付 › CMB •••• 7466');
+  assert.equal(routeLabel(chain, { methodId: 'wx-cash' }), '微信支付 零钱');
+  assert.equal(routeLabel(chain, {}), '');
+});
+
+test('source choices are flat, cover the current route, and picking an entry brings its usual source', () => {
+  assert.deepEqual(sourceOptions(chain, 'visa'), [], '直接刷卡没有来源可选');
+  const keys = (id: string) => sourceOptions(chain, id).map((o) => o.key);
+  assert.deepEqual(keys('wx'), ['wx>wx-cash', 'wx>cmb', 'wx>visa', 'wx']);
+  assert.deepEqual(keys('cn-store'), ['cn-store>cmb', 'cn-store>visa', 'cn-store>wx>wx-cash', 'cn-store>wx>cmb', 'cn-store>wx>visa', 'cn-store']);
+  // 旧数据里只记到钱包的路径也要能显示
+  assert.ok(sourceOptions(chain, 'cn-store', { methodId: 'cn-store', fundingMethodId: 'wx' }).some((o) => o.key === 'cn-store>wx'));
+
+  const picked = pickEntry(chain, { methodId: 'visa' }, 'cn-store');
+  assert.deepEqual(picked, { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' });
+  const custom = { methodId: 'cn-store', fundingMethodId: 'visa' };
+  assert.equal(pickEntry(chain, custom, 'cn-store'), custom, '选回同一个入口不丢已选的来源');
+  assert.deepEqual(pickEntry(chain, custom, 'visa'), { methodId: 'visa' });
+});
+
+test('stores and wallets without money of their own are pass-through; anything that pays is not', () => {
+  const by = (id: string) => chain.find((m) => m.id === id)!;
+  const store = by('cn-store');
+  assert.equal(isPassThrough(chain, store, []), true, '还没有订阅，但设了默认来源');
+  assert.equal(isPassThrough(chain, store, [{ methodId: 'cn-store', fundingMethodId: 'visa' }]), true);
+  assert.equal(isPassThrough(chain, store, [{ methodId: 'cn-store' }]), false, '没指定来源的订阅停在它身上');
+  assert.equal(isPassThrough(chain, { ...store, balance: 0 }, []), false);
+  assert.equal(isPassThrough(chain, by('wx'), []), false, '里面有单列的余额');
+  assert.equal(isPassThrough(chain, by('visa'), []), false);
+});
+
+test('rerouting a channel keeps what is in front of it; replacing a source keeps the way to it', () => {
+  const viaWx = { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' };
+  assert.deepEqual(rerouteChannel(viaWx, { methodId: 'wx', fundingMethodId: 'cmb' }), { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'cmb' });
+  assert.deepEqual(rerouteChannel(viaWx, { methodId: 'cn-store', fundingMethodId: 'visa' }), { methodId: 'cn-store', ...direct, fundingMethodId: 'visa' });
+  assert.equal(rerouteChannel({ methodId: 'visa' }, { methodId: 'wx', fundingMethodId: 'cmb' }), undefined);
+
+  assert.deepEqual(replaceSource(chain, viaWx, 'wx-cash', 'visa'), { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'visa' });
+  // 换成钱包里的余额时一定经过它的钱包，不留下「卡 → 零钱」这种走不通的路径
+  assert.deepEqual(replaceSource(chain, { methodId: 'visa' }, 'visa', 'wx-cash'), { methodId: 'wx', ...direct, fundingMethodId: 'wx-cash' });
+  assert.deepEqual(replaceSource(chain, { methodId: 'cn-store', fundingMethodId: 'visa' }, 'visa', 'wx-cash'), viaWx);
+  assert.deepEqual(replaceSource(chain, { methodId: 'visa' }, 'visa', 'cmb'), { methodId: 'cmb', ...direct });
+  assert.equal(replaceSource(chain, viaWx, 'cmb', 'visa'), undefined, '不是由它出钱的不动');
+
+  // 设为默认来源后，新订阅预填的正是选中的路径；写不出来的组合不给选
+  for (const o of sourceOptions(chain, 'cn-store')) {
+    const id = defaultFundingFor(chain, o.route);
+    if (id === undefined) continue;
+    const saved = chain.map((m) => (m.id === 'cn-store' ? { ...m, defaultFundingId: id ?? undefined } : m));
+    assert.equal(routeLabel(saved, resolveDefaultRoute(saved, 'cn-store')), routeLabel(chain, o.route));
+  }
+  assert.equal(defaultFundingFor(chain, viaWx), 'wx', '现在的设置已经得出这条路径时不改');
+  assert.equal(defaultFundingFor(chain, { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'visa' }), undefined);
+});
+
+test('a charge keeps the wallet it went through, and one charge can be paid by the entry itself', () => {
+  const s = baseSub({ id: 's-3', price: 6, currency: 'CNY', methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' });
+  const [c] = chargesBetween(s, '2026-04-01', '2026-04-30', '2026-04-30');
+  assert.deepEqual([chargeMethodId(c), chargeViaMethodId(c), chargeFundingMethodId(c)], ['cn-store', 'wx', 'wx-cash']);
+
+  // 这一笔由商店余额自己付：来源写成入口自己，不再沿用方案的来源
+  const own = { ...s, payments: [{ date: '2026-04-15', amount: 6, methodId: 'cn-store', fundingMethodId: 'cn-store' }] };
+  assert.equal(subError(own, [own]), undefined);
+  const paid = chargesBetween(own, '2026-04-01', '2026-05-31', '2026-05-31');
+  assert.deepEqual(
+    paid.map((x) => chargeFundingMethodId(x)),
+    [undefined, 'wx-cash'],
   );
-  assert.equal(roles3.hasThreeHop, true);
-  assert.equal(roles3.sourceIds.has('cmb'), true);
-  assert.equal(roles3.walletIds.has('wechat'), true);
-  assert.equal(roles3.sourceIds.has('wechat'), false);
-  assert.equal(roles3.channelIds.has('wechat'), false);
-  assert.equal(roles3.channelIds.has('cn-store'), true);
-  assert.equal(roles3.sourceRootOf('wechat'), 'cmb');
+  // 把商店并到另一张卡时，这一笔仍是「由入口自己付」，不会冒出方案的来源
+  const moved = deleteMethodData(mkState(chain, [own]), 'cn-store', 'visa').subscriptions[0];
+  const [after] = chargesBetween(moved, '2026-04-01', '2026-04-30', '2026-04-30');
+  assert.deepEqual([chargeMethodId(after), chargeFundingMethodId(after)], ['visa', undefined]);
 });
 
-test('batchRebindFunding distinguishes source-replacement vs channel-binding on hybrid wallet', () => {
-  const sVia = baseSub({ id: 's-via', methodId: 'cn-store', fundingMethodId: 'wechat' });
-  const sDirect = baseSub({ id: 's-direct', methodId: 'wechat', fundingMethodId: undefined });
-  const chIds = new Set(['cn-store', 'wechat']);
-
-  // 模式 1：替换付款来源（把微信扣款的经通道 + 直付订阅一并迁到 cmb）
-  const replaced = batchRebindFunding([sVia, sDirect], new Set(['s-via', 's-direct']), '2026-05-01', 'cmb', '2026-05-01', chIds, { cardId: 'wechat' });
-  assert.equal(replaced[0].methodId, 'cn-store');
-  assert.equal(replaced[0].fundingMethodId, 'cmb');
-  assert.equal(replaced[1].methodId, 'cmb');
-  assert.equal(replaced[1].fundingMethodId, undefined);
-
-  // 模式 2：给微信通道绑底卡（保留 methodId=wechat，挂 fundingMethodId=cmb；经商店挂微信的 2 跳自动升级为 3 跳）
-  const bound = batchRebindFunding([sVia, sDirect], new Set(['s-via', 's-direct']), '2026-05-01', 'cmb', '2026-05-01', chIds, { channelId: 'wechat' });
-  assert.equal(bound[0].methodId, 'cn-store');
-  assert.equal(bound[0].viaMethodId, 'wechat');
-  assert.equal(bound[0].fundingMethodId, 'cmb');
-  assert.equal(bound[1].methodId, 'wechat');
-  assert.equal(bound[1].fundingMethodId, 'cmb');
+test('shortWithin reports the deepest gap inside the window only', () => {
+  const card: PaymentMethod = { id: 'card', name: 'Card', kind: 'prepaid', currency: 'USD', balance: 25, balanceAsOf: '2026-04-10' };
+  const st = mkState([card], [baseSub({ methodId: 'card', fundingMethodId: undefined })]);
+  const r = runwaysFor(st, '2026-04-10').get('card')!;
+  assert.equal(shortWithin(r, '2026-04-10', 30), 0);
+  assert.equal(shortWithin(r, '2026-04-10', 60), 15);
 });
 
 test('Plan A: 3-hop double-no-balance passthrough lands charges and monthlyDrain on terminal sub-pocket with viaChain', () => {
@@ -696,4 +733,33 @@ test('Plan A: credit pools excluded from runwaysFor; parentIdError, defaultFundi
   assert.ok(!pubJson.includes('parentId'));
   assert.ok(!pubJson.includes('poolRole'));
   assert.ok(!pubJson.includes('viaMethodId'));
+});
+
+test('list filter counts and matches agree, and a wallet covers its balances and pass-through charges', () => {
+  const sub = (id: string, route: PaymentRoute): Subscription => ({
+    id,
+    name: id,
+    category: 'x',
+    tags: [],
+    price: 5,
+    currency: 'CNY',
+    cycle: { unit: 'month', every: 1 },
+    start: '2026-01-05',
+    status: 'active',
+    ...route,
+  });
+  const subs = [
+    sub('three-cash', { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' }),
+    sub('three-card', { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'cmb' }),
+    sub('two-cash', { methodId: 'wx', fundingMethodId: 'wx-cash' }),
+    sub('pocket-only', { methodId: 'wx-cash' }),
+    sub('none', {}),
+  ];
+  const count = (id: string) => subs.filter((s) => listMethodKeys(s, '2026-04-10', chain).has(id)).length;
+  assert.equal(count('wx'), 4, '零钱和三站路径里的微信支付都算');
+  assert.equal(count('wx-cash'), 3);
+  assert.equal(count('cn-store'), 2);
+  assert.equal(count('none'), 1);
+  for (const id of ['wx', 'wx-cash', 'cn-store', 'cmb', 'visa', 'none'])
+    assert.equal(subs.filter((s) => listMatchesMethod(s, '2026-04-10', id, chain)).length, count(id), id);
 });

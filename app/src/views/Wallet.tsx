@@ -17,7 +17,6 @@ import {
   cycleLabel,
   diffDays,
   effectiveStatus,
-  monthlyTotal,
   monthlyTotalByBasis,
   editedBalance,
   liveExpiry,
@@ -41,7 +40,7 @@ import { Icon } from '../components/icons.tsx';
 import { MethodMark, NetworkMark, SubIcon } from '../components/marks.tsx';
 import { bankOf, brandOf, domainOf, KIND_BG, KIND_LABEL, liveSubs, methodName, NETWORKS } from '../derive.ts';
 import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, saveSubsBatch, today } from '../store.ts';
-import { batchRebindFunding } from '../../../shared/phases.ts';
+import { rerouteSubs } from '../../../shared/phases.ts';
 import { run } from '../toast.ts';
 import { compressLogo } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
@@ -52,22 +51,33 @@ import { faviconOf, isImageIcon } from '../../../shared/icon.ts';
 import { methodReferences } from '../../../shared/ledger-edit.ts';
 import {
   canHaveDefaultFunding,
+  defaultFundingFor,
   defaultFundingOptions,
-  hasPaymentChains,
   isChannelKind,
   isChannelMethod,
   isCreditPool,
+  isPassThrough,
   isStoredBalancePool,
   isWalletContainerKind,
-  methodWithLast4,
+  methodLabel,
   parentWalletOf,
   paymentRouteAt,
+  rerouteChannel,
+  resolveDefaultRoute,
   routeHops,
+  routeLabel,
+  routeStops,
   routeUsesMethod,
+  stopLabel,
+  sourceOptions,
   subPocketsOf,
+  terminalFundingId,
 } from '../../../shared/payment-chain.ts';
 import { go } from '../router.ts';
-import { RebindFundingSheet, WalletChainView } from './WalletChains.tsx';
+import { FlowMap, type FlowItem } from './wallet/FlowMap.tsx';
+import { RerouteSheet } from './wallet/RerouteSheet.tsx';
+import { RouteSheet } from '../components/RouteSheet.tsx';
+import { SourcePicker } from '../components/MethodPicker.tsx';
 import { BANKS } from '../../../shared/banks.ts';
 import { CurrencySelect, CurrencyTag, Picker, RegionSelect } from '../components/Picker.tsx';
 import { t } from '../../../shared/i18n.ts';
@@ -78,8 +88,6 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
   // 大字 / 小字金额跟随显示货币设置
   const pair = useMoneyPair(state);
   const m = r.method;
-  const parent = parentWalletOf(state.methods, m);
-  const displayName = parent ? `${parent.name} / ${m.name}` : m.name;
   const targetCard = r.depletesToMethodId ? state.methods.find((x) => x.id === r.depletesToMethodId) : undefined;
   const endDay = r.runsOutOn ?? r.depletesOn;
   const daysLeft = endDay ? diffDays(today, endDay) : Infinity;
@@ -91,8 +99,8 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
       <div className="rw-top">
         <MethodMark m={m} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600 }}>{displayName}</div>
-          {!detailsOnly && !(r.monthlyDrain <= 0 && r.depletesMode === 'whole' && r.depletesOn) && (
+          <div style={{ fontWeight: 600 }}>{methodLabel(state.methods, { ...m, last4: undefined })}</div>
+          {!detailsOnly && !(r.monthlyDrain <= 0 && r.depletesOn) && (
             <div className="muted" style={{ fontSize: 'var(--fs-1)' }}>
               {t('wallet.runway.drain', { amount: formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }) })}
             </div>
@@ -151,7 +159,7 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
               date: <b>{cnDateAuto(r.depletesOn, today)}</b>,
               rel: relDays(daysLeft),
               name: r.depletesCharge.sub.name,
-              card: <b>{methodWithLast4(targetCard, targetCard.name)}</b>,
+              card: <b>{methodLabel(state.methods, targetCard)}</b>,
             })}
           </>
         ) : (
@@ -175,40 +183,35 @@ function projFoot(r: Runway, m: PaymentMethod): string | undefined {
   return t('wallet.runway.projFoot', { amount: money(r.topUp12m, m.currency, { compact: true }) });
 }
 
-/** 这张卡或通道（含母钱包下的内部子资金池）正在付的订阅：按当前阶段归属，支持 1–3 跳完整链路；代付不计入 */
-function paysWith(s: Subscription, m: PaymentMethod, today: string, methods?: readonly PaymentMethod[]): boolean {
-  if (s.proxy) return false;
-  const pockets = methods ? subPocketsOf(methods, m.id) : [];
-  if (!pockets.length) {
-    return [currentPhase(s, today), ...activePhases(s, today)].some((v) => routeUsesMethod(paymentRouteAt(v, today), m.id));
-  }
-  const familyIds = new Set([m.id, ...pockets.map((p) => p.id)]);
-  return [currentPhase(s, today), ...activePhases(s, today)].some((v) => routeHops(paymentRouteAt(v, today)).some((id) => familyIds.has(id)));
+/** 正在付的各段（同时有几段在付时都算）；代付是替别人付的，不计入 */
+function payingViews(s: Subscription, state: AppState, today: string): Subscription[] {
+  if (s.proxy) return [];
+  const v = bundleView(s, state.subscriptions);
+  return [...new Map([currentPhase(v, today), ...activePhases(v, today)].map((p) => [p.start, p])).values()];
 }
 
-/** 统计单条订阅在某个母钱包家族（母钱包 + 全部子资金池）下的月度支出，同一阶段只计一次绝不双计 */
-function familyMonthlyTotal(state: AppState, s: Subscription, today: string, familyIds: ReadonlySet<string>, to: string) {
-  const vs = bundleView(s, state.subscriptions);
-  const matched = [currentPhase(vs, today), ...activePhases(vs, today)].filter((v, i, arr) => {
-    if (arr.findIndex((x) => x.start === v.start) !== i) return false;
-    return routeHops(paymentRouteAt(v, today)).some((id) => familyIds.has(id));
-  });
-  return sumTotals(matched.map((v) => monthlyTotal(state, v, today, undefined, false, to)));
-}
+/** 账户连同它里面的各项余额 */
+const accountIds = (methods: readonly PaymentMethod[], m: PaymentMethod) => new Set([m.id, ...subPocketsOf(methods, m.id).map((p) => p.id)]);
 
-/** 卡面右下角的小字：设了余额的说还够扣几期，信用池标信用，没设的显示卡号尾号 */
+/** 这条路径的钱由这个账户出：最终从它（或它里面的余额）扣，或者先扣它自己的余额、不够再往下 */
+const paysFrom = (route: ReturnType<typeof paymentRouteAt>, ids: ReadonlySet<string>, runways: ReadonlyMap<string, Runway>) =>
+  ids.has(terminalFundingId(route) ?? '') || routeHops(route).some((id) => ids.has(id) && runways.has(id));
+
+/** 路径经过这个账户（或它里面的余额） */
+const touches = (route: ReturnType<typeof paymentRouteAt>, ids: ReadonlySet<string>) => routeHops(route).some((id) => ids.has(id));
+
+/** 卡面右下角的小字：设了余额的说还够扣几期，没设的显示卡号尾号 */
 function cardHint(m: PaymentMethod, r: Runway | undefined, day: string): string {
   if (r) {
     if (r.incomplete) return totalNote(r.partial.current.incomplete ? r.partial.current : r.partial.topUp12m);
     if (r.monthlyDrain <= 0 && !r.shortfall && !r.depletesOn) return t('wallet.card.noCharges');
     if (r.depletesOn && r.depletesToMethodId) {
-      return r.coveredCharges ? t('wallet.card.periodsLeft', { count: r.coveredCharges }) : cnDateAuto(r.depletesOn, day);
+      return r.coveredCharges ? t('wallet.card.periodsLeft', { count: r.coveredCharges }) : t('wallet.flow.short', { date: cnDateAuto(r.depletesOn, day) });
     }
     if (!r.shortfall) return t('wallet.card.enough');
     return r.coveredCharges ? t('wallet.card.periodsLeft', { count: r.coveredCharges }) : t('wallet.card.low');
   }
   if (m.last4) return `•••• ${m.last4}`;
-  if (isCreditPool(m)) return t('wallet.pocket.roleCredit');
   return BALANCE_KINDS.includes(m.kind) ? t('wallet.card.noBalance') : '';
 }
 
@@ -220,7 +223,7 @@ interface PocketPreset {
   migrateParentBalance?: boolean;
 }
 
-/** 超级钱包内置子资金池快捷预设（微信：零钱/零钱通/分付；支付宝：余额/余额宝/花呗；PayPal：余额/信用） */
+/** 钱包里常见的余额与额度，点一下就能添加 */
 function walletPocketPresets(kind: MethodKind): PocketPreset[] {
   if (kind === 'wechat') {
     return [
@@ -289,17 +292,19 @@ function SortableCard({ m, onOpen, children }: { m: PaymentMethod; onOpen: () =>
 export function Wallet({ state, today, onOpen }: { state: AppState; today: string; onOpen: (s: Subscription) => void }) {
   const [edit, setEdit] = useState<PaymentMethod | null>(null);
   const [topup, setTopup] = useState<{ m: PaymentMethod; current: number } | null>(null);
-  const [rebind, setRebind] = useState<{ m: PaymentMethod; mode?: 'source' | 'channel' } | null>(null);
-  // 支持原生 Sheet 栈多层下钻：点资金卡/通道直接压栈，点返回回到上一张卡
+  const [reroute, setReroute] = useState<PaymentMethod | null>(null);
+  const [changing, setChanging] = useState<Subscription | null>(null);
+  // 从一个账户点进它的来源或余额时叠着开，返回时回到上一个
   const [openStack, setOpenStack] = useState<string[]>([]);
-  const [view, setView] = useState<'cards' | 'chains'>('cards');
   const ro = !!state.readonly;
-  const live = liveSubs(state, today);
+  const live = useMemo(() => liveSubs(state, today), [state, today]);
   const runways = useMemo(() => runwaysFor(state, today), [state, today]);
-  const showViewSwitch = useMemo(
-    () => state.methods.some(isChannelMethod) || hasPaymentChains(state.methods, state.subscriptions),
-    [state.methods, state.subscriptions],
+  const rows = useMemo(
+    () => live.flatMap((sub) => payingViews(sub, state, today).map((view) => ({ route: paymentRouteAt(view, today), item: { sub, view } as FlowItem }))),
+    [live, state, today],
   );
+  // 有钱经商店或钱包转手才画资金去向；都是直接刷卡时卡片和余额续航已经说清楚
+  const flowing = useMemo(() => rows.some((r) => routeHops(r.route).length > 1), [rows]);
   const unassigned = useMemo(() => missingMethods(state, today), [state, today]);
   const sharedCount = state.subscriptions.filter((s) => s.share).length;
   const [dragging, setDragging] = useState(false);
@@ -313,27 +318,23 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
   const pushOpen = (id: string) => setOpenStack((prev) => (prev.at(-1) === id ? prev : [...prev.filter((x) => x !== id), id]));
   const popOpen = () => setOpenStack((prev) => prev.slice(0, -1));
   const add = () => setEdit({ id: uid(), name: '', kind: 'appstore', currency: 'TRY' });
-  // 钱包卡片墙只展示顶层独立卡片与母钱包；内置子资金池收纳在所属母钱包卡面与详情内，绝不散落平铺
-  const topMethods = useMemo(() => state.methods.filter((m) => !m.parentId || !state.methods.some((p) => p.id === m.parentId)), [state.methods]);
+  const accounts = useMemo(() => state.methods.filter((m) => !parentWalletOf(state.methods, m)), [state.methods]);
+  // 自己不出钱的商店和钱包不占卡面：在用的画在资金去向里，还没用上的列在下面
+  const channels = useMemo(() => {
+    const routes = rows.map((r) => r.route);
+    return accounts.filter((m) => isPassThrough(state.methods, m, routes));
+  }, [accounts, rows, state.methods]);
+  const cards = accounts.filter((m) => !channels.includes(m));
+  const idle = channels.filter((m) => !flowing || !rows.some((r) => routeUsesMethod(r.route, m.id)));
 
   return (
     <>
       <Toolbar
         title={t('wallet.title')}
-        sub={topMethods.length > 0 ? t('wallet.sub', { count: topMethods.length }) : undefined}
+        sub={accounts.length > 0 ? t('wallet.sub', { count: accounts.length }) : undefined}
         onAdd={ro ? undefined : add}
         addLabel={t('wallet.add')}
       >
-        {showViewSwitch && state.methods.length > 0 && (
-          <Seg
-            value={view}
-            onChange={setView}
-            options={[
-              ['cards', t('wallet.view.cards')],
-              ['chains', t('wallet.view.chains')],
-            ]}
-          />
-        )}
         {!ro && (
           <button className="btn primary d-only" onClick={add}>
             <Icon name="plus" /> {t('wallet.add')}
@@ -343,15 +344,6 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
       <div className="page fade-in stack">
         {state.methods.length === 0 ? (
           <EmptyState kind="wallet" size="hero" title={t('wallet.sub', { count: 0 })} />
-        ) : view === 'chains' && showViewSwitch ? (
-          <WalletChainView
-            state={state}
-            today={today}
-            runways={runways}
-            onOpenMethod={pushOpen}
-            onOpenSub={onOpen}
-            onRebind={ro ? undefined : (m, mode) => setRebind({ m, mode })}
-          />
         ) : (
           <DndContext
             sensors={sensors}
@@ -360,122 +352,41 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
             onDragCancel={() => setDragging(false)}
             onDragEnd={(e: DragEndEvent) => {
               setDragging(false);
-              const topIds = topMethods.map((m) => m.id);
-              const from = topIds.indexOf(String(e.active.id));
-              const to = e.over ? topIds.indexOf(String(e.over.id)) : -1;
+              const ids = cards.map((m) => m.id);
+              const from = ids.indexOf(String(e.active.id));
+              const to = e.over ? ids.indexOf(String(e.over.id)) : -1;
               if (from < 0 || to < 0 || from === to) return;
-              const nextTop = arrayMove(topIds, from, to);
-              const childIds = state.methods.filter((m) => !topIds.includes(m.id)).map((m) => m.id);
-              run(() => reorderMethods([...nextTop, ...childIds]), t('wallet.orderSaved'));
+              // 卡面上没有的渠道和余额留在原来的位置
+              const moved = arrayMove(ids, from, to);
+              run(() => reorderMethods(state.methods.map((m) => (ids.includes(m.id) ? moved.shift()! : m.id))), t('wallet.orderSaved'));
             }}
           >
-            <SortableContext items={topMethods.map((m) => m.id)} strategy={rectSortingStrategy} disabled={ro}>
+            <SortableContext items={cards.map((m) => m.id)} strategy={rectSortingStrategy} disabled={ro}>
               <div className={`wallet-grid ${dragging ? 'dragging' : ''}`}>
-                {topMethods.map((m) => {
-                  const pockets = subPocketsOf(state.methods, m.id);
-                  const hasPockets = pockets.length > 0;
-                  const familyIds = new Set([m.id, ...pockets.map((p) => p.id)]);
-                  const liveHere = live.filter((s) => paysWith(s, m, today, state.methods));
-                  const r = hasPockets ? undefined : runways.get(m.id);
-                  const channel = isChannelMethod(m);
-                  // 统计外部资金卡（不含自身子池）与经此钱包传导给上游商店的订阅，确保订阅数与金额口径 100% 统一
-                  const viaHere = liveHere.filter((s) => {
-                    const rt = paymentRouteAt(currentPhase(s, today), today);
-                    return (
-                      (rt.fundingMethodId && familyIds.has(rt.fundingMethodId) && rt.methodId !== m.id) || (rt.viaMethodId === m.id && rt.methodId !== m.id)
-                    );
-                  });
-                  const externalBackedSubs = channel
-                    ? liveHere.filter((s) => {
-                        const rt = paymentRouteAt(currentPhase(s, today), today);
-                        return (rt.methodId === m.id || rt.viaMethodId === m.id) && !!rt.fundingMethodId && !familyIds.has(rt.fundingMethodId);
-                      })
-                    : [];
-                  const backingIds = [
-                    ...new Set(
-                      (externalBackedSubs.length > 0
-                        ? externalBackedSubs.map((s) => paymentRouteAt(currentPhase(s, today), today).fundingMethodId)
-                        : [m.defaultFundingId && !familyIds.has(m.defaultFundingId) ? m.defaultFundingId : undefined]
-                      ).filter((id): id is string => !!id && state.methods.some((x) => x.id === id)),
-                    ),
-                  ];
-                  const actingAsPassThrough = channel && !hasPockets && (externalBackedSubs.length > 0 || (backingIds.length > 0 && liveHere.length === 0));
-                  // 同一卡片内的 liveHere 全部按去重家族/节点单次汇总，彻底消除混合钱包订阅数与月支出撕裂
+                {cards.map((m) => {
+                  const ids = accountIds(state.methods, m);
+                  const r = runways.get(m.id);
+                  // 只数钱从这里出的，与旁边的每月金额对得上；借道微信支付、刷别的卡的不算
+                  const count = new Set(rows.filter((x) => paysFrom(x.route, ids, runways)).map((x) => x.item.sub.id)).size;
+                  // 卡面角上写着卡的币种，没设余额的卡每月支出也按卡的币种写，与设了余额的卡一致
                   const monthly = sumTotals(
-                    liveHere.map((s) =>
-                      hasPockets
-                        ? familyMonthlyTotal(state, s, today, familyIds, m.currency)
-                        : monthlyTotalByBasis(state, s, today, m.id, 'any', false, m.currency),
-                    ),
+                    [...ids].flatMap((id) => live.filter((s) => !s.proxy).map((s) => monthlyTotalByBasis(state, s, today, id, 'funding', false, m.currency))),
                   );
-                  const soleBacking = backingIds.length === 1 ? state.methods.find((x) => x.id === backingIds[0]) : undefined;
-                  const metaBadge =
-                    channel && backingIds.length > 0 ? (
-                      <span className="pc-chain-pill">
-                        {soleBacking && <MethodMark m={soleBacking} size={14} flag={false} />}
-                        <span>
-                          {soleBacking
-                            ? t(soleBacking.id === m.defaultFundingId ? 'wallet.card.defaultFunding' : 'wallet.card.fundedBy', {
-                                name: methodWithLast4(soleBacking, methodName(soleBacking)),
-                              })
-                            : t('wallet.card.fundingCount', { count: backingIds.length })}
-                        </span>
-                      </span>
-                    ) : viaHere.length > 0 ? (
-                      <span className="pc-chain-pill">
-                        <span>{t('wallet.card.viaCount', { count: viaHere.length })}</span>
-                      </span>
-                    ) : undefined;
-                  const subRows = hasPockets ? (
-                    <>
-                      {pockets.slice(0, 3).map((p) => {
-                        const pr = runways.get(p.id);
-                        const pLive = live.filter((s) => paysWith(s, p, today));
-                        const pMonthly = sumTotals(pLive.map((s) => monthlyTotalByBasis(state, s, today, p.id, 'funding', false, p.currency)));
-                        const credit = isCreditPool(p);
-                        return (
-                          <span key={p.id} className="pc-pocket-row">
-                            <span className="pc-pocket-name">{p.name}</span>
-                            <span className="pc-pocket-val">
-                              {pr
-                                ? formatTotal(pr.partial.current, p.currency, { compact: true })
-                                : credit
-                                  ? pLive.length > 0
-                                    ? formatTotal(pMonthly, p.currency, { direction: -1, compact: true })
-                                    : t('wallet.pocket.roleCredit')
-                                  : pLive.length > 0
-                                    ? formatTotal(pMonthly, p.currency, { direction: -1, compact: true })
-                                    : '—'}
-                            </span>
-                          </span>
-                        );
-                      })}
-                      {pockets.length > 3 && <span className="pc-pocket-more">+{pockets.length - 3}</span>}
-                    </>
-                  ) : undefined;
-                  const cardLabel = r ? t('wallet.card.balance') : actingAsPassThrough ? t('wallet.card.viaChannel') : t('wallet.card.monthlySpend');
+                  // 钱包里分开记的余额同币种时合计成一个数；币种不同不硬加，仍写每月支出
+                  const pockets = subPocketsOf(state.methods, m.id).flatMap((p) => runways.get(p.id) ?? []);
+                  const held = !r && pockets.length > 0 && pockets.every((p) => p.method.currency === m.currency) ? pockets : undefined;
+                  const balance = r?.partial.current ?? (held && sumTotals(held.map((p) => p.partial.current)));
+                  const drain = r && r.monthlyDrain > 0 ? r.partial.monthlyDrain : held ? monthly : undefined;
+                  const subs = t('wallet.card.subs', { count });
                   return (
                     <SortableCard key={m.id} m={m} onOpen={() => pushOpen(m.id)}>
                       <CardFace
                         m={m}
-                        label={cardLabel}
-                        value={r ? <FxAmount plain total={r.partial.current} ccy={m.currency} /> : <FxAmount total={monthly} direction={-1} ccy={m.currency} />}
-                        right={
-                          r && r.monthlyDrain > 0
-                            ? t('wallet.runway.drain', { amount: formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }) })
-                            : t('wallet.card.subs', { count: liveHere.length })
-                        }
-                        rightSub={
-                          !r && monthly.incomplete
-                            ? totalNote(monthly)
-                            : r && r.monthlyDrain > 0
-                              ? t('wallet.card.subs', { count: liveHere.length })
-                              : hasPockets
-                                ? t('wallet.pocket.count', { count: pockets.length })
-                                : cardHint(m, r, today)
-                        }
-                        metaBadge={metaBadge}
-                        subRows={subRows}
+                        // 设了余额的账户主数字是余额，右下是每月扣多少、还能扣几期；没有余额的卡主数字是每月支出
+                        label={balance ? t('wallet.card.balance') : t('wallet.card.monthlySpend')}
+                        value={balance ? <FxAmount plain total={balance} ccy={m.currency} /> : <FxAmount total={monthly} direction={-1} ccy={m.currency} />}
+                        right={drain ? t('wallet.runway.drain', { amount: formatTotal(drain, m.currency, { direction: -1, compact: true }) }) : subs}
+                        rightSub={!balance && monthly.incomplete ? totalNote(monthly) : drain ? subs : held ? '' : cardHint(m, r, today)}
                       />
                     </SortableCard>
                   );
@@ -492,23 +403,64 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
           </DndContext>
         )}
 
-        {/* 只列有关联计费订阅的余额；空着的账户（比如还没用上的美国区）不占位置 */}
-        {state.methods.some((m) => {
-          const r = runways.get(m.id);
-          const drain = r?.monthlyDrain ?? 0;
-          return drain > 0 || !Number.isFinite(drain) || !!r?.depletesOn;
-        }) && (
-          <Group title={t('wallet.runwayGroup')}>
-            {state.methods
-              .map((m) => runways.get(m.id))
-              .filter((r): r is NonNullable<typeof r> => r != null && (r.monthlyDrain > 0 || !Number.isFinite(r.monthlyDrain) || !!r.depletesOn))
-              .map((r) => (
-                <div key={r.method.id} className="cell" style={{ display: 'block', padding: '14px 16px' }}>
-                  <RunwayCard r={r} today={today} state={state} flat detailsOnly />
-                </div>
-              ))}
+        {flowing && (
+          <FlowMap
+            rows={rows}
+            state={state}
+            today={today}
+            runways={runways}
+            onOpenMethod={pushOpen}
+            onOpenSub={onOpen}
+            onChange={ro ? undefined : setChanging}
+            onTopup={ro ? undefined : (m, current) => setTopup({ m, current })}
+          />
+        )}
+
+        {idle.length > 0 && (
+          <Group title={t('wallet.flow.idle')}>
+            {idle.map((m) => {
+              const from = sourceLabel(state.methods, m);
+              return (
+                <Cell
+                  key={m.id}
+                  label={
+                    <span className="row">
+                      <MethodMark m={m} size={28} />
+                      <span className="proj-name wide">
+                        {m.name}
+                        {from && <small>{t('wallet.card.from', { name: from })}</small>}
+                      </span>
+                    </span>
+                  }
+                  onClick={() => pushOpen(m.id)}
+                >
+                  <span className="muted" style={{ whiteSpace: 'nowrap' }}>
+                    {t('wallet.card.subs', { count: 0 })}
+                  </span>
+                </Cell>
+              );
+            })}
           </Group>
         )}
+
+        {/* 只列有关联计费订阅的余额；空着的账户（比如还没用上的美国区）不占位置 */}
+        {!flowing &&
+          state.methods.some((m) => {
+            const r = runways.get(m.id);
+            const drain = r?.monthlyDrain ?? 0;
+            return drain > 0 || !Number.isFinite(drain) || !!r?.depletesOn;
+          }) && (
+            <Group title={t('wallet.runwayGroup')}>
+              {state.methods
+                .map((m) => runways.get(m.id))
+                .filter((r): r is NonNullable<typeof r> => r != null && (r.monthlyDrain > 0 || !Number.isFinite(r.monthlyDrain) || !!r.depletesOn))
+                .map((r) => (
+                  <div key={r.method.id} className="cell" style={{ display: 'block', padding: '14px 16px' }}>
+                    <RunwayCard r={r} today={today} state={state} flat detailsOnly />
+                  </div>
+                ))}
+            </Group>
+          )}
 
         {/* 没有合租时不占位置，入口仍在侧栏 */}
         {sharedCount > 0 && (
@@ -569,7 +521,7 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
             onEdit={() => setEdit(m)}
             onAddPocket={(preset) => setEdit(preset)}
             onTopup={(current) => setTopup({ m, current })}
-            onRebind={() => setRebind({ m })}
+            onReroute={() => setReroute(m)}
             onOpenMethod={pushOpen}
             onOpen={(s) => {
               setOpenStack([]);
@@ -579,9 +531,18 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
         ))}
       {edit && <MethodEditor m={edit} state={state} onClose={() => setEdit(null)} />}
       {topup && <TopupSheet m={topup.m} current={topup.current} today={today} onClose={() => setTopup(null)} />}
-      {rebind && <RebindFundingSheet source={rebind.m} initialMode={rebind.mode} state={state} today={today} onClose={() => setRebind(null)} />}
+      {reroute && <RerouteSheet source={reroute} state={state} today={today} onClose={() => setReroute(null)} />}
+      {changing && <RouteSheet sub={changing} state={state} today={today} onClose={() => setChanging(null)} />}
     </>
   );
+}
+
+/** 渠道平时从哪里扣款；没设默认来源时为空 */
+function sourceLabel(methods: PaymentMethod[], m: PaymentMethod): string | undefined {
+  const { viaMethodId, fundingMethodId } = resolveDefaultRoute(methods, m.id);
+  const own = subPocketsOf(methods, m.id).find((p) => p.id === fundingMethodId);
+  if (own) return own.name;
+  return fundingMethodId ? routeLabel(methods, { methodId: viaMethodId ?? fundingMethodId, fundingMethodId }) : undefined;
 }
 
 function MethodSheet({
@@ -594,7 +555,7 @@ function MethodSheet({
   onEdit,
   onAddPocket,
   onTopup,
-  onRebind,
+  onReroute,
   onOpenMethod,
   onOpen,
 }: {
@@ -602,77 +563,67 @@ function MethodSheet({
   state: AppState;
   today: string;
   runway?: Runway;
-  runways?: Map<string, Runway>;
+  runways: Map<string, Runway>;
   onClose: () => void;
   onEdit: () => void;
   onAddPocket: (preset: PaymentMethod) => void;
   onTopup: (current: number) => void;
-  onRebind: () => void;
+  onReroute: () => void;
   onOpenMethod: (id: string) => void;
   onOpen: (s: Subscription) => void;
 }) {
   const r = runway ?? runwayFor(m, state, today);
-  const channel = isChannelMethod(m);
   const parent = parentWalletOf(state.methods, m);
   const pockets = subPocketsOf(state.methods, m.id);
-  const familyIds = new Set([m.id, ...pockets.map((p) => p.id)]);
-  const credit = isCreditPool(m);
+  const ids = accountIds(state.methods, m);
   const canBalance = isStoredBalancePool(m) && pockets.length === 0;
   // 关联订阅：还在用的（含买断）在前，已退订、被停用的排到后面；同组内保持原有顺序
   const stopped = (s: Subscription) => isStopped(effectiveStatus(bundleView(s, state.subscriptions), today));
   const routeOf = (s: Subscription) => paymentRouteAt(currentPhase(bundleView(s, state.subscriptions), today), today);
-  const directSubs = state.subscriptions
-    .filter((s) => {
-      const rt = routeOf(s);
-      return rt.methodId === m.id || (pockets.length > 0 && !!rt.methodId && familyIds.has(rt.methodId));
-    })
-    .sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
-  const fundedViaSubs = state.subscriptions
-    .filter((s) => {
-      const rt = routeOf(s);
-      if (rt.methodId && familyIds.has(rt.methodId)) return false;
-      return rt.viaMethodId === m.id || (!!rt.fundingMethodId && familyIds.has(rt.fundingMethodId));
-    })
-    .sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
-  const allLinkedSubs = [...new Map([...directSubs, ...fundedViaSubs].map((s) => [s.id, s])).values()];
-  const viaGroups = (() => {
-    const map = new Map<string, { chainIds: string[]; subs: Subscription[] }>();
-    for (const s of fundedViaSubs) {
-      const rt = routeOf(s);
-      const chainIds =
-        rt.viaMethodId && rt.viaMethodId !== m.id && !familyIds.has(rt.viaMethodId)
-          ? [rt.methodId ?? '', rt.viaMethodId].filter(Boolean)
-          : [rt.methodId ?? ''].filter(Boolean);
-      const key = chainIds.join('\u0001');
-      const cur = map.get(key);
-      if (cur) cur.subs.push(s);
-      else map.set(key, { chainIds, subs: [s] });
-    }
-    return [...map.entries()].map(([key, { chainIds, subs }]) => ({
-      key,
-      channels: chainIds.map((id) => state.methods.find((x) => x.id === id)).filter((x): x is PaymentMethod => !!x),
-      subs,
-    }));
-  })();
-  const defaultFunding = m.defaultFundingId ? state.methods.find((x) => x.id === m.defaultFundingId) : undefined;
-  const activeFundingCards =
-    channel || pockets.length > 0
-      ? [
-          ...new Map(
-            allLinkedSubs
-              .map((s) => state.methods.find((x) => x.id === routeOf(s).fundingMethodId))
-              .filter((x): x is PaymentMethod => !!x && !familyIds.has(x.id))
-              .map((x) => [x.id, x]),
-          ).values(),
-        ]
-      : [];
+  const subs = state.subscriptions.filter((s) => touches(routeOf(s), ids)).sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
+  const liveCount = liveSubs(state, today).filter((s) => payingViews(s, state, today).some((v) => touches(paymentRouteAt(v, today), ids))).length;
+  const from = canHaveDefaultFunding(m) ? sourceLabel(state.methods, m) : undefined;
+  const fallback = parent && m.defaultFundingId ? state.methods.find((x) => x.id === m.defaultFundingId) : undefined;
   const showPocketsGroup = !parent && (pockets.length > 0 || isWalletContainerKind(m.kind));
   const missingPresets = showPocketsGroup
     ? walletPocketPresets(m.kind).filter((p) => !pockets.some((ex) => ex.name.toLowerCase() === p.name.toLowerCase()))
     : [];
-  const hasLiveForRebind = liveSubs(state, today).some((s) => paysWith(s, m, today, state.methods));
   const ro = !!state.readonly;
-  const sheetTitle = parent ? `${methodName(parent)} / ${methodName(m)}` : methodName(m);
+  const live = liveSubs(state, today).filter((s) => !s.proxy);
+  const pays = (s: Subscription) => paysFrom(routeOf(s), ids, runways);
+  const linked = (s: Subscription) => {
+    const vs = bundleView(s, state.subscriptions);
+    const cur = currentPhase(vs, today);
+    const stops = routeStops(state.methods, routeOf(s)).map(stopLabel);
+    const own = stops.join(' › ') === methodLabel(state.methods, m);
+    return (
+      <Cell
+        key={s.id}
+        label={
+          <span className="row" style={{ opacity: stopped(s) ? 0.45 : 1 }}>
+            <SubIcon sub={s} size={28} />
+            {/* 直接用它付的不用再说；还经过别处的写出整条路径，换行只在两站之间 */}
+            <span className="proj-name wide">
+              {s.name}
+              {!own && (
+                <small className="route-stops">
+                  {stops.map((name, i) => (
+                    <span key={name}>
+                      {i > 0 && '› '}
+                      {name.replace('•••• ', '••••\u00a0')}
+                    </span>
+                  ))}
+                </small>
+              )}
+            </span>
+          </span>
+        }
+        onClick={() => onOpen(s)}
+      >
+        {money(currentPrice(vs, today), cur.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(cur.cycle)}
+      </Cell>
+    );
+  };
   const startPresetPocket = (preset?: PocketPreset) => {
     const migrateBal = preset?.migrateParentBalance && m.balance != null ? m.balance : undefined;
     onAddPocket({
@@ -689,13 +640,13 @@ function MethodSheet({
   return (
     <Sheet
       narrow
-      title={sheetTitle}
+      title={methodLabel(state.methods, { ...m, last4: undefined })}
       onClose={onClose}
       actions={
         !ro && (
           <>
-            {hasLiveForRebind && state.methods.length > 1 && (
-              <IconButton onClick={onRebind} title={t('wallet.sheet.rebind')} aria-label={t('wallet.sheet.rebind')}>
+            {liveCount > 0 && state.methods.length > 1 && (
+              <IconButton onClick={onReroute} title={t('wallet.rebind.title')} aria-label={t('wallet.rebind.title')}>
                 <Icon name="swap" />
               </IconButton>
             )}
@@ -722,27 +673,6 @@ function MethodSheet({
       }
     >
       <div className="stack" style={{ gap: 18 }}>
-        {parent && (
-          <Group>
-            <Cell label={t('wallet.pocket.parent')} onClick={() => onOpenMethod(parent.id)}>
-              <span className="row">
-                <MethodMark m={parent} size={20} flag={false} />
-                {methodName(parent)}
-              </span>
-            </Cell>
-            <Cell label={t('wallet.pocket.role')}>
-              <span className={`badge ${credit ? 'orange' : ''}`}>{credit ? t('wallet.pocket.roleCredit') : t('wallet.pocket.roleStored')}</span>
-            </Cell>
-            {defaultFunding && (
-              <Cell label={t('wallet.pocket.fallback')} onClick={() => onOpenMethod(defaultFunding.id)}>
-                <span className="row">
-                  <MethodMark m={defaultFunding} size={20} flag={false} />
-                  {methodWithLast4(defaultFunding, methodName(defaultFunding))}
-                </span>
-              </Cell>
-            )}
-          </Group>
-        )}
         {r && (
           <div className="card">
             <RunwayCard r={r} today={today} state={state} flat />
@@ -754,45 +684,61 @@ function MethodSheet({
             {r.expiring && <Cell label={t('wallet.sheet.forfeit')}>{money(r.expiring.amount, m.currency, { compact: true })}</Cell>}
           </Group>
         )}
-        {showPocketsGroup && (
+        {(parent || from) && (
+          <Group>
+            {parent && (
+              <Cell label={t('wallet.pocket.parent')} onClick={() => onOpenMethod(parent.id)}>
+                <span className="row">
+                  <MethodMark m={parent} size={20} flag={false} />
+                  {parent.name}
+                </span>
+              </Cell>
+            )}
+            {fallback ? (
+              <Cell label={t('wallet.pocket.fallback')} onClick={() => onOpenMethod(fallback.id)}>
+                {methodLabel(state.methods, fallback)}
+              </Cell>
+            ) : (
+              from && (
+                <Cell label={t('editor.field.source')} onClick={() => onOpenMethod(m.defaultFundingId!)}>
+                  {from}
+                </Cell>
+              )
+            )}
+          </Group>
+        )}
+        {showPocketsGroup && (pockets.length > 0 || !ro) && (
           <Group title={t('wallet.pocket.group')} foot={pockets.length === 0 ? t('wallet.pocket.emptyHint') : undefined}>
             {pockets.map((p) => {
-              const pr = runways?.get(p.id);
-              const pLive = liveSubs(state, today).filter((s) => paysWith(s, p, today));
-              const pMonthly = sumTotals(pLive.map((s) => monthlyTotalByBasis(state, s, today, p.id, 'funding', false, p.currency)));
-              const pCredit = isCreditPool(p);
-              const pFb = p.defaultFundingId ? state.methods.find((x) => x.id === p.defaultFundingId) : undefined;
-              const pSub = pFb
-                ? t('wallet.pocket.fallbackHint', { card: methodWithLast4(pFb, methodName(pFb)) })
-                : pCredit
-                  ? t('wallet.pocket.roleCredit')
-                  : t('wallet.pocket.roleStored');
+              const pr = runways.get(p.id);
+              const next = p.defaultFundingId ? state.methods.find((x) => x.id === p.defaultFundingId) : undefined;
               return (
                 <Cell
                   key={p.id}
-                  label={
-                    <span className="row">
-                      <MethodMark m={p} size={22} flag={false} />
-                      <span>{p.name}</span>
-                    </span>
+                  label={p.name}
+                  sub={
+                    next
+                      ? t('wallet.pocket.fallbackHint', { card: methodLabel(state.methods, next).replace('•••• ', '••••\u00a0') })
+                      : isCreditPool(p)
+                        ? t('wallet.pocket.roleCredit')
+                        : undefined
                   }
-                  sub={pSub}
                   onClick={() => onOpenMethod(p.id)}
                 >
-                  <span className="row" style={{ gap: 8 }}>
-                    {pr ? (
-                      <b>{formatTotal(pr.partial.current, p.currency, { compact: true })}</b>
-                    ) : pLive.length > 0 ? (
-                      <FxAmount total={pMonthly} direction={-1} ccy={p.currency} compact />
-                    ) : (
-                      <span className="muted">{t('wallet.card.subs', { count: pLive.length })}</span>
-                    )}
-                  </span>
+                  {pr ? (
+                    <b>{formatTotal(pr.partial.current, p.currency, { compact: true })}</b>
+                  ) : (
+                    <FxAmount
+                      total={sumTotals(live.map((s) => monthlyTotalByBasis(state, s, today, p.id, 'funding', false, p.currency)))}
+                      direction={-1}
+                      ccy={p.currency}
+                    />
+                  )}
                 </Cell>
               );
             })}
             {!ro && (
-              <div className="cell pocket-presets-cell">
+              <div className="cell">
                 <div className="pocket-presets">
                   {missingPresets.map((preset) => (
                     <button key={preset.key} type="button" className="chip-btn" onClick={() => startPresetPocket(preset)}>
@@ -807,28 +753,6 @@ function MethodSheet({
             )}
           </Group>
         )}
-        {channel && (defaultFunding || activeFundingCards.length > 0) && (
-          <Group title={t('wallet.sheet.fundingCards')}>
-            {defaultFunding && (
-              <Cell label={t('wallet.sheet.defaultFunding')} onClick={() => onOpenMethod(defaultFunding.id)}>
-                <span className="row">
-                  <MethodMark m={defaultFunding} size={20} flag={false} />
-                  {methodWithLast4(defaultFunding, methodName(defaultFunding))}
-                </span>
-              </Cell>
-            )}
-            {activeFundingCards
-              .filter((c) => c.id !== defaultFunding?.id)
-              .map((card) => (
-                <Cell key={card.id} label={methodWithLast4(card, methodName(card))} onClick={() => onOpenMethod(card.id)}>
-                  <span className="row">
-                    <MethodMark m={card} size={20} flag={false} />
-                    {t('wallet.card.subs', { count: allLinkedSubs.filter((s) => !stopped(s) && !s.proxy && routeOf(s).fundingMethodId === card.id).length })}
-                  </span>
-                </Cell>
-              ))}
-          </Group>
-        )}
         {r && r.upcoming.length > 0 && (
           <Group title={t('wallet.sheet.projection')} foot={projFoot(r, m)}>
             {projRows(r).map((c, i) => {
@@ -836,7 +760,7 @@ function MethodSheet({
                 .map((id) => state.methods.find((x) => x.id === id))
                 .filter((x): x is PaymentMethod => !!x)
                 .map((x) => methodName(x));
-              const viaLabel = viaNames.join(' → ');
+              const viaLabel = viaNames.join(' › ');
               const spillTarget = c.spilledTo ? state.methods.find((x) => x.id === c.spilledTo!.methodId) : undefined;
               const subNote =
                 c.channelCovered && viaLabel
@@ -844,7 +768,10 @@ function MethodSheet({
                   : viaLabel
                     ? t('wallet.runway.viaTag', { name: viaLabel })
                     : c.spilledTo && spillTarget
-                      ? t('wallet.runway.spillToNote', { amount: money(c.spilledTo.amount, m.currency, { compact: true }), card: methodName(spillTarget) })
+                      ? t('wallet.runway.spillToNote', {
+                          amount: money(c.spilledTo.amount, m.currency, { compact: true }),
+                          card: methodLabel(state.methods, spillTarget),
+                        })
                       : undefined;
               return (
                 <Cell
@@ -852,10 +779,10 @@ function MethodSheet({
                   label={
                     <span className="row">
                       <SubIcon sub={c.sub} size={28} />
-                      <span className="proj-name">
+                      <span className={`proj-name ${subNote ? 'wide' : ''}`}>
                         {c.sub.name}
                         <small>{cnDate(c.date)}</small>
-                        {subNote && <span className="proj-via">{subNote}</span>}
+                        {subNote && <small>{subNote}</small>}
                       </span>
                     </span>
                   }
@@ -874,101 +801,14 @@ function MethodSheet({
             })}
           </Group>
         )}
-        {/* 标题的数与卡面「N 个订阅」同一口径（在付的）；只要为其他通道兜底或经上游商店即按直付+经通道分组，支持点击通道下钻 */}
-        {viaGroups.length > 0 ? (
-          <>
-            {directSubs.length > 0 && (
-              <Group title={t('wallet.sheet.directSubs', { count: directSubs.filter((s) => !stopped(s) && !s.proxy).length })}>
-                {directSubs.map((s) => {
-                  const rt = routeOf(s);
-                  const fm = rt.fundingMethodId && rt.fundingMethodId !== m.id ? state.methods.find((x) => x.id === rt.fundingMethodId) : undefined;
-                  return (
-                    <LinkedSubCell
-                      key={s.id}
-                      s={s}
-                      state={state}
-                      today={today}
-                      stopped={stopped(s)}
-                      subHint={fm ? methodWithLast4(fm, methodName(fm)) : undefined}
-                      onOpen={onOpen}
-                    />
-                  );
-                })}
-              </Group>
-            )}
-            {viaGroups.map(({ key, channels, subs: groupSubs }) => {
-              const primaryCh = channels[0];
-              const chTitle = channels.length ? channels.map((x) => methodName(x)).join(' → ') : t('ui.method.none');
-              return (
-                <Group
-                  key={key || 'via'}
-                  title={t('wallet.sheet.channelSubs', {
-                    name: chTitle,
-                    count: groupSubs.filter((s) => !stopped(s) && !s.proxy).length,
-                  })}
-                >
-                  {primaryCh && (!parent || primaryCh.id !== parent.id) && (
-                    <Cell
-                      label={
-                        <span className="row">
-                          <MethodMark m={primaryCh} size={24} />
-                          <span>{chTitle}</span>
-                        </span>
-                      }
-                      onClick={() => onOpenMethod(primaryCh.id)}
-                    >
-                      {runways?.get(primaryCh.id) ? (
-                        <span className="muted">
-                          {t('wallet.card.balance')} {formatTotal(runways.get(primaryCh.id)!.partial.current, primaryCh.currency, { compact: true })}
-                        </span>
-                      ) : null}
-                    </Cell>
-                  )}
-                  {groupSubs.map((s) => {
-                    const rt = routeOf(s);
-                    const fm =
-                      pockets.length > 0 || channel
-                        ? rt.fundingMethodId && rt.fundingMethodId !== m.id
-                          ? state.methods.find((x) => x.id === rt.fundingMethodId)
-                          : undefined
-                        : undefined;
-                    return (
-                      <LinkedSubCell
-                        key={s.id}
-                        s={s}
-                        state={state}
-                        today={today}
-                        stopped={stopped(s)}
-                        subHint={fm ? methodWithLast4(fm, methodName(fm)) : undefined}
-                        onOpen={onOpen}
-                      />
-                    );
-                  })}
-                </Group>
-              );
-            })}
-          </>
-        ) : (
-          <Group
-            title={t('wallet.sheet.linked', {
-              count: liveSubs(state, today).filter((s) => paysWith(s, m, today, state.methods)).length,
-            })}
-          >
-            {allLinkedSubs.length === 0 && <div className="cell muted">{t('wallet.sheet.none')}</div>}
-            {allLinkedSubs.map((s) => {
-              const rt = routeOf(s);
-              const fm = rt.fundingMethodId && rt.fundingMethodId !== m.id ? state.methods.find((x) => x.id === rt.fundingMethodId) : undefined;
-              const subHint = channel
-                ? fm
-                  ? methodWithLast4(fm, methodName(fm))
-                  : m.balance != null
-                    ? t('wallet.sheet.selfFunded')
-                    : activeFundingCards.length > 0 || pockets.length > 0
-                      ? t('wallet.sheet.unlinkedCard')
-                      : undefined
-                : undefined;
-              return <LinkedSubCell key={s.id} s={s} state={state} today={today} stopped={stopped(s)} subHint={subHint} onOpen={onOpen} />;
-            })}
+        {/* 钱从这里出的和只是借道的分开列：第一组的数与卡面、每月约扣同一口径。已停的淡显排在后面 */}
+        <Group title={t('wallet.sheet.linked', { count: subs.filter((s) => pays(s) && !stopped(s)).length })}>
+          {!subs.some(pays) && <div className="cell muted">{t('wallet.sheet.none')}</div>}
+          {subs.filter(pays).map(linked)}
+        </Group>
+        {!subs.every(pays) && (
+          <Group title={t('wallet.sheet.passing', { count: subs.filter((s) => !pays(s) && !stopped(s)).length })}>
+            {subs.filter((s) => !pays(s)).map(linked)}
           </Group>
         )}
         {m.notes && (
@@ -980,39 +820,6 @@ function MethodSheet({
         )}
       </div>
     </Sheet>
-  );
-}
-
-function LinkedSubCell({
-  s,
-  state,
-  today,
-  stopped,
-  subHint,
-  onOpen,
-}: {
-  s: Subscription;
-  state: AppState;
-  today: string;
-  stopped: boolean;
-  subHint?: string;
-  onOpen: (s: Subscription) => void;
-}) {
-  const vs = bundleView(s, state.subscriptions);
-  const cur = currentPhase(vs, today);
-  return (
-    <Cell
-      sub={subHint}
-      label={
-        <span className="row" style={{ opacity: stopped ? 0.45 : 1 }}>
-          <SubIcon sub={s} size={28} />
-          {s.name}
-        </span>
-      }
-      onClick={() => onOpen(s)}
-    >
-      {money(currentPrice(vs, today), cur.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(cur.cycle)}
-    </Cell>
   );
 }
 
@@ -1275,7 +1082,7 @@ function MethodDeleteSheet({ m, state, onClose, onDeleted }: { m: PaymentMethod;
               options={[
                 ...others.map((x) => ({
                   value: x.id,
-                  label: x.name,
+                  label: methodLabel(state.methods, { ...x, last4: undefined }),
                   hint: x.last4 ? `•••• ${x.last4}` : x.currency,
                   icon: <MethodMark m={x} size={20} flag={false} />,
                 })),
@@ -1304,24 +1111,24 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
   const childPockets = subPocketsOf(state.methods, f.id);
   const creditPool = isCreditPool(f);
   const balanceKind = isStoredBalancePool(f) && childPockets.length === 0;
-  const supportsDefaultFunding = canHaveDefaultFunding(f);
+  // 编辑中的这一份替换掉已存的，来源选项按它现在的类型列
+  const drafts = state.methods.some((x) => x.id === f.id) ? state.methods.map((x) => (x.id === f.id ? f : x)) : [...state.methods, f];
   const day = today();
-  const channelLinkedLive = useMemo(() => {
-    if (isNew || !isChannelMethod(f)) return [];
-    return liveSubs(state, day).filter((s) => {
-      if (s.proxy) return false;
-      const vs = bundleView(s, state.subscriptions);
-      return [currentPhase(vs, day), ...activePhases(vs, day)].some((v) => routeUsesMethod(paymentRouteAt(v, day), m.id));
-    });
-  }, [isNew, f, state, day, m.id]);
-  const defaultFundingChanged = !isNew && isChannelMethod(f) && f.defaultFundingId !== m.defaultFundingId;
+  const channelLinkedLive = useMemo(
+    () =>
+      isNew || !isChannelMethod(m)
+        ? []
+        : liveSubs(state, day).filter((s) => payingViews(s, state, day).some((v) => routeUsesMethod(paymentRouteAt(v, day), m.id))),
+    [isNew, state, day, m],
+  );
+  const sourceChanged = !isNew && isChannelMethod(f) && f.defaultFundingId !== m.defaultFundingId;
   const parentCandidates = useMemo(() => state.methods.filter((x) => x.id !== f.id && !x.parentId && isWalletContainerKind(x.kind)), [state.methods, f.id]);
   const syncCellRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (defaultFundingChanged && channelLinkedLive.length > 0) {
+    if (sourceChanged && channelLinkedLive.length > 0) {
       syncCellRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
-  }, [defaultFundingChanged, channelLinkedLive.length]);
+  }, [sourceChanged, channelLinkedLive.length]);
   const recalibrated = f.balanceAsOf === day && (f.balance !== m.balance || m.balanceAsOf !== day);
   const balanceFoot =
     balanceKind && f.balance != null
@@ -1389,18 +1196,10 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
                     const p = latest.methods.find((x) => x.id === merged.parentId);
                     return p && p.balance === m.balance ? { ...p, balance: undefined, balanceAsOf: undefined, balanceExpires: undefined } : undefined;
                   })();
-                if (defaultFundingChanged && syncLinked && channelLinkedLive.length > 0) {
-                  const channelIds = new Set(latest.methods.filter(isChannelMethod).map((x) => x.id));
-                  if (isChannelMethod(merged)) channelIds.add(merged.id);
-                  const rebound = batchRebindFunding(
-                    latest.subscriptions,
-                    new Set(channelLinkedLive.map((s) => s.id)),
-                    day,
-                    merged.defaultFundingId,
-                    day,
-                    channelIds,
-                    { channelId: merged.id },
-                  );
+                if (sourceChanged && syncLinked && channelLinkedLive.length > 0) {
+                  const methods = latest.methods.map((x) => (x.id === merged.id ? merged : x));
+                  const behind = resolveDefaultRoute(methods, merged.id);
+                  const rebound = rerouteSubs(latest.subscriptions, new Set(channelLinkedLive.map((s) => s.id)), day, (r) => rerouteChannel(r, behind), day);
                   if (rebound.length) {
                     await saveSubsBatch(rebound, {
                       methods: migrateParent ? [merged, migrateParent] : [merged],
@@ -1579,48 +1378,51 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
             <NumInput className="num" value={f.cashback} placeholder={t('wallet.editor.cashbackPh')} onValue={(n) => up({ cashback: n || undefined })} />
           </Cell>
         </Group>
-        {supportsDefaultFunding && (
+        {canHaveDefaultFunding(f) && (isPocket || sourceOptions(drafts, f.id).length > 1) && (
           <Group
-            title={isPocket ? t('wallet.pocket.fallback') : t('wallet.editor.defaultFunding')}
-            foot={
-              isPocket
-                ? t('wallet.pocket.fallbackFoot')
-                : balanceKind && f.balance != null
-                  ? `${t('wallet.editor.defaultFundingFoot')}\n${t('wallet.editor.shortfallFoot')}`
-                  : t('wallet.editor.defaultFundingFoot')
-            }
+            foot={[!isPocket && t('wallet.editor.sourceFoot'), balanceKind && f.balance != null && f.defaultFundingId && t('wallet.editor.shortfallFoot')]
+              .filter(Boolean)
+              .join('\n')}
           >
-            <Cell label={isPocket ? t('wallet.pocket.fallback') : t('wallet.editor.defaultFunding')}>
-              <Picker
-                value={f.defaultFundingId ?? ''}
-                onChange={(v) => up({ defaultFundingId: v || undefined })}
-                options={[
-                  { value: '', label: t('wallet.editor.defaultFundingNone') },
-                  ...defaultFundingOptions(state.methods, f.id, f.parentId).map((x) => {
-                    const xp = parentWalletOf(state.methods, x);
-                    return {
+            {isPocket ? (
+              <Cell label={t('wallet.pocket.fallback')}>
+                <Picker
+                  value={f.defaultFundingId ?? ''}
+                  onChange={(v) => up({ defaultFundingId: v || undefined })}
+                  options={[
+                    { value: '', label: t('editor.field.sourceNone') },
+                    ...defaultFundingOptions(state.methods, f.id, f.parentId).map((x) => ({
                       value: x.id,
-                      label: xp ? `${methodName(xp)} / ${methodName(x)}` : methodWithLast4(x, methodName(x)),
+                      label: methodLabel(state.methods, x),
                       icon: <MethodMark m={x} size={20} flag={false} />,
-                    };
-                  }),
-                ]}
-                ariaLabel={isPocket ? t('wallet.pocket.fallback') : t('wallet.editor.defaultFunding')}
-              />
-            </Cell>
-            {defaultFundingChanged && channelLinkedLive.length > 0 && (
+                    })),
+                  ]}
+                  ariaLabel={t('wallet.pocket.fallback')}
+                />
+              </Cell>
+            ) : (
+              <Cell label={t('editor.field.source')}>
+                <SourcePicker
+                  methods={drafts}
+                  route={resolveDefaultRoute(drafts, f.id)}
+                  only={(r) => defaultFundingFor(drafts, r) !== undefined}
+                  onChange={(r) => up({ defaultFundingId: defaultFundingFor(drafts, r) ?? undefined })}
+                />
+              </Cell>
+            )}
+            {sourceChanged && channelLinkedLive.length > 0 && (
               <div ref={syncCellRef}>
                 <Cell label={t('wallet.editor.syncSubs', { count: channelLinkedLive.length })}>
                   <Toggle label={t('wallet.editor.syncSubs', { count: channelLinkedLive.length })} checked={syncLinked} onChange={setSyncLinked} />
                 </Cell>
               </div>
             )}
-            {balanceKind && f.balance != null && (
+            {balanceKind && f.balance != null && f.defaultFundingId && (
               <Cell label={t('wallet.editor.shortfallMode')}>
                 <Seg
                   small
                   value={f.balanceShortfallMode ?? (isPocket ? 'whole' : 'split')}
-                  onChange={(v) => up({ balanceShortfallMode: v === 'whole' ? 'whole' : 'split' })}
+                  onChange={(v) => up({ balanceShortfallMode: v })}
                   options={[
                     ['split', t('wallet.editor.shortfallSplit')],
                     ['whole', t('wallet.editor.shortfallWhole')],

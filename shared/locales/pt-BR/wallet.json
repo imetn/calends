@@ -1,9 +1,6 @@
 {
   "title": "Carteira",
-  "sub": {
-    "one": "{count} forma de pagamento",
-    "other": "{count} formas de pagamento"
-  },
+  "sub": { "one": "{count} forma de pagamento", "other": "{count} formas de pagamento" },
   "subDrag": {
     "one": "{count} forma de pagamento\nArraste os cartões para reordenar",
     "other": "{count} formas de pagamento\nArraste os cartões para reordenar"
@@ -16,53 +13,31 @@
   "unassigned": "Forma de pagamento necessária\n{count}",
   "runway": {
     "drain": "Cerca de {amount}/mês",
-    "scale": {
-      "today": "Hoje",
-      "m3": "3 m",
-      "m6": "6 m",
-      "m9": "9 m",
-      "y1": "1 a"
-    },
+    "scale": { "today": "Hoje", "m3": "3 m", "m6": "6 m", "m9": "9 m", "y1": "1 a" },
     "noSubs": "Nenhuma assinatura com cobrança vinculada.",
     "shortNow": "Não dá para os {amount} de {name} em {date} ({rel}). Recarregue {topup} para cobrir um ano inteiro.",
     "shortLater": "Cobre {periods} e depois acaba antes de {name} em {date} ({rel}). Recarregue {topup} para cobrir um ano inteiro.",
     "ok": "Suficiente para os próximos 3 anos, cobrindo {periods}.",
-    "periods": {
-      "one": "{count} cobrança",
-      "other": "{count} cobranças"
-    },
+    "periods": { "one": "{count} cobrança", "other": "{count} cobranças" },
     "projFoot": "As cobranças seguintes não serão cobertas. Recarregue {amount} para cobrir um ano inteiro.",
-    "depletes": "O saldo acaba em {name} no dia {date} ({rel}) e passa para {card}.",
-    "depletesShort": "Acaba em {date}, vai para {card}",
-    "viaTag": "Via {name}",
-    "splitNote": "{covered} do saldo do canal",
-    "spillToNote": "Saldo esgotado; {amount} cobrado em {card}",
-    "skipsWhole": "Saldo insuficiente para {name} em {date} ({rel}); o valor integral irá para {card} (saldo preservado)."
+    "depletes": "O saldo cobre até {name} em {date} ({rel}); depois, a cobrança sai de {card}.",
+    "depletesShort": "De {card} a partir de {date}",
+    "splitNote": "{covered} do saldo",
+    "spillToNote": "Saldo esgotado; {amount} de {card}",
+    "skipsWhole": "{name} em {date} ({rel}) ultrapassa o saldo: a cobrança inteira sai de {card} e o saldo não muda.",
+    "viaTag": "Via {name}"
   },
   "card": {
     "cashback": "{pct}% de cashback",
     "balance": "Saldo",
     "monthlySpend": "Por mês",
-    "subs": {
-      "one": "{count} assinatura",
-      "other": "{count} assinaturas"
-    },
+    "subs": { "one": "{count} assinatura", "other": "{count} assinaturas" },
     "noCharges": "Sem cobranças",
-    "periodsLeft": {
-      "one": "Resta {count} cobrança",
-      "other": "Restam {count} cobranças"
-    },
+    "periodsLeft": { "one": "Resta {count} cobrança", "other": "Restam {count} cobranças" },
     "low": "Insuficiente",
     "enough": "Suficiente",
     "noBalance": "Saldo não definido",
-    "viaChannel": "Via canal",
-    "defaultFunding": "Padrão {name}",
-    "fundingCount": {
-      "one": "{count} cartão",
-      "other": "{count} cartões"
-    },
-    "viaCount": "{count} via canal",
-    "fundedBy": "Cartão {name}"
+    "from": "Cobrado de {name}"
   },
   "sheet": {
     "topup": "Recarregar / ajustar saldo",
@@ -73,17 +48,9 @@
     "projection": "Próximas cobranças",
     "forfeit": "Perdido no vencimento",
     "linked": "Assinaturas vinculadas\n{count}",
+    "passing": "Passa por aqui, pago por outra conta\n{count}",
     "none": "Nenhuma",
-    "notes": "Notas",
-    "defaultFunding": "Cartão padrão",
-    "fundingCards": "Cartões vinculados",
-    "viaChannel": "Via {name}",
-    "directSubs": "Cobranças diretas\n{count}",
-    "channelSubs": "Via {name}\n{count}",
-    "selfFunded": "Apenas saldo",
-    "rebind": "Reatribuir cartão",
-    "rebindAction": "Trocar",
-    "unlinkedCard": "Sem cartão vinculado"
+    "notes": "Notas"
   },
   "topup": {
     "toastAdd": "Recarga registrada",
@@ -148,23 +115,15 @@
     "nextCharge": "{name} ({amount}) em {date} ainda sairá deste saldo, restando {after}. Se já foi cobrado, registre primeiro.",
     "todayIncluded": "A cobrança de hoje de {name} ({amount}) é considerada incluída neste saldo. Se ainda não foi cobrada, atualize amanhã.",
     "lowAlert": "Alerta de saldo baixo",
-    "lowAlertOpt": {
-      "one": "{count} dia antes",
-      "other": "{count} dias antes"
-    },
+    "lowAlertOpt": { "one": "{count} dia antes", "other": "{count} dias antes" },
     "lowAlertAria": "Alerta de saldo",
     "notes": "Notas",
-    "defaultFunding": "Cartão padrão",
-    "defaultFundingNone": "Nenhum",
-    "defaultFundingFoot": "Preenchido ao escolher este canal na assinatura; cada assinatura ainda pode usar outro cartão.",
-    "shortfallMode": "Se o saldo for insuficiente",
-    "shortfallSplit": "Cobrar diferença",
-    "shortfallWhole": "Cobrar valor total",
-    "shortfallFoot": "Cobrar diferença usa primeiro o saldo e cobra o restante no cartão (comum na App Store / PayPal). Valor total preserva o saldo.",
-    "syncSubs": {
-      "one": "Atualizar também {count} assinatura ativa neste canal",
-      "other": "Atualizar também {count} assinaturas ativas neste canal"
-    }
+    "sourceFoot": "Preenchido quando uma nova assinatura usa esta forma. Cada assinatura ainda pode escolher outra origem.",
+    "shortfallMode": "Se o saldo não bastar",
+    "shortfallSplit": "Só a diferença",
+    "shortfallWhole": "Cobrança inteira",
+    "shortfallFoot": "“Só a diferença” usa o saldo primeiro e cobra o resto da origem do pagamento. “Cobrança inteira” não mexe no saldo e cobra tudo da origem do pagamento.",
+    "syncSubs": { "one": "Trocar também {count} assinatura que a usa", "other": "Trocar também {count} assinaturas que a usam" }
   },
   "logo": {
     "uploaded": "Enviado",
@@ -178,111 +137,61 @@
   },
   "delete": {
     "title": "Apagar “{name}”",
-    "usedBy": {
-      "one": "{count} assinatura usa esta forma de pagamento.",
-      "other": "{count} assinaturas usam esta forma de pagamento."
-    },
-    "usedInHistory": {
-      "one": "Mais {count} assinatura a usou no histórico.",
-      "other": "Mais {count} assinaturas a usaram no histórico."
-    },
+    "usedBy": { "one": "{count} assinatura usa esta forma de pagamento.", "other": "{count} assinaturas usam esta forma de pagamento." },
+    "usedInHistory": { "one": "Mais {count} assinatura a usou no histórico.", "other": "Mais {count} assinaturas a usaram no histórico." },
     "isDefault": "É a forma de pagamento padrão para novas assinaturas.",
     "moveTo": "Mover referências para",
     "clear": "Limpar (sem forma de pagamento)",
     "clearHint": "Os planos que a usam ficarão sem forma de pagamento; cobranças registradas nela seguem o plano. Pagamentos divididos que a incluem deixam de ser divididos.",
     "usedAsFunding": {
-      "one": "{count} assinatura usa este cartão como origem.",
-      "other": "{count} assinaturas usam este cartão como origem."
+      "one": "{count} assinatura é cobrada daqui por outra forma de pagamento.",
+      "other": "{count} assinaturas são cobradas daqui por outras formas de pagamento."
     },
     "usedAsDefaultFunding": {
-      "one": "{count} canal usa este cartão como padrão.",
-      "other": "{count} canais usam este cartão como padrão."
+      "one": "{count} forma de pagamento costuma ser cobrada daqui.",
+      "other": "{count} formas de pagamento costumam ser cobradas daqui."
     }
   },
-  "view": {
+  "flow": {
+    "title": "Para onde vai o dinheiro",
+    "hint": "Quanto mais larga a faixa, maior a cobrança mensal. A cor é a conta que paga no final; as listras indicam saldo insuficiente.\nPasse o cursor ou toque em qualquer ponto para ver o caminho inteiro.",
+    "accounts": { "one": "{count} conta pagadora", "many": "{count} contas pagadoras", "other": "{count} contas pagadoras" },
+    "through": "Repassa",
+    "share": "{pct}% do total",
     "cards": "Cartões",
-    "chains": "Cadeias"
+    "wallets": "Carteiras",
+    "stores": "Lojas de apps",
+    "subs": "Assinaturas",
+    "idle": "Ainda sem uso",
+    "need": "Faltam {amount} em 30 dias",
+    "short": "Insuficiente a partir de {date}",
+    "ownFirst": "Primeiro {amount} do saldo"
   },
   "rebind": {
-    "title": "Reatribuir cartão",
-    "target": "Novo cartão",
-    "effective": "Válido a partir de",
-    "effectiveHint": "Cobranças anteriores mantêm o cartão antigo; apenas as cobranças a partir desta data mudam.",
-    "updateDefault": "Definir também como cartão padrão de {name}",
-    "subs": "Assinaturas a trocar\n{count}",
-    "none": "Nenhuma assinatura ativa para reatribuir",
-    "submit": {
-      "one": "Reatribuir {count} assinatura",
-      "other": "Reatribuir {count} assinaturas"
-    },
-    "saved": {
-      "one": "{count} assinatura reatribuída",
-      "other": "{count} assinaturas reatribuídas"
-    },
+    "title": "Trocar origem do pagamento",
+    "target": "Cobrar de",
+    "updateDefault": "Usar esta origem para {name} daqui em diante",
     "updateChannels": {
-      "one": "Atualizar também o cartão padrão em {count} canal",
-      "other": "Atualizar também o cartão padrão em {count} canais"
+      "one": "Atualizar também {count} forma de pagamento que costuma ser cobrada daqui",
+      "other": "Atualizar também {count} formas de pagamento que costumam ser cobradas daqui"
     },
-    "modeSource": "Trocar origem",
-    "modeChannel": "Vincular cartão"
-  },
-  "chain": {
-    "cards": "Fontes de pagamento",
-    "standalone": "Contas independentes",
-    "direct": "Direto",
-    "empty": "Ainda não há cadeias de pagamento em dois níveis.\nEdite uma assinatura paga via App Store, Apple Pay, WeChat ou PayPal e escolha um cartão de origem.",
-    "title": "Topologia de pagamentos",
-    "modeGraph": "Mapa",
-    "modeList": "Lista",
-    "colCards": "Fontes de pagamento",
-    "colChannels": "Canais",
-    "colSubs": "Assinaturas",
-    "kpiSpend": "Gasto mensal",
-    "kpiTopology": "Topologia",
-    "kpiTopologySub": "{cards} fontes / {channels} canais",
-    "kpiSubsSplit": "{via} via canal / {direct} diretos",
-    "kpiBuffer": "Saldo em canais",
-    "kpiBufferNone": "Apenas repasse",
-    "kpiGap30": "Radar de recarga 30d",
-    "kpiGapCount": {
-      "one": "{count} conta sem saldo",
-      "other": "{count} contas sem saldo"
-    },
-    "kpiGapSafe": "Coberto",
-    "kpiGapSafeSub": "Sem falta em 30d",
-    "kpiGapUnset": "Sem saldo monitorado",
-    "needTopup": "Falta 30d {amount}",
-    "hintHover": "Passe o cursor em um nó para rastrear a cadeia; clique para ver detalhes",
-    "bindCard": "Vincular",
-    "directTag": "{count} diretos",
-    "viaTag": "{count} via canal",
-    "directCards": {
-      "one": "{count} fonte",
-      "other": "{count} fontes"
-    },
-    "colWallets": "Carteiras",
-    "colStores": "Lojas de apps",
-    "pocketsExpand": "Expandir subcontas",
-    "pocketsMerge": "Agrupar por carteira",
-    "poolGroup": "Fundos {name}"
+    "subs": "Assinaturas a trocar\n{count}",
+    "none": "Nenhuma assinatura ativa a usa",
+    "submit": { "one": "Trocar {count} assinatura", "other": "Trocar {count} assinaturas" },
+    "saved": { "one": "{count} assinatura trocada", "other": "{count} assinaturas trocadas" }
   },
   "pocket": {
-    "group": "Subcontas internas",
-    "parent": "Carteira principal",
-    "standalone": "Conta independente",
-    "role": "Tipo de fundo",
+    "group": "Saldos desta carteira",
+    "parent": "Carteira",
+    "standalone": "Fora de uma carteira",
+    "role": "Tipo",
+    "fallback": "Se faltar, cobrar de",
+    "fallbackHint": "Se faltar, de {card}",
+    "emptyHint": "Adicione os saldos que você acompanha separadamente, como WeChat Balance e Mini Fund. Cadastre os cartões vinculados como cartões próprios e defina-os como origem do pagamento.",
+    "addCustom": "Outro saldo",
+    "titleNew": "Adicionar saldo a {parent}",
     "roleStored": "Saldo disponível",
     "roleCredit": "Linha de crédito",
-    "fallback": "Reserva em falta de saldo",
-    "fallbackHint": "Reserva → {card}",
-    "fallbackFoot": "Quando esta subconta não tiver saldo suficiente, a cobrança segue para a próxima fonte escolhida.",
-    "emptyHint": "Adicione subcontas internas desta carteira (saldo, fundo ou crédito). Mantenha cartões bancários externos como cartões independentes.",
-    "addCustom": "Subconta personalizada",
-    "titleNew": "Adicionar subconta em {parent}",
-    "count": {
-      "one": "{count} subconta",
-      "other": "{count} subcontas"
-    },
     "preset": {
       "wechatCash": "Saldo WeChat",
       "wechatMiniFund": "Mini Fund",

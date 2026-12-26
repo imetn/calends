@@ -43,9 +43,8 @@
     "period": "Период",
     "present": "сейчас",
     "endedUnknown": "Завершено; дата неизвестна",
-    "fundingRoute": "Маршрут оплаты",
-    "fundingVia": "{channel} → {card}",
-    "routeHistory": "Смены карты"
+    "routeHistory": "История изменений",
+    "changeRoute": "Сменить способ оплаты"
   },
   "up": {
     "planned": "Запланированное изменение\nне подтверждено",

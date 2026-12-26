@@ -1,23 +1,16 @@
-// 支付通道、复合钱包子资金池与有界三跳资金链路：纯函数，浏览器与 Worker 共用；不依赖 billing.ts 避免循环引用。
+// 支付路径：一条订阅从哪个入口扣、途经哪个钱包、钱最终从哪里出。纯函数，浏览器与 Worker 共用；不依赖 billing.ts 避免循环引用。
 //
-// 核心约定（Single Source of Truth）：
-// - 订阅/阶段/单笔上的 methodId 是「直接扣款入口 / 账单签约平台」（直刷卡时就是卡，经商店/钱包/Apple Pay 时就是通道）；
-// - viaMethodId（可选）是三跳链路里的「中间转发钱包/通道」（如 国区 App Store → 微信支付 → 招行卡/零钱通 里的微信支付）；
-// - fundingMethodId（可选）是「背后兜底或实际出钱的最终资金池/底层卡」；undefined 严格表示仅靠 methodId 自身扣款；
-// - PaymentMethod.parentId 表达「内部子资金池归属」（微信→零钱/零钱通/分付，支付宝→余额/余额宝/花呗），外部银行卡始终独立；
-// - PaymentMethod.poolRole 区分储值余额池 ('stored') 与信用/后付额度池 ('credit')，防止花呗/分付误算余额续航；
-// - paymentHistory 按生效日记录换绑路由历史（同 priceHistory），确保历史扣款与报表不被后续换卡篡改；
-// - PaymentMethod.defaultFundingId 在顶层通道上作表单预填与溢流兜底，在子资金池上作余额不足顺延兜底。
-import {
-  BALANCE_KINDS,
-  CHANNEL_KINDS,
-  WALLET_CONTAINER_KINDS,
-  type MethodKind,
-  type PaymentMethod,
-  type PaymentRoutePoint,
-  type Phase,
-  type Subscription,
-} from './types.ts';
+// 只有两个概念：
+// - 支付方式（PaymentMethod）：用户手里的一张卡、一个钱包或一个商店账户。钱包里的零钱、零钱通用 parentId 归在钱包名下，
+//   界面上始终连着钱包一起说（「微信支付 零钱」），不当成另一个账户；
+// - 扣款来源：入口自己不出钱时，这一笔接着从谁那里扣。
+//
+// 存储字段：
+// - methodId 是扣款入口（直接刷卡时就是那张卡），fundingMethodId 是最终出钱的卡或余额，viaMethodId 是夹在中间的钱包，最多三段；
+//   fundingMethodId 缺省表示钱就从入口自己出；
+// - paymentHistory 按生效日记录更换（与 priceHistory 同构），历史扣款不随后来的更换改归属；
+// - PaymentMethod.defaultFundingId：在通道上是新订阅的默认扣款来源，在钱包余额上是余额不足时的下一个来源。
+import { BALANCE_KINDS, CHANNEL_KINDS, WALLET_CONTAINER_KINDS, type MethodKind, type PaymentMethod, type PaymentRoutePoint, type Phase } from './types.ts';
 
 type MethodRef = Pick<PaymentMethod, 'id' | 'kind' | 'parentId' | 'poolRole' | 'defaultFundingId'>;
 
@@ -42,7 +35,7 @@ export function isWalletContainerKind(kind: MethodKind): boolean {
   return WALLET_CONTAINER_KINDS.includes(kind);
 }
 
-/** 该支付方式是否为归属于某个母钱包的内部子资金池 */
+/** 是否为钱包内的余额或额度（零钱、花呗等） */
 export function isSubPocket(m: Pick<PaymentMethod, 'parentId'> | undefined): boolean {
   return !!m?.parentId;
 }
@@ -124,23 +117,6 @@ export function defaultFundingError(
   return undefined;
 }
 
-/** 选完扣款通道后可选的下游资金来源：排除自身（以及同为应用商店平台的互选）；同母钱包子池排最前，其次外部终端卡，最后其他通道 */
-export function fundingCandidates<T extends Pick<PaymentMethod, 'id' | 'kind' | 'parentId'>>(methods: readonly T[], channelId: string | undefined): T[] {
-  if (!channelId) return [];
-  const self = methods.find((m) => m.id === channelId);
-  const selfIsStore = self?.kind === 'appstore' || self?.kind === 'googleplay';
-  const list = methods.filter((m) => {
-    if (m.id === channelId) return false;
-    if (selfIsStore && (m.kind === 'appstore' || m.kind === 'googleplay')) return false;
-    return true;
-  });
-  const ownPockets = list.filter((m) => m.parentId === channelId);
-  const externalCards = list.filter((m) => !m.parentId && !isChannelKind(m.kind));
-  const otherPockets = list.filter((m) => !!m.parentId && m.parentId !== channelId);
-  const otherChannels = list.filter((m) => !m.parentId && isChannelKind(m.kind));
-  return [...ownPockets, ...externalCards, ...otherChannels, ...otherPockets];
-}
-
 /** 通道或子池编辑器里可选的默认下一跳资金来源：排除自己、母钱包以及选上去会成环的条目 */
 export function defaultFundingOptions<T extends MethodRef>(methods: readonly T[], selfId: string, selfParentId?: string): T[] {
   const valid = methods.filter((m) => m.id !== selfId && !defaultFundingError(methods, { id: selfId, parentId: selfParentId, defaultFundingId: m.id }));
@@ -184,6 +160,11 @@ export function resolveDefaultRoute(methods: readonly MethodRef[], entryId: stri
     }
   }
   return normalizeRoute({ methodId: entryId, fundingMethodId: hop1Id });
+}
+
+/** 表单里换了入口：带上新入口平时的来源；选回同一个入口时保留原来的路径 */
+export function pickEntry(methods: readonly MethodRef[], route: PaymentRoute, id: string | undefined): PaymentRoute {
+  return id === route.methodId ? route : resolveDefaultRoute(methods, id);
 }
 
 /** 校验一条路由：methodId/viaMethodId/fundingMethodId 不能错位、缺失依赖或重复自指 */
@@ -391,141 +372,167 @@ export function methodWithLast4(m: Pick<PaymentMethod, 'name' | 'last4'>, displa
   return m.last4 && !label.includes(m.last4) ? `${label} •••• ${m.last4}` : label;
 }
 
-export interface TopologyRoles {
-  /** 是否存在任意 3 跳链路（触发自适应 4 列拓扑：资金池 → 支付钱包 → 应用商店 → 活跃订阅） */
-  hasThreeHop: boolean;
-  /** 第 1 列「资金池 / 资金来源」：所有终端卡、钱包内置子资金池，以及未挂上游卡的独立/兜底型钱包与商店账户 */
-  sourceIds: Set<string>;
-  /** 4 列模式下的第 2 列「支付钱包」：位于资金池与应用商店之间（或作为钱包层中转）的通道 */
-  walletIds: Set<string>;
-  /** 第 2 列（3 列模式）或第 3 列（4 列模式）「支付通道 / 应用商店」 */
-  channelIds: Set<string>;
-  /** 兼容工具：将任意中转节点追溯到对应的第 1 列根资金来源（无活跃链路时仅参考 defaultFundingId） */
-  sourceRootOf: (id: string) => string | undefined;
+/** 路径上的一站：钱包与它里面的余额合成一站，一个账户只出现一次 */
+export interface PathStop<T> {
+  method: T;
+  /** 钱从这个钱包里的哪一项出 */
+  pocket?: T;
+}
+
+type Named = Pick<PaymentMethod, 'id' | 'name' | 'last4' | 'parentId'>;
+
+/** 把入口、途经钱包、最终来源收成路径：来源就在前一站的钱包里时并进那一站 */
+export function pathStops<T extends Pick<PaymentMethod, 'id' | 'parentId'>>(entry: T, via?: T, funding?: T): PathStop<T>[] {
+  const stops: PathStop<T>[] = [{ method: entry }];
+  for (const m of [via, funding]) {
+    const last = stops[stops.length - 1];
+    if (!m || m.id === last.method.id) continue;
+    if (m.parentId === last.method.id) last.pocket = m;
+    else stops.push({ method: m });
+  }
+  return stops;
+}
+
+/** 一站的名字：「微信支付 零钱」「Visa •••• 4821」；余额名里已带钱包名（PayPal 余额）时不重复 */
+export function stopLabel<T extends Named>(stop: PathStop<T>): string {
+  const { method, pocket } = stop;
+  if (!pocket) return methodWithLast4(method);
+  return pocket.name.includes(method.name) ? pocket.name : `${method.name} ${pocket.name}`;
+}
+
+/** 单独提到一个支付方式时的名字：钱包里的余额带上钱包名 */
+export function methodLabel<T extends Named>(methods: readonly T[], m: T): string {
+  const parent = parentWalletOf(methods, m);
+  return stopLabel(parent ? { method: parent, pocket: m } : { method: m });
+}
+
+export function routeStops<T extends Pick<PaymentMethod, 'id' | 'parentId'>>(methods: readonly T[], route: PaymentRoute): PathStop<T>[] {
+  const found = routeHops(route)
+    .map((id) => methods.find((m) => m.id === id))
+    .filter((m): m is T => !!m);
+  if (!found.length) return [];
+  // 只记了零钱、没记钱包时补上它的钱包
+  const parent = found.length === 1 ? parentWalletOf(methods as readonly (T & { parentId?: string })[], found[0]) : undefined;
+  if (parent) return [{ method: parent, pocket: found[0] }];
+  return pathStops(found[0], found.length > 2 ? found[1] : undefined, found.length > 1 ? found[found.length - 1] : undefined);
+}
+
+/** 整条路径写成一行：国区 App Store › 微信支付 零钱 */
+export function routeLabel<T extends Named>(methods: readonly T[], route: PaymentRoute): string {
+  return routeStops(methods, route).map(stopLabel).join(' › ');
+}
+
+/** 选定入口后「钱从哪里出」的一个选项；route 是选中后的完整路径 */
+export interface SourceOption {
+  key: string;
+  route: PaymentRoute;
+  /** 用哪个支付方式的图标与名字 */
+  id: string;
+  /** 经哪个钱包（选项按它分组） */
+  via?: string;
+}
+
+export const routeKey = (route: PaymentRoute): string => routeHops(route).join('>');
+
+/**
+ * 入口可选的扣款来源，一次选到底：账户自己、钱包里的各项余额、银行卡，应用商店还可以经某个钱包再到余额或卡。
+ * 直接刷卡没有「来源」可选，返回空。current 不在常规选项里（旧数据、少见组合）时补在最后，保证当前值总能显示。
+ */
+export function sourceOptions<T extends MethodRef & Pick<PaymentMethod, 'balance'>>(
+  methods: readonly T[],
+  entryId: string | undefined,
+  current?: PaymentRoute,
+): SourceOption[] {
+  const entry = methods.find((m) => m.id === entryId);
+  if (!entry || !isChannelMethod(entry)) return [];
+  const out: SourceOption[] = [];
+  const add = (route: PaymentRoute, id: string, via?: string) => {
+    const key = routeKey(route);
+    if (!out.some((o) => o.key === key)) out.push({ key, route: normalizeRoute(route), id, ...(via ? { via } : {}) });
+  };
+  const cards = (first?: string) => {
+    const list = methods.filter((m) => !m.parentId && !isChannelKind(m.kind));
+    return first ? [...list.filter((m) => m.id === first), ...list.filter((m) => m.id !== first)] : list;
+  };
+  for (const p of subPocketsOf(methods, entry.id)) add({ methodId: entry.id, fundingMethodId: p.id }, p.id);
+  for (const c of cards(entry.defaultFundingId)) add({ methodId: entry.id, fundingMethodId: c.id }, c.id);
+  if (isStoreKind(entry.kind)) {
+    for (const w of methods.filter((m) => m.id !== entry.id && isChannelMethod(m) && !isStoreKind(m.kind))) {
+      const pockets = subPocketsOf(methods, w.id);
+      if (!pockets.length && (w.balance != null || !w.defaultFundingId)) add({ methodId: entry.id, fundingMethodId: w.id }, w.id, w.id);
+      for (const p of pockets) add({ methodId: entry.id, viaMethodId: w.id, fundingMethodId: p.id }, p.id, w.id);
+      for (const c of cards(w.defaultFundingId)) add({ methodId: entry.id, viaMethodId: w.id, fundingMethodId: c.id }, c.id, w.id);
+    }
+  }
+  if (current?.methodId === entry.id) {
+    const clean = normalizeRoute(current);
+    const end = terminalFundingId(clean);
+    if (end && end !== entry.id && methods.some((m) => m.id === end)) add(clean, end, clean.viaMethodId);
+  }
+  add({ methodId: entry.id }, entry.id);
+  return out;
+}
+
+/** 应用商店：里面可以绑卡，也可以绑另一个钱包 */
+export const isStoreKind = (kind: MethodKind) => kind === 'appstore' || kind === 'googleplay';
+
+/**
+ * 只是过一道手的渠道：自己没有记余额、里面也没有单列的余额，钱都从别处扣。
+ * 有订阅直接停在它身上（没指定来源）时不算，它就是目前所知的出钱处。
+ */
+export function isPassThrough(methods: readonly PaymentMethod[], m: PaymentMethod, routes: readonly PaymentRoute[]): boolean {
+  if (!isChannelMethod(m) || m.balance != null || subPocketsOf(methods, m.id).length) return false;
+  const used = routes.map(routeHops).filter((hops) => hops.includes(m.id));
+  if (used.some((hops) => hops[hops.length - 1] === m.id)) return false;
+  return used.length > 0 || (!!m.defaultFundingId && methods.some((x) => x.id === m.defaultFundingId));
+}
+
+const fromHops = (hops: readonly string[]): PaymentRoute =>
+  normalizeRoute({
+    methodId: hops[0],
+    viaMethodId: hops.length > 2 ? hops[1] : undefined,
+    fundingMethodId: hops.length > 1 ? hops[hops.length - 1] : undefined,
+  });
+
+/** 渠道 behind.methodId 改从别处扣：它之前的部分不变，之后换成 behind 的。路径不经过这个渠道时返回 undefined */
+export function rerouteChannel(route: PaymentRoute, behind: PaymentRoute): PaymentRoute | undefined {
+  const hops = routeHops(route);
+  const at = behind.methodId ? hops.indexOf(behind.methodId) : -1;
+  return at < 0 ? undefined : fromHops([...hops.slice(0, at), ...routeHops(behind)]);
 }
 
 /**
- * 按账本里的真实资金流向划分每个支付方式的拓扑语义角色（严格满足各列互斥、每个节点至多出现一次）：
- * - 子资金池（parentId 非空）与终端银行/虚拟卡永远锚定在最左列「资金池」；
- * - 存在 3 跳链路 [store, wallet, pool] 时自动启用 4 语义列：
- *   - walletIds 承接中间层钱包（viaMethodId）及所有钱包/卡包类通道（wechat / alipay / paypal / applepay，且本身有上游资金池）；
- *   - channelIds 承接外层应用商店/签约平台（appstore / googleplay 等）；
- * - 无 3 跳链路时保持紧凑 3 语义列（walletIds 为空，所有中转通道留在 channelIds）；
- * - 未绑定任何上游资金池、也没有启用子池的独立钱包/商店直接留在 sourceIds，杜绝节点分裂重复。
+ * 出钱的 fromId 换成 toId，途经的商店和钱包尽量不变：微信支付里的零钱换成银行卡，仍是微信支付刷那张卡；
+ * 换成另一个钱包或它的余额时，原来的钱包随之换掉。最终不是从 fromId 出钱时返回 undefined。
  */
-export function classifyTopologyRoles(methods: readonly MethodRef[], activeRoutes: readonly PaymentRoute[]): TopologyRoles {
-  const byId = new Map(methods.map((m) => [m.id, m]));
-  const hasChildren = new Set<string>();
-  for (const m of methods) {
-    if (m.parentId && byId.has(m.parentId)) hasChildren.add(m.parentId);
+export function replaceSource(methods: readonly MethodRef[], route: PaymentRoute, fromId: string, toId: string): PaymentRoute | undefined {
+  if (terminalFundingId(route) !== fromId) return undefined;
+  const to = methods.find((m) => m.id === toId);
+  if (!to) return undefined;
+  const parent = parentWalletOf(methods, to);
+  const tail = parent ? [parent.id, to.id] : routeHops(resolveDefaultRoute(methods, to.id));
+  const kept = routeHops(route).slice(0, -1);
+  if (parent || isChannelMethod(to)) {
+    const last = methods.find((m) => m.id === kept[kept.length - 1]);
+    if (last && !isStoreKind(last.kind)) kept.pop();
   }
-
-  const hasActiveUpstream = new Set<string>();
-  const activeUpstreamOf = new Map<string, string>();
-  const viaLayerIds = new Set<string>();
-  const storeLayerIds = new Set<string>();
-  const fundsOtherChannel = new Set<string>();
-  const hasConfiguredUpstream = new Set<string>();
-  let hasThreeHop = false;
-
-  for (const raw of activeRoutes) {
-    const r = normalizeRoute(raw);
-    if (!r.methodId || !byId.has(r.methodId)) continue;
-    const fundingValid = !!r.fundingMethodId && byId.has(r.fundingMethodId);
-    const viaValid = !!r.viaMethodId && byId.has(r.viaMethodId);
-    if (viaValid && fundingValid) {
-      hasThreeHop = true;
-      storeLayerIds.add(r.methodId);
-      viaLayerIds.add(r.viaMethodId!);
-      hasActiveUpstream.add(r.methodId);
-      hasActiveUpstream.add(r.viaMethodId!);
-      if (!activeUpstreamOf.has(r.methodId)) activeUpstreamOf.set(r.methodId, r.viaMethodId!);
-      if (!activeUpstreamOf.has(r.viaMethodId!)) activeUpstreamOf.set(r.viaMethodId!, r.fundingMethodId!);
-      fundsOtherChannel.add(r.viaMethodId!);
-      fundsOtherChannel.add(r.fundingMethodId!);
-    } else if (fundingValid) {
-      hasActiveUpstream.add(r.methodId);
-      if (!activeUpstreamOf.has(r.methodId)) activeUpstreamOf.set(r.methodId, r.fundingMethodId!);
-      fundsOtherChannel.add(r.fundingMethodId!);
-    }
-  }
-
-  for (const m of methods) {
-    if (m.parentId) continue; // 子池的 defaultFundingId 仅作余额顺延兜底，不把子池变成中转通道
-    if (!m.defaultFundingId || m.defaultFundingId === m.id || !byId.has(m.defaultFundingId)) continue;
-    hasConfiguredUpstream.add(m.id);
-    fundsOtherChannel.add(m.defaultFundingId);
-    // 若配置了 3 跳默认链路（如 国区 App Store → 微信支付 → 招行卡/零钱通），即使暂时 0 活跃订阅也识别 3 跳角色
-    const mid = byId.get(m.defaultFundingId);
-    if (mid && !mid.parentId && isChannelKind(mid.kind) && mid.defaultFundingId && byId.has(mid.defaultFundingId)) {
-      hasThreeHop = true;
-      storeLayerIds.add(m.id);
-      viaLayerIds.add(mid.id);
-    }
-  }
-
-  const sourceIds = new Set<string>();
-  const walletIds = new Set<string>();
-  const channelIds = new Set<string>();
-
-  for (const m of methods) {
-    // 内部子资金池永远锚定在最左列「资金池」
-    if (m.parentId && byId.has(m.parentId)) {
-      sourceIds.add(m.id);
-      continue;
-    }
-    const isPassThrough =
-      hasChildren.has(m.id) || viaLayerIds.has(m.id) || hasActiveUpstream.has(m.id) || (hasConfiguredUpstream.has(m.id) && !fundsOtherChannel.has(m.id));
-
-    if (!isPassThrough) {
-      sourceIds.add(m.id);
-      continue;
-    }
-    if (hasThreeHop) {
-      const isWalletRole =
-        viaLayerIds.has(m.id) || (!storeLayerIds.has(m.id) && (hasChildren.has(m.id) || ['wechat', 'alipay', 'paypal', 'applepay'].includes(m.kind)));
-      if (isWalletRole) walletIds.add(m.id);
-      else channelIds.add(m.id);
-    } else {
-      channelIds.add(m.id);
-    }
-  }
-
-  const sourceRootOf = (id: string): string | undefined => {
-    if (sourceIds.has(id)) return id;
-    const seen = new Set<string>([id]);
-    let cur = activeUpstreamOf.get(id) ?? byId.get(id)?.defaultFundingId;
-    while (cur && !seen.has(cur)) {
-      seen.add(cur);
-      if (sourceIds.has(cur)) return cur;
-      cur = activeUpstreamOf.get(cur) ?? byId.get(cur)?.defaultFundingId;
-    }
-    return undefined;
-  };
-
-  return { hasThreeHop, sourceIds, walletIds, channelIds, sourceRootOf };
+  return fromHops([...kept, ...tail].slice(0, 3));
 }
 
-/** 判断账本里是否存在多层支付关系（有任一子资金池、订阅路由、历史或通道默认配置） */
-export function hasPaymentChains(
-  methods: readonly Pick<PaymentMethod, 'parentId' | 'defaultFundingId'>[],
-  subscriptions: readonly Pick<Subscription, 'viaMethodId' | 'fundingMethodId' | 'paymentHistory' | 'phases' | 'payments'>[],
-): boolean {
-  if (methods.some((m) => !!m.defaultFundingId || !!m.parentId)) return true;
-  for (const s of subscriptions) {
-    if (s.fundingMethodId || s.viaMethodId || s.paymentHistory?.some((p) => !!p.fundingMethodId || !!p.viaMethodId)) return true;
-    if (s.payments?.some((p) => !!p.fundingMethodId || !!p.viaMethodId)) return true;
-    if (
-      s.phases?.some(
-        (ph) =>
-          !!ph.fundingMethodId ||
-          !!ph.viaMethodId ||
-          ph.paymentHistory?.some((p) => !!p.fundingMethodId || !!p.viaMethodId) ||
-          ph.payments?.some((p) => !!p.fundingMethodId || !!p.viaMethodId),
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
+/** 让 entry 的默认来源正好是 route 时 defaultFundingId 该写什么；写不出来（钱包自己的默认来源不同）时返回 undefined */
+export function defaultFundingFor(methods: readonly MethodRef[], route: PaymentRoute): string | null | undefined {
+  const clean = normalizeRoute(route);
+  if (!clean.fundingMethodId) return null;
+  // 现在的设置已经能得出这条路径时保持不变
+  const cur = methods.find((m) => m.id === clean.methodId)?.defaultFundingId;
+  return [cur, clean.fundingMethodId, clean.viaMethodId].find(
+    (id) =>
+      id &&
+      routeKey(
+        resolveDefaultRoute(
+          methods.map((m) => (m.id === clean.methodId ? { ...m, defaultFundingId: id } : m)),
+          clean.methodId,
+        ),
+      ) === routeKey(clean),
+  );
 }

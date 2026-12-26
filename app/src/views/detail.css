@@ -1166,6 +1166,22 @@
   align-items: flex-start;
   text-align: left;
 }
+/* 支付方式写整条路径，独占一行 */
+.dt-about-grid .dt-route {
+  grid-column: 1 / -1;
+}
+.dt-about-grid .dt-route:has(.dt-link) dd {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.dt-route-from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-weight: 400;
+  line-height: 1.6;
+}
 .dt-oc-reason {
   margin: 0 0 4px !important;
   color: var(--label-2);

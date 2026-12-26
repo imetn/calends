@@ -364,7 +364,9 @@ function shapeIssues(s: Subscription): Array<[key: string, error: string]> {
         add('payment.currency', [pay.date, pay.currency, p.currency], t('core.subError.paymentCurrency'));
       if (pay?.fundingMethodId != null || pay?.viaMethodId != null) {
         const effMethod = pay.methodId ?? paymentRouteAt(p, pay.date).methodId;
-        if (paymentRouteError({ methodId: effMethod, viaMethodId: pay.viaMethodId, fundingMethodId: pay.fundingMethodId })) {
+        // 来源写成入口自身：这一笔由入口自己出钱，不沿用所在阶段的来源
+        const own = !!effMethod && pay.fundingMethodId === effMethod && pay.viaMethodId == null;
+        if (!own && paymentRouteError({ methodId: effMethod, viaMethodId: pay.viaMethodId, fundingMethodId: pay.fundingMethodId })) {
           add(
             pay.viaMethodId != null ? 'payment.viaMethodId' : 'payment.fundingMethodId',
             [pay.date, effMethod, pay.viaMethodId, pay.fundingMethodId],
@@ -1980,6 +1982,7 @@ function rawCharges(s: Subscription, from: string, to: string, today: string): C
         note: p.note,
         ...(p.serviceDate ? { serviceDate: p.serviceDate } : {}),
         ...(p.methodId ? { methodId: p.methodId } : {}),
+        ...(p.viaMethodId ? { viaMethodId: p.viaMethodId } : {}),
         ...(p.fundingMethodId ? { fundingMethodId: p.fundingMethodId } : {}),
         ...(p.funding?.length ? { funding: p.funding } : {}),
       }));
@@ -3558,6 +3561,17 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
   }
 
   return result;
+}
+
+/** 从今天起 days 天内余额最多会差多少（账户币种）；够用或算不出时为 0 */
+export function shortWithin(r: Runway, today: string, days: number): number {
+  const until = addDays(today, days);
+  let low = r.current;
+  for (const c of r.forecast) {
+    if (c.date > until) break;
+    low = Math.min(low, c.balanceAfter);
+  }
+  return Number.isFinite(low) && low < -0.005 ? -low : 0;
 }
 
 export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {

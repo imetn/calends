@@ -43,9 +43,8 @@
     "period": "契約期間",
     "present": "現在",
     "endedUnknown": "終了済み・終了日不明",
-    "fundingRoute": "決済ルート",
-    "fundingVia": "{channel} → {card}",
-    "routeHistory": "カード切替履歴"
+    "routeHistory": "変更履歴",
+    "changeRoute": "支払い方法を変更"
   },
   "up": {
     "planned": "変更予定\n未確定",

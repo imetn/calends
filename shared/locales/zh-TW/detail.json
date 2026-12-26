@@ -43,9 +43,8 @@
     "period": "訂閱期間",
     "present": "至今",
     "endedUnknown": "已停用，日期未知",
-    "fundingRoute": "扣款鏈路",
-    "fundingVia": "{channel} → {card}",
-    "routeHistory": "換綁紀錄"
+    "routeHistory": "更換紀錄",
+    "changeRoute": "更換付款方式"
   },
   "up": {
     "planned": "計畫變更\n尚未確定",

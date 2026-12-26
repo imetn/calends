@@ -43,9 +43,8 @@
     "period": "구독 기간",
     "present": "현재",
     "endedUnknown": "종료됨, 종료일 미상",
-    "fundingRoute": "결제 경로",
-    "fundingVia": "{channel} → {card}",
-    "routeHistory": "카드 변경 이력"
+    "routeHistory": "변경 기록",
+    "changeRoute": "결제 수단 변경"
   },
   "up": {
     "planned": "변경 예정\n미확정",

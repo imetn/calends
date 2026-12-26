@@ -1,13 +1,7 @@
 {
   "title": "Cüzdan",
-  "sub": {
-    "one": "{count} ödeme yöntemi",
-    "other": "{count} ödeme yöntemi"
-  },
-  "subDrag": {
-    "one": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin",
-    "other": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin"
-  },
+  "sub": { "one": "{count} ödeme yöntemi", "other": "{count} ödeme yöntemi" },
+  "subDrag": { "one": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin", "other": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin" },
   "add": "Ekle",
   "orderSaved": "Sıralama kaydedildi",
   "runwayGroup": "Bakiye ömrü",
@@ -16,50 +10,31 @@
   "unassigned": "Ödeme yöntemi gerekli\n{count}",
   "runway": {
     "drain": "Ayda yaklaşık {amount}",
-    "scale": {
-      "today": "Bugün",
-      "m3": "3 ay",
-      "m6": "6 ay",
-      "m9": "9 ay",
-      "y1": "1 yıl"
-    },
+    "scale": { "today": "Bugün", "m3": "3 ay", "m6": "6 ay", "m9": "9 ay", "y1": "1 yıl" },
     "noSubs": "Bağlı ücretli abonelik yok.",
     "shortNow": "{date} tarihindeki {name} ödemesi ({amount}) için yetmiyor ({rel}). Tam bir yıl yetmesi için {topup} yükleyin.",
     "shortLater": "{periods} karşılar, ardından {date} tarihindeki {name} ödemesinden önce biter ({rel}). Tam bir yıl yetmesi için {topup} yükleyin.",
     "ok": "Önümüzdeki 3 yıla yeter; {periods} karşılar.",
-    "periods": {
-      "one": "{count} ödeme",
-      "other": "{count} ödeme"
-    },
+    "periods": { "one": "{count} ödeme", "other": "{count} ödeme" },
     "projFoot": "Sonraki ödemeler karşılanmayacak. Tam bir yıl yetmesi için {amount} yükleyin.",
-    "depletes": "Bakiye {date} ({rel}) tarihinde {name} ile tükenir, ardından {card} kullanılır.",
-    "depletesShort": "{date} biter, {card} geçer",
-    "viaTag": "{name} üzerinden",
-    "splitNote": "{covered} kanal bakiyesinden",
-    "spillToNote": "Bakiye bitti; {amount} {card} kartından çekildi",
-    "skipsWhole": "{date} ({rel}) tarihinde {name} için bakiye yetersiz; tutarın tamamı {card} üzerinden çekilecek (bakiye korunur)."
+    "depletes": "Bakiye {date} ({rel}) tarihindeki {name} ödemesine kadar yeter; sonrası {card} ile ödenir.",
+    "depletesShort": "{date} itibarıyla {card}",
+    "splitNote": "Bakiyeden {covered}",
+    "spillToNote": "Bakiye bitti; {amount} {card} ile",
+    "skipsWhole": "{date} ({rel}) tarihindeki {name} bakiyeyi aşıyor; tamamı {card} ile ödenir, bakiye değişmez.",
+    "viaTag": "{name} üzerinden"
   },
   "card": {
     "cashback": "%{pct} iade",
     "balance": "Bakiye",
     "monthlySpend": "Aylık",
-    "subs": {
-      "one": "{count} abonelik",
-      "other": "{count} abonelik"
-    },
+    "subs": { "one": "{count} abonelik", "other": "{count} abonelik" },
     "noCharges": "Ödeme yok",
-    "periodsLeft": {
-      "one": "{count} ödeme kaldı",
-      "other": "{count} ödeme kaldı"
-    },
+    "periodsLeft": { "one": "{count} ödeme kaldı", "other": "{count} ödeme kaldı" },
     "low": "Yetersiz",
     "enough": "Yeterli",
     "noBalance": "Bakiye belirtilmedi",
-    "viaChannel": "Kanal üzerinden",
-    "defaultFunding": "Varsayılan {name}",
-    "fundingCount": "{count} kaynak kart",
-    "viaCount": "{count} kanal üzerinden",
-    "fundedBy": "Kart {name}"
+    "from": "{name} üzerinden tahsil edilir"
   },
   "sheet": {
     "topup": "Yükle / bakiyeyi düzelt",
@@ -70,17 +45,9 @@
     "projection": "Yaklaşan ödemeler",
     "forfeit": "Süre sonunda yanar",
     "linked": "Bağlı abonelikler\n{count}",
+    "passing": "Buradan geçer, başka yerden ödenir\n{count}",
     "none": "Yok",
-    "notes": "Notlar",
-    "defaultFunding": "Varsayılan kaynak kart",
-    "fundingCards": "Bağlı kaynak kartlar",
-    "viaChannel": "{name} üzerinden",
-    "directSubs": "Doğrudan ödemeler\n{count}",
-    "channelSubs": "{name} üzerinden\n{count}",
-    "selfFunded": "Yalnızca bakiye",
-    "rebind": "Kaynak kartı değiştir",
-    "rebindAction": "Değiştir",
-    "unlinkedCard": "Bağlı kart yok"
+    "notes": "Notlar"
   },
   "topup": {
     "toastAdd": "Yükleme kaydedildi",
@@ -145,20 +112,15 @@
     "nextCharge": "{date} tarihli {name} ({amount}) da bu bakiyeden çekilecek, geriye {after} kalacak. Zaten çekildiyse önce kaydedin.",
     "todayIncluded": "Bugünkü {name} ({amount}) bu bakiyeye dahil sayılır. Henüz çekilmediyse yarın güncelleyin.",
     "lowAlert": "Düşük bakiye uyarısı",
-    "lowAlertOpt": {
-      "one": "{count} gün önce",
-      "other": "{count} gün önce"
-    },
+    "lowAlertOpt": { "one": "{count} gün önce", "other": "{count} gün önce" },
     "lowAlertAria": "Bakiye uyarısı",
     "notes": "Notlar",
-    "defaultFunding": "Varsayılan kaynak kart",
-    "defaultFundingNone": "Yok",
-    "defaultFundingFoot": "Bu kanal seçildiğinde otomatik doldurulur; her abonelik yine farklı kart seçebilir.",
-    "shortfallMode": "Bakiye yetersizse",
-    "shortfallSplit": "Farkı karttan çek",
-    "shortfallWhole": "Tamamını karttan çek",
-    "shortfallFoot": "Farkı çekme önce bakiyeyi bitirip kalanı karta yansıtır (App Store / PayPal gibi). Tamamını çekme bakiyeye dokunmadan tüm tutarı karttan alır.",
-    "syncSubs": "Bu kanaldaki {count} aktif aboneliği de güncelle"
+    "sourceFoot": "Yeni abonelik bu yöntemi seçtiğinde otomatik gelir. Her abonelik için başka kaynak seçilebilir.",
+    "shortfallMode": "Bakiye yetmezse",
+    "shortfallSplit": "Yalnızca fark",
+    "shortfallWhole": "Tamamı",
+    "shortfallFoot": "“Yalnızca fark” önce bakiyeyi kullanır, kalanı ödeme kaynağından alır. “Tamamı” bakiyeye dokunmaz, tümünü ödeme kaynağından alır.",
+    "syncSubs": { "one": "Bunu kullanan {count} aboneliği de değiştir", "other": "Bunu kullanan {count} aboneliği de değiştir" }
   },
   "logo": {
     "uploaded": "Yüklendi",
@@ -172,90 +134,58 @@
   },
   "delete": {
     "title": "“{name}” sil",
-    "usedBy": {
-      "one": "{count} abonelik bu ödeme yöntemini kullanıyor.",
-      "other": "{count} abonelik bu ödeme yöntemini kullanıyor."
-    },
-    "usedInHistory": {
-      "one": "{count} abonelik daha geçmişinde bunu kullandı.",
-      "other": "{count} abonelik daha geçmişinde bunu kullandı."
-    },
+    "usedBy": { "one": "{count} abonelik bu ödeme yöntemini kullanıyor.", "other": "{count} abonelik bu ödeme yöntemini kullanıyor." },
+    "usedInHistory": { "one": "{count} abonelik daha geçmişinde bunu kullandı.", "other": "{count} abonelik daha geçmişinde bunu kullandı." },
     "isDefault": "Yeni abonelikler için varsayılan ödeme yöntemidir.",
     "moveTo": "Referansları taşı",
     "clear": "Temizle (ödeme yöntemi yok)",
     "clearHint": "Bunu kullanan planların ödeme yöntemi olmaz; buna kaydedilen ödemeler planlarını izler. Bunu içeren bölünmüş ödemeler artık bölünmez.",
-    "usedAsFunding": "{count} abonelik bunu kaynak kart olarak kullanıyor.",
-    "usedAsDefaultFunding": "{count} kanal bunu varsayılan kaynak kart olarak kullanıyor."
+    "usedAsFunding": {
+      "one": "{count} abonelik başka bir ödeme yöntemi üzerinden buradan ödeniyor.",
+      "other": "{count} abonelik başka ödeme yöntemleri üzerinden buradan ödeniyor."
+    },
+    "usedAsDefaultFunding": { "one": "{count} ödeme yöntemi normalde buradan ödeniyor.", "other": "{count} ödeme yöntemi normalde buradan ödeniyor." }
   },
-  "view": {
+  "flow": {
+    "title": "Para nereye gidiyor",
+    "hint": "Bant ne kadar genişse aylık ödeme o kadar yüksektir. Renk, sonunda ödeyen hesabı gösterir; çizgiler bakiyenin yetmediği anlamına gelir.\nTüm yolu görmek için üzerine gelin veya dokunun.",
+    "accounts": { "one": "{count} ödeyen hesap", "other": "{count} ödeyen hesap" },
+    "through": "Aktarır",
+    "share": "Toplamın %{pct} kadarı",
     "cards": "Kartlar",
-    "chains": "Zincirler"
+    "wallets": "Cüzdanlar",
+    "stores": "Uygulama mağazaları",
+    "subs": "Abonelikler",
+    "idle": "Henüz kullanılmıyor",
+    "need": "30 gün içinde {amount} gerekli",
+    "short": "{date} itibarıyla yetersiz",
+    "ownFirst": "Önce {amount} bakiye"
   },
   "rebind": {
-    "title": "Kaynak kartı değiştir",
-    "target": "Yeni kaynak kart",
-    "effective": "Başlangıç tarihi",
-    "effectiveHint": "Önceki ödemeler eski kartta kalır; yalnızca bu tarihten itibaren yeni karta geçer.",
-    "updateDefault": "{name} için varsayılan kaynak kart olarak da ayarla",
-    "subs": "Değiştirilecek abonelikler\n{count}",
-    "none": "Değiştirilecek aktif abonelik yok",
-    "submit": "{count} aboneliği değiştir",
-    "saved": "{count} abonelik güncellendi",
-    "updateChannels": "{count} kanalın varsayılan kaynak kartını da güncelle",
-    "modeSource": "Kaynağı değiştir",
-    "modeChannel": "Kart bağla"
-  },
-  "chain": {
-    "cards": "Ödeme kaynakları",
-    "standalone": "Bağımsız hesaplar",
-    "direct": "Doğrudan",
-    "empty": "Henüz iki katmanlı ödeme zinciri yok.\nApp Store, Apple Pay, WeChat veya PayPal ile ödenen bir aboneliği düzenleyip kaynak kart seçin.",
-    "title": "Ödeme topolojisi",
-    "modeGraph": "Harita",
-    "modeList": "Liste",
-    "colCards": "Ödeme kaynakları",
-    "colChannels": "Kanallar",
-    "colSubs": "Abonelikler",
-    "kpiSpend": "Aylık harcama",
-    "kpiTopology": "Ödeme topolojisi",
-    "kpiTopologySub": "{cards} kaynak / {channels} kanal",
-    "kpiSubsSplit": "{via} kanal üzerinden / {direct} doğrudan",
-    "kpiBuffer": "Kanal bakiye tamponu",
-    "kpiBufferNone": "Yalnızca geçiş",
-    "kpiGap30": "30 günlük yükleme radarı",
-    "kpiGapCount": "{count} hesapta bakiye eksik",
-    "kpiGapSafe": "Yeterli",
-    "kpiGapSafeSub": "30 günde açık yok",
-    "kpiGapUnset": "Bakiye takip edilmiyor",
-    "needTopup": "30g açık {amount}",
-    "hintHover": "Zinciri izlemek için düğümün üzerine gelin; detay için tıklayın",
-    "bindCard": "Kart bağla",
-    "directTag": "{count} doğrudan",
-    "viaTag": "{count} kanal",
-    "directCards": "{count} kaynak",
-    "colWallets": "Cüzdanlar",
-    "colStores": "Uygulama mağazaları",
-    "pocketsExpand": "Havuzları aç",
-    "pocketsMerge": "Cüzdana göre birleştir",
-    "poolGroup": "{name} havuzları"
+    "title": "Ödeme kaynağını değiştir",
+    "target": "Yeni kaynak",
+    "updateDefault": "{name} için bundan sonra bu kaynağı kullan",
+    "updateChannels": {
+      "one": "Normalde buradan ödenen {count} ödeme yöntemini de güncelle",
+      "other": "Normalde buradan ödenen {count} ödeme yöntemini de güncelle"
+    },
+    "subs": "Değişecek abonelikler\n{count}",
+    "none": "Bunu kullanan etkin abonelik yok",
+    "submit": { "one": "{count} aboneliği değiştir", "other": "{count} aboneliği değiştir" },
+    "saved": { "one": "{count} abonelik değiştirildi", "other": "{count} abonelik değiştirildi" }
   },
   "pocket": {
-    "group": "Yerleşik havuzlar",
-    "parent": "Ana cüzdan",
-    "standalone": "Bağımsız hesap",
-    "role": "Havuz türü",
+    "group": "Bu cüzdandaki bakiyeler",
+    "parent": "Cüzdan",
+    "standalone": "Bir cüzdanda değil",
+    "role": "Tür",
+    "fallback": "Yetmezse şuradan öde",
+    "fallbackHint": "Yetmezse {card}",
+    "emptyHint": "WeChat Balance ve Mini Fund gibi ayrı izlediğiniz bakiyeleri ekleyin. Bağlı banka kartlarını ayrı kart olarak ekleyip ödeme kaynağı seçin.",
+    "addCustom": "Diğer bakiye",
+    "titleNew": "{parent} içine bakiye ekle",
     "roleStored": "Ön ödemeli bakiye",
     "roleCredit": "Kredi limiti",
-    "fallback": "Yetersiz bakiye yedeği",
-    "fallbackHint": "Yedek → {card}",
-    "fallbackFoot": "Bu alt havuzda bakiye yetmezse ödeme otomatik olarak seçilen sonraki kaynağa aktarılır.",
-    "emptyHint": "Bu cüzdan içindeki yerleşik havuzları ekleyin (bakiye, fon veya kredi). Harici banka kartlarını bağımsız kart olarak tutun.",
-    "addCustom": "Özel havuz",
-    "titleNew": "{parent} alt havuzu ekle",
-    "count": {
-      "one": "{count} alt havuz",
-      "other": "{count} alt havuz"
-    },
     "preset": {
       "wechatCash": "WeChat Bakiyesi",
       "wechatMiniFund": "Mini Fund",

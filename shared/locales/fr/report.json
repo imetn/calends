@@ -193,10 +193,7 @@
   "flow": {
     "title": "Flux d'argent",
     "showPercent": "Afficher les pourcentages",
-    "showAmount": "Afficher les montants",
-    "basisFunding": "Carte",
-    "basisChannel": "Canal",
-    "basisChain": "Chaîne"
+    "showAmount": "Afficher les montants"
   },
   "profile": {
     "title": "Répartition des dépenses",

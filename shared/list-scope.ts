@@ -43,15 +43,24 @@ export const listFundingMethod = (s: Subscription, today: string, methods: AppSt
   return id && methods.some((m) => m.id === id) ? id : undefined;
 };
 
-/** 按支付方式筛选：选「未指定」匹配主方式缺失；选某账户匹配整条 1–3 跳链路任一节点及该母钱包下的子资金池 */
+/**
+ * 一条订阅在支付方式筛选里归到哪几项：整条路径上的每个账户，途经的余额再加上它所属的钱包；入口缺失时归「未指定」。
+ * 选项旁的数字和筛选结果都用它，钱包的数不会比里面的余额还少。
+ */
+export function listMethodKeys(s: Subscription, today: string, methods: AppState['methods']): Set<string> {
+  const keys = new Set(listMethod(s, today, methods) === 'none' ? ['none'] : []);
+  for (const id of routeHops(paymentRouteAt(currentPhase(s, today), today))) {
+    const m = methods.find((x) => x.id === id);
+    if (!m) continue;
+    keys.add(id);
+    if (m.parentId) keys.add(m.parentId);
+  }
+  return keys;
+}
+
+/** 按支付方式筛选：路径上任何一站是它都算 */
 export function listMatchesMethod(s: Subscription, today: string, method: string, methods: AppState['methods']): boolean {
-  const primary = listMethod(s, today, methods);
-  if (method === 'none') return primary === 'none';
-  const route = paymentRouteAt(currentPhase(s, today), today);
-  const hops = routeHops(route);
-  if (hops.includes(method)) return true;
-  // 选母钱包（如微信支付）时同时匹配其下任意子资金池（零钱/零钱通/分付）
-  return hops.some((id) => methods.find((m) => m.id === id)?.parentId === method);
+  return listMethodKeys(s, today, methods).has(method);
 }
 export const listWords = (q: string | undefined) => (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
 

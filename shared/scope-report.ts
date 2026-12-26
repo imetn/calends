@@ -775,11 +775,8 @@ export interface SpendPiece {
   partial: FxTotal;
 }
 
-/** Resolve a spend piece's grouping method id by perspective: 'funding' attributes to the underlying card, 'channel' keeps the payment channel. */
-export function pieceMethodId(p: Pick<SpendPiece, 'methodId' | 'fundingMethodId'>, basis: 'funding' | 'channel' = 'channel'): string {
-  if (basis === 'funding') return p.fundingMethodId || p.methodId;
-  return p.methodId;
-}
+/** The card or balance a piece was finally paid from; '' when unassigned. Store and wallet charges count toward the source behind them. */
+export const pieceSourceId = (p: Pick<SpendPiece, 'methodId' | 'fundingMethodId'>): string => p.fundingMethodId || p.methodId;
 
 export interface SpendRank {
   sub: Subscription;

@@ -194,7 +194,10 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
   };
   const move = (pays: Payment[] | undefined, phaseFallbackMethod: string | undefined) =>
     pays?.map((x) => {
-      const mapped = remapRoute(x, phaseFallbackMethod);
+      // 来源写成入口自身的一笔（由入口自己出钱）：两个字段一起迁移，不能被当成重复清掉
+      const own = !!x.methodId && x.fundingMethodId === x.methodId;
+      const moved = x.methodId === id ? target : x.methodId;
+      const mapped = own ? { methodId: moved, viaMethodId: undefined, fundingMethodId: moved } : remapRoute(x, phaseFallbackMethod);
       let next: Payment =
         x.methodId === id ||
         x.viaMethodId === id ||

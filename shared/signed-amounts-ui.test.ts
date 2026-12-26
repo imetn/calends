@@ -238,7 +238,7 @@ test('Detail charge rows and annual totals show expenses/refunds consistently, i
     currencyTotals,
     ChargeMethods: () => null,
     chargeMethodIds: () => [],
-    chargeRouteRefs: () => [],
+    chargeRoutes: () => [],
     copyParts: (v: unknown) => v,
     addMonths,
   });
@@ -371,7 +371,7 @@ test('Detail charge history groups every year when one year has multiple rows, a
     currencyTotals,
     ChargeMethods: () => React.createElement('i', { 'data-pay': '' }),
     chargeMethodIds: () => [],
-    chargeRouteRefs: () => [],
+    chargeRoutes: () => [],
     copyParts: (v: unknown) => v,
   });
   const sub = {
@@ -663,7 +663,7 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     currencyTotals,
     ChargeMethods: empty,
     chargeMethodIds: () => [],
-    chargeRouteRefs: () => [],
+    chargeRoutes: () => [],
     wholeCurrencies,
     wholeOpts,
     YearLedger: yearLedger({ useState: React.useState, t: deps.t }),
@@ -1058,7 +1058,7 @@ test('Charges table retains original foreign currency and marks estimated FX cos
     currencyTotals,
     ChargeMethods: () => null,
     chargeMethodIds: () => [],
-    chargeRouteRefs: () => [],
+    chargeRoutes: () => [],
     copyParts: (v: unknown) => v,
     addMonths,
   });

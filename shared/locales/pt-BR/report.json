@@ -193,10 +193,7 @@
   "flow": {
     "title": "Fluxo de dinheiro",
     "showPercent": "Mostrar porcentagens",
-    "showAmount": "Mostrar valores",
-    "basisFunding": "Cartão",
-    "basisChannel": "Canal",
-    "basisChain": "Cadeia"
+    "showAmount": "Mostrar valores"
   },
   "profile": {
     "title": "Composição dos gastos",

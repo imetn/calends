@@ -131,7 +131,7 @@ test('分类色板：色值与 CSS 一致，旧自定义色与渐变换到最近
   const flow = readFileSync(new URL('../app/src/components/ReportCharts.tsx', import.meta.url), 'utf8');
   assert.match(flow, /c == null \|\| c\.startsWith\(OTHER\) \? 'var\(--gray-9\)'/);
   assert.match(flow, /lv === 0 \? null/);
-  assert.match(flow, /color\(r\.level === 0 \? r\.to : r\.from, 7\)/);
+  assert.match(flow, /fill: color\(r\.level === 0 \? r\.to : r\.from, 7\)/);
 });
 
 test('订阅地区卡：地球在上图例在下；金额只标在地球上（前五名与悬停地区），图例每个地区写占比，缺汇率不标占比', () => {

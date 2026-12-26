@@ -43,9 +43,8 @@
     "period": "Thời gian",
     "present": "nay",
     "endedUnknown": "Đã kết thúc; chưa rõ ngày",
-    "fundingRoute": "Chuỗi thanh toán",
-    "fundingVia": "{channel} → {card}",
-    "routeHistory": "Lịch sử đổi thẻ"
+    "routeHistory": "Lịch sử thay đổi",
+    "changeRoute": "Đổi phương thức thanh toán"
   },
   "up": {
     "planned": "Dự định thay đổi\nchưa xác nhận",

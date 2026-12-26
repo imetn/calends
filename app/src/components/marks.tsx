@@ -5,22 +5,8 @@ import type { ReactNode as ComponentChildren } from 'react';
 import { useState } from 'react';
 import { FLAGS } from '../display.ts';
 import type { CardNetwork, PaymentMethod, Perk, Subscription } from '../../../shared/types.ts';
-import {
-  bankOf,
-  BRANDS,
-  brandOf,
-  catColor,
-  catIcon,
-  faviconOf,
-  isDomainCat,
-  KIND_BG,
-  paletteColor,
-  methodLogo,
-  methodName,
-  methodRegion,
-  NETWORKS,
-} from '../derive.ts';
-import { methodWithLast4 } from '../../../shared/payment-chain.ts';
+import { bankOf, BRANDS, brandOf, catColor, catIcon, faviconOf, isDomainCat, KIND_BG, paletteColor, methodLogo, methodRegion, NETWORKS } from '../derive.ts';
+import { pathStops, stopLabel } from '../../../shared/payment-chain.ts';
 import { CatGlyph } from './CatGlyph.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { Icon } from './icons.tsx';
@@ -29,6 +15,8 @@ import { regionLabel } from '../region.ts';
 
 // ---------- 订阅图标：emoji > 图片 URL > 站点图标 > 渐变首字母 ----------
 export const failed = new Set<string>();
+/** 这次打开页面后加载成功过的图片：再次出现时不用等，也不闪首字母 */
+const loaded = new Set<string>();
 
 /** proxied：经 /api/img 同源中转，导出图片时画布不会被跨域图片污染 */
 type IconSub = Pick<Subscription, 'name' | 'icon' | 'url' | 'category'>;
@@ -74,14 +62,26 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
   const viaProxy = (u: string) => (isDataIcon(u) ? u : proxied && /^https?:/.test(u) ? base(`/api/img?u=${encodeURIComponent(u)}`) : base(u));
   const raw = [icon, faviconOf(sub.url)].find((u): u is string => tried >= 0 && !!u && !failed.has(viaProxy(u)));
   const src = raw && viaProxy(raw);
+  const letter = [...sub.name.replace(/^(域名|VPS)\s*/, '')][0]?.toUpperCase() ?? '?';
   if (src) {
     const fail = () => {
       failed.add(src);
       force((n) => n + 1);
     };
+    const done = () => {
+      if (loaded.has(src)) return;
+      loaded.add(src);
+      force((n) => n + 1);
+    };
     return (
       // 目录里的矢量标志（public/ai、public/brands/*.svg）是透明底，按站点图标那样放在白底上
       <span className={`ico ${raw === icon && !/^\/(ai\/|brands\/.*\.svg$)/.test(icon) ? 'app' : 'fav'}`} style={style}>
+        {/* 图还没到（网络慢、站点不回应）时先垫首字母，不留一块空白 */}
+        {!loaded.has(src) && (
+          <span className="ico-wait" aria-hidden="true">
+            {letter}
+          </span>
+        )}
         <img
           decoding="async"
           src={base(src)}
@@ -91,6 +91,7 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
           onLoad={(e) => {
             // Google 对未知域名返回 16px 的地球占位图
             if (raw !== icon && e.currentTarget.naturalWidth <= 16) fail();
+            else done();
           }}
           onError={fail}
           // 失败的图片（尤其是缓存里的）可能在监听器挂上之前就已报错：挂载时补查一次
@@ -101,7 +102,6 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
       </span>
     );
   }
-  const letter = [...sub.name.replace(/^(域名|VPS)\s*/, '')][0]?.toUpperCase() ?? '?';
   return (
     <span className="ico mono" style={style}>
       {letter}
@@ -124,44 +124,22 @@ export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name'
 /**
  * 支付方式胶囊：只讲「用什么付」。商店账户显示产品名（App Store、Google Play），用户起的账户名放在提示里；
  * 地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
- * 支持 2 跳（通道 → 资金池）与 3 跳（商店 → 钱包 → 资金池），悬停提示显示完整扣款链。
+ * 钱从别处出时后面接着写最后一站（App Store › •••• 4821、微信支付 › 零钱），中间经过的钱包放在提示里。
  */
-export function PayBadge({ m, via, funding, explicitName }: { m?: PaymentMethod; via?: PaymentMethod; funding?: PaymentMethod; explicitName?: boolean }) {
+export function PayBadge({ m, via, funding }: { m?: PaymentMethod; via?: PaymentMethod; funding?: PaymentMethod }) {
   if (!m) return <span className="pay none">{t('ui.method.none')}</span>;
   const store = m.kind === 'appstore' || m.kind === 'googleplay';
-  const end = funding && funding.id !== m.id ? funding : undefined;
-  const mid = via && end && via.id !== m.id && via.id !== end.id ? via : undefined;
-  const fullTitle =
-    mid && end
-      ? `${methodName(m)} → ${methodName(mid)} → ${methodWithLast4(end, methodName(end))}`
-      : end
-        ? t('detail.field.fundingVia', { channel: methodName(m), card: methodWithLast4(end, methodName(end)) })
-        : m.name;
-  const shortEnd = end ? (end.last4 ? `•••• ${end.last4}` : end.name) : undefined;
-  // 多商店账户或挂底卡时显示具体账号名（如 US Apple ID A），单商店且无底卡仍沿用简洁产品名
-  const primaryName = store && !end && !explicitName ? t(`core.methodKind.${m.kind}`) : m.name;
-  // 子资金池的母钱包正好是前一跳时（如 微信支付 → 零钱通），省略重复的母钱包图标，视觉更利落
-  const skipEndIcon = !!end && !!end.parentId && end.parentId === (mid?.id ?? m.id);
+  const stops = pathStops(m, via, funding);
+  const last = stops[stops.length - 1];
+  const end = last.pocket ?? last.method;
   return (
-    <span className={`pay ${end ? 'has-via' : ''}`} title={fullTitle}>
+    <span className="pay" title={stops.length > 1 || last.pocket ? stops.map(stopLabel).join(' › ') : m.name}>
       <MethodMark m={m} size={16} flag={false} />
-      <span className="pay-name">{primaryName}</span>
-      {mid && (
-        <span className="pay-via">
-          <span className="pay-arrow" aria-hidden="true">
-            →
-          </span>
-          <MethodMark m={mid} size={14} flag={false} />
-          <span className="pay-via-name">{mid.name}</span>
-        </span>
-      )}
-      {end && (
-        <span className="pay-via">
-          <span className="pay-arrow" aria-hidden="true">
-            →
-          </span>
-          {!skipEndIcon && <MethodMark m={end} size={14} flag={false} />}
-          <span className="pay-via-name">{shortEnd}</span>
+      <span className="pay-name">{store ? t(`core.methodKind.${m.kind}`) : m.name}</span>
+      {end.id !== m.id && (
+        <span className="pay-end">
+          {stops.length > 1 && <MethodMark m={last.method} size={14} flag={false} />}
+          {end.last4 ? `•••• ${end.last4}` : end.name}
         </span>
       )}
     </span>

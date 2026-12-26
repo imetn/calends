@@ -2,7 +2,7 @@ import { chargesTotal, convertedTotal, dueTotal, formatTotal, sumTotals, totalNo
 import { currentPhase } from '../../../../shared/billing.ts';
 import { CopyImageButton } from '../../components/CopyImageButton.tsx';
 import { DetailHead, DetailSheet, Panel, Prop } from '../../components/DetailKit.tsx';
-import { ChargeMethods, chargeRouteRefs, currencyTotals, YearLedger, YearMethods } from '../../components/YearLedger.tsx';
+import { ChargeMethods, chargeRoutes, currencyTotals, YearLedger, YearMethods } from '../../components/YearLedger.tsx';
 import { copyParts } from '../../components/copy.tsx';
 import { chargesBetween, cycleLabel, effectiveStatus, memberDues, nextCharge, isStopped, collectCurrencyOf } from '../../../../shared/billing.ts';
 import { bundleView } from '../../../../shared/bundle.ts';
@@ -252,7 +252,7 @@ export function CarSheet({
                     yearCells={(ys) => {
                       const yearApprox = ys.some((r) => chargeKnownEstimated(state, r.c, base));
                       return {
-                        second: <YearMethods routes={chargeRouteRefs(ys.map((r) => r.c))} state={state} />,
+                        second: <YearMethods routes={chargeRoutes(ys.map((r) => r.c))} state={state} />,
                         orig: copyParts(
                           currencyTotals(
                             ys,

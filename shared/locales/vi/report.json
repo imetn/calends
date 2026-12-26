@@ -186,10 +186,7 @@
   "flow": {
     "title": "Dòng tiền",
     "showPercent": "Hiển thị phần trăm",
-    "showAmount": "Hiển thị số tiền",
-    "basisFunding": "Thẻ",
-    "basisChannel": "Kênh",
-    "basisChain": "Chuỗi"
+    "showAmount": "Hiển thị số tiền"
   },
   "profile": {
     "title": "Cơ cấu chi tiêu",

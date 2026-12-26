@@ -82,6 +82,7 @@ test('compiled payment renders the whole new form including its unused delete ca
     'CurrencyTag',
     'Picker',
     'MethodPicker',
+    'SourceField',
   ])
     deps[name] = name;
   const PaymentSheet = new Function(...Object.keys({ ...fileStubs, ...deps }), code + ';return PaymentSheet;')(...Object.values({ ...fileStubs, ...deps }));
@@ -142,6 +143,7 @@ test('editing an early payment keeps its owning phase unassigned and saves witho
     'CurrencyTag',
     'Picker',
     'MethodPicker',
+    'SourceField',
   ])
     deps[name] = name;
   const source = readFileSync(new URL('../app/src/views/PaymentSheet.tsx', import.meta.url), 'utf8');
@@ -223,6 +225,7 @@ test('separate settlement payment preselects the oldest unpaid bills the amount 
     'CurrencyTag',
     'Picker',
     'MethodPicker',
+    'SourceField',
   ])
     deps[name] = name;
   const source = readFileSync(new URL('../app/src/views/PaymentSheet.tsx', import.meta.url), 'utf8');

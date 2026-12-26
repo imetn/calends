@@ -571,6 +571,7 @@ function editorRuntime(
       NumInput: 'NumInput',
       RegionSelect: 'RegionSelect',
       MethodPicker: 'MethodPicker',
+      SourceField: 'SourceField',
       ContactField: 'ContactField',
       PersonPicker: 'PersonPicker',
       ChangePanel: 'ChangePanel',

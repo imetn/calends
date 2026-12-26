@@ -1,11 +1,7 @@
 {
   "title": "Dompet",
-  "sub": {
-    "other": "{count} metode pembayaran"
-  },
-  "subDrag": {
-    "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan"
-  },
+  "sub": { "other": "{count} metode pembayaran" },
+  "subDrag": { "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan" },
   "add": "Tambah",
   "orderSaved": "Urutan disimpan",
   "runwayGroup": "Daya tahan saldo",
@@ -14,47 +10,31 @@
   "unassigned": "Perlu metode pembayaran\n{count}",
   "runway": {
     "drain": "Sekitar {amount}/bln",
-    "scale": {
-      "today": "Hari ini",
-      "m3": "3 bln",
-      "m6": "6 bln",
-      "m9": "9 bln",
-      "y1": "1 thn"
-    },
+    "scale": { "today": "Hari ini", "m3": "3 bln", "m6": "6 bln", "m9": "9 bln", "y1": "1 thn" },
     "noSubs": "Tidak ada langganan berbayar yang terhubung.",
     "shortNow": "Tidak cukup untuk {amount} {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "shortLater": "Cukup untuk {periods}, lalu habis sebelum {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "ok": "Cukup untuk 3 tahun ke depan, mencakup {periods}.",
-    "periods": {
-      "other": "{count} tagihan"
-    },
+    "periods": { "other": "{count} tagihan" },
     "projFoot": "Tagihan setelahnya tidak tercukupi. Top up {amount} agar cukup setahun penuh.",
-    "depletes": "Saldo habis saat {name} pada {date} ({rel}), lalu beralih ke {card}.",
-    "depletesShort": "Habis {date}, alih ke {card}",
-    "viaTag": "Lewat {name}",
-    "splitNote": "{covered} dari saldo kanal",
-    "spillToNote": "Saldo habis; {amount} ditagih ke {card}",
-    "skipsWhole": "Saldo tidak cukup untuk {name} pada {date} ({rel}); seluruh tagihan dialihkan ke {card} (saldo tetap utuh)."
+    "depletes": "Saldo cukup sampai {name} pada {date} ({rel}); setelah itu dibayar dari {card}.",
+    "depletesShort": "Dari {card} mulai {date}",
+    "splitNote": "{covered} dari saldo",
+    "spillToNote": "Saldo habis; {amount} dari {card}",
+    "skipsWhole": "{name} pada {date} ({rel}) melebihi saldo, jadi seluruh tagihan dibayar dari {card} dan saldo tidak berubah.",
+    "viaTag": "Lewat {name}"
   },
   "card": {
     "cashback": "Cashback {pct}%",
     "balance": "Saldo",
     "monthlySpend": "Per bulan",
-    "subs": {
-      "other": "{count} langganan"
-    },
+    "subs": { "other": "{count} langganan" },
     "noCharges": "Tidak ada tagihan",
-    "periodsLeft": {
-      "other": "Sisa {count} tagihan"
-    },
+    "periodsLeft": { "other": "Sisa {count} tagihan" },
     "low": "Tidak cukup",
     "enough": "Cukup",
     "noBalance": "Saldo belum diatur",
-    "viaChannel": "Lewat kanal",
-    "defaultFunding": "Default {name}",
-    "fundingCount": "{count} kartu dana",
-    "viaCount": "{count} lewat kanal",
-    "fundedBy": "Kartu {name}"
+    "from": "Dibayar dari {name}"
   },
   "sheet": {
     "topup": "Top up / sesuaikan saldo",
@@ -65,17 +45,9 @@
     "projection": "Tagihan mendatang",
     "forfeit": "Hangus saat kedaluwarsa",
     "linked": "Langganan terhubung\n{count}",
+    "passing": "Lewat sini, dibayar dari tempat lain\n{count}",
     "none": "Tidak ada",
-    "notes": "Catatan",
-    "defaultFunding": "Kartu dana default",
-    "fundingCards": "Kartu sumber dana",
-    "viaChannel": "Lewat {name}",
-    "directSubs": "Tagihan langsung\n{count}",
-    "channelSubs": "Lewat {name}\n{count}",
-    "selfFunded": "Saldo saja",
-    "rebind": "Pindah kartu dana",
-    "rebindAction": "Pindah",
-    "unlinkedCard": "Belum ada kartu tertaut"
+    "notes": "Catatan"
   },
   "topup": {
     "toastAdd": "Top up dicatat",
@@ -140,19 +112,15 @@
     "nextCharge": "{name} ({amount}) pada {date} juga akan dipotong dari saldo ini, sisa {after}. Jika sudah terpotong, catat dulu.",
     "todayIncluded": "{name} ({amount}) hari ini dianggap sudah termasuk dalam saldo ini. Jika belum terpotong, perbarui besok.",
     "lowAlert": "Peringatan saldo rendah",
-    "lowAlertOpt": {
-      "other": "{count} hari sebelumnya"
-    },
+    "lowAlertOpt": { "other": "{count} hari sebelumnya" },
     "lowAlertAria": "Peringatan saldo",
     "notes": "Catatan",
-    "defaultFunding": "Kartu dana default",
-    "defaultFundingNone": "Tidak ada",
-    "defaultFundingFoot": "Diisi otomatis saat langganan memilih kanal ini; tiap langganan tetap bisa memilih kartu lain.",
-    "shortfallMode": "Saat saldo kurang",
-    "shortfallSplit": "Potong selisih",
-    "shortfallWhole": "Tagih penuh",
-    "shortfallFoot": "Potong selisih menghabiskan saldo dulu lalu menagih sisanya ke kartu (umum di App Store / PayPal). Tagih penuh membiarkan saldo utuh.",
-    "syncSubs": "Perbarui juga {count} langganan aktif di kanal ini"
+    "sourceFoot": "Terisi otomatis saat langganan baru memakainya. Tiap langganan tetap bisa memilih sumber lain.",
+    "shortfallMode": "Jika saldo kurang",
+    "shortfallSplit": "Selisih saja",
+    "shortfallWhole": "Seluruh tagihan",
+    "shortfallFoot": "“Selisih saja” menghabiskan saldo dulu, sisanya diambil dari sumber pembayaran. “Seluruh tagihan” membiarkan saldo dan mengambil semuanya dari sumber pembayaran.",
+    "syncSubs": "Ganti juga {count} langganan yang memakainya"
   },
   "logo": {
     "uploaded": "Diunggah",
@@ -172,75 +140,46 @@
     "moveTo": "Pindahkan referensi ke",
     "clear": "Kosongkan (tanpa metode pembayaran)",
     "clearHint": "Paket yang memakainya tidak lagi punya metode pembayaran; tagihan yang dicatat padanya mengikuti paketnya. Pembayaran terpisah yang menyertakannya tidak lagi dipisah.",
-    "usedAsFunding": "{count} langganan menggunakannya sebagai kartu sumber dana.",
-    "usedAsDefaultFunding": "{count} kanal menggunakannya sebagai kartu dana default."
+    "usedAsFunding": "{count} langganan dibayar dari sini melalui metode pembayaran lain.",
+    "usedAsDefaultFunding": "{count} metode pembayaran biasanya dibayar dari sini."
   },
-  "view": {
+  "flow": {
+    "title": "Ke mana uang mengalir",
+    "hint": "Makin lebar pitanya, makin besar tagihan bulanannya. Warnanya adalah akun yang akhirnya membayar; garis miring berarti saldo tidak cukup.\nArahkan kursor atau ketuk untuk melihat seluruh jalurnya.",
+    "accounts": "{count} akun pembayar",
+    "through": "Meneruskan",
+    "share": "{pct}% dari total",
     "cards": "Kartu",
-    "chains": "Rantai"
+    "wallets": "Dompet",
+    "stores": "Toko aplikasi",
+    "subs": "Langganan",
+    "idle": "Belum dipakai",
+    "need": "Perlu {amount} dalam 30 hari",
+    "short": "Kurang mulai {date}",
+    "ownFirst": "Saldo {amount} dulu"
   },
   "rebind": {
-    "title": "Pindah kartu dana",
-    "target": "Kartu dana baru",
-    "effective": "Berlaku sejak",
-    "effectiveHint": "Tagihan sebelumnya tetap di kartu lama; hanya tagihan mulai tanggal ini yang berpindah.",
-    "updateDefault": "Jadikan juga kartu default untuk {name}",
-    "subs": "Langganan dipindah\n{count}",
-    "none": "Tidak ada langganan aktif untuk dipindah",
-    "submit": "Pindah {count} langganan",
-    "saved": "{count} langganan dipindahkan",
-    "updateChannels": "Perbarui juga kartu default pada {count} kanal",
-    "modeSource": "Ganti sumber dana",
-    "modeChannel": "Tautkan kartu sumber"
-  },
-  "chain": {
-    "cards": "Sumber dana",
-    "standalone": "Akun mandiri",
-    "direct": "Langsung",
-    "empty": "Belum ada rantai pembayaran dua lapis.\nEdit langganan lewat App Store, Apple Pay, WeChat, atau PayPal lalu pilih kartu sumber dana.",
-    "title": "Topologi dana",
-    "modeGraph": "Peta",
-    "modeList": "Daftar",
-    "colCards": "Sumber dana",
-    "colChannels": "Kanal",
-    "colSubs": "Langganan",
-    "kpiSpend": "Pengeluaran bulanan",
-    "kpiTopology": "Topologi bayar",
-    "kpiTopologySub": "{cards} sumber / {channels} saluran",
-    "kpiSubsSplit": "{via} lewat saluran / {direct} langsung",
-    "kpiBuffer": "Cadangan saldo kanal",
-    "kpiBufferNone": "Hanya perantara",
-    "kpiGap30": "Radar isi ulang 30h",
-    "kpiGapCount": "{count} akun kurang saldo",
-    "kpiGapSafe": "Cukup",
-    "kpiGapSafeSub": "Tanpa kekurangan 30h",
-    "kpiGapUnset": "Saldo belum diatur",
-    "needTopup": "Kurang 30h {amount}",
-    "hintHover": "Arahkan kursor ke simpul untuk melacak rantai; klik untuk detail",
-    "bindCard": "Tautkan",
-    "directTag": "{count} langsung",
-    "viaTag": "{count} lewat kanal",
-    "directCards": "{count} sumber",
-    "colWallets": "Dompet",
-    "colStores": "Toko aplikasi",
-    "pocketsExpand": "Tampilkan kantong",
-    "pocketsMerge": "Gabung per dompet",
-    "poolGroup": "Kantong {name}"
+    "title": "Ganti sumber pembayaran",
+    "target": "Bayar dari",
+    "updateDefault": "Pakai sumber ini untuk {name} seterusnya",
+    "updateChannels": "Perbarui juga {count} metode pembayaran yang biasanya dibayar dari sini",
+    "subs": "Langganan yang diganti\n{count}",
+    "none": "Tidak ada langganan aktif yang memakainya",
+    "submit": "Ganti {count} langganan",
+    "saved": "{count} langganan diganti"
   },
   "pocket": {
-    "group": "Kantong bawaan",
-    "parent": "Dompet induk",
-    "standalone": "Akun mandiri",
-    "role": "Jenis kantong",
+    "group": "Saldo di dompet ini",
+    "parent": "Dompet",
+    "standalone": "Tidak dalam dompet",
+    "role": "Jenis",
+    "fallback": "Jika kurang, bayar dari",
+    "fallbackHint": "Jika kurang, dari {card}",
+    "emptyHint": "Tambahkan saldo yang dicatat terpisah, seperti WeChat Balance dan Mini Fund. Tambahkan kartu bank yang tertaut sebagai kartu sendiri, lalu pilih sebagai sumber pembayaran.",
+    "addCustom": "Saldo lain",
+    "titleNew": "Tambah saldo ke {parent}",
     "roleStored": "Saldo tersimpan",
     "roleCredit": "Limit kredit",
-    "fallback": "Sumber cadangan",
-    "fallbackHint": "Cadangan → {card}",
-    "fallbackFoot": "Saat saldo kantong ini tidak cukup, tagihan otomatis dialihkan ke sumber berikutnya.",
-    "emptyHint": "Tambahkan kantong bawaan di dalam dompet ini (saldo, reksa dana, atau kredit). Kartu bank eksternal tetap berdiri sendiri.",
-    "addCustom": "Kantong kustom",
-    "titleNew": "Tambah kantong {parent}",
-    "count": "{count} kantong",
     "preset": {
       "wechatCash": "Saldo WeChat",
       "wechatMiniFund": "Mini Fund",

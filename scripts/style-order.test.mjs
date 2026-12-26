@@ -23,7 +23,7 @@ function stylesFrom(entry) {
 }
 
 test('应用静态用到的视图样式与 styles.css 打进同一个文件，公开页不受牵连', () => {
-  const source = /const APP_STYLES = \/(.+)\/;/.exec(readFileSync(new URL('../app/vite.config.ts', import.meta.url), 'utf8'));
+  const source = /const APP_STYLES =\s*\/(.+)\/;/.exec(readFileSync(new URL('../app/vite.config.ts', import.meta.url), 'utf8'));
   const grouped = new RegExp(source[1]);
   const app = stylesFrom('app.tsx');
   assert.ok(app.some((f) => f.endsWith('/styles.css')));

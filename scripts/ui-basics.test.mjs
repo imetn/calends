@@ -131,7 +131,8 @@ test('payment method picker filters names by pinyin and keeps currency code matc
   const { loadSearch, searchIndex, matchText } = await import('../app/src/search.ts');
   await loadSearch('zh-CN');
   const [, ast, source] = sources.find(([file]) => file === 'components/MethodPicker.tsx');
-  const compiled = transformSync('MethodPicker.tsx', source.slice(...functionRange(ast, 'MethodPicker')), {
+  const parts = ['ChoicePicker', 'MethodPicker'].map((name) => source.slice(...functionRange(ast, name))).join('\n');
+  const compiled = transformSync('MethodPicker.tsx', parts, {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
@@ -146,6 +147,7 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     'React',
     'useState',
     'useRef',
+    'useLayoutEffect',
     'useTextSearch',
     't',
     'KIND_LABEL',
@@ -153,11 +155,15 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     'MethodMark',
     'Pop',
     'touchFirst',
+    'isSubPocket',
+    'parentWalletOf',
+    'kindNote',
     `${compiled.code}; return MethodPicker;`,
   )(
     React,
     () => [cursor++ === 0 ? true : query, () => {}],
     () => ({ current: null }),
+    () => {},
     (texts) => {
       const indexes = new Map(texts.map((text) => [text, searchIndex(text, 'zh-CN')]));
       return (key, text) => matchText(key, indexes.get(text), 'zh-CN');
@@ -168,6 +174,9 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     () => null,
     ({ children }) => React.createElement('div', null, children),
     () => false,
+    () => false,
+    () => undefined,
+    () => null,
   );
   for (const [key, expected, excluded] of [
     ['zsyh', '招商银行', '土耳其钱包'],
@@ -879,12 +888,12 @@ test('copy separates facts into elements and preserves punctuation in user names
 
 test('wallet card face and card sheet count the same live subscriptions', () => {
   const [, , source] = sources.find(([file]) => file === 'views/Wallet.tsx');
-  // 卡面「N 个订阅」与详情「关联订阅 N」同一口径：都只数这张卡（及母钱包下全部子资金池）正在付的
-  assert.match(source, /const liveHere = live\.filter\(\(s\) => paysWith\(s, m, today, state\.methods\)\)/);
-  assert.match(
-    source,
-    /t\('wallet\.sheet\.linked', \{[\s\S]*?count: liveSubs\(state, today\)\.filter\(\(s\) => paysWith\(s, m, today, state\.methods\)\)\.length/,
-  );
+  // 卡面「每月约扣」「N 个订阅」与详情「关联订阅 N」同一口径：只数钱从这个账户（含它里面的余额）出的；
+  // 只是经过、实际由别处扣的在详情里另列一组，两组都不把已停用的算进数量
+  assert.match(source, /const count = new Set\(rows\.filter\(\(x\) => paysFrom\(x\.route, ids, runways\)\)\.map\(\(x\) => x\.item\.sub\.id\)\)\.size/);
+  assert.match(source, /const pays = \(s: Subscription\) => paysFrom\(routeOf\(s\), ids, runways\)/);
+  assert.match(source, /t\('wallet\.sheet\.linked', \{ count: subs\.filter\(\(s\) => pays\(s\) && !stopped\(s\)\)\.length \}\)/);
+  assert.match(source, /t\('wallet\.sheet\.passing', \{ count: subs\.filter\(\(s\) => !pays\(s\) && !stopped\(s\)\)\.length \}\)/);
   // 没设余额的卡也按卡的币种写每月支出，与角上的币种一致
   assert.match(source, /<FxAmount total=\{monthly\} direction=\{-1\} ccy=\{m\.currency\} \/>/);
 });
@@ -1758,9 +1767,31 @@ test('弹窗里的支付方式弹层自己选方向并限高，翻上去也不�
   assert.match(pop, /closest\('\.sheet-dlg'\)\?\.querySelector\('\.sheet-head'\)/);
   assert.match(pop, /shouldFlip=\{!fit\}/);
   const mp = readFileSync(new URL('components/MethodPicker.tsx', root), 'utf8');
-  assert.match(mp, /setFit\(fitBelowSheetHead\(btn\.current, 420\)\)/);
-  assert.match(mp, /maxHeight=\{fit\?\.maxHeight\}/);
+  assert.match(mp, /setFit\(fitBelowSheetHead\(btn\.current, 420, \{ need: contentHeight\(choices\), width: 280 \}\)\)/);
+  assert.match(mp, /maxHeight=\{fit\?\.maxHeight\} offset=\{fit\?\.offset\}/);
   assert.match(rulesFor('.pop-shell > .dp-pop.fit:not(.mobile)'), /max-height:\s*inherit/);
+});
+
+test('弹窗矮到上下都放不下时，支付方式弹层放到弹窗右侧，不盖住底部按钮', () => {
+  const [, ast, source] = sources.find(([file]) => file === 'components/Pop.tsx');
+  const code = source.slice(...functionRange(ast, 'fitBelowSheetHead')).replace(/^export /, '');
+  const compiled = transformSync('Pop.tsx', code, { lang: 'tsx', reactCompiler: false }).code;
+  const fitIn = (view, trigger, { head, foot, right }) => {
+    const box = (r) => ({ getBoundingClientRect: () => r });
+    const dlg = { ...box({ right }), querySelector: (s) => (s === '.sheet-head' ? box({ bottom: head }) : box({ top: foot })) };
+    const fit = new Function('window', 'OFFSET', 'PADDING', `${compiled}; return fitBelowSheetHead;`)(view, 6, 12);
+    return fit({ ...box(trigger), closest: () => dlg }, 420, { need: 360, width: 280 });
+  };
+  const view = { innerWidth: 1440, innerHeight: 900 };
+  // 弹窗够高：照旧朝下，且不越过底栏
+  assert.deepEqual(fitIn(view, { top: 200, bottom: 240, right: 900 }, { head: 120, foot: 700, right: 960 }), { placement: 'bottom end', maxHeight: 360 });
+  // 弹窗矮：放到弹窗右缘之外，高度够放下全部选项
+  const side = fitIn(view, { top: 450, bottom: 490, right: 900 }, { head: 350, foot: 560, right: 960 });
+  assert.deepEqual(side, { placement: 'right top', maxHeight: 360, offset: 66 });
+  // 右侧没有地方：仍留在视口内
+  const tight = fitIn({ innerWidth: 1000, innerHeight: 900 }, { top: 450, bottom: 490, right: 900 }, { head: 350, foot: 560, right: 960 });
+  assert.equal(tight.placement, 'bottom end');
+  assert.ok(490 + 6 + tight.maxHeight <= 900);
 });
 
 test('合租成员行的欠款缺汇率时写出原币部分，不悄悄少算', () => {

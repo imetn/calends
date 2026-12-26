@@ -23,11 +23,11 @@ import { settlementCurrencyOf, toBaseOrNaN } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { meterRows, periodReading, periodReadingCount, setPeriodValues, usageWithin } from '../../../shared/meters.ts';
 import { deletePayment, earlyRenewalEffect, multiPrepayStart, savePayment, setPhaseMethod } from '../../../shared/phases.ts';
-import { fundingCandidates, isChannelMethod, paymentRouteAt, resolveChargeRoute, resolveDefaultRoute, sameRoute } from '../../../shared/payment-chain.ts';
+import { paymentRouteAt, pickEntry, resolveChargeRoute, sameRoute } from '../../../shared/payment-chain.ts';
 import type { Meter, Payment, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { CurrencySelect, CurrencyTag, Picker } from '../components/Picker.tsx';
-import { MethodPicker, RouteFundingPicker } from '../components/MethodPicker.tsx';
+import { MethodPicker, SourceField } from '../components/MethodPicker.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { MoneyInput, NoteInput, NumInput, Seg, useSubmit } from '../components/inputs.tsx';
 import { Cell, Group, IconButton } from '../components/ui.tsx';
@@ -81,20 +81,14 @@ export function PaymentSheet({
   const [note, setNote] = useState(existingPay?.note ?? '');
   const files = useChargeFiles(sub, today, date, originalDate);
   const sign = kind === 'refund' ? -1 : 1;
-  // 支付方式与底层资金卡：缺省为这一笔单独记的，否则按扣款日查路由历史；换了路由时选只改这一笔，还是整段一起改
+  // 支付方式：缺省为这一笔单独记的，否则按扣款日取当时的；换了时选只改这一笔，还是整段一起改
   const allMethods = getState().methods;
   const phaseRoute = paymentRouteAt(phase, date);
   const initialRoute = existingPay ? resolveChargeRoute(phase, date, existingPay) : phaseRoute;
-  const [method, setMethod] = useState(initialRoute.methodId);
-  const [viaMethod, setViaMethod] = useState(initialRoute.viaMethodId);
-  const [fundingMethod, setFundingMethod] = useState(initialRoute.fundingMethodId);
-  const entryMethods = allMethods.filter((m) => !m.parentId || m.id === method);
-  const selectedMethod = allMethods.find((m) => m.id === method);
-  const channelMode = isChannelMethod(selectedMethod);
-  const fundingOpts = channelMode ? fundingCandidates(allMethods, method) : [];
-  const effectiveCardId = fundingMethod ?? method;
+  const [route, setRoute] = useState(initialRoute);
+  const effectiveCardId = route.fundingMethodId ?? route.methodId;
   const settledCcy = settledCcyOverride ?? settlementCurrencyOf(getState(), effectiveCardId);
-  const changed = !sameRoute({ methodId: method, viaMethodId: viaMethod, fundingMethodId: fundingMethod }, initialRoute);
+  const changed = !sameRoute(route, initialRoute);
   const [scope, setScope] = useState<'one' | 'phase'>(phaseRoute.methodId ? 'one' : 'phase');
   const viewPhase = (() => {
     const view = bundleView(sub, getState().subscriptions ?? []);
@@ -210,7 +204,9 @@ export function PaymentSheet({
   const save = () => {
     const n = Number(amount);
     if (!amountValid) return;
-    const matchesPhaseRoute = sameRoute({ methodId: method, viaMethodId: viaMethod, fundingMethodId: fundingMethod }, phaseRoute);
+    const matchesPhaseRoute = sameRoute(route, phaseRoute);
+    // 入口没变、这一笔改由入口自己出钱：把来源写成入口自身，缺省会沿用这一段的来源
+    const ownFunding = route.fundingMethodId ?? (route.methodId === phaseRoute.methodId ? route.methodId : undefined);
     const keepOneOverride = !split && changed && scope === 'one' && !matchesPhaseRoute;
     const pay: Payment = {
       date,
@@ -220,9 +216,9 @@ export function PaymentSheet({
       // 卡上实扣一行只在扣款、退款且不拆分来源时显示；隐藏时原样保留已记的值，不写入看不见的输入
       settled: !showCard ? existingPay?.settled : settled !== '' && Number(settled) >= 0 ? { amount: sign * Number(settled), currency: settledCcy } : undefined,
       note: note.trim() || undefined,
-      methodId: split ? undefined : changed ? (keepOneOverride ? method : undefined) : existingPay?.methodId,
-      viaMethodId: split ? undefined : changed ? (keepOneOverride ? viaMethod : undefined) : existingPay?.viaMethodId,
-      fundingMethodId: split ? undefined : changed ? (keepOneOverride ? fundingMethod : undefined) : existingPay?.fundingMethodId,
+      methodId: split ? undefined : changed ? (keepOneOverride ? route.methodId : undefined) : existingPay?.methodId,
+      viaMethodId: split ? undefined : changed ? (keepOneOverride ? route.viaMethodId : undefined) : existingPay?.viaMethodId,
+      fundingMethodId: split ? undefined : changed ? (keepOneOverride ? ownFunding : undefined) : existingPay?.fundingMethodId,
       // 只剩一个来源没填金额时，它补上差额；其余校验（来源不同、合计相等）由 savePayment 统一做
       // 没选来源也没填金额的空行直接忽略
       ...(separate ? { periods: picked ?? (track ? keys : undefined) } : {}),
@@ -236,11 +232,11 @@ export function PaymentSheet({
           const subs = getState().subscriptions ?? [];
           let next = savePayment(sub, today, pay, target, pick, subs);
           if (!split && changed && scope === 'phase') {
-            next = setPhaseMethod(next, phase.start, method, {
+            next = setPhaseMethod(next, phase.start, route.methodId, {
               subs,
-              viaMethodId: viaMethod,
+              viaMethodId: route.viaMethodId,
               hasVia: true,
-              fundingMethodId: fundingMethod,
+              fundingMethodId: route.fundingMethodId,
               hasFunding: true,
               today,
             });
@@ -373,7 +369,7 @@ export function PaymentSheet({
                   split
                     ? null
                     : [
-                        { methodId: method, amount },
+                        { methodId: effectiveCardId, amount },
                         { methodId: undefined, amount: '' },
                       ],
                 )
@@ -387,16 +383,14 @@ export function PaymentSheet({
               ? Math.abs(left) < 0.5 / unit || (blanks === 1 && left > 0)
                 ? t('editor.payment.splitOk', { amount: money(Number(amount) || 0, ccy) })
                 : t('editor.payment.splitLeft', { amount: money(left, ccy) })
-              : channelMode && fundingMethod && selectedMethod
-                ? t('editor.field.fundingHint', { channel: selectedMethod.name })
-                : undefined
+              : undefined
           }
         >
           {split ? (
             <>
               {split.map((x, i) => (
                 <div className="cell pay-split" key={i}>
-                  <MethodPicker methods={getState().methods} value={x.methodId} onChange={(v) => setPart(i, { methodId: v })} />
+                  <MethodPicker balances methods={getState().methods} value={x.methodId} onChange={(v) => setPart(i, { methodId: v })} />
                   <MoneyInput
                     ccy={ccy}
                     className="num"
@@ -420,32 +414,9 @@ export function PaymentSheet({
           ) : (
             <>
               <Cell label={t('editor.payment.method')}>
-                <MethodPicker
-                  methods={entryMethods}
-                  allMethods={allMethods}
-                  value={method}
-                  onChange={(id) => {
-                    if (id === method) return;
-                    const nextRoute = resolveDefaultRoute(allMethods, id);
-                    setMethod(nextRoute.methodId);
-                    setViaMethod(nextRoute.viaMethodId);
-                    setFundingMethod(nextRoute.fundingMethodId);
-                  }}
-                />
+                <MethodPicker methods={allMethods} value={route.methodId} onChange={(id) => setRoute(pickEntry(allMethods, route, id))} />
               </Cell>
-              {channelMode && fundingOpts.length > 0 && (
-                <Cell label={t('editor.field.fundingMethod')}>
-                  <RouteFundingPicker
-                    methods={allMethods}
-                    route={{ methodId: method, viaMethodId: viaMethod, fundingMethodId: fundingMethod }}
-                    onChange={(next) => {
-                      setMethod(next.methodId);
-                      setViaMethod(next.viaMethodId);
-                      setFundingMethod(next.fundingMethodId);
-                    }}
-                  />
-                </Cell>
-              )}
+              <SourceField methods={allMethods} route={route} onChange={setRoute} />
             </>
           )}
           {!split && changed && phaseCount > 1 && (

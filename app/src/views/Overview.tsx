@@ -21,13 +21,13 @@ import {
   chargeMethodId,
 } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
-import { isStoredBalancePool, parentWalletOf, paymentRouteAt, routeUsesMethod, subPocketsOf } from '../../../shared/payment-chain.ts';
+import { isStoredBalancePool, methodLabel, paymentRouteAt, routeUsesMethod, subPocketsOf, terminalFundingId } from '../../../shared/payment-chain.ts';
 import { moneyTick, flow, cnDate, cnDateAuto, money, monthLabel, nearDate } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import { chargeBaseOrNaN, chargeValue } from '../../../shared/fx.ts';
 import { contributionOn, insights, isSpendingPeriod, spendingFocus, spendingMonths, SPENDING_PERIODS, type SpendingPeriod } from '../../../shared/metrics.ts';
 import { RenewalBreakdown } from '../components/RenewalBreakdown.tsx';
-import type { AppState, Subscription } from '../../../shared/types.ts';
+import type { AppState, PaymentMethod, Subscription } from '../../../shared/types.ts';
 import { Activity, packCircles, type Bucket } from '../components/charts.tsx';
 import { Timeline, type TimelineGroup } from '../components/Timeline.tsx';
 import { TailName } from '../components/TailName.tsx';
@@ -38,7 +38,7 @@ import { Picker } from '../components/Picker.tsx';
 import { CatIcon, MethodMark, SubIcon } from '../components/marks.tsx';
 import { TipTable } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
-import { allCharges, catColor, methodName, sortValue, sumBaseOrNaN, firstStart } from '../derive.ts';
+import { allCharges, catColor, sortValue, sumBaseOrNaN, firstStart } from '../derive.ts';
 import { useMoneyPair } from '../components/MoneyPair.tsx';
 import { ChartColumnStacked, Layers, Waves } from '../components/ui-icons.tsx';
 import { usePref } from '../prefs.ts';
@@ -570,13 +570,17 @@ function DueSoon({ state, today, onOpen }: { state: AppState; today: string; onO
 /** 钱包小结：余额账户还能撑多久 */
 function WalletBrief({ state, today }: { state: AppState; today: string }) {
   const runways = useMemo(() => runwaysFor(state, today), [state, today]);
-  const usedBy = (id: string) =>
+  // 没记余额、只是把钱转手的商店和钱包不催着填余额
+  const usedBy = (m: PaymentMethod) =>
     state.subscriptions.some((s) => {
       const vs = bundleView(s, state.subscriptions);
-      return [currentPhase(vs, today), ...activePhases(vs, today)].some((v) => routeUsesMethod(paymentRouteAt(v, today), id));
+      return [currentPhase(vs, today), ...activePhases(vs, today)].some((v) => {
+        const route = paymentRouteAt(v, today);
+        return m.balance == null ? terminalFundingId(route) === m.id : routeUsesMethod(route, m.id);
+      });
     });
   const rows = state.methods
-    .filter((m) => isStoredBalancePool(m) && subPocketsOf(state.methods, m.id).length === 0 && usedBy(m.id))
+    .filter((m) => isStoredBalancePool(m) && subPocketsOf(state.methods, m.id).length === 0 && usedBy(m))
     .map((m) => ({ m, r: runways.get(m.id) }));
   const cards = state.methods.filter((m) => !isStoredBalancePool(m) && !m.parentId);
   return (
@@ -593,12 +597,11 @@ function WalletBrief({ state, today }: { state: AppState; today: string }) {
         const days = endDay ? diffDays(today, endDay) : undefined;
         const pct = r ? (r.monthlyDrain <= 0 && !r.shortfall && !r.depletesOn ? 100 : Math.min(100, ((days ?? 365) / 365) * 100)) : 0;
         const depleteCard = r?.depletesToMethodId ? state.methods.find((x) => x.id === r.depletesToMethodId) : undefined;
-        const parent = parentWalletOf(state.methods, m);
         return (
           <a key={m.id} className="wal-row" href={appPath('/wallet')}>
             <MethodMark m={m} size={28} />
             <span className="nm">
-              <b>{parent ? `${methodName(parent)} / ${m.name}` : m.name}</b>
+              <b>{methodLabel(state.methods, { ...m, last4: undefined })}</b>
               {r ? (
                 <>
                   <small>
@@ -612,7 +615,7 @@ function WalletBrief({ state, today }: { state: AppState; today: string }) {
                               ? t('overview.wallet.covered', { count: r.coveredCharges, date: cnDateAuto(r.shortfall.date, today) })
                               : t('overview.wallet.mustTopUp', { date: cnDateAuto(r.shortfall.date, today) })
                             : r.depletesOn && depleteCard
-                              ? t('wallet.runway.depletesShort', { date: cnDateAuto(r.depletesOn, today), card: methodName(depleteCard) })
+                              ? t('wallet.runway.depletesShort', { date: cnDateAuto(r.depletesOn, today), card: methodLabel(state.methods, depleteCard) })
                               : t('overview.wallet.enough'),
                       }),
                     )}

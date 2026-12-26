@@ -41,6 +41,7 @@ export function ProxyCard({ state, s, onOpen }: { state: AppState; s: Subscripti
   const next = nextCharge(s, today);
   const route = paymentRouteAt(currentPhase(s, today), today);
   const method = state.methods.find((m) => m.id === route.methodId);
+  const via = state.methods.find((m) => m.id === route.viaMethodId);
   const funding = state.methods.find((m) => m.id === route.fundingMethodId);
   const { partial, open } = proxyTotals(list);
   // 同一张卡的三格同一精度：有一格要写小数（如盈亏 −¥15.20），三格都写到分
@@ -83,7 +84,7 @@ export function ProxyCard({ state, s, onOpen }: { state: AppState; s: Subscripti
             {t('proxy.payFor', { name: s.proxy!.forName || t('proxy.unset') })}
             {contactText(s.proxy!) && <em>{contactText(s.proxy!)}</em>}
           </span>
-          <PayBadge m={method} funding={funding} />
+          <PayBadge m={method} via={via} funding={funding} />
         </div>
 
         <MetricCards inline>
@@ -256,6 +257,7 @@ export function ProxyTable({
               <span className="lt-pay" data-p={2}>
                 <PayBadge
                   m={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).methodId)}
+                  via={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).viaMethodId)}
                   funding={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).fundingMethodId)}
                 />
               </span>

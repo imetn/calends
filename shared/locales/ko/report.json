@@ -186,10 +186,7 @@
   "flow": {
     "title": "돈의 흐름",
     "showPercent": "비율로 보기",
-    "showAmount": "금액으로 보기",
-    "basisFunding": "카드별",
-    "basisChannel": "채널별",
-    "basisChain": "전체 경로"
+    "showAmount": "금액으로 보기"
   },
   "profile": {
     "title": "지출 구성 비교",

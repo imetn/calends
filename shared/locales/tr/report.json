@@ -190,10 +190,7 @@
   "flow": {
     "title": "Para akışı",
     "showPercent": "Yüzdeleri göster",
-    "showAmount": "Tutarları göster",
-    "basisFunding": "Kart",
-    "basisChannel": "Kanal",
-    "basisChain": "Zincir"
+    "showAmount": "Tutarları göster"
   },
   "profile": {
     "title": "Harcama dağılımı",

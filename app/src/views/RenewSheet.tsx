@@ -4,10 +4,10 @@ import { cnDateFull, currencyDecimals, money } from '../../../shared/format.ts';
 import { settlementCurrencyOf } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { manualRenewPreview, renewManual, type ManualRenewInput } from '../../../shared/phases.ts';
-import { fundingCandidates, isChannelMethod, paymentRouteAt, resolveDefaultRoute } from '../../../shared/payment-chain.ts';
+import { paymentRouteAt, pickEntry } from '../../../shared/payment-chain.ts';
 import type { Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
-import { MethodPicker, RouteFundingPicker } from '../components/MethodPicker.tsx';
+import { MethodPicker, SourceField } from '../components/MethodPicker.tsx';
 import { CurrencySelect, Picker } from '../components/Picker.tsx';
 import { NoteInput, NumInput, Seg, Stepper, useSubmit } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
@@ -41,10 +41,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   };
   const [periods, setPeriods] = useState(defaultDuePeriods);
   const [customPaid, setCustomPaid] = useState<number | undefined>();
-  const curRoute = paymentRouteAt(cur, today);
-  const [methodId, setMethodId] = useState<string | undefined>(curRoute.methodId);
-  const [viaMethodId, setViaMethodId] = useState<string | undefined>(curRoute.viaMethodId);
-  const [fundingMethodId, setFundingMethodId] = useState<string | undefined>(curRoute.fundingMethodId);
+  const [route, setRoute] = useState(() => paymentRouteAt(cur, today));
   const [renewal, setRenewal] = useState<'manual' | 'auto'>('manual');
   const [settled, setSettled] = useState<number | undefined>();
   const [settledCcyOverride, setSettledCcy] = useState<string | undefined>();
@@ -53,10 +50,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   const lt = cycle.unit === 'lifetime';
   const preset = CYCLES.find(([, c]) => c.unit === cycle.unit && c.every === cycle.every)?.[0];
   const cycleKey = customCycle || !preset ? 'custom' : preset;
-  const selectedMethod = state.methods.find((m) => m.id === methodId);
-  const channelMode = isChannelMethod(selectedMethod);
-  const fundingOpts = channelMode ? fundingCandidates(state.methods, methodId) : [];
-  const effectiveCardId = fundingMethodId ?? methodId;
+  const effectiveCardId = route.fundingMethodId ?? route.methodId;
   const settledCcy = settledCcyOverride ?? settlementCurrencyOf(state, effectiveCardId);
   const cardCcy = state.methods.find((m) => m.id === effectiveCardId)?.currency;
   const cross = !!cardCcy && cardCcy !== currency;
@@ -70,9 +64,9 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
     currency,
     cycle,
     periods: lt ? 1 : periods,
-    methodId,
-    viaMethodId,
-    fundingMethodId,
+    methodId: route.methodId,
+    viaMethodId: route.viaMethodId,
+    fundingMethodId: route.fundingMethodId,
     region: cur.region,
     renewal: lt ? 'auto' : renewal,
     ...(settled != null && cross ? { settled: { amount: settled, currency: settledCcy } } : {}),
@@ -231,35 +225,9 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
 
         <Group>
           <Cell label={t('editor.field.method')}>
-            <MethodPicker
-              methods={state.methods.filter((m) => !m.parentId || m.id === methodId)}
-              allMethods={state.methods}
-              value={methodId}
-              onChange={(id) => {
-                if (id === methodId) return;
-                const nextRoute = resolveDefaultRoute(state.methods, id);
-                setMethodId(nextRoute.methodId);
-                setViaMethodId(nextRoute.viaMethodId);
-                setFundingMethodId(nextRoute.fundingMethodId);
-              }}
-            />
+            <MethodPicker methods={state.methods} value={route.methodId} onChange={(id) => setRoute(pickEntry(state.methods, route, id))} />
           </Cell>
-          {channelMode && fundingOpts.length > 0 && (
-            <Cell
-              label={t('editor.field.fundingMethod')}
-              sub={fundingMethodId && selectedMethod ? t('editor.field.fundingHint', { channel: selectedMethod.name }) : undefined}
-            >
-              <RouteFundingPicker
-                methods={state.methods}
-                route={{ methodId, viaMethodId, fundingMethodId }}
-                onChange={(next) => {
-                  setMethodId(next.methodId);
-                  setViaMethodId(next.viaMethodId);
-                  setFundingMethodId(next.fundingMethodId);
-                }}
-              />
-            </Cell>
-          )}
+          <SourceField methods={state.methods} route={route} onChange={setRoute} />
           {cross && (
             <Cell label={t('proxy.table.charged')}>
               <span className="ed-amount">

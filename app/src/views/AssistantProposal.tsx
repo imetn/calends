@@ -147,7 +147,8 @@ export function summaryRows(
         else if (k === 'account') add(t('editor.field.account'), value(v));
         else if (k === 'show_on_public') add(t('editor.field.showDomain'), t(v ? 'editor.field.showDomainOn' : 'editor.field.showDomainOff'));
         else if (k === 'method') add(t('assistant.f.method'), method(v)?.name ?? value(v));
-        else if (k === 'funding_method') add(t('editor.field.fundingMethod'), v === null ? clear : (method(v)?.name ?? value(v)));
+        else if (k === 'via_method') add(t('editor.field.via'), v === null ? clear : (method(v)?.name ?? value(v)));
+        else if (k === 'funding_method') add(t('editor.field.source'), v === null ? clear : (method(v)?.name ?? value(v)));
         else if (k === 'remind_days')
           add(
             t('editor.more.remind'),
@@ -198,7 +199,7 @@ export function summaryRows(
         if (actual.length) add(t('assistant.f.settled'), actual.join('\n'));
       }
       if (tool === 'update_subscription' && a.funding_from != null) {
-        add(t('editor.field.routeChangeDate'), day(a.funding_from));
+        add(t('editor.field.routeWhen'), day(a.funding_from));
       }
       break;
     }
@@ -393,8 +394,9 @@ export function summaryRows(
       if (a.method !== undefined) {
         add(t('assistant.f.method'), a.method === null ? t('common.clear') : (method(a.method)?.name ?? String(a.method)));
       }
+      if (a.via_method != null) add(t('editor.field.via'), method(a.via_method)?.name ?? String(a.via_method));
       if (a.funding_method !== undefined) {
-        add(t('editor.field.fundingMethod'), a.funding_method === null ? t('common.clear') : (method(a.funding_method)?.name ?? String(a.funding_method)));
+        add(t('editor.field.source'), a.funding_method === null ? t('common.clear') : (method(a.funding_method)?.name ?? String(a.funding_method)));
       }
       if (Array.isArray(a.funding))
         add(
@@ -525,7 +527,9 @@ export function summaryRows(
         const mRef = 'method' in r ? r.method : 'method' in p ? p.method : undefined;
         if (mRef !== undefined) add(t('editor.field.method'), mRef === null ? t('common.clear') : (method(mRef)?.name ?? String(mRef)));
         const fRef = 'funding_method' in r ? r.funding_method : 'funding_method' in p ? p.funding_method : undefined;
-        if (fRef !== undefined) add(t('editor.field.fundingMethod'), fRef === null ? t('common.clear') : (method(fRef)?.name ?? String(fRef)));
+        if (fRef !== undefined) add(t('editor.field.source'), fRef === null ? t('common.clear') : (method(fRef)?.name ?? String(fRef)));
+        const vRef = 'via_method' in r ? r.via_method : 'via_method' in p ? p.via_method : undefined;
+        if (vRef != null) add(t('editor.field.via'), method(vRef)?.name ?? String(vRef));
         const reg = 'region' in r ? r.region : 'region' in p ? p.region : undefined;
         if (reg !== undefined) add(t('detail.field.region'), reg === null ? t('common.clear') : String(reg).toUpperCase());
         if (r.renewal === 'manual' || r.renewal === 'auto') {
@@ -544,12 +548,14 @@ export function summaryRows(
           k === 'renewal'
             ? t('editor.field.renewal')
             : k === 'funding_method'
-              ? t('editor.field.fundingMethod')
-              : k === 'perks'
-                ? t('detail.perk.titleShort')
-                : t(`assistant.f.${k}`) === `assistant.f.${k}`
-                  ? k
-                  : t(`assistant.f.${k}`);
+              ? t('editor.field.source')
+              : k === 'via_method'
+                ? t('editor.field.via')
+                : k === 'perks'
+                  ? t('detail.perk.titleShort')
+                  : t(`assistant.f.${k}`) === `assistant.f.${k}`
+                    ? k
+                    : t(`assistant.f.${k}`);
         const val =
           k === 'renewal'
             ? t(v === 'manual' ? 'editor.renewal.manual' : 'editor.renewal.auto')
@@ -564,7 +570,7 @@ export function summaryRows(
                   : String(v)
               : k === 'bundle'
                 ? bundleLabel(v)
-                : k === 'method' || k === 'funding_method'
+                : k === 'method' || k === 'via_method' || k === 'funding_method'
                   ? v === null
                     ? clear
                     : (method(v)?.name ?? String(v))
@@ -602,7 +608,7 @@ export function summaryRows(
           k === 'renewal'
             ? t('editor.field.renewal')
             : k === 'defaultFundingId'
-              ? t('wallet.editor.defaultFunding')
+              ? t('editor.field.source')
               : k === 'parentId'
                 ? t('wallet.pocket.parent')
                 : k === 'poolRole'
@@ -610,9 +616,9 @@ export function summaryRows(
                   : k === 'balanceShortfallMode'
                     ? t('wallet.editor.shortfallMode')
                     : k === 'via_method'
-                      ? t('wallet.chain.colWallets')
+                      ? t('editor.field.via')
                       : k === 'funding_method'
-                        ? t('editor.field.fundingMethod')
+                        ? t('editor.field.source')
                         : k === 'perks'
                           ? t('detail.perk.titleShort')
                           : t(`assistant.f.${k}`) === `assistant.f.${k}`
@@ -758,6 +764,7 @@ export function Proposal(props: {
   const method =
     state.methods.find((m) => m.id === a.method || m.name === a.method) ??
     (create && a.method !== null && !freeBundle ? state.methods.find((m) => m.id === state.settings.defaultMethodId) : undefined);
+  const viaMethod = a.via_method != null ? state.methods.find((m) => m.id === a.via_method || m.name === a.via_method) : undefined;
   const fundingMethod = a.funding_method != null ? state.methods.find((m) => m.id === a.funding_method || m.name === a.funding_method) : undefined;
   const done = part.state === 'applied';
   const destructive =
@@ -822,7 +829,9 @@ export function Proposal(props: {
           : []),
         ...(a.region ? [[t('detail.field.region'), String(a.region).toUpperCase()] as [string, ReactNode]] : []),
         ...(a.status === 'trial' && a.trial_end ? [[t('detail.field.trialEnd'), proposalDay(a.trial_end)] as [string, ReactNode]] : []),
-        ...(!freeBundle || method ? [[t('detail.field.method'), <PayBadge key="m" m={method} funding={fundingMethod} />] as [string, ReactNode]] : []),
+        ...(!freeBundle || method
+          ? [[t('detail.field.method'), <PayBadge key="m" m={method} via={viaMethod} funding={fundingMethod} />] as [string, ReactNode]]
+          : []),
         ...(history.length
           ? [
               [

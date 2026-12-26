@@ -193,10 +193,7 @@
   "flow": {
     "title": "Flujo de dinero",
     "showPercent": "Mostrar porcentajes",
-    "showAmount": "Mostrar importes",
-    "basisFunding": "Tarjeta",
-    "basisChannel": "Canal",
-    "basisChain": "Cadena"
+    "showAmount": "Mostrar importes"
   },
   "profile": {
     "title": "Distribución del gasto",
