@@ -44,7 +44,8 @@ const payment = record(
     kind: { type: 'string', enum: ['refund', 'adjust', 'failed'], description: 'Omit for an ordinary successful charge. failed is not spending.' },
     note: text,
     methodId: { ...text, description: 'Existing method id. Omit when funding splits the order.' },
-    fundingMethodId: { ...text, description: 'Underlying funding card id when paid through a channel.' },
+    viaMethodId: { ...text, description: 'Middle intermediary wallet/channel id in a 3-hop chain (e.g. App Store -> WeChat -> Bank Card).' },
+    fundingMethodId: { ...text, description: 'Underlying terminal funding card/pool id when paid through channel(s).' },
     settled: record({ amount, currency: text }, ['amount', 'currency']),
     funding: list(record({ methodId: text, amount }, ['methodId', 'amount'])),
     periods: {
@@ -101,12 +102,16 @@ const phaseFields = {
   cycle,
   billing: billingSchema,
   methodId: text,
+  viaMethodId: {
+    ...text,
+    description: 'Middle intermediary wallet/channel id in a 3-hop chain (e.g. App Store -> WeChat Pay -> Bank Card / Mini Fund).',
+  },
   fundingMethodId: {
     ...text,
-    description: 'Underlying funding card id when methodId is a channel (App Store, Apple Pay, Google Play, PayPal, Alipay, WeChat).',
+    description: 'Underlying terminal funding card or sub-pocket id when methodId is a channel.',
   },
   paymentHistory: {
-    ...list(record({ from: day, methodId: text, fundingMethodId: text }, ['from'])),
+    ...list(record({ from: day, methodId: text, viaMethodId: text, fundingMethodId: text }, ['from'])),
     description: 'Dated payment-route switches so historical charges keep earlier cards.',
   },
   region: text,

@@ -13,8 +13,10 @@ import {
   fundingCandidates,
   hasPaymentChains,
   isChannelKind,
+  parentIdError,
   paymentRouteAt,
   paymentRouteError,
+  resolveDefaultRoute,
 } from './payment-chain.ts';
 import {
   batchRebindFunding,
@@ -126,11 +128,11 @@ test('same channel (Apple Pay / App Store) supports different funding cards per 
   // card-x 余额 40，每期 15：04-15 (剩 25)、05-15 (剩 10)、06-15 不足
   assert.equal(rx.coveredCharges, 2);
   assert.equal(rx.shortfall?.date, '2026-06-15');
-  assert.equal(rx.upcoming[0].viaMethodId, 'apple-pay');
+  assert.equal(rx.upcoming[0].fromChannelId, 'apple-pay');
   // card-y 余额 50，每期 25：04-15 (剩 25)、05-15 (剩 0)、06-15 不足
   assert.equal(ry.coveredCharges, 2);
   assert.equal(ry.shortfall?.date, '2026-06-15');
-  assert.equal(ry.upcoming[0].viaMethodId, 'apple-pay');
+  assert.equal(ry.upcoming[0].fromChannelId, 'apple-pay');
 });
 
 test('waterfall runway (split mode): gift-card balance drains first, exact remainder spills to funding card without false shortfall', () => {
@@ -157,7 +159,7 @@ test('waterfall runway (split mode): gift-card balance drains first, exact remai
   assert.equal(rCard.upcoming[0].date, '2026-05-15');
   assert.equal(rCard.upcoming[0].amountInMethod, 15);
   assert.equal(rCard.upcoming[0].balanceAfter, 25);
-  assert.equal(rCard.upcoming[0].viaMethodId, 'store-us');
+  assert.equal(rCard.upcoming[0].fromChannelId, 'store-us');
   assert.deepEqual(rCard.upcoming[0].channelCovered, { amount: 5, currency: 'USD' });
   assert.equal(rCard.upcoming[1].date, '2026-06-15');
   assert.equal(rCard.upcoming[1].amountInMethod, 20);
@@ -179,7 +181,7 @@ test('waterfall runway (whole mode): insufficient wallet balance stays untouched
   assert.equal(rCardY.upcoming[0].date, '2026-04-15');
   assert.equal(rCardY.upcoming[0].amountInMethod, 20);
   assert.equal(rCardY.upcoming[0].channelCovered, undefined);
-  assert.equal(rCardY.upcoming[0].viaMethodId, 'wechat');
+  assert.equal(rCardY.upcoming[0].fromChannelId, 'wechat');
   assert.equal(rCardY.shortfall?.date, '2026-06-15');
 });
 
@@ -504,18 +506,20 @@ test('classifyTopologyRoles keeps hybrid wallet (funding channel + direct subs) 
   assert.equal(roles.channelIds.has('us-alt'), true);
   assert.equal(roles.channelIds.has('cn-store'), true);
 
-  // 三级链（cmb -> wechat -> cn-store）下 wechat 仅落中列且 sourceRootOf 正确回溯到 cmb
+  // 三级链（cmb -> wechat -> cn-store）下拓扑自动展开为 4 列：cmb 在资金池列、wechat 在支付钱包列、cn-store 在应用商店列
   const cmb: PaymentMethod = { id: 'cmb', name: 'CMB', kind: 'debit', currency: 'CNY' };
   const roles3 = classifyTopologyRoles(
     [cmb, { ...wechat, defaultFundingId: 'cmb' }, cnStore],
     [
       { methodId: 'wechat', fundingMethodId: 'cmb' },
-      { methodId: 'cn-store', fundingMethodId: 'wechat' },
+      { methodId: 'cn-store', viaMethodId: 'wechat', fundingMethodId: 'cmb' },
     ],
   );
+  assert.equal(roles3.hasThreeHop, true);
   assert.equal(roles3.sourceIds.has('cmb'), true);
-  assert.equal(roles3.channelIds.has('wechat'), true);
+  assert.equal(roles3.walletIds.has('wechat'), true);
   assert.equal(roles3.sourceIds.has('wechat'), false);
+  assert.equal(roles3.channelIds.has('wechat'), false);
   assert.equal(roles3.channelIds.has('cn-store'), true);
   assert.equal(roles3.sourceRootOf('wechat'), 'cmb');
 });
@@ -532,8 +536,164 @@ test('batchRebindFunding distinguishes source-replacement vs channel-binding on 
   assert.equal(replaced[1].methodId, 'cmb');
   assert.equal(replaced[1].fundingMethodId, undefined);
 
-  // 模式 2：给微信通道绑底卡（保留 methodId=wechat，挂 fundingMethodId=cmb）
-  const bound = batchRebindFunding([sVia, sDirect], new Set(['s-direct']), '2026-05-01', 'cmb', '2026-05-01', chIds, { channelId: 'wechat' });
-  assert.equal(bound[0].methodId, 'wechat');
+  // 模式 2：给微信通道绑底卡（保留 methodId=wechat，挂 fundingMethodId=cmb；经商店挂微信的 2 跳自动升级为 3 跳）
+  const bound = batchRebindFunding([sVia, sDirect], new Set(['s-via', 's-direct']), '2026-05-01', 'cmb', '2026-05-01', chIds, { channelId: 'wechat' });
+  assert.equal(bound[0].methodId, 'cn-store');
+  assert.equal(bound[0].viaMethodId, 'wechat');
   assert.equal(bound[0].fundingMethodId, 'cmb');
+  assert.equal(bound[1].methodId, 'wechat');
+  assert.equal(bound[1].fundingMethodId, 'cmb');
+});
+
+test('Plan A: 3-hop double-no-balance passthrough lands charges and monthlyDrain on terminal sub-pocket with viaChain', () => {
+  const cnStore: PaymentMethod = { id: 'cn-store', name: 'App Store CN', kind: 'appstore', currency: 'CNY', region: 'CN', defaultFundingId: 'wx' };
+  const wx: PaymentMethod = { id: 'wx', name: 'WeChat Pay', kind: 'wechat', currency: 'CNY', defaultFundingId: 'wx-lqt' };
+  const wxLqt: PaymentMethod = {
+    id: 'wx-lqt',
+    name: 'LQT',
+    kind: 'wechat',
+    currency: 'CNY',
+    parentId: 'wx',
+    poolRole: 'stored',
+    balance: 100,
+    balanceAsOf: '2026-04-10',
+  };
+  const s3 = baseSub({ id: 's-icloud', name: 'iCloud+', price: 40, currency: 'CNY', methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-lqt' });
+  const st = mkState([cnStore, wx, wxLqt], [s3]);
+  const rLqt = runwaysFor(st, '2026-04-10').get('wx-lqt')!;
+
+  assert.equal(rLqt.monthlyDrain, 40);
+  assert.equal(rLqt.coveredCharges, 2);
+  assert.equal(rLqt.shortfall?.date, '2026-06-15');
+  assert.equal(rLqt.upcoming[0].fromChannelId, 'cn-store');
+  assert.deepEqual(rLqt.upcoming[0].viaChain, ['cn-store', 'wx']);
+});
+
+test('Plan A: sub-pocket serial waterfall (whole mode) follows Kahn DAG order and reports depletesMode', () => {
+  const wx: PaymentMethod = { id: 'wx', name: 'WeChat Pay', kind: 'wechat', currency: 'CNY', defaultFundingId: 'wx-cash' };
+  const wxCash: PaymentMethod = {
+    id: 'wx-cash',
+    name: 'Balance',
+    kind: 'wechat',
+    currency: 'CNY',
+    parentId: 'wx',
+    poolRole: 'stored',
+    balance: 30,
+    balanceAsOf: '2026-04-10',
+    balanceShortfallMode: 'whole',
+    defaultFundingId: 'wx-lqt',
+  };
+  const wxLqt: PaymentMethod = {
+    id: 'wx-lqt',
+    name: 'LQT',
+    kind: 'wechat',
+    currency: 'CNY',
+    parentId: 'wx',
+    poolRole: 'stored',
+    balance: 100,
+    balanceAsOf: '2026-04-10',
+    balanceShortfallMode: 'whole',
+    defaultFundingId: 'cmb',
+  };
+  const cmb: PaymentMethod = { id: 'cmb', name: 'CMB', kind: 'debit', currency: 'CNY', balance: 120, balanceAsOf: '2026-04-10' };
+  const sub = baseSub({ id: 's-mobile', name: 'Mobile Plan', price: 60, currency: 'CNY', methodId: 'wx', fundingMethodId: 'wx-cash' });
+
+  // 故意倒序声明，验证 Kahn DAG 顺序无关
+  const st = mkState([cmb, wxLqt, wxCash, wx], [sub]);
+  const map = runwaysFor(st, '2026-04-10');
+  const rCash = map.get('wx-cash')!;
+  const rLqt = map.get('wx-lqt')!;
+  const rCmb = map.get('cmb')!;
+
+  // 零钱 30 < 60，whole 模式整笔跳过，30 不动，标 depletesMode='whole' → wx-lqt
+  assert.equal(rCash.current, 30);
+  assert.equal(rCash.shortfall, undefined);
+  assert.equal(rCash.depletesOn, '2026-04-15');
+  assert.equal(rCash.depletesMode, 'whole');
+  assert.equal(rCash.depletesToMethodId, 'wx-lqt');
+
+  // 零钱通 100：04-15 扣 60 剩 40；05-15 不够 60，whole 模式整笔跳过转 cmb
+  assert.equal(rLqt.upcoming[0].date, '2026-04-15');
+  assert.equal(rLqt.upcoming[0].balanceAfter, 40);
+  assert.equal(rLqt.depletesOn, '2026-05-15');
+  assert.equal(rLqt.depletesMode, 'whole');
+  assert.equal(rLqt.depletesToMethodId, 'cmb');
+  assert.equal(rLqt.shortfall, undefined);
+
+  // 招行卡 120：05-15 扣 60 剩 60，06-15 扣 60 剩 0，07-15 断供
+  assert.equal(rCmb.upcoming[0].date, '2026-05-15');
+  assert.equal(rCmb.upcoming[0].balanceAfter, 60);
+  assert.equal(rCmb.shortfall?.date, '2026-07-15');
+});
+
+test('Plan A: credit pools excluded from runwaysFor; parentIdError, defaultFundingError, deleteMethodData, resolveDefaultRoute & maskForPublic', () => {
+  const cnStore: PaymentMethod = { id: 'cn-store', name: 'App Store CN', kind: 'appstore', currency: 'CNY', region: 'CN', defaultFundingId: 'wx' };
+  const wx: PaymentMethod = { id: 'wx', name: 'WeChat Pay', kind: 'wechat', currency: 'CNY', defaultFundingId: 'wx-cash' };
+  const wxCash: PaymentMethod = {
+    id: 'wx-cash',
+    name: 'Balance',
+    kind: 'wechat',
+    currency: 'CNY',
+    parentId: 'wx',
+    poolRole: 'stored',
+    balance: 50,
+    balanceAsOf: '2026-04-10',
+    defaultFundingId: 'cmb',
+  };
+  const wxFenfu: PaymentMethod = {
+    id: 'wx-fenfu',
+    name: 'Fenfu',
+    kind: 'credit',
+    currency: 'CNY',
+    parentId: 'wx',
+    poolRole: 'credit',
+    balance: 500, // 即使异常写入余额，信用池也绝不进入储值续航
+    balanceAsOf: '2026-04-10',
+  };
+  const cmb: PaymentMethod = { id: 'cmb', name: 'CMB', kind: 'debit', currency: 'CNY', last4: '1234' };
+  const ms = [cnStore, wx, wxCash, wxFenfu, cmb];
+
+  // 1. 信用池排除出 runwaysFor
+  const subCredit = baseSub({ id: 's-ff', price: 30, currency: 'CNY', methodId: 'wx', fundingMethodId: 'wx-fenfu' });
+  const rMap = runwaysFor(mkState(ms, [subCredit]), '2026-04-10');
+  assert.equal(rMap.has('wx-fenfu'), false);
+  assert.equal(rMap.has('wx-cash'), true);
+
+  // 2. parentIdError 与子池禁指回母钱包
+  assert.equal(parentIdError(ms, { id: 'wx-cash', parentId: 'wx-cash' }), 'self');
+  assert.equal(parentIdError(ms, { id: 'wx-cash', parentId: 'nope' }), 'missing');
+  assert.equal(parentIdError(ms, { id: 'sub-nested', parentId: 'wx-cash' }), 'nested');
+  assert.equal(parentIdError(ms, { id: 'wx', parentId: 'cmb' }), 'has_children');
+  assert.equal(defaultFundingError(ms, { id: 'wx-cash', parentId: 'wx', defaultFundingId: 'wx' }), 'parent');
+  assert.equal(paymentRouteError({ methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: undefined }), 'orphan_via');
+  assert.equal(paymentRouteError({ methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' }), undefined);
+
+  // 3. resolveDefaultRoute：商店 -> 微信 -> 零钱（三跳预填停在子池，不跨到零钱的兜底招行卡）
+  assert.deepEqual(resolveDefaultRoute(ms, 'cn-store'), { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' });
+  assert.deepEqual(resolveDefaultRoute(ms, 'wx'), { methodId: 'wx', viaMethodId: undefined, fundingMethodId: 'wx-cash' });
+
+  // 4. listMatchesMethod 与 spendPiecesBetween 对 3 跳及母钱包的匹配与保留
+  const s3 = baseSub({ id: 's-3hop', price: 20, currency: 'CNY', methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' });
+  const st3 = mkState(ms, [s3]);
+  assert.equal(listMatchesMethod(s3, '2026-04-10', 'cn-store', ms), true);
+  assert.equal(listMatchesMethod(s3, '2026-04-10', 'wx', ms), true);
+  assert.equal(listMatchesMethod(s3, '2026-04-10', 'wx-cash', ms), true);
+  assert.equal(listMatchesMethod(s3, '2026-04-10', 'cmb', ms), false);
+  const pieces = spendPiecesBetween(st3, '2026-04-01', '2026-04-30', '2026-04-20');
+  assert.equal(pieces[0].methodId, 'cn-store');
+  assert.equal(pieces[0].viaMethodId, 'wx');
+  assert.equal(pieces[0].fundingMethodId, 'wx-cash');
+
+  // 5. deleteMethodData：删除中间钱包 wx 时，3 跳干净塌缩为 2 跳且子池解除 parentId
+  const delWx = deleteMethodData(st3, 'wx', null);
+  assert.equal(delWx.subscriptions[0].methodId, 'cn-store');
+  assert.equal(delWx.subscriptions[0].viaMethodId, undefined);
+  assert.equal(delWx.subscriptions[0].fundingMethodId, 'wx-cash');
+  assert.equal(delWx.methods.find((m) => m.id === 'wx-cash')?.parentId, undefined);
+
+  // 6. maskForPublic 绝不泄露 parentId / poolRole / viaMethodId
+  const pubJson = JSON.stringify(maskForPublic(st3, '2026-04-10'));
+  assert.ok(!pubJson.includes('parentId'));
+  assert.ok(!pubJson.includes('poolRole'));
+  assert.ok(!pubJson.includes('viaMethodId'));
 });

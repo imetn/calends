@@ -268,6 +268,8 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
     last_charge: lastCharge(view, today) ?? null,
     method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).methodId)?.name ?? null,
     method_id: paymentRouteAt(cur, today).methodId ?? null,
+    via_method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).viaMethodId)?.name ?? null,
+    via_method_id: paymentRouteAt(cur, today).viaMethodId ?? null,
     funding_method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).fundingMethodId)?.name ?? null,
     funding_method_id: paymentRouteAt(cur, today).fundingMethodId ?? null,
     needs_payment_method: missing.length > 0,

@@ -1,7 +1,7 @@
 import { methodForFilter, missingMethodPhases } from './payment-methods.ts';
 import { currentPhase, effectiveStatus } from './billing.ts';
 import { bundleSource, bundleView } from './bundle.ts';
-import { paymentRouteAt } from './payment-chain.ts';
+import { paymentRouteAt, routeHops } from './payment-chain.ts';
 import type { AppState, Subscription } from './types.ts';
 
 /** Status facet of the subscription list; `live` folds `active` and `ending` like the overview and public counts. */
@@ -43,22 +43,41 @@ export const listFundingMethod = (s: Subscription, today: string, methods: AppSt
   return id && methods.some((m) => m.id === id) ? id : undefined;
 };
 
-/** 按支付方式筛选：选「未指定」匹配主方式缺失；选某张卡同时匹配直接刷卡与经通道最终扣到该卡的订阅 */
+/** 按支付方式筛选：选「未指定」匹配主方式缺失；选某账户匹配整条 1–3 跳链路任一节点及该母钱包下的子资金池 */
 export function listMatchesMethod(s: Subscription, today: string, method: string, methods: AppState['methods']): boolean {
   const primary = listMethod(s, today, methods);
   if (method === 'none') return primary === 'none';
-  if (primary === method) return true;
-  return listFundingMethod(s, today, methods) === method;
+  const route = paymentRouteAt(currentPhase(s, today), today);
+  const hops = routeHops(route);
+  if (hops.includes(method)) return true;
+  // 选母钱包（如微信支付）时同时匹配其下任意子资金池（零钱/零钱通/分付）
+  return hops.some((id) => methods.find((m) => m.id === id)?.parentId === method);
 }
 export const listWords = (q: string | undefined) => (q ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
 
-/** Searchable text: name, category, tags, notes, region, URL, current payment method & funding card name/last4, and linked parent name. */
+/** Searchable text: name, category, tags, notes, region, URL, all payment route hops (entry, via, funding) + parent wallet names/last4, and linked parent name. */
 export function listHaystack(state: Pick<AppState, 'methods'> & Partial<Pick<AppState, 'subscriptions'>>, s: Subscription, today: string): string {
-  const methodObj = state.methods.find((m) => m.id === listMethod(s, today, state.methods));
-  const fundingObj = state.methods.find((m) => m.id === listFundingMethod(s, today, state.methods));
+  const route = paymentRouteAt(currentPhase(s, today), today);
+  const hopObjs = routeHops(route)
+    .map((id) => state.methods.find((m) => m.id === id))
+    .filter((m): m is AppState['methods'][number] => !!m);
+  const parentObjs = hopObjs
+    .map((m) => (m.parentId ? state.methods.find((x) => x.id === m.parentId) : undefined))
+    .filter((m): m is AppState['methods'][number] => !!m);
   const parent = state.subscriptions ? bundleSource(s, state.subscriptions, today)?.parent.name : undefined;
   const perks = (s.perks ?? []).flatMap((p) => [p.name, p.note]);
-  return [s.name, s.category, ...s.tags, s.notes, s.region, s.url, methodObj?.name, methodObj?.last4, fundingObj?.name, fundingObj?.last4, parent, ...perks]
+  return [
+    s.name,
+    s.category,
+    ...s.tags,
+    s.notes,
+    s.region,
+    s.url,
+    ...hopObjs.flatMap((m) => [m.name, m.last4]),
+    ...parentObjs.map((m) => m.name),
+    parent,
+    ...perks,
+  ]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();

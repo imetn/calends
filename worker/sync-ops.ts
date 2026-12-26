@@ -81,6 +81,7 @@ const SUB_SET_KEYS: Record<string, string> = {
   show_on_public: 'showOnPublic',
   manage_url: 'manageUrl',
   method: 'methodId',
+  via_method: 'viaMethodId',
   funding_method: 'fundingMethodId',
   remind_days: 'remindDays',
   next_due: 'nextDue',
@@ -100,6 +101,7 @@ const PLAN_KEYS = [
   'paymentHistory',
   'phases',
   'methodId',
+  'viaMethodId',
   'fundingMethodId',
   'region',
   'planned',
@@ -118,7 +120,7 @@ export function requiredExpect(name: string, a: Record<string, unknown>): string
   switch (name) {
     case 'update_subscription': {
       const keys = set.map((k) => SUB_SET_KEYS[k] ?? k);
-      if (a.funding_from != null) keys.push('methodId', 'fundingMethodId', 'paymentHistory', 'phases');
+      if (a.funding_from != null) keys.push('methodId', 'viaMethodId', 'fundingMethodId', 'paymentHistory', 'phases');
       return [...new Set(keys)];
     }
     case 'change_price':
@@ -183,6 +185,7 @@ const NULLABLE = {
     'url',
     'manageUrl',
     'methodId',
+    'viaMethodId',
     'fundingMethodId',
     'region',
     'remindDays',
@@ -205,6 +208,8 @@ const NULLABLE = {
     'phone',
     'url',
     'balanceExpires',
+    'parentId',
+    'poolRole',
     'defaultFundingId',
     'balanceShortfallMode',
   ],
@@ -356,6 +361,7 @@ export class SyncExec {
           cycle: cyc ? { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) } : undefined,
           start: a.start ?? today,
           methodId: given(a, 'method'),
+          viaMethodId: given(a, 'via_method'),
           fundingMethodId: given(a, 'funding_method'),
         });
       }
@@ -371,6 +377,8 @@ export class SyncExec {
           currency: set.currency,
           balance,
           balanceAsOf: balance === undefined ? undefined : balance === null ? null : (set.balanceAsOf ?? today),
+          parentId: given(set, 'parentId'),
+          poolRole: given(set, 'poolRole'),
           defaultFundingId: given(set, 'defaultFundingId'),
           balanceShortfallMode: given(set, 'balanceShortfallMode'),
         });

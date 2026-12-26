@@ -20,17 +20,17 @@ const updatedHashes: Record<string, string> = {
   save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',
   batch_update_subscriptions: '1b9757810321b2fc3622a94813d0df7d7005bc33acef302358d0fe5d45445d73',
   get_subscription: '2f578e2b0601afaa5556a0338c60a14491c8fdb79f6a56cfc0e3b906c79a6ddf',
-  create_subscription: 'e08a3aba642a9605d7e6a1cb2230e18b55238d0981296414bd4b2e367a07b313',
+  create_subscription: 'b948e000fca82ff672394aa44d35fd999e3deee4e2e666599c62dc5d89215d1d',
   list_subscriptions: 'daa13cef81e5d4dc85b2ff893ccec2a584795f3df6cd79e21ad06ec40747dddd',
-  save_subscription: '0022abc9c0b4356503a5a1b5e477eee7e2235e57a5866ebd984aa974a7106f01',
-  update_subscription: '37539f3986f7751a0cc06f73f0172c087c63ae9fcfc9e81eb9953304cea9de3b',
-  change_plan: 'e102f172c7bf061c730a0348f7426237e43e8bf2139d041bafb3c9341399f9ba',
-  record_payment: '6782d5dd0fc5cdb3156d9ae73623662825f66de67a31b8c5a12cf665847cffdb',
+  save_subscription: '9d3ddb3eea5a65155a9ebf19beff2fe5d17ad764778032b5810ef2e526348109',
+  update_subscription: '3f98a61bd6649bf2daf0ae1ed3c5be081fede77bf4f0fbce9b744f2876f5aed2',
+  change_plan: '623799907a1be267866e4b12012961a6f4c5524fd90a5033f183c221aebff72a',
+  record_payment: 'ce95ddc825d4954bbe40c52c0a4fbd4b965cceb949d51f7a36f202f7886d3205',
   spending_stats: '6237a3f461b17fc8a9010920d15769e53059017def5072a521d1764cce09ea27',
   get_insights: 'dd7078afff21208623104beafa2fe7b5c84bad31f7fc1bcc00fd34c41e72f993',
   record_resale: 'a4e9e42866b0ade30be16a3fd34a2c85a4f30c51e45bee030d12de9ac8eaca82',
-  // 支付链路与瀑布流续航（#66）：支付方式支持默认资金卡、余额不足扣款策略与关联订阅
-  update_payment_method: 'ce06d315535d8dd6a751f90c9d20b2215806ec641a6a5f1c74128d72c7607899',
+  // 支付链路、子资金池与三跳路由（#66）：支付方式支持 parent_id/pool_role/默认资金源，订阅与扣款支持 via_method
+  update_payment_method: '8d37a3104eae3a2e1eff90ea2207cc559368afe41eaffe72b99a714a48a5ec4c',
   list_payment_methods: '40157e5cd9a909cb0182b8d8283d7f15c8b0820563236fc2e05cc1a064459643',
 };
 const originalNames = frozen.catalogue.map((r: unknown[]) => r[0]);

@@ -196,9 +196,13 @@ export const create_subscription: Tool = {
         type: ['string', 'null'],
         description: 'Payment method id or name. Omitted uses the default payment method; null means no payment method.',
       },
+      via_method: {
+        type: ['string', 'null'],
+        description: 'Optional middle intermediary wallet/channel id or name for a 3-hop chain (e.g. App Store -> WeChat Pay -> Bank Card / Mini Fund).',
+      },
       funding_method: {
         type: ['string', 'null'],
-        description: 'Underlying funding card/wallet id or name when method is a channel (App Store, Apple Pay, Google Play, PayPal, Alipay, WeChat).',
+        description: 'Underlying terminal funding card or sub-pocket id/name when method is a channel.',
       },
       region: { type: 'string', description: 'ISO country code for region-priced stores (App Store TR, NG…).' },
       url: {
@@ -323,6 +327,7 @@ export const create_subscription: Tool = {
       status: (['trial', 'cancelled', 'terminated'].includes(String(a.status)) ? a.status : 'active') as Subscription['status'],
       // null 明确不绑定支付方式；免费附赠省略时不套默认卡；普通订阅省略时才用默认的
       methodId: a.method === null ? undefined : a.method !== undefined ? methodRef(st, a.method) : freeBundle ? undefined : st.settings.defaultMethodId,
+      ...(a.via_method != null ? { viaMethodId: methodRef(st, a.via_method) } : {}),
       ...(a.funding_method != null ? { fundingMethodId: methodRef(st, a.funding_method) } : {}),
       region: str(a.region)?.toUpperCase(),
       url: str(a.url) ?? service?.url,
@@ -579,9 +584,13 @@ export const update_subscription: Tool = {
         notes: { type: ['string', 'null'], description: 'Set to null to clear only the subscription note.' },
         account: { type: ['string', 'null'], description: 'Login account (email / phone / username).' },
         method: { type: ['string', 'null'], description: 'Payment method id or name.' },
+        via_method: {
+          type: ['string', 'null'],
+          description: 'Optional middle intermediary wallet/channel id or name for a 3-hop chain (e.g. App Store -> WeChat Pay -> Bank Card); null clears.',
+        },
         funding_method: {
           type: ['string', 'null'],
-          description: 'Underlying funding card/wallet id or name when method is a channel; null clears.',
+          description: 'Underlying terminal funding card/sub-pocket id or name when method is a channel; null clears.',
         },
         region: { type: ['string', 'null'] },
         billing: { ...nullable(billingSchema), description: `${billingSchema.description} Applies to the current phase.` },
@@ -669,10 +678,19 @@ export const update_subscription: Tool = {
     if ('notes' in set) put('notes', str(set.notes));
     if ('account' in set) put('account', str(set.account));
     if ('method' in set) put('methodId', methodRef(st, set.method), 'method');
+    if ('via_method' in set) put('viaMethodId', set.via_method === null ? undefined : methodRef(st, set.via_method), 'via_method');
     if ('funding_method' in set) put('fundingMethodId', set.funding_method === null ? undefined : methodRef(st, set.funding_method), 'funding_method');
     if ('method' in set && !('funding_method' in set)) {
       const mObj = next.methodId ? st.methods.find((x) => x.id === next.methodId) : undefined;
-      if (!next.methodId || !isChannelMethod(mObj) || next.fundingMethodId === next.methodId) next.fundingMethodId = undefined;
+      if (!next.methodId || !isChannelMethod(mObj) || next.fundingMethodId === next.methodId) {
+        next.fundingMethodId = undefined;
+        next.viaMethodId = undefined;
+      }
+    }
+    if (('method' in set || 'funding_method' in set) && !('via_method' in set)) {
+      if (!next.methodId || !next.fundingMethodId || next.viaMethodId === next.methodId || next.viaMethodId === next.fundingMethodId) {
+        next.viaMethodId = undefined;
+      }
     }
     if ('region' in set) put('region', str(set.region)?.toUpperCase());
     if ('billing' in set) put('billing', set.billing === 'postpaid' ? 'postpaid' : undefined);
@@ -688,17 +706,21 @@ export const update_subscription: Tool = {
     }
     if (!changed.length) throw new Error(t('mcp.error.noFields'));
     const routeDate = a.funding_from != null ? date(a.funding_from, 'funding_from') : undefined;
-    if (routeDate && !('method' in set || 'funding_method' in set)) {
-      throw new Error(t('mcp.error.invalidInput', { field: 'funding_from requires set.method or set.funding_method' }));
+    if (routeDate && !('method' in set || 'via_method' in set || 'funding_method' in set)) {
+      throw new Error(t('mcp.error.invalidInput', { field: 'funding_from requires set.method, set.via_method or set.funding_method' }));
     }
     let outSub: Subscription;
-    if ('method' in set || 'funding_method' in set) {
+    if ('method' in set || 'via_method' in set || 'funding_method' in set) {
       const beforeRoute = toEditForm({ ...base }, today);
       const synced = syncPhase(
-        preserveRenewalHistory(base, { ...next, methodId: beforeRoute.methodId, fundingMethodId: beforeRoute.fundingMethodId }, today),
+        preserveRenewalHistory(
+          base,
+          { ...next, methodId: beforeRoute.methodId, viaMethodId: beforeRoute.viaMethodId, fundingMethodId: beforeRoute.fundingMethodId },
+          today,
+        ),
         today,
       );
-      const nextRoute = { methodId: next.methodId, fundingMethodId: next.fundingMethodId };
+      const nextRoute = { methodId: next.methodId, viaMethodId: next.viaMethodId, fundingMethodId: next.fundingMethodId };
       outSub = routeDate ? changePaymentRoute(synced, routeDate, nextRoute, today) : replacePaymentRoute(synced, nextRoute, today);
     } else {
       outSub = syncPhase(preserveRenewalHistory(base, next, today), today);
@@ -880,7 +902,11 @@ export const change_plan: Tool = {
         billing: nullable(billingSchema),
         renewal: nullable(renewalSchema),
         method: { type: ['string', 'null'] },
-        funding_method: { type: ['string', 'null'], description: 'Underlying funding card/wallet id or name when method is a channel; null clears.' },
+        via_method: { type: ['string', 'null'], description: 'Middle intermediary wallet/channel id or name for a 3-hop chain; null clears.' },
+        funding_method: {
+          type: ['string', 'null'],
+          description: 'Underlying terminal funding card/sub-pocket id or name when method is a channel; null clears.',
+        },
         region: { type: ['string', 'null'] },
         note: { type: ['string', 'null'] },
         nextDue: { type: ['string', 'null'], format: 'date' },
@@ -923,7 +949,11 @@ export const change_plan: Tool = {
           billing: billingSchema,
           renewal: renewalSchema,
           method: { type: ['string', 'null'] },
-          funding_method: { type: ['string', 'null'], description: 'Underlying funding card/wallet id or name when method is a channel; null clears.' },
+          via_method: { type: ['string', 'null'], description: 'Middle intermediary wallet/channel id or name for a 3-hop chain; null clears.' },
+          funding_method: {
+            type: ['string', 'null'],
+            description: 'Underlying terminal funding card/sub-pocket id or name when method is a channel; null clears.',
+          },
           region: { type: 'string' },
           note: { type: 'string' },
           planned: { type: 'boolean' },
@@ -942,7 +972,11 @@ export const change_plan: Tool = {
         currency: { type: 'string', description: 'ISO code (defaults to current phase currency).' },
         cycle: { ...CYCLE, description: 'New billing cycle (requires renew.price when changed).' },
         method: { type: ['string', 'null'], description: 'Payment method id or name; null clears.' },
-        funding_method: { type: ['string', 'null'], description: 'Underlying funding card/wallet id or name when method is a channel; null clears.' },
+        via_method: { type: ['string', 'null'], description: 'Middle intermediary wallet/channel id or name for a 3-hop chain; null clears.' },
+        funding_method: {
+          type: ['string', 'null'],
+          description: 'Underlying terminal funding card/sub-pocket id or name when method is a channel; null clears.',
+        },
         region: { type: ['string', 'null'], description: 'ISO region code; null clears.' },
         renewal: { type: 'string', enum: ['manual', 'auto'], description: 'Keep manual (default) or switch back to auto-renewal.' },
         settled: obj({ amount: { type: 'number', minimum: 0 }, currency: { type: 'string' } }, ['amount', 'currency']),
@@ -981,6 +1015,10 @@ export const change_plan: Tool = {
       if ('method' in patch) {
         patch.methodId = methodRef(st, patch.method) ?? null;
         delete patch.method;
+      }
+      if ('via_method' in patch) {
+        patch.viaMethodId = patch.via_method === null ? null : (methodRef(st, patch.via_method) ?? null);
+        delete patch.via_method;
       }
       if ('funding_method' in patch) {
         patch.fundingMethodId = patch.funding_method === null ? null : (methodRef(st, patch.funding_method) ?? null);
@@ -1027,6 +1065,17 @@ export const change_plan: Tool = {
       if (settledCcy && !st.fx.rates[settledCcy]) throw new Error(t('mcp.error.unsupportedCurrency', { code: settledCcy }));
       const curRoute = paymentRouteAt(cur, at);
       const methodId = 'method' in r ? methodRef(st, r.method) : 'method' in p ? methodRef(st, p.method) : curRoute.methodId;
+      const hasVia = 'via_method' in r || 'via_method' in p;
+      const viaMethodId =
+        'via_method' in r
+          ? r.via_method === null
+            ? undefined
+            : methodRef(st, r.via_method)
+          : 'via_method' in p
+            ? p.via_method === null
+              ? undefined
+              : methodRef(st, p.via_method)
+            : undefined;
       const hasFunding = 'funding_method' in r || 'funding_method' in p;
       const fundingMethodId =
         'funding_method' in r
@@ -1050,6 +1099,7 @@ export const change_plan: Tool = {
           cycle: nextCycle,
           periods: r.periods != null ? Number(r.periods) : undefined,
           methodId,
+          ...(hasVia ? { viaMethodId } : {}),
           ...(hasFunding ? { fundingMethodId } : {}),
           region,
           renewal: (r.renewal as 'manual' | 'auto' | undefined) ?? 'manual',
@@ -1085,6 +1135,14 @@ export const change_plan: Tool = {
         : !freeBundle && planMethodId && planMethodId === curRoute.methodId
           ? curRoute.fundingMethodId
           : undefined;
+    const planViaId =
+      'via_method' in p
+        ? p.via_method === null
+          ? undefined
+          : methodRef(st, p.via_method)
+        : !freeBundle && planMethodId && planMethodId === curRoute.methodId && planFundingId === curRoute.fundingMethodId
+          ? curRoute.viaMethodId
+          : undefined;
     const plan = {
       price,
       currency,
@@ -1093,6 +1151,7 @@ export const change_plan: Tool = {
       ...(p.billing === 'postpaid' ? { billing: 'postpaid' as const } : {}),
       ...(p.renewal === 'manual' ? { renewal: 'manual' as const } : {}),
       methodId: planMethodId,
+      ...(planViaId ? { viaMethodId: planViaId } : {}),
       ...(planFundingId ? { fundingMethodId: planFundingId } : {}),
       region: str(p.region)?.toUpperCase(),
       note: str(p.note),
@@ -1266,9 +1325,13 @@ export const record_payment: Tool = {
       },
       settled: nullable(obj({ amount: { type: 'number' }, currency: { type: 'string' } }, ['amount', 'currency'])),
       method: { type: ['string', 'null'], description: 'Payment method id or name for this single charge; null clears it.' },
+      via_method: {
+        type: ['string', 'null'],
+        description: 'Middle intermediary wallet/channel id or name for this single 3-hop charge; null clears it.',
+      },
       funding_method: {
         type: ['string', 'null'],
-        description: 'Underlying funding card/wallet id or name for this single charge when method is a channel; null clears it.',
+        description: 'Underlying terminal funding card/sub-pocket id or name for this single charge when method is a channel; null clears it.',
       },
       funding: FUNDING,
       periods: {
@@ -1324,7 +1387,7 @@ export const record_payment: Tool = {
     if (((isRecorded && existing.length) || repeatedFailure) && !a.allow_duplicate && !a.replace)
       throw new Error(t('mcp.error.duplicatePayment', { date: d, amount }));
     const st2 = (a.settled === undefined ? previous?.settled : a.settled) as { amount: unknown; currency: unknown } | undefined;
-    if (a.funding != null && (a.method != null || a.funding_method != null)) throw new Error(t('core.subError.funding'));
+    if (a.funding != null && (a.method != null || a.via_method != null || a.funding_method != null)) throw new Error(t('core.subError.funding'));
     const pay: Payment = {
       date: d,
       currency: str(a.currency)?.toUpperCase() ?? (d === previous?.date ? previous?.currency : undefined),
@@ -1334,10 +1397,11 @@ export const record_payment: Tool = {
       note: a.note === undefined ? previous?.note : str(a.note),
       // 只有显式给了 method（含 null）才带这个键；不给时改写沿用原来那一笔的支付方式
       ...(a.method !== undefined ? { methodId: a.method === null ? undefined : methodRef(st, a.method) } : {}),
+      ...(a.via_method !== undefined ? { viaMethodId: a.via_method === null ? undefined : methodRef(st, a.via_method) } : {}),
       ...(a.funding_method !== undefined ? { fundingMethodId: a.funding_method === null ? undefined : methodRef(st, a.funding_method) } : {}),
       // 拆分同理：给了（含 null）才带键；给了拆分就清掉单独的支付方式
       ...(a.funding !== undefined ? { funding: fundingOf(st, a.funding, sign) } : {}),
-      ...(a.funding != null ? { methodId: undefined, fundingMethodId: undefined } : {}),
+      ...(a.funding != null ? { methodId: undefined, viaMethodId: undefined, fundingMethodId: undefined } : {}),
       ...(a.periods !== undefined ? { periods: a.periods === null ? undefined : (a.periods as unknown[]).map((x, i) => date(x, `periods[${i}]`)) } : {}),
     };
     return {

@@ -37,7 +37,7 @@ import { yearOutlook } from '../../shared/scope-report.ts';
 import { paidThrough } from '../../shared/receivables.ts';
 import { namesInQuery, normName, peopleLedger, personAmounts } from '../../shared/people.ts';
 import { t } from '../../shared/i18n.ts';
-import { channelsDefaultingTo, paymentRouteAt } from '../../shared/payment-chain.ts';
+import { channelsDefaultingTo, isCreditPool, paymentRouteAt, routeHops, subPocketsOf } from '../../shared/payment-chain.ts';
 import { searchAppStore } from '../appstore.ts';
 import { resaleReport, filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
 import { objectSchema as obj } from '../../shared/tool-schema.ts';
@@ -700,6 +700,9 @@ export const list_payment_methods: Tool = {
           kind: m.kind,
           currency: m.currency,
           region: m.region ?? null,
+          parent_id: m.parentId ?? null,
+          pool_role: isCreditPool(m) ? 'credit' : 'stored',
+          sub_pockets: subPocketsOf(st.methods, m.id).map((x) => ({ id: x.id, name: x.name, pool_role: isCreditPool(x) ? 'credit' : 'stored' })),
           default_funding_id: m.defaultFundingId ?? null,
           balance_shortfall_mode: m.balanceShortfallMode ?? null,
           channels_defaulting_here: channelsDefaultingTo(st.methods, m.id).map((x) => ({ id: x.id, name: x.name, kind: x.kind })),
@@ -709,11 +712,24 @@ export const list_payment_methods: Tool = {
           subscriptions: live
             .filter((s) => [currentPhase(s, today), ...activePhases(s, today)].some((v) => paymentRouteAt(v, today).methodId === m.id))
             .map((s) => s.name),
+          via_subscriptions: live.flatMap((s) => {
+            const hit = [currentPhase(s, today), ...activePhases(s, today)].find((v) => paymentRouteAt(v, today).viaMethodId === m.id);
+            if (!hit) return [];
+            const rt = paymentRouteAt(hit, today);
+            return [
+              {
+                name: s.name,
+                entry: st.methods.find((x) => x.id === rt.methodId)?.name ?? null,
+                funding: st.methods.find((x) => x.id === rt.fundingMethodId)?.name ?? null,
+              },
+            ];
+          }),
           funded_subscriptions: live.flatMap((s) => {
             const hit = [currentPhase(s, today), ...activePhases(s, today)].find((v) => paymentRouteAt(v, today).fundingMethodId === m.id);
             if (!hit) return [];
-            const viaId = paymentRouteAt(hit, today).methodId;
-            return [{ name: s.name, via: st.methods.find((x) => x.id === viaId)?.name ?? null }];
+            const hops = routeHops(paymentRouteAt(hit, today)).slice(0, -1);
+            const viaNames = hops.map((id) => st.methods.find((x) => x.id === id)?.name).filter(Boolean);
+            return [{ name: s.name, via: viaNames.join(' → ') || null }];
           }),
           runway: r
             ? {
@@ -732,6 +748,7 @@ export const list_payment_methods: Tool = {
                     }
                   : null,
                 depletes_on: r.depletesOn ?? null,
+                depletes_mode: r.depletesMode ?? null,
                 depletes_to: r.depletesToMethodId ?? null,
                 // 到期时还剩、将作废（或已作废）的余额，账户币种
                 expiring: r.expiring ? { date: r.expiring.date, amount: fin(r.expiring.amount) } : null,
