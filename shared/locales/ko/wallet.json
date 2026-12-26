@@ -33,7 +33,8 @@
     "depletesShort": "{date} 소진 → {card}",
     "viaTag": "{name} 경유",
     "splitNote": "채널 잔액 {covered} 차감",
-    "spillToNote": "잔액 소진, 차액 {amount} {card} 청구"
+    "spillToNote": "잔액 소진, 차액 {amount} {card} 청구",
+    "skipsWhole": "{date}({rel}) {name} 결제 금액이 잔액을 초과해 전액 {card}에서 결제됩니다(기존 잔액 유지)."
   },
   "card": {
     "cashback": "{pct}% 적립",
@@ -219,6 +220,36 @@
     "bindCard": "카드 연결",
     "directTag": "직접 {count}건",
     "viaTag": "경유 {count}건",
-    "directCards": "출처 {count}개"
+    "directCards": "출처 {count}개",
+    "colWallets": "결제 지갑",
+    "colStores": "앱 스토어",
+    "pocketsExpand": "하위 풀 펼치기",
+    "pocketsMerge": "지갑별 합치기",
+    "poolGroup": "{name} 풀"
+  },
+  "pocket": {
+    "group": "내부 자금 풀",
+    "parent": "상위 지갑",
+    "standalone": "독립 계정",
+    "role": "자금 유형",
+    "roleStored": "선불 잔액",
+    "roleCredit": "신용 한도",
+    "fallback": "잔액 부족 시 대체 수단",
+    "fallbackHint": "부족 시 → {card}",
+    "fallbackFoot": "이 하위 자금 풀의 잔액이 부족하면 선택한 다음 수단으로 자동 이월됩니다.",
+    "emptyHint": "지갑 내부의 잔액, 머니마켓 또는 신용 한도를 추가할 수 있습니다. 외부 은행 카드는 독립 카드로 유지하세요.",
+    "addCustom": "사용자 지정 풀",
+    "titleNew": "{parent} 하위 풀 추가",
+    "count": "하위 풀 {count}개",
+    "preset": {
+      "wechatCash": "위챗 잔액",
+      "wechatMiniFund": "링첸퉁",
+      "wechatFenfu": "펀푸",
+      "alipayBalance": "알리페이 잔액",
+      "alipayYuebao": "위어바오",
+      "alipayHuabei": "화베이",
+      "paypalBalance": "PayPal 잔액",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

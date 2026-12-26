@@ -33,7 +33,8 @@
     "depletesShort": "Habis {date}, alih ke {card}",
     "viaTag": "Lewat {name}",
     "splitNote": "{covered} dari saldo kanal",
-    "spillToNote": "Saldo habis; {amount} ditagih ke {card}"
+    "spillToNote": "Saldo habis; {amount} ditagih ke {card}",
+    "skipsWhole": "Saldo tidak cukup untuk {name} pada {date} ({rel}); seluruh tagihan dialihkan ke {card} (saldo tetap utuh)."
   },
   "card": {
     "cashback": "Cashback {pct}%",
@@ -219,6 +220,36 @@
     "bindCard": "Tautkan",
     "directTag": "{count} langsung",
     "viaTag": "{count} lewat kanal",
-    "directCards": "{count} sumber"
+    "directCards": "{count} sumber",
+    "colWallets": "Dompet",
+    "colStores": "Toko aplikasi",
+    "pocketsExpand": "Tampilkan kantong",
+    "pocketsMerge": "Gabung per dompet",
+    "poolGroup": "Kantong {name}"
+  },
+  "pocket": {
+    "group": "Kantong bawaan",
+    "parent": "Dompet induk",
+    "standalone": "Akun mandiri",
+    "role": "Jenis kantong",
+    "roleStored": "Saldo tersimpan",
+    "roleCredit": "Limit kredit",
+    "fallback": "Sumber cadangan",
+    "fallbackHint": "Cadangan → {card}",
+    "fallbackFoot": "Saat saldo kantong ini tidak cukup, tagihan otomatis dialihkan ke sumber berikutnya.",
+    "emptyHint": "Tambahkan kantong bawaan di dalam dompet ini (saldo, reksa dana, atau kredit). Kartu bank eksternal tetap berdiri sendiri.",
+    "addCustom": "Kantong kustom",
+    "titleNew": "Tambah kantong {parent}",
+    "count": "{count} kantong",
+    "preset": {
+      "wechatCash": "Saldo WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Saldo Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Saldo PayPal",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

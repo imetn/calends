@@ -128,7 +128,8 @@
     "routeChangeFrom": "Switch from date",
     "routeChangeReplace": "Correct current",
     "routeChangeDate": "Effective date",
-    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
+    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card.",
+    "viaFunding": "Paid via {channel} from"
   },
   "share": {
     "none": "Just me",

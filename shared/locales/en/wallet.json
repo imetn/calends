@@ -36,7 +36,8 @@
     "depletesShort": "Depletes {date}, switches to {card}",
     "viaTag": "Via {name}",
     "splitNote": "{covered} from channel balance",
-    "spillToNote": "Balance exhausted; {amount} billed to {card}"
+    "spillToNote": "Balance exhausted; {amount} billed to {card}",
+    "skipsWhole": "Balance cannot cover {name} on {date} ({rel}); full charge falls back to {card} (balance untouched)."
   },
   "card": {
     "cashback": "{pct}% back",
@@ -258,6 +259,39 @@
     "directCards": {
       "one": "{count} source",
       "other": "{count} sources"
+    },
+    "colWallets": "Wallets",
+    "colStores": "App stores",
+    "pocketsExpand": "Expand pools",
+    "pocketsMerge": "Merge by wallet",
+    "poolGroup": "{name} pools"
+  },
+  "pocket": {
+    "group": "Built-in pools",
+    "parent": "Parent wallet",
+    "standalone": "Standalone account",
+    "role": "Pool type",
+    "roleStored": "Stored balance",
+    "roleCredit": "Credit line",
+    "fallback": "Shortfall fallback",
+    "fallbackHint": "Fallback → {card}",
+    "fallbackFoot": "When this sub-pool is short, charges spill over to the selected next source (e.g. Balance → Mini Fund → Bank card).",
+    "emptyHint": "Add built-in pools inside this wallet (such as Balance, Mini Fund, or credit lines). Keep external bank cards as standalone cards.",
+    "addCustom": "Custom pool",
+    "titleNew": "Add {parent} sub-pool",
+    "count": {
+      "one": "{count} sub-pool",
+      "other": "{count} sub-pools"
+    },
+    "preset": {
+      "wechatCash": "WeChat Balance",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Alipay Balance",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "PayPal Balance",
+      "paypalCredit": "PayPal Credit"
     }
   }
 }

@@ -27,7 +27,8 @@
     "depletesShort": "{date} 扣完轉 {card}",
     "viaTag": "經 {name}",
     "splitNote": "通道餘額已抵 {covered}",
-    "spillToNote": "餘額扣完，差額 {amount} 轉 {card}"
+    "spillToNote": "餘額扣完，差額 {amount} 轉 {card}",
+    "skipsWhole": "{date}（{rel}）{name} 扣款超出餘額，將整筆改由 {card} 支付（原餘額保留）。"
   },
   "card": {
     "cashback": "回饋 {pct}%",
@@ -207,6 +208,36 @@
     "bindCard": "綁底卡",
     "directTag": "{count} 項直付",
     "viaTag": "{count} 項經通道",
-    "directCards": "{count} 個來源"
+    "directCards": "{count} 個來源",
+    "colWallets": "支付錢包",
+    "colStores": "應用程式商店",
+    "pocketsExpand": "展開子池",
+    "pocketsMerge": "按錢包合併",
+    "poolGroup": "{name} 資金池"
+  },
+  "pocket": {
+    "group": "內建資金池",
+    "parent": "歸屬錢包",
+    "standalone": "獨立帳戶（不歸屬錢包）",
+    "role": "資金性質",
+    "roleStored": "儲值餘額",
+    "roleCredit": "信用額度",
+    "fallback": "餘額不足順延",
+    "fallbackHint": "不足順延 → {card}",
+    "fallbackFoot": "此子資金池餘額不足時，扣款將自動順延至所選下一跳（如 零錢 → 零錢通 → 銀行卡）。",
+    "emptyHint": "可依需求新增該錢包內的獨立資金池（如零錢、零錢通、分付）；外部銀行卡請直接建立為獨立卡片。",
+    "addCustom": "自訂子池",
+    "titleNew": "新增 {parent} 子資金池",
+    "count": "{count} 個子資金池",
+    "preset": {
+      "wechatCash": "零錢",
+      "wechatMiniFund": "零錢通",
+      "wechatFenfu": "分付",
+      "alipayBalance": "餘額",
+      "alipayYuebao": "餘額寶",
+      "alipayHuabei": "花唄",
+      "paypalBalance": "PayPal 餘額",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

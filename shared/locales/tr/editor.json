@@ -128,7 +128,8 @@
     "routeChangeFrom": "Tarihten itibaren",
     "routeChangeReplace": "Mevcut kaydı düzelt",
     "routeChangeDate": "Geçerlilik tarihi",
-    "routeChangeHint": "Bu tarihten önceki ödemeler eski kartta kalır; yalnızca sonrakiler yeni karta geçer."
+    "routeChangeHint": "Bu tarihten önceki ödemeler eski kartta kalır; yalnızca sonrakiler yeni karta geçer.",
+    "viaFunding": "{channel} üzerinden çekilecek kaynak"
   },
   "share": {
     "none": "Yalnızca ben",

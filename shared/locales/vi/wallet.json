@@ -33,7 +33,8 @@
     "depletesShort": "Hết {date}, chuyển sang {card}",
     "viaTag": "Qua {name}",
     "splitNote": "{covered} từ số dư kênh",
-    "spillToNote": "Hết số dư; trừ {amount} vào {card}"
+    "spillToNote": "Hết số dư; trừ {amount} vào {card}",
+    "skipsWhole": "Số dư không đủ cho {name} vào {date} ({rel}); toàn bộ khoản thu sẽ chuyển sang {card} (giữ nguyên số dư)."
   },
   "card": {
     "cashback": "Hoàn {pct}%",
@@ -219,6 +220,36 @@
     "bindCard": "Gắn thẻ",
     "directTag": "{count} trực tiếp",
     "viaTag": "{count} qua kênh",
-    "directCards": "{count} nguồn"
+    "directCards": "{count} nguồn",
+    "colWallets": "Ví thanh toán",
+    "colStores": "Cửa hàng ứng dụng",
+    "pocketsExpand": "Mở rộng nguồn phụ",
+    "pocketsMerge": "Gộp theo ví",
+    "poolGroup": "Nguồn {name}"
+  },
+  "pocket": {
+    "group": "Nguồn tiền tích hợp",
+    "parent": "Ví chính",
+    "standalone": "Tài khoản độc lập",
+    "role": "Loại nguồn tiền",
+    "roleStored": "Số dư trả trước",
+    "roleCredit": "Hạn mức tín dụng",
+    "fallback": "Nguồn dự phòng khi thiếu",
+    "fallbackHint": "Dự phòng → {card}",
+    "fallbackFoot": "Khi nguồn tiền phụ này không đủ số dư, khoản thu sẽ tự chuyển sang nguồn tiếp theo.",
+    "emptyHint": "Thêm các nguồn tiền tích hợp trong ví này (số dư, quỹ linh hoạt hoặc tín dụng). Thẻ ngân hàng ngoài nên giữ độc lập.",
+    "addCustom": "Nguồn tiền tùy chỉnh",
+    "titleNew": "Thêm nguồn tiền cho {parent}",
+    "count": "{count} nguồn phụ",
+    "preset": {
+      "wechatCash": "Số dư WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Số dư Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Số dư PayPal",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

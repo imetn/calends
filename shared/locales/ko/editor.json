@@ -123,7 +123,8 @@
     "routeChangeFrom": "특정일부터 변경",
     "routeChangeReplace": "현재 기록 수정",
     "routeChangeDate": "적용 시작일",
-    "routeChangeHint": "적용일 이전 내역은 기존 카드를 유지하고 이후 결제만 새 카드로 전환합니다."
+    "routeChangeHint": "적용일 이전 내역은 기존 카드를 유지하고 이후 결제만 새 카드로 전환합니다.",
+    "viaFunding": "{channel} 경유 실제 결제 수단"
   },
   "share": {
     "none": "나만 사용",

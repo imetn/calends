@@ -123,7 +123,8 @@
     "routeChangeFrom": "Mulai tanggal",
     "routeChangeReplace": "Koreksi saat ini",
     "routeChangeDate": "Tanggal berlaku",
-    "routeChangeHint": "Riwayat sebelum tanggal ini tetap di kartu lama; hanya tagihan berikutnya yang pindah."
+    "routeChangeHint": "Riwayat sebelum tanggal ini tetap di kartu lama; hanya tagihan berikutnya yang pindah.",
+    "viaFunding": "Dibayar via {channel} dari"
   },
   "share": {
     "none": "Hanya saya",

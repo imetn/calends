@@ -36,7 +36,8 @@
     "depletesShort": "{date} biter, {card} geçer",
     "viaTag": "{name} üzerinden",
     "splitNote": "{covered} kanal bakiyesinden",
-    "spillToNote": "Bakiye bitti; {amount} {card} kartından çekildi"
+    "spillToNote": "Bakiye bitti; {amount} {card} kartından çekildi",
+    "skipsWhole": "{date} ({rel}) tarihinde {name} için bakiye yetersiz; tutarın tamamı {card} üzerinden çekilecek (bakiye korunur)."
   },
   "card": {
     "cashback": "%{pct} iade",
@@ -231,6 +232,39 @@
     "bindCard": "Kart bağla",
     "directTag": "{count} doğrudan",
     "viaTag": "{count} kanal",
-    "directCards": "{count} kaynak"
+    "directCards": "{count} kaynak",
+    "colWallets": "Cüzdanlar",
+    "colStores": "Uygulama mağazaları",
+    "pocketsExpand": "Havuzları aç",
+    "pocketsMerge": "Cüzdana göre birleştir",
+    "poolGroup": "{name} havuzları"
+  },
+  "pocket": {
+    "group": "Yerleşik havuzlar",
+    "parent": "Ana cüzdan",
+    "standalone": "Bağımsız hesap",
+    "role": "Havuz türü",
+    "roleStored": "Ön ödemeli bakiye",
+    "roleCredit": "Kredi limiti",
+    "fallback": "Yetersiz bakiye yedeği",
+    "fallbackHint": "Yedek → {card}",
+    "fallbackFoot": "Bu alt havuzda bakiye yetmezse ödeme otomatik olarak seçilen sonraki kaynağa aktarılır.",
+    "emptyHint": "Bu cüzdan içindeki yerleşik havuzları ekleyin (bakiye, fon veya kredi). Harici banka kartlarını bağımsız kart olarak tutun.",
+    "addCustom": "Özel havuz",
+    "titleNew": "{parent} alt havuzu ekle",
+    "count": {
+      "one": "{count} alt havuz",
+      "other": "{count} alt havuz"
+    },
+    "preset": {
+      "wechatCash": "WeChat Bakiyesi",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Alipay Bakiyesi",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "PayPal Bakiyesi",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

@@ -128,7 +128,8 @@
     "routeChangeFrom": "Changer dès une date",
     "routeChangeReplace": "Corriger actuel",
     "routeChangeDate": "Date d’effet",
-    "routeChangeHint": "Conserve l’historique sur l’ancienne carte ; seuls les débits suivants changent."
+    "routeChangeHint": "Conserve l’historique sur l’ancienne carte ; seuls les débits suivants changent.",
+    "viaFunding": "Prélevé via {channel} depuis"
   },
   "share": {
     "none": "Moi seul",

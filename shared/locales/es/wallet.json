@@ -36,7 +36,8 @@
     "depletesShort": "Agota {date}, pasa a {card}",
     "viaTag": "Vía {name}",
     "splitNote": "{covered} desde saldo del canal",
-    "spillToNote": "Saldo agotado; {amount} cargado a {card}"
+    "spillToNote": "Saldo agotado; {amount} cargado a {card}",
+    "skipsWhole": "El saldo no cubre {name} el {date} ({rel}); el importe completo pasará a {card} (sin tocar el saldo)."
   },
   "card": {
     "cashback": "{pct}% de reembolso",
@@ -258,6 +259,39 @@
     "directCards": {
       "one": "{count} fuente",
       "other": "{count} fuentes"
+    },
+    "colWallets": "Billeteras",
+    "colStores": "Tiendas",
+    "pocketsExpand": "Expandir fondos",
+    "pocketsMerge": "Agrupar por billetera",
+    "poolGroup": "Fondos de {name}"
+  },
+  "pocket": {
+    "group": "Fondos integrados",
+    "parent": "Billetera principal",
+    "standalone": "Cuenta independiente",
+    "role": "Tipo de fondo",
+    "roleStored": "Saldo prepago",
+    "roleCredit": "Línea de crédito",
+    "fallback": "Respaldo por saldo insuficiente",
+    "fallbackHint": "Respaldo → {card}",
+    "fallbackFoot": "Si este subfondo no alcanza, el cargo pasará automáticamente a la siguiente fuente elegida.",
+    "emptyHint": "Añade fondos internos de esta billetera (saldo, fondo monetario o crédito). Las tarjetas bancarias externas siguen siendo independientes.",
+    "addCustom": "Subfondo personalizado",
+    "titleNew": "Añadir subfondo de {parent}",
+    "count": {
+      "one": "{count} subfondo",
+      "other": "{count} subfondos"
+    },
+    "preset": {
+      "wechatCash": "Saldo WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Saldo Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Saldo PayPal",
+      "paypalCredit": "PayPal Credit"
     }
   }
 }

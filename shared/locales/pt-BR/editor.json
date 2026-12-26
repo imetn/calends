@@ -128,7 +128,8 @@
     "routeChangeFrom": "Trocar a partir de",
     "routeChangeReplace": "Corrigir atual",
     "routeChangeDate": "Data de vigência",
-    "routeChangeHint": "Mantém o histórico anterior no cartão antigo; apenas cobranças posteriores mudam."
+    "routeChangeHint": "Mantém o histórico anterior no cartão antigo; apenas cobranças posteriores mudam.",
+    "viaFunding": "Pago via {channel} com"
   },
   "share": {
     "none": "Só eu",

@@ -36,7 +36,8 @@
     "depletesShort": "Acaba em {date}, vai para {card}",
     "viaTag": "Via {name}",
     "splitNote": "{covered} do saldo do canal",
-    "spillToNote": "Saldo esgotado; {amount} cobrado em {card}"
+    "spillToNote": "Saldo esgotado; {amount} cobrado em {card}",
+    "skipsWhole": "Saldo insuficiente para {name} em {date} ({rel}); o valor integral irá para {card} (saldo preservado)."
   },
   "card": {
     "cashback": "{pct}% de cashback",
@@ -258,6 +259,39 @@
     "directCards": {
       "one": "{count} fonte",
       "other": "{count} fontes"
+    },
+    "colWallets": "Carteiras",
+    "colStores": "Lojas de apps",
+    "pocketsExpand": "Expandir subcontas",
+    "pocketsMerge": "Agrupar por carteira",
+    "poolGroup": "Fundos {name}"
+  },
+  "pocket": {
+    "group": "Subcontas internas",
+    "parent": "Carteira principal",
+    "standalone": "Conta independente",
+    "role": "Tipo de fundo",
+    "roleStored": "Saldo disponível",
+    "roleCredit": "Linha de crédito",
+    "fallback": "Reserva em falta de saldo",
+    "fallbackHint": "Reserva → {card}",
+    "fallbackFoot": "Quando esta subconta não tiver saldo suficiente, a cobrança segue para a próxima fonte escolhida.",
+    "emptyHint": "Adicione subcontas internas desta carteira (saldo, fundo ou crédito). Mantenha cartões bancários externos como cartões independentes.",
+    "addCustom": "Subconta personalizada",
+    "titleNew": "Adicionar subconta em {parent}",
+    "count": {
+      "one": "{count} subconta",
+      "other": "{count} subcontas"
+    },
+    "preset": {
+      "wechatCash": "Saldo WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Saldo Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Saldo PayPal",
+      "paypalCredit": "PayPal Credit"
     }
   }
 }

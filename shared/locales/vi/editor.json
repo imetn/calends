@@ -123,7 +123,8 @@
     "routeChangeFrom": "Đổi từ ngày",
     "routeChangeReplace": "Sửa bản ghi hiện tại",
     "routeChangeDate": "Ngày hiệu lực",
-    "routeChangeHint": "Giữ nguyên lịch sử trước ngày này ở thẻ cũ; chỉ các kỳ sau chuyển sang thẻ mới."
+    "routeChangeHint": "Giữ nguyên lịch sử trước ngày này ở thẻ cũ; chỉ các kỳ sau chuyển sang thẻ mới.",
+    "viaFunding": "Thanh toán qua {channel} từ"
   },
   "share": {
     "none": "Chỉ mình tôi",

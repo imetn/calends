@@ -33,7 +33,8 @@
     "depletesShort": "{date} に残高切れ → {card}",
     "viaTag": "{name} 経由",
     "splitNote": "チャネル残高から {covered} 充当",
-    "spillToNote": "残高終了のため {amount} を {card} へ請求"
+    "spillToNote": "残高終了のため {amount} を {card} へ請求",
+    "skipsWhole": "{date}（{rel}）の {name} は残高不足のため、全額 {card} から引き落とされます（残高は維持）。"
   },
   "card": {
     "cashback": "{pct}%還元",
@@ -219,6 +220,36 @@
     "bindCard": "カード設定",
     "directTag": "直接 {count} 件",
     "viaTag": "経由 {count} 件",
-    "directCards": "{count} 資金元"
+    "directCards": "{count} 資金元",
+    "colWallets": "ウォレット",
+    "colStores": "アプリストア",
+    "pocketsExpand": "ポケット展開",
+    "pocketsMerge": "ウォレット別に統合",
+    "poolGroup": "{name} ポケット"
+  },
+  "pocket": {
+    "group": "内蔵ポケット",
+    "parent": "親ウォレット",
+    "standalone": "独立アカウント",
+    "role": "資金タイプ",
+    "roleStored": "プリペイド残高",
+    "roleCredit": "後払い・クレジット",
+    "fallback": "残高不足時の振替先",
+    "fallbackHint": "不足時 → {card}",
+    "fallbackFoot": "このサブ残高が不足した際、自動的に次の引き落とし先へ切り替えます。",
+    "emptyHint": "ウォレット内の残高・運用残高・後払い枠を追加できます。外部の銀行カードは独立カードとして登録してください。",
+    "addCustom": "カスタムポケット",
+    "titleNew": "{parent} のポケットを追加",
+    "count": "{count} 個のポケット",
+    "preset": {
+      "wechatCash": "WeChat 残高",
+      "wechatMiniFund": "零銭通",
+      "wechatFenfu": "分付",
+      "alipayBalance": "Alipay 残高",
+      "alipayYuebao": "余額宝",
+      "alipayHuabei": "花唄",
+      "paypalBalance": "PayPal 残高",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

@@ -36,7 +36,8 @@
     "depletesShort": "Leer am {date}, weiter über {card}",
     "viaTag": "Über {name}",
     "splitNote": "{covered} vom Kanalguthaben",
-    "spillToNote": "Guthaben leer; {amount} über {card}"
+    "spillToNote": "Guthaben leer; {amount} über {card}",
+    "skipsWhole": "Guthaben reicht am {date} ({rel}) nicht für {name}; der Gesamtbetrag geht über {card} (Guthaben bleibt unangetastet)."
   },
   "card": {
     "cashback": "{pct} % zurück",
@@ -258,6 +259,39 @@
     "directCards": {
       "one": "{count} Quelle",
       "other": "{count} Quellen"
+    },
+    "colWallets": "Wallets",
+    "colStores": "App Stores",
+    "pocketsExpand": "Unterkonten zeigen",
+    "pocketsMerge": "Nach Wallet bündeln",
+    "poolGroup": "{name}-Konten"
+  },
+  "pocket": {
+    "group": "Interne Guthabenkonten",
+    "parent": "Übergeordnete Wallet",
+    "standalone": "Eigenständiges Konto",
+    "role": "Kontotyp",
+    "roleStored": "Guthaben",
+    "roleCredit": "Kreditrahmen",
+    "fallback": "Ausweichquelle bei Unterdeckung",
+    "fallbackHint": "Ausweichquelle → {card}",
+    "fallbackFoot": "Reicht dieses Unterkonto nicht aus, wird die Abbuchung an die nächste Quelle weitergeleitet.",
+    "emptyHint": "Füge interne Konten dieser Wallet hinzu (z. B. Guthaben, Geldmarktfonds oder Kreditlinie). Externe Bankkarten bleiben eigenständig.",
+    "addCustom": "Eigenes Unterkonto",
+    "titleNew": "{parent}-Unterkonto hinzufügen",
+    "count": {
+      "one": "{count} Unterkonto",
+      "other": "{count} Unterkonten"
+    },
+    "preset": {
+      "wechatCash": "WeChat-Guthaben",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Alipay-Guthaben",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "PayPal-Guthaben",
+      "paypalCredit": "PayPal Credit"
     }
   }
 }

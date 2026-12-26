@@ -115,7 +115,8 @@
     "routeChangeFrom": "自某日起换卡",
     "routeChangeReplace": "修正当前记录",
     "routeChangeDate": "换卡生效日",
-    "routeChangeHint": "保留生效日之前的历史归属，仅后续扣款改归新卡。"
+    "routeChangeHint": "保留生效日之前的历史归属，仅后续扣款改归新卡。",
+    "viaFunding": "经 {channel} 实际扣款"
   },
   "share": {
     "none": "自用",

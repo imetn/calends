@@ -42,7 +42,8 @@
     "depletesShort": "До {date}, далее {card}",
     "viaTag": "Через {name}",
     "splitNote": "{covered} с баланса канала",
-    "spillToNote": "Баланс исчерпан; {amount} списано с {card}"
+    "spillToNote": "Баланс исчерпан; {amount} списано с {card}",
+    "skipsWhole": "Баланса не хватит на {name} {date} ({rel}); вся сумма спишется с {card} (остаток сохранится)."
   },
   "card": {
     "cashback": "Кешбэк {pct}%",
@@ -292,6 +293,41 @@
       "few": "{count} источника",
       "many": "{count} источников",
       "other": "{count} источника"
+    },
+    "colWallets": "Кошельки",
+    "colStores": "Магазины",
+    "pocketsExpand": "Показать подсчёта",
+    "pocketsMerge": "Объединить по кошельку",
+    "poolGroup": "Счета {name}"
+  },
+  "pocket": {
+    "group": "Встроенные счета",
+    "parent": "Родительский кошелёк",
+    "standalone": "Отдельный счёт",
+    "role": "Тип счёта",
+    "roleStored": "Баланс",
+    "roleCredit": "Кредитный лимит",
+    "fallback": "Резерв при нехватке",
+    "fallbackHint": "Резерв → {card}",
+    "fallbackFoot": "При нехватке средств на этом подсчёте списание перейдёт на выбранный следующий источник.",
+    "emptyHint": "Добавьте внутренние подсчёта кошелька (баланс, фонд или кредитную линию). Внешние банковские карты держите отдельно.",
+    "addCustom": "Свой подсчёт",
+    "titleNew": "Добавить подсчёт для {parent}",
+    "count": {
+      "one": "{count} подсчёт",
+      "few": "{count} подсчёта",
+      "many": "{count} подсчётов",
+      "other": "{count} подсчёта"
+    },
+    "preset": {
+      "wechatCash": "Баланс WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Баланс Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Баланс PayPal",
+      "paypalCredit": "PayPal Credit"
     }
   }
 }

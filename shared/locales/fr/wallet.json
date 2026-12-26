@@ -36,7 +36,8 @@
     "depletesShort": "Épuisé le {date}, bascule sur {card}",
     "viaTag": "Via {name}",
     "splitNote": "{covered} du solde du canal",
-    "spillToNote": "Solde épuisé ; {amount} débité sur {card}"
+    "spillToNote": "Solde épuisé ; {amount} débité sur {card}",
+    "skipsWhole": "Solde insuffisant pour {name} le {date} ({rel}) ; le montant total bascule sur {card} (solde conservé)."
   },
   "card": {
     "cashback": "{pct} % remboursés",
@@ -258,6 +259,39 @@
     "directCards": {
       "one": "{count} source",
       "other": "{count} sources"
+    },
+    "colWallets": "Portefeuilles",
+    "colStores": "Boutiques",
+    "pocketsExpand": "Déplier les poches",
+    "pocketsMerge": "Grouper par portefeuille",
+    "poolGroup": "Poches {name}"
+  },
+  "pocket": {
+    "group": "Poches intégrées",
+    "parent": "Portefeuille parent",
+    "standalone": "Compte indépendant",
+    "role": "Type de poche",
+    "roleStored": "Solde disponible",
+    "roleCredit": "Ligne de crédit",
+    "fallback": "Relais en cas de solde insuffisant",
+    "fallbackHint": "Relais → {card}",
+    "fallbackFoot": "En cas de solde insuffisant, le prélèvement bascule automatiquement vers la source suivante.",
+    "emptyHint": "Ajoutez des poches internes à ce portefeuille (solde, fonds monétaire ou crédit). Les cartes bancaires externes restent distinctes.",
+    "addCustom": "Poche personnalisée",
+    "titleNew": "Ajouter une poche {parent}",
+    "count": {
+      "one": "{count} poche",
+      "other": "{count} poches"
+    },
+    "preset": {
+      "wechatCash": "Solde WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Solde Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Solde PayPal",
+      "paypalCredit": "PayPal Credit"
     }
   }
 }

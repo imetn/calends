@@ -123,7 +123,8 @@
     "routeChangeFrom": "指定日から切替",
     "routeChangeReplace": "現在分を修正",
     "routeChangeDate": "切替適用日",
-    "routeChangeHint": "適用日より前の履歴は旧カードのまま保持し、以降のみ新カードへ切り替えます。"
+    "routeChangeHint": "適用日より前の履歴は旧カードのまま保持し、以降のみ新カードへ切り替えます。",
+    "viaFunding": "{channel} 経由の引き落とし元"
   },
   "share": {
     "none": "自分だけ",

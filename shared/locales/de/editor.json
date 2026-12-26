@@ -128,7 +128,8 @@
     "routeChangeFrom": "Ab Datum wechseln",
     "routeChangeReplace": "Aktuellen Eintrag korrigieren",
     "routeChangeDate": "Gültig ab",
-    "routeChangeHint": "Frühere Buchungen bleiben bei der alten Karte; erst ab diesem Datum gilt die neue."
+    "routeChangeHint": "Frühere Buchungen bleiben bei der alten Karte; erst ab diesem Datum gilt die neue.",
+    "viaFunding": "Über {channel} abgebucht von"
   },
   "share": {
     "none": "Nur ich",
