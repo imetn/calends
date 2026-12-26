@@ -29,6 +29,7 @@ import {
   type Charge,
 } from '../../../shared/billing.ts';
 import { priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
+import { paymentRouteAt } from '../../../shared/payment-chain.ts';
 import type { AppState, Payment, ShareMember, Subscription } from '../../../shared/types.ts';
 import { CarSheet } from './carpool/CarSheet.tsx';
 import { carLedger } from '../../../shared/carpool.ts';
@@ -203,6 +204,7 @@ export function Detail({
         settled: c.settled,
         note: c.note,
         methodId: c.methodId,
+        fundingMethodId: c.fundingMethodId,
         funding: c.funding,
         periods: c.periods,
       },
@@ -324,7 +326,7 @@ export function Detail({
             <RegionTag
               cc={subRegion(
                 cur,
-                state.methods.find((x) => x.id === cur.methodId),
+                state.methods.find((x) => x.id === paymentRouteAt(cur, today).methodId),
               )}
             />
             {sub.proxy && (

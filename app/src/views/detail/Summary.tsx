@@ -65,11 +65,11 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
         {channelMethod && fundingMethod && (
           <Prop className="dt-route-prop" k={t('detail.field.fundingRoute')}>
             <span className="dt-route-chain">
-              <PayBadge m={channelMethod} />
+              <PayBadge m={channelMethod} explicitName />
               <span className="dt-route-arrow" aria-hidden="true">
                 →
               </span>
-              <PayBadge m={fundingMethod} />
+              <PayBadge m={fundingMethod} explicitName />
             </span>
           </Prop>
         )}
@@ -82,7 +82,7 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
                 return (
                   <span key={pt.from} className="dt-route-hist-row">
                     <span>{cnDateFull(pt.from)}</span>
-                    <PayBadge m={pm} funding={fm} />
+                    <PayBadge m={pm} funding={fm} explicitName />
                   </span>
                 );
               })}

@@ -68,12 +68,12 @@ export function createLedgerWrites(
     );
   }
 
-  /** 单事务原子保存多条订阅（用于主卡 + 关联子卡同步保存、权益一键开通关联订阅） */
+  /** 单事务原子保存多条订阅（及可选同步更新的支付方式；用于主卡 + 关联子卡、批量换绑资金卡） */
   function saveSubsBatch(
     nextList: Subscription[],
-    opts: { pluginEntities?: PluginEntities; pluginTarget?: string; preview?: { expectedRev: number; expectedDay: string } } = {},
+    opts: { methods?: PaymentMethod[]; pluginEntities?: PluginEntities; pluginTarget?: string; preview?: { expectedRev: number; expectedDay: string } } = {},
   ) {
-    if (!nextList.length) return Promise.resolve({ subscriptions: [] as Subscription[] });
+    if (!nextList.length) return Promise.resolve({ subscriptions: [] as Subscription[], methods: [] as PaymentMethod[] });
     setTimeout(() => void syncFx(), 500);
     const st = getState();
     const prepared = nextList.map((next) =>
@@ -83,29 +83,38 @@ export function createLedgerWrites(
         next,
       ),
     );
+    const nextMethods = opts.methods ?? [];
     return write(
       (s) => {
         let subscriptions = s.subscriptions;
         for (const sub of prepared) subscriptions = upsertById(subscriptions, sub);
-        return { ...s, subscriptions };
+        let methods = s.methods;
+        for (const pm of nextMethods) methods = upsertById(methods, pm);
+        return { ...s, subscriptions, methods };
       },
       () =>
-        api<{ subscriptions: Subscription[] }>('/api/subscriptions/batch', {
+        api<{ subscriptions: Subscription[]; methods?: PaymentMethod[] }>('/api/subscriptions/batch', {
           method: 'POST',
           body: JSON.stringify({
             subscriptions: prepared,
+            ...(nextMethods.length ? { methods: nextMethods } : {}),
             ...opts.preview,
             ...(opts.pluginEntities && opts.pluginTarget ? { pluginEntities: opts.pluginEntities, pluginTarget: opts.pluginTarget } : {}),
           }),
         }),
       (s, res) => {
-        if (!res?.subscriptions?.length) return s;
+        if (!res?.subscriptions?.length && !res?.methods?.length) return s;
         let subscriptions = s.subscriptions;
-        for (const saved of res.subscriptions) {
+        for (const saved of res.subscriptions ?? []) {
           const sent = prepared.find((x) => x.id === saved.id);
           if (sent && subscriptions.find((x) => x.id === saved.id) === sent) subscriptions = upsertById(subscriptions, saved);
         }
-        return { ...s, subscriptions };
+        let methods = s.methods;
+        for (const saved of res.methods ?? []) {
+          const sent = nextMethods.find((x) => x.id === saved.id);
+          if (sent && methods.find((x) => x.id === saved.id) === sent) methods = upsertById(methods, saved);
+        }
+        return { ...s, subscriptions, methods };
       },
     );
   }

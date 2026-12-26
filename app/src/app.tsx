@@ -611,7 +611,7 @@ function App() {
         setKeyboardHelp(true);
       } else if (action === 'new' && state && !state.readonly) {
         e.preventDefault();
-        setEditing(newSub(today(), state.settings.defaultMethodId, state.settings.baseCurrency));
+        setEditing(newSub(today(), state.settings.defaultMethodId, state.settings.baseCurrency, state.methods));
       } else if (typeof action === 'number' && state) {
         const target = coreNav(MODULES, state.settings)[action - 1];
         if (target) navigate(target.path);
@@ -622,7 +622,9 @@ function App() {
       state &&
       !state.readonly &&
       !cardBusy() &&
-      setEditing((e as CustomEvent<Subscription | undefined>).detail ?? newSub(today(), state?.settings.defaultMethodId, state?.settings.baseCurrency));
+      setEditing(
+        (e as CustomEvent<Subscription | undefined>).detail ?? newSub(today(), state?.settings.defaultMethodId, state?.settings.baseCurrency, state?.methods),
+      );
     document.addEventListener('keydown', onKey);
     document.addEventListener('keydown', preventBrowserSave, true);
     window.addEventListener('ledger:add', onAdd);
@@ -659,7 +661,7 @@ function App() {
     setViewId(s.id);
   };
   const add = () => {
-    setEditing(newSub(d, state?.settings.defaultMethodId, state?.settings.baseCurrency));
+    setEditing(newSub(d, state?.settings.defaultMethodId, state?.settings.baseCurrency, state?.methods));
   };
   const viewing = state.subscriptions.find((s) => s.id === viewId);
   const mobile = narrow ? mobileOf(state.settings, ro, wideDock) : null;

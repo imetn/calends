@@ -5,6 +5,7 @@ import { transformSync } from 'oxc-transform-react';
 import * as billing from '../shared/billing.ts';
 import * as bundle from '../shared/bundle.ts';
 import * as phases from '../shared/phases.ts';
+import * as paymentChain from '../shared/payment-chain.ts';
 import { settlementCurrencyOf, toBaseOrNaN } from '../shared/fx.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { fileStubs } from './ui-test-file-stubs.ts';
@@ -59,6 +60,7 @@ test('compiled payment renders the whole new form including its unused delete ca
     useSubmit: () => [false, () => {}],
     phaseSubs: (s) => [s],
     ...bundle,
+    ...paymentChain,
     getState: () => ({ methods: [], settings: { baseCurrency: 'CNY' } }),
     settlementCurrencyOf: () => 'CNY',
     toBaseOrNaN: () => Number.NaN,
@@ -109,6 +111,7 @@ test('editing an early payment keeps its owning phase unassigned and saves witho
     ...billing,
     ...bundle,
     ...phases,
+    ...paymentChain,
     settlementCurrencyOf,
     toBaseOrNaN,
     React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },
@@ -187,6 +190,7 @@ test('separate settlement payment preselects the oldest unpaid bills the amount 
     ...billing,
     ...bundle,
     ...phases,
+    ...paymentChain,
     settlementCurrencyOf,
     toBaseOrNaN,
     React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },

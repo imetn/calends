@@ -1,11 +1,18 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { activePhases, currentPhase, currentPrice, cycleLabel, diffDays, isStopped, monthlyTotalByBasis, type Runway } from '../../../shared/billing.ts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { activePhases, currentPhase, currentPrice, cycleLabel, diffDays, monthlyTotalByBasis, type Runway } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
 import { convertedTotal, formatTotal, sumTotals, type FxTotal } from '../../../shared/fx-total.ts';
 import { cnDateAuto, money } from '../../../shared/format.ts';
 import { toBaseAt } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
-import { fundingCandidates, isChannelMethod, methodWithLast4, paymentRouteAt } from '../../../shared/payment-chain.ts';
+import {
+  channelsDefaultingTo,
+  defaultFundingOptions,
+  fundingCandidates,
+  isChannelMethod,
+  methodWithLast4,
+  paymentRouteAt,
+} from '../../../shared/payment-chain.ts';
 import { batchRebindFunding } from '../../../shared/phases.ts';
 import type { AppState, PaymentMethod, Subscription } from '../../../shared/types.ts';
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
@@ -13,12 +20,14 @@ import { DatePicker } from '../components/DatePicker.tsx';
 import { EmptyState } from '../components/EmptyGraphic.tsx';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { Icon } from '../components/icons.tsx';
-import { Seg, Toggle, useMedia } from '../components/inputs.tsx';
+import { Seg, Toggle, useWidth } from '../components/inputs.tsx';
 import { MethodMark, SubIcon } from '../components/marks.tsx';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { CardTitle, Cell, Group, IconButton, Metric, MetricCards } from '../components/ui.tsx';
 import { liveSubs, methodName, methodTint, tint } from '../derive.ts';
+import { useSnapshotRender } from '../snapshot-render.tsx';
+import { snapshotCard } from '../snapshot.ts';
 import { getState, saveMethod, saveSubsBatch } from '../store.ts';
 import { run } from '../toast.ts';
 
@@ -115,7 +124,8 @@ export function WalletChainView({
 }) {
   const ro = !!state.readonly;
   const base = state.settings.baseCurrency;
-  const narrow = useMedia('(max-width: 820px)');
+  const [boardBox, boardW] = useWidth();
+  const narrow = boardW < 680;
   const [mode, setMode] = useState<'graph' | 'list'>('graph');
   const live = useMemo(() => liveSubs(state, today), [state, today]);
   const byId = useMemo(() => new Map(state.methods.map((m) => [m.id, m])), [state.methods]);
@@ -170,8 +180,8 @@ export function WalletChainView({
         const rKey = `${cardId ?? ''}\u0001${channelId ?? ''}\u0001${s.id}`;
         if (!seenRoute.has(rKey)) {
           seenRoute.add(rKey);
-          const monthly = monthlyTotalByBasis(state, s, today, cardId ?? channelId ?? '', cardId ? 'funding' : 'channel', false, base);
-          const curPrice = currentPrice(vs, today);
+          const monthly = monthlyTotalByBasis(state, v, today, cardId ?? channelId ?? '', cardId ? 'funding' : 'channel', false, base);
+          const curPrice = currentPrice(v, today);
           routeList.push({
             key: rKey,
             sub: s,
@@ -239,6 +249,15 @@ export function WalletChainView({
       for (const s of a.subs) {
         cardMonthlyTotals.push(monthlyTotalByBasis(state, s, today, a.channel.id, 'channel', false, base));
       }
+      const r = runways.get(a.channel.id);
+      if (r) {
+        trackedCards++;
+        const gap = shortfall30d(r, today);
+        if (gap > 0) {
+          gapCardCount++;
+          gapTotals.push(convertedTotal(state, gap, a.channel.currency, today, base));
+        }
+      }
     }
 
     const bufferTotals: FxTotal[] = [];
@@ -254,7 +273,7 @@ export function WalletChainView({
       }
     }
 
-    const viaSubIds = new Set(routeList.filter((r) => r.cardId && r.channelId).map((r) => r.sub.id));
+    const viaSubIds = new Set(routeList.filter((r) => !!r.channelId).map((r) => r.sub.id));
     const directSubIds = new Set(routeList.filter((r) => r.cardId && !r.channelId).map((r) => r.sub.id));
 
     return {
@@ -282,9 +301,10 @@ export function WalletChainView({
   }
 
   const showGraph = !narrow && mode === 'graph';
+  const canRebind = !ro && state.methods.length > 1;
 
   return (
-    <div className="chain-board">
+    <div className="chain-board" ref={boardBox}>
       {/* 顶部 4 枚资金雷达指标：复用全站原生 MetricCards */}
       <MetricCards>
         <Metric
@@ -305,7 +325,7 @@ export function WalletChainView({
         <Metric
           label={t('wallet.chain.kpiGap30')}
           value={kpi.gapCardCount > 0 ? <FxAmount total={kpi.gapTotal} plain ccy={base} compact /> : kpi.trackedCards > 0 ? t('wallet.chain.kpiGapSafe') : '—'}
-          valueStyle={kpi.gapCardCount > 0 ? { color: 'var(--orange-11)' } : kpi.trackedCards > 0 ? { color: 'var(--green-11)' } : undefined}
+          valueClassName={kpi.gapCardCount > 0 ? 'warn' : kpi.trackedCards > 0 ? 'done' : undefined}
           note={
             kpi.gapCardCount > 0
               ? t('wallet.chain.kpiGapCount', { count: kpi.gapCardCount })
@@ -333,7 +353,7 @@ export function WalletChainView({
           methodColor={methodColor}
           onOpenMethod={onOpenMethod}
           onOpenSub={onOpenSub}
-          onRebind={ro ? undefined : onRebind}
+          onRebind={canRebind ? onRebind : undefined}
           modeSwitch={
             <Seg
               small
@@ -370,7 +390,7 @@ export function WalletChainView({
             nodes={nodes}
             standalone={standalone}
             runways={runways}
-            ro={ro}
+            ro={!canRebind}
             hideCardsHeading={!narrow}
             onOpenMethod={onOpenMethod}
             onOpenSub={onOpenSub}
@@ -400,6 +420,7 @@ function WalletFlowMap({
   onOpenSub,
   onRebind,
   modeSwitch,
+  snapshotMode = false,
 }: {
   state: AppState;
   today: string;
@@ -412,10 +433,26 @@ function WalletFlowMap({
   onOpenSub: (s: Subscription) => void;
   onRebind?: (m: PaymentMethod) => void;
   modeSwitch?: React.ReactNode;
+  snapshotMode?: boolean;
 }) {
+  const captureRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<FocusNode>(null);
   const [measured, setMeasured] = useState<{ w: number; h: number; edges: MeasuredEdge[] }>({ w: 0, h: 0, edges: [] });
+  useSnapshotRender(captureRef, () => (
+    <WalletFlowMap
+      state={state}
+      today={today}
+      nodes={nodes}
+      standalone={standalone}
+      routes={routes}
+      runways={runways}
+      methodColor={methodColor}
+      onOpenMethod={onOpenMethod}
+      onOpenSub={onOpenSub}
+      snapshotMode
+    />
+  ));
 
   // 构建去重、交叉最少的 3 列有序节点与有向边
   const graph = useMemo(() => {
@@ -627,7 +664,7 @@ function WalletFlowMap({
     const maxWeight = Math.max(1, ...valid.map((e) => e.weight));
     const fanOffset = (idx: number, total: number, h: number) => {
       if (total <= 1) return 0;
-      const spread = Math.min(18, h * 0.32);
+      const spread = Math.min(26, h * 0.38);
       return (idx / (total - 1) - 0.5) * 2 * spread;
     };
 
@@ -640,7 +677,7 @@ function WalletFlowMap({
       const y1 = a.midY + fanOffset(outList.indexOf(e), outList.length, a.height);
       const x2 = b.left;
       const y2 = b.midY + fanOffset(inList.indexOf(e), inList.length, b.height);
-      const dx = Math.max(36, (x2 - x1) * 0.44);
+      const dx = Math.max(24, (x2 - x1) * 0.44);
       const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
       const ratio = e.weight > 0 ? Math.sqrt(e.weight / maxWeight) : 0;
       const isDirectEdge = e.kind === 'direct-in' || e.kind === 'direct-out';
@@ -649,7 +686,7 @@ function WalletFlowMap({
     });
 
     setMeasured({ w: sr.width, h: sr.height, edges: nextEdges });
-  }, [graph.edges]);
+  }, [graph.edges, runways]);
 
   useLayoutEffect(() => {
     measure();
@@ -657,7 +694,19 @@ function WalletFlowMap({
     if (!stage || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => measure());
     ro.observe(stage);
+    for (const col of stage.querySelectorAll('.topo-col')) ro.observe(col);
     return () => ro.disconnect();
+  }, [measure]);
+
+  useEffect(() => {
+    let alive = true;
+    const fonts = stageRef.current?.ownerDocument?.fonts;
+    void fonts?.ready.then(() => {
+      if (alive) measure();
+    });
+    return () => {
+      alive = false;
+    };
   }, [measure]);
 
   // 按真实路由表计算精确的跨三列联动高亮集合
@@ -732,7 +781,7 @@ function WalletFlowMap({
         return [
           { text: t('wallet.chain.direct'), tone: 'strong' },
           { text: t('wallet.card.subs', { count: graph.directSubCount }) },
-          { text: t('wallet.chain.kpiTopologySub', { cards: graph.directCardCount, channels: 0 }).split(' / ')[0] },
+          { text: t('wallet.chain.directCards', { count: graph.directCardCount }) },
         ];
       }
       const ch = byId.get(focus.id);
@@ -771,31 +820,39 @@ function WalletFlowMap({
     return [{ text: chainStr, tone: 'strong' }, { text: first.subPriceText }];
   }, [focus, state.methods, runways, routes, today, graph.directSubCount, graph.directCardCount]);
 
+  const hasCards = graph.cardList.length > 0;
   const hasChannels = graph.channelList.length > 0;
+  const twoCol = !hasCards || !hasChannels;
 
   return (
-    <section className="card copy-card topo-card" data-copy-card>
+    <section className="card copy-card topo-card" data-copy-card ref={captureRef}>
       <div className="card-h topo-head">
         <div>
           <CardTitle as="h3">{t('wallet.chain.title')}</CardTitle>
-          <p className={`topo-insight ${focus ? 'active' : ''}`}>
-            {insightParts.map((part, i) => (
-              <span key={i} className={`topo-insight-seg ${part.tone ?? ''}`}>
-                {part.text}
-              </span>
-            ))}
-          </p>
+          {!snapshotMode && (
+            <p className={`topo-insight ${focus ? 'active' : ''}`} data-snapshot-hide>
+              {insightParts.map((part, i) => (
+                <span key={i} className={`topo-insight-seg ${part.tone ?? ''}`}>
+                  {part.text}
+                </span>
+              ))}
+            </p>
+          )}
         </div>
-        <div className="copy-tools">
-          {modeSwitch}
-          <CopyImageButton />
-        </div>
+        {!snapshotMode && (
+          <div className="copy-controls">
+            {modeSwitch}
+            <CopyImageButton render={() => snapshotCard(captureRef.current!, 960)} />
+          </div>
+        )}
       </div>
 
-      <div className={`topo-cols-head ${hasChannels ? '' : 'two-col'}`}>
-        <span>
-          {t('wallet.chain.colCards')} <b>{graph.cardList.length}</b>
-        </span>
+      <div className={`topo-cols-head ${twoCol ? 'two-col' : ''}`}>
+        {hasCards && (
+          <span>
+            {t('wallet.chain.colCards')} <b>{graph.cardList.length}</b>
+          </span>
+        )}
         {hasChannels && (
           <span>
             {t('wallet.chain.colChannels')} <b>{graph.channelList.length}</b>
@@ -806,12 +863,23 @@ function WalletFlowMap({
         </span>
       </div>
 
-      <div className="topo-stage" ref={stageRef} onMouseLeave={() => setFocus(null)}>
+      <div
+        className="topo-stage"
+        ref={stageRef}
+        onMouseLeave={snapshotMode ? undefined : () => setFocus(null)}
+        onBlur={
+          snapshotMode
+            ? undefined
+            : (e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(null);
+              }
+        }
+      >
         <svg className="topo-svg" width={measured.w} height={measured.h} aria-hidden="true">
           {measured.edges.map((e) => {
-            const active = !!lit && lit.edgeKeys.has(e.key);
+            const active = !snapshotMode && !!lit && lit.edgeKeys.has(e.key);
             const isDirectEdge = e.kind === 'direct-in' || e.kind === 'direct-out';
-            const opacity = active ? 0.94 : !lit ? (isDirectEdge ? 0.52 : 0.48) : 0.08;
+            const opacity = active ? 0.94 : !lit || snapshotMode ? (isDirectEdge ? 0.56 : 0.52) : 0.08;
             return (
               <g key={e.key} className="topo-edge-g" style={{ opacity }}>
                 <path
@@ -833,81 +901,94 @@ function WalletFlowMap({
           })}
         </svg>
 
-        <div className={`topo-grid ${hasChannels ? '' : 'two-col'}`}>
+        <div className={`topo-grid ${twoCol ? 'two-col' : ''}`}>
           {/* 第 1 列：底层资金卡 */}
-          <div className="topo-col">
-            {graph.cardList.map(({ card, direct, viaChannels }) => {
-              const r = runways.get(card.id);
-              const gap = shortfall30d(r, today);
-              const fillPct = runwayFillPct(r);
-              const allSubs = [...new Map([...direct, ...viaChannels.flatMap((x) => x.subs)].map((s) => [s.id, s])).values()];
-              const monthly = sumTotals(allSubs.map((s) => monthlyTotalByBasis(state, s, today, card.id, 'funding', false, card.currency)));
-              const accent = methodColor.get(card.id) ?? 'var(--indigo-9)';
-              const dim = !!lit && !lit.cards.has(card.id);
-              const on = !!lit && lit.cards.has(card.id);
-              const viaSubs = viaChannels.reduce((acc, x) => acc + x.subs.length, 0);
-              return (
-                <div
-                  key={card.id}
-                  data-node-id={`card:${card.id}`}
-                  role="button"
-                  tabIndex={0}
-                  className={`topo-node topo-card-node ${dim ? 'dim' : ''} ${on ? 'lit' : ''}`}
-                  style={{ '--node-c': accent } as Record<string, string>}
-                  onMouseEnter={() => setFocus({ kind: 'card', id: card.id })}
-                  onFocus={() => setFocus({ kind: 'card', id: card.id })}
-                  onClick={() => onOpenMethod(card.id)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpenMethod(card.id))}
-                >
-                  <div className="topo-node-top">
-                    <MethodMark m={card} size={28} />
-                    <div className="topo-node-id">
-                      <b>{methodName(card)}</b>
-                      <small>{card.last4 ? `•••• ${card.last4}` : card.currency}</small>
+          {hasCards && (
+            <div className="topo-col">
+              {graph.cardList.map(({ card, direct, viaChannels }) => {
+                const r = runways.get(card.id);
+                const gap = shortfall30d(r, today);
+                const fillPct = runwayFillPct(r);
+                const allSubs = [...new Map([...direct, ...viaChannels.flatMap((x) => x.subs)].map((s) => [s.id, s])).values()];
+                const monthly = sumTotals(allSubs.map((s) => monthlyTotalByBasis(state, s, today, card.id, 'funding', false, card.currency)));
+                const accent = methodColor.get(card.id) ?? 'var(--indigo-9)';
+                const dim = !snapshotMode && !!lit && !lit.cards.has(card.id);
+                const on = !snapshotMode && !!lit && lit.cards.has(card.id);
+                const viaSubs = viaChannels.reduce((acc, x) => acc + x.subs.length, 0);
+                return (
+                  <div
+                    key={card.id}
+                    data-node-id={`card:${card.id}`}
+                    data-snapshot-keep=""
+                    role={snapshotMode ? undefined : 'button'}
+                    tabIndex={snapshotMode ? undefined : 0}
+                    className={`topo-node topo-card-node ${dim ? 'dim' : ''} ${on ? 'lit' : ''}`}
+                    style={{ '--node-c': accent } as Record<string, string>}
+                    onMouseEnter={snapshotMode ? undefined : () => setFocus({ kind: 'card', id: card.id })}
+                    onFocus={snapshotMode ? undefined : () => setFocus({ kind: 'card', id: card.id })}
+                    onClick={snapshotMode ? undefined : () => onOpenMethod(card.id)}
+                    onKeyDown={
+                      snapshotMode
+                        ? undefined
+                        : (e) => {
+                            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                              e.preventDefault();
+                              onOpenMethod(card.id);
+                            }
+                          }
+                    }
+                  >
+                    <div className="topo-node-top">
+                      <MethodMark m={card} size={28} />
+                      <div className="topo-node-id">
+                        <b>{methodName(card)}</b>
+                        <small>{card.last4 ? `•••• ${card.last4}` : card.currency}</small>
+                      </div>
+                      {!snapshotMode && onRebind && allSubs.length > 0 && (
+                        <IconButton
+                          className="topo-act"
+                          data-snapshot-hide
+                          title={t('wallet.sheet.rebind')}
+                          aria-label={t('wallet.sheet.rebind')}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRebind(card);
+                          }}
+                        >
+                          <Icon name="swap" size={14} />
+                        </IconButton>
+                      )}
                     </div>
-                    {onRebind && allSubs.length > 0 && (
-                      <IconButton
-                        className="topo-act"
-                        data-snapshot-hide
-                        title={t('wallet.sheet.rebind')}
-                        aria-label={t('wallet.sheet.rebind')}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRebind(card);
-                        }}
-                      >
-                        <Icon name="swap" size={14} />
-                      </IconButton>
+                    <div className="topo-node-nums">
+                      <span className="topo-amt">
+                        <FxAmount total={monthly} direction={-1} ccy={card.currency} compact />
+                      </span>
+                      <span className="topo-tags">
+                        {direct.length > 0 && <span>{t('wallet.chain.directTag', { count: direct.length })}</span>}
+                        {viaSubs > 0 && <span>{t('wallet.chain.viaTag', { count: viaSubs })}</span>}
+                      </span>
+                    </div>
+                    {r && (
+                      <div className="topo-meter-wrap">
+                        <div className={`topo-meter ${gap > 0 ? 'warn' : ''}`}>
+                          <span style={{ width: `${fillPct}%` }} />
+                        </div>
+                        <div className="topo-meter-meta">
+                          <span>{formatTotal(r.partial.current, card.currency, { compact: true })}</span>
+                          {gap > 0 ? (
+                            <span className="topo-gap">{t('wallet.chain.needTopup', { amount: money(gap, card.currency) })}</span>
+                          ) : r.shortfall ? (
+                            <span>{cnDateAuto(r.shortfall.date, today)}</span>
+                          ) : null}
+                        </div>
+                      </div>
                     )}
                   </div>
-                  <div className="topo-node-nums">
-                    <span className="topo-amt">
-                      <FxAmount total={monthly} direction={-1} ccy={card.currency} compact />
-                    </span>
-                    <span className="topo-tags">
-                      {direct.length > 0 && <span>{t('wallet.chain.directTag', { count: direct.length })}</span>}
-                      {viaSubs > 0 && <span>{t('wallet.chain.viaTag', { count: viaSubs })}</span>}
-                    </span>
-                  </div>
-                  {r && (
-                    <div className="topo-meter-wrap">
-                      <div className={`topo-meter ${gap > 0 ? 'warn' : ''}`}>
-                        <span style={{ width: `${fillPct}%` }} />
-                      </div>
-                      <div className="topo-meter-meta">
-                        <span>{formatTotal(r.partial.current, card.currency, { compact: true })}</span>
-                        {gap > 0 ? (
-                          <span className="topo-gap">{t('wallet.chain.needTopup', { amount: money(gap, card.currency) })}</span>
-                        ) : r.shortfall ? (
-                          <span>{cnDateAuto(r.shortfall.date, today)}</span>
-                        ) : null}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* 第 2 列：支付通道（多卡共用同一通道时仅出现一次，直刷走底部轻质虚线枢纽，零穿卡） */}
           {hasChannels && (
@@ -918,8 +999,8 @@ function WalletFlowMap({
                 // 多底卡汇流到同一通道时使用中性高亮边框，避免边框偏心某一张卡色
                 const multiCard = [...cardWeights.values()].filter((w) => w > 0).length > 1;
                 const accent = multiCard ? 'var(--label)' : (methodColor.get(channel.id) ?? 'var(--gray-9)');
-                const dim = !!lit && !lit.channels.has(channel.id);
-                const on = !!lit && lit.channels.has(channel.id);
+                const dim = !snapshotMode && !!lit && !lit.channels.has(channel.id);
+                const on = !snapshotMode && !!lit && lit.channels.has(channel.id);
                 const chSubs = [...new Map(routes.filter((x) => x.channelId === channel.id).map((x) => [x.sub.id, x.sub])).values()];
                 const monthly = sumTotals(chSubs.map((s) => monthlyTotalByBasis(state, s, today, channel.id, 'channel', false, channel.currency)));
                 const targetCard = r?.depletesToMethodId ? state.methods.find((x) => x.id === r.depletesToMethodId) : undefined;
@@ -927,14 +1008,24 @@ function WalletFlowMap({
                   <div
                     key={channel.id}
                     data-node-id={`ch:${channel.id}`}
-                    role="button"
-                    tabIndex={0}
+                    data-snapshot-keep=""
+                    role={snapshotMode ? undefined : 'button'}
+                    tabIndex={snapshotMode ? undefined : 0}
                     className={`topo-node topo-ch-node ${isAlone ? 'alone' : ''} ${dim ? 'dim' : ''} ${on ? 'lit' : ''}`}
                     style={{ '--node-c': accent } as Record<string, string>}
-                    onMouseEnter={() => setFocus({ kind: 'channel', id: channel.id })}
-                    onFocus={() => setFocus({ kind: 'channel', id: channel.id })}
-                    onClick={() => onOpenMethod(channel.id)}
-                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpenMethod(channel.id))}
+                    onMouseEnter={snapshotMode ? undefined : () => setFocus({ kind: 'channel', id: channel.id })}
+                    onFocus={snapshotMode ? undefined : () => setFocus({ kind: 'channel', id: channel.id })}
+                    onClick={snapshotMode ? undefined : () => onOpenMethod(channel.id)}
+                    onKeyDown={
+                      snapshotMode
+                        ? undefined
+                        : (e) => {
+                            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                              e.preventDefault();
+                              onOpenMethod(channel.id);
+                            }
+                          }
+                    }
                   >
                     <div className="topo-node-top">
                       <MethodMark m={channel} size={24} />
@@ -942,11 +1033,12 @@ function WalletFlowMap({
                         <b>{methodName(channel)}</b>
                         <small>{isAlone ? t('wallet.sheet.selfFunded') : t('wallet.card.subs', { count: subCount })}</small>
                       </div>
-                      {isAlone && onRebind && chSubs.length > 0 && (
+                      {!snapshotMode && isAlone && onRebind && chSubs.length > 0 && (
                         <button
                           type="button"
                           className="chip-btn topo-bind-btn"
                           data-snapshot-hide
+                          onKeyDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
                             onRebind(channel);
@@ -961,7 +1053,7 @@ function WalletFlowMap({
                         <span className="topo-amt">
                           <FxAmount total={monthly} direction={-1} ccy={channel.currency} compact />
                         </span>
-                        {r?.depletesOn && targetCard && <span className="topo-spill-pill">{cnDateAuto(r.depletesOn, today)} →</span>}
+                        {r?.depletesOn && targetCard && <span className="topo-spill-pill">{cnDateAuto(r.depletesOn, today)}</span>}
                       </div>
                     )}
                     {r && (
@@ -973,7 +1065,7 @@ function WalletFlowMap({
                           <span>
                             {t('wallet.card.balance')} {formatTotal(r.partial.current, channel.currency, { compact: true })}
                           </span>
-                          {r.depletesOn && targetCard && <span className="topo-spill-to">{methodName(targetCard)}</span>}
+                          {r.depletesOn && targetCard && <span className="topo-spill-to">→ {methodName(targetCard)}</span>}
                         </div>
                       </div>
                     )}
@@ -983,11 +1075,12 @@ function WalletFlowMap({
               {graph.useDirectHub && (
                 <div
                   data-node-id={`ch:${DIRECT_CH_ID}`}
-                  tabIndex={0}
-                  className={`topo-node topo-direct-hub ${!!lit && !lit.channels.has(DIRECT_CH_ID) ? 'dim' : ''} ${!!lit && lit.channels.has(DIRECT_CH_ID) ? 'lit' : ''}`}
+                  data-snapshot-keep=""
+                  tabIndex={snapshotMode ? undefined : 0}
+                  className={`topo-node topo-direct-hub ${!snapshotMode && !!lit && !lit.channels.has(DIRECT_CH_ID) ? 'dim' : ''} ${!snapshotMode && !!lit && lit.channels.has(DIRECT_CH_ID) ? 'lit' : ''}`}
                   style={{ '--node-c': 'var(--label-2)' } as Record<string, string>}
-                  onMouseEnter={() => setFocus({ kind: 'channel', id: DIRECT_CH_ID })}
-                  onFocus={() => setFocus({ kind: 'channel', id: DIRECT_CH_ID })}
+                  onMouseEnter={snapshotMode ? undefined : () => setFocus({ kind: 'channel', id: DIRECT_CH_ID })}
+                  onFocus={snapshotMode ? undefined : () => setFocus({ kind: 'channel', id: DIRECT_CH_ID })}
                 >
                   <span className="topo-direct-hub-ico" aria-hidden="true">
                     <Icon name="wallet" size={14} />
@@ -1005,20 +1098,11 @@ function WalletFlowMap({
               const primary = subRoutes[0];
               const accent =
                 (primary.cardId ? methodColor.get(primary.cardId) : primary.channelId ? methodColor.get(primary.channelId) : undefined) ?? 'var(--indigo-9)';
-              const dim = !!lit && !lit.subs.has(sub.id);
-              const on = !!lit && lit.subs.has(sub.id);
+              const dim = !snapshotMode && !!lit && !lit.subs.has(sub.id);
+              const on = !snapshotMode && !!lit && lit.subs.has(sub.id);
               const isDirect = !primary.channelId;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  data-node-id={`sub:${sub.id}`}
-                  className={`topo-node topo-sub-node ${isDirect ? 'direct' : ''} ${dim ? 'dim' : ''} ${on ? 'lit' : ''}`}
-                  style={{ '--node-c': accent } as Record<string, string>}
-                  onMouseEnter={() => setFocus({ kind: 'sub', id: sub.id })}
-                  onFocus={() => setFocus({ kind: 'sub', id: sub.id })}
-                  onClick={() => onOpenSub(sub)}
-                >
+              const body = (
+                <>
                   <SubIcon sub={sub} size={22} />
                   <span className="topo-sub-name">{sub.name}</span>
                   {primary.hasHistory && (
@@ -1027,6 +1111,34 @@ function WalletFlowMap({
                     </span>
                   )}
                   <span className="topo-sub-price">{primary.subPriceText}</span>
+                </>
+              );
+              if (snapshotMode) {
+                return (
+                  <div
+                    key={sub.id}
+                    data-node-id={`sub:${sub.id}`}
+                    data-snapshot-keep=""
+                    className={`topo-node topo-sub-node ${isDirect ? 'direct' : ''}`}
+                    style={{ '--node-c': accent } as Record<string, string>}
+                  >
+                    {body}
+                  </div>
+                );
+              }
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  data-node-id={`sub:${sub.id}`}
+                  data-snapshot-keep=""
+                  className={`topo-node topo-sub-node ${isDirect ? 'direct' : ''} ${dim ? 'dim' : ''} ${on ? 'lit' : ''}`}
+                  style={{ '--node-c': accent } as Record<string, string>}
+                  onMouseEnter={() => setFocus({ kind: 'sub', id: sub.id })}
+                  onFocus={() => setFocus({ kind: 'sub', id: sub.id })}
+                  onClick={() => onOpenSub(sub)}
+                >
+                  {body}
                 </button>
               );
             })}
@@ -1234,13 +1346,7 @@ function ChainListCards({
                   </div>
                 </div>
                 <div className="chain-branches">
-                  <div className="chain-branch">
-                    <div className="chain-via">
-                      <MethodMark m={channel} size={22} />
-                      <span className="chain-via-text">
-                        <b>{t('wallet.sheet.selfFunded')}</b>
-                      </span>
-                    </div>
+                  <div className="chain-branch single">
                     <div className="chain-subs">
                       {subs.map((s) => (
                         <SubChip key={s.id} s={s} state={state} today={today} onOpen={onOpenSub} />
@@ -1278,20 +1384,28 @@ function SubChip({ s, state, today, onOpen }: { s: Subscription; state: AppState
  */
 export function RebindFundingSheet({ source, state, today, onClose }: { source: PaymentMethod; state: AppState; today: string; onClose: () => void }) {
   const fromChannel = isChannelMethod(source);
-  const candidates = useMemo(() => fundingCandidates(state.methods, source.id), [state.methods, source.id]);
+  const candidates = useMemo(
+    () => (fromChannel ? defaultFundingOptions(state.methods, source.id) : fundingCandidates(state.methods, source.id)),
+    [state.methods, source.id, fromChannel],
+  );
+  const defaultingChannels = useMemo(() => (fromChannel ? [] : channelsDefaultingTo(state.methods, source.id)), [fromChannel, state.methods, source.id]);
   const eligible = useMemo(
     () =>
       liveSubs(state, today).filter((s) => {
         if (s.proxy) return false;
-        const route = paymentRouteAt(currentPhase(s, today), today);
-        return fromChannel ? route.methodId === source.id : route.methodId === source.id || route.fundingMethodId === source.id;
+        const vs = bundleView(s, state.subscriptions);
+        const phases = [currentPhase(vs, today), ...activePhases(vs, today)];
+        return phases.some((v) => {
+          const route = paymentRouteAt(v, today);
+          return fromChannel ? route.methodId === source.id : route.methodId === source.id || route.fundingMethodId === source.id;
+        });
       }),
     [state, today, source.id, fromChannel],
   );
   const [targetId, setTargetId] = useState<string | undefined>(() => candidates.find((c) => c.id !== source.defaultFundingId)?.id ?? candidates[0]?.id);
   const [effectiveDate, setEffectiveDate] = useState(today);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(eligible.map((s) => s.id)));
-  const [syncDefault, setSyncDefault] = useState(fromChannel);
+  const [syncDefault, setSyncDefault] = useState(fromChannel || defaultingChannels.length > 0);
 
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -1302,18 +1416,47 @@ export function RebindFundingSheet({ source, state, today, onClose }: { source: 
     });
 
   const channelIds = useMemo(() => new Set(state.methods.filter(isChannelMethod).map((m) => m.id)), [state.methods]);
+  const canClearChannel =
+    fromChannel &&
+    (!!source.defaultFundingId ||
+      eligible.some((s) => {
+        if (!picked.has(s.id)) return false;
+        const vs = bundleView(s, state.subscriptions);
+        return [currentPhase(vs, today), ...activePhases(vs, today)].some((v) => !!paymentRouteAt(v, today).fundingMethodId);
+      }));
+  const canSubmit = picked.size > 0 && (!!targetId || canClearChannel);
 
   const submit = () =>
     run(
       async () => {
         const latest = getState();
-        const updated = batchRebindFunding(latest.subscriptions, picked, effectiveDate, targetId, today, channelIds);
-        if (updated.length) await saveSubsBatch(updated);
+        const updated = batchRebindFunding(
+          latest.subscriptions,
+          picked,
+          effectiveDate,
+          targetId,
+          today,
+          channelIds,
+          fromChannel ? { channelId: source.id } : { cardId: source.id },
+        );
+        const updatedMethods: PaymentMethod[] = [];
         if (fromChannel && syncDefault) {
           const latestSource = latest.methods.find((m) => m.id === source.id) ?? source;
           if (latestSource.defaultFundingId !== targetId) {
-            await saveMethod({ ...latestSource, defaultFundingId: targetId });
+            updatedMethods.push({ ...latestSource, defaultFundingId: targetId });
           }
+        } else if (!fromChannel && syncDefault && targetId) {
+          for (const ch of channelsDefaultingTo(latest.methods, source.id)) {
+            if (ch.id !== targetId) updatedMethods.push({ ...ch, defaultFundingId: targetId });
+          }
+        }
+        if (updated.length) {
+          await saveSubsBatch(updated, {
+            ...(updatedMethods.length ? { methods: updatedMethods } : {}),
+            ...(latest.rev != null ? { preview: { expectedRev: latest.rev, expectedDay: today } } : {}),
+          });
+        } else {
+          for (const pm of updatedMethods) await saveMethod(pm);
         }
         onClose();
       },
@@ -1330,7 +1473,7 @@ export function RebindFundingSheet({ source, state, today, onClose }: { source: 
           <button type="button" className="btn" onClick={onClose}>
             {t('wallet.editor.cancel')}
           </button>
-          <button type="button" className="btn primary" disabled={picked.size === 0 || (!targetId && !fromChannel)} onClick={submit}>
+          <button type="button" className="btn primary" disabled={!canSubmit} onClick={submit}>
             {t('wallet.rebind.submit', { count: picked.size })}
           </button>
         </>
@@ -1339,7 +1482,12 @@ export function RebindFundingSheet({ source, state, today, onClose }: { source: 
       <div className="stack">
         <Group foot={t('wallet.rebind.effectiveHint')}>
           <Cell label={t('wallet.rebind.target')}>
-            <MethodPicker methods={candidates} value={targetId} onChange={setTargetId} />
+            <MethodPicker
+              methods={candidates}
+              value={targetId}
+              onChange={setTargetId}
+              noneLabel={fromChannel ? t('editor.field.fundingMethodNone') : undefined}
+            />
           </Cell>
           <Cell label={t('wallet.rebind.effective')}>
             <DatePicker ariaLabel={t('wallet.rebind.effective')} value={effectiveDate} onChange={(v) => v && setEffectiveDate(v)} />
@@ -1347,6 +1495,11 @@ export function RebindFundingSheet({ source, state, today, onClose }: { source: 
           {fromChannel && (
             <Cell label={t('wallet.rebind.updateDefault', { name: methodName(source) })}>
               <Toggle label={t('wallet.rebind.updateDefault', { name: methodName(source) })} checked={syncDefault} onChange={setSyncDefault} />
+            </Cell>
+          )}
+          {!fromChannel && defaultingChannels.length > 0 && (
+            <Cell label={t('wallet.rebind.updateChannels', { count: defaultingChannels.length })}>
+              <Toggle label={t('wallet.rebind.updateChannels', { count: defaultingChannels.length })} checked={syncDefault} onChange={setSyncDefault} />
             </Cell>
           )}
         </Group>
@@ -1386,9 +1539,3 @@ export function RebindFundingSheet({ source, state, today, onClose }: { source: 
     </Sheet>
   );
 }
-
-/** 判断卡的关联列表里非停用排前 */
-export const sortLinkedSubs = (subs: Subscription[], state: AppState, today: string) => {
-  const stopped = (s: Subscription) => isStopped(currentPhase(bundleView(s, state.subscriptions), today).status);
-  return [...subs].sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
-};

@@ -143,7 +143,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                 up({
                   bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) },
                   ...(pc ? { currency: pc.currency, cycle: { ...pc.cycle } } : {}),
-                  ...(free ? { methodId: undefined } : {}),
+                  ...(free ? { methodId: undefined, fundingMethodId: undefined } : {}),
                 });
               } else {
                 up({ bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) } });
@@ -283,10 +283,10 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
             const picked = state.methods.find((m) => m.id === id);
             const nextFunding =
               picked && isChannelMethod(picked)
-                ? picked.defaultFundingId && state.methods.some((x) => x.id === picked.defaultFundingId && x.id !== picked.id)
-                  ? picked.defaultFundingId
-                  : f.fundingMethodId && f.fundingMethodId !== picked.id
-                    ? f.fundingMethodId
+                ? picked.id === f.methodId
+                  ? f.fundingMethodId
+                  : picked.defaultFundingId && state.methods.some((x) => x.id === picked.defaultFundingId && x.id !== picked.id)
+                    ? picked.defaultFundingId
                     : undefined
                 : undefined;
             up({
@@ -300,7 +300,12 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
       </Cell>
       {channelMode && fundingOpts.length > 0 && (
         <Cell label={t('editor.field.fundingMethod')} sub={f.fundingMethodId && method ? t('editor.field.fundingHint', { channel: method.name }) : undefined}>
-          <MethodPicker methods={fundingOpts} value={f.fundingMethodId} onChange={(id) => up({ fundingMethodId: id })} />
+          <MethodPicker
+            methods={fundingOpts}
+            value={f.fundingMethodId}
+            noneLabel={t('editor.field.fundingMethodNone')}
+            onChange={(id) => up({ fundingMethodId: id })}
+          />
         </Cell>
       )}
       {routeChanged && setRouteMode && setRouteFrom && (

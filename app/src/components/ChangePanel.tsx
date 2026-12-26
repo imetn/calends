@@ -18,6 +18,7 @@ import {
   type UpgradeMode,
 } from '../../../shared/phases.ts';
 import { cnDateAuto, money } from '../../../shared/format.ts';
+import { fundingCandidates, isChannelMethod, paymentRouteAt } from '../../../shared/payment-chain.ts';
 import type { AppState, Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { History } from './History.tsx';
@@ -105,7 +106,8 @@ export function ChangePanel({
   const [planCycle, setPlanCycle] = useState<Cycle>(f.cycle);
   const [customCycle, setCustomCycle] = useState(() => !presetCycleKey(f.cycle));
   const cycleKey = customCycle || !presetCycleKey(planCycle) ? 'custom' : presetCycleKey(planCycle)!;
-  const [methodId, setMethodId] = useState(f.methodId ?? '');
+  const [methodId, setMethodId] = useState(() => paymentRouteAt(f, today).methodId ?? '');
+  const [fundingMethodId, setFundingMethodId] = useState(() => paymentRouteAt(f, today).fundingMethodId ?? '');
   const [region, setRegion] = useState(f.region ?? '');
   const [billing, setBilling] = useState<'prepaid' | 'postpaid'>(f.billing ?? 'prepaid');
   const [bundleParentId, setBundleParentId] = useState(f.bundle?.parentId ?? '');
@@ -132,8 +134,10 @@ export function ChangePanel({
     setCurrency(f.currency);
     setPlanCycle(f.cycle);
     setCustomCycle(!presetCycleKey(f.cycle));
+    const curRoute = paymentRouteAt(f, today);
     setBilling(f.billing ?? 'prepaid');
-    setMethodId(f.methodId ?? '');
+    setMethodId(curRoute.methodId ?? '');
+    setFundingMethodId(curRoute.fundingMethodId ?? '');
     setRegion(f.region ?? '');
     setBundleParentId(m === 'switch' ? (f.bundle?.parentId ?? '') : '');
     setBundleFollow(m === 'switch' ? f.bundle?.follow !== false : true);
@@ -188,6 +192,7 @@ export function ChangePanel({
         cycle: planCycle,
         billing: planCycle.unit !== 'lifetime' && billing === 'postpaid' ? ('postpaid' as const) : undefined,
         methodId: methodId || undefined,
+        fundingMethodId: fundingMethodId || undefined,
         region: region.trim().toUpperCase() || undefined,
         planned: mode === 'switch' && planned ? true : undefined,
         bundle: bundleParentId ? { parentId: bundleParentId, ...(bundleFollow ? {} : { follow: false }) } : undefined,
@@ -427,8 +432,43 @@ export function ChangePanel({
               )}
               <label>
                 {t('editor.field.method')}
-                <MethodPicker methods={state.methods} value={methodId || undefined} onChange={(id) => setMethodId(id ?? '')} />
+                <MethodPicker
+                  methods={state.methods}
+                  value={methodId || undefined}
+                  onChange={(id) => {
+                    const nextId = id ?? '';
+                    const picked = state.methods.find((m) => m.id === id);
+                    setMethodId(nextId);
+                    if (picked && isChannelMethod(picked)) {
+                      setFundingMethodId(
+                        picked.id === methodId
+                          ? fundingMethodId
+                          : picked.defaultFundingId && state.methods.some((x) => x.id === picked.defaultFundingId && x.id !== picked.id)
+                            ? picked.defaultFundingId
+                            : '',
+                      );
+                    } else {
+                      setFundingMethodId('');
+                    }
+                  }}
+                />
               </label>
+              {(() => {
+                const sel = state.methods.find((m) => m.id === methodId);
+                const fOpts = sel && isChannelMethod(sel) ? fundingCandidates(state.methods, sel.id) : [];
+                if (!fOpts.length) return null;
+                return (
+                  <label>
+                    {t('editor.field.fundingMethod')}
+                    <MethodPicker
+                      methods={fOpts}
+                      value={fundingMethodId || undefined}
+                      noneLabel={t('editor.field.fundingMethodNone')}
+                      onChange={(id) => setFundingMethodId(id ?? '')}
+                    />
+                  </label>
+                );
+              })()}
               <label>
                 {t('editor.field.region')}
                 <RegionSelect

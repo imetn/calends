@@ -216,7 +216,14 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
             </ConfirmButton>
           )}
           {dirty ? (
-            <button className="btn plain" onClick={reset}>
+            <button
+              className="btn plain"
+              onClick={() => {
+                reset();
+                setRouteMode('from');
+                setRouteFrom(today);
+              }}
+            >
               {isNew ? t('editor.clearForm') : t('editor.revert')}
             </button>
           ) : null}

@@ -40,7 +40,8 @@ import { Sheet } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
 import { MethodMark, NetworkMark, SubIcon } from '../components/marks.tsx';
 import { bankOf, brandOf, domainOf, KIND_BG, KIND_LABEL, liveSubs, methodName, NETWORKS } from '../derive.ts';
-import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, today } from '../store.ts';
+import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, saveSubsBatch, today } from '../store.ts';
+import { batchRebindFunding } from '../../../shared/phases.ts';
 import { run } from '../toast.ts';
 import { compressLogo } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
@@ -169,10 +170,13 @@ function paysWith(s: Subscription, m: PaymentMethod, today: string): boolean {
 }
 
 /** 卡面右下角的小字：设了余额的说还够扣几期，没设的显示卡号尾号 */
-function cardHint(m: PaymentMethod, r: Runway | undefined): string {
+function cardHint(m: PaymentMethod, r: Runway | undefined, day: string): string {
   if (r) {
     if (r.incomplete) return totalNote(r.partial.current.incomplete ? r.partial.current : r.partial.topUp12m);
-    if (r.monthlyDrain <= 0 && !r.shortfall) return t('wallet.card.noCharges');
+    if (r.monthlyDrain <= 0 && !r.shortfall && !r.depletesOn) return t('wallet.card.noCharges');
+    if (r.depletesOn && r.depletesToMethodId) {
+      return r.coveredCharges ? t('wallet.card.periodsLeft', { count: r.coveredCharges }) : cnDateAuto(r.depletesOn, day);
+    }
     if (!r.shortfall) return t('wallet.card.enough');
     return r.coveredCharges ? t('wallet.card.periodsLeft', { count: r.coveredCharges }) : t('wallet.card.low');
   }
@@ -323,7 +327,9 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
                         {soleBacking && <MethodMark m={soleBacking} size={14} flag={false} />}
                         <span>
                           {soleBacking
-                            ? t('wallet.card.defaultFunding', { name: methodWithLast4(soleBacking, methodName(soleBacking)) })
+                            ? t(soleBacking.id === m.defaultFundingId ? 'wallet.card.defaultFunding' : 'wallet.card.fundedBy', {
+                                name: methodWithLast4(soleBacking, methodName(soleBacking)),
+                              })
                             : t('wallet.card.fundingCount', { count: backingIds.length })}
                         </span>
                       </span>
@@ -353,7 +359,7 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
                             ? totalNote(monthly)
                             : r && r.monthlyDrain > 0
                               ? t('wallet.card.subs', { count: liveHere.length })
-                              : cardHint(m, r)
+                              : cardHint(m, r, today)
                         }
                         metaBadge={metaBadge}
                       />
@@ -586,7 +592,7 @@ function MethodSheet({
                 <Cell key={card.id} label={methodWithLast4(card, methodName(card))} onClick={() => onOpenMethod(card.id)}>
                   <span className="row">
                     <MethodMark m={card} size={20} flag={false} />
-                    {t('wallet.card.subs', { count: directSubs.filter((s) => routeOf(s).fundingMethodId === card.id).length })}
+                    {t('wallet.card.subs', { count: directSubs.filter((s) => !stopped(s) && !s.proxy && routeOf(s).fundingMethodId === card.id).length })}
                   </span>
                 </Cell>
               ))}
@@ -1010,9 +1016,25 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
   // 打开时决定：编辑期间这张卡在别处被删，保存时报错而不是当新卡建回来
   const [isNew] = useState(() => !state.methods.some((x) => x.id === m.id));
   const [logoBusy, setLogoBusy] = useState(false);
+  const [syncLinked, setSyncLinked] = useState(false);
   const up = (p: Partial<PaymentMethod>) => setF((prev) => ({ ...prev, ...p }));
   const balanceKind = BALANCE_KINDS.includes(f.kind);
   const day = today();
+  const channelLinkedLive = useMemo(() => {
+    if (isNew || !isChannelKind(f.kind)) return [];
+    return liveSubs(state, day).filter((s) => {
+      if (s.proxy) return false;
+      const vs = bundleView(s, state.subscriptions);
+      return [currentPhase(vs, day), ...activePhases(vs, day)].some((v) => paymentRouteAt(v, day).methodId === m.id);
+    });
+  }, [isNew, f.kind, state, day, m.id]);
+  const defaultFundingChanged = !isNew && isChannelKind(f.kind) && f.defaultFundingId !== m.defaultFundingId;
+  const syncCellRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (defaultFundingChanged && channelLinkedLive.length > 0) {
+      syncCellRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [defaultFundingChanged, channelLinkedLive.length]);
   const recalibrated = f.balanceAsOf === day && (f.balance !== m.balance || m.balanceAsOf !== day);
   const balanceFoot =
     balanceKind && f.balance != null
@@ -1054,16 +1076,42 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
             disabled={!f.name.trim() || logoBusy}
             onClick={() =>
               run(async () => {
-                const edited = { ...f, name: f.name.trim() };
-                await saveMethod(
-                  isNew
-                    ? edited
-                    : mergeEdits(
-                        m,
-                        edited,
-                        getState().methods.find((x) => x.id === m.id),
-                      ),
-                );
+                const edited: PaymentMethod = {
+                  ...f,
+                  name: f.name.trim(),
+                  ...(!isChannelKind(f.kind) ? { defaultFundingId: undefined, balanceShortfallMode: undefined } : {}),
+                };
+                const latest = getState();
+                const merged = isNew
+                  ? edited
+                  : mergeEdits(
+                      m,
+                      edited,
+                      latest.methods.find((x) => x.id === m.id),
+                    );
+                if (defaultFundingChanged && syncLinked && channelLinkedLive.length > 0) {
+                  const channelIds = new Set(latest.methods.filter(isChannelMethod).map((x) => x.id));
+                  if (isChannelKind(merged.kind)) channelIds.add(merged.id);
+                  const rebound = batchRebindFunding(
+                    latest.subscriptions,
+                    new Set(channelLinkedLive.map((s) => s.id)),
+                    day,
+                    merged.defaultFundingId,
+                    day,
+                    channelIds,
+                    { channelId: merged.id },
+                  );
+                  if (rebound.length) {
+                    await saveSubsBatch(rebound, {
+                      methods: [merged],
+                      ...(latest.rev != null ? { preview: { expectedRev: latest.rev, expectedDay: day } } : {}),
+                    });
+                  } else {
+                    await saveMethod(merged);
+                  }
+                } else {
+                  await saveMethod(merged);
+                }
                 onClose();
               }, t('wallet.editor.saved'))
             }
@@ -1094,7 +1142,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           <Cell label={t('wallet.editor.kind')}>
             <Picker
               value={f.kind}
-              onChange={(k) => up({ kind: k })}
+              onChange={(k) => up({ kind: k, ...(!isChannelKind(k) ? { defaultFundingId: undefined, balanceShortfallMode: undefined } : {}) })}
               options={(Object.keys(KIND_LABEL) as MethodKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
               ariaLabel={t('wallet.editor.kind')}
             />
@@ -1202,6 +1250,13 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
                 ariaLabel={t('wallet.editor.defaultFunding')}
               />
             </Cell>
+            {defaultFundingChanged && channelLinkedLive.length > 0 && (
+              <div ref={syncCellRef}>
+                <Cell label={t('wallet.editor.syncSubs', { count: channelLinkedLive.length })}>
+                  <Toggle label={t('wallet.editor.syncSubs', { count: channelLinkedLive.length })} checked={syncLinked} onChange={setSyncLinked} />
+                </Cell>
+              </div>
+            )}
             {balanceKind && f.balance != null && (
               <Cell label={t('wallet.editor.shortfallMode')}>
                 <Seg

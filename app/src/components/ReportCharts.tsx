@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff } from './ui-icons.tsx';
 import { OTHER, flowLayout, flowLevels, netByItem, flowShares, shareProfile } from '../../../shared/chart-data.ts';
 import { paymentMethodGroups } from '../../../shared/payment-groups.ts';
+import { isChannelMethod } from '../../../shared/payment-chain.ts';
 import { flow } from '../../../shared/format.ts';
 import { sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -33,7 +34,13 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
   const base = state.settings.baseCurrency;
   const [box, W] = useWidth();
   const hasChain = useMemo(() => pieces.some((p) => !!p.fundingMethodId), [pieces]);
-  const [basis, setBasis] = useState<PayBasis>(initialBasis ?? 'chain');
+  const defaultBasis = useMemo<PayBasis>(() => {
+    if (!hasChain) return 'channel';
+    const cardSet = new Set(pieces.map((p) => pieceMethodId(p, 'funding') || ''));
+    const viaSet = new Set(pieces.map((p) => (p.fundingMethodId ? p.methodId || '' : DIRECT_KEY)));
+    return cardSet.size >= 2 || viaSet.size >= 2 ? 'chain' : 'funding';
+  }, [hasChain, pieces]);
+  const [basis, setBasis] = useState<PayBasis>(initialBasis ?? defaultBasis);
   const effectiveBasis: PayBasis = hasChain ? basis : 'channel';
   // 复制成图片时按导出宽度重画：节点位置、带子路径和标签都由卡片宽度算出，直接拷页面上的像素会裁掉右侧
   const captureRef = useRef<HTMLDivElement>(null);
@@ -53,16 +60,20 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
         t('report.comp.unassigned'),
       );
       const fundingNames = new Map(fundingGroups.map((x) => [x.id, x.name]));
+      const methodById = new Map(state.methods.map((m) => [m.id, m]));
       const channelGroups = paymentMethodGroups(
         state.methods,
-        pieces.filter((p) => !!p.fundingMethodId).map((p) => ({ methodId: p.methodId || undefined, value: p.amount, item: p })),
+        pieces
+          .filter((p) => !!p.fundingMethodId || isChannelMethod(methodById.get(p.methodId)))
+          .map((p) => ({ methodId: p.methodId || undefined, value: p.amount, item: p })),
         t('report.comp.unassigned'),
       );
       const channelNames = new Map(channelGroups.map((x) => [x.id, x.name]));
       const merged = new Map<string, { path: [string, string, string]; labels: [string, string, string]; value: number }>();
       for (const p of pieces) {
         const from = pieceMethodId(p, 'funding') || '';
-        const via = p.fundingMethodId ? p.methodId || '' : DIRECT_KEY;
+        const isStandaloneChannel = !p.fundingMethodId && isChannelMethod(methodById.get(p.methodId));
+        const via = p.fundingMethodId || isStandaloneChannel ? p.methodId || '' : DIRECT_KEY;
         const k = `${from}\u0001${via}\u0001${p.sub.id}`;
         const cur = merged.get(k);
         if (cur) {
@@ -109,14 +120,15 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
   // 换年份后原来悬停的节点可能已不在，不在就当没悬停
   const hover = hovered && g.levels[hovered.lv]?.some((x) => x.key === hovered.key) ? hovered : null;
   const litPaths = useMemo(() => (hover ? g.paths.filter((p) => p.path[hover.lv] === hover.key) : null), [g, hover]);
-  // 只有一张卡或一个分类时，构成卡已经说清楚了
-  if (g.levels[0].length < 2 && g.levels[1].length < 2) return null;
+  const catCount = useMemo(() => new Set(pieces.map((p) => p.sub.category)).size, [pieces]);
+  // 只有一张卡且只有一个分类/通道时，构成卡已经说清楚了；单卡单通道多分类时保留卡片（允许切到分类视角）
+  if (g.levels[0].length < 2 && g.levels[1].length < 2 && (!hasChain || catCount < 2)) return null;
 
   const bar = 8;
   const gap = vertical ? 4 : 8;
   const labelW = Math.round(Math.min(150, Math.max(84, W * 0.18)));
   const cross = vertical ? [0, 168, 336] : [labelW, Math.round((labelW + W - labelW - bar) / 2), W - labelW - bar];
-  const horiz = vertical ? null : flowLayout(g, { barGap: gap, labelGap: effectiveBasis === 'chain' ? 40 : 36 });
+  const horiz = vertical ? null : flowLayout(g, { barGap: gap, labelGap: effectiveBasis === 'chain' ? 44 : 36 });
   const H = horiz ? horiz.height + (effectiveBasis === 'chain' ? 14 : 0) : 396;
   const k = horiz ? horiz.k : Math.min(...g.levels.map((l) => (W - gap * (l.length - 1)) / g.total));
   const at =
@@ -213,7 +225,7 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
         <CardTitle as="h3" hint={note || undefined}>
           {t('report.flow.title')}
         </CardTitle>
-        <div className="copy-tools">
+        <div className="copy-controls">
           {hasChain && (
             <Seg
               small
@@ -329,11 +341,16 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
               <span className="flow-chain-dot" style={{ background: color(subCatMap.get(row.path[2]) ?? null) }} />
               <span className="flow-chain-path">
                 <b>{row.labels[2]}</b>
-                <small>
-                  {row.labels[0]} → {row.labels[1]}
-                </small>
+                <small>{row.path[0] === row.path[1] ? row.labels[0] : `${row.labels[0]} → ${row.labels[1]}`}</small>
               </span>
-              <span className="flow-chain-val num">{asPct ? `${Math.round((row.value / g.total) * 100)}%` : flow(-row.value, base, { compact: true })}</span>
+              <span className="flow-chain-val num">
+                {asPct
+                  ? (() => {
+                      const pct = g.total > 0 ? Math.round((row.value / g.total) * 100) : 0;
+                      return pct === 0 && row.value > 0 ? '<1%' : `${pct}%`;
+                    })()
+                  : flow(-row.value, base, { compact: true })}
+              </span>
             </div>
           ))}
         </div>

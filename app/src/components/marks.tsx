@@ -126,21 +126,23 @@ export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name'
  * 地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
  * 传入 funding（底层资金卡）时，悬停提示显示完整扣款链，胶囊右侧紧跟一枚紧凑的资金卡微标（不依赖尾号）。
  */
-export function PayBadge({ m, funding }: { m?: PaymentMethod; funding?: PaymentMethod }) {
+export function PayBadge({ m, funding, explicitName }: { m?: PaymentMethod; funding?: PaymentMethod; explicitName?: boolean }) {
   if (!m) return <span className="pay none">{t('ui.method.none')}</span>;
   const store = m.kind === 'appstore' || m.kind === 'googleplay';
   const via = funding && funding.id !== m.id ? funding : undefined;
   const fullTitle = via ? t('detail.field.fundingVia', { channel: methodName(m), card: methodWithLast4(via, methodName(via)) }) : m.name;
   const shortVia = via ? (via.last4 ? `•••• ${via.last4}` : via.name) : undefined;
-  // 多商店账户挂底卡时显示具体账号名（如 US Apple ID A），单层仍沿用简洁产品名
-  const primaryName = store && !via ? t(`core.methodKind.${m.kind}`) : m.name;
+  // 多商店账户或挂底卡时显示具体账号名（如 US Apple ID A），单商店且无底卡仍沿用简洁产品名
+  const primaryName = store && !via && !explicitName ? t(`core.methodKind.${m.kind}`) : m.name;
   return (
     <span className={`pay ${via ? 'has-via' : ''}`} title={fullTitle}>
       <MethodMark m={m} size={16} flag={false} />
       <span className="pay-name">{primaryName}</span>
       {via && (
-        <span className="pay-via" aria-hidden="true">
-          <span className="pay-arrow">→</span>
+        <span className="pay-via">
+          <span className="pay-arrow" aria-hidden="true">
+            →
+          </span>
           <MethodMark m={via} size={14} flag={false} />
           <span className="pay-via-name">{shortVia}</span>
         </span>

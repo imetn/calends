@@ -241,11 +241,12 @@ export async function snapshot(el: HTMLElement, opts: SnapshotOptions = {}) {
 }
 
 /** Capture a desktop card, retaining the selected chart viewport without touching it. */
-export async function snapshotCard(source: HTMLElement) {
+export async function snapshotCard(source: HTMLElement, width?: number) {
   const style = getComputedStyle(source);
   const sourceNodes = [source, ...source.querySelectorAll<HTMLElement>('*')];
   return snapshot(source, {
     card: true,
+    ...(width ? { width } : {}),
     radius: style.borderRadius === '0px' ? 'var(--radius-lg)' : style.borderRadius,
     style: { backgroundColor: style.backgroundColor === 'rgba(0, 0, 0, 0)' ? style.getPropertyValue('--bg') : style.backgroundColor },
     prepare: (_clone, copies) => {

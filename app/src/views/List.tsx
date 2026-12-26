@@ -43,6 +43,7 @@ import { useOrig } from '../display.ts';
 import { Gantt } from './Gantt.tsx';
 import { PerksView } from './PerksView.tsx';
 import { hasPerksOrBundles, perksOf, perkStatus } from '../../../shared/perks.ts';
+import { methodWithLast4, paymentRouteAt, sameRoute } from '../../../shared/payment-chain.ts';
 import { priceChangeDeltaText, priceChangePctText, priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import { perLabel } from './Overview.tsx';
 import { SortControl } from '../components/SortControl.tsx';
@@ -414,8 +415,10 @@ export function List({
               // 不续订且已无扣款时按停止日算临近
               const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
               const v = shown(vs);
-              const m = state.methods.find((x) => x.id === cur.methodId);
+              const curRoute = paymentRouteAt(cur, today);
+              const m = state.methods.find((x) => x.id === curRoute.methodId);
               const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
+              const explicitStore = !!m && state.methods.filter((x) => x.kind === m.kind).length > 1;
               const region = subRegion(cur, m);
               const badges = cardBadges(state, s, today);
               const freeBundle = isFreeBundlePhase(cur);
@@ -474,7 +477,7 @@ export function List({
                   </div>
                   <div className="sc-meta">
                     <CatChip cat={s.category} />
-                    <PayBadge m={m} funding={funding} />
+                    <PayBadge m={m} funding={funding} explicitName={explicitStore} />
                   </div>
                   <div className="sc-price-row">
                     <div className="sc-price">
@@ -543,8 +546,10 @@ export function List({
                 const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
                 const up = upcomingPhase(vs, today);
                 const priceCh = upcomingPriceChange(vs, today);
-                const m = state.methods.find((x) => x.id === cur.methodId);
+                const curRoute = paymentRouteAt(cur, today);
+                const m = state.methods.find((x) => x.id === curRoute.methodId);
                 const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
+                const explicitStore = !!m && state.methods.filter((x) => x.kind === m.kind).length > 1;
                 const v = shown(vs);
                 const live = !['lifetime', 'ended', 'terminated'].includes(st);
                 const freeBundle = isFreeBundlePhase(cur);
@@ -557,12 +562,7 @@ export function List({
                         <span className="nm">
                           <b>{s.name}</b>
                           {s.intro && s.intro.until > today && <Icon name="leaf" size={13} />}
-                          <RegionTag
-                            cc={subRegion(
-                              cur,
-                              state.methods.find((x) => x.id === cur.methodId),
-                            )}
-                          />
+                          <RegionTag cc={subRegion(cur, m)} />
                           <SubBadges state={state} s={s} today={today} />
                         </span>
                         {/* 退款情况单独一行，窄屏不挤掉名称 */}
@@ -580,7 +580,7 @@ export function List({
                       <CatChip cat={s.category} />
                     </span>
                     <span className="lt-pay">
-                      <PayBadge m={m} funding={funding} />
+                      <PayBadge m={m} funding={funding} explicitName={explicitStore} />
                     </span>
                     <span className="lt-amt">
                       {freeBundle ? (
@@ -735,7 +735,11 @@ function readReportPref(pref: string, key: string): { key: string; open: boolean
 /** 待生效变更的简短说明（卡片右上角标签）与完整说明（悬停提示），和 ChangeNote 同一口径 */
 function changeSummary(cur: Subscription, up: Subscription, st: string, today: string, state: AppState, priceCh?: UpcomingPriceChange) {
   const when = nearDate(up.start, today);
-  const m = state.methods.find((x) => x.id === up.methodId);
+  const curRoute = paymentRouteAt(cur, today);
+  const upRoute = paymentRouteAt(up, up.start);
+  const m = state.methods.find((x) => x.id === upRoute.methodId);
+  const f = upRoute.fundingMethodId ? state.methods.find((x) => x.id === upRoute.fundingMethodId) : undefined;
+  const routeText = m ? (f ? `${m.name} → ${methodWithLast4(f)}` : m.name) : t('list.change.noMethod');
   const short = t(st === 'upcoming' ? 'list.change.starts' : 'list.change.from', { when });
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
@@ -746,7 +750,7 @@ function changeSummary(cur: Subscription, up: Subscription, st: string, today: s
     up.region && up.region !== cur.region ? up.region : '',
     st === 'upcoming' || Math.abs(upPrice - curPrice) > 1e-9 || up.currency !== cur.currency ? `${money(upPrice, up.currency)}/${perLabel(up)}` : '',
     delta ?? '',
-    up.methodId !== cur.methodId || st === 'upcoming' ? (m ? m.name : t('list.change.noMethod')) : '',
+    !sameRoute(upRoute, curRoute) || st === 'upcoming' ? routeText : '',
   ].filter(Boolean);
   return { short, full: parts.join('\n') };
 }
@@ -779,7 +783,11 @@ function ChangeNote({
   priceCh?: UpcomingPriceChange;
 }) {
   const when = nearDate(up.start, today);
-  const m = state.methods.find((x) => x.id === up.methodId);
+  const curRoute = paymentRouteAt(cur, today);
+  const upRoute = paymentRouteAt(up, up.start);
+  const m = state.methods.find((x) => x.id === upRoute.methodId);
+  const f = upRoute.fundingMethodId ? state.methods.find((x) => x.id === upRoute.fundingMethodId) : undefined;
+  const routeText = m ? (f ? `${m.name} → ${methodWithLast4(f)}` : m.name) : t('list.change.noMethod');
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
   const pctText = priceCh ? priceChangePctText(priceCh) : undefined;
@@ -790,7 +798,7 @@ function ChangeNote({
       ? `${money(upPrice, up.currency, { compact: true })}/${perLabel(up)}`
       : '',
     pctBadge ?? '',
-    up.methodId !== cur.methodId || st === 'upcoming' ? (m ? m.name : t('list.change.noMethod')) : '',
+    !sameRoute(upRoute, curRoute) || st === 'upcoming' ? routeText : '',
   ].filter(Boolean);
   const cls = priceCh && priceCh.direction > 0 ? 'loss' : priceCh && priceCh.direction < 0 ? 'gain' : '';
   return (
@@ -1133,7 +1141,8 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
       priceCh.direction !== 0 &&
       up.methodId === cur.methodId &&
       up.region === cur.region &&
-      up.currency === cur.currency;
+      up.currency === cur.currency &&
+      sameRoute(paymentRouteAt(up, up.start), paymentRouteAt(cur, today));
     if (purePricePhase && priceCh) {
       pushPriceBadge(priceCh);
     } else {

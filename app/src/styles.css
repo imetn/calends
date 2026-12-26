@@ -13020,6 +13020,7 @@ button.name-edit:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  container-type: inline-size;
 }
 .chain-card {
   border-radius: var(--radius-lg);
@@ -13097,6 +13098,9 @@ button.name-edit:focus-visible {
   gap: 14px;
   padding: 12px 16px;
   align-items: start;
+}
+.chain-branch.single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .chain-branch + .chain-branch {
   border-top: var(--hairline) solid var(--sep);
@@ -13236,7 +13240,7 @@ button.chain-via:hover {
   margin-top: 2px;
 }
 
-@media (max-width: 680px) {
+@container (max-width: 720px) {
   .chain-branch {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -13247,8 +13251,14 @@ button.chain-via:hover {
   }
   .chain-card-metrics {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
     text-align: left;
+  }
+  .chain-card-metrics .chip-btn {
+    margin-left: auto;
+  }
+  .chain-card-metrics .chain-chev {
+    margin-left: 0;
   }
 }
 
@@ -13262,6 +13272,7 @@ button.chain-via:hover {
 
 .topo-card {
   padding: 18px 20px 22px;
+  container-type: inline-size;
 }
 .topo-head {
   align-items: flex-start;
@@ -13305,15 +13316,15 @@ button.chain-via:hover {
 }
 .topo-cols-head {
   display: grid;
-  grid-template-columns: minmax(215px, 1.12fr) minmax(195px, 1fr) minmax(215px, 1.15fr);
-  column-gap: clamp(52px, 7.5vw, 100px);
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1.15fr);
+  column-gap: clamp(32px, 6cqw, 88px);
   padding: 0 2px 10px;
   font-size: var(--fs-1);
   font-weight: 600;
   color: var(--label-2);
 }
 .topo-cols-head.two-col {
-  grid-template-columns: minmax(240px, 1fr) minmax(240px, 1.1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
 }
 .topo-cols-head b {
   font-weight: 600;
@@ -13339,18 +13350,21 @@ button.chain-via:hover {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: minmax(215px, 1.12fr) minmax(195px, 1fr) minmax(215px, 1.15fr);
-  column-gap: clamp(52px, 7.5vw, 100px);
-  align-items: start;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1.15fr);
+  column-gap: clamp(32px, 6cqw, 88px);
+  align-items: stretch;
 }
 .topo-grid.two-col {
-  grid-template-columns: minmax(240px, 1fr) minmax(240px, 1.1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
 }
 .topo-col {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+}
+.topo-col:not(.topo-col-subs) {
+  justify-content: space-evenly;
 }
 .topo-col-subs {
   gap: 7px;
@@ -13379,8 +13393,8 @@ button.chain-via:hover {
 }
 .topo-node.lit {
   box-shadow:
-    inset 0 0 0 var(--hairline) var(--node-c, var(--accent-9)),
-    0 0 0 1px var(--node-c, var(--accent-9));
+    inset 0 0 0 var(--hairline) var(--node-c, var(--accent-solid)),
+    0 0 0 1px var(--node-c, var(--accent-solid));
 }
 .topo-card-node,
 .topo-ch-node {
@@ -13390,7 +13404,7 @@ button.chain-via:hover {
   gap: 7px;
 }
 .topo-ch-node.alone {
-  background: var(--fill-1);
+  background: color-mix(in srgb, var(--fill-2) 45%, var(--card));
 }
 /* 拓扑图中列底部「直接刷卡」虚线中转枢纽：所有直刷虚线汇此再分叉，彻底避免横穿其他通道卡片 */
 .topo-direct-hub {
@@ -13399,7 +13413,7 @@ button.chain-via:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--fill-1);
+  background: color-mix(in srgb, var(--fill-2) 45%, var(--card));
   box-shadow: none;
   border: var(--hairline) dashed var(--line);
   cursor: default;
@@ -13466,7 +13480,7 @@ button.chain-via:hover {
 }
 .topo-bind-btn {
   flex-shrink: 0;
-  height: 24px;
+  height: var(--ctl-h-sm);
   padding: 0 8px;
   font-size: var(--fs-1);
 }
@@ -13549,7 +13563,7 @@ button.chain-via:hover {
   min-height: 38px;
 }
 .topo-sub-node.direct {
-  background: var(--fill-1);
+  background: color-mix(in srgb, var(--fill-2) 45%, var(--card));
 }
 .topo-sub-name {
   flex: 1;

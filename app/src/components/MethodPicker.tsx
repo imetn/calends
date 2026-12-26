@@ -12,14 +12,24 @@ import { useTextSearch } from '../use-search.ts';
  * 支付方式选择器：系统下拉框放不了图片，这里自己画一个，每项带产品 logo 与国旗角标。
  * 弹层用共用的 Pop，窄屏时贴底显示，与日期选择器一致。
  */
-export function MethodPicker({ methods, value, onChange }: { methods: PaymentMethod[]; value?: string; onChange: (id: string | undefined) => void }) {
+export function MethodPicker({
+  methods,
+  value,
+  onChange,
+  noneLabel,
+}: {
+  methods: PaymentMethod[];
+  value?: string;
+  onChange: (id: string | undefined) => void;
+  noneLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [fit, setFit] = useState<ReturnType<typeof fitBelowSheetHead>>();
   const [q, setQ] = useState('');
   const btn = useRef<HTMLButtonElement>(null);
   const cur = methods.find((m) => m.id === value);
   const searchText = (m: PaymentMethod) => `${m.name} ${KIND_LABEL[m.kind]} ${m.currency}`;
-  const none = t('picker.method.none');
+  const none = noneLabel ?? t('picker.method.none');
   const matches = useTextSearch([none, ...methods.map(searchText)], open);
   const shown = methods.filter((m) => matches(q, searchText(m)));
   const showNone = matches(q, none);
@@ -47,7 +57,7 @@ export function MethodPicker({ methods, value, onChange }: { methods: PaymentMet
         aria-expanded={open}
       >
         {cur && <MethodMark m={cur} size={20} />}
-        <span>{cur ? cur.name : t('picker.method.none')}</span>
+        <span>{cur ? cur.name : none}</span>
         <Icon name="updown" />
       </button>
       {open && (
@@ -60,7 +70,7 @@ export function MethodPicker({ methods, value, onChange }: { methods: PaymentMet
             {showNone && (
               <button type="button" role="option" aria-selected={!cur} className={`mp-opt ${cur ? '' : 'sel'}`} onClick={() => pick(undefined)}>
                 <span className="mp-none" />
-                <span className="mp-name">{t('picker.method.none')}</span>
+                <span className="mp-name">{none}</span>
                 {!cur && <Icon name="check" />}
               </button>
             )}

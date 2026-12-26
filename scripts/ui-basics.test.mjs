@@ -7,6 +7,7 @@ import { transformSync } from 'oxc-transform-react';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { tooltipPlacement, tooltipPosition } from '../app/src/components/tooltip-position.ts';
+import * as paymentChain from '../shared/payment-chain.ts';
 
 const root = new URL('../app/src/', import.meta.url);
 const sources = [];
@@ -393,6 +394,7 @@ async function priceEditorHarness() {
     ...billing,
     ...phases,
     ...keyboard,
+    ...paymentChain,
     React,
     t,
     useState(initial) {

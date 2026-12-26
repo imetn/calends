@@ -4,6 +4,7 @@ import { cnDateFull, currencyDecimals, money } from '../../../shared/format.ts';
 import { settlementCurrencyOf } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { manualRenewPreview, renewManual, type ManualRenewInput } from '../../../shared/phases.ts';
+import { fundingCandidates, isChannelMethod, paymentRouteAt } from '../../../shared/payment-chain.ts';
 import type { Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { MethodPicker } from '../components/MethodPicker.tsx';
@@ -40,7 +41,9 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   };
   const [periods, setPeriods] = useState(defaultDuePeriods);
   const [customPaid, setCustomPaid] = useState<number | undefined>();
-  const [methodId, setMethodId] = useState<string | undefined>(cur.methodId);
+  const curRoute = paymentRouteAt(cur, today);
+  const [methodId, setMethodId] = useState<string | undefined>(curRoute.methodId);
+  const [fundingMethodId, setFundingMethodId] = useState<string | undefined>(curRoute.fundingMethodId);
   const [renewal, setRenewal] = useState<'manual' | 'auto'>('manual');
   const [settled, setSettled] = useState<number | undefined>();
   const [settledCcyOverride, setSettledCcy] = useState<string | undefined>();
@@ -49,8 +52,12 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   const lt = cycle.unit === 'lifetime';
   const preset = CYCLES.find(([, c]) => c.unit === cycle.unit && c.every === cycle.every)?.[0];
   const cycleKey = customCycle || !preset ? 'custom' : preset;
-  const settledCcy = settledCcyOverride ?? settlementCurrencyOf(state, methodId);
-  const cardCcy = state.methods.find((m) => m.id === methodId)?.currency;
+  const selectedMethod = state.methods.find((m) => m.id === methodId);
+  const channelMode = isChannelMethod(selectedMethod);
+  const fundingOpts = channelMode ? fundingCandidates(state.methods, methodId) : [];
+  const effectiveCardId = fundingMethodId ?? methodId;
+  const settledCcy = settledCcyOverride ?? settlementCurrencyOf(state, effectiveCardId);
+  const cardCcy = state.methods.find((m) => m.id === effectiveCardId)?.currency;
   const cross = !!cardCcy && cardCcy !== currency;
   const effectivePrice = price ?? 0;
 
@@ -63,6 +70,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
     cycle,
     periods: lt ? 1 : periods,
     methodId,
+    fundingMethodId,
     region: cur.region,
     renewal: lt ? 'auto' : renewal,
     ...(settled != null && cross ? { settled: { amount: settled, currency: settledCcy } } : {}),
@@ -221,8 +229,34 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
 
         <Group>
           <Cell label={t('editor.field.method')}>
-            <MethodPicker methods={state.methods} value={methodId} onChange={setMethodId} />
+            <MethodPicker
+              methods={state.methods}
+              value={methodId}
+              onChange={(id) => {
+                setMethodId(id);
+                const picked = state.methods.find((m) => m.id === id);
+                if (picked && isChannelMethod(picked)) {
+                  setFundingMethodId(
+                    picked.id === methodId
+                      ? fundingMethodId
+                      : picked.defaultFundingId && state.methods.some((x) => x.id === picked.defaultFundingId && x.id !== picked.id)
+                        ? picked.defaultFundingId
+                        : undefined,
+                  );
+                } else {
+                  setFundingMethodId(undefined);
+                }
+              }}
+            />
           </Cell>
+          {channelMode && fundingOpts.length > 0 && (
+            <Cell
+              label={t('editor.field.fundingMethod')}
+              sub={fundingMethodId && selectedMethod ? t('editor.field.fundingHint', { channel: selectedMethod.name }) : undefined}
+            >
+              <MethodPicker methods={fundingOpts} value={fundingMethodId} noneLabel={t('editor.field.fundingMethodNone')} onChange={setFundingMethodId} />
+            </Cell>
+          )}
           {cross && (
             <Cell label={t('proxy.table.charged')}>
               <span className="ed-amount">

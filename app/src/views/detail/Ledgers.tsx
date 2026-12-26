@@ -1,6 +1,6 @@
 import { amountTotal, chargesTotal, formatTotal, sumTotals } from '../../../../shared/fx-total.ts';
 import { copyParts } from '../../components/copy.tsx';
-import { ChargeMethods, chargeMethodIds, currencyTotals, YearLedger, YearMethods } from '../../components/YearLedger.tsx';
+import { ChargeMethods, chargeRouteRefs, currencyTotals, YearLedger, YearMethods } from '../../components/YearLedger.tsx';
 import { Plus } from '../../components/ui-icons.tsx';
 import { addDays, chargeDay, chargeServicePeriod, isPostpaid, isSeparate, type Charge } from '../../../../shared/billing.ts';
 import { meterDecimals, meterRows, meterView } from '../../../../shared/meters.ts';
@@ -285,7 +285,7 @@ export function Charges({
             const yearApprox = ys.some((r) => chargeKnownEstimated(state, r.c, base));
             return {
               // 这一年用过的支付方式：一种时与下面的行一样写胶囊，几种时把卡的图标叠在一起
-              second: <YearMethods ids={chargeMethodIds(ys.map((r) => r.c))} state={state} />,
+              second: <YearMethods routes={chargeRouteRefs(ys.map((r) => r.c))} state={state} />,
               extra:
                 readings &&
                 usageCell(

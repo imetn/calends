@@ -1,7 +1,7 @@
 import type { Subscription } from '../../../../shared/types.ts';
 import { preserveRenewalHistory } from '../../../../shared/billing.ts';
 import { sameRoute } from '../../../../shared/payment-chain.ts';
-import { changePaymentRoute, changePrice, syncPhase, toEditForm } from '../../../../shared/phases.ts';
+import { changePaymentRoute, changePrice, replacePaymentRoute, syncPhase, toEditForm } from '../../../../shared/phases.ts';
 import { applyStopForm, type StopForm } from '../../../../shared/stop-form.ts';
 import { mergeEdits } from '../../../../shared/ledger-edit.ts';
 export function prepareEditorSave(
@@ -22,13 +22,13 @@ export function prepareEditorSave(
     !!orig &&
     !sameRoute({ methodId: orig.methodId, fundingMethodId: orig.fundingMethodId }, { methodId: out.methodId, fundingMethodId: out.fundingMethodId });
   const keepRouteFrom = routeChanged && routeChange?.mode === 'from' ? routeChange.from : undefined;
-  if (keepRouteFrom && orig) {
-    // 先保留旧路由同步价格与其他字段，再从生效日起记录新路由，绝不篡改历史扣款归属
+  if (routeChanged && orig) {
+    // 先保留旧路由同步价格与其他字段，再按模式写路由：from 模式保留历史归属，replace 模式同步覆写 paymentHistory 当前节点
     const nextRoute = { methodId: out.methodId, fundingMethodId: out.fundingMethodId };
     const withOldRoute = { ...out, methodId: orig.methodId, fundingMethodId: orig.fundingMethodId };
     if (basePrice !== withOldRoute.price) out = changePrice(syncPhase({ ...withOldRoute, price: basePrice }, today), today, withOldRoute.price);
     else out = syncPhase(withOldRoute, today);
-    out = changePaymentRoute(out, keepRouteFrom, nextRoute, today);
+    out = keepRouteFrom ? changePaymentRoute(out, keepRouteFrom, nextRoute, today) : replacePaymentRoute(out, nextRoute, today);
   } else if (!isNew && basePrice !== out.price) {
     out = changePrice(syncPhase({ ...out, price: basePrice }, today), today, out.price);
   } else {
