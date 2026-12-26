@@ -42,7 +42,9 @@
     "region": "Bölge",
     "period": "Dönem",
     "present": "bugün",
-    "endedUnknown": "Sona erdi; tarih bilinmiyor"
+    "endedUnknown": "Sona erdi; tarih bilinmiyor",
+    "routeHistory": "Değişiklikler",
+    "changeRoute": "Ödeme yöntemini değiştir"
   },
   "up": {
     "planned": "Planlanan değişiklik\nonaylanmadı",
@@ -367,5 +369,17 @@
   "priceChange": {
     "title": "Planlanan fiyat değişikliği",
     "impact": "Fark"
+  },
+  "pay": {
+    "title": "Ödeme zinciri",
+    "setMethod": "Ödeme yöntemi ayarla",
+    "shortAlert": "{name} bakiyesi ({balance}) {date} tarihli {amount} ödemesine yetmiyor",
+    "shortNext": "Bakiye {date} tarihli {amount} ödemesine yetmiyor",
+    "coversNext": "Bakiye sonraki ödemeyi karşılıyor",
+    "openAccount": "Hesabı görüntüle",
+    "needTotal": "Hesap 30 günde {amount} gerektiriyor",
+    "current": "Güncel",
+    "spillsNext": "Bakiye yetersiz, {date} ödemesi {card} üzerinden",
+    "qualified": "{name}: {text}"
   }
 }

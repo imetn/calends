@@ -10,6 +10,7 @@ const PUB = 'app/public';
 // 白色字标：卡面上本来放在品牌色底上，邮件是白底，这里把底色一起画进去
 const ON_COLOR = {
   'brands/appstore': '#1a8cff',
+  'brands/applepay': '#1d1d21',
   'brands/paypal': '#003087',
   'brands/alipay': '#1677ff',
   'brands/wechat': '#07c160',

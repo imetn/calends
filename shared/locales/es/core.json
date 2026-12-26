@@ -162,7 +162,8 @@
     "prepaid": "Saldo de tienda",
     "phone": "Saldo móvil",
     "crypto": "Tarjeta cripto",
-    "other": "Otro"
+    "other": "Otro",
+    "applepay": "Apple Pay"
   },
   "publicMethod": "{kind}\n{region}",
   "channel": {

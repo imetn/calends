@@ -1,6 +1,9 @@
 {
   "title": "Cartera",
-  "sub": { "one": "{count} método de pago", "other": "{count} métodos de pago" },
+  "sub": {
+    "one": "{count} método de pago",
+    "other": "{count} métodos de pago"
+  },
   "subDrag": {
     "one": "{count} método de pago\nArrastra las tarjetas para reordenarlas",
     "other": "{count} métodos de pago\nArrastra las tarjetas para reordenarlas"
@@ -13,24 +16,47 @@
   "unassigned": "Método de pago necesario\n{count}",
   "runway": {
     "drain": "Unos {amount}/mes",
-    "scale": { "today": "Hoy", "m3": "3 meses", "m6": "6 meses", "m9": "9 meses", "y1": "1 año" },
+    "scale": {
+      "today": "Hoy",
+      "m3": "3 meses",
+      "m6": "6 meses",
+      "m9": "9 meses",
+      "y1": "1 año"
+    },
     "noSubs": "No hay suscripciones con cobro vinculadas.",
     "shortNow": "No alcanza para los {amount} de {name} del {date} ({rel}). Recarga {topup} para cubrir un año completo.",
     "shortLater": "Cubre {periods} y después se agota antes de {name} el {date} ({rel}). Recarga {topup} para cubrir un año completo.",
     "ok": "Suficiente para los próximos 3 años, cubre {periods}.",
-    "periods": { "one": "{count} cobro", "other": "{count} cobros" },
-    "projFoot": "Los cobros posteriores no estarán cubiertos. Recarga {amount} para cubrir un año completo."
+    "periods": {
+      "one": "{count} cobro",
+      "other": "{count} cobros"
+    },
+    "projFoot": "Los cobros posteriores no estarán cubiertos. Recarga {amount} para cubrir un año completo.",
+    "depletes": "El saldo alcanza hasta {name} el {date} ({rel}); después se cobra de {card}.",
+    "depletesShort": "De {card} desde el {date}",
+    "splitNote": "{covered} del saldo",
+    "spillToNote": "Saldo agotado; {amount} de {card}",
+    "skipsWhole": "{name} del {date} ({rel}) supera el saldo: el cargo completo sale de {card} y el saldo no se toca.",
+    "viaTag": "Vía {name}",
+    "skipsWholeShort": "{name} el {date} pasa a {card}"
   },
   "card": {
     "cashback": "{pct}% de reembolso",
     "balance": "Saldo",
     "monthlySpend": "Al mes",
-    "subs": { "one": "{count} suscripción", "other": "{count} suscripciones" },
+    "subs": {
+      "one": "{count} suscripción",
+      "other": "{count} suscripciones"
+    },
     "noCharges": "Sin cobros",
-    "periodsLeft": { "one": "Queda {count} cobro", "other": "Quedan {count} cobros" },
+    "periodsLeft": {
+      "one": "Queda {count} cobro",
+      "other": "Quedan {count} cobros"
+    },
     "low": "Insuficiente",
     "enough": "Suficiente",
-    "noBalance": "Sin saldo definido"
+    "noBalance": "Sin saldo definido",
+    "from": "Se cobra de {name}"
   },
   "sheet": {
     "topup": "Recargar / ajustar saldo",
@@ -41,8 +67,25 @@
     "projection": "Próximos cobros",
     "forfeit": "Se pierde al vencer",
     "linked": "Suscripciones vinculadas\n{count}",
+    "passing": "Pasa por aquí, se paga desde otra cuenta\n{count}",
     "none": "Ninguna",
-    "notes": "Notas"
+    "notes": "Notas",
+    "monthlyThrough": "Volumen mensual",
+    "yearlyEst": "Est. anual",
+    "chain": "Cadena de pago",
+    "upstream": "Financiado por",
+    "downstream": "Usado por",
+    "directSubs": {
+      "one": "{count} suscripción directa",
+      "other": "{count} suscripciones directas"
+    },
+    "bindSource": "Vincular fuente",
+    "runway": "Cobertura",
+    "allDirect": "Todas directas",
+    "directVia": "{direct} directas, {via} por canal",
+    "allVia": "Todas por canal",
+    "batchChange": "Cambiar en lote",
+    "pocketBalance": "Saldo de cartera"
   },
   "topup": {
     "toastAdd": "Recarga registrada",
@@ -107,9 +150,21 @@
     "nextCharge": "{name} ({amount}) del {date} también saldrá de este saldo y quedarán {after}. Si ya se cobró, regístralo primero.",
     "todayIncluded": "El cobro de hoy de {name} ({amount}) se considera incluido en este saldo. Si aún no se ha cobrado, actualízalo mañana.",
     "lowAlert": "Alerta de saldo bajo",
-    "lowAlertOpt": { "one": "{count} día antes", "other": "{count} días antes" },
+    "lowAlertOpt": {
+      "one": "{count} día antes",
+      "other": "{count} días antes"
+    },
     "lowAlertAria": "Alerta de saldo",
-    "notes": "Notas"
+    "notes": "Notas",
+    "sourceFoot": "Se rellena al crear una suscripción con este método. Cada suscripción puede elegir otra fuente.",
+    "shortfallMode": "Si el saldo no alcanza",
+    "shortfallSplit": "Solo la diferencia",
+    "shortfallWhole": "Cargo completo",
+    "shortfallFoot": "«Solo la diferencia» agota primero el saldo y cobra el resto de la fuente de pago. «Cargo completo» no toca el saldo y cobra todo de la fuente de pago.",
+    "syncSubs": {
+      "one": "Cambiar también {count} suscripción que lo usa",
+      "other": "Cambiar también {count} suscripciones que lo usan"
+    }
   },
   "logo": {
     "uploaded": "Subido",
@@ -123,11 +178,95 @@
   },
   "delete": {
     "title": "Eliminar «{name}»",
-    "usedBy": { "one": "{count} suscripción usa este método de pago.", "other": "{count} suscripciones usan este método de pago." },
-    "usedInHistory": { "one": "{count} suscripción más lo usó en su historial.", "other": "{count} suscripciones más lo usaron en su historial." },
+    "usedBy": {
+      "one": "{count} suscripción usa este método de pago.",
+      "other": "{count} suscripciones usan este método de pago."
+    },
+    "usedInHistory": {
+      "one": "{count} suscripción más lo usó en su historial.",
+      "other": "{count} suscripciones más lo usaron en su historial."
+    },
     "isDefault": "Es el método de pago predeterminado para nuevas suscripciones.",
     "moveTo": "Mover referencias a",
     "clear": "Vaciar (sin método de pago)",
-    "clearHint": "Los planes que lo usan quedarán sin método de pago; los cargos registrados en él seguirán a su plan. Los pagos divididos que lo incluyen dejarán de estar divididos."
+    "clearHint": "Los planes que lo usan quedarán sin método de pago; los cargos registrados en él seguirán a su plan. Los pagos divididos que lo incluyen dejarán de estar divididos.",
+    "usedAsFunding": {
+      "one": "{count} suscripción se cobra de aquí mediante otro método de pago.",
+      "other": "{count} suscripciones se cobran de aquí mediante otros métodos de pago."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} método de pago suele cobrarse de aquí.",
+      "other": "{count} métodos de pago suelen cobrarse de aquí."
+    }
+  },
+  "layer": {
+    "label": "Nivel",
+    "fund": "Cuentas de fondos",
+    "fundNote": "Donde está el dinero",
+    "wallet": "Billeteras de pago",
+    "walletNote": "Con saldo propio o vinculadas a una cuenta de fondos",
+    "store": "Cuentas de tienda",
+    "storeNote": "Con saldo propio o vinculadas a una billetera o cuenta de fondos",
+    "add": "Añadir: {layer}",
+    "unbound": "Sin origen vinculado",
+    "boundBy": "Cuentas vinculadas a ella"
+  },
+  "flow": {
+    "title": "Adónde va el dinero",
+    "hint": "Cuanto más ancha la banda, mayor el cargo mensual. El color es la cuenta que paga al final; las rayas indican que el saldo no alcanza.\nPasa el cursor o toca cualquier punto para ver todo el recorrido.",
+    "accounts": {
+      "one": "{count} cuenta que paga",
+      "many": "{count} cuentas que pagan",
+      "other": "{count} cuentas que pagan"
+    },
+    "through": "Transfiere",
+    "share": "{pct} % del total",
+    "subs": "Suscripciones",
+    "idle": "Aún sin usar",
+    "need": "Faltan {amount} en 30 días",
+    "short": "No alcanza desde el {date}",
+    "ownFirst": "Primero {amount} de saldo"
+  },
+  "rebind": {
+    "title": "Cambiar fuente de pago",
+    "target": "Cobrar de",
+    "updateDefault": "Usar esta fuente para {name} en adelante",
+    "updateChannels": {
+      "one": "Actualizar también {count} método de pago que suele cobrarse de aquí",
+      "other": "Actualizar también {count} métodos de pago que suelen cobrarse de aquí"
+    },
+    "subs": "Suscripciones que cambian\n{count}",
+    "none": "Ninguna suscripción activa lo usa",
+    "submit": {
+      "one": "Cambiar {count} suscripción",
+      "other": "Cambiar {count} suscripciones"
+    },
+    "saved": {
+      "one": "{count} suscripción cambiada",
+      "other": "{count} suscripciones cambiadas"
+    }
+  },
+  "pocket": {
+    "group": "Saldos de esta cartera",
+    "parent": "Cartera",
+    "standalone": "Fuera de una cartera",
+    "role": "Tipo",
+    "fallback": "Si no alcanza, cobrar de",
+    "fallbackHint": "Si no alcanza, de {card}",
+    "emptyHint": "Añade aquí los saldos que llevas por separado, como WeChat Balance y Mini Fund. Las tarjetas vinculadas se añaden como tarjeta propia y luego se eligen como fuente de pago.",
+    "addCustom": "Otro saldo",
+    "titleNew": "Añadir un saldo a {parent}",
+    "roleStored": "Saldo prepago",
+    "roleCredit": "Línea de crédito",
+    "preset": {
+      "wechatCash": "Saldo WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Saldo Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Saldo PayPal",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

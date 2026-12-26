@@ -28,7 +28,14 @@
     "periods": {
       "other": "{count}回の請求"
     },
-    "projFoot": "以降の請求はまかなえません。{amount}チャージすると1年分をまかなえます。"
+    "projFoot": "以降の請求はまかなえません。{amount}チャージすると1年分をまかなえます。",
+    "depletes": "残高は {date}（{rel}）の {name} まで足り、以降は {card} から引き落とされます。",
+    "depletesShort": "{date} から {card} で支払い",
+    "splitNote": "残高から {covered}",
+    "spillToNote": "残高を使い切り、差額 {amount} は {card} から",
+    "skipsWhole": "{date}（{rel}）の {name} は残高を超えるため、全額 {card} から引き落とし、残高はそのまま残ります。",
+    "viaTag": "{name} 経由",
+    "skipsWholeShort": "{date} の {name} は {card} から引き落とし"
   },
   "card": {
     "cashback": "{pct}%還元",
@@ -43,7 +50,8 @@
     },
     "low": "不足",
     "enough": "十分",
-    "noBalance": "残高未設定"
+    "noBalance": "残高未設定",
+    "from": "{name} から引き落とし"
   },
   "sheet": {
     "topup": "チャージ / 残高を調整",
@@ -54,8 +62,22 @@
     "projection": "今後の請求",
     "forfeit": "期限切れで失効",
     "linked": "紐づいたサブスク\n{count}",
+    "passing": "ここを経由し、別の口座から支払い\n{count}",
     "none": "なし",
-    "notes": "メモ"
+    "notes": "メモ",
+    "monthlyThrough": "月間取扱額",
+    "yearlyEst": "年間見込",
+    "chain": "支払い経路",
+    "upstream": "引き落とし元",
+    "downstream": "紐づけ先",
+    "directSubs": "直接支払い {count} 件",
+    "bindSource": "引き落とし元を設定",
+    "runway": "残高の持ち",
+    "allDirect": "すべて直接払い",
+    "directVia": "直接 {direct} 件、経由 {via} 件",
+    "allVia": "すべて経由払い",
+    "batchChange": "まとめて変更",
+    "pocketBalance": "ウォレット残高"
   },
   "topup": {
     "toastAdd": "チャージを記録しました",
@@ -124,7 +146,13 @@
       "other": "{count}日前"
     },
     "lowAlertAria": "残高アラート",
-    "notes": "メモ"
+    "notes": "メモ",
+    "sourceFoot": "この支払い方法で新規登録すると自動で入ります。サブスクごとに別の引き落とし元も選べます。",
+    "shortfallMode": "残高が足りないとき",
+    "shortfallSplit": "差額のみ",
+    "shortfallWhole": "全額",
+    "shortfallFoot": "「差額のみ」は残高を先に使い、足りない分を引き落とし元から支払います。「全額」は残高を使わず、全額を引き落とし元から支払います。",
+    "syncSubs": "利用中の {count} 件のサブスクも変更"
   },
   "logo": {
     "uploaded": "アップロード済み",
@@ -143,6 +171,65 @@
     "isDefault": "新しいサブスクの既定の支払い方法です。",
     "moveTo": "参照の移行先",
     "clear": "クリア（支払い方法なし）",
-    "clearHint": "これを使うプランは支払い方法なしになります。これで記録した請求は各プランに従います。これを含む分割払いは分割されなくなります。"
+    "clearHint": "これを使うプランは支払い方法なしになります。これで記録した請求は各プランに従います。これを含む分割払いは分割されなくなります。",
+    "usedAsFunding": "{count} 件のサブスクが別の支払い方法を経てここから支払われています。",
+    "usedAsDefaultFunding": "{count} 件の支払い方法が通常ここから引き落とされています。"
+  },
+  "layer": {
+    "label": "階層",
+    "fund": "資金口座",
+    "fundNote": "お金が実際にある場所",
+    "wallet": "決済ウォレット",
+    "walletNote": "残高を持つか、資金口座とひも付けできます",
+    "store": "ストアアカウント",
+    "storeNote": "残高を持つか、ウォレットや資金口座とひも付けできます",
+    "add": "{layer}を追加",
+    "unbound": "支払い元が未設定",
+    "boundBy": "ひも付いているアカウント"
+  },
+  "flow": {
+    "title": "お金の流れ",
+    "hint": "帯が太いほど毎月の支払いが多く、色は最終的に支払う口座です。斜線は残高が足りない分を示します。\nカーソルを合わせるかタップすると、経路全体をたどれます。",
+    "accounts": "支払い元 {count} 件",
+    "through": "経由",
+    "share": "全体の {pct}%",
+    "subs": "サブスク",
+    "idle": "まだ使っていません",
+    "need": "30 日以内に {amount} 必要",
+    "short": "{date} から不足",
+    "ownFirst": "先に残高 {amount}"
+  },
+  "rebind": {
+    "title": "引き落とし元を変更",
+    "target": "変更先",
+    "updateDefault": "今後 {name} はここから引き落とす",
+    "updateChannels": "通常ここから引き落とす {count} 件の支払い方法も変更",
+    "subs": "変更するサブスク\n{count}",
+    "none": "利用中のサブスクはありません",
+    "submit": "{count} 件のサブスクを変更",
+    "saved": "{count} 件のサブスクを変更しました"
+  },
+  "pocket": {
+    "group": "ウォレット内の残高",
+    "parent": "ウォレット",
+    "standalone": "ウォレットに属さない",
+    "role": "種類",
+    "fallback": "不足時の引き落とし元",
+    "fallbackHint": "不足時は {card} から",
+    "emptyHint": "WeChat の残高や Mini Fund など、分けて管理する残高を追加します。紐付けた銀行カードは別のカードとして登録し、引き落とし元に設定してください。",
+    "addCustom": "その他の残高",
+    "titleNew": "{parent} に残高を追加",
+    "roleStored": "プリペイド残高",
+    "roleCredit": "後払い・クレジット",
+    "preset": {
+      "wechatCash": "WeChat 残高",
+      "wechatMiniFund": "零銭通",
+      "wechatFenfu": "分付",
+      "alipayBalance": "Alipay 残高",
+      "alipayYuebao": "余額宝",
+      "alipayHuabei": "花唄",
+      "paypalBalance": "PayPal 残高",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

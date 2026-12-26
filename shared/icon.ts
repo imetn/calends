@@ -91,6 +91,7 @@ export function iconInput(v: unknown): string | undefined {
 /** 平台类支付方式自带的 logo（选了类型就用它）：卡面标记与提醒共用 */
 export const METHOD_BRAND_LOGO: Partial<Record<MethodKind, string>> = {
   appstore: '/brands/appstore.svg',
+  applepay: '/brands/applepay.svg',
   googleplay: '/brands/googleplay.svg',
   paypal: '/brands/paypal.svg',
   alipay: '/brands/alipay.svg',

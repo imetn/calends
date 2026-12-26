@@ -162,7 +162,8 @@
     "prepaid": "Solde boutique",
     "phone": "Crédit mobile",
     "crypto": "Carte crypto",
-    "other": "Autre"
+    "other": "Autre",
+    "applepay": "Apple Pay"
   },
   "publicMethod": "{kind}\n{region}",
   "channel": {

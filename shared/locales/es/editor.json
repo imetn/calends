@@ -120,7 +120,16 @@
     "renewal": "Renovación",
     "originalDue": "Fecha original",
     "alignedDue": "Desde el inicio",
-    "manualDue": "Vencimiento actual"
+    "manualDue": "Vencimiento actual",
+    "source": "Se cobra de",
+    "sourceOwn": "Saldo de la cuenta",
+    "sourceNone": "Sin especificar",
+    "sourceVia": "A través de {name}",
+    "via": "A través de",
+    "routeWhen": "Entra en vigor",
+    "routeSince": "Desde una fecha",
+    "routeFix": "Corregir registro",
+    "routeHint": "Los cargos anteriores se quedan en el método de pago previo."
   },
   "share": {
     "none": "Solo yo",

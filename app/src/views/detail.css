@@ -1166,6 +1166,271 @@
   align-items: flex-start;
   text-align: left;
 }
+
+/*
+ * 订阅详情里的支付链路：不套盒子，几站之间用一条线连到底，占满整行；这一站付不出下一笔时线变虚。
+ * 余额够不够写在线的下面，只补充链路上看不出来的
+ */
+.dt-pay-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dt-pay-sec.sep {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: var(--hairline) solid var(--sep);
+}
+.dt-pay-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dt-pay-h > b {
+  font-weight: 600;
+}
+.dt-pay-flow {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  list-style: none;
+}
+.dt-pay-flow li {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* 除了最后一站，每站带着后面那段线一起伸展；线再短也看得出方向 */
+.dt-pay-flow li:not(:last-child) {
+  flex: 1 1 auto;
+}
+.dt-pay-link {
+  --link: var(--gray-9);
+  position: relative;
+  flex: 1 0 28px;
+  height: 1.5px;
+  margin: 0 14px;
+  background: var(--link);
+}
+.dt-pay-link::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: 50%;
+  width: 7px;
+  height: 8px;
+  translate: 0 -50%;
+  background: var(--link);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+li.bad > .dt-pay-link {
+  --link: var(--red-9);
+}
+li.warn > .dt-pay-link {
+  --link: var(--orange-9);
+}
+li:is(.bad, .warn) > .dt-pay-link {
+  background: repeating-linear-gradient(90deg, var(--link) 0 5px, transparent 5px 9px);
+}
+.dt-pay-stop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.dt-pay-stop.static {
+  cursor: default;
+}
+.dt-pay-stop:not(.static):hover {
+  background: var(--hover);
+}
+.dt-pay-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+/* 宽屏一行里悬停就看得出能点，箭头只在竖排时出现，免得和方向箭头混在一起 */
+.dt-pay-go {
+  display: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--label-3);
+}
+.dt-pay-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--label-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.dt-pay-empty > .i:last-child {
+  margin-left: auto;
+  color: var(--label-3);
+}
+.dt-pay-empty:hover {
+  background: var(--hover);
+  color: var(--label);
+}
+.dt-pay-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.dt-pay-health > svg {
+  flex-shrink: 0;
+}
+.dt-pay-health.ok > svg {
+  color: var(--green);
+}
+.dt-pay-health.warn > svg {
+  color: var(--orange);
+}
+.dt-pay-health.bad > svg,
+.dt-pay-health.bad .dt-pay-health-text > span {
+  color: var(--red);
+}
+.dt-pay-health-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.dt-pay-health-text > span {
+  font-weight: 500;
+  color: var(--label);
+}
+.dt-pay-health-text small {
+  font-size: var(--fs-1);
+}
+.dt-pay-topup {
+  flex-shrink: 0;
+  height: var(--ctl-h-sm);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font: inherit;
+  font-size: var(--fs-1);
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity var(--duration) var(--ease);
+}
+.dt-pay-topup:hover {
+  opacity: 0.85;
+}
+/* 更换记录：日期、当时的路径；只有现在这条用正文色 */
+.dt-pay-hist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: var(--hairline) solid var(--sep);
+}
+.dt-pay-hist-title {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.dt-pay-hist ol {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 8px 16px;
+  padding: 0;
+  list-style: none;
+}
+.dt-route-from {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  font-size: var(--fs-1);
+  line-height: 18px;
+  color: var(--label-2);
+}
+.dt-route-from.now .route-line {
+  color: var(--label);
+}
+.dt-route-from time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* 窄屏竖排：图标压在同一条轴线上，线从上一站的图标接到下一站 */
+@container detail-body (max-width: 520px) {
+  .dt-pay-flow,
+  .dt-pay-flow li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dt-pay-mark {
+    width: 42px;
+  }
+  .dt-pay-link {
+    flex: none;
+    width: 1.5px;
+    height: 16px;
+    margin: 0 0 2px 20px;
+  }
+  .dt-pay-link::after {
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: -1px;
+    width: 8px;
+    height: 7px;
+    translate: -50% 0;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  li:is(.bad, .warn) > .dt-pay-link {
+    background: repeating-linear-gradient(180deg, var(--link) 0 4px, transparent 4px 7px);
+  }
+  .dt-pay-go {
+    display: block;
+  }
+  .dt-pay-health {
+    align-items: flex-start;
+  }
+  .dt-pay-health > svg {
+    margin-top: 2px;
+  }
+  .dt-pay-health-text {
+    flex-direction: column;
+  }
+  .dt-pay-topup {
+    align-self: center;
+  }
+  .dt-pay-hist ol {
+    column-gap: 12px;
+  }
+}
 .dt-oc-reason {
   margin: 0 0 4px !important;
   color: var(--label-2);
@@ -1297,7 +1562,7 @@
 .dt-about-grid:empty {
   display: none;
 }
-.dt-flow > .dt-about:not(:has(.dt-period, .dt-prop)) {
+.dt-flow > .dt-about:not(:has(.dt-period, .dt-prop, .dt-pay-sec)) {
   display: none;
 }
 

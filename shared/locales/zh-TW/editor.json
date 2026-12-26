@@ -107,7 +107,16 @@
     "renewal": "續訂方式",
     "originalDue": "原日期",
     "alignedDue": "依開始日",
-    "manualDue": "目前到期日"
+    "manualDue": "目前到期日",
+    "source": "扣款來源",
+    "sourceOwn": "帳戶餘額",
+    "sourceNone": "未指定",
+    "sourceVia": "經 {name}",
+    "via": "經由",
+    "routeWhen": "變更生效",
+    "routeSince": "從某日起",
+    "routeFix": "更正紀錄",
+    "routeHint": "先前的扣款仍記在原本的付款方式上。"
   },
   "share": {
     "none": "自用",

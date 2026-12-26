@@ -81,12 +81,31 @@ const SUB_SET_KEYS: Record<string, string> = {
   show_on_public: 'showOnPublic',
   manage_url: 'manageUrl',
   method: 'methodId',
+  via_method: 'viaMethodId',
+  funding_method: 'fundingMethodId',
   remind_days: 'remindDays',
   next_due: 'nextDue',
   trial_end: 'trialEnd',
 };
 /** 阶段类意图（change_plan）可能改动的顶层字段 */
-const PLAN_KEYS = ['price', 'currency', 'cycle', 'billing', 'start', 'end', 'stop', 'status', 'priceHistory', 'phases', 'methodId', 'region', 'planned'];
+const PLAN_KEYS = [
+  'price',
+  'currency',
+  'cycle',
+  'billing',
+  'start',
+  'end',
+  'stop',
+  'status',
+  'priceHistory',
+  'paymentHistory',
+  'phases',
+  'methodId',
+  'viaMethodId',
+  'fundingMethodId',
+  'region',
+  'planned',
+];
 /** 不按顶层字段比较、由专门规则核对的期望键 */
 const SPECIAL_EXPECT = new Set(['readings', 'member', 'record', 'charged']);
 
@@ -99,8 +118,11 @@ export function requiredExpect(name: string, a: Record<string, unknown>): string
   const set = a.set && typeof a.set === 'object' ? Object.keys(a.set as object) : [];
   const action = typeof a.action === 'string' ? a.action : undefined;
   switch (name) {
-    case 'update_subscription':
-      return set.map((k) => SUB_SET_KEYS[k] ?? k);
+    case 'update_subscription': {
+      const keys = set.map((k) => SUB_SET_KEYS[k] ?? k);
+      if (a.funding_from != null) keys.push('methodId', 'viaMethodId', 'fundingMethodId', 'paymentHistory', 'phases');
+      return [...new Set(keys)];
+    }
     case 'change_price':
       return ['price', 'priceHistory', 'phases'];
     case 'change_plan':
@@ -158,8 +180,39 @@ export const OP_VERSIONS: Record<string, [number, number]> = Object.fromEntries(
  * 其余（名称、分类、标签、公开页开关，以及支付方式的 logoWide、order）必须给具体值，null 先判 invalid
  */
 const NULLABLE = {
-  sub: ['icon', 'url', 'manageUrl', 'methodId', 'region', 'remindDays', 'account', 'notes', 'expires', 'trialEnd', 'chargeLeadDays', 'cancelLeadDays'],
-  method: ['color', 'region', 'notes', 'lowRunwayDays', 'brand', 'logo', 'bank', 'network', 'phone', 'url', 'balanceExpires'],
+  sub: [
+    'icon',
+    'url',
+    'manageUrl',
+    'methodId',
+    'viaMethodId',
+    'fundingMethodId',
+    'region',
+    'remindDays',
+    'account',
+    'notes',
+    'expires',
+    'trialEnd',
+    'chargeLeadDays',
+    'cancelLeadDays',
+  ],
+  method: [
+    'color',
+    'region',
+    'notes',
+    'lowRunwayDays',
+    'brand',
+    'logo',
+    'bank',
+    'network',
+    'phone',
+    'url',
+    'balanceExpires',
+    'parentId',
+    'poolRole',
+    'defaultFundingId',
+    'balanceShortfallMode',
+  ],
 } as const;
 
 /** 没有存值时的等效值：续费提前天数缺省即 0（billing.ts 的 ?? 0），补丁比较与清空都按它 */
@@ -308,6 +361,8 @@ export class SyncExec {
           cycle: cyc ? { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) } : undefined,
           start: a.start ?? today,
           methodId: given(a, 'method'),
+          viaMethodId: given(a, 'via_method'),
+          fundingMethodId: given(a, 'funding_method'),
         });
       }
     }
@@ -322,6 +377,10 @@ export class SyncExec {
           currency: set.currency,
           balance,
           balanceAsOf: balance === undefined ? undefined : balance === null ? null : (set.balanceAsOf ?? today),
+          parentId: given(set, 'parentId'),
+          poolRole: given(set, 'poolRole'),
+          defaultFundingId: given(set, 'defaultFundingId'),
+          balanceShortfallMode: given(set, 'balanceShortfallMode'),
         });
       }
     }
@@ -593,7 +652,11 @@ export class SyncExec {
     }
     if (kind === 'method') {
       const pm = { ...(doc as PaymentMethod), id };
-      validateMethod(st, pm);
+      validateMethod(
+        st,
+        pm,
+        st.methods.find((x) => x.id === id),
+      );
       await this.store.saveLedgerEdit({ methods: [pm] });
       return OK;
     }
@@ -621,7 +684,7 @@ export class SyncExec {
       // 与网页 DELETE /api/methods/:id?clear 相同：引用清空为「未指定」
       const st = await this.store.loadState();
       const r = deleteMethodData(st, k.id, null);
-      await this.store.saveLedgerEdit({ settings: r.settings, subscriptions: r.subscriptions, methods: [] }, [k.id]);
+      await this.store.saveLedgerEdit({ settings: r.settings, subscriptions: r.subscriptions, methods: r.methods }, [k.id]);
       return OK;
     }
     return this.tool('update_payment_method', { action: 'delete', method: k.id, ...(op.into ? { migrate_to: op.into } : {}) }, today);

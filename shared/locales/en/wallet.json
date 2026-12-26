@@ -1,7 +1,13 @@
 {
   "title": "Wallet",
-  "sub": { "one": "{count} payment method", "other": "{count} payment methods" },
-  "subDrag": { "one": "{count} payment method\nDrag cards to reorder", "other": "{count} payment methods\nDrag cards to reorder" },
+  "sub": {
+    "one": "{count} payment method",
+    "other": "{count} payment methods"
+  },
+  "subDrag": {
+    "one": "{count} payment method\nDrag cards to reorder",
+    "other": "{count} payment methods\nDrag cards to reorder"
+  },
   "add": "Add",
   "orderSaved": "Order saved",
   "runwayGroup": "Balance runway",
@@ -10,24 +16,47 @@
   "unassigned": "Payment method needed\n{count}",
   "runway": {
     "drain": "About {amount}/mo",
-    "scale": { "today": "Today", "m3": "3 mo", "m6": "6 mo", "m9": "9 mo", "y1": "1 yr" },
+    "scale": {
+      "today": "Today",
+      "m3": "3 mo",
+      "m6": "6 mo",
+      "m9": "9 mo",
+      "y1": "1 yr"
+    },
     "noSubs": "No billed subscriptions linked.",
     "shortNow": "Not enough for {name}'s {amount} on {date} ({rel}). Top up {topup} to cover a full year.",
     "shortLater": "Covers {periods}, then runs out before {name} on {date} ({rel}). Top up {topup} to cover a full year.",
     "ok": "Enough for the next 3 years, covering {periods}.",
-    "periods": { "one": "{count} charge", "other": "{count} charges" },
-    "projFoot": "Later charges won't be covered. Top up {amount} to cover a full year."
+    "periods": {
+      "one": "{count} charge",
+      "other": "{count} charges"
+    },
+    "projFoot": "Later charges won't be covered. Top up {amount} to cover a full year.",
+    "depletes": "The balance lasts until {name} on {date} ({rel}); after that, charges come from {card}.",
+    "depletesShort": "From {card} starting {date}",
+    "splitNote": "{covered} from balance",
+    "spillToNote": "Balance used up; {amount} from {card}",
+    "skipsWhole": "{name} on {date} ({rel}) exceeds the balance, so the full charge comes from {card} and the balance stays.",
+    "viaTag": "Via {name}",
+    "skipsWholeShort": "{name} on {date} skips to {card}"
   },
   "card": {
     "cashback": "{pct}% back",
     "balance": "Balance",
     "monthlySpend": "Per month",
-    "subs": { "one": "{count} subscription", "other": "{count} subscriptions" },
+    "subs": {
+      "one": "{count} subscription",
+      "other": "{count} subscriptions"
+    },
     "noCharges": "No charges",
-    "periodsLeft": { "one": "{count} charge left", "other": "{count} charges left" },
+    "periodsLeft": {
+      "one": "{count} charge left",
+      "other": "{count} charges left"
+    },
     "low": "Insufficient",
     "enough": "Sufficient",
-    "noBalance": "No balance set"
+    "noBalance": "No balance set",
+    "from": "Paid from {name}"
   },
   "sheet": {
     "topup": "Top up / adjust balance",
@@ -38,8 +67,25 @@
     "projection": "Upcoming charges",
     "forfeit": "Forfeited at expiry",
     "linked": "Linked subscriptions\n{count}",
+    "passing": "Passes through, paid elsewhere\n{count}",
     "none": "None",
-    "notes": "Notes"
+    "notes": "Notes",
+    "monthlyThrough": "Monthly volume",
+    "yearlyEst": "Yearly est.",
+    "chain": "Payment chain",
+    "upstream": "Funded by",
+    "downstream": "Used by",
+    "directSubs": {
+      "one": "{count} direct subscription",
+      "other": "{count} direct subscriptions"
+    },
+    "bindSource": "Link funding source",
+    "runway": "Runway",
+    "allDirect": "All direct",
+    "directVia": "{direct} direct, {via} via channel",
+    "allVia": "All via channel",
+    "batchChange": "Batch reroute",
+    "pocketBalance": "Wallet balance"
   },
   "topup": {
     "toastAdd": "Top-up recorded",
@@ -104,9 +150,21 @@
     "nextCharge": "{name} ({amount}) on {date} will still come out of this balance, leaving {after}. If it has already been charged, record it first.",
     "todayIncluded": "Today's {name} ({amount}) counts as already included in this balance. If it hasn't been charged yet, update the balance tomorrow.",
     "lowAlert": "Low balance alert",
-    "lowAlertOpt": { "one": "{count} day before", "other": "{count} days before" },
+    "lowAlertOpt": {
+      "one": "{count} day before",
+      "other": "{count} days before"
+    },
     "lowAlertAria": "Balance alert",
-    "notes": "Notes"
+    "notes": "Notes",
+    "sourceFoot": "Filled in when a new subscription uses it. Each subscription can still choose another source.",
+    "shortfallMode": "If the balance is short",
+    "shortfallSplit": "Difference only",
+    "shortfallWhole": "Full charge",
+    "shortfallFoot": "“Difference only” uses up the balance first and takes the rest from the payment source. “Full charge” leaves the balance alone and takes everything from the payment source.",
+    "syncSubs": {
+      "one": "Also change {count} subscription using it",
+      "other": "Also change {count} subscriptions using it"
+    }
   },
   "logo": {
     "uploaded": "Uploaded",
@@ -120,11 +178,94 @@
   },
   "delete": {
     "title": "Delete “{name}”",
-    "usedBy": { "one": "{count} subscription uses this payment method.", "other": "{count} subscriptions use this payment method." },
-    "usedInHistory": { "one": "{count} more subscription used it in its history.", "other": "{count} more subscriptions used it in their history." },
+    "usedBy": {
+      "one": "{count} subscription uses this payment method.",
+      "other": "{count} subscriptions use this payment method."
+    },
+    "usedInHistory": {
+      "one": "{count} more subscription used it in its history.",
+      "other": "{count} more subscriptions used it in their history."
+    },
     "isDefault": "It is the default payment method for new subscriptions.",
     "moveTo": "Move references to",
     "clear": "Clear (no payment method)",
-    "clearHint": "Plans using it will have no payment method; charges recorded on it follow their plan. Split charges that include it are no longer split."
+    "clearHint": "Plans using it will have no payment method; charges recorded on it follow their plan. Split charges that include it are no longer split.",
+    "usedAsFunding": {
+      "one": "{count} subscription is paid from it through another payment method.",
+      "other": "{count} subscriptions are paid from it through other payment methods."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} payment method is normally paid from it.",
+      "other": "{count} payment methods are normally paid from it."
+    }
+  },
+  "layer": {
+    "label": "Layer",
+    "fund": "Funds",
+    "fundNote": "Where the money is kept",
+    "wallet": "Payment wallets",
+    "walletNote": "Can hold a balance or charge a fund account",
+    "store": "Store accounts",
+    "storeNote": "Can hold a balance or charge a wallet or fund account",
+    "add": "Add to {layer}",
+    "unbound": "No source linked yet",
+    "boundBy": "Accounts linked to it"
+  },
+  "flow": {
+    "title": "Where the money goes",
+    "hint": "A wider band means a bigger monthly charge. Its color is the account that finally pays; stripes mean the balance will not cover it.\nHover or tap anything to trace its whole path.",
+    "accounts": {
+      "one": "{count} paying account",
+      "other": "{count} paying accounts"
+    },
+    "through": "Passes on",
+    "share": "{pct}% of total",
+    "subs": "Subscriptions",
+    "idle": "Not in use yet",
+    "need": "Add {amount} within 30 days",
+    "short": "Short from {date}",
+    "ownFirst": "{amount} balance first"
+  },
+  "rebind": {
+    "title": "Change payment source",
+    "target": "Pay from",
+    "updateDefault": "Use this source for {name} from now on",
+    "updateChannels": {
+      "one": "Also update {count} payment method normally paid from it",
+      "other": "Also update {count} payment methods normally paid from it"
+    },
+    "subs": "Subscriptions to change\n{count}",
+    "none": "No active subscriptions use it",
+    "submit": {
+      "one": "Change {count} subscription",
+      "other": "Change {count} subscriptions"
+    },
+    "saved": {
+      "one": "{count} subscription changed",
+      "other": "{count} subscriptions changed"
+    }
+  },
+  "pocket": {
+    "group": "Balances in this wallet",
+    "parent": "Wallet",
+    "standalone": "Not in a wallet",
+    "role": "Type",
+    "fallback": "If short, pay from",
+    "fallbackHint": "If short, from {card}",
+    "emptyHint": "Add balances you track separately, such as WeChat Balance and Mini Fund. Add linked bank cards as their own cards, then set them as the payment source.",
+    "addCustom": "Other balance",
+    "titleNew": "Add a balance to {parent}",
+    "roleStored": "Stored balance",
+    "roleCredit": "Credit line",
+    "preset": {
+      "wechatCash": "WeChat Balance",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Alipay Balance",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "PayPal Balance",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

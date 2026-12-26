@@ -120,7 +120,16 @@
     "renewal": "Renewal",
     "originalDue": "Original date",
     "alignedDue": "From start date",
-    "manualDue": "Current expiry"
+    "manualDue": "Current expiry",
+    "source": "Paid from",
+    "sourceOwn": "Account balance",
+    "sourceNone": "Not set",
+    "sourceVia": "Via {name}",
+    "via": "Via",
+    "routeWhen": "Takes effect",
+    "routeSince": "From a date",
+    "routeFix": "Fix the record",
+    "routeHint": "Earlier charges stay on the previous payment method."
   },
   "share": {
     "none": "Just me",

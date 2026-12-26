@@ -1,7 +1,11 @@
 {
   "title": "Ví",
-  "sub": { "other": "{count} phương thức thanh toán" },
-  "subDrag": { "other": "{count} phương thức thanh toán\nKéo thẻ để sắp xếp" },
+  "sub": {
+    "other": "{count} phương thức thanh toán"
+  },
+  "subDrag": {
+    "other": "{count} phương thức thanh toán\nKéo thẻ để sắp xếp"
+  },
   "add": "Thêm",
   "orderSaved": "Đã lưu thứ tự",
   "runwayGroup": "Thời gian dùng của số dư",
@@ -10,24 +14,44 @@
   "unassigned": "Cần phương thức thanh toán\n{count}",
   "runway": {
     "drain": "Khoảng {amount}/tháng",
-    "scale": { "today": "Hôm nay", "m3": "3 tháng", "m6": "6 tháng", "m9": "9 tháng", "y1": "1 năm" },
+    "scale": {
+      "today": "Hôm nay",
+      "m3": "3 tháng",
+      "m6": "6 tháng",
+      "m9": "9 tháng",
+      "y1": "1 năm"
+    },
     "noSubs": "Chưa liên kết gói đăng ký trả phí nào.",
     "shortNow": "Không đủ cho {amount} của {name} vào {date} ({rel}). Nạp {topup} để đủ dùng cả năm.",
     "shortLater": "Đủ cho {periods}, sau đó hết trước {name} vào {date} ({rel}). Nạp {topup} để đủ dùng cả năm.",
     "ok": "Đủ cho 3 năm tới, gồm {periods}.",
-    "periods": { "other": "{count} khoản phí" },
-    "projFoot": "Các khoản phí sau đó sẽ không đủ. Nạp {amount} để đủ dùng cả năm."
+    "periods": {
+      "other": "{count} khoản phí"
+    },
+    "projFoot": "Các khoản phí sau đó sẽ không đủ. Nạp {amount} để đủ dùng cả năm.",
+    "depletes": "Số dư đủ đến {name} ngày {date} ({rel}); sau đó trừ từ {card}.",
+    "depletesShort": "Từ {card} kể từ {date}",
+    "splitNote": "{covered} từ số dư",
+    "spillToNote": "Hết số dư; {amount} từ {card}",
+    "skipsWhole": "{name} ngày {date} ({rel}) vượt số dư nên toàn bộ được trừ từ {card}, số dư giữ nguyên.",
+    "viaTag": "Qua {name}",
+    "skipsWholeShort": "{name} ngày {date} chuyển sang {card}"
   },
   "card": {
     "cashback": "Hoàn {pct}%",
     "balance": "Số dư",
     "monthlySpend": "Mỗi tháng",
-    "subs": { "other": "{count} gói đăng ký" },
+    "subs": {
+      "other": "{count} gói đăng ký"
+    },
     "noCharges": "Không có khoản phí",
-    "periodsLeft": { "other": "Còn {count} khoản phí" },
+    "periodsLeft": {
+      "other": "Còn {count} khoản phí"
+    },
     "low": "Không đủ",
     "enough": "Đủ",
-    "noBalance": "Chưa đặt số dư"
+    "noBalance": "Chưa đặt số dư",
+    "from": "Trừ tiền từ {name}"
   },
   "sheet": {
     "topup": "Nạp tiền / điều chỉnh số dư",
@@ -38,8 +62,22 @@
     "projection": "Khoản phí sắp tới",
     "forfeit": "Mất khi hết hạn",
     "linked": "Gói đăng ký liên kết\n{count}",
+    "passing": "Đi qua đây, trả từ nơi khác\n{count}",
     "none": "Không có",
-    "notes": "Ghi chú"
+    "notes": "Ghi chú",
+    "monthlyThrough": "Lưu lượng hàng tháng",
+    "yearlyEst": "Ước tính năm",
+    "chain": "Chuỗi thanh toán",
+    "upstream": "Nguồn tiền",
+    "downstream": "Liên kết tới",
+    "directSubs": "{count} gói trả trực tiếp",
+    "bindSource": "Liên kết nguồn tiền",
+    "runway": "Đủ dùng",
+    "allDirect": "Tất cả trực tiếp",
+    "directVia": "{direct} trực tiếp, {via} qua kênh",
+    "allVia": "Tất cả qua kênh",
+    "batchChange": "Đổi hàng loạt",
+    "pocketBalance": "Số dư ví"
   },
   "topup": {
     "toastAdd": "Đã ghi nhận nạp tiền",
@@ -104,9 +142,17 @@
     "nextCharge": "{name} ({amount}) vào {date} cũng sẽ trừ từ số dư này, còn lại {after}. Nếu đã trừ rồi, hãy ghi lại trước.",
     "todayIncluded": "{name} ({amount}) hôm nay được xem là đã tính trong số dư này. Nếu chưa trừ, hãy cập nhật vào ngày mai.",
     "lowAlert": "Cảnh báo số dư thấp",
-    "lowAlertOpt": { "other": "Trước {count} ngày" },
+    "lowAlertOpt": {
+      "other": "Trước {count} ngày"
+    },
     "lowAlertAria": "Cảnh báo số dư",
-    "notes": "Ghi chú"
+    "notes": "Ghi chú",
+    "sourceFoot": "Tự điền khi gói đăng ký mới dùng phương thức này. Mỗi gói vẫn có thể chọn nguồn khác.",
+    "shortfallMode": "Khi số dư không đủ",
+    "shortfallSplit": "Chỉ phần thiếu",
+    "shortfallWhole": "Toàn bộ",
+    "shortfallFoot": "“Chỉ phần thiếu” dùng hết số dư trước rồi trừ phần còn lại từ nguồn thanh toán. “Toàn bộ” giữ nguyên số dư và trừ tất cả từ nguồn thanh toán.",
+    "syncSubs": "Đổi cả {count} gói đăng ký đang dùng"
   },
   "logo": {
     "uploaded": "Đã tải lên",
@@ -125,6 +171,65 @@
     "isDefault": "Đây là phương thức thanh toán mặc định cho gói đăng ký mới.",
     "moveTo": "Chuyển tham chiếu sang",
     "clear": "Xóa trống (không có phương thức thanh toán)",
-    "clearHint": "Các gói dùng nó sẽ không còn phương thức thanh toán; các khoản phí ghi trên nó theo gói của chúng. Các khoản thanh toán chia nhỏ có nó sẽ không còn chia nhỏ."
+    "clearHint": "Các gói dùng nó sẽ không còn phương thức thanh toán; các khoản phí ghi trên nó theo gói của chúng. Các khoản thanh toán chia nhỏ có nó sẽ không còn chia nhỏ.",
+    "usedAsFunding": "{count} gói đăng ký được trừ từ đây qua phương thức khác.",
+    "usedAsDefaultFunding": "{count} phương thức thanh toán thường trừ tiền từ đây."
+  },
+  "layer": {
+    "label": "Lớp",
+    "fund": "Tài khoản tiền",
+    "fundNote": "Nơi giữ tiền",
+    "wallet": "Ví thanh toán",
+    "walletNote": "Có số dư riêng hoặc liên kết với tài khoản tiền",
+    "store": "Tài khoản cửa hàng",
+    "storeNote": "Có số dư riêng hoặc liên kết với ví hay tài khoản tiền",
+    "add": "Thêm: {layer}",
+    "unbound": "Chưa liên kết nguồn tiền",
+    "boundBy": "Tài khoản liên kết với nó"
+  },
+  "flow": {
+    "title": "Dòng tiền",
+    "hint": "Dải càng rộng thì khoản trừ hằng tháng càng lớn. Màu là tài khoản trả tiền cuối cùng; sọc chéo nghĩa là số dư không đủ.\nDi chuột hoặc chạm vào bất kỳ đâu để xem toàn bộ đường đi.",
+    "accounts": "{count} tài khoản trả tiền",
+    "through": "Chuyển tiếp",
+    "share": "{pct}% tổng số",
+    "subs": "Gói đăng ký",
+    "idle": "Chưa dùng đến",
+    "need": "Cần thêm {amount} trong 30 ngày",
+    "short": "Thiếu từ {date}",
+    "ownFirst": "Trừ số dư {amount} trước"
+  },
+  "rebind": {
+    "title": "Đổi nguồn thanh toán",
+    "target": "Chuyển sang",
+    "updateDefault": "Từ nay dùng nguồn này cho {name}",
+    "updateChannels": "Đổi cả {count} phương thức thường trừ tiền từ đây",
+    "subs": "Gói đăng ký sẽ đổi\n{count}",
+    "none": "Không có gói đăng ký nào đang dùng",
+    "submit": "Đổi {count} gói đăng ký",
+    "saved": "Đã đổi {count} gói đăng ký"
+  },
+  "pocket": {
+    "group": "Số dư trong ví",
+    "parent": "Ví",
+    "standalone": "Không thuộc ví",
+    "role": "Loại",
+    "fallback": "Nếu thiếu, trừ từ",
+    "fallbackHint": "Nếu thiếu, từ {card}",
+    "emptyHint": "Thêm các số dư bạn theo dõi riêng, như WeChat Balance và Mini Fund. Thẻ ngân hàng đã liên kết hãy thêm thành thẻ riêng rồi chọn làm nguồn thanh toán.",
+    "addCustom": "Số dư khác",
+    "titleNew": "Thêm số dư vào {parent}",
+    "roleStored": "Số dư trả trước",
+    "roleCredit": "Hạn mức tín dụng",
+    "preset": {
+      "wechatCash": "Số dư WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Số dư Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Số dư PayPal",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

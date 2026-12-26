@@ -31,7 +31,14 @@
       "one": "{count} Abbuchung",
       "other": "{count} Abbuchungen"
     },
-    "projFoot": "Spätere Abbuchungen sind nicht gedeckt. Lade {amount} auf, um ein ganzes Jahr abzudecken."
+    "projFoot": "Spätere Abbuchungen sind nicht gedeckt. Lade {amount} auf, um ein ganzes Jahr abzudecken.",
+    "depletes": "Das Guthaben reicht bis {name} am {date} ({rel}); danach wird von {card} abgebucht.",
+    "depletesShort": "Ab {date} von {card}",
+    "splitNote": "{covered} aus Guthaben",
+    "spillToNote": "Guthaben aufgebraucht; {amount} von {card}",
+    "skipsWhole": "{name} am {date} ({rel}) übersteigt das Guthaben. Der volle Betrag kommt von {card}, das Guthaben bleibt.",
+    "viaTag": "Über {name}",
+    "skipsWholeShort": "{name} am {date} über {card}"
   },
   "card": {
     "cashback": "{pct} % zurück",
@@ -48,7 +55,8 @@
     },
     "low": "Reicht nicht",
     "enough": "Reicht",
-    "noBalance": "Kein Guthaben festgelegt"
+    "noBalance": "Kein Guthaben festgelegt",
+    "from": "Abbuchung von {name}"
   },
   "sheet": {
     "topup": "Aufladen / Guthaben anpassen",
@@ -59,8 +67,25 @@
     "projection": "Anstehende Abbuchungen",
     "forfeit": "Verfällt bei Ablauf",
     "linked": "Verknüpfte Abos\n{count}",
+    "passing": "Läuft hierüber, zahlt woanders\n{count}",
     "none": "Keine",
-    "notes": "Notizen"
+    "notes": "Notizen",
+    "monthlyThrough": "Monatliches Volumen",
+    "yearlyEst": "Pro Jahr (ca.)",
+    "chain": "Zahlungskette",
+    "upstream": "Gedeckt über",
+    "downstream": "Genutzt von",
+    "directSubs": {
+      "one": "{count} direktes Abo",
+      "other": "{count} direkte Abos"
+    },
+    "bindSource": "Quelle verknüpfen",
+    "runway": "Reichweite",
+    "allDirect": "Alle direkt",
+    "directVia": "{direct} direkt, {via} über Kanal",
+    "allVia": "Alle über Kanal",
+    "batchChange": "Mehrere ändern",
+    "pocketBalance": "Wallet-Guthaben"
   },
   "topup": {
     "toastAdd": "Aufladung erfasst",
@@ -130,7 +155,16 @@
       "other": "{count} Tage vorher"
     },
     "lowAlertAria": "Guthabenwarnung",
-    "notes": "Notizen"
+    "notes": "Notizen",
+    "sourceFoot": "Wird bei neuen Abos mit dieser Zahlungsmethode übernommen. Jedes Abo kann weiterhin eine andere Quelle nutzen.",
+    "shortfallMode": "Wenn das Guthaben nicht reicht",
+    "shortfallSplit": "Nur Differenz",
+    "shortfallWhole": "Voller Betrag",
+    "shortfallFoot": "„Nur Differenz“ verbraucht zuerst das Guthaben und bucht den Rest von der Zahlungsquelle ab. „Voller Betrag“ lässt das Guthaben unberührt und bucht alles von der Zahlungsquelle ab.",
+    "syncSubs": {
+      "one": "{count} Abo, das sie nutzt, ebenfalls ändern",
+      "other": "{count} Abos, die sie nutzen, ebenfalls ändern"
+    }
   },
   "logo": {
     "uploaded": "Hochgeladen",
@@ -144,11 +178,94 @@
   },
   "delete": {
     "title": "„{name}“ löschen",
-    "usedBy": { "one": "{count} Abo nutzt diese Zahlungsmethode.", "other": "{count} Abos nutzen diese Zahlungsmethode." },
-    "usedInHistory": { "one": "{count} weiteres Abo hat sie früher genutzt.", "other": "{count} weitere Abos haben sie früher genutzt." },
+    "usedBy": {
+      "one": "{count} Abo nutzt diese Zahlungsmethode.",
+      "other": "{count} Abos nutzen diese Zahlungsmethode."
+    },
+    "usedInHistory": {
+      "one": "{count} weiteres Abo hat sie früher genutzt.",
+      "other": "{count} weitere Abos haben sie früher genutzt."
+    },
     "isDefault": "Sie ist die Standard-Zahlungsmethode für neue Abos.",
     "moveTo": "Verweise verschieben nach",
     "clear": "Leeren (keine Zahlungsmethode)",
-    "clearHint": "Tarife damit haben keine Zahlungsmethode mehr; darauf erfasste Abbuchungen folgen ihrem Tarif. Aufgeteilte Zahlungen damit sind nicht mehr aufgeteilt."
+    "clearHint": "Tarife damit haben keine Zahlungsmethode mehr; darauf erfasste Abbuchungen folgen ihrem Tarif. Aufgeteilte Zahlungen damit sind nicht mehr aufgeteilt.",
+    "usedAsFunding": {
+      "one": "{count} Abo wird über eine andere Zahlungsmethode hiervon bezahlt.",
+      "other": "{count} Abos werden über andere Zahlungsmethoden hiervon bezahlt."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} Zahlungsmethode bucht normalerweise hiervon ab.",
+      "other": "{count} Zahlungsmethoden buchen normalerweise hiervon ab."
+    }
+  },
+  "layer": {
+    "label": "Ebene",
+    "fund": "Geldkonten",
+    "fundNote": "Hier liegt das Geld",
+    "wallet": "Zahlungs-Wallets",
+    "walletNote": "Eigenes Guthaben oder ein verknüpftes Geldkonto",
+    "store": "Store-Konten",
+    "storeNote": "Eigenes Guthaben, eine Wallet oder ein Geldkonto",
+    "add": "Hinzufügen: {layer}",
+    "unbound": "Noch keine Quelle verknüpft",
+    "boundBy": "Damit verknüpfte Konten"
+  },
+  "flow": {
+    "title": "Wohin das Geld fließt",
+    "hint": "Je breiter das Band, desto höher die monatliche Abbuchung. Die Farbe zeigt das Konto, das am Ende zahlt; Streifen heißen: Das Guthaben reicht nicht.\nDarüberfahren oder antippen zeigt den ganzen Weg.",
+    "accounts": {
+      "one": "{count} zahlendes Konto",
+      "other": "{count} zahlende Konten"
+    },
+    "through": "Leitet weiter",
+    "share": "{pct} % von allem",
+    "subs": "Abos",
+    "idle": "Noch nicht genutzt",
+    "need": "{amount} in 30 Tagen nötig",
+    "short": "Reicht ab {date} nicht",
+    "ownFirst": "Zuerst {amount} Guthaben"
+  },
+  "rebind": {
+    "title": "Zahlungsquelle wechseln",
+    "target": "Künftig von",
+    "updateDefault": "Diese Quelle künftig für {name} nutzen",
+    "updateChannels": {
+      "one": "{count} Zahlungsmethode, die normalerweise hiervon abbucht, ebenfalls ändern",
+      "other": "{count} Zahlungsmethoden, die normalerweise hiervon abbuchen, ebenfalls ändern"
+    },
+    "subs": "Abos zum Ändern\n{count}",
+    "none": "Keine aktiven Abos nutzen sie",
+    "submit": {
+      "one": "{count} Abo ändern",
+      "other": "{count} Abos ändern"
+    },
+    "saved": {
+      "one": "{count} Abo geändert",
+      "other": "{count} Abos geändert"
+    }
+  },
+  "pocket": {
+    "group": "Guthaben in dieser Wallet",
+    "parent": "Wallet",
+    "standalone": "Keiner Wallet zugeordnet",
+    "role": "Art",
+    "fallback": "Falls zu wenig, von",
+    "fallbackHint": "Falls zu wenig, von {card}",
+    "emptyHint": "Hier separat geführte Guthaben hinzufügen, z. B. WeChat-Guthaben und Mini Fund. Verknüpfte Bankkarten als eigene Karte anlegen und dann als Zahlungsquelle wählen.",
+    "addCustom": "Anderes Guthaben",
+    "titleNew": "Guthaben zu {parent} hinzufügen",
+    "roleStored": "Guthaben",
+    "roleCredit": "Kreditrahmen",
+    "preset": {
+      "wechatCash": "WeChat-Guthaben",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Alipay-Guthaben",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "PayPal-Guthaben",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

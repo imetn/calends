@@ -134,7 +134,8 @@
     "prepaid": "Số dư cửa hàng",
     "phone": "Tài khoản di động",
     "crypto": "Thẻ tiền mã hóa",
-    "other": "Khác"
+    "other": "Khác",
+    "applepay": "Apple Pay"
   },
   "network": {
     "unionpay": "UnionPay"

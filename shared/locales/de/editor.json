@@ -120,7 +120,16 @@
     "renewal": "Verlängerung",
     "originalDue": "Bisheriges Datum",
     "alignedDue": "Ab Startdatum",
-    "manualDue": "Aktuelles Ablaufdatum"
+    "manualDue": "Aktuelles Ablaufdatum",
+    "source": "Abbuchung von",
+    "sourceOwn": "Kontoguthaben",
+    "sourceNone": "Nicht angegeben",
+    "sourceVia": "Über {name}",
+    "via": "Über",
+    "routeWhen": "Gilt",
+    "routeSince": "Ab Datum",
+    "routeFix": "Eintrag korrigieren",
+    "routeHint": "Frühere Abbuchungen bleiben bei der bisherigen Zahlungsmethode."
   },
   "share": {
     "none": "Nur ich",

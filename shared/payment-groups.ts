@@ -1,3 +1,4 @@
+import { methodLabel } from './payment-chain.ts';
 import type { PaymentMethod } from './types.ts';
 
 /** Payment identity owns a group; duplicate display names gain the wallet's tail suffix. */
@@ -9,7 +10,9 @@ export function paymentMethodGroups<T>(methods: PaymentMethod[], rows: Array<{ m
     const name = method
       ? method.last4 && methods.some((m) => m.id !== id && m.name === method.name)
         ? `${method.name} · ${method.last4}`
-        : method.name
+        : method.parentId
+          ? methodLabel(methods, method)
+          : method.name
       : unassigned;
     const group = groups.get(id) ?? { id, name, sum: 0, items: [] };
     group.sum += row.value;

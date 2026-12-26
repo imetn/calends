@@ -180,7 +180,8 @@
     "prepaid": "Баланс магазина",
     "phone": "Баланс телефона",
     "crypto": "Криптокарта",
-    "other": "Другое"
+    "other": "Другое",
+    "applepay": "Apple Pay"
   },
   "publicMethod": "{kind}\n{region}",
   "channel": {

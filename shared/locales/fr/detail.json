@@ -42,7 +42,9 @@
     "region": "Région",
     "period": "Période",
     "present": "aujourd’hui",
-    "endedUnknown": "Terminé ; date inconnue"
+    "endedUnknown": "Terminé ; date inconnue",
+    "routeHistory": "Changements",
+    "changeRoute": "Changer de moyen de paiement"
   },
   "up": {
     "planned": "Changement prévu\nnon confirmé",
@@ -376,5 +378,17 @@
   "priceChange": {
     "title": "Changement de tarif prévu",
     "impact": "Différence"
+  },
+  "pay": {
+    "title": "Chaîne de paiement",
+    "setMethod": "Définir un moyen de paiement",
+    "shortAlert": "Le solde de {name} ({balance}) ne couvre pas {amount} le {date}",
+    "shortNext": "Le solde ne couvre pas {amount} le {date}",
+    "coversNext": "Le solde couvre le prochain débit",
+    "openAccount": "Voir le compte",
+    "needTotal": "Le compte a besoin de {amount} sous 30 j",
+    "current": "Actuel",
+    "spillsNext": "Solde insuffisant : débit sur {card} le {date}",
+    "qualified": "{name} : {text}"
   }
 }

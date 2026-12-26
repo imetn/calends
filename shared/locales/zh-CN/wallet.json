@@ -10,13 +10,26 @@
   "unassigned": "待补支付方式\n{count}",
   "runway": {
     "drain": "每月约扣 {amount}",
-    "scale": { "today": "今天", "m3": "3 个月", "m6": "半年", "m9": "9 个月", "y1": "1 年" },
+    "scale": {
+      "today": "今天",
+      "m3": "3 个月",
+      "m6": "半年",
+      "m9": "9 个月",
+      "y1": "1 年"
+    },
     "noSubs": "没有关联的计费订阅。",
     "shortNow": "余额不够 {date}（{rel}）{name} 的 {amount}。撑满一年需再充 {topup}。",
     "shortLater": "还能扣 {periods}，在 {date}（{rel}）的 {name} 前用完。撑满一年需再充 {topup}。",
     "ok": "未来 3 年都够用，覆盖 {periods}扣款。",
     "periods": "{count} 期",
-    "projFoot": "之后的扣款都不够扣，撑满一年需再充 {amount}。"
+    "projFoot": "之后的扣款都不够扣，撑满一年需再充 {amount}。",
+    "depletes": "余额够扣到 {date}（{rel}）的 {name}，之后改从 {card} 扣款。",
+    "depletesShort": "{date} 起改从 {card} 扣",
+    "splitNote": "余额先付 {covered}",
+    "spillToNote": "余额用完，差额 {amount} 从 {card} 扣",
+    "skipsWhole": "{date}（{rel}）的 {name} 超出余额，整笔改从 {card} 扣，余额不动。",
+    "viaTag": "经 {name}",
+    "skipsWholeShort": "{date} {name} 超额改扣 {card}"
   },
   "card": {
     "cashback": "返 {pct}%",
@@ -27,7 +40,8 @@
     "periodsLeft": "还能扣 {count} 期",
     "low": "余额不足",
     "enough": "余额充足",
-    "noBalance": "未设余额"
+    "noBalance": "未设余额",
+    "from": "从 {name} 扣款"
   },
   "sheet": {
     "topup": "充值 / 校准余额",
@@ -38,8 +52,22 @@
     "projection": "扣款推演",
     "forfeit": "到期作废",
     "linked": "关联订阅\n{count}",
+    "passing": "经过这里，从别处扣\n{count}",
     "none": "暂无",
-    "notes": "备注"
+    "notes": "备注",
+    "monthlyThrough": "每月经手",
+    "yearlyEst": "预计每年",
+    "chain": "支付链路",
+    "upstream": "扣款来源",
+    "downstream": "绑定与去向",
+    "directSubs": "{count} 个直付订阅",
+    "bindSource": "绑定扣款来源",
+    "runway": "预计续航",
+    "allDirect": "全部直付",
+    "directVia": "{direct} 项直付，{via} 项经其他账户",
+    "allVia": "全部经其他账户",
+    "batchChange": "批量更换",
+    "pocketBalance": "钱包余额"
   },
   "topup": {
     "toastAdd": "已记下这次充值",
@@ -106,7 +134,13 @@
     "lowAlert": "不足提醒",
     "lowAlertOpt": "提前 {count} 天",
     "lowAlertAria": "余额提醒",
-    "notes": "备注"
+    "notes": "备注",
+    "sourceFoot": "新建订阅选它付款时会自动带上，单个订阅仍可另选。",
+    "shortfallMode": "余额不够时",
+    "shortfallSplit": "只扣差额",
+    "shortfallWhole": "整笔改扣",
+    "shortfallFoot": "“只扣差额”先用完余额，不够的部分再从扣款来源扣；“整笔改扣”余额不动，整笔从扣款来源扣。",
+    "syncSubs": "在用它的 {count} 个订阅也一起更换"
   },
   "logo": {
     "uploaded": "已上传",
@@ -125,6 +159,65 @@
     "isDefault": "它是新订阅的默认支付方式。",
     "moveTo": "引用迁移到",
     "clear": "清空（不指定支付方式）",
-    "clearHint": "用它的方案将不指定支付方式；单独记在它上的扣款改随所在方案；含它的拆分付款不再拆分。"
+    "clearHint": "用它的方案将不指定支付方式；单独记在它上的扣款改随所在方案；含它的拆分付款不再拆分。",
+    "usedAsFunding": "有 {count} 个订阅经其他支付方式从它扣款。",
+    "usedAsDefaultFunding": "有 {count} 个支付方式平时从它扣款。"
+  },
+  "layer": {
+    "label": "账户层级",
+    "fund": "资金账户",
+    "fundNote": "钱真正存放的地方",
+    "wallet": "支付钱包",
+    "walletNote": "可以存余额，也可以绑资金账户",
+    "store": "商城账户",
+    "storeNote": "可以有余额，也可以绑钱包或资金账户",
+    "add": "添加{layer}",
+    "unbound": "还没绑定来源",
+    "boundBy": "绑着它的账户"
+  },
+  "flow": {
+    "title": "资金去向",
+    "hint": "带子越粗，每月扣得越多；颜色是最终出钱的账户，斜纹表示余额还不够扣。\n悬停或点选任意一处，可以看清整条路径。",
+    "accounts": "{count} 个账户出钱",
+    "through": "经手",
+    "share": "占全部 {pct}%",
+    "subs": "订阅",
+    "idle": "还没用上",
+    "need": "30 天内需补 {amount}",
+    "short": "{date} 起不够扣",
+    "ownFirst": "先扣余额 {amount}"
+  },
+  "rebind": {
+    "title": "更换扣款来源",
+    "target": "改从",
+    "updateDefault": "{name} 以后都从这里扣款",
+    "updateChannels": "平时从它扣款的 {count} 个支付方式也一起改",
+    "subs": "一起更换的订阅\n{count}",
+    "none": "没有在用它的订阅",
+    "submit": "更换 {count} 个订阅",
+    "saved": "已更换 {count} 个订阅"
+  },
+  "pocket": {
+    "group": "钱包里的余额",
+    "parent": "所属钱包",
+    "standalone": "不属于钱包",
+    "role": "类型",
+    "fallback": "余额不够时改从",
+    "fallbackHint": "不够时从 {card} 扣",
+    "emptyHint": "零钱、零钱通这类余额分开记时在这里添加；绑在钱包里的银行卡请单独建卡，再设为扣款来源。",
+    "addCustom": "其他余额",
+    "titleNew": "添加 {parent} 里的余额",
+    "roleStored": "余额",
+    "roleCredit": "信用额度",
+    "preset": {
+      "wechatCash": "零钱",
+      "wechatMiniFund": "零钱通",
+      "wechatFenfu": "分付",
+      "alipayBalance": "余额",
+      "alipayYuebao": "余额宝",
+      "alipayHuabei": "花呗",
+      "paypalBalance": "PayPal 余额",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

@@ -38,7 +38,8 @@ import { isDomainCat } from '../../derive.ts';
 import { stopForm } from '../../../../shared/stop-form.ts';
 import { reactivate, syncPhase } from '../../../../shared/phases.ts';
 import { CYCLES as RENEW_CYCLES, cycleName } from '../../components/ChangePanel.tsx';
-import { MethodPicker } from '../../components/MethodPicker.tsx';
+import { MethodPicker, SourceField } from '../../components/MethodPicker.tsx';
+import { pickEntry, sameRoute } from '../../../../shared/payment-chain.ts';
 import { ContactField, contactText } from '../../components/Contact.tsx';
 import { getState } from '../../store.ts';
 import { PersonPicker } from '../person-fields.tsx';
@@ -52,7 +53,28 @@ import type { useEditorFields } from './useEditorFields.ts';
 import { CYCLES, STATUS } from './useEditorFields.ts';
 
 export function BillingFields({ context, onStart }: { context: ReturnType<typeof useEditorFields>; onStart: (start: string, nextStart: string) => void }) {
-  const { isNew, f, up, state, today, phoneCat, setCustom, cycleKey, catOptions, setNewCat, plans, setPlans, hasChildren } = context;
+  const {
+    isNew,
+    f,
+    up,
+    state,
+    today,
+    phoneCat,
+    setCustom,
+    cycleKey,
+    catOptions,
+    setNewCat,
+    plans,
+    setPlans,
+    hasChildren,
+    initialRoute,
+    routeMode,
+    setRouteMode,
+    routeFrom,
+    setRouteFrom,
+  } = context;
+  const route = { methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId };
+  const routeChanged = !isNew && !!initialRoute && !sameRoute(initialRoute, route);
   // 订阅开始日始终对应历程中最早的一段，换套餐不会改变订阅的起点。
   const start = isNew ? f.start : phaseSubs(f)[0].start;
   const startLabel = t(
@@ -119,7 +141,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                 up({
                   bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) },
                   ...(pc ? { currency: pc.currency, cycle: { ...pc.cycle } } : {}),
-                  ...(free ? { methodId: undefined } : {}),
+                  ...(free ? { methodId: undefined, viaMethodId: undefined, fundingMethodId: undefined } : {}),
                 });
               } else {
                 up({ bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) } });
@@ -255,15 +277,40 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
         <MethodPicker
           methods={state.methods}
           value={f.methodId}
-          onChange={(id) =>
+          onChange={(id) => {
+            const picked = state.methods.find((m) => m.id === id);
+            const next = pickEntry(state.methods, route, id);
             up({
-              methodId: id,
-              ...(isNew && f.cancelLeadDays == null && state.methods.find((m) => m.id === id)?.kind === 'appstore' ? { cancelLeadDays: 1 } : {}),
-              ...(!f.region && state.methods.find((m) => m.id === id)?.region ? { region: state.methods.find((m) => m.id === id)!.region } : {}),
-            })
-          }
+              methodId: next.methodId,
+              viaMethodId: next.viaMethodId,
+              fundingMethodId: next.fundingMethodId,
+              ...(isNew && f.cancelLeadDays == null && picked?.kind === 'appstore' ? { cancelLeadDays: 1 } : {}),
+              ...(!f.region && picked?.region ? { region: picked.region } : {}),
+            });
+          }}
         />
       </Cell>
+      <SourceField
+        methods={state.methods}
+        route={route}
+        onChange={(next) => up({ methodId: next.methodId, viaMethodId: next.viaMethodId, fundingMethodId: next.fundingMethodId })}
+      />
+      {routeChanged && setRouteMode && setRouteFrom && (
+        <Cell label={t('editor.field.routeWhen')} sub={routeMode === 'from' ? t('editor.field.routeHint') : undefined}>
+          <span className="route-when">
+            {routeMode === 'from' && <DatePicker ariaLabel={t('editor.field.routeWhen')} value={routeFrom ?? today} onChange={(v) => v && setRouteFrom(v)} />}
+            <Seg
+              small
+              value={routeMode ?? 'from'}
+              onChange={setRouteMode}
+              options={[
+                ['from', t('editor.field.routeSince')],
+                ['replace', t('editor.field.routeFix')],
+              ]}
+            />
+          </span>
+        </Cell>
+      )}
       <Cell label={startLabel}>
         <DatePicker ariaLabel={startLabel} value={start} onChange={(v) => (isNew ? up({ start: v ?? today }) : v && onStart(start, v))} />
       </Cell>

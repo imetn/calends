@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { FLAGS } from '../display.ts';
 import type { CardNetwork, PaymentMethod, Perk, Subscription } from '../../../shared/types.ts';
 import { bankOf, BRANDS, brandOf, catColor, catIcon, faviconOf, isDomainCat, KIND_BG, paletteColor, methodLogo, methodRegion, NETWORKS } from '../derive.ts';
+import { layerOf, pathStops, stopLabel, storeTag } from '../../../shared/payment-chain.ts';
 import { CatGlyph } from './CatGlyph.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { Icon } from './icons.tsx';
@@ -14,6 +15,8 @@ import { regionLabel } from '../region.ts';
 
 // ---------- 订阅图标：emoji > 图片 URL > 站点图标 > 渐变首字母 ----------
 export const failed = new Set<string>();
+/** 这次打开页面后加载成功过的图片：再次出现时不用等，也不闪首字母 */
+const loaded = new Set<string>();
 
 /** proxied：经 /api/img 同源中转，导出图片时画布不会被跨域图片污染 */
 type IconSub = Pick<Subscription, 'name' | 'icon' | 'url' | 'category'>;
@@ -59,14 +62,26 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
   const viaProxy = (u: string) => (isDataIcon(u) ? u : proxied && /^https?:/.test(u) ? base(`/api/img?u=${encodeURIComponent(u)}`) : base(u));
   const raw = [icon, faviconOf(sub.url)].find((u): u is string => tried >= 0 && !!u && !failed.has(viaProxy(u)));
   const src = raw && viaProxy(raw);
+  const letter = [...sub.name.replace(/^(域名|VPS)\s*/, '')][0]?.toUpperCase() ?? '?';
   if (src) {
     const fail = () => {
       failed.add(src);
       force((n) => n + 1);
     };
+    const done = () => {
+      if (loaded.has(src)) return;
+      loaded.add(src);
+      force((n) => n + 1);
+    };
     return (
       // 目录里的矢量标志（public/ai、public/brands/*.svg）是透明底，按站点图标那样放在白底上
       <span className={`ico ${raw === icon && !/^\/(ai\/|brands\/.*\.svg$)/.test(icon) ? 'app' : 'fav'}`} style={style}>
+        {/* 图还没到（网络慢、站点不回应）时先垫首字母，不留一块空白 */}
+        {!loaded.has(src) && (
+          <span className="ico-wait" aria-hidden="true">
+            {letter}
+          </span>
+        )}
         <img
           decoding="async"
           src={base(src)}
@@ -76,6 +91,7 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
           onLoad={(e) => {
             // Google 对未知域名返回 16px 的地球占位图
             if (raw !== icon && e.currentTarget.naturalWidth <= 16) fail();
+            else done();
           }}
           onError={fail}
           // 失败的图片（尤其是缓存里的）可能在监听器挂上之前就已报错：挂载时补查一次
@@ -86,7 +102,6 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
       </span>
     );
   }
-  const letter = [...sub.name.replace(/^(域名|VPS)\s*/, '')][0]?.toUpperCase() ?? '?';
   return (
     <span className="ico mono" style={style}>
       {letter}
@@ -107,16 +122,28 @@ export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name'
 }
 
 /**
- * 支付方式胶囊：只讲「用什么付」。商店账户显示产品名（App Store、Google Play），用户起的账户名放在提示里；
- * 地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
+ * 支付方式胶囊：从扣款入口写到最终出钱处，每一站都写出来（国区 8613 › 微信支付 › •••• 7466）。
+ * 商城账户只写区分账号的部分，是哪家商城看图标；地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
+ * 放不下时先截入口的名字，全名在提示里。
  */
-export function PayBadge({ m }: { m?: PaymentMethod }) {
+export function PayBadge({ m, via, funding }: { m?: PaymentMethod; via?: PaymentMethod; funding?: PaymentMethod }) {
   if (!m) return <span className="pay none">{t('ui.method.none')}</span>;
-  const store = m.kind === 'appstore' || m.kind === 'googleplay';
+  const stops = pathStops(m, via, funding);
   return (
-    <span className="pay" title={m.name}>
-      <MethodMark m={m} size={16} flag={false} />
-      <span className="pay-name">{store ? t(`core.methodKind.${m.kind}`) : m.name}</span>
+    <span className="pay" title={stops.map(stopLabel).join(' › ')}>
+      {stops.map(({ method, pocket }, i) => {
+        const last = i === stops.length - 1;
+        // 直接刷的卡写卡名；作为来源时图标加尾号就分得清，把宽度留给入口账号
+        const name = layerOf(method) === 'store' ? storeTag(method) : i && last && method.last4 ? method.last4 : method.name;
+        return (
+          <span key={method.id} className={i ? 'pay-stop' : 'pay-stop entry'}>
+            <MethodMark m={method} size={i ? 14 : 16} flag={false} />
+            {/* 图标已经认得出钱包，后面写着余额名时省掉钱包名 */}
+            {!(i && pocket) && <span className="pay-name">{name}</span>}
+            {pocket && <span className={i ? 'pay-name' : 'pay-pocket'}>{pocket.name}</span>}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -140,9 +167,9 @@ export function CatIcon({ cat, size = 14, active }: { cat: string; size?: number
 /** 分类胶囊：中性底 + 分类色图标 + 名称 */
 export function CatChip({ cat }: { cat: string }) {
   return (
-    <span className="cat-chip" style={{ '--tint-text': catColor(cat, 11) } as Record<string, string>}>
+    <span className="cat-chip" title={cat} style={{ '--tint-text': catColor(cat, 11) } as Record<string, string>}>
       <CatIcon cat={cat} size={12} />
-      {cat}
+      <span className="cat-label">{cat}</span>
     </span>
   );
 }

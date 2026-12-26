@@ -18,13 +18,14 @@ import {
   type UpgradeMode,
 } from '../../../shared/phases.ts';
 import { cnDateAuto, money } from '../../../shared/format.ts';
+import { paymentRouteAt, pickEntry } from '../../../shared/payment-chain.ts';
 import type { AppState, Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { History } from './History.tsx';
 import { Group } from './ui.tsx';
 import { Icon } from './icons.tsx';
 import { Stepper, Toggle } from './inputs.tsx';
-import { MethodPicker } from './MethodPicker.tsx';
+import { MethodPicker, SourceField } from './MethodPicker.tsx';
 import { SubIcon } from './marks.tsx';
 import { toast } from '../toast.ts';
 import { CurrencySelect, Picker, RegionSelect } from './Picker.tsx';
@@ -105,7 +106,7 @@ export function ChangePanel({
   const [planCycle, setPlanCycle] = useState<Cycle>(f.cycle);
   const [customCycle, setCustomCycle] = useState(() => !presetCycleKey(f.cycle));
   const cycleKey = customCycle || !presetCycleKey(planCycle) ? 'custom' : presetCycleKey(planCycle)!;
-  const [methodId, setMethodId] = useState(f.methodId ?? '');
+  const [route, setRoute] = useState(() => paymentRouteAt(f, today));
   const [region, setRegion] = useState(f.region ?? '');
   const [billing, setBilling] = useState<'prepaid' | 'postpaid'>(f.billing ?? 'prepaid');
   const [bundleParentId, setBundleParentId] = useState(f.bundle?.parentId ?? '');
@@ -133,7 +134,7 @@ export function ChangePanel({
     setPlanCycle(f.cycle);
     setCustomCycle(!presetCycleKey(f.cycle));
     setBilling(f.billing ?? 'prepaid');
-    setMethodId(f.methodId ?? '');
+    setRoute(paymentRouteAt(f, today));
     setRegion(f.region ?? '');
     setBundleParentId(m === 'switch' ? (f.bundle?.parentId ?? '') : '');
     setBundleFollow(m === 'switch' ? f.bundle?.follow !== false : true);
@@ -187,7 +188,9 @@ export function ChangePanel({
         currency,
         cycle: planCycle,
         billing: planCycle.unit !== 'lifetime' && billing === 'postpaid' ? ('postpaid' as const) : undefined,
-        methodId: methodId || undefined,
+        methodId: route.methodId,
+        viaMethodId: route.viaMethodId,
+        fundingMethodId: route.fundingMethodId,
         region: region.trim().toUpperCase() || undefined,
         planned: mode === 'switch' && planned ? true : undefined,
         bundle: bundleParentId ? { parentId: bundleParentId, ...(bundleFollow ? {} : { follow: false }) } : undefined,
@@ -427,8 +430,9 @@ export function ChangePanel({
               )}
               <label>
                 {t('editor.field.method')}
-                <MethodPicker methods={state.methods} value={methodId || undefined} onChange={(id) => setMethodId(id ?? '')} />
+                <MethodPicker methods={state.methods} value={route.methodId} onChange={(id) => setRoute(pickEntry(state.methods, route, id))} />
               </label>
+              <SourceField plain methods={state.methods} route={route} onChange={setRoute} />
               <label>
                 {t('editor.field.region')}
                 <RegionSelect

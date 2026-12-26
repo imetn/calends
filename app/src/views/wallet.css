@@ -1,0 +1,1861 @@
+/* 钱包：资金去向、批量更换、钱包里的余额 */
+
+/* ---------- 资金去向 ----------
+   几何由 shared/flow-map.ts 算好：svg 画带子，卡片和订阅是绝对定位的 HTML，盖在带子两端。
+   颜色只来自出钱的账户（--hue）；卡片本身保持中性。 */
+.fm-stage {
+  position: relative;
+}
+.fm-plane {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.fm-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+}
+.fm-bands {
+  transition: opacity var(--duration) var(--ease);
+}
+.fm-bands path {
+  cursor: pointer;
+  pointer-events: all;
+}
+.fm-short,
+.fm-lit {
+  pointer-events: none;
+}
+.fm-short {
+  transition: opacity var(--duration) var(--ease);
+}
+.fm-stripe {
+  fill: var(--card);
+  fill-opacity: 0.62;
+}
+[data-lit] .fm-bands {
+  opacity: 0.22;
+}
+.dark [data-lit] .fm-bands {
+  opacity: 0.26;
+}
+[data-lit] .fm-short {
+  opacity: 0;
+}
+.fm-lit {
+  opacity: 0.9;
+  animation: fm-in 180ms var(--ease);
+}
+/* 描一圈同色细边，相邻两股之间不露缝 */
+.fm-lit-band {
+  fill: var(--hue);
+  stroke: var(--hue);
+  stroke-width: var(--edge);
+}
+/* 钱往哪边流：柔和光脉冲沿路径游走 */
+.fm-run {
+  fill: none;
+  stroke: var(--white-a11);
+  stroke-linecap: round;
+  stroke-dasharray: 5 23;
+  animation: fm-run 1050ms linear infinite;
+}
+.fm-port {
+  transition: opacity var(--duration) var(--ease);
+}
+.fm-port.dim {
+  opacity: 0.22;
+}
+@keyframes fm-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fm-run {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+/* 进入视口后带子从出钱的一侧铺开 */
+.fm.wide.pour .fm-bands,
+.fm.wide.pour .fm-short {
+  animation: fm-pour-x 820ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.fm.tall.pour .fm-bands,
+.fm.tall.pour .fm-short {
+  animation: fm-pour-y 820ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+@keyframes fm-pour-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes fm-pour-y {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm .fm-bands,
+  .fm .fm-short,
+  .fm .fm-lit,
+  .fm .fm-run {
+    animation: none;
+  }
+}
+
+.fm-heads {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 20px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.fm-heads span {
+  position: absolute;
+  white-space: nowrap;
+}
+.fm-heads i {
+  margin-left: 3px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 账户与订阅：整块可点，里面的余额和按钮叠在上面 */
+.fm-node,
+.fm-sub {
+  position: absolute;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  transition:
+    opacity var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+.fm-node {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-lg);
+}
+.fm-node.dim,
+.fm-sub.dim {
+  opacity: 0.36;
+}
+.dark .fm-node.dim,
+.dark .fm-sub.dim {
+  opacity: 0.46;
+}
+.fm-node.active,
+.fm-sub.active {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--gray-8)) 52%, var(--line)),
+    0 6px 18px -10px var(--black-a5);
+}
+.fm-node:hover,
+.fm-sub:hover {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--gray-8)) 72%, var(--gray-8)),
+    0 8px 22px -10px var(--black-a6);
+}
+.fm-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+}
+.fm-in {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 13px 11px 12px;
+  pointer-events: none;
+}
+.fm-in :is(.fm-pocket, .fm-topup) {
+  pointer-events: auto;
+}
+.fm-id {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fm-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.fm-name b {
+  font-size: var(--fs-2);
+  font-weight: 600;
+  line-height: 1.3;
+}
+/* 长名字换行，不截断：高度是量出来的，布局会让开 */
+.fm-name b {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+/* 横跨几列的账户有地方：金额放到右边，不另起一行 */
+.fm-node.span .fm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fm-node.span .fm-id {
+  min-width: 0;
+}
+.fm-node.span .fm-row .fm-amt {
+  flex-shrink: 0;
+  margin: 0;
+}
+.fm-name small,
+.fm-line,
+.fm-tag {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.fm-amt {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.fm-amt .amt {
+  font-size: var(--fs-2);
+}
+.fm-amt small:not(.amt-fraction) {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.fm-tag {
+  margin-right: 6px;
+}
+.fm-level {
+  height: 5px;
+  margin-top: 9px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+}
+.fm-level i {
+  display: block;
+  height: 100%;
+  min-width: 5px;
+  border-radius: inherit;
+  background: var(--hue);
+}
+.fm-level.low i {
+  background: var(--red-9);
+}
+.fm-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin-top: 5px;
+  line-height: 1.4;
+}
+.fm-line + .fm-line {
+  margin-top: 2px;
+}
+.fm-need {
+  color: var(--red);
+}
+.fm-need b {
+  font-weight: 600;
+}
+.fm-topup {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  color: var(--label);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  transition: background var(--duration) var(--ease);
+}
+.fm-topup:hover {
+  background: var(--hover);
+}
+@media (max-width: 860px), (pointer: coarse) {
+  .fm-topup {
+    min-height: 32px;
+    padding: 0 12px;
+  }
+}
+/* 钱包里的一项余额：带子就从这里流出去 */
+.fm-pocket {
+  position: relative;
+  margin: 9px -5px 0;
+  padding: 8px 9px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--hue) 9%, transparent);
+  transition:
+    background var(--duration) var(--ease),
+    opacity var(--duration) var(--ease);
+}
+.fm-pocket.dim {
+  opacity: 0.36;
+}
+.dark .fm-pocket.dim {
+  opacity: 0.46;
+}
+.fm-in > .fm-pocket:last-child {
+  margin-bottom: -3px;
+}
+.fm-pocket > :not(.fm-hit) {
+  position: relative;
+  pointer-events: none;
+}
+.fm-pocket .fm-line .fm-topup {
+  pointer-events: auto;
+}
+.fm-pocket:hover {
+  background: color-mix(in srgb, var(--hue) 16%, transparent);
+}
+.fm-pocket-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+.fm-pocket-h b {
+  font-size: var(--fs-1);
+  font-weight: 600;
+}
+.fm-pocket .fm-amt {
+  margin: 0;
+}
+.fm-pocket .fm-amt .amt {
+  font-size: var(--fs-1);
+}
+.fm-pocket .fm-level {
+  margin-top: 6px;
+}
+
+.fm-sub {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-md);
+}
+.fm-sub-in {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 12px 7px 11px;
+  pointer-events: none;
+}
+.fm-sub .fm-name b {
+  font-weight: 500;
+}
+/* 下次扣款日和状态：一项放不下整项换行，不断在中间 */
+.fm-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  line-height: 1.35;
+}
+.fm-note > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.fm-note .ending {
+  color: var(--orange-11);
+}
+.fm-note .rise {
+  color: var(--red);
+}
+.fm-note .fall {
+  color: var(--green-11);
+}
+.fm :is(small, span).short {
+  color: var(--red);
+  font-weight: 500;
+}
+.fm-price {
+  flex-shrink: 0;
+  font-size: var(--fs-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fm-price small {
+  color: var(--label-2);
+}
+.fm-sub .fm-price {
+  font-size: var(--fs-2);
+}
+/* 常驻占位、仅淡入显现：悬停时不挤窄订阅名，整图不跳动 */
+.fm-change {
+  display: inline-flex;
+  position: relative;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration) var(--ease);
+}
+.fm-sub:hover .fm-change,
+.fm-sub:focus-within:has(:focus-visible) .fm-change {
+  opacity: 1;
+  pointer-events: auto;
+  background: var(--fill-2);
+}
+/* 纯触屏设备没有悬停：点选后在底部操作条里更换 */
+@media (hover: none) and (pointer: coarse) {
+  .fm-sub .fm-change {
+    display: none !important;
+  }
+}
+
+/* ---------- 读数：平时是总额，追踪时是这条路；吸顶防长图滚出视口 ---------- */
+.fm > .card-h {
+  margin-bottom: 4px;
+}
+.fm-read {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-height: 36px;
+  margin-bottom: 14px;
+}
+.fm.wide:not(.exporting) .fm-read {
+  position: sticky;
+  top: 55px;
+  z-index: 6;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  height: 46px;
+  margin: 0 -18px 12px;
+  padding: 0 18px;
+  background: var(--card);
+  border-bottom: var(--hairline) solid transparent;
+  transition: border-color var(--duration) var(--ease);
+}
+.fm.wide:not(.exporting) .fm-read.tracing {
+  border-bottom-color: var(--sep);
+}
+.fm.wide:not(.exporting) .fm-read .fm-crumbs {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.fm.wide:not(.exporting) .fm-read .fm-crumb b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.fm.wide:not(.exporting) .fm-read .fm-crumbs:has(.fm-crumb:only-child) .fm-crumb b {
+  max-width: none;
+}
+.fm.wide:not(.exporting) .fm-read .fm-gist {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.fm-unpin {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.fm-total {
+  display: inline-flex;
+  align-items: baseline;
+}
+.fm-total .amt {
+  font-size: var(--fs-metric);
+}
+.fm-total > small,
+.fm-gist {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.fm-gist {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fm-gist .fm-amt {
+  margin: 0;
+  color: var(--label);
+}
+.fm-crumbs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.fm-crumb > .i {
+  color: var(--hue);
+}
+.fm-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.fm-crumb b {
+  font-size: var(--fs-2);
+  font-weight: 600;
+}
+.fm-date {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.fm-sign {
+  margin-top: 18px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  text-align: right;
+}
+
+/* 触屏点选后的操作条，停在底部导航上方 */
+.fm-bar {
+  position: sticky;
+  bottom: calc(var(--tab-h, 0px) + 8px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow-lg);
+  animation: fm-in 160ms var(--ease);
+}
+.fm-bar-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.fm.tall .fm-in {
+  padding: 12px 14px;
+}
+
+/* 路径只在两站之间换行，账户名不从中间断开 */
+.route-stops > span {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 0.35em;
+}
+
+/* 名称下还写一行路径的列表行：左边让出换行，右边金额不折行 */
+.cell:has(.proj-name.wide) > .cell-l {
+  flex: 1 1 0;
+  max-width: none;
+  min-width: 0;
+}
+.cell:has(.proj-name.wide) > .cell-l > .row {
+  min-width: 0;
+}
+.proj-name.wide {
+  white-space: normal;
+}
+.cell:has(.proj-name.wide) > .cell-r {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* ---------- 批量更换：勾选订阅 ---------- */
+.rebind-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+}
+.rebind-row:hover {
+  background: var(--hover);
+}
+.rebind-row + .rebind-row {
+  border-top: var(--hairline) solid var(--sep);
+}
+.rebind-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--on-ink);
+}
+.rebind-check.on {
+  background: var(--accent-solid);
+  box-shadow: none;
+}
+.rebind-row-meta {
+  flex: 1;
+  min-width: 0;
+}
+.rebind-row-meta b {
+  display: block;
+  overflow: hidden;
+  font-size: var(--fs-2);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rebind-row-meta small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.rebind-price {
+  font-size: var(--fs-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 钱包里还没添加的常见余额 */
+.pocket-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- 三层账户 ----------
+   资金账户是实体卡（.paycard），支付钱包是插着卡的钱包，商城账户是带撕线的凭证：形状不同，一眼分得出在哪一层。 */
+.shelf {
+  min-width: 0;
+}
+.shelf-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 10px;
+}
+.shelf-h h2 {
+  font-size: var(--fs-2);
+  font-weight: 600;
+}
+.shelf-h > :is(h2, .shelf-n) {
+  flex-shrink: 0;
+}
+.shelf-n,
+.shelf-h p {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.shelf-n {
+  font-variant-numeric: tabular-nums;
+}
+.shelf-h p {
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+}
+.card-slot {
+  min-width: 0;
+  transition: opacity var(--duration) var(--ease);
+}
+.card-slot.dim {
+  opacity: 0.5;
+}
+.dark .card-slot.dim {
+  opacity: 0.58;
+}
+.tile-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transition: var(--sort-t, translate 0s);
+}
+.tile-slot.lifted {
+  z-index: 5;
+}
+.wallet-grid .paycard.related {
+  box-shadow:
+    0 0 0 2px var(--focus-ring),
+    0 18px 40px -12px rgba(20, 30, 50, 0.28);
+}
+.paycard.preview,
+.paycard.preview:hover,
+.paycard.preview:active {
+  cursor: default;
+  transform: none;
+  box-shadow: 0 10px 26px rgba(20, 30, 50, 0.14);
+}
+.paycard.preview::after {
+  opacity: 0;
+}
+
+.pouch,
+.pass {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  transition:
+    opacity var(--duration) var(--ease),
+    scale var(--duration) var(--ease);
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pouch {
+  justify-content: flex-end;
+}
+.pouch.dim,
+.pass.dim {
+  opacity: 0.5;
+}
+.dark .pouch.dim,
+.dark .pass.dim {
+  opacity: 0.58;
+}
+:is(.pouch, .pass).lifted {
+  z-index: 5;
+  scale: 1.03;
+}
+:is(.pouch, .pass) img {
+  -webkit-user-drag: none;
+}
+.tile-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+}
+:is(.pouch-body, .pass) > :not(.tile-hit) {
+  position: relative;
+  pointer-events: none;
+}
+:is(.pouch-body, .pass) :is(.tile-bal, .pass-link) {
+  pointer-events: auto;
+}
+.tile-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tile-top b {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.tile-logo {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.tile-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tile-foot small:not(.amt-fraction),
+.tile-foot.idle {
+  font-size: var(--fs-1);
+}
+.tile-amt {
+  display: inline-flex;
+  align-items: baseline;
+}
+.tile-amt .amt {
+  font-size: var(--fs-3);
+}
+.tile-amt > small:first-child {
+  margin-right: 5px;
+}
+.tile-bal {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: calc(100% + 12px);
+  min-height: 30px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font-size: var(--fs-1);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.pouch .tile-bal:hover {
+  background: var(--white-a4);
+}
+.pass .tile-bal:hover {
+  background: var(--fill);
+}
+.tile-bal small.short {
+  color: var(--red);
+  font-weight: 500;
+}
+.pouch .tile-bal small.short {
+  color: var(--white-a12);
+}
+.tile-bal > :last-child {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.tile-bal b {
+  font-size: var(--fs-2);
+  font-weight: 600;
+}
+
+/* 卡片插在钱包里，只露出上沿；悬停钱包时微微探头，悬停卡片或从上层联动时抽出 */
+.pouch-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  height: 48px;
+  margin: 0 10px -14px;
+  padding: 8px 12px 0;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: var(--card-bg);
+  color: var(--white-a12);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--white-a5),
+    0 -2px 8px var(--black-a3);
+  transition:
+    translate var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+.pouch-card.light,
+.pouch-card.sim,
+.pouch-card.apple {
+  color: var(--black-a12);
+}
+.pouch:hover .pouch-card:not(.none) {
+  translate: 0 -3px;
+}
+.pouch-card:not(.none):hover,
+.pouch-card.peek {
+  translate: 0 -7px;
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--white-a7),
+    0 -6px 16px var(--black-a5);
+}
+.pouch-card.peek {
+  box-shadow:
+    0 0 0 1.5px var(--focus-ring),
+    0 -6px 16px var(--black-a5);
+}
+.pouch-card span:not(.mmark) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pouch-card small {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+.pouch-card.none {
+  justify-content: center;
+  border: var(--hairline) dashed var(--label-3);
+  border-bottom: 0;
+  background: none;
+  color: var(--label-2);
+  box-shadow: none;
+  transition:
+    color var(--duration) var(--ease),
+    background var(--duration) var(--ease);
+}
+.pouch-card.none:not(:disabled):hover {
+  background: var(--fill-2);
+  color: var(--label);
+}
+.pouch-body {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-height: 126px;
+  padding: 15px 16px 13px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--white-a4), transparent 45%), var(--card-bg);
+  color: var(--white-a12);
+  box-shadow:
+    inset 0 1px 0 var(--white-a6),
+    0 -3px 10px var(--black-a4),
+    0 10px 24px -10px var(--black-a7);
+  transition:
+    box-shadow var(--duration) var(--ease),
+    scale var(--duration) var(--ease);
+}
+.pouch-body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(180deg, var(--white-a4), transparent 55%);
+  transition: opacity var(--duration) var(--ease);
+}
+.pouch:hover .pouch-body {
+  box-shadow:
+    inset 0 1px 0 var(--white-a8),
+    0 -4px 12px var(--black-a4),
+    0 18px 34px -12px var(--black-a8);
+}
+.pouch:hover .pouch-body::before {
+  opacity: 1;
+}
+.pouch:active .pouch-body {
+  scale: 0.992;
+}
+.pouch.related .pouch-body {
+  box-shadow:
+    0 0 0 2px var(--focus-ring),
+    inset 0 1px 0 var(--white-a7),
+    0 14px 28px -10px var(--black-a7);
+}
+.dark .pouch.applepay .pouch-body {
+  box-shadow:
+    inset 0 0 0 1px var(--white-a4),
+    0 -3px 10px var(--black-a4);
+}
+.dark .pouch.applepay:hover .pouch-body {
+  box-shadow:
+    inset 0 0 0 1px var(--white-a6),
+    0 16px 32px -12px var(--black-a9);
+}
+.dark .pouch.applepay.related .pouch-body {
+  box-shadow:
+    0 0 0 2px var(--focus-ring),
+    inset 0 0 0 1px var(--white-a5);
+}
+.tile-ccy {
+  flex-shrink: 0;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  opacity: 0.85;
+}
+.tile-bals {
+  margin-top: 10px;
+  padding: 1px 10px;
+  border-radius: var(--radius-md);
+  background: var(--black-a3);
+}
+.tile-bal + .tile-bal {
+  border-top: var(--hairline) solid var(--white-a5);
+}
+
+.pass {
+  overflow: hidden;
+  padding: 13px 14px 0;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  transition:
+    opacity var(--duration) var(--ease),
+    scale var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease),
+    background var(--duration) var(--ease);
+}
+.pass:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--gray-8),
+    0 10px 24px -12px var(--black-a5);
+}
+.pass:active {
+  scale: 0.992;
+}
+.pass.related {
+  box-shadow:
+    0 0 0 1.5px var(--focus-ring),
+    0 10px 24px -12px var(--black-a5);
+}
+.pass.apple {
+  background: linear-gradient(135deg, var(--bg), var(--gray-3));
+}
+.pass .tile-foot small:not(.amt-fraction),
+.pass .tile-foot.idle,
+.pass .tile-bal small:not(.short) {
+  color: var(--label-2);
+}
+.pass .tile-flag {
+  width: 22px;
+  height: 16px;
+  object-fit: cover;
+}
+/* 撕线：两侧半圆缺口外缘贴出卡外被裁剪，形成真实打孔感 */
+.pass-stub {
+  position: relative;
+  margin: 12px -14px 0;
+  padding: 6px 14px 7px;
+  border-top: var(--hairline) dashed var(--label-3);
+}
+.pass-stub::before,
+.pass-stub::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  width: 7px;
+  height: 12px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  transition: box-shadow var(--duration) var(--ease);
+}
+.pass-stub::before {
+  left: -1px;
+  border-radius: 0 6px 6px 0;
+}
+.pass-stub::after {
+  right: -1px;
+  border-radius: 6px 0 0 6px;
+}
+.pass:hover .pass-stub::before,
+.pass:hover .pass-stub::after {
+  box-shadow: inset 0 0 0 1px var(--gray-8);
+}
+.pass.related .pass-stub::before,
+.pass.related .pass-stub::after {
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
+}
+.pass-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: calc(100% + 12px);
+  min-height: 28px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font-size: var(--fs-1);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.pass-link .mmark {
+  flex-shrink: 0;
+}
+.pass-link > span:not(.mmark) {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pass-link > .i:last-child {
+  flex-shrink: 0;
+  color: var(--label-3);
+  opacity: 0;
+  translate: -2px 0;
+  transition:
+    opacity var(--duration) var(--ease),
+    translate var(--duration) var(--ease);
+}
+.pass-link:not(:disabled):hover,
+.pass-link.matched {
+  background: var(--fill);
+}
+.pass-link.matched {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pass-link:not(:disabled):hover > .i:last-child,
+.pass-link.matched > .i:last-child {
+  opacity: 1;
+  translate: 0 0;
+}
+.pass-link.none,
+.pass-link.more {
+  color: var(--label-2);
+}
+.pass-link.none:not(:disabled):hover {
+  color: var(--label);
+}
+@media (max-width: 860px), (pointer: coarse) {
+  .pass-link,
+  .tile-bal {
+    min-height: 40px;
+  }
+}
+/* 卡面名字最多两行；写成两行时类型那行让位 */
+.paycard .pc-id > div {
+  max-height: 2.7em;
+  overflow: hidden;
+  font-size: 15px;
+}
+.paycard .pc-name {
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: normal;
+  text-wrap: balance;
+}
+/* 商城账户往往最多，凭证做窄一点，五个也排得进一行；同排撕线高度对齐 */
+.wallet-grid.store {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+@media (min-width: 681px) {
+  .pass-stub {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 54px;
+  }
+}
+@media (max-width: 680px) {
+  .shelf-h {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .shelf-h p {
+    order: 1;
+    flex: 1 0 100%;
+    margin: 0;
+  }
+  .shelf-h .icon-btn {
+    margin-left: auto;
+  }
+  .wallet-grid.tiles {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: 12px;
+  }
+}
+/* 手机一行两张卡：标志和卡组织一行，名字独占下一行，不再挤成几个字 */
+@media (max-width: 520px) {
+  .paycard:not(.sim) .pc-top {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 8px;
+  }
+  .paycard:not(.sim) .pc-id {
+    display: contents;
+  }
+  .paycard:not(.sim) .pc-id > :is(div, .ac-name) {
+    order: 1;
+    flex: 1 0 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pouch:hover .pouch-card:not(.none),
+  .pouch-card:hover,
+  .pouch-card.peek {
+    translate: none;
+  }
+  .pouch:active .pouch-body,
+  .pass:active {
+    scale: none;
+  }
+}
+
+/* ---------- 表单里写出整条支付路径 ---------- */
+.route-rail {
+  padding: 10px 14px 12px;
+  border-top: var(--hairline) solid var(--sep);
+}
+
+.layer-note {
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--fs-2);
+  color: var(--label-2);
+}
+
+/* ---------- 账户详情弹窗（MethodSheet）：复用详情标准 760px 宽与指标卡样式，不另起炉灶 ---------- */
+.wm-detail .wm-nowrap {
+  white-space: nowrap;
+}
+.wm-detail .runway {
+  margin-top: 12px;
+}
+.wm-detail .dt-meta .net-mark {
+  display: block;
+}
+.wm-detail .wm-parent-link {
+  font-size: var(--fs-2);
+  color: var(--label);
+}
+.wm-detail .wm-parent-link:hover {
+  color: var(--accent);
+}
+.wm-detail .wm-expiry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--sep);
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-detail .wm-expiry-row b {
+  color: var(--label);
+  font-weight: 600;
+}
+.wm-detail .wm-expiry-forfeit b {
+  color: var(--orange);
+}
+
+/*
+ * 资金链路：来源 → 当前账户 → 去向，和资金去向图同一个方向。
+ * 账户都不套盒子，只有当前账户有底；线从它分出去，每行自己画自己那一段，几行都接得上
+ */
+.wm-chain {
+  --link: var(--gray-9);
+  --link-w: 1.5px;
+  --link-r: 10px;
+  /* 线接在每行的哪个高度：单站在正中，前后相接的几站在最后一站的正中 */
+  --at: 50%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, auto);
+  grid-auto-columns: minmax(0, auto);
+  align-items: center;
+  /* 没有去向时靠左收拢，不把线拉到离名字很远的地方 */
+  justify-content: start;
+  margin-top: 10px;
+}
+.wm-chain > .down {
+  justify-self: stretch;
+}
+.wm-chain:has(> .down) {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+.wm-chain:has(> .up):has(> .down) {
+  grid-template-columns: minmax(0, auto) minmax(0, auto) minmax(210px, 1fr);
+}
+.wm-branch {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wm-branch li {
+  position: relative;
+}
+.wm-branch li.series,
+.wm-chain.serial > .up {
+  --at: calc(100% - 26px);
+}
+.wm-branch.up {
+  padding-right: 44px;
+}
+.wm-branch.down {
+  padding-left: 44px;
+}
+/* 横排的线；竖排另画一套，见下面的窄屏规则 */
+@container detail-body (min-width: 520.01px) {
+  /* 当前账户伸出来的一小段 */
+  .wm-branch::before {
+    content: '';
+    position: absolute;
+    top: calc(var(--at) - var(--link-w) / 2);
+    width: 18px;
+    border-top: var(--link-w) solid var(--link);
+  }
+  .wm-branch.up::before {
+    right: 0;
+  }
+  .wm-branch.down::before {
+    left: 0;
+  }
+  /* 分到每一行：第一行向下弯、最后一行向上弯，中间的行竖线穿过再横着接出去 */
+  .wm-branch li::before,
+  .wm-branch li:not(:first-child, :last-child)::after {
+    content: '';
+    position: absolute;
+    width: 24px;
+    border: 0 solid var(--link);
+  }
+  .wm-branch.up li::before,
+  .wm-branch.up li::after {
+    right: -26px;
+  }
+  .wm-branch.down li::before,
+  .wm-branch.down li::after {
+    left: -26px;
+  }
+  .wm-branch li::before {
+    top: 0;
+    bottom: 0;
+  }
+  .wm-branch li:first-child::before {
+    top: calc(var(--at) - var(--link-w) / 2);
+    border-top-width: var(--link-w);
+  }
+  .wm-branch li:last-child::before {
+    bottom: calc(100% - var(--at) - var(--link-w) / 2);
+    border-bottom-width: var(--link-w);
+  }
+  .wm-branch li:only-child::before {
+    bottom: auto;
+    border-bottom-width: 0;
+  }
+  .wm-branch li:not(:first-child, :last-child)::after {
+    top: calc(var(--at) - var(--link-w) / 2);
+    border-top-width: var(--link-w);
+  }
+  .wm-branch.down li:not(:only-child)::before {
+    border-left-width: var(--link-w);
+  }
+  .wm-branch.up li:not(:only-child)::before {
+    border-right-width: var(--link-w);
+  }
+  .wm-branch.down li:first-child:not(:only-child)::before {
+    border-top-left-radius: var(--link-r);
+  }
+  .wm-branch.down li:last-child:not(:only-child)::before {
+    border-bottom-left-radius: var(--link-r);
+  }
+  .wm-branch.up li:first-child:not(:only-child)::before {
+    border-top-right-radius: var(--link-r);
+  }
+  .wm-branch.up li:last-child:not(:only-child)::before {
+    border-bottom-right-radius: var(--link-r);
+  }
+  /* 前后相接的来源从最后一站汇入，当前账户与那一站对齐 */
+  .wm-chain.serial {
+    align-items: end;
+  }
+  .wm-chain.serial > .wm-branch {
+    margin-bottom: 4px;
+  }
+}
+.wm-node,
+.wm-node-cur {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+}
+.wm-node {
+  position: relative;
+  padding: 8px;
+  background: none;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wm-node.static,
+.wm-node:disabled {
+  cursor: default;
+}
+/* 没有箭头的行把箭头位置（8px 内距 + 10px 间距 + 18px 图标宽）空出来，金额列才和上面几行完全对齐 */
+.wm-node.static {
+  padding-right: 36px;
+}
+.wm-node:not(.static, :disabled):hover {
+  background: var(--hover);
+}
+.wm-node-cur {
+  padding: 12px 16px 12px 12px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+}
+/* 来源一栏左边和标题对齐；行内的箭头会和方向线混在一起，宽屏不放 */
+.wm-branch.up .wm-node {
+  margin-left: -8px;
+  width: calc(100% + 8px);
+}
+.wm-branch.up .wm-row-go {
+  display: none;
+}
+/* 去向一栏右边和标题栏对齐 */
+.wm-branch.down .wm-node {
+  width: calc(100% + 8px);
+}
+/* 来源里有卡时方形标志按卡宽居中，文字对齐，前后相接的竖线也压在同一条轴上 */
+.wm-branch.up:has(.acct-card) .wm-node-mark {
+  width: 42px;
+  justify-content: center;
+}
+.wm-node + .wm-node::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: calc(29px - var(--link-w) / 2);
+  height: 18px;
+  border-left: var(--link-w) solid var(--link);
+}
+.wm-node-mark {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.wm-node-mark.subs > .ico + .ico {
+  margin-left: -6px;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.wm-node-empty {
+  color: var(--label-2);
+}
+.wm-node-empty:not(:disabled):hover {
+  color: var(--label);
+}
+.wm-node .acct-text {
+  flex: 1;
+}
+.wm-node.static .acct-name {
+  white-space: nowrap;
+}
+.wm-node-amt {
+  flex-shrink: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-node-amt small {
+  font-weight: 400;
+  color: var(--label-2);
+}
+/* 余额不够时的备用账户：不是平时的来源，不接进主线，单独一行说清楚 */
+.wm-chain-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--sep);
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.wm-fb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wm-fb:hover {
+  background: var(--hover);
+}
+.wm-fb b {
+  font-weight: 600;
+}
+.wm-fb small {
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-fb > .i:last-child {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+/* 窄屏改成一棵竖着的树：当前账户在主干上，来源和去向各缩进一级 */
+@container detail-body (max-width: 520px) {
+  .wm-chain,
+  .wm-chain:has(> .down),
+  .wm-chain:has(> .up):has(> .down) {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wm-branch.up,
+  .wm-branch.down {
+    padding: 6px 0 6px 50px;
+  }
+  .wm-branch::before {
+    content: '';
+    position: absolute;
+    left: 32px;
+    height: 6px;
+    border-left: var(--link-w) solid var(--link);
+  }
+  .wm-branch.up::before {
+    bottom: 0;
+  }
+  .wm-branch.down::before {
+    top: 0;
+  }
+  .wm-branch li::before,
+  .wm-branch li::after {
+    content: '';
+    position: absolute;
+    left: -18px;
+    border: 0 solid var(--link);
+  }
+  .wm-branch li::before {
+    width: 18px;
+  }
+  .wm-branch.down li::before {
+    top: 0;
+    bottom: calc(100% - var(--at));
+    border-width: 0 0 var(--link-w) var(--link-w);
+    border-bottom-left-radius: var(--link-r);
+  }
+  .wm-branch.up li::before {
+    top: var(--at);
+    bottom: 0;
+    border-width: var(--link-w) 0 0 var(--link-w);
+    border-top-left-radius: var(--link-r);
+  }
+  .wm-branch.down li:not(:last-child)::after,
+  .wm-branch.up li:not(:first-child)::after {
+    top: 0;
+    bottom: 0;
+    border-left-width: var(--link-w);
+  }
+  .wm-branch.up .wm-node {
+    margin-left: 0;
+  }
+  .wm-branch.up .wm-row-go {
+    display: block;
+  }
+  .wm-node-cur .wm-node-mark {
+    width: 42px;
+    justify-content: center;
+  }
+}
+
+/*
+ * 余额、扣款推演、关联订阅共用一种行：左边图标，名字下面一行小字，右边数字；
+ * 行间细线从文字开始，图标下面不画
+ */
+.wm-pockets-list,
+.wm-proj-list,
+.wm-subs-list {
+  margin: 6px -8px -8px;
+}
+.wm-pockets-list,
+.wm-subs-list {
+  display: flex;
+  flex-direction: column;
+}
+.wm-proj-row,
+.wm-sub-row,
+.wm-pocket-main {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+:is(.wm-proj-row, .wm-sub-row, .wm-pocket-main):hover {
+  background: var(--hover);
+}
+.wm-proj-row + .wm-proj-row::before,
+.wm-sub-row + .wm-sub-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 52px;
+  right: 8px;
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wm-row-main b {
+  min-width: 0;
+  font-weight: 500;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wm-row-top > .dt-badge {
+  flex-shrink: 0;
+}
+.wm-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  font-size: var(--fs-1);
+  line-height: 16px;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-row-meta .short {
+  font-weight: 500;
+  color: var(--red);
+}
+.wm-row-go {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+
+/* 钱包里的余额：续航条压在整行下面 */
+.wm-pocket-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wm-pocket-item + .wm-pocket-item {
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-pocket-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 10px;
+}
+.wm-pocket-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-pocket-val > b {
+  font-weight: 600;
+  line-height: 18px;
+}
+.wm-pocket-val > small {
+  line-height: 16px;
+  color: var(--label-2);
+}
+.wm-pocket-val > small.low {
+  color: var(--orange);
+}
+.wm-pocket-val > small.out {
+  color: var(--red);
+}
+.wm-mini-track {
+  grid-column: 1 / -1;
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  overflow: hidden;
+}
+.wm-mini-track i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: var(--green-9);
+}
+.wm-mini-track.low i {
+  background: var(--orange-9);
+}
+.wm-mini-track.out i {
+  background: var(--red-9);
+}
+.wm-pocket-spacer {
+  width: var(--icon-button-size);
+  flex-shrink: 0;
+}
+.wm-pocket-add {
+  margin-top: 12px;
+}
+.wm-pockets-list + .wm-pocket-add {
+  margin-top: 16px;
+}
+.wm-detail .wm-empty-hint {
+  margin-top: 8px;
+  font-size: var(--fs-1);
+}
+
+/* 扣款推演：金额、余额两列在各行之间对齐，标题只写一次 */
+.wm-proj-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 12px;
+}
+.wm-proj-head,
+.wm-proj-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.wm-proj-head {
+  padding: 0 8px;
+  font-size: var(--fs-1);
+  line-height: 16px;
+  color: var(--label-2);
+  text-align: right;
+}
+.wm-proj-head > span:first-child {
+  grid-column: 3;
+}
+.wm-proj-amt,
+.wm-proj-bal {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-proj-amt {
+  color: var(--label-2);
+}
+.wm-proj-bal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 84px;
+}
+.wm-proj-bal small {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  font-weight: 400;
+  color: var(--label-2);
+}
+.wm-proj-bal b {
+  font-weight: 600;
+}
+.wm-detail .wm-proj-foot {
+  margin-top: 16px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+@container detail-body (max-width: 520px) {
+  /* 金额和余额上下叠放并与左侧两行文字基线对齐；没有了列标题，余额前写明是余额 */
+  .wm-proj-list {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .wm-proj-head {
+    display: none;
+  }
+  .wm-proj-row > :is(.ico, .wm-row-main) {
+    grid-row: 1 / 3;
+  }
+  .wm-proj-row {
+    row-gap: 2px;
+  }
+  .wm-proj-amt,
+  .wm-proj-bal {
+    grid-column: 3;
+  }
+  .wm-proj-amt {
+    align-self: end;
+    line-height: 18px;
+  }
+  .wm-proj-bal {
+    align-self: start;
+    min-width: 0;
+    font-size: var(--fs-1);
+    line-height: 16px;
+  }
+  .wm-proj-bal small {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+
+/* 关联订阅 */
+.wm-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wm-sub-row.stopped {
+  opacity: 0.55;
+}
+.wm-sub-price {
+  flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-sub-price b {
+  font-weight: 600;
+}
+.wm-sub-price small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.wm-detail .wm-notes {
+  margin-top: 8px;
+  font-size: var(--fs-2);
+  color: var(--label-2);
+  white-space: pre-wrap;
+  line-height: 1.6;
+}

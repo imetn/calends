@@ -7,6 +7,7 @@ import { transformSync } from 'oxc-transform-react';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { tooltipPlacement, tooltipPosition } from '../app/src/components/tooltip-position.ts';
+import * as paymentChain from '../shared/payment-chain.ts';
 
 const root = new URL('../app/src/', import.meta.url);
 const sources = [];
@@ -55,6 +56,7 @@ test('SIM and bank faces render identical chips with independent gradient IDs', 
     'methodRegion',
     'fmtPhone',
     'copyParts',
+    'unbreakable',
     `${compiled.code}; return CardFace;`,
   )(
     React,
@@ -67,6 +69,7 @@ test('SIM and bank faces render identical chips with independent gradient IDs', 
     ['debit', 'credit', 'crypto'],
     () => null,
     () => 'US',
+    (s) => s,
     (s) => s,
     (s) => s,
   );
@@ -130,7 +133,8 @@ test('payment method picker filters names by pinyin and keeps currency code matc
   const { loadSearch, searchIndex, matchText } = await import('../app/src/search.ts');
   await loadSearch('zh-CN');
   const [, ast, source] = sources.find(([file]) => file === 'components/MethodPicker.tsx');
-  const compiled = transformSync('MethodPicker.tsx', source.slice(...functionRange(ast, 'MethodPicker')), {
+  const parts = ['ChoicePicker', 'MethodPicker'].map((name) => source.slice(...functionRange(ast, name))).join('\n');
+  const compiled = transformSync('MethodPicker.tsx', parts, {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
@@ -145,6 +149,7 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     'React',
     'useState',
     'useRef',
+    'useLayoutEffect',
     'useTextSearch',
     't',
     'KIND_LABEL',
@@ -152,11 +157,17 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     'MethodMark',
     'Pop',
     'touchFirst',
+    'isSubPocket',
+    'parentWalletOf',
+    'kindNote',
+    'accountLayers',
+    'subPocketsOf',
     `${compiled.code}; return MethodPicker;`,
   )(
     React,
     () => [cursor++ === 0 ? true : query, () => {}],
     () => ({ current: null }),
+    () => {},
     (texts) => {
       const indexes = new Map(texts.map((text) => [text, searchIndex(text, 'zh-CN')]));
       return (key, text) => matchText(key, indexes.get(text), 'zh-CN');
@@ -167,6 +178,11 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     () => null,
     ({ children }) => React.createElement('div', null, children),
     () => false,
+    () => false,
+    () => undefined,
+    () => null,
+    (accounts) => [{ layer: 'fund', accounts }],
+    () => [],
   );
   for (const [key, expected, excluded] of [
     ['zsyh', '招商银行', '土耳其钱包'],
@@ -393,6 +409,7 @@ async function priceEditorHarness() {
     ...billing,
     ...phases,
     ...keyboard,
+    ...paymentChain,
     React,
     t,
     useState(initial) {
@@ -799,7 +816,8 @@ test('remaining CSS transitions use 250ms ease-out and only physical cards lift 
   for (const [file, css] of styleSources.map(([f, c]) => [f, withoutWallet(c)])) {
     for (const [selector, body] of leafRules(css)) {
       for (const [, value] of body.matchAll(/transition:\s*([^;]+);/g)) {
-        if (value.startsWith('none')) continue;
+        // Sortable wallet tiles animate nothing but dnd-kit's own translate.
+        if (value.startsWith('none') || value === 'var(--sort-t, translate 0s)') continue;
         // The phone dock's More arc is the one choreographed motion: springs, sweeps and staggered delays.
         if (/^\.(?:dock(?:-bar|-more)?|arc(?:-scrim|-slot|-item)?)(?![\w-])/.test(selector.trim()) && !selector.includes(':hover')) continue;
         // dnd-kit owns only translate timing; card transform/shadow still use the shared transition.
@@ -877,9 +895,12 @@ test('copy separates facts into elements and preserves punctuation in user names
 
 test('wallet card face and card sheet count the same live subscriptions', () => {
   const [, , source] = sources.find(([file]) => file === 'views/Wallet.tsx');
-  // 卡面「N 个订阅」与详情「关联订阅 N」同一口径：都只数这张卡正在付的
-  assert.match(source, /const liveHere = live\.filter\(\(s\) => paysWith\(s, m, today\)\)/);
-  assert.match(source, /t\('wallet\.sheet\.linked', \{ count: liveSubs\(state, today\)\.filter\(\(s\) => paysWith\(s, m, today\)\)\.length \}\)/);
+  // 卡面「每月约扣」「N 个订阅」与详情「关联订阅 N」同一口径：只数钱从这个账户（含它里面的余额）出的；
+  // 只是经过、实际由别处扣的在详情里另列一组，两组都不把已停用的算进数量
+  assert.match(source, /const count = new Set\(rows\.filter\(\(x\) => paysFrom\(x\.route, ids, runways\)\)\.map\(\(x\) => x\.item\.sub\.id\)\)\.size/);
+  assert.match(source, /const pays = \(s: Subscription\) => paysFrom\(routeOf\(s\), ids, runways\)/);
+  assert.match(source, /t\('wallet\.sheet\.linked', \{ count: subs\.filter\(\(s\) => pays\(s\) && !stopped\(s\)\)\.length \}\)/);
+  assert.match(source, /t\('wallet\.sheet\.passing', \{ count: subs\.filter\(\(s\) => !pays\(s\) && !stopped\(s\)\)\.length \}\)/);
   // 没设余额的卡也按卡的币种写每月支出，与角上的币种一致
   assert.match(source, /<FxAmount total=\{monthly\} direction=\{-1\} ccy=\{m\.currency\} \/>/);
 });
@@ -1208,8 +1229,9 @@ test('single-series charts share the monochrome chart ink and keep readable data
 });
 
 test('physical wallet cards keep bounded pointer tilt and reflection without taking over sort translation', () => {
-  const [, ast, source] = sources.find(([file]) => file === 'views/Wallet.tsx');
-  const result = transformSync('SortableCard.tsx', source.slice(...functionRange(ast, 'SortableCard')), {
+  const [, , source] = sources.find(([file]) => file === 'views/wallet/Layers.tsx');
+  // The card shares its sort and tilt helpers with the module, so compile the whole file minus its imports.
+  const result = transformSync('Layers.tsx', source.replace(/^import[^;]*;\n/gm, '').replace(/^export /gm, ''), {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
@@ -1217,14 +1239,12 @@ test('physical wallet cards keep bounded pointer tilt and reflection without tak
   assert.equal(result.fatal, false);
   let dragging = false;
   const useSortable = () => ({ attributes: {}, listeners: {}, transform: { x: 24, y: 16 }, transition: 'transform 200ms ease', isDragging: dragging });
-  const Card = new Function('React', 'useSortable', 'faceClass', 'paletteColor', 'KIND_BG', `${result.code}; return SortableCard;`)(
-    React,
-    useSortable,
-    () => '',
-    (_, fallback) => fallback,
-    { debit: 'neutral' },
-  );
-  const props = { m: { id: 'fictional-card', kind: 'debit' }, onOpen() {}, children: null };
+  const FundCard = new Function('React', 'useSortable', 'faceClass', 'KIND_BG', `${result.code}; return FundCard;`)(React, useSortable, () => '', {
+    debit: 'neutral',
+  });
+  // The slot only traces related accounts; the physical card is the button inside it.
+  const Card = (props) => FundCard(props).props.children;
+  const props = { m: { id: 'fictional-card', kind: 'debit' }, trace: { related: false, onHover() {} }, onOpen() {}, children: null };
   const card = Card(props);
   assert.equal(card.props.style.translate, '24px 16px');
   assert.equal(card.props.style['--sort-t'], 'translate 200ms ease');
@@ -1265,7 +1285,7 @@ test('wallet cards keep the main-branch physical-card design with pointer tilt a
   assert.match(bodies('.paycard::after'), /var\(--mx, 50%\) var\(--my, 50%\)/);
   assert.match(bodies('.paycard:hover::after'), /opacity: 1/);
   assert.match(bodies('.wallet-grid.dragging .paycard::after'), /opacity: 0/);
-  const wallet = sources.find(([file]) => file === 'views/Wallet.tsx')[2];
+  const wallet = sources.find(([file]) => file === 'views/wallet/Layers.tsx')[2];
   assert.match(wallet, /'--card-bg': m\.color \|\| KIND_BG\[m\.kind\]/);
   assert.match(wallet, /setProperty\('--rx'/);
   assert.match(wallet, /setProperty\('--mx'/);
@@ -1273,7 +1293,7 @@ test('wallet cards keep the main-branch physical-card design with pointer tilt a
   const face = sources.find(([file]) => file === 'components/PayCardFace.tsx')[2];
   assert.match(face, /function CardChip\(\)/);
   assert.match(face, /'M20\.6 8\.6H27\.4L31\.7 13V36H16\.3V13Z'/);
-  assert.match(wallet, /from '\.\.\/components\/PayCardFace\.tsx'/);
+  assert.match(wallet, /from '\.\.\/\.\.\/components\/PayCardFace\.tsx'/);
 });
 
 test('connection terminals keep theme-independent dark surfaces and light text', () => {
@@ -1753,9 +1773,31 @@ test('弹窗里的支付方式弹层自己选方向并限高，翻上去也不�
   assert.match(pop, /closest\('\.sheet-dlg'\)\?\.querySelector\('\.sheet-head'\)/);
   assert.match(pop, /shouldFlip=\{!fit\}/);
   const mp = readFileSync(new URL('components/MethodPicker.tsx', root), 'utf8');
-  assert.match(mp, /setFit\(fitBelowSheetHead\(btn\.current, 420\)\)/);
-  assert.match(mp, /maxHeight=\{fit\?\.maxHeight\}/);
+  assert.match(mp, /setFit\(fitBelowSheetHead\(btn\.current, 420, \{ need: contentHeight\(choices\), width: 280 \}\)\)/);
+  assert.match(mp, /maxHeight=\{fit\?\.maxHeight\} offset=\{fit\?\.offset\}/);
   assert.match(rulesFor('.pop-shell > .dp-pop.fit:not(.mobile)'), /max-height:\s*inherit/);
+});
+
+test('弹窗矮到上下都放不下时，支付方式弹层放到弹窗右侧，不盖住底部按钮', () => {
+  const [, ast, source] = sources.find(([file]) => file === 'components/Pop.tsx');
+  const code = source.slice(...functionRange(ast, 'fitBelowSheetHead')).replace(/^export /, '');
+  const compiled = transformSync('Pop.tsx', code, { lang: 'tsx', reactCompiler: false }).code;
+  const fitIn = (view, trigger, { head, foot, right }) => {
+    const box = (r) => ({ getBoundingClientRect: () => r });
+    const dlg = { ...box({ right }), querySelector: (s) => (s === '.sheet-head' ? box({ bottom: head }) : box({ top: foot })) };
+    const fit = new Function('window', 'OFFSET', 'PADDING', `${compiled}; return fitBelowSheetHead;`)(view, 6, 12);
+    return fit({ ...box(trigger), closest: () => dlg }, 420, { need: 360, width: 280 });
+  };
+  const view = { innerWidth: 1440, innerHeight: 900 };
+  // 弹窗够高：照旧朝下，且不越过底栏
+  assert.deepEqual(fitIn(view, { top: 200, bottom: 240, right: 900 }, { head: 120, foot: 700, right: 960 }), { placement: 'bottom end', maxHeight: 360 });
+  // 弹窗矮：放到弹窗右缘之外，高度够放下全部选项
+  const side = fitIn(view, { top: 450, bottom: 490, right: 900 }, { head: 350, foot: 560, right: 960 });
+  assert.deepEqual(side, { placement: 'right top', maxHeight: 360, offset: 66 });
+  // 右侧没有地方：仍留在视口内
+  const tight = fitIn({ innerWidth: 1000, innerHeight: 900 }, { top: 450, bottom: 490, right: 900 }, { head: 350, foot: 560, right: 960 });
+  assert.equal(tight.placement, 'bottom end');
+  assert.ok(490 + 6 + tight.maxHeight <= 900);
 });
 
 test('合租成员行的欠款缺汇率时写出原币部分，不悄悄少算', () => {

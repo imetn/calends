@@ -42,7 +42,9 @@
     "region": "Region",
     "period": "Zeitraum",
     "present": "heute",
-    "endedUnknown": "Beendet; Datum unbekannt"
+    "endedUnknown": "Beendet; Datum unbekannt",
+    "routeHistory": "Änderungen",
+    "changeRoute": "Zahlungsmethode wechseln"
   },
   "up": {
     "planned": "Geplante Änderung\nnicht bestätigt",
@@ -376,5 +378,17 @@
   "priceChange": {
     "title": "Geplante Preisänderung",
     "impact": "Unterschied"
+  },
+  "pay": {
+    "title": "Zahlungskette",
+    "setMethod": "Zahlungsmethode festlegen",
+    "shortAlert": "Guthaben auf {name} ({balance}) reicht nicht für {amount} am {date}",
+    "shortNext": "Guthaben reicht nicht für {amount} am {date}",
+    "coversNext": "Guthaben deckt die nächste Abbuchung",
+    "openAccount": "Konto ansehen",
+    "needTotal": "Konto braucht {amount} in 30 Tg.",
+    "current": "Aktuell",
+    "spillsNext": "Guthaben zu niedrig, Abbuchung am {date} erfolgt von {card}",
+    "qualified": "{name}: {text}"
   }
 }

@@ -520,6 +520,8 @@ scenario('one trial plus final bonus draft records 23 monthly charges and no cha
 
 scenario('every supported update field is previewed, confirmed and re-read through HTTP', async ({ api, get, put, save, draft, apply }) => {
   await api('methods/card', 'PUT', { id: 'card', name: 'Demo Wallet', currency: 'USD', kind: 'credit' });
+  await api('methods/store', 'PUT', { id: 'store', name: 'Demo Store', currency: 'USD', kind: 'appstore' });
+  await api('methods/wallet', 'PUT', { id: 'wallet', name: 'Demo Pay', currency: 'USD', kind: 'wechat' });
   await put('parent');
   await save('save_category', { action: 'create', set: { name: 'Learning', icon: 'wrench', color: '#123456' } });
   const fields = {
@@ -533,6 +535,8 @@ scenario('every supported update field is previewed, confirmed and re-read throu
     account: 'someone@example.test',
     notes: 'check one field',
     method: 'card',
+    via_method: 'wallet',
+    funding_method: 'card',
     region: 'CA',
     billing: 'postpaid',
     renewal: 'manual',
@@ -554,6 +558,8 @@ scenario('every supported update field is previewed, confirmed and re-read throu
   };
   const mapping = {
     method: 'methodId',
+    via_method: 'viaMethodId',
+    funding_method: 'fundingMethodId',
     show_on_public: 'showOnPublic',
     manage_url: 'manageUrl',
     remind_days: 'remindDays',
@@ -561,6 +567,8 @@ scenario('every supported update field is previewed, confirmed and re-read throu
     trial_end: 'trialEnd',
   };
   const initial = {
+    via_method: { methodId: 'store', fundingMethodId: 'card' },
+    funding_method: { methodId: 'store' },
     trial_end: { status: 'trial', trialEnd: '2025-02-01' },
     perk_patch: { perks: [{ id: 'linked', name: 'Extra' }] },
     settledBefore: { settlement: 'separate', settledBefore: start },

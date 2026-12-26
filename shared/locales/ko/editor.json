@@ -115,7 +115,16 @@
     "renewal": "갱신 방식",
     "originalDue": "기존 날짜",
     "alignedDue": "시작일 기준",
-    "manualDue": "현재 만료일"
+    "manualDue": "현재 만료일",
+    "source": "출금처",
+    "sourceOwn": "계정 잔액",
+    "sourceNone": "지정 안 함",
+    "sourceVia": "{name} 경유",
+    "via": "경유",
+    "routeWhen": "변경 적용",
+    "routeSince": "특정일부터",
+    "routeFix": "기록 정정",
+    "routeHint": "이전 결제는 기존 결제 수단에 그대로 남습니다."
   },
   "share": {
     "none": "나만 사용",

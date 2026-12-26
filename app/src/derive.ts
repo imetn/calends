@@ -59,6 +59,9 @@ export const KIND_LABEL: Record<MethodKind, string> = {
   get paypal() {
     return t('list.kind.paypal');
   },
+  get applepay() {
+    return t('list.kind.applepay');
+  },
   get appstore() {
     return t('list.kind.appstore');
   },
@@ -89,6 +92,7 @@ export const KIND_BG: Record<MethodKind, string> = {
   alipay: '#1677ff',
   wechat: '#07c160',
   paypal: '#003087',
+  applepay: 'linear-gradient(135deg,#1d1d21,#0a0a0c)',
   appstore: 'linear-gradient(135deg,#fbfbfd,#e4e4e8)',
   googleplay: '#ffffff',
   giftcard: 'linear-gradient(135deg,#f08a4b,#d4532b)',
@@ -153,6 +157,7 @@ interface Brand {
 }
 export const BRANDS: Brand[] = [
   { key: 'appstore', name: 'App Store', logo: base(METHOD_BRAND_LOGO.appstore!), kinds: ['appstore'] },
+  { key: 'applepay', name: 'Apple Pay', logo: base(METHOD_BRAND_LOGO.applepay!), kinds: ['applepay'], onColor: true },
   { key: 'googleplay', name: 'Google Play', logo: base(METHOD_BRAND_LOGO.googleplay!), kinds: ['googleplay'] },
   { key: 'paypal', name: 'PayPal', logo: base(METHOD_BRAND_LOGO.paypal!), kinds: ['paypal'], onColor: true },
   {

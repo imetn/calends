@@ -28,7 +28,14 @@
     "periods": {
       "other": "결제 {count}건"
     },
-    "projFoot": "이후 결제는 감당할 수 없습니다. {amount}을(를) 충전하면 1년간 충분합니다."
+    "projFoot": "이후 결제는 감당할 수 없습니다. {amount}을(를) 충전하면 1년간 충분합니다.",
+    "depletes": "잔액은 {date}({rel}) {name} 결제까지 충분하며, 이후에는 {card}에서 결제됩니다.",
+    "depletesShort": "{date}부터 {card}에서 결제",
+    "splitNote": "잔액에서 {covered}",
+    "spillToNote": "잔액 소진, 차액 {amount}은 {card}에서",
+    "skipsWhole": "{date}({rel}) {name} 결제가 잔액을 초과해 전액 {card}에서 결제되고 잔액은 그대로 남습니다.",
+    "viaTag": "{name} 경유",
+    "skipsWholeShort": "{date} {name} 결제만 {card}로 전환"
   },
   "card": {
     "cashback": "{pct}% 적립",
@@ -43,7 +50,8 @@
     },
     "low": "부족",
     "enough": "충분",
-    "noBalance": "잔액 미설정"
+    "noBalance": "잔액 미설정",
+    "from": "{name}에서 출금"
   },
   "sheet": {
     "topup": "충전 / 잔액 조정",
@@ -54,8 +62,22 @@
     "projection": "예정된 결제",
     "forfeit": "만료 시 소멸",
     "linked": "연결된 구독\n{count}",
+    "passing": "여기를 거쳐 다른 곳에서 결제\n{count}",
     "none": "없음",
-    "notes": "메모"
+    "notes": "메모",
+    "monthlyThrough": "월 경유액",
+    "yearlyEst": "연간 예상",
+    "chain": "결제 경로",
+    "upstream": "출금 원본",
+    "downstream": "연결된 대상",
+    "directSubs": "직접 결제 {count}개",
+    "bindSource": "출금 수단 연결",
+    "runway": "잔액 유지",
+    "allDirect": "모두 직접 결제",
+    "directVia": "직접 {direct}건, 경유 {via}건",
+    "allVia": "모두 경유 결제",
+    "batchChange": "일괄 변경",
+    "pocketBalance": "지갑 잔액"
   },
   "topup": {
     "toastAdd": "충전을 기록했습니다",
@@ -124,7 +146,13 @@
       "other": "{count}일 전"
     },
     "lowAlertAria": "잔액 알림",
-    "notes": "메모"
+    "notes": "메모",
+    "sourceFoot": "새 구독이 이 결제 수단을 쓰면 자동으로 채워집니다. 구독마다 다른 출금처를 고를 수 있습니다.",
+    "shortfallMode": "잔액이 부족할 때",
+    "shortfallSplit": "차액만",
+    "shortfallWhole": "전액",
+    "shortfallFoot": "‘차액만’은 잔액을 먼저 쓰고 모자란 만큼 출금처에서 결제합니다. ‘전액’은 잔액을 그대로 두고 전부 출금처에서 결제합니다.",
+    "syncSubs": "사용 중인 구독 {count}개도 함께 변경"
   },
   "logo": {
     "uploaded": "업로드됨",
@@ -143,6 +171,65 @@
     "isDefault": "새 구독의 기본 결제 수단입니다.",
     "moveTo": "참조 이동 대상",
     "clear": "비우기(결제 수단 없음)",
-    "clearHint": "이를 쓰는 플랜은 결제 수단이 없어지고, 여기에 기록된 결제는 해당 플랜을 따릅니다. 이를 포함한 분할 결제는 더 이상 분할되지 않습니다."
+    "clearHint": "이를 쓰는 플랜은 결제 수단이 없어지고, 여기에 기록된 결제는 해당 플랜을 따릅니다. 이를 포함한 분할 결제는 더 이상 분할되지 않습니다.",
+    "usedAsFunding": "구독 {count}개가 다른 결제 수단을 거쳐 여기에서 결제됩니다.",
+    "usedAsDefaultFunding": "결제 수단 {count}개가 평소 여기에서 출금됩니다."
+  },
+  "layer": {
+    "label": "계층",
+    "fund": "자금 계정",
+    "fundNote": "돈이 실제로 있는 곳",
+    "wallet": "결제 지갑",
+    "walletNote": "잔액을 보유하거나 자금 계정에 연결할 수 있습니다",
+    "store": "스토어 계정",
+    "storeNote": "잔액을 보유하거나 지갑 또는 자금 계정에 연결할 수 있습니다",
+    "add": "{layer} 추가",
+    "unbound": "연결된 출금처 없음",
+    "boundBy": "여기에 연결된 계정"
+  },
+  "flow": {
+    "title": "자금 흐름",
+    "hint": "띠가 굵을수록 매월 결제액이 큽니다. 색은 최종적으로 결제하는 계정이고, 빗금은 잔액이 부족하다는 뜻입니다.\n마우스를 올리거나 탭하면 전체 경로를 볼 수 있습니다.",
+    "accounts": "결제 계정 {count}개",
+    "through": "경유",
+    "share": "전체의 {pct}%",
+    "subs": "구독",
+    "idle": "아직 사용하지 않음",
+    "need": "30일 안에 {amount} 필요",
+    "short": "{date}부터 부족",
+    "ownFirst": "잔액 {amount} 먼저"
+  },
+  "rebind": {
+    "title": "출금처 변경",
+    "target": "변경할 출금처",
+    "updateDefault": "앞으로 {name}은(는) 여기에서 출금",
+    "updateChannels": "평소 여기에서 출금되는 결제 수단 {count}개도 변경",
+    "subs": "변경할 구독\n{count}",
+    "none": "사용 중인 구독이 없습니다",
+    "submit": "구독 {count}개 변경",
+    "saved": "구독 {count}개를 변경했습니다"
+  },
+  "pocket": {
+    "group": "지갑 속 잔액",
+    "parent": "소속 지갑",
+    "standalone": "지갑에 속하지 않음",
+    "role": "유형",
+    "fallback": "부족하면 출금할 곳",
+    "fallbackHint": "부족하면 {card}에서",
+    "emptyHint": "WeChat 잔액, Mini Fund처럼 따로 관리하는 잔액을 추가하세요. 연결된 은행 카드는 별도 카드로 등록한 뒤 출금처로 지정하세요.",
+    "addCustom": "기타 잔액",
+    "titleNew": "{parent}에 잔액 추가",
+    "roleStored": "선불 잔액",
+    "roleCredit": "신용 한도",
+    "preset": {
+      "wechatCash": "위챗 잔액",
+      "wechatMiniFund": "링첸퉁",
+      "wechatFenfu": "펀푸",
+      "alipayBalance": "알리페이 잔액",
+      "alipayYuebao": "위어바오",
+      "alipayHuabei": "화베이",
+      "paypalBalance": "PayPal 잔액",
+      "paypalCredit": "PayPal Credit"
+    }
   }
 }

@@ -42,7 +42,9 @@
     "region": "Khu vực",
     "period": "Thời gian",
     "present": "nay",
-    "endedUnknown": "Đã kết thúc; chưa rõ ngày"
+    "endedUnknown": "Đã kết thúc; chưa rõ ngày",
+    "routeHistory": "Lịch sử thay đổi",
+    "changeRoute": "Đổi phương thức thanh toán"
   },
   "up": {
     "planned": "Dự định thay đổi\nchưa xác nhận",
@@ -355,5 +357,17 @@
   "priceChange": {
     "title": "Thay đổi giá sắp tới",
     "impact": "Chênh lệch"
+  },
+  "pay": {
+    "title": "Chuỗi thanh toán",
+    "setMethod": "Chọn phương thức thanh toán",
+    "shortAlert": "Số dư {name} ({balance}) không đủ cho {amount} vào {date}",
+    "shortNext": "Số dư không đủ cho {amount} vào {date}",
+    "coversNext": "Số dư đủ cho kỳ tới",
+    "openAccount": "Xem tài khoản",
+    "needTotal": "Tài khoản cần bổ sung {amount} trong 30 ngày",
+    "current": "Hiện tại",
+    "spillsNext": "Số dư không đủ, kỳ {date} chuyển sang {card}",
+    "qualified": "{name}: {text}"
   }
 }

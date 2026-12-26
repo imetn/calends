@@ -162,7 +162,8 @@
     "prepaid": "Store balance",
     "phone": "Mobile credit",
     "crypto": "Crypto card",
-    "other": "Other"
+    "other": "Other",
+    "applepay": "Apple Pay"
   },
   "publicMethod": "{kind}\n{region}",
   "channel": {

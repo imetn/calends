@@ -115,7 +115,16 @@
     "renewal": "更新方式",
     "originalDue": "元の日付",
     "alignedDue": "開始日基準",
-    "manualDue": "現在の期限"
+    "manualDue": "現在の期限",
+    "source": "引き落とし元",
+    "sourceOwn": "アカウント残高",
+    "sourceNone": "未指定",
+    "sourceVia": "{name} 経由",
+    "via": "経由",
+    "routeWhen": "変更の適用",
+    "routeSince": "指定日から",
+    "routeFix": "記録を訂正",
+    "routeHint": "それ以前の支払いは元の支払い方法のまま残ります。"
   },
   "share": {
     "none": "自分だけ",

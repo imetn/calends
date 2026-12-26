@@ -45,7 +45,7 @@ const PluginSurface = lazy(() => import('../plugins/surfaces.tsx').then((m) => (
 export function Carpool({ state, today, onOpen }: { state: AppState; today: string; onOpen: (s: Subscription) => void }) {
   const base = state.settings.baseCurrency;
   const add = () => {
-    const draft = newSub(today, state.settings.defaultMethodId, base);
+    const draft = newSub(today, state.settings.defaultMethodId, base, state.methods);
     window.dispatchEvent(new CustomEvent('ledger:add', { detail: { ...draft, share: { role: 'owner', seats: defaultSeats(draft.name), members: [] } } }));
   };
   const [colsRef, colsWidth] = useWidth();

@@ -19,7 +19,7 @@ import {
   memberCollection,
   memberBillMonths,
   priceAt,
-  runwayFor,
+  runwaysFor,
   todayIn,
   totals,
   chargeMethodId,
@@ -91,7 +91,7 @@ function balanceNote(r: Runway, m: PaymentMethod, today: string): string {
   const note = {
     date: cnDate(short.date),
     sub: short.sub.name,
-    amount: money(short.amount, short.currency),
+    amount: r.shortfallAmount != null && chargeMethodId(short) !== m.id ? money(r.shortfallAmount, m.currency) : money(short.amount, short.currency),
     left: money(left, m.currency),
   };
   if (left < 0) return t('notify.balance.subOver', note);
@@ -298,8 +298,9 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
     }
   }
 
+  const runways = runwaysFor(state, today);
   for (const m of state.methods) {
-    const r = runwayFor(m, state, today);
+    const r = runways.get(m.id);
     const lead = m.lowRunwayDays ?? 30;
     // 余额到期作废：和不足提醒同一组提前天数
     const left = r?.expiring && r.expiring.date >= today ? diffDays(today, r.expiring.date) : -1;

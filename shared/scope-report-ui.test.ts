@@ -16,6 +16,7 @@ import { t as tr } from './i18n.ts';
 import { waterfallDomain } from './chart-data.ts';
 import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
+import * as paymentChain from './payment-chain.ts';
 import * as bundle from './bundle.ts';
 import * as perks from './perks.ts';
 import * as format from './format.ts';
@@ -113,6 +114,7 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     shouldGroupYears,
     canUseSingleKey,
     ...billing,
+    ...paymentChain,
     ...bundle,
     ...perks,
     detailHistoryEnd,
@@ -2732,6 +2734,7 @@ test('分开记的年付预缴三年后仍可在记账表单选择下一期', as
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),
@@ -2773,6 +2776,7 @@ test('日付表单输入超大金额时限定预览数量且保留原金额', as
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),
@@ -2817,6 +2821,7 @@ test('一起记模式输入大额提前续费时不显示分开记 120 期预览
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),
@@ -2856,6 +2861,7 @@ test('卡与套餐币种不同时，扣款表单以卡上实扣为主输入，�
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => state,
@@ -2914,6 +2920,7 @@ test('卡上实扣一行隐藏时（失败、调整等类型）不写入看不�
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     Picker: 'Picker',
     ConfirmButton: 'ConfirmButton',
@@ -2980,6 +2987,7 @@ test('转让和扣款删除通过胶囊执行，保留同日其他记录且不�
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),

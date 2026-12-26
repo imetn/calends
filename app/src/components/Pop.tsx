@@ -32,8 +32,14 @@ const PADDING = 8;
 /**
  * 可滚动的弹层在弹窗里自己选上下方向：上方只算到弹窗标题栏下沿，翻上去也不会盖住标题和关闭按钮。
  * 下方放得下最大高度、或比上方宽裕就朝下，否则朝上；高度收到所选一侧放得下的范围。
+ * need 是内容的完整高度、width 是弹层宽度：弹窗较矮、上下都放不进标题栏与底栏之间时，改放到弹窗右侧，
+ * 不盖住底部的取消、保存；右侧也没有地方才照上面的规则朝下或朝上。
  */
-export function fitBelowSheetHead(trigger: HTMLElement | null, max: number) {
+export function fitBelowSheetHead(
+  trigger: HTMLElement | null,
+  max: number,
+  { need, width }: { need?: number; width?: number } = {},
+): { placement: 'bottom end' | 'top end' | 'right top' | 'right bottom'; maxHeight: number; offset?: number } {
   if (!trigger) return { placement: 'bottom end' as const, maxHeight: max };
   const rect = trigger.getBoundingClientRect();
   const head = trigger.closest('.sheet-dlg')?.querySelector('.sheet-head');
@@ -41,6 +47,20 @@ export function fitBelowSheetHead(trigger: HTMLElement | null, max: number) {
   const viewport = window.visualViewport?.height ?? window.innerHeight;
   const below = viewport - rect.bottom - OFFSET - PADDING;
   const above = rect.top - top - OFFSET - PADDING;
+  const foot = trigger.closest('.sheet-dlg')?.querySelector('.sheet-foot');
+  if (foot && need && width) {
+    const want = Math.min(need, max);
+    const inside = foot.getBoundingClientRect().top - rect.bottom - OFFSET - PADDING;
+    if (inside >= want) return { placement: 'bottom end', maxHeight: want };
+    if (above >= want) return { placement: 'top end', maxHeight: want };
+    const edge = trigger.closest('.sheet-dlg')!.getBoundingClientRect().right;
+    if (window.innerWidth - edge - OFFSET - PADDING >= width) {
+      const down = viewport - rect.top - PADDING;
+      const up = rect.bottom - PADDING;
+      const side = down >= Math.min(need, up) ? { placement: 'right top' as const, maxHeight: down } : { placement: 'right bottom' as const, maxHeight: up };
+      return { ...side, maxHeight: Math.min(need, side.maxHeight), offset: edge - rect.right + OFFSET };
+    }
+  }
   return below >= max || below >= above
     ? { placement: 'bottom end' as const, maxHeight: Math.min(max, below) }
     : { placement: 'top end' as const, maxHeight: Math.min(max, above) };
@@ -60,6 +80,7 @@ export function Pop({
   style,
   placement = 'bottom end',
   maxHeight,
+  offset = OFFSET,
   children,
 }: {
   triggerRef: RefObject<HTMLElement | null>;
@@ -69,6 +90,8 @@ export function Pop({
   style?: CSSProperties;
   placement?: 'bottom end' | 'bottom start' | 'top end' | 'right bottom' | 'right top';
   maxHeight?: number;
+  /** 离按钮多远；放到弹窗外侧时由 fitBelowSheetHead 给出 */
+  offset?: number;
   children: ReactNode;
 }) {
   // 打开那一刻决定用哪种形态，打开期间不来回切换
@@ -143,7 +166,7 @@ export function Pop({
       placement={placement}
       shouldFlip={!fit}
       maxHeight={maxHeight}
-      offset={OFFSET}
+      offset={offset}
       containerPadding={PADDING}
     >
       <Dialog ref={dialog} aria-label={label} className={`dp-pop ${fit ? 'fit' : ''} ${className}`} style={style}>

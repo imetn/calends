@@ -527,6 +527,23 @@ a {
   height: 64%;
   object-fit: contain;
 }
+.ico-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--white-a12);
+  font-size: var(--fs-1);
+  font-weight: 700;
+  background: var(--tint);
+  /* 正常速度下图标转眼就到，等一会儿还没来才显示 */
+  animation: ico-wait 160ms var(--ease) 300ms backwards;
+}
+@keyframes ico-wait {
+  from {
+    opacity: 0;
+  }
+}
 .ico.emoji {
   font-size: var(--fs-1);
   background: var(--card-2);
@@ -1587,6 +1604,11 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
 }
 .paycard.light .pc-ccy {
   background: rgba(0, 0, 0, 0.06);
+}
+.dark .paycard.applepay {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.32);
 }
 /* 钱包卡片拖动排序：拿起的卡片微微放大、阴影加深；拖动中不触发悬停光效；长按不弹系统菜单 */
 .paycard {
@@ -5174,6 +5196,52 @@ button.h-price-row:focus-visible {
 .sc-meta > .pay {
   flex-shrink: 1;
 }
+/* 路径有几站时账号比分类更需要宽度：窄一些的卡片上分类只留图标 */
+.sc-meta {
+  container-type: inline-size;
+}
+@container (min-width: 181px) and (max-width: 250px) {
+  .cat-chip:has(+ .pay > .pay-stop + .pay-stop) {
+    padding: 0 5px;
+  }
+  .cat-chip:has(+ .pay > .pay-stop + .pay-stop) .cat-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* 中间的钱包看图标就认得 */
+  .pay-stop:not(.entry, :last-child) > .pay-name {
+    display: none;
+  }
+}
+/* 手机两列的窄卡放不下几个名字：前面几站只留图标，最后一站写全 */
+@media (max-width: 680px) {
+  .sc-meta > .pay:has(.pay-stop + .pay-stop) {
+    gap: 3px;
+    padding-right: 7px;
+  }
+  .sc-meta > .pay > .pay-stop:not(:last-child) > :is(.pay-name, .pay-pocket),
+  .sc-meta > .pay .pay-name:has(+ .pay-pocket) {
+    display: none;
+  }
+  /* 尾号与余额名是认来源的依据，先让分类胶囊收窄 */
+  .sc-meta:has(.pay-stop) > .cat-chip {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .sc-meta .cat-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sc-meta > .pay:has(.pay-stop + .pay-stop, .pay-pocket) {
+    flex-shrink: 0;
+  }
+  .sc-meta > .pay > .pay-stop:last-child {
+    flex-shrink: 1;
+  }
+}
 /* 宽屏价格与折算/原价同处基线一行，避免卡片被撑成三行；手机窄卡（≤680px）回退为上下两行 */
 .sc-price-row {
   display: flex;
@@ -5703,6 +5771,27 @@ button.h-price-row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 路径上的每一站；放不下时先截入口的名字，后面的站保持完整 */
+.pay-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.pay-stop.entry {
+  flex-shrink: 1;
+}
+.pay-stop > .mmark {
+  flex-shrink: 0;
+}
+:is(.pay-stop + .pay-stop, .pay-pocket)::before {
+  content: '›';
+  color: var(--label-3);
+}
+.pay-pocket::before {
+  margin-right: 5px;
+}
 
 /* 手机端：工具栏控件自动换行；输入框 16px 防止 iOS 聚焦时放大页面 */
 @media (max-width: 860px) {
@@ -5737,6 +5826,7 @@ button.h-price-row:focus-visible {
   font-size: var(--fs-1);
   color: var(--label-2);
   margin-top: 1px;
+  white-space: normal;
 }
 
 /* 侧边栏底部：主题一行（右侧显示当前模式）、设置一行 */
@@ -5906,10 +5996,19 @@ button.h-price-row:focus-visible {
   border-radius: var(--radius-sm);
 }
 .mp-pop {
+  display: flex;
+  flex-direction: column;
   width: 280px;
   padding: 6px;
   max-height: 420px;
+  overflow: hidden;
+}
+/* 搜索框不跟着滚；列表高度停在整行上（MethodPicker 里按行量），不露半行 */
+.mp-list {
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-md);
 }
 .mp-opt {
   display: flex;
@@ -5948,6 +6047,11 @@ button.h-price-row:focus-visible {
   font-weight: 400;
   color: var(--label-3);
 }
+.mp-group {
+  padding: 10px 10px 4px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
 .mp-none {
   width: 28px;
   height: 28px;
@@ -5960,6 +6064,15 @@ button.h-price-row:focus-visible {
   max-height: 70vh;
   /* iOS 工具栏显示时 vh 偏大，按可见高度再限一次 */
   max-height: min(70dvh, calc(100dvh - var(--safe-t) - 16px));
+}
+
+/* 编辑订阅时改了支付方式：从哪天起改，或只是更正记录 */
+.route-when {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* 待生效变更：卡片上的一行提示 */
@@ -6662,7 +6775,7 @@ a.car-toggle {
   height: 12px;
 }
 
-/* 订阅列表的多维筛选：每行一个维度，选项一行排开、放不下横向滑动 */
+/* 订阅列表的多维筛选：每行一个维度；选项放不下时桌面换行、手机横向滑动 */
 .facets {
   position: relative;
   display: grid;
@@ -6694,6 +6807,34 @@ a.car-toggle {
   padding: 1px 24px 1px 1px;
   -webkit-mask-image: linear-gradient(90deg, var(--black-a12) calc(100% - 28px), transparent);
   mask-image: linear-gradient(90deg, var(--black-a12) calc(100% - 28px), transparent);
+}
+/* 桌面放不下就换行，不把标签截成半个 */
+@media (min-width: 861px) {
+  .facet-opts {
+    flex-wrap: wrap;
+    padding-right: 1px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+.facet-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.facet-group > small {
+  padding: 0 4px 0 10px;
+  font-size: var(--fs-1);
+  color: var(--label-3);
+  white-space: nowrap;
+}
+@media (min-width: 861px) {
+  .facet-group {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
 }
 .facet,
 .facet-clear {

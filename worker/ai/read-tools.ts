@@ -24,7 +24,7 @@ import {
   monthlyPriceTotal,
   myShareFactor,
   phaseSubs,
-  runwayFor,
+  runwaysFor,
   stopSummary,
   totals,
   type Charge,
@@ -37,6 +37,7 @@ import { yearOutlook } from '../../shared/scope-report.ts';
 import { paidThrough } from '../../shared/receivables.ts';
 import { namesInQuery, normName, peopleLedger, personAmounts } from '../../shared/people.ts';
 import { t } from '../../shared/i18n.ts';
+import { channelsDefaultingTo, isCreditPool, layerOf, paymentRouteAt, routeHops, subPocketsOf } from '../../shared/payment-chain.ts';
 import { searchAppStore } from '../appstore.ts';
 import { resaleReport, filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
 import { objectSchema as obj } from '../../shared/tool-schema.ts';
@@ -680,14 +681,16 @@ export const get_trends: Tool = {
 export const list_payment_methods: Tool = {
   name: 'list_payment_methods',
   description:
-    'Payment methods (bank cards, App Store region balances, crypto cards, prepaid balances…) with current estimated balance, monthly drain, runway (how long the balance lasts, first shortfall) and a top-up suggestion.',
+    'Payment methods in three layers (layer: "fund" = where money is kept: bank/virtual cards, crypto, gift cards; "wallet" = WeChat Pay, Alipay, PayPal, Apple Pay, may bind fund accounts; "store" = App Store / Google Play accounts, may bind wallets or fund accounts; money flows fund → wallet → store → subscription) with current estimated balance, monthly drain, waterfall runway (how long balance lasts, depletion spillover or first shortfall), top-up suggestion, default funding source and funded subscriptions.',
   inputSchema: obj({ topup_months: { type: 'integer', default: 6 } }),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
     const plans = topUpPlan(st, today, Number(a.topup_months ?? 6));
+    const runways = runwaysFor(st, today);
+    const live = resolveSubs(st.subscriptions).filter((s) => ['active', 'trial', 'ending'].includes(effectiveStatus(s, today)));
     return {
       items: st.methods.map((m) => {
-        const r = runwayFor(m, st, today);
+        const r = runways.get(m.id);
         const p = plans.find((x) => x.method.id === m.id);
         return {
           record: m,
@@ -695,18 +698,40 @@ export const list_payment_methods: Tool = {
           id: m.id,
           name: m.name,
           kind: m.kind,
+          layer: layerOf(m),
           currency: m.currency,
           region: m.region ?? null,
+          parent_id: m.parentId ?? null,
+          pool_role: isCreditPool(m) ? 'credit' : 'stored',
+          sub_pockets: subPocketsOf(st.methods, m.id).map((x) => ({ id: x.id, name: x.name, pool_role: isCreditPool(x) ? 'credit' : 'stored' })),
+          default_funding_id: m.defaultFundingId ?? null,
+          balance_shortfall_mode: m.balanceShortfallMode ?? null,
+          channels_defaulting_here: channelsDefaultingTo(st.methods, m.id).map((x) => ({ id: x.id, name: x.name, kind: x.kind })),
           balance: r ? fin(r.current) : (m.balance ?? null),
           balance_as_of: m.balanceAsOf ?? null,
           balance_expires: m.balanceExpires ?? null,
-          subscriptions: resolveSubs(st.subscriptions)
-            .filter(
-              (s) =>
-                [currentPhase(s, today), ...activePhases(s, today)].some((v) => v.methodId === m.id) &&
-                ['active', 'trial', 'ending'].includes(effectiveStatus(s, today)),
-            )
+          subscriptions: live
+            .filter((s) => [currentPhase(s, today), ...activePhases(s, today)].some((v) => paymentRouteAt(v, today).methodId === m.id))
             .map((s) => s.name),
+          via_subscriptions: live.flatMap((s) => {
+            const hit = [currentPhase(s, today), ...activePhases(s, today)].find((v) => paymentRouteAt(v, today).viaMethodId === m.id);
+            if (!hit) return [];
+            const rt = paymentRouteAt(hit, today);
+            return [
+              {
+                name: s.name,
+                entry: st.methods.find((x) => x.id === rt.methodId)?.name ?? null,
+                funding: st.methods.find((x) => x.id === rt.fundingMethodId)?.name ?? null,
+              },
+            ];
+          }),
+          funded_subscriptions: live.flatMap((s) => {
+            const hit = [currentPhase(s, today), ...activePhases(s, today)].find((v) => paymentRouteAt(v, today).fundingMethodId === m.id);
+            if (!hit) return [];
+            const hops = routeHops(paymentRouteAt(hit, today)).slice(0, -1);
+            const viaNames = hops.map((id) => st.methods.find((x) => x.id === id)?.name).filter(Boolean);
+            return [{ name: s.name, via: viaNames.join(' → ') || null }];
+          }),
           runway: r
             ? {
                 ...partialOut(r.partial.monthlyDrain),
@@ -716,7 +741,16 @@ export const list_payment_methods: Tool = {
                 incomplete: !Number.isFinite(r.current) || !Number.isFinite(r.monthlyDrain) || ('incomplete' in r && !!r.incomplete),
                 covered_charges: r.coveredCharges,
                 runs_out_on: r.runsOutOn ?? null,
-                shortfall: r.shortfall ? { date: r.shortfall.date, name: r.shortfall.sub.name, amount: fin(r.shortfall.amount) } : null,
+                shortfall: r.shortfall
+                  ? {
+                      date: r.shortfall.date,
+                      name: r.shortfall.sub.name,
+                      amount: fin(r.shortfallAmount != null && chargeMethodId(r.shortfall) !== m.id ? r.shortfallAmount : r.shortfall.amount),
+                    }
+                  : null,
+                depletes_on: r.depletesOn ?? null,
+                depletes_mode: r.depletesMode ?? null,
+                depletes_to: r.depletesToMethodId ?? null,
                 // 到期时还剩、将作废（或已作废）的余额，账户币种
                 expiring: r.expiring ? { date: r.expiring.date, amount: fin(r.expiring.amount) } : null,
               }

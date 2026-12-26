@@ -42,7 +42,9 @@
     "region": "Регион",
     "period": "Период",
     "present": "сейчас",
-    "endedUnknown": "Завершено; дата неизвестна"
+    "endedUnknown": "Завершено; дата неизвестна",
+    "routeHistory": "История изменений",
+    "changeRoute": "Сменить способ оплаты"
   },
   "up": {
     "planned": "Запланированное изменение\nне подтверждено",
@@ -383,5 +385,17 @@
   "priceChange": {
     "title": "Предстоящее изменение цены",
     "impact": "Разница"
+  },
+  "pay": {
+    "title": "Цепочка оплаты",
+    "setMethod": "Указать способ оплаты",
+    "shortAlert": "Баланса {name} ({balance}) не хватит на {amount} {date}",
+    "shortNext": "Баланса не хватит на {amount} {date}",
+    "coversNext": "Баланса хватит на следующее списание",
+    "openAccount": "Открыть счёт",
+    "needTotal": "Счёту нужно {amount} за 30 дн.",
+    "current": "Текущий",
+    "spillsNext": "Баланса не хватает: {date} спишется с {card}",
+    "qualified": "{name}: {text}"
   }
 }

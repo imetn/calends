@@ -142,7 +142,8 @@
     "prepaid": "Store-Guthaben",
     "phone": "Handyguthaben",
     "crypto": "Kryptokarte",
-    "other": "Sonstiges"
+    "other": "Sonstiges",
+    "applepay": "Apple Pay"
   },
   "network": {
     "unionpay": "UnionPay"

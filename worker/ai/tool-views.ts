@@ -6,6 +6,7 @@ import { personSummary } from '../../shared/avatar.ts';
 import {
   renewalDates,
   chargeMethodId,
+  chargeFundingMethodId,
   activePhases,
   cashChargesBetween,
   currentPhase,
@@ -33,6 +34,7 @@ import {
 } from '../../shared/billing.ts';
 import { currentContract } from '../../shared/contract.ts';
 import { bundleSource, bundleView, childrenOf, displayCycle, followsParent } from '../../shared/bundle.ts';
+import { paymentRouteAt } from '../../shared/payment-chain.ts';
 import { chargeBaseOrNaN, toBaseOrNaN } from '../../shared/fx.ts';
 import { type LedgerPeriod } from '../../shared/receivables.ts';
 import { personAmounts, type PersonLedger } from '../../shared/people.ts';
@@ -264,8 +266,12 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
     })(),
     ...contractView(view, today),
     last_charge: lastCharge(view, today) ?? null,
-    method: st.methods.find((m) => m.id === cur.methodId)?.name ?? null,
-    method_id: cur.methodId ?? null,
+    method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).methodId)?.name ?? null,
+    method_id: paymentRouteAt(cur, today).methodId ?? null,
+    via_method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).viaMethodId)?.name ?? null,
+    via_method_id: paymentRouteAt(cur, today).viaMethodId ?? null,
+    funding_method: st.methods.find((m) => m.id === paymentRouteAt(cur, today).fundingMethodId)?.name ?? null,
+    funding_method_id: paymentRouteAt(cur, today).fundingMethodId ?? null,
     needs_payment_method: missing.length > 0,
     ...(missing.length
       ? {
@@ -321,7 +327,7 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
             price: money(st, v.price, v.currency, undefined, out),
             cycle: cycleLabel(displayCycle(v, today)),
             region: v.region ?? null,
-            method: st.methods.find((m) => m.id === v.methodId)?.name ?? null,
+            method: st.methods.find((m) => m.id === paymentRouteAt(v, today).methodId)?.name ?? null,
           })),
         }
       : {}),
@@ -331,6 +337,7 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
 export function chargeRow(st: AppState, c: Charge, out?: string) {
   const sub = st.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub;
   const v = chargeBaseOrNaN(st, c, out ?? st.settings.baseCurrency);
+  const fundingId = chargeFundingMethodId(c);
   return {
     date: c.date,
     subscription_id: c.sub.id,
@@ -344,6 +351,12 @@ export function chargeRow(st: AppState, c: Charge, out?: string) {
     ...(c.unpaid ? { unpaid: c.unpaid } : {}),
     kind: c.kind ?? 'charge',
     method: st.methods.find((m) => m.id === chargeMethodId(c))?.name ?? null,
+    ...(fundingId
+      ? {
+          funding_method: st.methods.find((m) => m.id === fundingId)?.name ?? null,
+          funding_method_id: fundingId,
+        }
+      : {}),
     ...(c.funding?.length
       ? {
           funding: c.funding.map((f) => ({

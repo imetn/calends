@@ -5,7 +5,7 @@ import { paymentMethodGroups } from '../../../shared/payment-groups.ts';
 import { flow } from '../../../shared/format.ts';
 import { sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { SpendPiece } from '../../../shared/scope-report.ts';
+import { pieceSourceId, type SpendPiece } from '../../../shared/scope-report.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { catColor } from '../derive.ts';
 import { CardTitle, IconButton } from './ui.tsx';
@@ -21,7 +21,7 @@ type FlowUnit = 'amount' | 'pct';
 const otherLabel = (k: string, label: string) => (k === OTHER ? t('common.other') : label || t('scope.uncategorized'));
 
 /**
- * 钱从哪张卡、经哪个分类、流到哪个订阅：三层桑基。按分类着色，与「钱花在哪」同一套分类色；支付方式一层用中性灰；
+ * 钱从哪张卡、经哪个分类、流到哪个订阅：三层桑基。经应用商店或钱包扣的算在最终出钱的卡上。按分类着色，与「钱花在哪」同一套分类色；支付方式一层用中性灰；
  * 宽屏横排（左到右），窄屏竖排（上到下），标签在节点条下方，可以压在带子上。
  */
 export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiece[] }) {
@@ -37,11 +37,11 @@ export function FlowCard({ state, pieces }: { state: AppState; pieces: SpendPiec
   const g = useMemo(() => {
     const groups = paymentMethodGroups(
       state.methods,
-      pieces.map((p) => ({ methodId: p.methodId || undefined, value: p.amount, item: p })),
+      pieces.map((p) => ({ methodId: pieceSourceId(p) || undefined, value: p.amount, item: p })),
       t('report.comp.unassigned'),
     );
     const names = new Map(groups.map((x) => [x.id, x.name]));
-    const rows = netByItem(pieces.map((p) => ({ id: p.sub.id, from: p.methodId || '', to: p.sub.category, value: p.amount, sub: p.sub })));
+    const rows = netByItem(pieces.map((p) => ({ id: p.sub.id, from: pieceSourceId(p), to: p.sub.category, value: p.amount, sub: p.sub })));
     return flowLevels(
       rows.map((x) => ({ path: [x.from, x.to, x.id], labels: [names.get(x.from) ?? '', x.to, x.sub.name], value: x.value })),
       [5, 6, 8],

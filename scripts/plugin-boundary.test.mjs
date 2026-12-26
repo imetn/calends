@@ -279,7 +279,7 @@ test('依赖方向：插件层只经白名单里的几处用页面', () => {
 
 test('依赖方向：页面子目录是所属页面的内部文件，别处引用只减不增', () => {
   // 子目录 -> 所属页面
-  const owners = { carpool: 'Carpool', detail: 'Detail', editor: 'Editor', member: 'MemberForm', proxy: 'Proxy' };
+  const owners = { carpool: 'Carpool', detail: 'Detail', editor: 'Editor', member: 'MemberForm', proxy: 'Proxy', wallet: 'Wallet' };
   const internal = edges(([from, to]) => {
     const dir = /^views\/([^/]+)\//.exec(to)?.[1];
     return !!dir && !from.startsWith(`views/${dir}/`) && from !== `views/${owners[dir]}.tsx`;

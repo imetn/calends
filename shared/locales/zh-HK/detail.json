@@ -42,7 +42,9 @@
     "region": "地區",
     "period": "訂閱期間",
     "present": "至今",
-    "endedUnknown": "已停用，日期未知"
+    "endedUnknown": "已停用，日期未知",
+    "routeHistory": "更換紀錄",
+    "changeRoute": "更換付款方式"
   },
   "up": {
     "planned": "計劃變更\n尚未確定",
@@ -343,5 +345,17 @@
   "priceChange": {
     "title": "即將調價",
     "impact": "年度差額"
+  },
+  "pay": {
+    "title": "支付鏈路",
+    "setMethod": "設定支付方式",
+    "shortAlert": "{name} 餘額 {balance}，不夠 {date} 的 {amount}",
+    "shortNext": "餘額不夠 {date} 的 {amount}",
+    "coversNext": "餘額夠扣下一期",
+    "openAccount": "查看帳戶",
+    "needTotal": "該帳戶 30 天內共需補 {amount}",
+    "current": "現時",
+    "spillsNext": "餘額不足，{date} 這筆改由 {card} 扣",
+    "qualified": "{name}：{text}"
   }
 }

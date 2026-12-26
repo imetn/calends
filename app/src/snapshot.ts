@@ -60,7 +60,10 @@ export function holdLines(root: HTMLElement) {
       }
       return c.nodeType === Node.ELEMENT_NODE && getComputedStyle(c as Element).display.startsWith('inline') ? [...(c as Element).getClientRects()] : [];
     });
-    const hold = !!line && rects.every((r) => r.top < line!.bottom && r.bottom > line!.top);
+    // 行距小时上下两行的字形框会叠上一两像素，所以看中线，不看有没有重叠
+    const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
+    const within = (y: number, r: DOMRect) => y > r.top && y < r.bottom;
+    const hold = !!line && rects.every((r) => within(mid(r), line!) || within(mid(line!), r));
     const style = getComputedStyle(node);
     const blocks = hold
       ? [...(node.children as HTMLCollectionOf<HTMLElement>)].flatMap((c) => {
@@ -138,7 +141,8 @@ export async function snapshot(el: HTMLElement, opts: SnapshotOptions = {}) {
         copy.tagName === 'LINK'
           ? new Promise<void>((resolve, reject) => {
               copy.onload = () => resolve();
-              copy.onerror = () => reject(new Error('Snapshot stylesheet'));
+              // 外部字体取不到时页面本身也在用系统字体：照样导出，不因为它整张失败
+              copy.onerror = () => (copy.hasAttribute('data-font') ? resolve() : reject(new Error('Snapshot stylesheet')));
             })
           : Promise.resolve();
       doc.head.appendChild(copy);
@@ -241,11 +245,12 @@ export async function snapshot(el: HTMLElement, opts: SnapshotOptions = {}) {
 }
 
 /** Capture a desktop card, retaining the selected chart viewport without touching it. */
-export async function snapshotCard(source: HTMLElement) {
+export async function snapshotCard(source: HTMLElement, width?: number) {
   const style = getComputedStyle(source);
   const sourceNodes = [source, ...source.querySelectorAll<HTMLElement>('*')];
   return snapshot(source, {
     card: true,
+    ...(width ? { width } : {}),
     radius: style.borderRadius === '0px' ? 'var(--radius-lg)' : style.borderRadius,
     style: { backgroundColor: style.backgroundColor === 'rgba(0, 0, 0, 0)' ? style.getPropertyValue('--bg') : style.backgroundColor },
     prepare: (_clone, copies) => {

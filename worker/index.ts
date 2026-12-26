@@ -69,6 +69,7 @@ import {
   getSettings,
   loadState,
   loadMethods,
+  loadMethodsWithRev,
   loadSubs,
   loadSubsWithRev,
   putKv,
@@ -200,10 +201,10 @@ function cleanPerson(raw: Partial<Person>, id: string): Person | undefined {
  * 写入一张支付方式前的校验：与 MCP update_payment_method 同一个 validateMethod（名称、币种要有汇率）。
  * 只拦本次新引入的币种：已存记录的原币种即使汇率表里没有了也放行，免得旧卡改个备注都存不了。
  */
-function methodError(fx: FxTable, previous: PaymentMethod | undefined, pm: PaymentMethod): string | undefined {
+function methodError(fx: FxTable, methods: PaymentMethod[], previous: PaymentMethod | undefined, pm: PaymentMethod): string | undefined {
   if (!pm || typeof pm !== 'object' || typeof pm.id !== 'string' || !pm.id) return t('server.invalidMethod');
   try {
-    validateMethod({ fx: previous && previous.currency === pm.currency ? { ...fx, rates: { ...fx.rates, [pm.currency]: 1 } } : fx }, pm);
+    validateMethod({ fx: previous && previous.currency === pm.currency ? { ...fx, rates: { ...fx.rates, [pm.currency]: 1 } } : fx, methods }, pm, previous);
   } catch (e) {
     return e instanceof Error ? e.message : t('server.invalidMethod');
   }
@@ -635,19 +636,29 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/subscriptions/batch' && method === 'POST') {
     const body = (await readJson(req)) as {
       subscriptions?: Subscription[];
+      methods?: PaymentMethod[];
       pluginEntities?: unknown;
       pluginTarget?: unknown;
       expectedRev?: number;
       expectedDay?: string;
     } | null;
     const records = body?.subscriptions;
+    const methodRecords = body?.methods;
     if (
       !Array.isArray(records) ||
-      !records.length ||
+      // 只写支付方式（给账户排序）时订阅可以是空的
+      (!records.length && !(Array.isArray(methodRecords) && methodRecords.length)) ||
       records.some((s) => typeof s?.id !== 'string' || !/^[\w-]+$/.test(s.id)) ||
       new Set(records.map((s) => s.id)).size !== records.length
     )
       return bad(t('mcp.error.invalidInput', { field: 'subscriptions' }));
+    if (
+      methodRecords !== undefined &&
+      (!Array.isArray(methodRecords) ||
+        methodRecords.some((pm) => typeof pm?.id !== 'string' || !/^[\w-]+$/.test(pm.id) || !pm.name?.trim()) ||
+        new Set(methodRecords.map((pm) => pm.id)).size !== methodRecords.length)
+    )
+      return bad(t('server.invalidMethod'));
     return withRevRetry(async () => {
       const { subscriptions, rev: expectedRev } = await loadSubsWithRev(env);
       const [methods, fx, settings] = await Promise.all([loadMethods(env), getFx(env), getSettings(env)]);
@@ -655,6 +666,17 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       // 预览冻结的是用户确认前的快照。重试也要核对，不能把旧草稿升级到新版本。
       if ((body?.expectedRev !== undefined && body.expectedRev !== expectedRev) || (body?.expectedDay !== undefined && body.expectedDay !== today))
         return json({ error: t('server.conflict'), code: 'write_conflict' }, 409);
+      let workingMethods = methods;
+      const preparedMethods: PaymentMethod[] = [];
+      if (methodRecords?.length) {
+        for (const pm of methodRecords) {
+          const prev = workingMethods.find((x) => x.id === pm.id);
+          const mErr = methodError(fx, workingMethods, prev, pm);
+          if (mErr) return bad(mErr);
+          preparedMethods.push(pm);
+          workingMethods = prev ? workingMethods.map((x) => (x.id === pm.id ? pm : x)) : [...workingMethods, pm];
+        }
+      }
       const preparedList: Subscription[] = [];
       let workingSubs = subscriptions;
       for (const raw of records) {
@@ -664,7 +686,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
           workingSubs.find((s) => s.id === raw.id),
           raw,
           today,
-          { subscriptions: workingSubs, methods, fx },
+          { subscriptions: workingSubs, methods: workingMethods, fx },
         );
         if (prepared.error !== undefined) return bad(prepared.error);
         preparedList.push(prepared.sub);
@@ -682,8 +704,15 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         extra = r;
       }
       return withEntityConflict(async () => {
-        const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev, extra);
-        return json({ subscriptions: preparedList }, 200, rev);
+        const rev = await saveLedgerEdit(
+          env,
+          { subscriptions: preparedList, ...(preparedMethods.length ? { methods: preparedMethods } : {}) },
+          [],
+          [],
+          expectedRev,
+          extra,
+        );
+        return json({ subscriptions: preparedList, ...(preparedMethods.length ? { methods: preparedMethods } : {}) }, 200, rev);
       });
     });
   }
@@ -793,14 +822,18 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     if (method === 'PUT') {
       const pm = (await readJson(req)) as PaymentMethod;
       if (pm?.id !== m[1] || !pm.name?.trim()) return bad(t('server.invalidMethod'));
-      const error = methodError(
-        await getFx(env),
-        (await loadMethods(env)).find((x) => x.id === pm.id),
-        pm,
-      );
-      if (error) return bad(error);
-      const rev = await upsert(env, 'methods', pm.id, pm);
-      return json(pm, 200, rev);
+      return withRevRetry(async () => {
+        const [{ rev: expectedRev, methods }, fx] = await Promise.all([loadMethodsWithRev(env), getFx(env)]);
+        const error = methodError(
+          fx,
+          methods,
+          methods.find((x) => x.id === pm.id),
+          pm,
+        );
+        if (error) return bad(error);
+        const rev = await upsert(env, 'methods', pm.id, pm, expectedRev);
+        return json(pm, 200, rev);
+      });
     }
     // 删卡：与 MCP update_payment_method action=delete 同一套引用处理（订阅、阶段、单笔、拆分来源、默认支付方式）。
     // ?into=<id> 迁到另一张卡，?clear=1 清空引用；有引用又没选时 409，返回引用数。
@@ -819,8 +852,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
           return bad(t('server.invalidMethod'));
         }
         const subscriptions = r.subscriptions;
-        const rev = await saveLedgerEdit(env, { settings: r.settings, subscriptions }, [targetId], [], expectedRev);
-        return json({ ok: true, settings: r.settings, subscriptions }, 200, rev);
+        const rev = await saveLedgerEdit(env, { settings: r.settings, subscriptions, methods: r.methods }, [targetId], [], expectedRev);
+        return json({ ok: true, settings: r.settings, subscriptions, methods: r.methods }, 200, rev);
       });
     }
   }
@@ -938,9 +971,11 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     // 与网页钱包、MCP 同一套支付方式校验；合并导入时已存的同 id 记录原币种放行
     const existing = mode === 'merge' ? await loadMethods(env) : [];
     const fx = await getFx(env);
+    const universe = [...existing.filter((x) => !methods.some((m) => m?.id === x.id)), ...methods];
     for (const pm of methods) {
       const error = methodError(
         fx,
+        universe,
         existing.find((x) => x.id === pm?.id),
         pm,
       );

@@ -20,15 +20,19 @@ const updatedHashes: Record<string, string> = {
   save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',
   batch_update_subscriptions: '1b9757810321b2fc3622a94813d0df7d7005bc33acef302358d0fe5d45445d73',
   get_subscription: '2f578e2b0601afaa5556a0338c60a14491c8fdb79f6a56cfc0e3b906c79a6ddf',
-  create_subscription: 'bb4a0044312fb3ffd5dbda4df201b0c31df61578f2ca7d8c4b3a707943a263b9',
+  create_subscription: 'b948e000fca82ff672394aa44d35fd999e3deee4e2e666599c62dc5d89215d1d',
   list_subscriptions: 'daa13cef81e5d4dc85b2ff893ccec2a584795f3df6cd79e21ad06ec40747dddd',
-  save_subscription: '4f332e2bdbe25f9e73f47d6b6d58fae91680016ff91450abed0b39ff6812e3a7',
-  update_subscription: 'ea1240d675962bfcec717c9fddd49f8337916f3ab324e127a8947939a2eade1d',
-  change_plan: '390d10ad2f925a2531f29ad9a739fa0d48ca90c36b5bc9d29c53b3af84a536d8',
-  record_payment: 'e3e5aaa454f7d675798fb9dc74d42185d9addf0f024f1bc56bc5edfa149c69cf',
+  save_subscription: '9d3ddb3eea5a65155a9ebf19beff2fe5d17ad764778032b5810ef2e526348109',
+  update_subscription: '3f98a61bd6649bf2daf0ae1ed3c5be081fede77bf4f0fbce9b744f2876f5aed2',
+  change_plan: '623799907a1be267866e4b12012961a6f4c5524fd90a5033f183c221aebff72a',
+  record_payment: 'ce95ddc825d4954bbe40c52c0a4fbd4b965cceb949d51f7a36f202f7886d3205',
   spending_stats: '6237a3f461b17fc8a9010920d15769e53059017def5072a521d1764cce09ea27',
   get_insights: 'dd7078afff21208623104beafa2fe7b5c84bad31f7fc1bcc00fd34c41e72f993',
   record_resale: 'a4e9e42866b0ade30be16a3fd34a2c85a4f30c51e45bee030d12de9ac8eaca82',
+  // 三层账户：列表多一个 layer，默认资金源说明只能指向前面的层。
+  // 支付链路、子资金池与三跳路由（#66）：支付方式支持 parent_id/pool_role/默认资金源，订阅与扣款支持 via_method
+  update_payment_method: '37ffeb449d023afd326129b86e2ae5ae2f799ad7bba8dfe7442ffa8247b66333',
+  list_payment_methods: 'e32e07d40d72c22d92e036556aa73fcbc86808e0a54e71cbd0a507428d6e8d14',
 };
 const originalNames = frozen.catalogue.map((r: unknown[]) => r[0]);
 originalNames.splice(originalNames.indexOf('update_subscription') + 1, 0, 'batch_update_subscriptions');

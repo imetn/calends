@@ -1,5 +1,16 @@
 import { Fragment, type ReactNode } from 'react';
-import { addDays, addMonths, chargeMethodId, chargeServicePeriod, diffDays, isPostpaid, refundsOf, type Charge } from '../../../../shared/billing.ts';
+import {
+  addDays,
+  addMonths,
+  chargeFundingMethodId,
+  chargeMethodId,
+  chargeServicePeriod,
+  chargeViaMethodId,
+  diffDays,
+  isPostpaid,
+  refundsOf,
+  type Charge,
+} from '../../../../shared/billing.ts';
 import { cnDateAuto, cnDateFull, flow, money, monthLabel, weekdayOf, wholeOpts } from '../../../../shared/format.ts';
 import { intlLocale, t } from '../../../../shared/i18n.ts';
 import { numberFormat } from '../../../../shared/intl.ts';
@@ -177,7 +188,10 @@ export function ChargeTip({
       {usage != null && meter && row(t('detail.meters.head.usage'), withUnit(usage, meter.unit, decimals != null ? fixedQty(decimals) : qty))}
       {extra}
       {usage != null && !open && meter && usage > 0 && c.amount > 0 && row(t('detail.chart.average'), unitMoney(c.amount / usage, c.currency, meter.unit))}
-      {row(t('detail.chart.method'), <PayBadge m={methodOf(state, chargeMethodId(c))} />)}
+      {row(
+        t('detail.chart.method'),
+        <PayBadge m={methodOf(state, chargeMethodId(c))} via={methodOf(state, chargeViaMethodId(c))} funding={methodOf(state, chargeFundingMethodId(c))} />,
+      )}
       {note && <div className="cc-tip-f">{note}</div>}
     </>
   );

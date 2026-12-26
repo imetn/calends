@@ -42,7 +42,9 @@
     "region": "地域",
     "period": "契約期間",
     "present": "現在",
-    "endedUnknown": "終了済み・終了日不明"
+    "endedUnknown": "終了済み・終了日不明",
+    "routeHistory": "変更履歴",
+    "changeRoute": "支払い方法を変更"
   },
   "up": {
     "planned": "変更予定\n未確定",
@@ -353,5 +355,17 @@
   "priceChange": {
     "title": "予定されている価格改定",
     "impact": "年間差額"
+  },
+  "pay": {
+    "title": "支払い経路",
+    "setMethod": "支払い方法を設定",
+    "shortAlert": "{name} の残高 {balance} では {date} の {amount} に足りません",
+    "shortNext": "残高が {date} の {amount} に足りません",
+    "coversNext": "次回の引き落としに足ります",
+    "openAccount": "アカウントを見る",
+    "needTotal": "口座全体で30日以内に {amount} 不足",
+    "current": "現在",
+    "spillsNext": "残高不足のため {date} は {card} から引き落とし",
+    "qualified": "{name}：{text}"
   }
 }
