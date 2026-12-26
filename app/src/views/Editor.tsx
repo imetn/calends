@@ -287,7 +287,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
           setStop={setStop}
           linked={linked}
           setLinked={setLinked}
-          initialRoute={{ methodId: initialForm.methodId, fundingMethodId: initialForm.fundingMethodId }}
+          initialRoute={{ methodId: initialForm.methodId, viaMethodId: initialForm.viaMethodId, fundingMethodId: initialForm.fundingMethodId }}
           routeMode={routeMode}
           setRouteMode={setRouteMode}
           routeFrom={routeFrom}

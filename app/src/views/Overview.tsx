@@ -21,13 +21,13 @@ import {
   chargeMethodId,
 } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
-import { paymentRouteAt } from '../../../shared/payment-chain.ts';
+import { isStoredBalancePool, parentWalletOf, paymentRouteAt, routeUsesMethod, subPocketsOf } from '../../../shared/payment-chain.ts';
 import { moneyTick, flow, cnDate, cnDateAuto, money, monthLabel, nearDate } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import { chargeBaseOrNaN, chargeValue } from '../../../shared/fx.ts';
 import { contributionOn, insights, isSpendingPeriod, spendingFocus, spendingMonths, SPENDING_PERIODS, type SpendingPeriod } from '../../../shared/metrics.ts';
 import { RenewalBreakdown } from '../components/RenewalBreakdown.tsx';
-import { BALANCE_KINDS, type AppState, type Subscription } from '../../../shared/types.ts';
+import type { AppState, Subscription } from '../../../shared/types.ts';
 import { Activity, packCircles, type Bucket } from '../components/charts.tsx';
 import { Timeline, type TimelineGroup } from '../components/Timeline.tsx';
 import { TailName } from '../components/TailName.tsx';
@@ -573,13 +573,12 @@ function WalletBrief({ state, today }: { state: AppState; today: string }) {
   const usedBy = (id: string) =>
     state.subscriptions.some((s) => {
       const vs = bundleView(s, state.subscriptions);
-      return [currentPhase(vs, today), ...activePhases(vs, today)].some((v) => {
-        const rt = paymentRouteAt(v, today);
-        return rt.methodId === id || rt.fundingMethodId === id;
-      });
+      return [currentPhase(vs, today), ...activePhases(vs, today)].some((v) => routeUsesMethod(paymentRouteAt(v, today), id));
     });
-  const rows = state.methods.filter((m) => BALANCE_KINDS.includes(m.kind) && usedBy(m.id)).map((m) => ({ m, r: runways.get(m.id) }));
-  const cards = state.methods.filter((m) => !BALANCE_KINDS.includes(m.kind));
+  const rows = state.methods
+    .filter((m) => isStoredBalancePool(m) && subPocketsOf(state.methods, m.id).length === 0 && usedBy(m.id))
+    .map((m) => ({ m, r: runways.get(m.id) }));
+  const cards = state.methods.filter((m) => !isStoredBalancePool(m) && !m.parentId);
   return (
     <div className="card">
       <div className="card-h">
@@ -594,11 +593,12 @@ function WalletBrief({ state, today }: { state: AppState; today: string }) {
         const days = endDay ? diffDays(today, endDay) : undefined;
         const pct = r ? (r.monthlyDrain <= 0 && !r.shortfall && !r.depletesOn ? 100 : Math.min(100, ((days ?? 365) / 365) * 100)) : 0;
         const depleteCard = r?.depletesToMethodId ? state.methods.find((x) => x.id === r.depletesToMethodId) : undefined;
+        const parent = parentWalletOf(state.methods, m);
         return (
           <a key={m.id} className="wal-row" href={appPath('/wallet')}>
             <MethodMark m={m} size={28} />
             <span className="nm">
-              <b>{m.name}</b>
+              <b>{parent ? `${methodName(parent)} / ${m.name}` : m.name}</b>
               {r ? (
                 <>
                   <small>

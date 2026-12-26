@@ -38,8 +38,8 @@ import { isDomainCat } from '../../derive.ts';
 import { stopForm } from '../../../../shared/stop-form.ts';
 import { reactivate, syncPhase } from '../../../../shared/phases.ts';
 import { CYCLES as RENEW_CYCLES, cycleName } from '../../components/ChangePanel.tsx';
-import { MethodPicker } from '../../components/MethodPicker.tsx';
-import { fundingCandidates, isChannelMethod, sameRoute } from '../../../../shared/payment-chain.ts';
+import { MethodPicker, RouteFundingPicker } from '../../components/MethodPicker.tsx';
+import { fundingCandidates, isChannelMethod, resolveDefaultRoute, sameRoute } from '../../../../shared/payment-chain.ts';
 import { ContactField, contactText } from '../../components/Contact.tsx';
 import { getState } from '../../store.ts';
 import { PersonPicker } from '../person-fields.tsx';
@@ -76,7 +76,9 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
   } = context;
   const channelMode = isChannelMethod(method);
   const fundingOpts = channelMode ? fundingCandidates(state.methods, method?.id) : [];
-  const routeChanged = !isNew && !!initialRoute && !sameRoute(initialRoute, { methodId: f.methodId, fundingMethodId: f.fundingMethodId });
+  const entryMethods = state.methods.filter((m) => !m.parentId || m.id === f.methodId);
+  const routeChanged =
+    !isNew && !!initialRoute && !sameRoute(initialRoute, { methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId });
   // 订阅开始日始终对应历程中最早的一段，换套餐不会改变订阅的起点。
   const start = isNew ? f.start : phaseSubs(f)[0].start;
   const startLabel = t(
@@ -143,7 +145,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                 up({
                   bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) },
                   ...(pc ? { currency: pc.currency, cycle: { ...pc.cycle } } : {}),
-                  ...(free ? { methodId: undefined, fundingMethodId: undefined } : {}),
+                  ...(free ? { methodId: undefined, viaMethodId: undefined, fundingMethodId: undefined } : {}),
                 });
               } else {
                 up({ bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) } });
@@ -277,21 +279,19 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
       </Cell>
       <Cell label={t('editor.field.method')}>
         <MethodPicker
-          methods={state.methods}
+          methods={entryMethods}
+          allMethods={state.methods}
           value={f.methodId}
           onChange={(id) => {
             const picked = state.methods.find((m) => m.id === id);
-            const nextFunding =
-              picked && isChannelMethod(picked)
-                ? picked.id === f.methodId
-                  ? f.fundingMethodId
-                  : picked.defaultFundingId && state.methods.some((x) => x.id === picked.defaultFundingId && x.id !== picked.id)
-                    ? picked.defaultFundingId
-                    : undefined
-                : undefined;
+            const nextRoute =
+              picked && picked.id === f.methodId
+                ? { methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId }
+                : resolveDefaultRoute(state.methods, id);
             up({
-              methodId: id,
-              fundingMethodId: nextFunding,
+              methodId: nextRoute.methodId,
+              viaMethodId: nextRoute.viaMethodId,
+              fundingMethodId: nextRoute.fundingMethodId,
               ...(isNew && f.cancelLeadDays == null && picked?.kind === 'appstore' ? { cancelLeadDays: 1 } : {}),
               ...(!f.region && picked?.region ? { region: picked.region } : {}),
             });
@@ -299,12 +299,20 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
         />
       </Cell>
       {channelMode && fundingOpts.length > 0 && (
-        <Cell label={t('editor.field.fundingMethod')} sub={f.fundingMethodId && method ? t('editor.field.fundingHint', { channel: method.name }) : undefined}>
-          <MethodPicker
-            methods={fundingOpts}
-            value={f.fundingMethodId}
-            noneLabel={t('editor.field.fundingMethodNone')}
-            onChange={(id) => up({ fundingMethodId: id })}
+        <Cell
+          label={t('editor.field.fundingMethod')}
+          sub={
+            f.fundingMethodId && method
+              ? f.viaMethodId
+                ? `${method.name} → ${state.methods.find((x) => x.id === f.viaMethodId)?.name ?? ''} → ${state.methods.find((x) => x.id === f.fundingMethodId)?.name ?? ''}`
+                : t('editor.field.fundingHint', { channel: method.name })
+              : undefined
+          }
+        >
+          <RouteFundingPicker
+            methods={state.methods}
+            route={{ methodId: f.methodId, viaMethodId: f.viaMethodId, fundingMethodId: f.fundingMethodId }}
+            onChange={(next) => up({ methodId: next.methodId, viaMethodId: next.viaMethodId, fundingMethodId: next.fundingMethodId })}
           />
         </Cell>
       )}

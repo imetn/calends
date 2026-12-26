@@ -204,6 +204,7 @@ export function Detail({
         settled: c.settled,
         note: c.note,
         methodId: c.methodId,
+        viaMethodId: c.viaMethodId,
         fundingMethodId: c.fundingMethodId,
         funding: c.funding,
         periods: c.periods,

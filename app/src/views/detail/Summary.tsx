@@ -31,6 +31,7 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
   const barTitle = barSub !== sub ? t('detail.bundle.parentPeriod') : undefined;
   const route = paymentRouteAt(cur, today);
   const channelMethod = state.methods.find((m) => m.id === route.methodId);
+  const viaMethod = route.viaMethodId ? state.methods.find((m) => m.id === route.viaMethodId) : undefined;
   const fundingMethod = state.methods.find((m) => m.id === route.fundingMethodId);
   const routeHist = cur.paymentHistory && cur.paymentHistory.length > 1 ? paymentRoutePoints(cur) : undefined;
   return (
@@ -66,6 +67,14 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
           <Prop className="dt-route-prop" k={t('detail.field.fundingRoute')}>
             <span className="dt-route-chain">
               <PayBadge m={channelMethod} explicitName />
+              {viaMethod && (
+                <>
+                  <span className="dt-route-arrow" aria-hidden="true">
+                    →
+                  </span>
+                  <PayBadge m={viaMethod} explicitName />
+                </>
+              )}
               <span className="dt-route-arrow" aria-hidden="true">
                 →
               </span>
@@ -78,11 +87,12 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
             <span className="dt-route-hist">
               {routeHist.map((pt) => {
                 const pm = state.methods.find((x) => x.id === pt.methodId);
+                const vm = pt.viaMethodId ? state.methods.find((x) => x.id === pt.viaMethodId) : undefined;
                 const fm = state.methods.find((x) => x.id === pt.fundingMethodId);
                 return (
                   <span key={pt.from} className="dt-route-hist-row">
                     <span>{cnDateFull(pt.from)}</span>
-                    <PayBadge m={pm} funding={fm} explicitName />
+                    <PayBadge m={pm} via={vm} funding={fm} explicitName />
                   </span>
                 );
               })}

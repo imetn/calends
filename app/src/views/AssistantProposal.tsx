@@ -603,44 +603,54 @@ export function summaryRows(
             ? t('editor.field.renewal')
             : k === 'defaultFundingId'
               ? t('wallet.editor.defaultFunding')
-              : k === 'balanceShortfallMode'
-                ? t('wallet.editor.shortfallMode')
-                : k === 'funding_method'
-                  ? t('editor.field.fundingMethod')
-                  : k === 'perks'
-                    ? t('detail.perk.titleShort')
-                    : t(`assistant.f.${k}`) === `assistant.f.${k}`
-                      ? k
-                      : t(`assistant.f.${k}`);
+              : k === 'parentId'
+                ? t('wallet.pocket.parent')
+                : k === 'poolRole'
+                  ? t('wallet.pocket.role')
+                  : k === 'balanceShortfallMode'
+                    ? t('wallet.editor.shortfallMode')
+                    : k === 'via_method'
+                      ? t('wallet.chain.colWallets')
+                      : k === 'funding_method'
+                        ? t('editor.field.fundingMethod')
+                        : k === 'perks'
+                          ? t('detail.perk.titleShort')
+                          : t(`assistant.f.${k}`) === `assistant.f.${k}`
+                            ? k
+                            : t(`assistant.f.${k}`);
         const val =
           k === 'renewal'
             ? t(v === 'manual' ? 'editor.renewal.manual' : 'editor.renewal.auto')
-            : k === 'balanceShortfallMode'
-              ? v === 'whole'
-                ? t('wallet.editor.shortfallWhole')
-                : t('wallet.editor.shortfallSplit')
-              : k === 'perks'
-                ? v === null || (Array.isArray(v) && v.length === 0)
-                  ? t('common.clear')
-                  : Array.isArray(v)
-                    ? (() => {
-                        const items = resolvePreviewPerks(v, preview);
-                        return items.length ? <PerkPreviewList items={items} /> : t('common.clear');
-                      })()
-                    : String(v)
-                : k === 'bundle'
-                  ? bundleLabel(v)
-                  : k === 'method' || k === 'funding_method' || k === 'defaultFundingId'
-                    ? v === null
-                      ? clear
-                      : (method(v)?.name ?? String(v))
-                    : isDateField(k)
-                      ? day(v)
-                      : Array.isArray(v)
-                        ? v.join('、')
-                        : typeof v === 'object'
-                          ? JSON.stringify(v)
-                          : String(v);
+            : k === 'poolRole'
+              ? v === 'credit'
+                ? t('wallet.pocket.roleCredit')
+                : t('wallet.pocket.roleStored')
+              : k === 'balanceShortfallMode'
+                ? v === 'whole'
+                  ? t('wallet.editor.shortfallWhole')
+                  : t('wallet.editor.shortfallSplit')
+                : k === 'perks'
+                  ? v === null || (Array.isArray(v) && v.length === 0)
+                    ? t('common.clear')
+                    : Array.isArray(v)
+                      ? (() => {
+                          const items = resolvePreviewPerks(v, preview);
+                          return items.length ? <PerkPreviewList items={items} /> : t('common.clear');
+                        })()
+                      : String(v)
+                  : k === 'bundle'
+                    ? bundleLabel(v)
+                    : k === 'method' || k === 'via_method' || k === 'funding_method' || k === 'defaultFundingId' || k === 'parentId'
+                      ? v === null
+                        ? clear
+                        : (method(v)?.name ?? String(v))
+                      : isDateField(k)
+                        ? day(v)
+                        : Array.isArray(v)
+                          ? v.join('、')
+                          : typeof v === 'object'
+                            ? JSON.stringify(v)
+                            : String(v);
         add(label, val);
       }
     }

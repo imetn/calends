@@ -1630,10 +1630,143 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.paycard.dark .pc-chain-pill {
+  background: rgba(0, 0, 0, 0.22);
+}
 .paycard.apple .pc-chain-pill,
 .paycard.light .pc-chain-pill {
   background: rgba(0, 0, 0, 0.06);
   color: #1d1d1f;
+}
+/* 超级钱包容器卡内部的子资金池紧凑行（如微信零钱/零钱通/分付），保持单卡视觉不散落 */
+.pc-pockets {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+  margin-bottom: 8px;
+}
+.pc-pocket-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.14);
+  font-size: var(--fs-1);
+  line-height: 1.3;
+  max-width: 100%;
+}
+.pc-pocket-name {
+  opacity: 0.86;
+  white-space: nowrap;
+}
+.pc-pocket-val {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pc-pocket-more {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.12);
+  font-size: var(--fs-1);
+  opacity: 0.82;
+}
+.paycard.apple .pc-pocket-row,
+.paycard.light .pc-pocket-row,
+.paycard.apple .pc-pocket-more,
+.paycard.light .pc-pocket-more {
+  background: rgba(0, 0, 0, 0.06);
+  color: #1d1d1f;
+}
+.pocket-presets-cell {
+  display: block;
+}
+.pocket-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* 订阅编辑器 / 记账弹窗 80/20 渐进式快捷胶囊 */
+.cell:has(.route-picker) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.cell:has(.route-picker) > .cell-r {
+  justify-content: flex-start;
+  width: 100%;
+}
+.route-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.route-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.route-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--ctl-h-sm);
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+.route-chip:hover {
+  background: var(--hover);
+  color: var(--label);
+}
+.route-chip.on {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+  box-shadow: none;
+}
+.route-chip small {
+  font-size: var(--fs-1);
+  opacity: 0.78;
+}
+.route-hop2 {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--line);
+}
+.route-hop2-label {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.change-route-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+.change-route-lbl {
+  font-size: var(--fs-1);
+  color: var(--label-2);
 }
 /* 钱包卡片拖动排序：拿起的卡片微微放大、阴影加深；拖动中不触发悬停光效；长按不弹系统菜单 */
 .paycard {
@@ -12778,9 +12911,9 @@ button.name-edit:focus-visible {
 .flow-chain-path small {
   font-size: var(--fs-1);
   color: var(--label-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
 }
 .flow-chain-val {
   font-size: var(--fs-2);
@@ -13326,6 +13459,10 @@ button.chain-via:hover {
 .topo-cols-head.two-col {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
 }
+.topo-cols-head.four-col {
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.86fr) minmax(0, 0.96fr) minmax(0, 1.1fr);
+  column-gap: clamp(22px, 3.8cqw, 52px);
+}
 .topo-cols-head b {
   font-weight: 600;
   color: var(--label-3);
@@ -13356,6 +13493,68 @@ button.chain-via:hover {
 }
 .topo-grid.two-col {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+.topo-grid.four-col {
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.86fr) minmax(0, 0.96fr) minmax(0, 1.1fr);
+  column-gap: clamp(22px, 3.8cqw, 52px);
+}
+/* 第 1 列内置子资金池品牌分组浅底框（如微信：零钱/零钱通/分付） */
+.topo-pool-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--group-c, var(--green-9)) 6%, var(--card));
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--group-c, var(--green-9)) 26%, var(--line));
+  transition:
+    opacity var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease);
+}
+.topo-pool-group.dim {
+  opacity: 0.34;
+}
+.topo-pool-group.lit {
+  box-shadow: inset 0 0 0 var(--hairline) var(--group-c, var(--green-9));
+}
+.topo-pool-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 3px;
+  border: 0;
+  background: transparent;
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.topo-pool-group-head:hover {
+  color: var(--label);
+}
+.topo-pool-group-head .mmark {
+  flex-shrink: 0;
+}
+.topo-pool-group-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topo-pool-group-head > small {
+  color: var(--label-3);
+  font-variant-numeric: tabular-nums;
+}
+.topo-pool-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.topo-pocket-node {
+  padding: 8px 10px;
+  gap: 5px;
 }
 .topo-col {
   display: flex;

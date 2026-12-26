@@ -1,14 +1,10 @@
 import { uid } from '../../../../shared/billing.ts';
-import { isChannelMethod } from '../../../../shared/payment-chain.ts';
+import { resolveDefaultRoute } from '../../../../shared/payment-chain.ts';
 import type { PaymentMethod, Subscription } from '../../../../shared/types.ts';
 import { presetCat } from '../../derive.ts';
 
 export function newSub(today: string, methodId?: string, currency = 'USD', methods?: readonly PaymentMethod[]): Subscription {
-  const def = methodId && methods ? methods.find((m) => m.id === methodId) : undefined;
-  const fundingMethodId =
-    def && isChannelMethod(def) && def.defaultFundingId && methods?.some((x) => x.id === def.defaultFundingId && x.id !== def.id)
-      ? def.defaultFundingId
-      : undefined;
+  const route = methodId && methods ? resolveDefaultRoute(methods, methodId) : { methodId };
   return {
     id: uid(),
     name: '',
@@ -19,7 +15,8 @@ export function newSub(today: string, methodId?: string, currency = 'USD', metho
     cycle: { unit: 'month', every: 1 },
     start: today,
     status: 'active',
-    methodId,
-    ...(fundingMethodId ? { fundingMethodId } : {}),
+    methodId: route.methodId,
+    ...(route.viaMethodId ? { viaMethodId: route.viaMethodId } : {}),
+    ...(route.fundingMethodId ? { fundingMethodId: route.fundingMethodId } : {}),
   };
 }

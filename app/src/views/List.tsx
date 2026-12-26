@@ -417,6 +417,7 @@ export function List({
               const v = shown(vs);
               const curRoute = paymentRouteAt(cur, today);
               const m = state.methods.find((x) => x.id === curRoute.methodId);
+              const via = curRoute.viaMethodId ? state.methods.find((x) => x.id === curRoute.viaMethodId) : undefined;
               const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
               const explicitStore = !!m && state.methods.filter((x) => x.kind === m.kind).length > 1;
               const region = subRegion(cur, m);
@@ -477,7 +478,7 @@ export function List({
                   </div>
                   <div className="sc-meta">
                     <CatChip cat={s.category} />
-                    <PayBadge m={m} funding={funding} explicitName={explicitStore} />
+                    <PayBadge m={m} via={via} funding={funding} explicitName={explicitStore} />
                   </div>
                   <div className="sc-price-row">
                     <div className="sc-price">
@@ -548,6 +549,7 @@ export function List({
                 const priceCh = upcomingPriceChange(vs, today);
                 const curRoute = paymentRouteAt(cur, today);
                 const m = state.methods.find((x) => x.id === curRoute.methodId);
+                const via = curRoute.viaMethodId ? state.methods.find((x) => x.id === curRoute.viaMethodId) : undefined;
                 const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
                 const explicitStore = !!m && state.methods.filter((x) => x.kind === m.kind).length > 1;
                 const v = shown(vs);
@@ -580,7 +582,7 @@ export function List({
                       <CatChip cat={s.category} />
                     </span>
                     <span className="lt-pay">
-                      <PayBadge m={m} funding={funding} explicitName={explicitStore} />
+                      <PayBadge m={m} via={via} funding={funding} explicitName={explicitStore} />
                     </span>
                     <span className="lt-amt">
                       {freeBundle ? (
@@ -738,8 +740,15 @@ function changeSummary(cur: Subscription, up: Subscription, st: string, today: s
   const curRoute = paymentRouteAt(cur, today);
   const upRoute = paymentRouteAt(up, up.start);
   const m = state.methods.find((x) => x.id === upRoute.methodId);
+  const v = upRoute.viaMethodId ? state.methods.find((x) => x.id === upRoute.viaMethodId) : undefined;
   const f = upRoute.fundingMethodId ? state.methods.find((x) => x.id === upRoute.fundingMethodId) : undefined;
-  const routeText = m ? (f ? `${m.name} → ${methodWithLast4(f)}` : m.name) : t('list.change.noMethod');
+  const routeText = m
+    ? v && f
+      ? `${m.name} → ${v.name} → ${methodWithLast4(f)}`
+      : f
+        ? `${m.name} → ${methodWithLast4(f)}`
+        : m.name
+    : t('list.change.noMethod');
   const short = t(st === 'upcoming' ? 'list.change.starts' : 'list.change.from', { when });
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
@@ -786,8 +795,15 @@ function ChangeNote({
   const curRoute = paymentRouteAt(cur, today);
   const upRoute = paymentRouteAt(up, up.start);
   const m = state.methods.find((x) => x.id === upRoute.methodId);
+  const v = upRoute.viaMethodId ? state.methods.find((x) => x.id === upRoute.viaMethodId) : undefined;
   const f = upRoute.fundingMethodId ? state.methods.find((x) => x.id === upRoute.fundingMethodId) : undefined;
-  const routeText = m ? (f ? `${m.name} → ${methodWithLast4(f)}` : m.name) : t('list.change.noMethod');
+  const routeText = m
+    ? v && f
+      ? `${m.name} → ${v.name} → ${methodWithLast4(f)}`
+      : f
+        ? `${m.name} → ${methodWithLast4(f)}`
+        : m.name
+    : t('list.change.noMethod');
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
   const pctText = priceCh ? priceChangePctText(priceCh) : undefined;

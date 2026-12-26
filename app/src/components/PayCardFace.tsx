@@ -31,6 +31,7 @@ export function CardFace({
   right,
   rightSub,
   metaBadge,
+  subRows,
 }: {
   m: PaymentMethod;
   label: string;
@@ -38,6 +39,7 @@ export function CardFace({
   right: string;
   rightSub: string;
   metaBadge?: ReactNode;
+  subRows?: ReactNode;
 }) {
   const brand = brandOf(m);
   if (isSim(m)) {
@@ -97,6 +99,7 @@ export function CardFace({
           </span>
         </div>
         {metaBadge && <div className="pc-chain-row">{metaBadge}</div>}
+        {subRows && <div className="pc-pockets">{subRows}</div>}
         <div className="pc-foot">
           <div>
             {label && <div className="ac-o">{label}</div>}
@@ -126,17 +129,20 @@ export function CardFace({
           ) : null}
           <div style={{ minWidth: 0 }}>
             <div className="pc-name text-ellipsis">{m.name}</div>
-            <div className="pc-kind">
-              {KIND_LABEL[m.kind]}
-              {copyParts(m.network ? `\n${m.currency}` : '')}
-              {copyParts(m.region ? `\n${m.region}` : '')}
-              {copyParts(m.cashback ? `\n${t('wallet.card.cashback', { pct: m.cashback })}` : '')}
-            </div>
+            {(m.name.trim() !== KIND_LABEL[m.kind] || m.network || m.region || m.cashback) && (
+              <div className="pc-kind">
+                {m.name.trim() !== KIND_LABEL[m.kind] ? KIND_LABEL[m.kind] : ''}
+                {copyParts(m.network ? `\n${m.currency}` : '')}
+                {copyParts(m.region ? `\n${m.region}` : '')}
+                {copyParts(m.cashback ? `\n${t('wallet.card.cashback', { pct: m.cashback })}` : '')}
+              </div>
+            )}
           </div>
         </div>
         {m.network ? <NetworkMark network={m.network} height={26} /> : <span className="pc-ccy">{m.currency}</span>}
       </div>
       {CARD_KINDS.includes(m.kind) && <CardChip />}
+      {subRows && <div className="pc-pockets">{subRows}</div>}
       {metaBadge && <div className="pc-chain-row">{metaBadge}</div>}
       <div className="pc-foot">
         <div>

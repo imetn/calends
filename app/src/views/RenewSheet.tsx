@@ -4,10 +4,10 @@ import { cnDateFull, currencyDecimals, money } from '../../../shared/format.ts';
 import { settlementCurrencyOf } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { manualRenewPreview, renewManual, type ManualRenewInput } from '../../../shared/phases.ts';
-import { fundingCandidates, isChannelMethod, paymentRouteAt } from '../../../shared/payment-chain.ts';
+import { fundingCandidates, isChannelMethod, paymentRouteAt, resolveDefaultRoute } from '../../../shared/payment-chain.ts';
 import type { Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
-import { MethodPicker } from '../components/MethodPicker.tsx';
+import { MethodPicker, RouteFundingPicker } from '../components/MethodPicker.tsx';
 import { CurrencySelect, Picker } from '../components/Picker.tsx';
 import { NoteInput, NumInput, Seg, Stepper, useSubmit } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
@@ -43,6 +43,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   const [customPaid, setCustomPaid] = useState<number | undefined>();
   const curRoute = paymentRouteAt(cur, today);
   const [methodId, setMethodId] = useState<string | undefined>(curRoute.methodId);
+  const [viaMethodId, setViaMethodId] = useState<string | undefined>(curRoute.viaMethodId);
   const [fundingMethodId, setFundingMethodId] = useState<string | undefined>(curRoute.fundingMethodId);
   const [renewal, setRenewal] = useState<'manual' | 'auto'>('manual');
   const [settled, setSettled] = useState<number | undefined>();
@@ -70,6 +71,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
     cycle,
     periods: lt ? 1 : periods,
     methodId,
+    viaMethodId,
     fundingMethodId,
     region: cur.region,
     renewal: lt ? 'auto' : renewal,
@@ -230,22 +232,15 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
         <Group>
           <Cell label={t('editor.field.method')}>
             <MethodPicker
-              methods={state.methods}
+              methods={state.methods.filter((m) => !m.parentId || m.id === methodId)}
+              allMethods={state.methods}
               value={methodId}
               onChange={(id) => {
-                setMethodId(id);
-                const picked = state.methods.find((m) => m.id === id);
-                if (picked && isChannelMethod(picked)) {
-                  setFundingMethodId(
-                    picked.id === methodId
-                      ? fundingMethodId
-                      : picked.defaultFundingId && state.methods.some((x) => x.id === picked.defaultFundingId && x.id !== picked.id)
-                        ? picked.defaultFundingId
-                        : undefined,
-                  );
-                } else {
-                  setFundingMethodId(undefined);
-                }
+                if (id === methodId) return;
+                const nextRoute = resolveDefaultRoute(state.methods, id);
+                setMethodId(nextRoute.methodId);
+                setViaMethodId(nextRoute.viaMethodId);
+                setFundingMethodId(nextRoute.fundingMethodId);
               }}
             />
           </Cell>
@@ -254,7 +249,15 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
               label={t('editor.field.fundingMethod')}
               sub={fundingMethodId && selectedMethod ? t('editor.field.fundingHint', { channel: selectedMethod.name }) : undefined}
             >
-              <MethodPicker methods={fundingOpts} value={fundingMethodId} noneLabel={t('editor.field.fundingMethodNone')} onChange={setFundingMethodId} />
+              <RouteFundingPicker
+                methods={state.methods}
+                route={{ methodId, viaMethodId, fundingMethodId }}
+                onChange={(next) => {
+                  setMethodId(next.methodId);
+                  setViaMethodId(next.viaMethodId);
+                  setFundingMethodId(next.fundingMethodId);
+                }}
+              />
             </Cell>
           )}
           {cross && (

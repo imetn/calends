@@ -23,11 +23,11 @@ import { settlementCurrencyOf, toBaseOrNaN } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { meterRows, periodReading, periodReadingCount, setPeriodValues, usageWithin } from '../../../shared/meters.ts';
 import { deletePayment, earlyRenewalEffect, multiPrepayStart, savePayment, setPhaseMethod } from '../../../shared/phases.ts';
-import { fundingCandidates, isChannelMethod, paymentRouteAt, resolveChargeRoute, sameRoute } from '../../../shared/payment-chain.ts';
+import { fundingCandidates, isChannelMethod, paymentRouteAt, resolveChargeRoute, resolveDefaultRoute, sameRoute } from '../../../shared/payment-chain.ts';
 import type { Meter, Payment, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { CurrencySelect, CurrencyTag, Picker } from '../components/Picker.tsx';
-import { MethodPicker } from '../components/MethodPicker.tsx';
+import { MethodPicker, RouteFundingPicker } from '../components/MethodPicker.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { MoneyInput, NoteInput, NumInput, Seg, useSubmit } from '../components/inputs.tsx';
 import { Cell, Group, IconButton } from '../components/ui.tsx';
@@ -86,13 +86,15 @@ export function PaymentSheet({
   const phaseRoute = paymentRouteAt(phase, date);
   const initialRoute = existingPay ? resolveChargeRoute(phase, date, existingPay) : phaseRoute;
   const [method, setMethod] = useState(initialRoute.methodId);
+  const [viaMethod, setViaMethod] = useState(initialRoute.viaMethodId);
   const [fundingMethod, setFundingMethod] = useState(initialRoute.fundingMethodId);
+  const entryMethods = allMethods.filter((m) => !m.parentId || m.id === method);
   const selectedMethod = allMethods.find((m) => m.id === method);
   const channelMode = isChannelMethod(selectedMethod);
   const fundingOpts = channelMode ? fundingCandidates(allMethods, method) : [];
   const effectiveCardId = fundingMethod ?? method;
   const settledCcy = settledCcyOverride ?? settlementCurrencyOf(getState(), effectiveCardId);
-  const changed = !sameRoute({ methodId: method, fundingMethodId: fundingMethod }, initialRoute);
+  const changed = !sameRoute({ methodId: method, viaMethodId: viaMethod, fundingMethodId: fundingMethod }, initialRoute);
   const [scope, setScope] = useState<'one' | 'phase'>(phaseRoute.methodId ? 'one' : 'phase');
   const viewPhase = (() => {
     const view = bundleView(sub, getState().subscriptions ?? []);
@@ -208,7 +210,7 @@ export function PaymentSheet({
   const save = () => {
     const n = Number(amount);
     if (!amountValid) return;
-    const matchesPhaseRoute = sameRoute({ methodId: method, fundingMethodId: fundingMethod }, phaseRoute);
+    const matchesPhaseRoute = sameRoute({ methodId: method, viaMethodId: viaMethod, fundingMethodId: fundingMethod }, phaseRoute);
     const keepOneOverride = !split && changed && scope === 'one' && !matchesPhaseRoute;
     const pay: Payment = {
       date,
@@ -219,6 +221,7 @@ export function PaymentSheet({
       settled: !showCard ? existingPay?.settled : settled !== '' && Number(settled) >= 0 ? { amount: sign * Number(settled), currency: settledCcy } : undefined,
       note: note.trim() || undefined,
       methodId: split ? undefined : changed ? (keepOneOverride ? method : undefined) : existingPay?.methodId,
+      viaMethodId: split ? undefined : changed ? (keepOneOverride ? viaMethod : undefined) : existingPay?.viaMethodId,
       fundingMethodId: split ? undefined : changed ? (keepOneOverride ? fundingMethod : undefined) : existingPay?.fundingMethodId,
       // 只剩一个来源没填金额时，它补上差额；其余校验（来源不同、合计相等）由 savePayment 统一做
       // 没选来源也没填金额的空行直接忽略
@@ -233,7 +236,14 @@ export function PaymentSheet({
           const subs = getState().subscriptions ?? [];
           let next = savePayment(sub, today, pay, target, pick, subs);
           if (!split && changed && scope === 'phase') {
-            next = setPhaseMethod(next, phase.start, method, { subs, fundingMethodId: fundingMethod, hasFunding: true, today });
+            next = setPhaseMethod(next, phase.start, method, {
+              subs,
+              viaMethodId: viaMethod,
+              hasVia: true,
+              fundingMethodId: fundingMethod,
+              hasFunding: true,
+              today,
+            });
           }
           if (period && Object.keys(usage).length) {
             // 新建的记录记在周期末日，周期还没过完时记今天
@@ -411,28 +421,29 @@ export function PaymentSheet({
             <>
               <Cell label={t('editor.payment.method')}>
                 <MethodPicker
-                  methods={allMethods}
+                  methods={entryMethods}
+                  allMethods={allMethods}
                   value={method}
                   onChange={(id) => {
-                    setMethod(id);
-                    const picked = allMethods.find((m) => m.id === id);
-                    if (picked && isChannelMethod(picked)) {
-                      setFundingMethod(
-                        picked.id === method
-                          ? fundingMethod
-                          : picked.defaultFundingId && allMethods.some((x) => x.id === picked.defaultFundingId && x.id !== picked.id)
-                            ? picked.defaultFundingId
-                            : undefined,
-                      );
-                    } else {
-                      setFundingMethod(undefined);
-                    }
+                    if (id === method) return;
+                    const nextRoute = resolveDefaultRoute(allMethods, id);
+                    setMethod(nextRoute.methodId);
+                    setViaMethod(nextRoute.viaMethodId);
+                    setFundingMethod(nextRoute.fundingMethodId);
                   }}
                 />
               </Cell>
               {channelMode && fundingOpts.length > 0 && (
                 <Cell label={t('editor.field.fundingMethod')}>
-                  <MethodPicker methods={fundingOpts} value={fundingMethod} noneLabel={t('editor.field.fundingMethodNone')} onChange={setFundingMethod} />
+                  <RouteFundingPicker
+                    methods={allMethods}
+                    route={{ methodId: method, viaMethodId: viaMethod, fundingMethodId: fundingMethod }}
+                    onChange={(next) => {
+                      setMethod(next.methodId);
+                      setViaMethod(next.viaMethodId);
+                      setFundingMethod(next.fundingMethodId);
+                    }}
+                  />
                 </Cell>
               )}
             </>

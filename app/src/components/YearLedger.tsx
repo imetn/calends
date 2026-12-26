@@ -2,7 +2,7 @@ import { shouldGroupYears } from './year-ledger.ts';
 import { Fragment, useState, type ReactNode } from 'react';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState } from '../../../shared/types.ts';
-import { chargeFundingMethodId, chargeMethodId, chargeSources, type Charge } from '../../../shared/billing.ts';
+import { chargeFundingMethodId, chargeMethodId, chargeSources, chargeViaMethodId, type Charge } from '../../../shared/billing.ts';
 import { money } from '../../../shared/format.ts';
 import { PayBadge } from './marks.tsx';
 import '../views/detail.css';
@@ -160,19 +160,22 @@ export function currencyTotals<T>(rows: T[], amountOf: (r: T) => { currency: str
 
 export interface MethodRouteRef {
   methodId: string;
+  viaMethodId?: string;
   fundingMethodId?: string;
 }
 
 export function YearMethods({ ids, routes, state, title }: { ids?: string[]; routes?: MethodRouteRef[]; state: AppState; title?: string }) {
   const items = routes
     ? routes.map((r) => ({
-        key: `${r.methodId}|${r.fundingMethodId ?? ''}`,
+        key: `${r.methodId}|${r.viaMethodId ?? ''}|${r.fundingMethodId ?? ''}`,
         m: state.methods.find((x) => x.id === r.methodId),
+        v: r.viaMethodId ? state.methods.find((x) => x.id === r.viaMethodId) : undefined,
         f: r.fundingMethodId ? state.methods.find((x) => x.id === r.fundingMethodId) : undefined,
       }))
     : (ids ?? []).map((id, i) => ({
         key: id || `none-${i}`,
         m: state.methods.find((x) => x.id === id),
+        v: undefined,
         f: undefined,
       }));
   const shown = items.slice(0, 2);
@@ -181,11 +184,18 @@ export function YearMethods({ ids, routes, state, title }: { ids?: string[]; rou
     <span
       className="dt-pay-list"
       title={
-        title ?? (items.length > 1 ? items.map((x) => (x.m && x.f ? `${x.m.name} → ${x.f.name}` : (x.m?.name ?? t('ui.method.none')))).join('\n') : undefined)
+        title ??
+        (items.length > 1
+          ? items
+              .map((x) =>
+                x.m && x.v && x.f ? `${x.m.name} → ${x.v.name} → ${x.f.name}` : x.m && x.f ? `${x.m.name} → ${x.f.name}` : (x.m?.name ?? t('ui.method.none')),
+              )
+              .join('\n')
+          : undefined)
       }
     >
       {shown.map((x) => (
-        <PayBadge key={x.key} m={x.m} funding={items.length === 1 ? x.f : undefined} />
+        <PayBadge key={x.key} m={x.m} via={items.length === 1 ? x.v : undefined} funding={items.length === 1 ? x.f : undefined} />
       ))}
       {more > 0 && <span className="dt-pay-more">+{more}</span>}
     </span>
@@ -195,14 +205,14 @@ export function YearMethods({ ids, routes, state, title }: { ids?: string[]; rou
 /** 一组扣款用到的支付方式（拆分付款的各来源都算），供年份行的 YearMethods */
 export const chargeMethodIds = (cs: Charge[]) => [...new Set(cs.flatMap((c) => chargeSources(c).map((x) => x.methodId ?? '')))];
 
-/** 一组扣款用到的支付路由（通道 + 可选底层资金卡），供年份行保留双层微标 */
+/** 一组扣款用到的支付路由（入口 + 可选中间钱包 + 可选底层资金池），供年份行保留完整链路微标 */
 export function chargeRouteRefs(cs: Charge[]): MethodRouteRef[] {
   const seen = new Set<string>();
   const out: MethodRouteRef[] = [];
   for (const c of cs) {
     if (c.funding?.length) {
       for (const f of c.funding) {
-        const k = `${f.methodId}|`;
+        const k = `${f.methodId}||`;
         if (!seen.has(k)) {
           seen.add(k);
           out.push({ methodId: f.methodId });
@@ -210,11 +220,12 @@ export function chargeRouteRefs(cs: Charge[]): MethodRouteRef[] {
       }
     } else {
       const methodId = chargeMethodId(c) ?? '';
+      const viaMethodId = chargeViaMethodId(c);
       const fundingMethodId = chargeFundingMethodId(c);
-      const k = `${methodId}|${fundingMethodId ?? ''}`;
+      const k = `${methodId}|${viaMethodId ?? ''}|${fundingMethodId ?? ''}`;
       if (!seen.has(k)) {
         seen.add(k);
-        out.push({ methodId, ...(fundingMethodId ? { fundingMethodId } : {}) });
+        out.push({ methodId, ...(viaMethodId ? { viaMethodId } : {}), ...(fundingMethodId ? { fundingMethodId } : {}) });
       }
     }
   }
@@ -224,7 +235,13 @@ export function chargeRouteRefs(cs: Charge[]): MethodRouteRef[] {
 /** 明细行的支付方式：一个来源是胶囊；拆分付款叠放各来源，悬停看每个来源付了多少 */
 export function ChargeMethods({ c, state }: { c: Charge; state: AppState }) {
   if (!c.funding?.length)
-    return <PayBadge m={state.methods.find((m) => m.id === chargeMethodId(c))} funding={state.methods.find((m) => m.id === chargeFundingMethodId(c))} />;
+    return (
+      <PayBadge
+        m={state.methods.find((m) => m.id === chargeMethodId(c))}
+        via={state.methods.find((m) => m.id === chargeViaMethodId(c))}
+        funding={state.methods.find((m) => m.id === chargeFundingMethodId(c))}
+      />
+    );
   const title = c.funding
     .map((f) => `${state.methods.find((m) => m.id === f.methodId)?.name ?? t('ui.method.none')} ${money(Math.abs(f.amount), c.currency)}`)
     .join('\n');

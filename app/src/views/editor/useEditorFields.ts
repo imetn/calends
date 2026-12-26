@@ -49,7 +49,7 @@ export function useEditorFields({
   up: (p: Partial<Subscription> | ((prev: Subscription) => Partial<Subscription>)) => void;
   linked: LinkedPlan;
   setLinked: (value: LinkedPlan | ((prev: LinkedPlan) => LinkedPlan)) => void;
-  initialRoute?: { methodId?: string; fundingMethodId?: string };
+  initialRoute?: { methodId?: string; viaMethodId?: string; fundingMethodId?: string };
   routeMode?: 'from' | 'replace';
   setRouteMode?: (v: 'from' | 'replace') => void;
   routeFrom?: string;

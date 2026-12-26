@@ -124,27 +124,44 @@ export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name'
 /**
  * 支付方式胶囊：只讲「用什么付」。商店账户显示产品名（App Store、Google Play），用户起的账户名放在提示里；
  * 地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
- * 传入 funding（底层资金卡）时，悬停提示显示完整扣款链，胶囊右侧紧跟一枚紧凑的资金卡微标（不依赖尾号）。
+ * 支持 2 跳（通道 → 资金池）与 3 跳（商店 → 钱包 → 资金池），悬停提示显示完整扣款链。
  */
-export function PayBadge({ m, funding, explicitName }: { m?: PaymentMethod; funding?: PaymentMethod; explicitName?: boolean }) {
+export function PayBadge({ m, via, funding, explicitName }: { m?: PaymentMethod; via?: PaymentMethod; funding?: PaymentMethod; explicitName?: boolean }) {
   if (!m) return <span className="pay none">{t('ui.method.none')}</span>;
   const store = m.kind === 'appstore' || m.kind === 'googleplay';
-  const via = funding && funding.id !== m.id ? funding : undefined;
-  const fullTitle = via ? t('detail.field.fundingVia', { channel: methodName(m), card: methodWithLast4(via, methodName(via)) }) : m.name;
-  const shortVia = via ? (via.last4 ? `•••• ${via.last4}` : via.name) : undefined;
+  const end = funding && funding.id !== m.id ? funding : undefined;
+  const mid = via && end && via.id !== m.id && via.id !== end.id ? via : undefined;
+  const fullTitle =
+    mid && end
+      ? `${methodName(m)} → ${methodName(mid)} → ${methodWithLast4(end, methodName(end))}`
+      : end
+        ? t('detail.field.fundingVia', { channel: methodName(m), card: methodWithLast4(end, methodName(end)) })
+        : m.name;
+  const shortEnd = end ? (end.last4 ? `•••• ${end.last4}` : end.name) : undefined;
   // 多商店账户或挂底卡时显示具体账号名（如 US Apple ID A），单商店且无底卡仍沿用简洁产品名
-  const primaryName = store && !via && !explicitName ? t(`core.methodKind.${m.kind}`) : m.name;
+  const primaryName = store && !end && !explicitName ? t(`core.methodKind.${m.kind}`) : m.name;
+  // 子资金池的母钱包正好是前一跳时（如 微信支付 → 零钱通），省略重复的母钱包图标，视觉更利落
+  const skipEndIcon = !!end && !!end.parentId && end.parentId === (mid?.id ?? m.id);
   return (
-    <span className={`pay ${via ? 'has-via' : ''}`} title={fullTitle}>
+    <span className={`pay ${end ? 'has-via' : ''}`} title={fullTitle}>
       <MethodMark m={m} size={16} flag={false} />
       <span className="pay-name">{primaryName}</span>
-      {via && (
+      {mid && (
         <span className="pay-via">
           <span className="pay-arrow" aria-hidden="true">
             →
           </span>
-          <MethodMark m={via} size={14} flag={false} />
-          <span className="pay-via-name">{shortVia}</span>
+          <MethodMark m={mid} size={14} flag={false} />
+          <span className="pay-via-name">{mid.name}</span>
+        </span>
+      )}
+      {end && (
+        <span className="pay-via">
+          <span className="pay-arrow" aria-hidden="true">
+            →
+          </span>
+          {!skipEndIcon && <MethodMark m={end} size={14} flag={false} />}
+          <span className="pay-via-name">{shortEnd}</span>
         </span>
       )}
     </span>
