@@ -87,34 +87,109 @@ export function sameRoute(a: PaymentRoute, b: PaymentRoute): boolean {
   return (a.methodId ?? undefined) === (b.methodId ?? undefined) && (a.fundingMethodId ?? undefined) === (b.fundingMethodId ?? undefined);
 }
 
-/** 阶段的支付路由历史点（按 from 升序）；无历史时用起点 + 当前路由构造单点 */
-export function paymentRoutePoints(phase: Pick<Phase, 'start' | 'methodId' | 'fundingMethodId' | 'paymentHistory'>): PaymentRoutePoint[] {
-  if (phase.paymentHistory?.length) {
-    return phase.paymentHistory
-      .map((p) => ({ from: p.from, ...(p.methodId ? { methodId: p.methodId } : {}), ...(p.fundingMethodId ? { fundingMethodId: p.fundingMethodId } : {}) }))
-      .sort((a, b) => a.from.localeCompare(b.from));
+/** 压缩路由历史：按 from 升序并去掉相邻重复路由点，只剩 0~1 条时返回 undefined */
+export function compactRouteHistory(points: readonly PaymentRoutePoint[] | undefined): PaymentRoutePoint[] | undefined {
+  if (!Array.isArray(points) || !points.length) return undefined;
+  const sorted = points
+    .filter((p): p is PaymentRoutePoint => !!p && typeof p.from === 'string' && p.from.length > 0)
+    .map((p) => {
+      const clean = normalizeRoute({ methodId: p.methodId, fundingMethodId: p.fundingMethodId });
+      return {
+        from: p.from,
+        ...(clean.methodId ? { methodId: clean.methodId } : {}),
+        ...(clean.fundingMethodId ? { fundingMethodId: clean.fundingMethodId } : {}),
+      };
+    })
+    .sort((a, b) => a.from.localeCompare(b.from));
+  const compact: PaymentRoutePoint[] = [];
+  for (const pt of sorted) {
+    const prev = compact.at(-1);
+    if (prev && prev.from === pt.from) {
+      compact[compact.length - 1] = pt;
+    } else if (!prev || !sameRoute(prev, pt)) {
+      compact.push(pt);
+    }
   }
+  return compact.length > 1 ? compact : undefined;
+}
+
+/** 阶段的支付路由历史点（按 from 升序）；无历史或历史非法时用起点 + 当前路由构造单点 */
+export function paymentRoutePoints(phase: Pick<Phase, 'start' | 'methodId' | 'fundingMethodId' | 'paymentHistory'>): PaymentRoutePoint[] {
+  if (Array.isArray(phase.paymentHistory) && phase.paymentHistory.length) {
+    const valid = phase.paymentHistory
+      .filter((p): p is PaymentRoutePoint => !!p && typeof p.from === 'string' && p.from.length > 0)
+      .map((p) => {
+        const clean = normalizeRoute({ methodId: p.methodId, fundingMethodId: p.fundingMethodId });
+        return {
+          from: p.from,
+          ...(clean.methodId ? { methodId: clean.methodId } : {}),
+          ...(clean.fundingMethodId ? { fundingMethodId: clean.fundingMethodId } : {}),
+        };
+      })
+      .sort((a, b) => a.from.localeCompare(b.from));
+    if (valid.length) return valid;
+  }
+  const clean = normalizeRoute({ methodId: phase.methodId, fundingMethodId: phase.fundingMethodId });
   return [
     {
       from: phase.start,
-      ...(phase.methodId ? { methodId: phase.methodId } : {}),
-      ...(phase.fundingMethodId ? { fundingMethodId: phase.fundingMethodId } : {}),
+      ...(clean.methodId ? { methodId: clean.methodId } : {}),
+      ...(clean.fundingMethodId ? { fundingMethodId: clean.fundingMethodId } : {}),
     },
   ];
 }
 
 /** 某一天在某个阶段上生效的支付路由（与 priceAt 完全同构：取 from <= day 的最新点，早于首点则取首点） */
 export function paymentRouteAt(phase: Pick<Phase, 'methodId' | 'fundingMethodId' | 'paymentHistory'>, day: string): PaymentRoute {
-  if (!phase.paymentHistory?.length) {
+  if (!Array.isArray(phase.paymentHistory) || !phase.paymentHistory.length) {
     return normalizeRoute({ methodId: phase.methodId, fundingMethodId: phase.fundingMethodId });
   }
-  const hist = phase.paymentHistory.slice().sort((a, b) => a.from.localeCompare(b.from));
+  const hist = phase.paymentHistory
+    .filter((p): p is PaymentRoutePoint => !!p && typeof p.from === 'string' && p.from.length > 0)
+    .sort((a, b) => a.from.localeCompare(b.from));
+  if (!hist.length) {
+    return normalizeRoute({ methodId: phase.methodId, fundingMethodId: phase.fundingMethodId });
+  }
   let cur = hist[0];
   for (const pt of hist) {
     if (pt.from <= day) cur = pt;
     else break;
   }
   return normalizeRoute({ methodId: cur.methodId, fundingMethodId: cur.fundingMethodId });
+}
+
+/** 覆写阶段当前生效路由点（修正当前记录，不新增历史分叉），并同步顶层字段与压缩后的 paymentHistory */
+export function replaceCurrentRoute(
+  phase: Pick<Phase, 'start' | 'methodId' | 'fundingMethodId' | 'paymentHistory'>,
+  next: PaymentRoute,
+  day: string,
+): { methodId?: string; fundingMethodId?: string; paymentHistory?: PaymentRoutePoint[] } {
+  const clean = normalizeRoute(next);
+  if (!Array.isArray(phase.paymentHistory) || !phase.paymentHistory.length) {
+    return { methodId: clean.methodId, fundingMethodId: clean.fundingMethodId, paymentHistory: undefined };
+  }
+  const pts = paymentRoutePoints(phase);
+  let targetIdx = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].from <= day) targetIdx = i;
+    else break;
+  }
+  const updated = pts.map((pt, i) =>
+    i === targetIdx
+      ? {
+          from: pt.from,
+          ...(clean.methodId ? { methodId: clean.methodId } : {}),
+          ...(clean.fundingMethodId ? { fundingMethodId: clean.fundingMethodId } : {}),
+        }
+      : pt,
+  );
+  const compact = compactRouteHistory(updated);
+  const latest = (compact ?? updated).at(-1)!;
+  return {
+    methodId: latest.methodId,
+    fundingMethodId: latest.fundingMethodId,
+    paymentHistory: compact,
+  };
 }
 
 /** 阶段内某条扣款的有效路由：单笔覆盖优先，其次按扣款日查 paymentHistory / 阶段路由 */

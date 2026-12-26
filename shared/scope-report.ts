@@ -35,6 +35,7 @@ import {
   type StopLoss,
 } from './metrics.ts';
 import { bundleView, resolveState } from './bundle.ts';
+import { paymentRouteAt } from './payment-chain.ts';
 import type { AppState, Subscription } from './types.ts';
 import { transferRows } from './transfers.ts';
 import { resaleRows, resalesOf } from './perks.ts';
@@ -459,7 +460,11 @@ function legacyScopeReport(state: AppState, subs: readonly Subscription[], today
     composition(live.map((r) => ({ key: r.sub.category, amount: r.amount, partial: r.partial }))),
     composition(
       scoped.subscriptions.flatMap((s) =>
-        phaseSubs(s).map((p) => ({ key: p.methodId ?? '', amount: contributionOn(scoped, p, today), partial: contributionTotal(scoped, p, today) })),
+        phaseSubs(s).map((p) => ({
+          key: paymentRouteAt(p, today).methodId ?? '',
+          amount: contributionOn(scoped, p, today),
+          partial: contributionTotal(scoped, p, today),
+        })),
       ),
     ),
     true,
@@ -902,10 +907,11 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
       for (const r of sides) {
         const main = [...local.values()].sort((a, b) => b.amount - a.amount)[0];
         const methodId = main?.methodId ?? sub.methodId ?? '';
+        const fundingMethodId = main ? main.fundingMethodId : sub.fundingMethodId;
         const currency = main?.currency ?? sub.currency;
         const region = main?.region ?? sub.region ?? '';
-        const k = keyOf({ sub, methodId, currency, region });
-        const e = local.get(k) ?? { sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+        const k = keyOf({ sub, methodId, fundingMethodId, currency, region });
+        const e = local.get(k) ?? { sub, methodId, ...(fundingMethodId ? { fundingMethodId } : {}), currency, region, amount: 0, partial: emptyTotal() };
         e.amount += r.amount;
         e.partial = sumTotals([e.partial, rowTotal([r])]);
         local.set(k, e);
@@ -934,10 +940,11 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
           (a, b) => (Number.isFinite(b.amount) ? b.amount : -Infinity) - (Number.isFinite(a.amount) ? a.amount : -Infinity),
         )[0];
         const methodId = main?.methodId ?? sub.methodId ?? '';
+        const fundingMethodId = main ? main.fundingMethodId : sub.fundingMethodId;
         const currency = main?.currency ?? sub.currency;
         const region = main?.region ?? sub.region ?? '';
-        const k = keyOf({ sub, methodId, currency, region });
-        const e = local.get(k) ?? { sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+        const k = keyOf({ sub, methodId, fundingMethodId, currency, region });
+        const e = local.get(k) ?? { sub, methodId, ...(fundingMethodId ? { fundingMethodId } : {}), currency, region, amount: 0, partial: emptyTotal() };
         e.amount += r.amount;
         e.partial = sumTotals([e.partial, rowTotal([r])]);
         local.set(k, e);
@@ -969,6 +976,7 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
       result.push({
         sub,
         methodId: sub.methodId ?? '',
+        ...(sub.fundingMethodId ? { fundingMethodId: sub.fundingMethodId } : {}),
         currency: sub.currency,
         region: sub.region ?? '',
         amount: subNet,

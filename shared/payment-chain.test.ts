@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FALLBACK_FX, chargeFundingMethodId, chargeMethodId, chargesBetween, runwayFor, runwaysFor } from './billing.ts';
+import { FALLBACK_FX, chargeFundingMethodId, chargeMethodId, chargesBetween, fundingError, runwayFor, runwaysFor, subError } from './billing.ts';
 import { deleteMethodData, methodReferences, validateMethod } from './ledger-edit.ts';
 import { inListScope, listHaystack, listMatchesMethod } from './list-scope.ts';
 import { maskForPublic } from './mask.ts';
 import {
   channelsDefaultingTo,
+  compactRouteHistory,
   defaultFundingError,
   defaultFundingOptions,
   fundingCandidates,
@@ -14,7 +15,19 @@ import {
   paymentRouteAt,
   paymentRouteError,
 } from './payment-chain.ts';
-import { batchRebindFunding, changePaymentRoute } from './phases.ts';
+import {
+  batchRebindFunding,
+  changePaymentRoute,
+  editPhase,
+  movePhaseStart,
+  renewManual,
+  replacePaymentRoute,
+  savePayment,
+  setPhaseMethod,
+  switchPlan,
+  toEditForm,
+  syncPhase,
+} from './phases.ts';
 import { pieceMethodId, spendPiecesBetween } from './scope-report.ts';
 import { DEFAULT_SETTINGS, type AppState, type PaymentMethod, type Subscription } from './types.ts';
 
@@ -259,9 +272,18 @@ test('deleting a funding card migrates/clears fundingMethodId, paymentHistory an
   assert.ok(refsX.some((r) => r.kind === 'payment_history'));
   assert.ok(refsX.some((r) => r.kind === 'default_funding'));
 
+  const cardZ: PaymentMethod = { id: 'card-z', name: 'Virtual Card Z', kind: 'prepaid', currency: 'USD', last4: '1111' };
+  const stWithZ = mkState([cardX, cardY, cardZ, appleUs], [rebound]);
+
   const moved = deleteMethodData(st, 'card-x', 'card-y');
   assert.equal(moved.methods[0].defaultFundingId, 'card-y');
-  assert.equal(moved.subscriptions[0].paymentHistory?.[0].fundingMethodId, 'card-y');
+  // 两个连续节点合并为同一路由后自动压缩，不留冗余 paymentHistory
+  assert.equal(moved.subscriptions[0].fundingMethodId, 'card-y');
+  assert.equal(moved.subscriptions[0].paymentHistory, undefined);
+
+  const movedToZ = deleteMethodData(stWithZ, 'card-x', 'card-z');
+  assert.equal(movedToZ.subscriptions[0].paymentHistory?.[0].fundingMethodId, 'card-z');
+  assert.equal(movedToZ.subscriptions[0].paymentHistory?.[1].fundingMethodId, 'card-y');
 
   const cleared = deleteMethodData(st, 'card-x', null);
   assert.equal(cleared.methods[0].defaultFundingId, undefined);
@@ -273,4 +295,177 @@ test('deleting a funding card migrates/clears fundingMethodId, paymentHistory an
   assert.ok(!pubJson.includes('paymentHistory'));
   assert.ok(!pubJson.includes('defaultFundingId'));
   assert.ok(!pubJson.includes('balanceShortfallMode'));
+});
+
+test('3-level DAG waterfall is order-independent, reports shortfallAmount, and propagates missing FX', () => {
+  const chA: PaymentMethod = {
+    id: 'ch-a',
+    name: 'App Store',
+    kind: 'appstore',
+    currency: 'USD',
+    balance: 10,
+    balanceAsOf: '2026-04-10',
+    defaultFundingId: 'ch-b',
+  };
+  const chB: PaymentMethod = {
+    id: 'ch-b',
+    name: 'PayPal',
+    kind: 'paypal',
+    currency: 'USD',
+    balance: 10,
+    balanceAsOf: '2026-04-10',
+    defaultFundingId: 'card-c',
+  };
+  const cardC: PaymentMethod = { id: 'card-c', name: 'Prepaid C', kind: 'prepaid', currency: 'USD', balance: 15, balanceAsOf: '2026-04-10' };
+  const sub = baseSub({ id: 's-dag', price: 25, start: '2026-04-15', methodId: 'ch-a', fundingMethodId: 'ch-b' });
+  const sub2 = baseSub({ id: 's-b', price: 10, start: '2026-04-20', methodId: 'ch-b', fundingMethodId: 'card-c' });
+
+  // Reverse declaration order (cardC before chB before chA) must produce identical results
+  const stRev = mkState([cardC, chB, chA], [sub, sub2]);
+  const stFwd = mkState([chA, chB, cardC], [sub, sub2]);
+  const rRev = runwaysFor(stRev, '2026-04-10');
+  const rFwd = runwaysFor(stFwd, '2026-04-10');
+
+  assert.equal(rRev.get('ch-a')!.depletesOn, '2026-04-15');
+  assert.equal(rRev.get('ch-b')!.depletesOn, '2026-04-15');
+  assert.equal(rRev.get('card-c')!.shortfall?.date, rFwd.get('card-c')!.shortfall?.date);
+  assert.equal(rRev.get('card-c')!.shortfallAmount, rFwd.get('card-c')!.shortfallAmount);
+  // 2026-04-15: ch-a pays 10, spills 15 to ch-b; ch-b pays 10, spills 5 to card-c (card-c left 10)
+  // 2026-04-20: ch-b balance 0, spills 10 to card-c (card-c left 0)
+  // 2026-05-15: spills 25 to card-c -> shortfallAmount 25
+  assert.equal(rRev.get('card-c')!.shortfall?.date, '2026-05-15');
+  assert.equal(rRev.get('card-c')!.shortfallAmount, 25);
+
+  // Missing FX on upstream channel must mark downstream funding card incomplete
+  const weirdSub = baseSub({ id: 's-fx', price: 100, currency: 'ZZZ', start: '2026-04-15', methodId: 'ch-a', fundingMethodId: 'card-c' });
+  const stMissingFx = mkState([cardC, chA], [weirdSub]);
+  const rFx = runwaysFor(stMissingFx, '2026-04-10');
+  assert.equal(rFx.get('ch-a')!.incomplete, true);
+  assert.equal(rFx.get('card-c')!.incomplete, true);
+});
+
+test('replacePaymentRoute, toEditForm/syncPhase, and multi-phase rebind preserve route history invariants', () => {
+  const s0 = baseSub({ id: 's-hist', start: '2026-01-15', methodId: 'store-us', fundingMethodId: 'card-x' });
+  const s1 = changePaymentRoute(s0, '2026-03-01', { methodId: 'store-us', fundingMethodId: 'card-y' }, '2026-04-10');
+  // Correct current route (card-y -> card-x) collapses history back to undefined
+  const collapsed = replacePaymentRoute(s1, { methodId: 'store-us', fundingMethodId: 'card-x' }, '2026-04-10');
+  assert.equal(collapsed.fundingMethodId, 'card-x');
+  assert.equal(collapsed.paymentHistory, undefined);
+
+  // Future scheduled switch: toEditForm shows today's route, syncPhase preserves future switch when route untouched
+  const sFuture = changePaymentRoute(s0, '2026-06-01', { methodId: 'store-us', fundingMethodId: 'card-y' }, '2026-04-10');
+  const form = toEditForm(sFuture, '2026-04-10');
+  assert.equal(form.fundingMethodId, 'card-x');
+  const synced = syncPhase({ ...form, notes: 'edited note' }, '2026-04-10');
+  assert.equal(synced.fundingMethodId, 'card-y');
+  assert.equal(paymentRouteAt(synced, '2026-04-10').fundingMethodId, 'card-x');
+  assert.equal(paymentRouteAt(synced, '2026-06-01').fundingMethodId, 'card-y');
+
+  // maskForPublic hides future scheduled route switch
+  const pub = maskForPublic(mkState([cardX, cardY, appleUs], [sFuture]), '2026-04-10');
+  assert.equal(pub.subscriptions[0].methodId, 'store-us');
+
+  // switchPlan inherits fundingMethodId when keeping same channel
+  const switched = switchPlan(s0, '2026-05-01', { price: 30, currency: 'USD', cycle: { unit: 'month', every: 1 }, methodId: 'store-us' });
+  assert.equal(switched.phases?.[1].fundingMethodId, 'card-x');
+
+  // batchRebindFunding updates both active phase and future scheduled phase
+  const chIds = new Set(['store-us']);
+  const [reboundPhased] = batchRebindFunding([switched], new Set(['s-hist']), '2026-04-10', 'card-y', '2026-04-10', chIds, { cardId: 'card-x' });
+  assert.equal(paymentRouteAt(reboundPhased.phases![0], '2026-04-10').fundingMethodId, 'card-y');
+  assert.equal(paymentRouteAt(reboundPhased.phases![0], '2026-02-01').fundingMethodId, 'card-x');
+  assert.equal(reboundPhased.phases![1].fundingMethodId, 'card-y');
+
+  // movePhaseStart migrates paymentHistory initial point
+  const movedStart = movePhaseStart(s1, '2026-01-15', '2026-02-01');
+  assert.equal(movedStart.paymentHistory?.[0].from, '2026-02-01');
+
+  // renewManual inherits fundingMethodId on same channel and splits phase when funding card changes
+  const manual = baseSub({ id: 's-man', renewal: 'manual', nextDue: '2026-04-15', methodId: 'store-us', fundingMethodId: 'card-x' });
+  const renewedSame = renewManual(
+    manual,
+    { payDate: '2026-04-15', price: 20, currency: 'USD', cycle: { unit: 'month', every: 1 }, methodId: 'store-us' },
+    '2026-04-15',
+  );
+  assert.equal(renewedSame.phases, undefined);
+  assert.equal(renewedSame.fundingMethodId, 'card-x');
+  const renewedNewCard = renewManual(
+    manual,
+    { payDate: '2026-04-15', price: 20, currency: 'USD', cycle: { unit: 'month', every: 1 }, methodId: 'store-us', fundingMethodId: 'card-y' },
+    '2026-04-15',
+  );
+  assert.equal(renewedNewCard.phases?.length, 2);
+  assert.equal(renewedNewCard.phases?.[1].fundingMethodId, 'card-y');
+});
+
+test('validation, savePayment, setPhaseMethod, editPhase, and deleteMethodData prevent self-refs and orphan funding', () => {
+  const st = mkState([cardX, cardY, appleUs], []);
+  // Non-channel methods cannot hold defaultFundingId or balanceShortfallMode
+  assert.throws(() => validateMethod(st, { ...cardX, defaultFundingId: 'card-y' }));
+  assert.throws(() => validateMethod(st, { ...cardX, balanceShortfallMode: 'whole' }));
+
+  // Split funding cannot coexist with fundingMethodId
+  assert.ok(
+    fundingError({
+      date: '2026-04-10',
+      amount: 20,
+      fundingMethodId: 'card-x',
+      funding: [
+        { methodId: 'card-x', amount: 10 },
+        { methodId: 'card-y', amount: 10 },
+      ],
+    }),
+  );
+
+  // subError rejects malformed paymentHistory
+  const badSub = baseSub({ paymentHistory: [{ from: 'not-a-date', methodId: 'store-us' }] });
+  assert.ok(subError(badSub));
+
+  // savePayment preserves fundingMethodId when editing only amount
+  const withPay = savePayment(baseSub({}), '2026-04-15', { date: '2026-04-15', amount: 20, methodId: 'store-us', fundingMethodId: 'card-y' });
+  const editedAmount = savePayment(withPay, '2026-04-15', { date: '2026-04-15', amount: 25 }, { date: '2026-04-15', index: 0 });
+  assert.equal(editedAmount.payments?.find((p) => p.date === '2026-04-15')?.fundingMethodId, 'card-y');
+
+  // setPhaseMethod clears stale fundingMethodId when switching to direct card and syncs paymentHistory
+  const withHist = changePaymentRoute(baseSub({}), '2026-03-01', { methodId: 'store-us', fundingMethodId: 'card-y' }, '2026-04-10');
+  const clearedPhase = setPhaseMethod(withHist, '2026-01-15', 'card-x', { today: '2026-04-10' });
+  assert.equal(clearedPhase.fundingMethodId, undefined);
+  assert.equal(paymentRouteAt(clearedPhase, '2026-04-10').methodId, 'card-x');
+
+  // editPhase clears stale fundingMethodId when methodId changes without explicit fundingMethodId
+  const editedPhase = editPhase(baseSub({}), '2026-01-15', { methodId: 'card-x' });
+  assert.equal(editedPhase.fundingMethodId, undefined);
+
+  // deleteMethodData: migrating a channel into its own funding card avoids self-ref on Payment & Subscription
+  const subWithPay = savePayment(baseSub({}), '2026-04-15', { date: '2026-04-15', amount: 20, methodId: 'store-us', fundingMethodId: 'card-x' });
+  const migrated = deleteMethodData(mkState([cardX, appleUs], [subWithPay]), 'store-us', 'card-x');
+  assert.equal(migrated.subscriptions[0].methodId, 'card-x');
+  assert.equal(migrated.subscriptions[0].fundingMethodId, undefined);
+  assert.equal(migrated.subscriptions[0].payments?.find((p) => p.date === '2026-04-15')?.fundingMethodId, undefined);
+
+  // compactRouteHistory collapses consecutive duplicates
+  assert.equal(
+    compactRouteHistory([
+      { from: '2026-01-01', methodId: 'store-us', fundingMethodId: 'card-x' },
+      { from: '2026-02-01', methodId: 'store-us', fundingMethodId: 'card-x' },
+    ]),
+    undefined,
+  );
+});
+
+test('spendPiecesBetween preserves fundingMethodId on side-cash resale fallback', () => {
+  const s = baseSub({
+    id: 's-resale',
+    price: 20,
+    start: '2026-01-15',
+    methodId: 'store-us',
+    fundingMethodId: 'card-x',
+    perks: [{ id: 'pk-1', name: 'Bonus', used: false }],
+    resales: [{ id: 'rs-1', date: '2026-04-05', amount: 5, currency: 'USD', perkId: 'pk-1', buyer: 'Bob' }],
+  });
+  const st = mkState([cardX, appleUs], [s]);
+  const pieces = spendPiecesBetween(st, '2026-04-01', '2026-04-30', '2026-04-20');
+  assert.ok(pieces.length > 0);
+  assert.equal(pieces[0].fundingMethodId, 'card-x');
+  assert.equal(pieceMethodId(pieces[0], 'funding'), 'card-x');
 });

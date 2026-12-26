@@ -87,7 +87,23 @@ const SUB_SET_KEYS: Record<string, string> = {
   trial_end: 'trialEnd',
 };
 /** 阶段类意图（change_plan）可能改动的顶层字段 */
-const PLAN_KEYS = ['price', 'currency', 'cycle', 'billing', 'start', 'end', 'stop', 'status', 'priceHistory', 'phases', 'methodId', 'region', 'planned'];
+const PLAN_KEYS = [
+  'price',
+  'currency',
+  'cycle',
+  'billing',
+  'start',
+  'end',
+  'stop',
+  'status',
+  'priceHistory',
+  'paymentHistory',
+  'phases',
+  'methodId',
+  'fundingMethodId',
+  'region',
+  'planned',
+];
 /** 不按顶层字段比较、由专门规则核对的期望键 */
 const SPECIAL_EXPECT = new Set(['readings', 'member', 'record', 'charged']);
 
@@ -100,8 +116,11 @@ export function requiredExpect(name: string, a: Record<string, unknown>): string
   const set = a.set && typeof a.set === 'object' ? Object.keys(a.set as object) : [];
   const action = typeof a.action === 'string' ? a.action : undefined;
   switch (name) {
-    case 'update_subscription':
-      return set.map((k) => SUB_SET_KEYS[k] ?? k);
+    case 'update_subscription': {
+      const keys = set.map((k) => SUB_SET_KEYS[k] ?? k);
+      if (a.funding_from != null) keys.push('methodId', 'fundingMethodId', 'paymentHistory', 'phases');
+      return [...new Set(keys)];
+    }
     case 'change_price':
       return ['price', 'priceHistory', 'phases'];
     case 'change_plan':
@@ -337,6 +356,7 @@ export class SyncExec {
           cycle: cyc ? { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) } : undefined,
           start: a.start ?? today,
           methodId: given(a, 'method'),
+          fundingMethodId: given(a, 'funding_method'),
         });
       }
     }
@@ -351,6 +371,8 @@ export class SyncExec {
           currency: set.currency,
           balance,
           balanceAsOf: balance === undefined ? undefined : balance === null ? null : (set.balanceAsOf ?? today),
+          defaultFundingId: given(set, 'defaultFundingId'),
+          balanceShortfallMode: given(set, 'balanceShortfallMode'),
         });
       }
     }

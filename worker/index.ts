@@ -69,6 +69,7 @@ import {
   getSettings,
   loadState,
   loadMethods,
+  loadMethodsWithRev,
   loadSubs,
   loadSubsWithRev,
   putKv,
@@ -635,12 +636,14 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/subscriptions/batch' && method === 'POST') {
     const body = (await readJson(req)) as {
       subscriptions?: Subscription[];
+      methods?: PaymentMethod[];
       pluginEntities?: unknown;
       pluginTarget?: unknown;
       expectedRev?: number;
       expectedDay?: string;
     } | null;
     const records = body?.subscriptions;
+    const methodRecords = body?.methods;
     if (
       !Array.isArray(records) ||
       !records.length ||
@@ -648,6 +651,13 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       new Set(records.map((s) => s.id)).size !== records.length
     )
       return bad(t('mcp.error.invalidInput', { field: 'subscriptions' }));
+    if (
+      methodRecords !== undefined &&
+      (!Array.isArray(methodRecords) ||
+        methodRecords.some((pm) => typeof pm?.id !== 'string' || !/^[\w-]+$/.test(pm.id) || !pm.name?.trim()) ||
+        new Set(methodRecords.map((pm) => pm.id)).size !== methodRecords.length)
+    )
+      return bad(t('server.invalidMethod'));
     return withRevRetry(async () => {
       const { subscriptions, rev: expectedRev } = await loadSubsWithRev(env);
       const [methods, fx, settings] = await Promise.all([loadMethods(env), getFx(env), getSettings(env)]);
@@ -655,6 +665,17 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       // 预览冻结的是用户确认前的快照。重试也要核对，不能把旧草稿升级到新版本。
       if ((body?.expectedRev !== undefined && body.expectedRev !== expectedRev) || (body?.expectedDay !== undefined && body.expectedDay !== today))
         return json({ error: t('server.conflict'), code: 'write_conflict' }, 409);
+      let workingMethods = methods;
+      const preparedMethods: PaymentMethod[] = [];
+      if (methodRecords?.length) {
+        for (const pm of methodRecords) {
+          const prev = workingMethods.find((x) => x.id === pm.id);
+          const mErr = methodError(fx, workingMethods, prev, pm);
+          if (mErr) return bad(mErr);
+          preparedMethods.push(pm);
+          workingMethods = prev ? workingMethods.map((x) => (x.id === pm.id ? pm : x)) : [...workingMethods, pm];
+        }
+      }
       const preparedList: Subscription[] = [];
       let workingSubs = subscriptions;
       for (const raw of records) {
@@ -664,7 +685,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
           workingSubs.find((s) => s.id === raw.id),
           raw,
           today,
-          { subscriptions: workingSubs, methods, fx },
+          { subscriptions: workingSubs, methods: workingMethods, fx },
         );
         if (prepared.error !== undefined) return bad(prepared.error);
         preparedList.push(prepared.sub);
@@ -682,8 +703,15 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         extra = r;
       }
       return withEntityConflict(async () => {
-        const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev, extra);
-        return json({ subscriptions: preparedList }, 200, rev);
+        const rev = await saveLedgerEdit(
+          env,
+          { subscriptions: preparedList, ...(preparedMethods.length ? { methods: preparedMethods } : {}) },
+          [],
+          [],
+          expectedRev,
+          extra,
+        );
+        return json({ subscriptions: preparedList, ...(preparedMethods.length ? { methods: preparedMethods } : {}) }, 200, rev);
       });
     });
   }
@@ -793,16 +821,18 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     if (method === 'PUT') {
       const pm = (await readJson(req)) as PaymentMethod;
       if (pm?.id !== m[1] || !pm.name?.trim()) return bad(t('server.invalidMethod'));
-      const methods = await loadMethods(env);
-      const error = methodError(
-        await getFx(env),
-        methods,
-        methods.find((x) => x.id === pm.id),
-        pm,
-      );
-      if (error) return bad(error);
-      const rev = await upsert(env, 'methods', pm.id, pm);
-      return json(pm, 200, rev);
+      return withRevRetry(async () => {
+        const [{ rev: expectedRev, methods }, fx] = await Promise.all([loadMethodsWithRev(env), getFx(env)]);
+        const error = methodError(
+          fx,
+          methods,
+          methods.find((x) => x.id === pm.id),
+          pm,
+        );
+        if (error) return bad(error);
+        const rev = await upsert(env, 'methods', pm.id, pm, expectedRev);
+        return json(pm, 200, rev);
+      });
     }
     // 删卡：与 MCP update_payment_method action=delete 同一套引用处理（订阅、阶段、单笔、拆分来源、默认支付方式）。
     // ?into=<id> 迁到另一张卡，?clear=1 清空引用；有引用又没选时 409，返回引用数。

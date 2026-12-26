@@ -7,7 +7,7 @@ import { channelsOf, DEFAULT_SETTINGS, type AppState, type Payment, type Payment
 import { PREF_KEYS, mergePrefs } from './prefs.ts';
 import { isLocale, t } from './i18n.ts';
 import { clearable, objectSchema, textSchema, daySchema, nullable } from './tool-schema.ts';
-import { channelsDefaultingTo, defaultFundingError } from './payment-chain.ts';
+import { channelsDefaultingTo, compactRouteHistory, defaultFundingError, isChannelKind } from './payment-chain.ts';
 import { PUBLIC_TITLE_MAX, validPublicAvatar, validPublicPage } from './public-layout.ts';
 
 const START_PAGE_PATHS = ['overview', 'list', 'calendar', 'report', 'wallet', 'family', 'behalf', 'assistant', 'connect'];
@@ -144,15 +144,17 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
     return !methodId || !nextFunding || methodId === nextFunding ? undefined : nextFunding;
   };
   const moveHistory = (hist?: Subscription['paymentHistory']) =>
-    hist?.map((h) => {
-      const methodId = h.methodId === id ? target : h.methodId;
-      const fundingMethodId = cleanFunding(methodId, h.fundingMethodId);
-      return {
-        from: h.from,
-        ...(methodId ? { methodId } : {}),
-        ...(fundingMethodId ? { fundingMethodId } : {}),
-      };
-    });
+    compactRouteHistory(
+      hist?.map((h) => {
+        const methodId = h.methodId === id ? target : h.methodId;
+        const fundingMethodId = cleanFunding(methodId, h.fundingMethodId);
+        return {
+          from: h.from,
+          ...(methodId ? { methodId } : {}),
+          ...(fundingMethodId ? { fundingMethodId } : {}),
+        };
+      }),
+    );
   // 拆分付款里的来源一起迁移；迁到同一笔里已有的来源时合并成一份
   const moveFunding = (parts: NonNullable<Payment['funding']>, to: string) => {
     const merged = new Map<string, number>();
@@ -162,16 +164,20 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
     }
     return [...merged].map(([methodId, amount]) => ({ methodId, amount: Math.round(amount * 100) / 100 }));
   };
-  const move = (pays?: Payment[]) =>
+  const move = (pays: Payment[] | undefined, phaseFallbackMethod: string | undefined) =>
     pays?.map((x) => {
       const nextMethodId = x.methodId === id ? target : x.methodId;
-      const nextFundingId = x.fundingMethodId === id ? (target && target !== nextMethodId ? target : undefined) : x.fundingMethodId;
-      let next: Payment = x.methodId === id || x.fundingMethodId === id ? { ...x, methodId: nextMethodId, fundingMethodId: nextFundingId } : x;
+      const effMethod = nextMethodId ?? phaseFallbackMethod;
+      const nextFundingId = cleanFunding(effMethod, x.fundingMethodId);
+      let next: Payment =
+        x.methodId === id || x.fundingMethodId === id || nextFundingId !== x.fundingMethodId
+          ? { ...x, methodId: nextMethodId, fundingMethodId: nextFundingId }
+          : x;
       if (x.funding?.some((f) => f.methodId === id)) {
         if (!target) return { ...next, funding: undefined };
         const funding = moveFunding(x.funding, target);
         // 合并后只剩一个来源：不再算拆分，记成这一笔单独的支付方式
-        next = funding.length > 1 ? { ...next, funding } : { ...next, funding: undefined, methodId: funding[0].methodId };
+        next = funding.length > 1 ? { ...next, funding } : { ...next, funding: undefined, methodId: funding[0].methodId, fundingMethodId: undefined };
       }
       return next;
     });
@@ -191,7 +197,7 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
         methodId,
         fundingMethodId: cleanFunding(methodId, s.fundingMethodId),
         paymentHistory: moveHistory(s.paymentHistory),
-        payments: move(s.payments),
+        payments: move(s.payments, methodId),
         phases: s.phases?.map((p) => {
           const pm = p.methodId === id ? target : p.methodId;
           return {
@@ -199,7 +205,7 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
             methodId: pm,
             fundingMethodId: cleanFunding(pm, p.fundingMethodId),
             paymentHistory: moveHistory(p.paymentHistory),
-            payments: move(p.payments),
+            payments: move(p.payments, pm),
           };
         }),
       };
@@ -290,11 +296,15 @@ export function validateCurrency(st: Pick<AppState, 'fx'>, code: string): void {
 export function validateMethod(st: Pick<AppState, 'fx'> & Partial<Pick<AppState, 'methods'>>, m: PaymentMethod, prev?: PaymentMethod): void {
   if (!m.name?.trim()) throw new Error(t('mcp.error.invalidInput', { field: 'name' }));
   validateCurrency(st, m.currency);
-  if (m.balanceShortfallMode != null && m.balanceShortfallMode !== 'split' && m.balanceShortfallMode !== 'whole') {
-    throw new Error(t('mcp.error.invalidInput', { field: 'balanceShortfallMode' }));
+  if (m.balanceShortfallMode != null) {
+    if (!isChannelKind(m.kind) || (m.balanceShortfallMode !== 'split' && m.balanceShortfallMode !== 'whole')) {
+      throw new Error(t('mcp.error.invalidInput', { field: 'balanceShortfallMode' }));
+    }
   }
-  if (m.defaultFundingId && m.defaultFundingId !== prev?.defaultFundingId && st.methods && defaultFundingError(st.methods, m)) {
-    throw new Error(t('mcp.error.invalidInput', { field: 'defaultFundingId' }));
+  if (m.defaultFundingId && (m.defaultFundingId !== prev?.defaultFundingId || m.kind !== prev?.kind)) {
+    if (!isChannelKind(m.kind) || (st.methods && defaultFundingError(st.methods, m))) {
+      throw new Error(t('mcp.error.invalidInput', { field: 'defaultFundingId' }));
+    }
   }
 }
 export function safeSettings(st: AppState) {
