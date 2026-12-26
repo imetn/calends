@@ -179,3 +179,32 @@ test('a tangled ledger still keeps every band off the cards', () => {
   assertClear(wide(g));
   assertClear(tall(g));
 });
+
+test('columns are the three account layers; a wallet spending its own balance reaches back to the first column', () => {
+  const g = flowGraph(methods, rows);
+  assert.deepEqual(g.layers, ['fund', 'wallet', 'store']);
+  const node = (x: FlowGraph, id: string) => x.nodes.find((n) => n.id === id)!;
+  // 招行也往微信支付里流：左边已经有带子进来，只占自己那一列
+  assert.equal(node(g, 'wx').from, 1);
+  // 没绑来源的商城自己出钱，从第一列占起
+  assert.equal(node(g, 'tr').from, 0);
+
+  const own = flowGraph(methods, [
+    row('domain', 1, 'gate'),
+    row('student', 34, 'jp', 'gate'),
+    row('phone', 49, 'wx', 'cash'),
+    row('icloud', 6, 'cn', 'cash', 'wx'),
+    row('claude', 142, 'us', 'visa'),
+    row('vps', 23, 'ali', 'cmb'),
+    row('yt', 14, 'tr'),
+  ]);
+  for (const width of [820, 1080]) {
+    const l = wide(own, width);
+    const box = (id: string) => l.boxes.find((b) => b.key === node(own, id).key)!;
+    assert.equal(box('wx').x, 0);
+    assert.ok(Math.abs(box('wx').x + box('wx').w - (box('ali').x + box('ali').w)) < 0.2, '右边仍对齐钱包这一列');
+    assert.equal(box('tr').x, 0);
+    assertClear(l);
+    assert.deepEqual(crossed(l), []);
+  }
+});

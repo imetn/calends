@@ -1,11 +1,12 @@
 // 资金流向图的结构与几何：每个账户只画一个节点，每条订阅是一股从出钱处流到订阅的带子。纯函数，不碰浏览器 API。
 //
 // - 钱包里的零钱、花呗这类余额画在钱包节点里面，钱从节点内部流出；绑在钱包里的银行卡从左边流进来，两股钱在同一张卡片上汇合。
-// - 列按钱的走向固定：卡 → 钱包 → 应用商店 → 订阅。越过某一列的带子在那一列占一条与卡片同等排位的空道，
-//   所以带子只在列与列之间转弯，不会从别的卡片底下穿过去。
+// - 列就是账户的三层，按钱的走向：资金账户 → 支付钱包 → 商城账户 → 订阅。钱包、商城花的是自己的钱（零钱、礼品卡余额）时，
+//   它本身就是资金的源头，从第一列一直占到自己那一列，左边不留空。
+// - 越过某一列的带子在那一列占一条与卡片同等排位的空道，所以带子只在列与列之间转弯，不会从别的卡片底下穿过去。
 // - 列内顺序使交叉最少；常见账本（每个渠道只有一个来源，或两个来源在钱包里汇合）没有交叉。
-import { isChannelKind, isStoreKind, parentWalletOf, routeHops, type PaymentRoute } from './payment-chain.ts';
-import type { PaymentMethod } from './types.ts';
+import { parentWalletOf, routeHops, type PaymentRoute } from './payment-chain.ts';
+import { KIND_LAYER, METHOD_LAYERS, type MethodLayer, type PaymentMethod } from './types.ts';
 
 type Account = Pick<PaymentMethod, 'id' | 'kind' | 'parentId'>;
 
@@ -20,6 +21,8 @@ export interface FlowNode {
   /** 账户 id：银行卡、钱包或商店；钱包里的余额不单独成节点 */
   id: string;
   col: number;
+  /** 最左占到哪一列；没有别的账户流进来的钱包、商城从第一列占起，其余等于 col */
+  from: number;
 }
 export interface FlowStrand {
   key: string;
@@ -32,6 +35,8 @@ export interface FlowStrand {
 export interface FlowGraph {
   /** 除订阅外有几列 */
   cols: number;
+  /** 每一列是哪一层 */
+  layers: MethodLayer[];
   nodes: FlowNode[];
   /** 与 order 里出现的先后一致 */
   strands: FlowStrand[];
@@ -39,7 +44,7 @@ export interface FlowGraph {
   order: string[];
 }
 
-const naturalCol = (kind: PaymentMethod['kind']) => (isStoreKind(kind) ? 2 : isChannelKind(kind) ? 1 : 0);
+const naturalCol = (kind: PaymentMethod['kind']) => METHOD_LAYERS.indexOf(KIND_LAYER[kind] ?? 'fund');
 
 /** 列号必须沿路径递增；少见的「钱包 → 钱包」之类顺次往后挪，挪不下再整体往前 */
 function columnsFor(kinds: PaymentMethod['kind'][]): number[] {
@@ -62,16 +67,21 @@ export function flowGraph(methods: readonly Account[], rows: readonly FlowRow[])
     const accounts = hops.map((id) => parentWalletOf(methods, byId.get(id))?.id ?? id).filter((id, i, all) => id !== all[i - 1]);
     const cols = columnsFor(accounts.map((id) => byId.get(id)!.kind));
     const stops = accounts.map((id, i) => `${id}@${cols[i]}`);
-    stops.forEach((k, i) => nodes.has(k) || nodes.set(k, { key: k, id: accounts[i], col: cols[i] }));
+    stops.forEach((k, i) => nodes.has(k) || nodes.set(k, { key: k, id: accounts[i], col: cols[i], from: cols[i] }));
     strands.push({ key, origin: hops[0], stops, value });
   }
   // 没用到的列不留空
   const used = [...new Set([...nodes.values()].map((n) => n.col))].sort((a, b) => a - b);
-  for (const n of nodes.values()) n.col = used.indexOf(n.col);
+  const fed = new Set(strands.flatMap((s) => s.stops.slice(1)));
+  for (const n of nodes.values()) {
+    n.col = used.indexOf(n.col);
+    n.from = fed.has(n.key) ? n.col : 0;
+  }
   const { order, list } = readingOrder(methods, [...nodes.values()], strands);
   const at = new Map(order.map((k, i) => [k, i]));
   return {
     cols: used.length,
+    layers: used.map((c) => METHOD_LAYERS[c]),
     nodes: list,
     strands: strands.sort((a, b) => at.get(a.key)! - at.get(b.key)!),
     order,
@@ -240,6 +250,20 @@ export function wideFlow(graph: FlowGraph, o: WideOptions): FlowLayout {
     it.h = it.node ? Math.max(it.h, flow + 12) : flow;
   }
 
+  // 横跨几列的账户：左边每一列各放一个占位，与它同高、同排位，别的卡片和带子会让开
+  const holds = new Map<Item, Item>();
+  for (const n of graph.nodes) {
+    const main = items.get(`${n.col}:${n.key}`)!;
+    let right = main;
+    for (let c = n.col - 1; c >= n.from; c--) {
+      const hold: Item = { ...main, prev: [], next: main.strands.map(() => right), in: new Map(), out: new Map() };
+      right.prev = main.strands.map(() => hold);
+      holds.set(hold, main);
+      cols[c].push(hold);
+      right = hold;
+    }
+  }
+
   // 列内顺序：以阅读顺序起步，相邻两格换一下能减少交叉就换
   const at = new Map(graph.order.map((k, i) => [k, i]));
   const start = (it: Item) => at.get(it.key) ?? Math.min(...it.strands.map((s) => at.get(s.key)!));
@@ -350,18 +374,23 @@ export function wideFlow(graph: FlowGraph, o: WideOptions): FlowLayout {
   };
   const itemCol = new Map<Item, number>();
   cols.forEach((col, c) => col.forEach((it) => itemCol.set(it, c)));
+  // 占位跟着本体走，不反过来拉它
+  const follow = (it: Item, want: (it: Item) => { y: number; w: number }) => (holds.has(it) ? { y: holds.get(it)!.y, w: 1e6 } : want(it));
   // 第一遍只看右边，让账户先落到各自订阅的中间
-  for (let c = last - 1; c >= 0; c--) place(c, (it) => pull(it, (o) => itemCol.get(o)! > c));
+  for (let c = last - 1; c >= 0; c--) place(c, (it) => follow(it, (x) => pull(x, (o) => itemCol.get(o)! > c)));
   for (let round = 0; round < 60; round++) {
-    for (let c = 0; c <= last; c++) place(c, (it) => pull(it));
-    for (let c = last - 1; c >= 0; c--) place(c, (it) => pull(it));
+    for (let c = 0; c <= last; c++) place(c, (it) => follow(it, pull));
+    for (let c = last - 1; c >= 0; c--) place(c, (it) => follow(it, pull));
   }
+  if (holds.size && !settle(cols, holds, spacing)) return wideFlow({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, from: n.col })) }, o);
   const top = Math.min(...[...items.values()].map((it) => it.y - it.h / 2));
   for (const it of items.values()) it.y -= top;
   const height = Math.ceil(Math.max(...[...items.values()].map((it) => it.y + it.h / 2)));
 
   const gutter = last ? (o.width - o.colWidths.reduce((a, b) => a + b, 0)) / last : 0;
   const colX = o.colWidths.map((_, c) => o.colWidths.slice(0, c).reduce((a, b) => a + b + gutter, 0));
+
+  const fromCol = new Map(graph.nodes.map((n) => [n.key, n.from]));
 
   // 一段带子从节点右缘出发，穿过沿途空道，到下一个节点左缘
   const legs = (s: FlowStrand) => {
@@ -402,11 +431,46 @@ export function wideFlow(graph: FlowGraph, o: WideOptions): FlowLayout {
     height,
     boxes: [...items.values()]
       .filter((it) => it.node)
-      .map((it) => ({ key: it.key, x: r1(colX[itemCol.get(it)!]), y: r1(it.y - it.h / 2), w: o.colWidths[itemCol.get(it)!], h: r1(it.h) })),
+      .map((it) => {
+        const col = itemCol.get(it)!;
+        const x = colX[fromCol.get(it.key) ?? col];
+        return { key: it.key, x: r1(x), y: r1(it.y - it.h / 2), w: r1(colX[col] + o.colWidths[col] - x), h: r1(it.h) };
+      }),
     bands: list.map(({ ends: _, ...b }) => b),
     traces,
     ports: list.flatMap((b) => b.ends.map(([x, y], i) => ({ key: `${b.key} ${i}`, origin: b.origin, strands: b.strands, x: r1(x), y: r1(y), h: r1(b.w) }))),
   };
+}
+
+/**
+ * 横跨几列的账户在每一列只能有一个高度：占位并回本体，再从上往下把还挤着的推开。
+ * 各列的上下顺序互相矛盾时排不出来，返回 false。
+ */
+function settle(cols: Item[][], holds: ReadonlyMap<Item, Item>, spacing: (a: Item, b: Item, col: number) => number): boolean {
+  const unit = (it: Item) => holds.get(it) ?? it;
+  const below = new Map<Item, { to: Item; gap: number }[]>();
+  const waiting = new Map<Item, number>();
+  cols.forEach((col, c) =>
+    col.forEach((it, i) => {
+      const u = unit(it);
+      if (!below.has(u)) below.set(u, []);
+      if (!waiting.has(u)) waiting.set(u, 0);
+      if (!i) return;
+      below.get(unit(col[i - 1]))!.push({ to: u, gap: (col[i - 1].h + it.h) / 2 + spacing(col[i - 1], it, c) });
+      waiting.set(u, waiting.get(u)! + 1);
+    }),
+  );
+  const ready = [...waiting].filter(([, n]) => !n).map(([u]) => u);
+  let done = 0;
+  for (let u = ready.pop(); u; u = ready.pop()) {
+    done++;
+    for (const { to, gap } of below.get(u)!) {
+      to.y = Math.max(to.y, u.y + gap);
+      waiting.set(to, waiting.get(to)! - 1);
+      if (!waiting.get(to)) ready.push(to);
+    }
+  }
+  return done === waiting.size;
 }
 
 const curve = (pts: [number, number][]) =>

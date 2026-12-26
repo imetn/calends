@@ -37,7 +37,7 @@ import { yearOutlook } from '../../shared/scope-report.ts';
 import { paidThrough } from '../../shared/receivables.ts';
 import { namesInQuery, normName, peopleLedger, personAmounts } from '../../shared/people.ts';
 import { t } from '../../shared/i18n.ts';
-import { channelsDefaultingTo, isCreditPool, paymentRouteAt, routeHops, subPocketsOf } from '../../shared/payment-chain.ts';
+import { channelsDefaultingTo, isCreditPool, layerOf, paymentRouteAt, routeHops, subPocketsOf } from '../../shared/payment-chain.ts';
 import { searchAppStore } from '../appstore.ts';
 import { resaleReport, filteredSubs, LIST_FILTER, monthReportOut, scopeReportOut } from './report-tools.ts';
 import { objectSchema as obj } from '../../shared/tool-schema.ts';
@@ -681,7 +681,7 @@ export const get_trends: Tool = {
 export const list_payment_methods: Tool = {
   name: 'list_payment_methods',
   description:
-    'Payment methods (bank cards, App Store / Apple Pay / Google Play channels, crypto cards, prepaid balances…) with current estimated balance, monthly drain, waterfall runway (how long balance lasts, depletion spillover or first shortfall), top-up suggestion, default funding source and funded subscriptions.',
+    'Payment methods in three layers (layer: "fund" = where money is kept: bank/virtual cards, crypto, gift cards; "wallet" = WeChat Pay, Alipay, PayPal, Apple Pay, may bind fund accounts; "store" = App Store / Google Play accounts, may bind wallets or fund accounts; money flows fund → wallet → store → subscription) with current estimated balance, monthly drain, waterfall runway (how long balance lasts, depletion spillover or first shortfall), top-up suggestion, default funding source and funded subscriptions.',
   inputSchema: obj({ topup_months: { type: 'integer', default: 6 } }),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
@@ -698,6 +698,7 @@ export const list_payment_methods: Tool = {
           id: m.id,
           name: m.name,
           kind: m.kind,
+          layer: layerOf(m),
           currency: m.currency,
           region: m.region ?? null,
           parent_id: m.parentId ?? null,

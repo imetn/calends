@@ -5196,19 +5196,50 @@ button.h-price-row:focus-visible {
 .sc-meta > .pay {
   flex-shrink: 1;
 }
-/* 手机两列的窄卡放不下两个名字：入口只留图标，最后一站写全 */
-@media (max-width: 680px) {
-  .sc-meta > .pay:has(.pay-end) > .pay-name {
+/* 路径有几站时账号比分类更需要宽度：窄一些的卡片上分类只留图标 */
+.sc-meta {
+  container-type: inline-size;
+}
+@container (min-width: 181px) and (max-width: 250px) {
+  .cat-chip:has(+ .pay > .pay-stop + .pay-stop) {
+    padding: 0 5px;
+  }
+  .cat-chip:has(+ .pay > .pay-stop + .pay-stop) .cat-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* 中间的钱包看图标就认得 */
+  .pay-stop:not(.entry, :last-child) > .pay-name {
     display: none;
   }
-  .sc-meta > .pay:has(.pay-end) {
+}
+/* 手机两列的窄卡放不下几个名字：前面几站只留图标，最后一站写全 */
+@media (max-width: 680px) {
+  .sc-meta > .pay:has(.pay-stop + .pay-stop) {
     gap: 3px;
     padding-right: 7px;
   }
-  .sc-meta > .pay > .pay-end {
+  .sc-meta > .pay > .pay-stop:not(:last-child) > :is(.pay-name, .pay-pocket),
+  .sc-meta > .pay .pay-name:has(+ .pay-pocket) {
+    display: none;
+  }
+  /* 尾号与余额名是认来源的依据，先让分类胶囊收窄 */
+  .sc-meta:has(.pay-stop) > .cat-chip {
     flex-shrink: 1;
-    gap: 3px;
-    max-width: none;
+    min-width: 0;
+  }
+  .sc-meta .cat-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sc-meta > .pay:has(.pay-stop + .pay-stop, .pay-pocket) {
+    flex-shrink: 0;
+  }
+  .sc-meta > .pay > .pay-stop:last-child {
+    flex-shrink: 1;
   }
 }
 /* 宽屏价格与折算/原价同处基线一行，避免卡片被撑成三行；手机窄卡（≤680px）回退为上下两行 */
@@ -5740,19 +5771,26 @@ button.h-price-row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 钱从别处出时接着写最后一站；放不下时先截前面的名字，尾号保持完整 */
-.pay-end {
+/* 路径上的每一站；放不下时先截入口的名字，后面的站保持完整 */
+.pay-stop {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex: 0 0 auto;
-  max-width: 60%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
-.pay-end::before {
+.pay-stop.entry {
+  flex-shrink: 1;
+}
+.pay-stop > .mmark {
+  flex-shrink: 0;
+}
+:is(.pay-stop + .pay-stop, .pay-pocket)::before {
   content: '›';
   color: var(--label-3);
+}
+.pay-pocket::before {
+  margin-right: 5px;
 }
 
 /* 手机端：工具栏控件自动换行；输入框 16px 防止 iOS 聚焦时放大页面 */
@@ -6737,7 +6775,7 @@ a.car-toggle {
   height: 12px;
 }
 
-/* 订阅列表的多维筛选：每行一个维度，选项一行排开、放不下横向滑动 */
+/* 订阅列表的多维筛选：每行一个维度；选项放不下时桌面换行、手机横向滑动 */
 .facets {
   position: relative;
   display: grid;
@@ -6769,6 +6807,34 @@ a.car-toggle {
   padding: 1px 24px 1px 1px;
   -webkit-mask-image: linear-gradient(90deg, var(--black-a12) calc(100% - 28px), transparent);
   mask-image: linear-gradient(90deg, var(--black-a12) calc(100% - 28px), transparent);
+}
+/* 桌面放不下就换行，不把标签截成半个 */
+@media (min-width: 861px) {
+  .facet-opts {
+    flex-wrap: wrap;
+    padding-right: 1px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+.facet-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.facet-group > small {
+  padding: 0 4px 0 10px;
+  font-size: var(--fs-1);
+  color: var(--label-3);
+  white-space: nowrap;
+}
+@media (min-width: 861px) {
+  .facet-group {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
 }
 .facet,
 .facet-clear {

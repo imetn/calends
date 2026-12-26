@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { t } from '../../../shared/i18n.ts';
+import { unbreakable } from '../../../shared/payment-chain.ts';
 import type { MethodKind, PaymentMethod } from '../../../shared/types.ts';
 import { base } from '../base.ts';
 import { bankOf, brandOf, KIND_LABEL, methodLogo, methodRegion } from '../derive.ts';
@@ -76,7 +77,7 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
         <div className="pc-top">
           <div className="pc-id">
             <span className="ac-logo" aria-hidden="true" />
-            <div className="ac-name">{m.name}</div>
+            <div className="ac-name">{unbreakable(m.name)}</div>
           </div>
           <span className="ac-flag">
             <FlagImg cc={methodRegion(m)} />
@@ -110,7 +111,7 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
             <img className="pc-logo bank" src={base(`/banks/${bank}-rect.svg`)} alt="" />
           ) : null}
           <div style={{ minWidth: 0 }}>
-            <div className="pc-name text-ellipsis">{m.name}</div>
+            <div className="pc-name">{unbreakable(m.name)}</div>
             {(m.name.trim() !== KIND_LABEL[m.kind] || m.network || m.region || m.cashback) && (
               <div className="pc-kind">
                 {m.name.trim() !== KIND_LABEL[m.kind] ? KIND_LABEL[m.kind] : ''}

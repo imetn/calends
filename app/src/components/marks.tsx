@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { FLAGS } from '../display.ts';
 import type { CardNetwork, PaymentMethod, Perk, Subscription } from '../../../shared/types.ts';
 import { bankOf, BRANDS, brandOf, catColor, catIcon, faviconOf, isDomainCat, KIND_BG, paletteColor, methodLogo, methodRegion, NETWORKS } from '../derive.ts';
-import { pathStops, stopLabel } from '../../../shared/payment-chain.ts';
+import { layerOf, pathStops, stopLabel, storeTag } from '../../../shared/payment-chain.ts';
 import { CatGlyph } from './CatGlyph.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { Icon } from './icons.tsx';
@@ -122,26 +122,28 @@ export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name'
 }
 
 /**
- * 支付方式胶囊：只讲「用什么付」。商店账户显示产品名（App Store、Google Play），用户起的账户名放在提示里；
- * 地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
- * 钱从别处出时后面接着写最后一站（App Store › •••• 4821、微信支付 › 零钱），中间经过的钱包放在提示里。
+ * 支付方式胶囊：从扣款入口写到最终出钱处，每一站都写出来（国区 8613 › 微信支付 › •••• 7466）。
+ * 商城账户只写区分账号的部分，是哪家商城看图标；地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
+ * 放不下时先截入口的名字，全名在提示里。
  */
 export function PayBadge({ m, via, funding }: { m?: PaymentMethod; via?: PaymentMethod; funding?: PaymentMethod }) {
   if (!m) return <span className="pay none">{t('ui.method.none')}</span>;
-  const store = m.kind === 'appstore' || m.kind === 'googleplay';
   const stops = pathStops(m, via, funding);
-  const last = stops[stops.length - 1];
-  const end = last.pocket ?? last.method;
   return (
-    <span className="pay" title={stops.length > 1 || last.pocket ? stops.map(stopLabel).join(' › ') : m.name}>
-      <MethodMark m={m} size={16} flag={false} />
-      <span className="pay-name">{store ? t(`core.methodKind.${m.kind}`) : m.name}</span>
-      {end.id !== m.id && (
-        <span className="pay-end">
-          {stops.length > 1 && <MethodMark m={last.method} size={14} flag={false} />}
-          {end.last4 ? `•••• ${end.last4}` : end.name}
-        </span>
-      )}
+    <span className="pay" title={stops.map(stopLabel).join(' › ')}>
+      {stops.map(({ method, pocket }, i) => {
+        const last = i === stops.length - 1;
+        // 直接刷的卡写卡名；作为来源时图标加尾号就分得清，把宽度留给入口账号
+        const name = layerOf(method) === 'store' ? storeTag(method) : i && last && method.last4 ? method.last4 : method.name;
+        return (
+          <span key={method.id} className={i ? 'pay-stop' : 'pay-stop entry'}>
+            <MethodMark m={method} size={i ? 14 : 16} flag={false} />
+            {/* 图标已经认得出钱包，后面写着余额名时省掉钱包名 */}
+            {!(i && pocket) && <span className="pay-name">{name}</span>}
+            {pocket && <span className={i ? 'pay-name' : 'pay-pocket'}>{pocket.name}</span>}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -165,9 +167,9 @@ export function CatIcon({ cat, size = 14, active }: { cat: string; size?: number
 /** 分类胶囊：中性底 + 分类色图标 + 名称 */
 export function CatChip({ cat }: { cat: string }) {
   return (
-    <span className="cat-chip" style={{ '--tint-text': catColor(cat, 11) } as Record<string, string>}>
+    <span className="cat-chip" title={cat} style={{ '--tint-text': catColor(cat, 11) } as Record<string, string>}>
       <CatIcon cat={cat} size={12} />
-      {cat}
+      <span className="cat-label">{cat}</span>
     </span>
   );
 }

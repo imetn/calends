@@ -3574,6 +3574,13 @@ export function shortWithin(r: Runway, today: string, days: number): number {
   return Number.isFinite(low) && low < -0.005 ? -low : 0;
 }
 
+/** 这条订阅在 day 的扣款轮不上余额：那天真要扣钱、而余额到时已经不够。免费的（$0 域名）不花余额，不算 */
+export function chargeShort(r: Runway | undefined, subId: string, day: string | undefined): boolean {
+  if (!r?.shortfall || !day) return false;
+  if (r.shortfall.sub.id === subId && r.shortfall.date === day) return true;
+  return r.forecast.some((c) => c.sub.id === subId && c.date === day && c.amountInMethod > 0 && c.balanceAfter < -0.005);
+}
+
 export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {
   if (method.balance == null || method.poolRole === 'credit') return undefined;
   const has = state.methods.some((m) => m.id === method.id);

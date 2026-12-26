@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  accountLayers,
+  isStoreKind,
   isSubPocket,
   methodLabel,
   methodWithLast4,
@@ -8,6 +10,7 @@ import {
   routeLabel,
   routeStops,
   sourceOptions,
+  subPocketsOf,
   type PaymentRoute,
 } from '../../../shared/payment-chain.ts';
 import type { PaymentMethod } from '../../../shared/types.ts';
@@ -18,6 +21,7 @@ import { touchFirst } from './inputs.tsx';
 import { MethodMark } from './marks.tsx';
 import { fitBelowSheetHead, Pop } from './Pop.tsx';
 import { Cell } from './ui.tsx';
+import { RouteRail } from './RouteRail.tsx';
 import { useTextSearch } from '../use-search.ts';
 
 interface Choice {
@@ -162,6 +166,14 @@ export function MethodPicker({
 }) {
   const cur = methods.find((m) => m.id === value);
   const none = noneLabel ?? t('picker.method.none');
+  // 按层分组；余额紧跟在它的钱包后面。只有一层时不写组名
+  const layers = accountLayers(methods);
+  const listed = layers.flatMap(({ layer, accounts }) =>
+    accounts
+      .flatMap((m) => [m, ...subPocketsOf(methods, m.id)])
+      .filter((m) => (balances || !isSubPocket(m) || m.id === value || !parentWalletOf(methods, m)) && !hide?.(m))
+      .map((m) => ({ m, group: layers.length > 1 ? t(`wallet.layer.${layer}`) : undefined })),
+  );
   return (
     <ChoicePicker
       label={t('picker.method.label')}
@@ -170,15 +182,14 @@ export function MethodPicker({
       onPick={(id) => onChange(id || undefined)}
       choices={[
         { key: '', icon: <span className="mp-none" />, title: none },
-        ...methods
-          .filter((m) => (balances || !isSubPocket(m) || m.id === value) && !hide?.(m))
-          .map((m) => ({
-            key: m.id,
-            icon: <MethodMark m={m} size={28} />,
-            title: parentWalletOf(methods, m) ? methodLabel(methods, m) : m.name,
-            note: kindNote(m),
-            words: `${KIND_LABEL[m.kind]} ${m.currency} ${m.last4 ?? ''}`,
-          })),
+        ...listed.map(({ m, group }) => ({
+          key: m.id,
+          group,
+          icon: <MethodMark m={m} size={28} />,
+          title: parentWalletOf(methods, m) ? methodLabel(methods, m) : m.name,
+          note: kindNote(m),
+          words: `${KIND_LABEL[m.kind]} ${m.currency} ${m.last4 ?? ''}`,
+        })),
       ]}
     />
   );
@@ -206,6 +217,7 @@ export function SourcePicker({
   const entry = byId(route.methodId!);
   const rest = stops.slice(1);
   const last = rest.at(-1)?.method;
+  const hasPockets = subPocketsOf(methods, entry.id).length > 0;
   return (
     <ChoicePicker
       label={t('editor.field.source')}
@@ -233,7 +245,14 @@ export function SourcePicker({
           title: m.parentId ? m.name : methodWithLast4(m),
           note: m.parentId ? t(m.poolRole === 'credit' ? 'wallet.pocket.roleCredit' : 'wallet.pocket.roleStored') : kindNote(m),
           words: KIND_LABEL[m.kind],
-          group: o.via ? t('editor.field.sourceVia', { name: byId(o.via).name }) : undefined,
+          // 商城绑的可以是卡，也可以是钱包：组名写清楚走哪一层
+          group: o.via
+            ? t('editor.field.sourceVia', { name: byId(o.via).name })
+            : m.parentId
+              ? entry.name
+              : isStoreKind(entry.kind) || hasPockets
+                ? t('wallet.layer.fund')
+                : undefined,
         };
       })}
     />
@@ -265,5 +284,10 @@ export function SourceField({
         {picker}
       </label>
     );
-  return <Cell label={t('editor.field.source')}>{picker}</Cell>;
+  return (
+    <>
+      <Cell label={t('editor.field.source')}>{picker}</Cell>
+      <RouteRail methods={methods} route={route} />
+    </>
+  );
 }

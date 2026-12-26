@@ -19,6 +19,7 @@ import {
   safeSettings,
   settingsEdit,
   validateCurrency,
+  validateBinding,
   validateMethod,
 } from '../../shared/ledger-edit.ts';
 import { PERSON_COLOR_PATTERN, personColor, personLink } from '../../shared/people.ts';
@@ -36,7 +37,7 @@ export const paymentMethodTool: Tool = {
   write: true,
   destructive: true,
   description:
-    'Create (action=create), update (default), or delete (action=delete) a payment method/wallet/sub-pocket. set uses PaymentMethod fields: name, kind, currency, parentId (parent container wallet id for an internal sub-pocket like WeChat Balance / Mini Fund / Fenfu; null detaches), poolRole ("stored" balance pool with runway vs "credit" credit pool like Huabei/Fenfu), balance/balanceAsOf, balanceExpires (day the whole balance expires; later balance is forfeited; null clears), defaultFundingId (default next-hop funding source id for a channel or sub-pocket; null clears), balanceShortfallMode ("split" drains balance then bills remainder to fallback; "whole" skips balance and bills full charge to fallback), logo, notes, card details, order, etc. Create requires name/kind/currency in set. Delete blocks ALL subscription/phase/via/funding/sub-pocket/default-method references unless migrate_to names an existing target; returns references and lost top-up history. top_up appends and recalibrates current balance; top_up_action=update|delete with zero-based top_up_index edits stored history only, preserving the calibrated balance unless balance/set.balance is explicitly supplied. Read stored records and indices with list_payment_methods. Currency edits relabel the wallet, never convert historical amounts. Preview first.',
+    'Create (action=create), update (default), or delete (action=delete) a payment method/wallet/sub-pocket. set uses PaymentMethod fields: name, kind, currency, parentId (parent container wallet id for an internal sub-pocket like WeChat Balance / Mini Fund / Fenfu; null detaches), poolRole ("stored" balance pool with runway vs "credit" credit pool like Huabei/Fenfu), balance/balanceAsOf, balanceExpires (day the whole balance expires; later balance is forfeited; null clears), defaultFundingId (default next-hop funding source id for a channel or sub-pocket, must be in an earlier layer: a store binds a wallet or a card, a wallet binds a card; null clears), balanceShortfallMode ("split" drains balance then bills remainder to fallback; "whole" skips balance and bills full charge to fallback), logo, notes, card details, order, etc. Create requires name/kind/currency in set. Delete blocks ALL subscription/phase/via/funding/sub-pocket/default-method references unless migrate_to names an existing target; returns references and lost top-up history. top_up appends and recalibrates current balance; top_up_action=update|delete with zero-based top_up_index edits stored history only, preserving the calibrated balance unless balance/set.balance is explicitly supplied. Read stored records and indices with list_payment_methods. Currency edits relabel the wallet, never convert historical amounts. Preview first.',
   inputSchema: obj({
     action: action(['create', 'update', 'delete']),
     id: { ...text, description: 'Stable new id when confirming a create draft.' },
@@ -85,6 +86,7 @@ export const paymentMethodTool: Tool = {
       next.balanceAsOf = next.balance == null ? undefined : typeof set.balanceAsOf === 'string' ? set.balanceAsOf : today;
     if (next.balance == null) delete next.balanceExpires;
     validateMethod(st, next, old);
+    validateBinding(st.methods, next, old);
     const topAction = a.top_up_action ?? 'add';
     if (a.top_up || topAction !== 'add') {
       const raw = { ...body(a.top_up) };

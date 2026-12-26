@@ -12,19 +12,34 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { currentPrice, diffDays, monthlyTotal, nextCharge, perLabel, shortWithin, type Runway } from '../../../../shared/billing.ts';
+import {
+  chargeShort,
+  currentPhase,
+  currentPrice,
+  diffDays,
+  effectiveStatus,
+  monthlyTotal,
+  nextCharge,
+  perLabel,
+  shortWithin,
+  upcomingPriceChange,
+  type Runway,
+  type UpcomingPriceChange,
+} from '../../../../shared/billing.ts';
+import { bundleView } from '../../../../shared/bundle.ts';
 import { bandScale, flowGraph, tallFlow, wideFlow, type FlowGraph, type FlowNode, type FlowStrand } from '../../../../shared/flow-map.ts';
 import { cnDateAuto, cnDateFull, money } from '../../../../shared/format.ts';
 import { formatTotal, sumTotals, totalNote, type FxTotal } from '../../../../shared/fx-total.ts';
 import { t } from '../../../../shared/i18n.ts';
-import { isChannelKind, isCreditPool, isStoreKind, methodLabel, type PaymentRoute } from '../../../../shared/payment-chain.ts';
+import { isCreditPool, methodLabel, unbreakable, type PaymentRoute } from '../../../../shared/payment-chain.ts';
+import { priceChangeTooltip, priceWithCycle } from '../../../../shared/price-change.ts';
 import type { AppState, PaymentMethod, Subscription } from '../../../../shared/types.ts';
 import { CopyImageButton } from '../../components/CopyImageButton.tsx';
 import { FxAmount } from '../../components/FxAmount.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { useWidth } from '../../components/inputs.tsx';
 import { MethodMark, SubIcon } from '../../components/marks.tsx';
-import { CircleAlert } from '../../components/ui-icons.tsx';
+import { CircleAlert, TrendingDown, TrendingUp } from '../../components/ui-icons.tsx';
 import { CardTitle, IconButton } from '../../components/ui.tsx';
 import { swatch } from '../../derive.ts';
 import { useSnapshotRender } from '../../snapshot-render.tsx';
@@ -42,6 +57,10 @@ interface Entry extends FlowItem {
   due?: string;
   /** 轮到这一笔时余额已经是负的 */
   short: boolean;
+  /** 到期不续：服务到哪天为止 */
+  ending?: string;
+  /** 即将调价 */
+  change?: UpcomingPriceChange;
 }
 /** 当前追踪的对象：一个账户、钱包里的一项余额、一条订阅，或两站之间的一段带子 */
 type Focus = { kind: 'node' | 'origin' | 'sub' | 'band'; key: string };
@@ -50,6 +69,63 @@ type Focus = { kind: 'node' | 'origin' | 'sub' | 'band'; key: string };
 const NEED_DAYS = 30;
 const EXPORT_WIDTH = 1200;
 const HEAD = 30;
+/** 两列之间至少留这么宽给带子转弯 */
+const MIN_GUTTER = 34;
+
+let ruler: CanvasRenderingContext2D | null | undefined;
+/** 一段文字按卡片里的字体有多宽；字体还没就绪时略有出入，只影响列宽分配，不影响能否显示 */
+function textWidth(text: string, size = 14): number {
+  ruler ??= document.createElement('canvas').getContext('2d');
+  if (!ruler) return text.length * size * 0.7;
+  ruler.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`;
+  return ruler.measureText(text).width;
+}
+
+interface Want {
+  /** 最长的一个词放得下，不从词中间断开 */
+  min: number;
+  /** 名字一行写完 */
+  full: number;
+}
+
+/** 每一列想要多宽，最后一项是订阅列。横跨几列的账户不参与：它有的是地方 */
+function columnWants(graph: FlowGraph, state: AppState, entries: Map<string, Entry>, runways: Map<string, Runway>, today: string, swapRoom: number): Want[] {
+  const cols: Want[] = Array.from({ length: graph.cols }, () => ({ min: 116, full: 116 }));
+  for (const n of graph.nodes) {
+    if (n.from < n.col) continue;
+    const m = state.methods.find((x) => x.id === n.id)!;
+    const chrome = 64;
+    const word = Math.max(
+      ...unbreakable(m.name)
+        .split(/ +/)
+        .map((w) => textWidth(w)),
+    );
+    // 有余额的要放下水位和「30 天内需补」
+    const floor = runways.has(n.id) ? 180 : 142;
+    cols[n.col].min = Math.max(cols[n.col].min, floor, Math.min(196, word + chrome));
+    cols[n.col].full = Math.max(cols[n.col].full, floor, Math.min(236, textWidth(m.name) + chrome));
+  }
+  const subs = [...entries.values()].map((e) => {
+    const { cycle, currency } = e.view;
+    const price = textWidth(money(currentPrice(e.view, today), currency)) + (cycle.unit === 'month' && cycle.every === 1 ? 0 : 20);
+    return textWidth(e.sub.name) + price + 74 + swapRoom;
+  });
+  return [...cols, { min: 224 + swapRoom, full: Math.min(396, Math.max(224 + swapRoom, ...subs)) }];
+}
+
+/** 先保证每列的下限，再按各列缺多少分剩下的；都够了，多出来的给带子和订阅 */
+function fitColumns(wants: readonly Want[], width: number): number[] {
+  const gaps = wants.length - 1;
+  const room = width - MIN_GUTTER * gaps;
+  const sum = (k: keyof Want) => wants.reduce((n, w) => n + w[k], 0);
+  if (room <= sum('full')) {
+    const t = sum('full') > sum('min') ? Math.max(0, room - sum('min')) / (sum('full') - sum('min')) : 0;
+    return wants.map((w) => w.min + (w.full - w.min) * t);
+  }
+  // 间隙留到 76 就够转弯，再宽只会显得空：其余平均加到各列
+  const spare = Math.max(0, room - sum('full') - (76 - MIN_GUTTER) * gaps);
+  return wants.map((w) => w.full + spare / wants.length);
+}
 
 const BRAND_HUE: Partial<Record<PaymentMethod['kind'], string>> = {
   wechat: 'var(--green-9)',
@@ -93,6 +169,10 @@ export function FlowMap(props: {
   state: AppState;
   today: string;
   runways: Map<string, Runway>;
+  /** 上方三层货架悬停的账户，联动高亮它的流带 */
+  linkedAccount?: string | null;
+  /** 悬停图内节点时同步通知上方货架 */
+  onAccountHover?: (id: string | null) => void;
   onOpenMethod: (id: string) => void;
   onOpenSub: (s: Subscription) => void;
   /** 更换单个订阅的支付方式；只读时不给 */
@@ -101,33 +181,64 @@ export function FlowMap(props: {
   /** 复制成图片时的版式：固定桌面布局，写上日期 */
   exporting?: boolean;
 }) {
-  const { rows, state, today, runways, onOpenMethod, onOpenSub, onChange, onTopup, exporting } = props;
+  const { rows, state, today, runways, linkedAccount, onAccountHover, onOpenMethod, onOpenSub, onChange, onTopup, exporting } = props;
   const base = state.settings.baseCurrency;
   const card = useRef<HTMLDivElement>(null);
-  useSnapshotRender(card, () => <FlowMap {...props} exporting />);
+  useSnapshotRender(card, () => <FlowMap {...props} linkedAccount={null} onAccountHover={undefined} exporting />);
   const [box, W] = useWidth();
   const uid = useId().replace(/:/g, '');
   const [hover, setHover] = useState<Focus | null>(null);
   const [pinned, setPinned] = useState<Focus | null>(null);
+  const [revealed, setRevealed] = useState(() => !!exporting || typeof IntersectionObserver === 'undefined');
   const touch = useRef(false);
+  const clearTimer = useRef<number | null>(null);
+  const clearSoon = () => {
+    if (clearTimer.current != null) window.clearTimeout(clearTimer.current);
+    clearTimer.current = window.setTimeout(() => {
+      clearTimer.current = null;
+      setHover(null);
+    }, 115);
+  };
+  const cancelClear = () => {
+    if (clearTimer.current != null) {
+      window.clearTimeout(clearTimer.current);
+      clearTimer.current = null;
+    }
+  };
+  useEffect(() => cancelClear, []);
+  // 进入视口再播带子铺开动画，避免图在首屏下方时白白播完
+  useEffect(() => {
+    if (revealed || !card.current) return;
+    const io = new IntersectionObserver(
+      (list) => {
+        if (list.some((entry) => entry.isIntersecting)) {
+          setRevealed(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.08 },
+    );
+    io.observe(card.current);
+    return () => io.disconnect();
+  }, [revealed]);
 
   const { graph, entries } = useMemo(() => {
     const entries = new Map<string, Entry>();
     const list = rows.map(({ route, item }) => {
       const key = `${item.sub.id} ${item.view.start}`;
       const total = monthlyTotal(state, item.view, today);
-      entries.set(key, { ...item, key, base: total, due: nextCharge(item.view, today), short: false });
+      // 状态与订阅列表同一口径；同时有几段在付时只标在当前这一段上
+      const whole = bundleView(item.sub, state.subscriptions);
+      const current = currentPhase(whole, today).start === item.view.start;
+      const ending = current && effectiveStatus(whole, today) === 'ending' ? (whole.end ?? '') : undefined;
+      const change = current ? upcomingPriceChange(whole, today) : undefined;
+      entries.set(key, { ...item, key, base: total, due: nextCharge(item.view, today), short: false, ending, change });
       return { key, route, value: total.incomplete && !total.known ? NaN : total.value };
     });
     const graph = flowGraph(state.methods, list);
     for (const s of graph.strands) {
       const e = entries.get(s.key)!;
-      const r = runways.get(s.origin);
-      e.short =
-        !!e.due &&
-        !!r?.shortfall &&
-        ((r.shortfall.sub.id === e.sub.id && r.shortfall.date === e.due) ||
-          r.forecast.some((c) => c.sub.id === e.sub.id && c.date === e.due && c.balanceAfter < 0));
+      e.short = chargeShort(runways.get(s.origin), e.sub.id, e.due);
     }
     return { graph, entries };
   }, [rows, state, today, runways]);
@@ -135,14 +246,30 @@ export function FlowMap(props: {
   const hue = (id: string) => hues.get(id)!;
   const nodeOf = useMemo(() => new Map(graph.nodes.map((n) => [n.key, n])), [graph]);
 
-  // 卡片高度随文字长短变，量出来再排；量之前先按估计值排一版，绘制前就会换掉
+  // 卡片高度随文字长短或字体就绪变，量出来再排；量之前先按估计值排一版，绘制前就会换掉
   const [heights, setHeights] = useState<Record<string, number>>({});
-  useLayoutEffect(() => {
+  const measure = () => {
     const next: Record<string, number> = {};
-    box.current?.querySelectorAll<HTMLElement>('[data-fit]').forEach((el) => (next[el.dataset.fit!] = el.offsetHeight));
+    box.current?.querySelectorAll<HTMLElement>('[data-fit]').forEach((el) => {
+      next[el.dataset.fit!] = Math.ceil(el.getBoundingClientRect().height || el.offsetHeight);
+    });
     setHeights((prev) => (Object.keys(next).length === Object.keys(prev).length && Object.entries(next).every(([k, v]) => prev[k] === v) ? prev : next));
-  });
-  const wide = exporting || W >= [0, 520, 640, 740][graph.cols];
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    if (!box.current || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    box.current.querySelectorAll<HTMLElement>('[data-fit]').forEach((el) => ro.observe(el));
+    let alive = true;
+    document.fonts?.ready.then(() => alive && measure());
+    return () => {
+      alive = false;
+      ro.disconnect();
+    };
+  }, [graph, W]);
+  const swapRoom = !exporting && onChange ? 30 : 0;
+  const wants = useMemo(() => columnWants(graph, state, entries, runways, today, swapRoom), [graph, state, entries, runways, today, swapRoom]);
+  const wide = exporting || W >= wants.reduce((n, w) => n + w.min, 0) + MIN_GUTTER * graph.cols;
   const layout = useMemo(() => {
     if (!W) return null;
     const fits = new Map(Object.entries(heights));
@@ -150,31 +277,59 @@ export function FlowMap(props: {
       return tallFlow(graph, {
         width: W,
         heights: fits,
-        bandWidth: bandScale(graph, W < 480 ? 22 : 34, W < 480 ? 64 : 110),
-        maxGutter: W * (W < 480 ? 0.2 : 0.26),
+        bandWidth: bandScale(graph, W < 480 ? 13 : 26, W < 480 ? 34 : 80),
+        maxGutter: W * (W < 480 ? 0.13 : 0.2),
         gap: 4,
         groupGap: 18,
       });
-    const subW = Math.min(320, W * (graph.cols > 2 ? 0.265 : 0.34));
-    const nodeW = Math.min(232, W * [0, 0.27, 0.23, 0.178][graph.cols]);
     return wideFlow(graph, {
       width: W,
-      colWidths: [...graph.nodes.reduce((c, n) => ((c[n.col] = nodeW), c), [] as number[]), subW],
+      colWidths: fitColumns(wants, W),
       heights: fits,
       bandWidth: bandScale(graph, 34, 150),
       gap: 5,
       groupGap: 16,
     });
-  }, [graph, heights, wide, W]);
+  }, [graph, heights, wide, W, wants]);
 
-  // 点选的对象可能已被改走或删掉
-  const focus = [hover, pinned].find((f) => f && strandsOf(graph, f).length) ?? null;
+  // 上方货架悬停切到新账户时，立刻清掉图内残留的旧悬停，避免两套联动打架
+  useEffect(() => {
+    if (linkedAccount) {
+      cancelClear();
+      setHover(null);
+    }
+  }, [linkedAccount]);
+  const external = useMemo<Focus | null>(() => {
+    if (!linkedAccount) return null;
+    const node = graph.nodes.find((n) => n.id === linkedAccount);
+    return node ? { kind: 'node', key: node.key } : null;
+  }, [graph, linkedAccount]);
+  // 点选的对象可能已被改走或删掉；悬停 > 外部货架联动 > 已钉住
+  const focus = [hover, external, pinned].find((f) => f && strandsOf(graph, f).length) ?? null;
   const lit = useMemo(() => (focus ? new Set(strandsOf(graph, focus).map((s) => s.key)) : null), [graph, focus]);
+  // 图内悬停同步回传给上方三层货架
+  useEffect(() => {
+    if (!onAccountHover) return;
+    if (!hover) return onAccountHover(null);
+    if (hover.kind === 'node') return onAccountHover(nodeOf.get(hover.key)?.id ?? null);
+    if (hover.kind === 'origin') {
+      const m = state.methods.find((x) => x.id === hover.key);
+      return onAccountHover(m?.parentId ?? m?.id ?? null);
+    }
+    onAccountHover(null);
+  }, [hover, nodeOf, onAccountHover, state.methods]);
   useEffect(() => {
     if (!pinned) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPinned(null);
+    const onDown = (e: globalThis.PointerEvent) => {
+      if (card.current && !card.current.contains(e.target as Node)) setPinned(null);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+    };
   }, [pinned]);
 
   const total = useMemo(() => sumTotals([...entries.values()].map((e) => e.base)), [entries]);
@@ -203,9 +358,17 @@ export function FlowMap(props: {
     onPointerOver: (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
       const f = find(e.target);
-      setHover((prev) => (same(prev, f) ? prev : f));
+      if (f) {
+        cancelClear();
+        setHover((prev) => (same(prev, f) ? prev : f));
+      } else {
+        clearSoon();
+      }
     },
-    onPointerLeave: () => setHover(null),
+    onPointerLeave: () => {
+      cancelClear();
+      setHover(null);
+    },
     onFocus: (e: { target: EventTarget }) => (e.target as Element).matches(':focus-visible') && setHover(find(e.target)),
     onBlur: () => setHover(null),
     onKeyDownCapture: () => {
@@ -214,6 +377,7 @@ export function FlowMap(props: {
     onClick,
   };
   const dim = (keys: Iterable<string>) => (lit && ![...keys].some((k) => lit.has(k)) ? 'dim' : '');
+  const active = (keys: Iterable<string>) => (lit && [...keys].some((k) => lit.has(k)) ? 'active' : '');
   const through = useMemo(() => {
     const m = new Map<string, FlowStrand[]>();
     for (const s of graph.strands) for (const k of s.stops) m.set(k, [...(m.get(k) ?? []), s]);
@@ -230,7 +394,7 @@ export function FlowMap(props: {
   const alertOf = (n: FlowNode) => runways.get(n.id) ?? undefined;
 
   return (
-    <div className={`card copy-card fm ${wide ? 'wide' : 'tall'} ${exporting ? 'exporting' : ''}`} data-copy-card ref={card}>
+    <div className={`card copy-card fm ${wide ? 'wide' : 'tall'} ${revealed ? 'pour' : ''} ${exporting ? 'exporting' : ''}`} data-copy-card ref={card}>
       <div className="card-h">
         <CardTitle as="h3" hint={t('wallet.flow.hint')}>
           {t('wallet.flow.title')}
@@ -243,9 +407,16 @@ export function FlowMap(props: {
           </div>
         )}
       </div>
-      <div className="fm-read" aria-live="off">
+      <div className={`fm-read ${focus && (wide || !pinned) ? 'tracing' : ''} ${pinned && wide && !exporting ? 'pinned' : ''}`} aria-live="off">
         {focus && (wide || !pinned) ? (
-          <Readout {...{ focus, graph, entries, state, today, runways, total, hue }} />
+          <>
+            <Readout {...{ focus, graph, entries, state, today, runways, total, hue }} />
+            {pinned && wide && !exporting && same(focus, pinned) && (
+              <IconButton className="fm-unpin" onClick={() => setPinned(null)} aria-label={t('ui.close')} title={t('ui.close')}>
+                <Icon name="x" size={14} />
+              </IconButton>
+            )}
+          </>
         ) : (
           <>
             <span className="fm-total">
@@ -263,7 +434,7 @@ export function FlowMap(props: {
       <div ref={box}>
         {layout && (
           <div className="fm-stage" style={{ height: layout.height + (wide ? HEAD : 0) }} data-lit={lit ? '' : undefined} {...track}>
-            {wide && <Heads graph={graph} state={state} boxes={layout.boxes} count={entries.size} />}
+            {wide && <Heads graph={graph} boxes={layout.boxes} count={entries.size} />}
             <div className="fm-plane" style={{ top: wide ? HEAD : 0, height: layout.height }}>
               <svg className="fm-svg" width={W} height={layout.height} aria-hidden="true">
                 <defs>
@@ -279,7 +450,15 @@ export function FlowMap(props: {
                 </defs>
                 <g className="fm-bands">
                   {layout.bands.map((b) => (
-                    <path key={b.key} d={b.d} data-flow={`band|${b.key}`} fill={`url(#${uid}g${[...hues.keys()].indexOf(b.origin)})`} />
+                    <path
+                      key={b.key}
+                      d={b.d}
+                      data-flow={`band|${b.key}`}
+                      fill={`url(#${uid}g${[...hues.keys()].indexOf(b.origin)})`}
+                      stroke="transparent"
+                      strokeWidth={b.w < 12 ? 14 : 4}
+                      strokeLinejoin="round"
+                    />
                   ))}
                 </g>
                 {/* 余额还不够扣的那几股打上斜纹 */}
@@ -289,14 +468,14 @@ export function FlowMap(props: {
                     .flatMap((x) => x.parts.map((p, i) => <path key={`${x.key} ${i}`} d={p.d} fill={`url(#${uid}s)`} />))}
                 </g>
                 {drawn.length > 0 && (
-                  <g className="fm-lit" key={focus && `${focus.kind}|${focus.key}`}>
+                  <g className="fm-lit">
                     {drawn.map((x) => (
-                      <g key={x.key} style={{ '--hue': hue(x.origin), '--edge': `${x.w < 3 ? 1.6 : 0.6}px` } as CSSProperties}>
+                      <g key={x.key} style={{ '--hue': hue(x.origin), '--edge': `${x.w < 3 ? 2.2 : x.w < 6 ? 1.2 : 0.6}px` } as CSSProperties}>
                         {x.parts.map((p, i) => (
                           <Fragment key={i}>
                             <path className="fm-lit-band" d={p.d} />
                             {entries.get(x.key)!.short && <path d={p.d} fill={`url(#${uid}s)`} />}
-                            <path className="fm-run" d={p.line} strokeWidth={Math.max(1.5, Math.min(4, x.w * 0.16))} />
+                            <path className="fm-run" d={p.line} strokeWidth={Math.max(1.8, Math.min(4.2, x.w * 0.18))} />
                           </Fragment>
                         ))}
                       </g>
@@ -316,31 +495,42 @@ export function FlowMap(props: {
                   />
                 ))}
               </svg>
-              {graph.nodes.map((n) => (
-                <div key={n.key} className={`fm-node ${dim(through.get(n.key)!.map((s) => s.key))}`} style={place(n.key)} data-flow={`node|${n.key}`}>
-                  <Account
-                    node={n}
-                    strands={through.get(n.key)!}
-                    monthly={monthly}
-                    state={state}
-                    today={today}
-                    runway={alertOf(n)}
-                    runways={runways}
-                    hue={hue}
-                    onTopup={exporting ? undefined : onTopup}
-                  />
-                </div>
-              ))}
+              {graph.nodes.map((n) => {
+                const list = through.get(n.key)!;
+                const keys = list.map((s) => s.key);
+                const litOrigin = list.find((s) => lit?.has(s.key))?.origin ?? list[0]?.origin;
+                return (
+                  <div
+                    key={n.key}
+                    className={`fm-node ${wide && n.from < n.col ? 'span' : ''} ${dim(keys)} ${active(keys)}`}
+                    style={{ ...place(n.key), ...(litOrigin ? { '--hue': hue(litOrigin) } : {}) } as CSSProperties}
+                    data-flow={`node|${n.key}`}
+                  >
+                    <Account
+                      node={n}
+                      strands={list}
+                      lit={lit}
+                      monthly={monthly}
+                      state={state}
+                      today={today}
+                      runway={alertOf(n)}
+                      runways={runways}
+                      hue={hue}
+                      onTopup={exporting ? undefined : onTopup}
+                    />
+                  </div>
+                );
+              })}
               {graph.strands.map((s) => {
                 const e = entries.get(s.key)!;
                 return (
                   <div
                     key={s.key}
-                    className={`fm-sub ${dim([s.key])}`}
+                    className={`fm-sub ${dim([s.key])} ${active([s.key])}`}
                     style={{ ...place(s.key), '--hue': hue(s.origin) } as CSSProperties}
                     data-flow={`sub|${s.key}`}
                   >
-                    <SubRow e={e} today={today} path={pathText(s, graph, state)} onChange={onChange} />
+                    <SubRow e={e} today={today} path={pathText(s, graph, state)} onChange={exporting ? undefined : onChange} />
                   </div>
                 );
               })}
@@ -398,23 +588,26 @@ const pathText = (s: FlowStrand, graph: FlowGraph, state: AppState) =>
     .map((x) => x.name)
     .join(' → ');
 
-/** 列标题：按这一列实际放的账户写 */
-function Heads({ graph, state, boxes, count }: { graph: FlowGraph; state: AppState; boxes: { key: string; x: number }[]; count: number }) {
-  const x = (key: string) => boxes.find((b) => b.key === key)!.x;
-  const cols = Array.from({ length: graph.cols }, (_, c) => graph.nodes.filter((n) => n.col === c));
-  const title = (nodes: FlowNode[]) => {
-    const kinds = nodes.map((n) => state.methods.find((m) => m.id === n.id)!.kind);
-    if (kinds.every(isStoreKind)) return t('wallet.flow.stores');
-    return kinds.every(isChannelKind) ? t('wallet.flow.wallets') : t('wallet.flow.cards');
+/** 列标题就是三层的名字，与上面分层的账户一致 */
+function Heads({ graph, boxes, count }: { graph: FlowGraph; boxes: { key: string; x: number; w: number }[]; count: number }) {
+  const at = (key: string) => boxes.find((b) => b.key === key)!;
+  // 横跨几列的账户左缘在第一列；每列的左缘按只占一列的账户取，没有就从右缘往回量
+  const width = 132;
+  const left = (c: number) => {
+    if (!c) return 0;
+    const own = graph.nodes.find((n) => n.col === c && n.from === c);
+    if (own) return at(own.key).x;
+    const span = at(graph.nodes.find((n) => n.col === c)!.key);
+    return span.x + span.w - width;
   };
   return (
     <div className="fm-heads" aria-hidden="true">
-      {cols.map((nodes) => (
-        <span key={nodes[0].key} style={{ left: x(nodes[0].key) }}>
-          {title(nodes)} <i>{nodes.length}</i>
+      {graph.layers.map((layer, c) => (
+        <span key={layer} style={{ left: left(c) }}>
+          {t(`wallet.layer.${layer}`)} <i>{graph.nodes.filter((n) => n.col === c).length}</i>
         </span>
       ))}
-      <span style={{ left: x(graph.strands[0].key) }}>
+      <span style={{ left: at(graph.strands[0].key).x }}>
         {t('wallet.flow.subs')} <i>{count}</i>
       </span>
     </div>
@@ -431,6 +624,7 @@ const perMonth = (total: FxTotal, ccy: string) => (
 function Account({
   node,
   strands,
+  lit,
   monthly,
   state,
   today,
@@ -441,6 +635,7 @@ function Account({
 }: {
   node: FlowNode;
   strands: FlowStrand[];
+  lit: Set<string> | null;
   monthly: (list: readonly FlowStrand[], ccy: string) => FxTotal;
   state: AppState;
   today: string;
@@ -454,40 +649,47 @@ function Account({
   const pays = strands.some((s) => s.origin === m.id);
   // 自己的余额排在前面、不够才从来源扣的商店（Google Play 余额）
   const first = !pays && r && r.current > 0;
+  // 钱全从里面同一项余额出：并成一行，同一个数不写两遍
+  const only = pockets.length === 1 && strands.every((s) => s.origin === pockets[0].id) ? pockets[0] : undefined;
+  const onlyRunway = only && runways.get(only.id);
+  const note = only
+    ? only.name
+    : pays
+      ? [m.last4 && `•••• ${m.last4}`, !r && !m.last4 && (isCreditPool(m) ? t('wallet.pocket.roleCredit') : t('wallet.card.noBalance'))]
+          .filter(Boolean)
+          .join('')
+      : undefined;
+  const passes = strands.some((s) => s.origin !== m.id && !pockets.some((p) => p.id === s.origin));
   return (
     <>
-      <button type="button" className="fm-hit" aria-label={m.name} />
+      <button type="button" className="fm-hit" aria-label={only ? methodLabel(state.methods, only) : m.name} />
       <div className="fm-in" data-fit={node.key}>
-        <div className="fm-id">
-          <MethodMark m={m} size={28} />
-          <span className="fm-name">
-            <b>{m.name}</b>
-            {pays && !r && <small>{m.last4 ? `•••• ${m.last4}` : isCreditPool(m) ? t('wallet.pocket.roleCredit') : t('wallet.card.noBalance')}</small>}
-            {pays && r && m.last4 && <small>•••• {m.last4}</small>}
-          </span>
-        </div>
-        <div className="fm-amt">
-          {!pays && <span className="fm-tag">{t('wallet.flow.through')}</span>}
-          {perMonth(monthly(strands, m.currency), m.currency)}
+        <div className="fm-row">
+          <div className="fm-id">
+            <MethodMark m={m} size={28} />
+            <span className="fm-name">
+              <b>{unbreakable(m.name)}</b>
+              {note && <small>{note}</small>}
+            </span>
+          </div>
+          <div className="fm-amt">
+            {passes && <span className="fm-tag">{t('wallet.flow.through')}</span>}
+            {perMonth(monthly(strands, m.currency), m.currency)}
+          </div>
         </div>
         {pays && r && <Level r={r} state={state} today={today} hue={hue(m.id)} onTopup={onTopup} />}
+        {onlyRunway && <Level r={onlyRunway} state={state} today={today} hue={hue(only.id)} onTopup={onTopup} />}
         {first && <div className="fm-line">{t('wallet.flow.ownFirst', { amount: formatTotal(r.partial.current, m.currency, { compact: true }) })}</div>}
-        {pockets.map((p) => {
+        {(only ? [] : pockets).map((p) => {
           const pr = runways.get(p.id);
+          const pStrands = strands.filter((s) => s.origin === p.id);
+          const pDim = lit && !pStrands.some((s) => lit.has(s.key)) ? 'dim' : '';
           return (
-            <div key={p.id} className="fm-pocket" style={{ '--hue': hue(p.id) } as CSSProperties} data-flow={`origin|${p.id}`}>
+            <div key={p.id} className={`fm-pocket ${pDim}`} style={{ '--hue': hue(p.id) } as CSSProperties} data-flow={`origin|${p.id}`}>
               <button type="button" className="fm-hit" aria-label={methodLabel(state.methods, p)} />
               <div className="fm-pocket-h">
                 <b>{p.name}</b>
-                <span className="fm-amt">
-                  {perMonth(
-                    monthly(
-                      strands.filter((s) => s.origin === p.id),
-                      p.currency,
-                    ),
-                    p.currency,
-                  )}
-                </span>
+                <span className="fm-amt">{perMonth(monthly(pStrands, p.currency), p.currency)}</span>
               </div>
               {pr && <Level r={pr} state={state} today={today} hue={hue(p.id)} onTopup={onTopup} />}
             </div>
@@ -559,34 +761,56 @@ function Price({ e, today }: { e: Entry; today: string }) {
   );
 }
 
+/** 名称下面一行：下次扣款日，以及余额不足、到期不续、即将调价 */
+function SubNote({ e, today }: { e: Entry; today: string }) {
+  const { due, short, ending, change } = e;
+  const until = ending != null && !due && ending;
+  if (!due && !until && !change) return null;
+  return (
+    <small className="fm-note">
+      {due && (
+        <span className={short ? 'short' : undefined}>
+          {short && <CircleAlert size={12} />}
+          {cnDateAuto(due, today)}
+        </span>
+      )}
+      {short && <span className="short">{t('wallet.card.low')}</span>}
+      {until && <span className="ending">{t('list.serviceUntil', { date: cnDateAuto(until, today) })}</span>}
+      {ending != null && !until && <span className="ending">{t('list.status.ending')}</span>}
+      {change && (
+        <span className={change.direction > 0 ? 'rise' : change.direction < 0 ? 'fall' : undefined} title={priceChangeTooltip(change)}>
+          {change.direction > 0 ? <TrendingUp size={12} /> : change.direction < 0 ? <TrendingDown size={12} /> : null}
+          {priceWithCycle(change.nextPrice, change.nextCurrency, change.nextCycle, true)}
+        </span>
+      )}
+    </small>
+  );
+}
+
 function SubRow({ e, today, path, onChange }: { e: Entry; today: string; path: string; onChange?: (s: Subscription) => void }) {
   return (
     <>
       <button type="button" className="fm-hit" aria-label={`${e.sub.name}, ${path}`} />
-      <SubIcon sub={e.sub} size={26} />
-      <span className="fm-name">
-        <b>{e.sub.name}</b>
-        {e.due && (
-          <small className={e.short ? 'short' : ''}>
-            {e.short && <CircleAlert size={12} />}
-            {cnDateAuto(e.due, today)}
-            {e.short && <i>{t('wallet.card.low')}</i>}
-          </small>
+      <div className="fm-sub-in" data-fit={e.key}>
+        <SubIcon sub={e.sub} size={26} />
+        <span className="fm-name">
+          <b>{e.sub.name}</b>
+          <SubNote e={e} today={today} />
+        </span>
+        {onChange && (
+          <IconButton
+            className="fm-change"
+            data-flow-act
+            data-snapshot-hide
+            aria-label={t('detail.field.changeRoute')}
+            title={t('detail.field.changeRoute')}
+            onClick={() => onChange(e.sub)}
+          >
+            <Icon name="swap" />
+          </IconButton>
         )}
-      </span>
-      {onChange && (
-        <IconButton
-          className="fm-change"
-          data-flow-act
-          data-snapshot-hide
-          aria-label={t('detail.field.changeRoute')}
-          title={t('detail.field.changeRoute')}
-          onClick={() => onChange(e.sub)}
-        >
-          <Icon name="swap" />
-        </IconButton>
-      )}
-      <Price e={e} today={today} />
+        <Price e={e} today={today} />
+      </div>
     </>
   );
 }
@@ -616,6 +840,9 @@ function Readout({
   const sum = sumTotals(list.map((s) => entries.get(s.key)!.base));
   const pct = !sum.incomplete && !total.incomplete && total.value > 0 ? (sum.value / total.value) * 100 : NaN;
   const origins = [...new Set(list.map((s) => s.origin))];
+  const originMethod = origins.length === 1 ? state.methods.find((x) => x.id === origins[0]) : undefined;
+  const nativeCcy = originMethod && originMethod.currency !== state.settings.baseCurrency ? originMethod.currency : undefined;
+  const nativeSum = nativeCcy ? sumTotals(list.map((s) => monthlyTotal(state, entries.get(s.key)!.view, today, undefined, false, nativeCcy))) : undefined;
   const crumbs: { key: string; icon: ReactNode; name: string }[] = [];
   const e = focus.kind === 'sub' ? entries.get(focus.key)! : undefined;
   const method = (m: PaymentMethod, name: string) => ({ key: m.id, icon: <MethodMark m={m} size={20} flag={false} />, name });
@@ -643,6 +870,7 @@ function Readout({
   if (e && !(e.view.cycle.unit === 'month' && e.view.cycle.every === 1)) facts.push(<Price e={e} today={today} />);
   if (Number.isFinite(pct)) facts.push(t('wallet.flow.share', { pct: pct > 0 && pct < 1 ? '<1' : Math.round(pct) }));
   if (!e && focus.kind !== 'band') facts.push(t('wallet.card.subs', { count: new Set(list.map((s) => entries.get(s.key)!.sub.id)).size }));
+  if (e && (e.ending != null || e.change)) facts.push(<SubNote e={{ ...e, short: false }} today={today} />);
   if (soon && (!e || e.short)) {
     facts.push(<span className="short">{t('wallet.flow.short', { date: cnDateAuto(soon.date, today) })}</span>);
     if (need > 0) facts.push(<span className="short">{t('wallet.flow.need', { amount: money(need, r!.method.currency) })}</span>);
@@ -659,7 +887,8 @@ function Readout({
         ))}
       </span>
       <span className="fm-gist">
-        <span className="fm-amt">{perMonth(sum, state.settings.baseCurrency)}</span>
+        <span className="fm-amt">{nativeSum && nativeCcy ? perMonth(nativeSum, nativeCcy) : perMonth(sum, state.settings.baseCurrency)}</span>
+        {nativeSum && nativeCcy && <span>≈ {perMonth(sum, state.settings.baseCurrency)}</span>}
         {facts.map((f, i) => (
           <span key={i}>{f}</span>
         ))}

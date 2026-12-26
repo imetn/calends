@@ -1,16 +1,26 @@
 // 支付路径：一条订阅从哪个入口扣、途经哪个钱包、钱最终从哪里出。纯函数，浏览器与 Worker 共用；不依赖 billing.ts 避免循环引用。
 //
-// 只有两个概念：
-// - 支付方式（PaymentMethod）：用户手里的一张卡、一个钱包或一个商店账户。钱包里的零钱、零钱通用 parentId 归在钱包名下，
-//   界面上始终连着钱包一起说（「微信支付 零钱」），不当成另一个账户；
-// - 扣款来源：入口自己不出钱时，这一笔接着从谁那里扣。
+// 账户（PaymentMethod）分三层，钱只会往后流：资金账户 → 支付钱包 → 商城账户 → 订阅（见 types.ts 的 KIND_LAYER）。
+// - 每个账户只绑前面层的账户：资金账户前面没有别人，钱包绑资金账户，商城绑钱包或资金账户；
+// - 钱包里的零钱、零钱通用 parentId 归在钱包名下，界面上始终连着钱包一起说（「微信支付 零钱」），不当成另一个账户；
+// - 绑定关系不另存：由平时的扣款来源（defaultFundingId）和在用订阅实际走的路径推出（layerLinks）。
 //
 // 存储字段：
 // - methodId 是扣款入口（直接刷卡时就是那张卡），fundingMethodId 是最终出钱的卡或余额，viaMethodId 是夹在中间的钱包，最多三段；
 //   fundingMethodId 缺省表示钱就从入口自己出；
 // - paymentHistory 按生效日记录更换（与 priceHistory 同构），历史扣款不随后来的更换改归属；
 // - PaymentMethod.defaultFundingId：在通道上是新订阅的默认扣款来源，在钱包余额上是余额不足时的下一个来源。
-import { BALANCE_KINDS, CHANNEL_KINDS, WALLET_CONTAINER_KINDS, type MethodKind, type PaymentMethod, type PaymentRoutePoint, type Phase } from './types.ts';
+import {
+  BALANCE_KINDS,
+  KIND_LAYER,
+  METHOD_LAYERS,
+  WALLET_CONTAINER_KINDS,
+  type MethodKind,
+  type MethodLayer,
+  type PaymentMethod,
+  type PaymentRoutePoint,
+  type Phase,
+} from './types.ts';
 
 type MethodRef = Pick<PaymentMethod, 'id' | 'kind' | 'parentId' | 'poolRole' | 'defaultFundingId'>;
 
@@ -20,9 +30,25 @@ export interface PaymentRoute {
   fundingMethodId?: string;
 }
 
-/** 该支付方式类型是否为中间扣款通道（App Store / Google Play / Apple Pay / PayPal / 支付宝 / 微信） */
+/** 账户在哪一层；钱包里的零钱、花呗跟着钱包。认不出的类型当资金账户 */
+export const layerOf = (m: Pick<PaymentMethod, 'kind' | 'parentId'>): MethodLayer => (m.parentId ? 'wallet' : (KIND_LAYER[m.kind] ?? 'fund'));
+const rank = (layer: MethodLayer) => METHOD_LAYERS.indexOf(layer);
+
+/** 该支付方式类型是否为中间扣款通道：不在资金层的都是，自己可以不出钱、从前面的账户扣 */
 export function isChannelKind(kind: MethodKind): boolean {
-  return CHANNEL_KINDS.includes(kind);
+  return (KIND_LAYER[kind] ?? 'fund') !== 'fund';
+}
+
+/** 绑定方向错了：来源只能在前面的层（钱包之间允许，商城不能给别人当来源） */
+export function layerError(source: Pick<PaymentMethod, 'kind' | 'parentId'>, target: Pick<PaymentMethod, 'kind' | 'parentId'>): boolean {
+  return layerOf(source) === 'store' || rank(layerOf(source)) > rank(layerOf(target));
+}
+
+/** 按层分组，层内保持用户排的顺序；钱包里的余额不单列，跟在各自钱包里 */
+export function accountLayers<T extends Pick<PaymentMethod, 'id' | 'kind' | 'parentId'>>(methods: readonly T[]): { layer: MethodLayer; accounts: T[] }[] {
+  const tops = methods.filter((m) => !parentWalletOf(methods, m));
+  // 所属钱包已不在的余额按自己的类型归层，不从页面上消失
+  return METHOD_LAYERS.map((layer) => ({ layer, accounts: tops.filter((m) => (KIND_LAYER[m.kind] ?? 'fund') === layer) })).filter((g) => g.accounts.length);
 }
 
 /** 支付方式对象是否为顶层中间扣款通道（子资金池不视为独立中转通道） */
@@ -119,7 +145,11 @@ export function defaultFundingError(
 
 /** 通道或子池编辑器里可选的默认下一跳资金来源：排除自己、母钱包以及选上去会成环的条目 */
 export function defaultFundingOptions<T extends MethodRef>(methods: readonly T[], selfId: string, selfParentId?: string): T[] {
-  const valid = methods.filter((m) => m.id !== selfId && !defaultFundingError(methods, { id: selfId, parentId: selfParentId, defaultFundingId: m.id }));
+  const self = methods.find((m) => m.id === selfId);
+  const layered = (m: T) => !self || m.id === self.defaultFundingId || !layerError(m, { ...self, parentId: selfParentId });
+  const valid = methods.filter(
+    (m) => m.id !== selfId && layered(m) && !defaultFundingError(methods, { id: selfId, parentId: selfParentId, defaultFundingId: m.id }),
+  );
   const ownPockets = valid.filter((m) => m.parentId === selfId);
   const siblingPockets = selfParentId ? valid.filter((m) => m.parentId === selfParentId) : [];
   const externalCards = valid.filter((m) => !m.parentId && !isChannelKind(m.kind));
@@ -372,6 +402,22 @@ export function methodWithLast4(m: Pick<PaymentMethod, 'name' | 'last4'>, displa
   return m.last4 && !label.includes(m.last4) ? `${label} •••• ${m.last4}` : label;
 }
 
+/**
+ * 商城账户名里只留区分账号的部分：「国区 App Store (8613)」→「国区 8613」。旁边的图标已经说明是哪家商城，
+ * 窄处写这个，多个账号也分得清；名字里只有产品名时原样返回。
+ */
+export function storeTag(m: Pick<PaymentMethod, 'name'>): string {
+  const rest = m.name
+    .replace(/app\s*store|google\s*play/gi, ' ')
+    .replace(/[()（）[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return rest || m.name;
+}
+
+/** 名字放不下要换行时不从产品名中间断开：「美区 App Store」/「(studio)」 */
+export const unbreakable = (name: string) => name.replace(/(app)\s(store)|(google)\s(play)/gi, (x) => x.replace(/\s/, '\u00a0'));
+
 /** 路径上的一站：钱包与它里面的余额合成一站，一个账户只出现一次 */
 export interface PathStop<T> {
   method: T;
@@ -473,18 +519,36 @@ export function sourceOptions<T extends MethodRef & Pick<PaymentMethod, 'balance
   return out;
 }
 
-/** 应用商店：里面可以绑卡，也可以绑另一个钱包 */
-export const isStoreKind = (kind: MethodKind) => kind === 'appstore' || kind === 'googleplay';
+/** 商城账户：可以绑资金账户，也可以绑支付钱包 */
+export const isStoreKind = (kind: MethodKind) => KIND_LAYER[kind] === 'store';
+
+/** 账户绑着的一个来源 */
+export interface LayerLink<T> {
+  /** 来源账户（连同钱从它的哪一项余额出） */
+  stop: PathStop<T>;
+  /** 是平时的扣款来源；否则只是有订阅正这样走 */
+  usual: boolean;
+}
 
 /**
- * 只是过一道手的渠道：自己没有记余额、里面也没有单列的余额，钱都从别处扣。
- * 有订阅直接停在它身上（没指定来源）时不算，它就是目前所知的出钱处。
+ * 每个账户绑着前面层的哪些来源：平时的扣款来源在前，再是在用订阅实际走过的。只看紧挨着的一站，
+ * 例如 国区 App Store → 微信支付 零钱、微信支付 → 招商银行。自己里面的余额不算绑定。
  */
-export function isPassThrough(methods: readonly PaymentMethod[], m: PaymentMethod, routes: readonly PaymentRoute[]): boolean {
-  if (!isChannelMethod(m) || m.balance != null || subPocketsOf(methods, m.id).length) return false;
-  const used = routes.map(routeHops).filter((hops) => hops.includes(m.id));
-  if (used.some((hops) => hops[hops.length - 1] === m.id)) return false;
-  return used.length > 0 || (!!m.defaultFundingId && methods.some((x) => x.id === m.defaultFundingId));
+export function layerLinks<T extends MethodRef>(methods: readonly T[], routes: readonly PaymentRoute[]): Map<string, LayerLink<T>[]> {
+  const out = new Map<string, LayerLink<T>[]>();
+  const add = (route: PaymentRoute, usual: boolean) => {
+    const stops = routeStops(methods, route);
+    for (let i = 0; i + 1 < stops.length; i++) {
+      const id = stops[i].method.id;
+      const stop = stops[i + 1];
+      const list = out.get(id) ?? [];
+      if (!list.some((l) => l.stop.method.id === stop.method.id && l.stop.pocket?.id === stop.pocket?.id)) list.push({ stop, usual });
+      out.set(id, list);
+    }
+  };
+  for (const m of methods) if (!m.parentId) add(resolveDefaultRoute(methods, m.id), true);
+  for (const r of routes) add(r, false);
+  return out;
 }
 
 const fromHops = (hops: readonly string[]): PaymentRoute =>

@@ -4,6 +4,7 @@ import {
   FALLBACK_FX,
   chargeFundingMethodId,
   chargeMethodId,
+  chargeShort,
   chargesBetween,
   chargeViaMethodId,
   fundingError,
@@ -12,7 +13,7 @@ import {
   shortWithin,
   subError,
 } from './billing.ts';
-import { deleteMethodData, methodReferences, validateMethod } from './ledger-edit.ts';
+import { deleteMethodData, methodReferences, validateBinding, validateMethod } from './ledger-edit.ts';
 import { inListScope, listHaystack, listMatchesMethod, listMethodKeys } from './list-scope.ts';
 import { maskForPublic } from './mask.ts';
 import {
@@ -21,8 +22,13 @@ import {
   defaultFundingError,
   defaultFundingOptions,
   defaultFundingFor,
+  accountLayers,
   isChannelKind,
-  isPassThrough,
+  layerError,
+  layerLinks,
+  layerOf,
+  stopLabel,
+  storeTag,
   methodLabel,
   parentIdError,
   paymentRouteAt,
@@ -520,15 +526,75 @@ test('source choices are flat, cover the current route, and picking an entry bri
   assert.deepEqual(pickEntry(chain, custom, 'visa'), { methodId: 'visa' });
 });
 
-test('stores and wallets without money of their own are pass-through; anything that pays is not', () => {
+test('accounts fall into three layers by kind, and a wallet balance stays inside its wallet', () => {
+  assert.deepEqual(
+    accountLayers(chain).map((g) => [g.layer, ...g.accounts.map((m) => m.id)]),
+    [
+      ['fund', 'cmb', 'visa'],
+      ['wallet', 'wx'],
+      ['store', 'cn-store'],
+    ],
+  );
+  assert.equal(layerOf(chain.find((m) => m.id === 'wx-cash')!), 'wallet');
+  // 钱包被删后留下的余额仍要能看到
+  assert.deepEqual(
+    accountLayers([{ id: 'lost', kind: 'other', parentId: 'gone' }]).map((g) => g.accounts.length),
+    [1],
+  );
+});
+
+test('each account links only to the layer in front of it, the usual source first', () => {
+  const links = layerLinks(chain, [
+    { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'cmb' },
+    { methodId: 'cn-store', fundingMethodId: 'visa' },
+    { methodId: 'cn-store', viaMethodId: 'wx', fundingMethodId: 'wx-cash' },
+    { methodId: 'visa' },
+  ]);
+  const show = (id: string) => (links.get(id) ?? []).map((l) => `${stopLabel(l.stop)}${l.usual ? '*' : ''}`);
+  assert.deepEqual(show('cn-store'), ['微信支付 零钱*', '微信支付', 'Visa •••• 4821']);
+  assert.deepEqual(show('wx'), ['CMB •••• 7466'], '自己的零钱不算绑定');
+  assert.deepEqual(show('visa'), []);
+});
+
+test('a new binding must point to an earlier layer; bindings already stored are left alone', () => {
   const by = (id: string) => chain.find((m) => m.id === id)!;
-  const store = by('cn-store');
-  assert.equal(isPassThrough(chain, store, []), true, '还没有订阅，但设了默认来源');
-  assert.equal(isPassThrough(chain, store, [{ methodId: 'cn-store', fundingMethodId: 'visa' }]), true);
-  assert.equal(isPassThrough(chain, store, [{ methodId: 'cn-store' }]), false, '没指定来源的订阅停在它身上');
-  assert.equal(isPassThrough(chain, { ...store, balance: 0 }, []), false);
-  assert.equal(isPassThrough(chain, by('wx'), []), false, '里面有单列的余额');
-  assert.equal(isPassThrough(chain, by('visa'), []), false);
+  assert.equal(layerError(by('visa'), by('wx')), false);
+  assert.equal(layerError(by('wx-cash'), by('cn-store')), false);
+  assert.equal(layerError(by('cn-store'), by('wx')), true);
+  const wrong = { ...by('wx'), defaultFundingId: 'cn-store' };
+  const methods = chain.map((m) => (m.id === 'cn-store' ? { ...m, defaultFundingId: undefined } : m));
+  assert.throws(() => validateBinding(methods, wrong, by('wx')));
+  validateBinding(methods, { ...wrong, name: '改个名' }, wrong);
+  // 分层以前导出的备份里可能有这样的绑定：恢复时没有旧记录可比，仍要收下，不能整本拒掉
+  validateMethod({ fx: FALLBACK_FX, methods }, wrong);
+});
+
+test('store names shrink to what tells accounts apart', () => {
+  assert.equal(storeTag({ name: '国区 App Store (8613)' }), '国区 8613');
+  assert.equal(storeTag({ name: 'Google Play 日区' }), '日区');
+  assert.equal(storeTag({ name: 'App Store' }), 'App Store');
+});
+
+test('a free subscription is never short of balance, even after a paid one has drained it', () => {
+  const today = '2026-12-26';
+  const card: PaymentMethod = { id: 'card', name: 'Card', kind: 'prepaid', currency: 'USD', balance: 7, balanceAsOf: today };
+  const sub = (id: string, price: number, start: string): Subscription => ({
+    id,
+    name: id,
+    category: '',
+    tags: [],
+    price,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    start,
+    status: 'active',
+    methodId: 'card',
+  });
+  const r = runwaysFor(mkState([card], [sub('small', 5, '2026-11-29'), sub('big', 20, '2026-11-30'), sub('free', 0, '2026-12-01')]), today).get('card')!;
+  assert.equal(chargeShort(r, 'small', '2026-12-29'), false);
+  assert.equal(chargeShort(r, 'big', '2026-12-30'), true);
+  assert.equal(chargeShort(r, 'free', '2027-01-01'), false);
+  assert.equal(chargeShort(r, 'big', undefined), false);
 });
 
 test('rerouting a channel keeps what is in front of it; replacing a source keeps the way to it', () => {

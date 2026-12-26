@@ -29,9 +29,10 @@ const updatedHashes: Record<string, string> = {
   spending_stats: '6237a3f461b17fc8a9010920d15769e53059017def5072a521d1764cce09ea27',
   get_insights: 'dd7078afff21208623104beafa2fe7b5c84bad31f7fc1bcc00fd34c41e72f993',
   record_resale: 'a4e9e42866b0ade30be16a3fd34a2c85a4f30c51e45bee030d12de9ac8eaca82',
+  // 三层账户：列表多一个 layer，默认资金源说明只能指向前面的层。
   // 支付链路、子资金池与三跳路由（#66）：支付方式支持 parent_id/pool_role/默认资金源，订阅与扣款支持 via_method
-  update_payment_method: '8d37a3104eae3a2e1eff90ea2207cc559368afe41eaffe72b99a714a48a5ec4c',
-  list_payment_methods: '40157e5cd9a909cb0182b8d8283d7f15c8b0820563236fc2e05cc1a064459643',
+  update_payment_method: '37ffeb449d023afd326129b86e2ae5ae2f799ad7bba8dfe7442ffa8247b66333',
+  list_payment_methods: 'e32e07d40d72c22d92e036556aa73fcbc86808e0a54e71cbd0a507428d6e8d14',
 };
 const originalNames = frozen.catalogue.map((r: unknown[]) => r[0]);
 originalNames.splice(originalNames.indexOf('update_subscription') + 1, 0, 'batch_update_subscriptions');

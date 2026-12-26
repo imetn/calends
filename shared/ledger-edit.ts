@@ -12,6 +12,7 @@ import {
   channelsDefaultingTo,
   compactRouteHistory,
   defaultFundingError,
+  layerError,
   normalizeRoute,
   parentIdError,
   subPocketsOf,
@@ -342,6 +343,15 @@ export function personEdit(st: AppState, person: Person, deleting: boolean, into
 }
 export function validateCurrency(st: Pick<AppState, 'fx'>, code: string): void {
   if (!CURRENCY_CODE.test(code) || !(st.fx.rates[code] > 0)) throw new Error(t('mcp.error.unsupportedCurrency', { code }));
+}
+/**
+ * 新绑的来源要在前面的层。只用在新建绑定的入口（MCP 与助手；网页的选项本来就只列前面层）：
+ * 导入、恢复备份和同步搬的是已有数据，分层以前绑下的照原样保留，不走这里。
+ */
+export function validateBinding(methods: readonly PaymentMethod[], m: PaymentMethod, prev?: PaymentMethod): void {
+  if (!m.defaultFundingId || (m.defaultFundingId === prev?.defaultFundingId && m.kind === prev?.kind && m.parentId === prev?.parentId)) return;
+  const source = methods.find((x) => x.id === m.defaultFundingId);
+  if (source && layerError(source, m)) throw new Error(t('mcp.error.invalidInput', { field: 'defaultFundingId' }));
 }
 export function validateMethod(st: Pick<AppState, 'fx'> & Partial<Pick<AppState, 'methods'>>, m: PaymentMethod, prev?: PaymentMethod): void {
   if (!m.name?.trim()) throw new Error(t('mcp.error.invalidInput', { field: 'name' }));

@@ -155,6 +155,21 @@ test('batch validates every record before committing child and parent', async (t
   assert.equal(stored.find((s) => s.id === 'child')?.phases?.length, 2);
   assert.deepEqual(stored.find((s) => s.id === 'parent')?.perks, active.perks);
 });
+test('batch saves methods alone in one revision, and still refuses an empty batch', async (t) => {
+  const f = await setup(t);
+  const before = await loadState(f.env, false);
+  const methods = ['z', 'y'].map((id, order) => ({ id, name: id, kind: 'debit', currency: 'USD', order }));
+  const rev = await getRev(f.env);
+  assert.equal((await f.request('subscriptions/batch', 'POST', { subscriptions: [], methods: [] })).status, 400);
+  assert.equal(await getRev(f.env), rev);
+  assert.equal((await f.request('subscriptions/batch', 'POST', { subscriptions: [], methods })).status, 200);
+  const after = await loadState(f.env, false);
+  assert.deepEqual(
+    after.methods.filter((m) => m.id === 'z' || m.id === 'y').map((m) => m.id),
+    ['z', 'y'],
+  );
+  assert.deepEqual(after.subscriptions, before.subscriptions);
+});
 test('linked perk creation and resale preview, confirmation, replacement and removal', async (t) => {
   const f = await setup(t);
   const args = {

@@ -56,6 +56,7 @@ test('SIM and bank faces render identical chips with independent gradient IDs', 
     'methodRegion',
     'fmtPhone',
     'copyParts',
+    'unbreakable',
     `${compiled.code}; return CardFace;`,
   )(
     React,
@@ -68,6 +69,7 @@ test('SIM and bank faces render identical chips with independent gradient IDs', 
     ['debit', 'credit', 'crypto'],
     () => null,
     () => 'US',
+    (s) => s,
     (s) => s,
     (s) => s,
   );
@@ -158,6 +160,8 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     'isSubPocket',
     'parentWalletOf',
     'kindNote',
+    'accountLayers',
+    'subPocketsOf',
     `${compiled.code}; return MethodPicker;`,
   )(
     React,
@@ -177,6 +181,8 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     () => false,
     () => undefined,
     () => null,
+    (accounts) => [{ layer: 'fund', accounts }],
+    () => [],
   );
   for (const [key, expected, excluded] of [
     ['zsyh', '招商银行', '土耳其钱包'],
@@ -810,7 +816,8 @@ test('remaining CSS transitions use 250ms ease-out and only physical cards lift 
   for (const [file, css] of styleSources.map(([f, c]) => [f, withoutWallet(c)])) {
     for (const [selector, body] of leafRules(css)) {
       for (const [, value] of body.matchAll(/transition:\s*([^;]+);/g)) {
-        if (value.startsWith('none')) continue;
+        // Sortable wallet tiles animate nothing but dnd-kit's own translate.
+        if (value.startsWith('none') || value === 'var(--sort-t, translate 0s)') continue;
         // The phone dock's More arc is the one choreographed motion: springs, sweeps and staggered delays.
         if (/^\.(?:dock(?:-bar|-more)?|arc(?:-scrim|-slot|-item)?)(?![\w-])/.test(selector.trim()) && !selector.includes(':hover')) continue;
         // dnd-kit owns only translate timing; card transform/shadow still use the shared transition.
@@ -1222,8 +1229,9 @@ test('single-series charts share the monochrome chart ink and keep readable data
 });
 
 test('physical wallet cards keep bounded pointer tilt and reflection without taking over sort translation', () => {
-  const [, ast, source] = sources.find(([file]) => file === 'views/Wallet.tsx');
-  const result = transformSync('SortableCard.tsx', source.slice(...functionRange(ast, 'SortableCard')), {
+  const [, , source] = sources.find(([file]) => file === 'views/wallet/Layers.tsx');
+  // The card shares its sort and tilt helpers with the module, so compile the whole file minus its imports.
+  const result = transformSync('Layers.tsx', source.replace(/^import[^;]*;\n/gm, '').replace(/^export /gm, ''), {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
@@ -1231,14 +1239,12 @@ test('physical wallet cards keep bounded pointer tilt and reflection without tak
   assert.equal(result.fatal, false);
   let dragging = false;
   const useSortable = () => ({ attributes: {}, listeners: {}, transform: { x: 24, y: 16 }, transition: 'transform 200ms ease', isDragging: dragging });
-  const Card = new Function('React', 'useSortable', 'faceClass', 'paletteColor', 'KIND_BG', `${result.code}; return SortableCard;`)(
-    React,
-    useSortable,
-    () => '',
-    (_, fallback) => fallback,
-    { debit: 'neutral' },
-  );
-  const props = { m: { id: 'fictional-card', kind: 'debit' }, onOpen() {}, children: null };
+  const FundCard = new Function('React', 'useSortable', 'faceClass', 'KIND_BG', `${result.code}; return FundCard;`)(React, useSortable, () => '', {
+    debit: 'neutral',
+  });
+  // The slot only traces related accounts; the physical card is the button inside it.
+  const Card = (props) => FundCard(props).props.children;
+  const props = { m: { id: 'fictional-card', kind: 'debit' }, trace: { related: false, onHover() {} }, onOpen() {}, children: null };
   const card = Card(props);
   assert.equal(card.props.style.translate, '24px 16px');
   assert.equal(card.props.style['--sort-t'], 'translate 200ms ease');
@@ -1279,7 +1285,7 @@ test('wallet cards keep the main-branch physical-card design with pointer tilt a
   assert.match(bodies('.paycard::after'), /var\(--mx, 50%\) var\(--my, 50%\)/);
   assert.match(bodies('.paycard:hover::after'), /opacity: 1/);
   assert.match(bodies('.wallet-grid.dragging .paycard::after'), /opacity: 0/);
-  const wallet = sources.find(([file]) => file === 'views/Wallet.tsx')[2];
+  const wallet = sources.find(([file]) => file === 'views/wallet/Layers.tsx')[2];
   assert.match(wallet, /'--card-bg': m\.color \|\| KIND_BG\[m\.kind\]/);
   assert.match(wallet, /setProperty\('--rx'/);
   assert.match(wallet, /setProperty\('--mx'/);
@@ -1287,7 +1293,7 @@ test('wallet cards keep the main-branch physical-card design with pointer tilt a
   const face = sources.find(([file]) => file === 'components/PayCardFace.tsx')[2];
   assert.match(face, /function CardChip\(\)/);
   assert.match(face, /'M20\.6 8\.6H27\.4L31\.7 13V36H16\.3V13Z'/);
-  assert.match(wallet, /from '\.\.\/components\/PayCardFace\.tsx'/);
+  assert.match(wallet, /from '\.\.\/\.\.\/components\/PayCardFace\.tsx'/);
 });
 
 test('connection terminals keep theme-independent dark surfaces and light text', () => {

@@ -43,7 +43,7 @@ import { useOrig } from '../display.ts';
 import { Gantt } from './Gantt.tsx';
 import { PerksView } from './PerksView.tsx';
 import { hasPerksOrBundles, perksOf, perkStatus } from '../../../shared/perks.ts';
-import { methodLabel, parentWalletOf, paymentRouteAt, routeLabel, sameRoute } from '../../../shared/payment-chain.ts';
+import { accountLayers, methodLabel, parentWalletOf, paymentRouteAt, routeLabel, sameRoute, subPocketsOf } from '../../../shared/payment-chain.ts';
 import { priceChangeDeltaText, priceChangePctText, priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import { perLabel } from './Overview.tsx';
 import { SortControl } from '../components/SortControl.tsx';
@@ -379,12 +379,18 @@ export function List({
               onChange={setPay}
               options={[
                 { key: 'all', label: t('list.all'), n: payN.get('all') ?? 0 },
-                ...state.methods.map((m) => ({
-                  key: m.id,
-                  label: parentWalletOf(state.methods, m) ? methodLabel(state.methods, m) : m.name,
-                  icon: <MethodMark m={m} size={16} />,
-                  n: payN.get(m.id) ?? 0,
-                })),
+                // 按账户的三层分组；钱包里的余额跟在钱包后面，与钱包命中的订阅完全一样时不重复列
+                ...accountLayers(state.methods).flatMap(({ layer, accounts }) =>
+                  accounts
+                    .flatMap((m) => [m, ...subPocketsOf(state.methods, m.id).filter((p) => p.id === pay || payN.get(p.id) !== payN.get(m.id))])
+                    .map((m) => ({
+                      key: m.id,
+                      label: parentWalletOf(state.methods, m) ? methodLabel(state.methods, m) : m.name,
+                      icon: <MethodMark m={m} size={16} />,
+                      n: payN.get(m.id) ?? 0,
+                      group: t(`wallet.layer.${layer}`),
+                    })),
+                ),
                 { key: 'none', label: t('list.unassigned'), n: payN.get('none') ?? 0 },
               ]}
             />

@@ -701,8 +701,30 @@ export interface AppState {
 
 export const BALANCE_KINDS: MethodKind[] = ['appstore', 'googleplay', 'giftcard', 'prepaid', 'phone', 'paypal', 'alipay', 'wechat', 'crypto'];
 
-/** 可作为中间扣款通道的类型：可挂载底层资金卡（其中 applepay 为纯通道无余额，其余可兼有余额与底层卡） */
-export const CHANNEL_KINDS: MethodKind[] = ['appstore', 'googleplay', 'applepay', 'paypal', 'alipay', 'wechat'];
+/**
+ * 账户的三层：钱只会从低层流向高层，再到订阅。
+ * - fund 资金账户：钱真正存放的地方，前面没有别的账户（银行卡、虚拟卡、加密货币、礼品卡、话费）；
+ * - wallet 支付钱包：可以有自己的余额，也可以绑资金账户（微信支付、支付宝、PayPal、Apple Pay）；
+ * - store 商城账户：可以有自己的余额，也可以绑支付钱包或资金账户（App Store、Google Play）。
+ * 层级完全由类型决定，不另存字段，旧账本不用迁移。
+ */
+export type MethodLayer = 'fund' | 'wallet' | 'store';
+export const METHOD_LAYERS: MethodLayer[] = ['fund', 'wallet', 'store'];
+export const KIND_LAYER: Record<MethodKind, MethodLayer> = {
+  debit: 'fund',
+  credit: 'fund',
+  prepaid: 'fund',
+  crypto: 'fund',
+  giftcard: 'fund',
+  phone: 'fund',
+  other: 'fund',
+  wechat: 'wallet',
+  alipay: 'wallet',
+  paypal: 'wallet',
+  applepay: 'wallet',
+  appstore: 'store',
+  googleplay: 'store',
+};
 
 /** 内置多资金池的超级钱包类型：编辑器提供一键创建子资金池快捷预设（零钱/零钱通/分付、余额/余额宝/花呗、多币种余额/信用等） */
 export const WALLET_CONTAINER_KINDS: MethodKind[] = ['wechat', 'alipay', 'paypal'];
