@@ -81,7 +81,8 @@
     "channelSubs": "Vía {name}\n{count}",
     "selfFunded": "Solo saldo",
     "rebind": "Reasignar tarjeta",
-    "rebindAction": "Cambiar"
+    "rebindAction": "Cambiar",
+    "unlinkedCard": "Sin tarjeta vinculada"
   },
   "topup": {
     "toastAdd": "Recarga registrada",
@@ -220,29 +221,31 @@
     "updateChannels": {
       "one": "Actualizar también la tarjeta predeterminada en {count} canal",
       "other": "Actualizar también la tarjeta predeterminada en {count} canales"
-    }
+    },
+    "modeSource": "Cambiar origen",
+    "modeChannel": "Vincular tarjeta"
   },
   "chain": {
-    "cards": "Tarjetas y cuentas",
+    "cards": "Fuentes de pago",
     "standalone": "Cuentas independientes",
     "direct": "Directo",
     "empty": "Aún no hay cadenas de pago de dos niveles.\nEdita una suscripción pagada con App Store, Apple Pay, WeChat o PayPal y elige una tarjeta de respaldo.",
     "title": "Topología de pagos",
     "modeGraph": "Mapa",
     "modeList": "Lista",
-    "colCards": "Tarjetas",
+    "colCards": "Fuentes de pago",
     "colChannels": "Canales",
     "colSubs": "Suscripciones",
-    "kpiSpend": "Salida mensual",
+    "kpiSpend": "Gasto mensual",
     "kpiTopology": "Topología de pago",
-    "kpiTopologySub": "{cards} tarjetas / {channels} canales",
-    "kpiSubsSplit": "{via} por canal / {direct} directas",
+    "kpiTopologySub": "{cards} fuentes / {channels} canales",
+    "kpiSubsSplit": "{via} por canal / {direct} directos",
     "kpiBuffer": "Saldo en canales",
     "kpiBufferNone": "Solo pasarela",
     "kpiGap30": "Radar de recarga 30d",
     "kpiGapCount": {
-      "one": "{count} tarjeta corta",
-      "other": "{count} tarjetas cortas"
+      "one": "{count} cuenta con déficit",
+      "other": "{count} cuentas con déficit"
     },
     "kpiGapSafe": "Cubierto",
     "kpiGapSafeSub": "Sin déficit en 30d",
@@ -250,11 +253,11 @@
     "needTopup": "Déficit 30d {amount}",
     "hintHover": "Pasa sobre un nodo para seguir la cadena; haz clic para ver detalles",
     "bindCard": "Vincular",
-    "directTag": "{count} directas",
+    "directTag": "{count} directos",
     "viaTag": "{count} por canal",
     "directCards": {
-      "one": "{count} tarjeta",
-      "other": "{count} tarjetas"
+      "one": "{count} fuente",
+      "other": "{count} fuentes"
     }
   }
 }

@@ -81,7 +81,8 @@
     "channelSubs": "Via {name}\n{count}",
     "selfFunded": "Solde uniquement",
     "rebind": "Réassocier la carte",
-    "rebindAction": "Changer"
+    "rebindAction": "Changer",
+    "unlinkedCard": "Aucune carte liée"
   },
   "topup": {
     "toastAdd": "Recharge enregistrée",
@@ -220,29 +221,31 @@
     "updateChannels": {
       "one": "Mettre aussi à jour la carte par défaut sur {count} canal",
       "other": "Mettre aussi à jour la carte par défaut sur {count} canaux"
-    }
+    },
+    "modeSource": "Changer la source",
+    "modeChannel": "Lier une carte"
   },
   "chain": {
-    "cards": "Cartes et comptes",
+    "cards": "Sources de paiement",
     "standalone": "Comptes autonomes",
     "direct": "Direct",
     "empty": "Aucune chaîne de paiement à deux niveaux.\nModifiez un abonnement payé via App Store, Apple Pay, WeChat ou PayPal et choisissez une carte associée.",
     "title": "Topologie des flux",
     "modeGraph": "Graphe",
     "modeList": "Liste",
-    "colCards": "Cartes",
+    "colCards": "Sources de paiement",
     "colChannels": "Canaux",
     "colSubs": "Abonnements",
-    "kpiSpend": "Sorties mensuelles",
+    "kpiSpend": "Dépenses mensuelles",
     "kpiTopology": "Topologie",
-    "kpiTopologySub": "{cards} cartes / {channels} canaux",
+    "kpiTopologySub": "{cards} sources / {channels} canaux",
     "kpiSubsSplit": "{via} via canal / {direct} directs",
     "kpiBuffer": "Solde des canaux",
     "kpiBufferNone": "Relais uniquement",
     "kpiGap30": "Radar recharge 30 j",
     "kpiGapCount": {
-      "one": "{count} carte à recharger",
-      "other": "{count} cartes à recharger"
+      "one": "{count} compte insuffisant",
+      "other": "{count} comptes insuffisants"
     },
     "kpiGapSafe": "Couvert",
     "kpiGapSafeSub": "Aucun manque sur 30 j",
@@ -253,8 +256,8 @@
     "directTag": "{count} directs",
     "viaTag": "{count} via canal",
     "directCards": {
-      "one": "{count} carte",
-      "other": "{count} cartes"
+      "one": "{count} source",
+      "other": "{count} sources"
     }
   }
 }

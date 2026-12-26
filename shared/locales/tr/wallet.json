@@ -78,7 +78,8 @@
     "channelSubs": "{name} üzerinden\n{count}",
     "selfFunded": "Yalnızca bakiye",
     "rebind": "Kaynak kartı değiştir",
-    "rebindAction": "Değiştir"
+    "rebindAction": "Değiştir",
+    "unlinkedCard": "Bağlı kart yok"
   },
   "topup": {
     "toastAdd": "Yükleme kaydedildi",
@@ -199,35 +200,37 @@
     "none": "Değiştirilecek aktif abonelik yok",
     "submit": "{count} aboneliği değiştir",
     "saved": "{count} abonelik güncellendi",
-    "updateChannels": "{count} kanalın varsayılan kaynak kartını da güncelle"
+    "updateChannels": "{count} kanalın varsayılan kaynak kartını da güncelle",
+    "modeSource": "Kaynağı değiştir",
+    "modeChannel": "Kart bağla"
   },
   "chain": {
-    "cards": "Kaynak kartlar ve hesaplar",
+    "cards": "Ödeme kaynakları",
     "standalone": "Bağımsız hesaplar",
     "direct": "Doğrudan",
     "empty": "Henüz iki katmanlı ödeme zinciri yok.\nApp Store, Apple Pay, WeChat veya PayPal ile ödenen bir aboneliği düzenleyip kaynak kart seçin.",
     "title": "Ödeme topolojisi",
     "modeGraph": "Harita",
     "modeList": "Liste",
-    "colCards": "Kaynak kartlar",
+    "colCards": "Ödeme kaynakları",
     "colChannels": "Kanallar",
     "colSubs": "Abonelikler",
-    "kpiSpend": "Aylık kart çıkışı",
+    "kpiSpend": "Aylık harcama",
     "kpiTopology": "Ödeme topolojisi",
-    "kpiTopologySub": "{cards} kart / {channels} kanal",
-    "kpiSubsSplit": "{via} kanal / {direct} doğrudan",
+    "kpiTopologySub": "{cards} kaynak / {channels} kanal",
+    "kpiSubsSplit": "{via} kanal üzerinden / {direct} doğrudan",
     "kpiBuffer": "Kanal bakiye tamponu",
     "kpiBufferNone": "Yalnızca geçiş",
     "kpiGap30": "30 günlük yükleme radarı",
-    "kpiGapCount": "{count} kart yetersiz",
+    "kpiGapCount": "{count} hesapta bakiye eksik",
     "kpiGapSafe": "Yeterli",
     "kpiGapSafeSub": "30 günde açık yok",
-    "kpiGapUnset": "Bakiye takibi yok",
+    "kpiGapUnset": "Bakiye takip edilmiyor",
     "needTopup": "30g açık {amount}",
     "hintHover": "Zinciri izlemek için düğümün üzerine gelin; detay için tıklayın",
     "bindCard": "Kart bağla",
     "directTag": "{count} doğrudan",
     "viaTag": "{count} kanal",
-    "directCards": "{count} kart"
+    "directCards": "{count} kaynak"
   }
 }

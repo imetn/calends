@@ -6,6 +6,7 @@ import { inListScope, listHaystack, listMatchesMethod } from './list-scope.ts';
 import { maskForPublic } from './mask.ts';
 import {
   channelsDefaultingTo,
+  classifyTopologyRoles,
   compactRouteHistory,
   defaultFundingError,
   defaultFundingOptions,
@@ -468,4 +469,71 @@ test('spendPiecesBetween preserves fundingMethodId on side-cash resale fallback'
   assert.ok(pieces.length > 0);
   assert.equal(pieces[0].fundingMethodId, 'card-x');
   assert.equal(pieceMethodId(pieces[0], 'funding'), 'card-x');
+});
+
+test('classifyTopologyRoles keeps hybrid wallet (funding channel + direct subs) and standalone wallets uniquely in sourceIds', () => {
+  const infini: PaymentMethod = { id: 'infini', name: 'Infini', kind: 'prepaid', currency: 'USD', balance: 7.01, balanceAsOf: '2026-04-01' };
+  const gate: PaymentMethod = { id: 'gate', name: 'Gate', kind: 'prepaid', currency: 'USD' };
+  const wechat: PaymentMethod = { id: 'wechat', name: 'WeChat Pay', kind: 'wechat', currency: 'CNY' };
+  const alipay: PaymentMethod = { id: 'alipay', name: 'Alipay', kind: 'alipay', currency: 'CNY' };
+  const usMain: PaymentMethod = { id: 'us-main', name: 'US App Store', kind: 'appstore', currency: 'USD', defaultFundingId: 'infini' };
+  const usAlt: PaymentMethod = { id: 'us-alt', name: 'US App Store 2', kind: 'appstore', currency: 'USD', defaultFundingId: 'gate' };
+  const cnStore: PaymentMethod = { id: 'cn-store', name: 'CN App Store', kind: 'appstore', currency: 'CNY', defaultFundingId: 'wechat' };
+  const trStore: PaymentMethod = { id: 'tr-store', name: 'TR App Store', kind: 'appstore', currency: 'TRY', balance: 260, balanceAsOf: '2026-04-01' };
+  const methods = [infini, gate, wechat, alipay, usMain, usAlt, cnStore, trStore];
+  const routes = [
+    { methodId: 'us-main', fundingMethodId: 'infini' },
+    { methodId: 'infini' },
+    { methodId: 'gate' },
+    { methodId: 'cn-store', fundingMethodId: 'wechat' },
+    { methodId: 'wechat' },
+    { methodId: 'alipay' },
+    { methodId: 'tr-store' },
+  ];
+  const roles = classifyTopologyRoles(methods, routes);
+  // 严格互斥：任何支付方式不能同时出现在资金来源列与通道列
+  for (const id of roles.sourceIds) assert.equal(roles.channelIds.has(id), false);
+  assert.equal(roles.sourceIds.size + roles.channelIds.size, methods.length);
+  // 微信（直付 + 给国区 App Store 兜底）、支付宝（独立直付）、土区余额商店均唯一归位左列资金来源
+  assert.equal(roles.sourceIds.has('wechat'), true);
+  assert.equal(roles.channelIds.has('wechat'), false);
+  assert.equal(roles.sourceIds.has('alipay'), true);
+  assert.equal(roles.sourceIds.has('tr-store'), true);
+  // 真正中转的 3 个商店（含 0 订阅仅设默认底卡的 us-alt）唯一归位中列支付通道
+  assert.equal(roles.channelIds.has('us-main'), true);
+  assert.equal(roles.channelIds.has('us-alt'), true);
+  assert.equal(roles.channelIds.has('cn-store'), true);
+
+  // 三级链（cmb -> wechat -> cn-store）下 wechat 仅落中列且 sourceRootOf 正确回溯到 cmb
+  const cmb: PaymentMethod = { id: 'cmb', name: 'CMB', kind: 'debit', currency: 'CNY' };
+  const roles3 = classifyTopologyRoles(
+    [cmb, { ...wechat, defaultFundingId: 'cmb' }, cnStore],
+    [
+      { methodId: 'wechat', fundingMethodId: 'cmb' },
+      { methodId: 'cn-store', fundingMethodId: 'wechat' },
+    ],
+  );
+  assert.equal(roles3.sourceIds.has('cmb'), true);
+  assert.equal(roles3.channelIds.has('wechat'), true);
+  assert.equal(roles3.sourceIds.has('wechat'), false);
+  assert.equal(roles3.channelIds.has('cn-store'), true);
+  assert.equal(roles3.sourceRootOf('wechat'), 'cmb');
+});
+
+test('batchRebindFunding distinguishes source-replacement vs channel-binding on hybrid wallet', () => {
+  const sVia = baseSub({ id: 's-via', methodId: 'cn-store', fundingMethodId: 'wechat' });
+  const sDirect = baseSub({ id: 's-direct', methodId: 'wechat', fundingMethodId: undefined });
+  const chIds = new Set(['cn-store', 'wechat']);
+
+  // 模式 1：替换付款来源（把微信扣款的经通道 + 直付订阅一并迁到 cmb）
+  const replaced = batchRebindFunding([sVia, sDirect], new Set(['s-via', 's-direct']), '2026-05-01', 'cmb', '2026-05-01', chIds, { cardId: 'wechat' });
+  assert.equal(replaced[0].methodId, 'cn-store');
+  assert.equal(replaced[0].fundingMethodId, 'cmb');
+  assert.equal(replaced[1].methodId, 'cmb');
+  assert.equal(replaced[1].fundingMethodId, undefined);
+
+  // 模式 2：给微信通道绑底卡（保留 methodId=wechat，挂 fundingMethodId=cmb）
+  const bound = batchRebindFunding([sVia, sDirect], new Set(['s-direct']), '2026-05-01', 'cmb', '2026-05-01', chIds, { channelId: 'wechat' });
+  assert.equal(bound[0].methodId, 'wechat');
+  assert.equal(bound[0].fundingMethodId, 'cmb');
 });

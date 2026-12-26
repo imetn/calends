@@ -81,7 +81,8 @@
     "channelSubs": "Via {name}\n{count}",
     "selfFunded": "Balance only",
     "rebind": "Rebind funding card",
-    "rebindAction": "Rebind"
+    "rebindAction": "Rebind",
+    "unlinkedCard": "No linked card"
   },
   "topup": {
     "toastAdd": "Top-up recorded",
@@ -220,29 +221,31 @@
     "updateChannels": {
       "one": "Also update default funding card on {count} channel",
       "other": "Also update default funding card on {count} channels"
-    }
+    },
+    "modeSource": "Switch source",
+    "modeChannel": "Link funding card"
   },
   "chain": {
-    "cards": "Funding cards & accounts",
+    "cards": "Funding sources",
     "standalone": "Standalone accounts",
     "direct": "Direct",
     "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
     "title": "Funding topology",
     "modeGraph": "Map",
     "modeList": "List",
-    "colCards": "Funding cards",
+    "colCards": "Funding sources",
     "colChannels": "Channels",
     "colSubs": "Subscriptions",
-    "kpiSpend": "Monthly card outflow",
+    "kpiSpend": "Monthly outflow",
     "kpiTopology": "Payment topology",
-    "kpiTopologySub": "{cards} cards / {channels} channels",
+    "kpiTopologySub": "{cards} sources / {channels} channels",
     "kpiSubsSplit": "{via} via channel / {direct} direct",
     "kpiBuffer": "Channel balance buffer",
     "kpiBufferNone": "Pass-through only",
     "kpiGap30": "30-day top-up radar",
     "kpiGapCount": {
-      "one": "{count} card short",
-      "other": "{count} cards short"
+      "one": "{count} account short",
+      "other": "{count} accounts short"
     },
     "kpiGapSafe": "Covered",
     "kpiGapSafeSub": "No shortfall in 30d",
@@ -253,8 +256,8 @@
     "directTag": "{count} direct",
     "viaTag": "{count} via",
     "directCards": {
-      "one": "{count} card",
-      "other": "{count} cards"
+      "one": "{count} source",
+      "other": "{count} sources"
     }
   }
 }

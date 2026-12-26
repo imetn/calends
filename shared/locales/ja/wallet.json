@@ -73,7 +73,8 @@
     "channelSubs": "{name} 経由\n{count}",
     "selfFunded": "残高のみ",
     "rebind": "元カードを一括変更",
-    "rebindAction": "変更"
+    "rebindAction": "変更",
+    "unlinkedCard": "紐付けカードなし"
   },
   "topup": {
     "toastAdd": "チャージを記録しました",
@@ -187,27 +188,29 @@
     "none": "変更できる契約中のサブスクがありません",
     "submit": "{count} 件を変更",
     "saved": "{count} 件の元カードを変更しました",
-    "updateChannels": "{count} 件のチャネルの既定カードも同時に更新"
+    "updateChannels": "{count} 件のチャネルの既定カードも同時に更新",
+    "modeSource": "支払元を変更",
+    "modeChannel": "この経路にカードを紐付け"
   },
   "chain": {
-    "cards": "元カードと口座",
+    "cards": "資金元",
     "standalone": "残高単独チャネル",
     "direct": "直接決済",
     "empty": "二層決済ルートはまだありません。\nApp Store・Apple Pay・WeChat・PayPal 経由のサブスク編集で引き落とし元カードを設定してください。",
     "title": "決済トポロジー",
     "modeGraph": "マップ",
     "modeList": "リスト",
-    "colCards": "元カード",
+    "colCards": "資金元",
     "colChannels": "チャネル",
     "colSubs": "契約中サブスク",
-    "kpiSpend": "カード月間支出",
+    "kpiSpend": "月間総支出",
     "kpiTopology": "決済構成",
-    "kpiTopologySub": "カード {cards} 枚 / チャネル {channels} 件",
-    "kpiSubsSplit": "経由 {via} 件 / 直接 {direct} 件",
+    "kpiTopologySub": "{cards} 資金元 / {channels} 経路",
+    "kpiSubsSplit": "経路経由 {via} 件 / 直接 {direct} 件",
     "kpiBuffer": "チャネル残高合計",
     "kpiBufferNone": "残高バッファなし",
     "kpiGap30": "30日補充レーダー",
-    "kpiGapCount": "{count} 枚で不足予定",
+    "kpiGapCount": "{count} 口座で残高不足",
     "kpiGapSafe": "残高十分",
     "kpiGapSafeSub": "30日以内の不足なし",
     "kpiGapUnset": "残高未設定",
@@ -216,6 +219,6 @@
     "bindCard": "カード設定",
     "directTag": "直接 {count} 件",
     "viaTag": "経由 {count} 件",
-    "directCards": "{count} 枚のカード"
+    "directCards": "{count} 資金元"
   }
 }

@@ -63,7 +63,8 @@
     "channelSubs": "經 {name}\n{count}",
     "selfFunded": "僅用帳戶餘額",
     "rebind": "批次換綁資金卡",
-    "rebindAction": "換綁"
+    "rebindAction": "換綁",
+    "unlinkedCard": "未綁底卡"
   },
   "topup": {
     "toastAdd": "已記下這次增值",
@@ -175,35 +176,37 @@
     "none": "沒有可換綁的使用中訂閱",
     "submit": "換綁 {count} 項訂閱",
     "saved": "已換綁 {count} 項訂閱",
-    "updateChannels": "同時更新 {count} 個通道的預設資金卡"
+    "updateChannels": "同時更新 {count} 個通道的預設資金卡",
+    "modeSource": "替換付款來源",
+    "modeChannel": "為此通道綁底卡"
   },
   "chain": {
-    "cards": "資金卡與帳戶",
+    "cards": "資金來源",
     "standalone": "獨立餘額通道",
-    "direct": "直接刷卡",
+    "direct": "直接付款",
     "empty": "還沒有雙層付款鏈路。\n在訂閱編輯頁選擇 App Store、Apple Pay、微信或 PayPal 後，可指定底層資金卡。",
     "title": "資金拓樸流向",
     "modeGraph": "拓樸圖",
     "modeList": "清單",
-    "colCards": "資金卡",
+    "colCards": "資金來源",
     "colChannels": "付款通道",
     "colSubs": "使用中訂閱",
-    "kpiSpend": "資金卡月支出",
+    "kpiSpend": "月度總支出",
     "kpiTopology": "付款拓樸",
-    "kpiTopologySub": "{cards} 張卡 / {channels} 個通道",
-    "kpiSubsSplit": "{via} 項經通道 / {direct} 項直刷",
+    "kpiTopologySub": "{cards} 個來源 / {channels} 個通道",
+    "kpiSubsSplit": "{via} 項經通道 / {direct} 項直付",
     "kpiBuffer": "通道餘額緩衝",
     "kpiBufferNone": "無餘額緩衝",
     "kpiGap30": "30 天補款雷達",
-    "kpiGapCount": "{count} 張卡需補款",
+    "kpiGapCount": "{count} 個賬戶需補款",
     "kpiGapSafe": "餘量充足",
     "kpiGapSafeSub": "未來 30 天無缺口",
-    "kpiGapUnset": "未設卡內餘額",
+    "kpiGapUnset": "未設賬戶餘額",
     "needTopup": "30 天缺口 {amount}",
     "hintHover": "滑鼠停於任意節點追蹤完整資金鏈，點擊檢視詳情",
     "bindCard": "綁底卡",
-    "directTag": "{count} 項直刷",
+    "directTag": "{count} 項直付",
     "viaTag": "{count} 項經通道",
-    "directCards": "{count} 張卡"
+    "directCards": "{count} 個來源"
   }
 }

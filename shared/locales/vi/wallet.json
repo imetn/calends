@@ -73,7 +73,8 @@
     "channelSubs": "Qua {name}\n{count}",
     "selfFunded": "Chỉ dùng số dư",
     "rebind": "Đổi thẻ nguồn hàng loạt",
-    "rebindAction": "Đổi thẻ"
+    "rebindAction": "Đổi thẻ",
+    "unlinkedCard": "Chưa liên kết thẻ"
   },
   "topup": {
     "toastAdd": "Đã ghi nhận nạp tiền",
@@ -187,27 +188,29 @@
     "none": "Không có đăng ký hoạt động để chuyển",
     "submit": "Chuyển {count} đăng ký",
     "saved": "Đã chuyển {count} đăng ký",
-    "updateChannels": "Cập nhật luôn thẻ mặc định cho {count} kênh"
+    "updateChannels": "Cập nhật luôn thẻ mặc định cho {count} kênh",
+    "modeSource": "Đổi nguồn thanh toán",
+    "modeChannel": "Liên kết thẻ nguồn"
   },
   "chain": {
-    "cards": "Thẻ và tài khoản nguồn",
+    "cards": "Nguồn thanh toán",
     "standalone": "Tài khoản độc lập",
     "direct": "Trực tiếp",
     "empty": "Chưa có chuỗi thanh toán hai lớp.\nSửa một đăng ký qua App Store, Apple Pay, WeChat hoặc PayPal và chọn thẻ nguồn tiền.",
     "title": "Sơ đồ dòng tiền",
     "modeGraph": "Sơ đồ",
     "modeList": "Danh sách",
-    "colCards": "Thẻ nguồn",
+    "colCards": "Nguồn thanh toán",
     "colChannels": "Kênh",
     "colSubs": "Đăng ký",
-    "kpiSpend": "Chi thẻ hàng tháng",
+    "kpiSpend": "Chi tiêu hàng tháng",
     "kpiTopology": "Cấu trúc thanh toán",
-    "kpiTopologySub": "{cards} thẻ / {channels} kênh",
+    "kpiTopologySub": "{cards} nguồn / {channels} kênh",
     "kpiSubsSplit": "{via} qua kênh / {direct} trực tiếp",
     "kpiBuffer": "Số dư đệm kênh",
     "kpiBufferNone": "Chỉ trung gian",
     "kpiGap30": "Ra-đa nạp tiền 30 ngày",
-    "kpiGapCount": "{count} thẻ thiếu tiền",
+    "kpiGapCount": "{count} tài khoản cần nạp thêm",
     "kpiGapSafe": "Đủ dùng",
     "kpiGapSafeSub": "Không thiếu trong 30 ngày",
     "kpiGapUnset": "Chưa theo dõi số dư",
@@ -216,6 +219,6 @@
     "bindCard": "Gắn thẻ",
     "directTag": "{count} trực tiếp",
     "viaTag": "{count} qua kênh",
-    "directCards": "{count} thẻ"
+    "directCards": "{count} nguồn"
   }
 }

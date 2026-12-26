@@ -1137,7 +1137,10 @@ export function batchRebindFunding(
 ): Subscription[] {
   if (!validDay(from)) throw new Error(t('mcp.error.notDate', { what: 'from' }));
   const computeNext = (route: PaymentRoute): PaymentRoute => {
-    const isViaChannel = !!route.fundingMethodId || (!!route.methodId && !!channelIds?.has(route.methodId));
+    // 替换付款来源（match.cardId）迁移混合账户（如同时直付又给商店兜底的微信）时：
+    // 经其他通道指向它的订阅保持原通道、换 fundingMethodId；直接挂在它上的单跳订阅则切换到新来源。
+    const replacingSelfDirect = !!match?.cardId && route.methodId === match.cardId && !route.fundingMethodId;
+    const isViaChannel = !replacingSelfDirect && (!!route.fundingMethodId || (!!route.methodId && !!channelIds?.has(route.methodId)));
     return isViaChannel
       ? { methodId: route.methodId, fundingMethodId: nextFundingId === route.methodId ? undefined : nextFundingId }
       : { methodId: nextFundingId, fundingMethodId: undefined };

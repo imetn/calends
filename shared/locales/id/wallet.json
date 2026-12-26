@@ -73,7 +73,8 @@
     "channelSubs": "Lewat {name}\n{count}",
     "selfFunded": "Saldo saja",
     "rebind": "Pindah kartu dana",
-    "rebindAction": "Pindah"
+    "rebindAction": "Pindah",
+    "unlinkedCard": "Belum ada kartu tertaut"
   },
   "topup": {
     "toastAdd": "Top up dicatat",
@@ -187,35 +188,37 @@
     "none": "Tidak ada langganan aktif untuk dipindah",
     "submit": "Pindah {count} langganan",
     "saved": "{count} langganan dipindahkan",
-    "updateChannels": "Perbarui juga kartu default pada {count} kanal"
+    "updateChannels": "Perbarui juga kartu default pada {count} kanal",
+    "modeSource": "Ganti sumber dana",
+    "modeChannel": "Tautkan kartu sumber"
   },
   "chain": {
-    "cards": "Kartu & akun dana",
+    "cards": "Sumber dana",
     "standalone": "Akun mandiri",
     "direct": "Langsung",
     "empty": "Belum ada rantai pembayaran dua lapis.\nEdit langganan lewat App Store, Apple Pay, WeChat, atau PayPal lalu pilih kartu sumber dana.",
     "title": "Topologi dana",
     "modeGraph": "Peta",
     "modeList": "Daftar",
-    "colCards": "Kartu dana",
+    "colCards": "Sumber dana",
     "colChannels": "Kanal",
     "colSubs": "Langganan",
-    "kpiSpend": "Pengeluaran kartu/bln",
+    "kpiSpend": "Pengeluaran bulanan",
     "kpiTopology": "Topologi bayar",
-    "kpiTopologySub": "{cards} kartu / {channels} kanal",
-    "kpiSubsSplit": "{via} lewat kanal / {direct} langsung",
+    "kpiTopologySub": "{cards} sumber / {channels} saluran",
+    "kpiSubsSplit": "{via} lewat saluran / {direct} langsung",
     "kpiBuffer": "Cadangan saldo kanal",
     "kpiBufferNone": "Hanya perantara",
     "kpiGap30": "Radar isi ulang 30h",
-    "kpiGapCount": "{count} kartu kurang",
+    "kpiGapCount": "{count} akun kurang saldo",
     "kpiGapSafe": "Cukup",
     "kpiGapSafeSub": "Tanpa kekurangan 30h",
-    "kpiGapUnset": "Saldo belum dicatat",
+    "kpiGapUnset": "Saldo belum diatur",
     "needTopup": "Kurang 30h {amount}",
     "hintHover": "Arahkan kursor ke simpul untuk melacak rantai; klik untuk detail",
     "bindCard": "Tautkan",
     "directTag": "{count} langsung",
     "viaTag": "{count} lewat kanal",
-    "directCards": "{count} kartu"
+    "directCards": "{count} sumber"
   }
 }

@@ -7,6 +7,7 @@ import { toBaseAt } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import {
   channelsDefaultingTo,
+  classifyTopologyRoles,
   defaultFundingOptions,
   fundingCandidates,
   isChannelMethod,
@@ -14,7 +15,7 @@ import {
   paymentRouteAt,
 } from '../../../shared/payment-chain.ts';
 import { batchRebindFunding } from '../../../shared/phases.ts';
-import type { AppState, PaymentMethod, Subscription } from '../../../shared/types.ts';
+import type { AppState, MethodKind, PaymentMethod, Subscription } from '../../../shared/types.ts';
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { EmptyState } from '../components/EmptyGraphic.tsx';
@@ -50,6 +51,16 @@ interface ChainRoute {
 type FocusNode = { kind: 'card' | 'channel' | 'sub'; id: string } | null;
 
 const DIRECT_CH_ID = '__direct__';
+
+/** 品牌支付通道未自定义颜色时的默认语义色（与图标色相一致，避免微信图标配红线等违和感） */
+const KIND_TOPO_COLOR: Partial<Record<MethodKind, string>> = {
+  wechat: 'var(--green-9)',
+  alipay: 'var(--blue-9)',
+  paypal: 'var(--blue-9)',
+  appstore: 'var(--indigo-9)',
+  googleplay: 'var(--teal-9)',
+  applepay: 'var(--slate-9)',
+};
 
 interface InsightPart {
   text: string;
@@ -120,7 +131,7 @@ export function WalletChainView({
   runways: Map<string, Runway>;
   onOpenMethod: (id: string) => void;
   onOpenSub: (s: Subscription) => void;
-  onRebind?: (m: PaymentMethod) => void;
+  onRebind?: (m: PaymentMethod, mode?: 'source' | 'channel') => void;
 }) {
   const ro = !!state.readonly;
   const base = state.settings.baseCurrency;
@@ -132,13 +143,17 @@ export function WalletChainView({
 
   const methodColor = useMemo(() => {
     const map = new Map<string, string>();
-    state.methods.forEach((m, i) => map.set(m.id, tint(methodTint(m, i), 9)));
+    state.methods.forEach((m, i) => {
+      const brand = !m.color ? KIND_TOPO_COLOR[m.kind] : undefined;
+      map.set(m.id, brand ?? tint(methodTint(m, i), 9));
+    });
     return map;
   }, [state.methods]);
 
   const { nodes, standalone, routes, kpi } = useMemo(() => {
     const directMap = new Map<string, Subscription[]>();
     const viaMap = new Map<string, Map<string, Subscription[]>>();
+    const unbackedChannelMap = new Map<string, Subscription[]>();
     const seen = new Set<string>();
     const routeList: ChainRoute[] = [];
     const seenRoute = new Set<string>();
@@ -152,6 +167,7 @@ export function WalletChainView({
       }
     };
 
+    const entries: Array<{ sub: Subscription; v: Subscription; route: ReturnType<typeof paymentRouteAt> }> = [];
     for (const s of live) {
       if (s.proxy) continue;
       const vs = bundleView(s, state.subscriptions);
@@ -159,47 +175,70 @@ export function WalletChainView({
       for (const v of phases) {
         const route = paymentRouteAt(v, today);
         if (!route.methodId || !byId.has(route.methodId)) continue;
-        const hasFunding = !!route.fundingMethodId && byId.has(route.fundingMethodId);
-        const cardId = hasFunding ? route.fundingMethodId : !isChannelMethod(byId.get(route.methodId)!) ? route.methodId : undefined;
-        const channelId = hasFunding ? route.methodId : isChannelMethod(byId.get(route.methodId)!) ? route.methodId : undefined;
-
-        if (hasFunding && route.fundingMethodId) {
-          let chMap = viaMap.get(route.fundingMethodId);
-          if (!chMap) {
-            chMap = new Map();
-            viaMap.set(route.fundingMethodId, chMap);
-          }
-          pushMap(chMap, route.methodId, s);
-          seen.add(route.fundingMethodId);
-          seen.add(route.methodId);
-        } else {
-          pushMap(directMap, route.methodId, s);
-          seen.add(route.methodId);
-        }
-
-        const rKey = `${cardId ?? ''}\u0001${channelId ?? ''}\u0001${s.id}`;
-        if (!seenRoute.has(rKey)) {
-          seenRoute.add(rKey);
-          const monthly = monthlyTotalByBasis(state, v, today, cardId ?? channelId ?? '', cardId ? 'funding' : 'channel', false, base);
-          const curPrice = currentPrice(v, today);
-          routeList.push({
-            key: rKey,
-            sub: s,
-            cardId,
-            channelId,
-            monthlyBase: Number.isFinite(monthly.value) ? Math.max(0, monthly.value) : Math.max(0, toBaseAt(state, curPrice, v.currency, today, base) || 0),
-            subPriceText: `${money(curPrice, v.currency)} ${cycleLabel(v.cycle)}`,
-            hasHistory: (v.paymentHistory?.length ?? 0) > 1,
-          });
-        }
+        entries.push({ sub: s, v, route });
       }
     }
 
-    // 资金卡节点：所有非通道卡，或被任意通道作为资金卡指向的账户
-    const fundingCards = state.methods.filter((m) => !isChannelMethod(m) || viaMap.has(m.id) || state.methods.some((other) => other.defaultFundingId === m.id));
-    const fundingIds = new Set(fundingCards.map((m) => m.id));
+    // 按真实资金流向把每个支付方式严格划入左列「资金来源」或中列「支付通道」（sourceIds ∩ channelIds = ∅），彻底杜绝同一方式分裂重复
+    const roles = classifyTopologyRoles(
+      state.methods,
+      entries.map((e) => e.route),
+    );
 
-    const built: FundingNode[] = fundingCards
+    for (const { sub: s, v, route } of entries) {
+      const mId = route.methodId!;
+      const hasFunding = !!route.fundingMethodId && byId.has(route.fundingMethodId) && route.fundingMethodId !== mId;
+      let cardId: string | undefined;
+      let channelId: string | undefined;
+
+      if (hasFunding && route.fundingMethodId) {
+        cardId = roles.sourceRootOf(route.fundingMethodId);
+        channelId = mId;
+        if (cardId) {
+          let chMap = viaMap.get(cardId);
+          if (!chMap) {
+            chMap = new Map();
+            viaMap.set(cardId, chMap);
+          }
+          pushMap(chMap, mId, s);
+          seen.add(cardId);
+        } else {
+          pushMap(unbackedChannelMap, mId, s);
+        }
+        seen.add(mId);
+      } else if (roles.sourceIds.has(mId)) {
+        // 终端卡以及未挂上游卡的微信/支付宝/余额商店：直接归位第 1 列「资金来源」，直付走底部「直接付款」枢纽
+        cardId = mId;
+        channelId = undefined;
+        pushMap(directMap, mId, s);
+        seen.add(mId);
+      } else {
+        // 罕见混合通道：同通道下既有挂底卡订阅又有未挂底卡订阅，通道只留在第 2 列，不向第 1 列复制
+        cardId = undefined;
+        channelId = mId;
+        pushMap(unbackedChannelMap, mId, s);
+        seen.add(mId);
+      }
+
+      const rKey = `${cardId ?? ''}\u0001${channelId ?? ''}\u0001${s.id}`;
+      if (!seenRoute.has(rKey)) {
+        seenRoute.add(rKey);
+        const monthly = monthlyTotalByBasis(state, v, today, cardId ?? channelId ?? '', cardId ? 'funding' : 'channel', false, base);
+        const curPrice = currentPrice(v, today);
+        routeList.push({
+          key: rKey,
+          sub: s,
+          cardId,
+          channelId,
+          monthlyBase: Number.isFinite(monthly.value) ? Math.max(0, monthly.value) : Math.max(0, toBaseAt(state, curPrice, v.currency, today, base) || 0),
+          subPriceText: `${money(curPrice, v.currency)} ${cycleLabel(v.cycle)}`,
+          hasHistory: (v.paymentHistory?.length ?? 0) > 1,
+        });
+      }
+    }
+
+    const built: FundingNode[] = state.methods
+      .filter((m) => roles.sourceIds.has(m.id))
       .map((card) => {
         const chMap = viaMap.get(card.id);
         const viaChannels: Array<{ channel: PaymentMethod; subs: Subscription[] }> = [];
@@ -208,7 +247,7 @@ export function WalletChainView({
           if (subs?.length) viaChannels.push({ channel: m, subs });
         }
         for (const m of state.methods) {
-          if (m.defaultFundingId === card.id && !viaChannels.some((x) => x.channel.id === m.id)) {
+          if (roles.channelIds.has(m.id) && roles.sourceRootOf(m.defaultFundingId ?? '') === card.id && !viaChannels.some((x) => x.channel.id === m.id)) {
             viaChannels.push({ channel: m, subs: [] });
           }
         }
@@ -220,12 +259,12 @@ export function WalletChainView({
       })
       .filter((n) => n.direct.length > 0 || n.viaChannels.length > 0 || seen.has(n.card.id));
 
-    // 仅靠自身余额运行的独立通道（未绑底层卡且未被当作资金卡）
+    // 仅在混合通道（同通道同时存在挂卡与未挂卡订阅）时保留未挂卡分组，普通独立账户已统一归位第 1 列
     const alone = state.methods
-      .filter((m) => !fundingIds.has(m.id) && (directMap.get(m.id)?.length ?? 0) > 0)
-      .map((channel) => ({ channel, subs: directMap.get(channel.id) ?? [] }));
+      .filter((m) => roles.channelIds.has(m.id) && (unbackedChannelMap.get(m.id)?.length ?? 0) > 0)
+      .map((channel) => ({ channel, subs: unbackedChannelMap.get(channel.id) ?? [] }));
 
-    // 顶部 4 枚 KPI 统计：不双计，与资金卡真实口径对齐
+    // 顶部 4 枚 KPI 统计：与拓扑图各列及资金来源口径严格一致，绝不双计
     const cardMonthlyTotals: FxTotal[] = [];
     let trackedCards = 0;
     let gapCardCount = 0;
@@ -261,12 +300,16 @@ export function WalletChainView({
     }
 
     const bufferTotals: FxTotal[] = [];
-    const activeChannels = new Set<string>();
+    const col2Channels = new Set<string>();
+    for (const n of built) {
+      for (const vc of n.viaChannels) col2Channels.add(vc.channel.id);
+    }
+    for (const a of alone) col2Channels.add(a.channel.id);
     for (const r of routeList) {
-      if (r.channelId) activeChannels.add(r.channelId);
+      if (r.channelId) col2Channels.add(r.channelId);
     }
     for (const m of state.methods) {
-      if (!isChannelMethod(m)) continue;
+      if (!roles.channelIds.has(m.id)) continue;
       const r = runways.get(m.id);
       if (r && r.current > 0) {
         bufferTotals.push(convertedTotal(state, r.current, m.currency, today, base));
@@ -283,7 +326,7 @@ export function WalletChainView({
       kpi: {
         monthlyTotal: sumTotals(cardMonthlyTotals),
         cardCount: built.length,
-        channelCount: activeChannels.size,
+        channelCount: col2Channels.size,
         viaSubCount: viaSubIds.size,
         directSubCount: directSubIds.size,
         bufferTotal: sumTotals(bufferTotals),
@@ -431,7 +474,7 @@ function WalletFlowMap({
   methodColor: Map<string, string>;
   onOpenMethod: (id: string) => void;
   onOpenSub: (s: Subscription) => void;
-  onRebind?: (m: PaymentMethod) => void;
+  onRebind?: (m: PaymentMethod, mode?: 'source' | 'channel') => void;
   modeSwitch?: React.ReactNode;
   snapshotMode?: boolean;
 }) {
@@ -458,12 +501,14 @@ function WalletFlowMap({
   const graph = useMemo(() => {
     const byId = new Map(state.methods.map((m) => [m.id, m]));
 
-    // 第 1 列：资金卡按月支出降序
+    // 第 1 列：挂接通道的资金源排前、纯直付资金源排后（就近对齐底部「直接付款」枢纽），组内按月支出降序
     const cardMonthly = new Map<string, number>();
     for (const r of routes) {
       if (r.cardId) cardMonthly.set(r.cardId, (cardMonthly.get(r.cardId) ?? 0) + r.monthlyBase);
     }
-    const cardList = [...nodes].sort((a, b) => (cardMonthly.get(b.card.id) ?? 0) - (cardMonthly.get(a.card.id) ?? 0));
+    const cardList = [...nodes].sort(
+      (a, b) => Number(b.viaChannels.length > 0) - Number(a.viaChannels.length > 0) || (cardMonthly.get(b.card.id) ?? 0) - (cardMonthly.get(a.card.id) ?? 0),
+    );
     const cardRank = new Map(cardList.map((n, i) => [n.card.id, i]));
 
     // 第 2 列：合并所有活跃通道 + 仅作默认指向的通道 + 独立通道（每个通道唯一出现一次）
@@ -764,12 +809,12 @@ function WalletFlowMap({
       const r = runways.get(m.id);
       const gap = shortfall30d(r, today);
       const matched = routes.filter((x) => x.cardId === m.id);
-      const chCount = new Set(matched.map((x) => x.channelId).filter(Boolean)).size;
+      const viaCount = new Set(matched.filter((x) => !!x.channelId).map((x) => x.sub.id)).size;
       const parts: InsightPart[] = [
         { text: methodWithLast4(m, methodName(m)), tone: 'strong' },
         { text: t('wallet.card.subs', { count: new Set(matched.map((x) => x.sub.id)).size }) },
       ];
-      if (chCount > 0) parts.push({ text: t('wallet.chain.viaTag', { count: chCount }) });
+      if (viaCount > 0) parts.push({ text: t('wallet.chain.viaTag', { count: viaCount }) });
       if (r) {
         parts.push({ text: `${t('wallet.card.balance')} ${formatTotal(r.partial.current, m.currency, { compact: true })}` });
         if (gap > 0) parts.push({ text: t('wallet.chain.needTopup', { amount: money(gap, m.currency) }), tone: 'warn' });
@@ -794,7 +839,7 @@ function WalletFlowMap({
         { text: t('wallet.card.subs', { count: new Set(matched.map((x) => x.sub.id)).size }) },
       ];
       if (cards.length > 0) parts.push({ text: cards.map((id) => methodName(byId.get(id)!)).join(' + ') });
-      else parts.push({ text: t('wallet.sheet.selfFunded') });
+      else parts.push({ text: ch.balance != null ? t('wallet.sheet.selfFunded') : t('wallet.sheet.unlinkedCard') });
       if (r?.depletesOn && r.depletesToMethodId) {
         const target = byId.get(r.depletesToMethodId);
         parts.push({
@@ -915,6 +960,12 @@ function WalletFlowMap({
                 const dim = !snapshotMode && !!lit && !lit.cards.has(card.id);
                 const on = !snapshotMode && !!lit && lit.cards.has(card.id);
                 const viaSubs = viaChannels.reduce((acc, x) => acc + x.subs.length, 0);
+                const isStandaloneChannel = isChannelMethod(card) && viaChannels.length === 0;
+                const cardSubtitle = card.last4
+                  ? `•••• ${card.last4}`
+                  : isChannelMethod(card) && card.balance != null
+                    ? t('wallet.sheet.selfFunded')
+                    : card.currency;
                 return (
                   <div
                     key={card.id}
@@ -942,23 +993,39 @@ function WalletFlowMap({
                       <MethodMark m={card} size={28} />
                       <div className="topo-node-id">
                         <b>{methodName(card)}</b>
-                        <small>{card.last4 ? `•••• ${card.last4}` : card.currency}</small>
+                        <small>{cardSubtitle}</small>
                       </div>
-                      {!snapshotMode && onRebind && allSubs.length > 0 && (
-                        <IconButton
-                          className="topo-act"
-                          data-snapshot-hide
-                          title={t('wallet.sheet.rebind')}
-                          aria-label={t('wallet.sheet.rebind')}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onRebind(card);
-                          }}
-                        >
-                          <Icon name="swap" size={14} />
-                        </IconButton>
-                      )}
+                      {!snapshotMode &&
+                        onRebind &&
+                        allSubs.length > 0 &&
+                        (isStandaloneChannel ? (
+                          <button
+                            type="button"
+                            className="chip-btn topo-bind-btn"
+                            data-snapshot-hide
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRebind(card, 'channel');
+                            }}
+                          >
+                            {t('wallet.chain.bindCard')}
+                          </button>
+                        ) : (
+                          <IconButton
+                            className="topo-act"
+                            data-snapshot-hide
+                            title={t('wallet.sheet.rebind')}
+                            aria-label={t('wallet.sheet.rebind')}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRebind(card, 'source');
+                            }}
+                          >
+                            <Icon name="swap" size={14} />
+                          </IconButton>
+                        ))}
                     </div>
                     <div className="topo-node-nums">
                       <span className="topo-amt">
@@ -998,9 +1065,10 @@ function WalletFlowMap({
                 const fillPct = runwayFillPct(r);
                 // 多底卡汇流到同一通道时使用中性高亮边框，避免边框偏心某一张卡色
                 const multiCard = [...cardWeights.values()].filter((w) => w > 0).length > 1;
-                const accent = multiCard ? 'var(--label)' : (methodColor.get(channel.id) ?? 'var(--gray-9)');
                 const dim = !snapshotMode && !!lit && !lit.channels.has(channel.id);
                 const on = !snapshotMode && !!lit && lit.channels.has(channel.id);
+                const hoverCardColor = on && focus?.kind === 'card' ? methodColor.get(focus.id) : undefined;
+                const accent = hoverCardColor ?? (multiCard ? 'var(--label)' : (methodColor.get(channel.id) ?? 'var(--gray-9)'));
                 const chSubs = [...new Map(routes.filter((x) => x.channelId === channel.id).map((x) => [x.sub.id, x.sub])).values()];
                 const monthly = sumTotals(chSubs.map((s) => monthlyTotalByBasis(state, s, today, channel.id, 'channel', false, channel.currency)));
                 const targetCard = r?.depletesToMethodId ? state.methods.find((x) => x.id === r.depletesToMethodId) : undefined;
@@ -1031,7 +1099,13 @@ function WalletFlowMap({
                       <MethodMark m={channel} size={24} />
                       <div className="topo-node-id">
                         <b>{methodName(channel)}</b>
-                        <small>{isAlone ? t('wallet.sheet.selfFunded') : t('wallet.card.subs', { count: subCount })}</small>
+                        <small>
+                          {isAlone
+                            ? channel.balance != null
+                              ? t('wallet.sheet.selfFunded')
+                              : t('wallet.sheet.unlinkedCard')
+                            : t('wallet.card.subs', { count: subCount })}
+                        </small>
                       </div>
                       {!snapshotMode && isAlone && onRebind && chSubs.length > 0 && (
                         <button
@@ -1041,7 +1115,7 @@ function WalletFlowMap({
                           onKeyDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
-                            onRebind(channel);
+                            onRebind(channel, 'channel');
                           }}
                         >
                           {t('wallet.chain.bindCard')}
@@ -1171,7 +1245,7 @@ function ChainListCards({
   hideCardsHeading?: boolean;
   onOpenMethod: (id: string) => void;
   onOpenSub: (s: Subscription) => void;
-  onRebind?: (m: PaymentMethod) => void;
+  onRebind?: (m: PaymentMethod, mode?: 'source' | 'channel') => void;
 }) {
   return (
     <>
@@ -1187,6 +1261,7 @@ function ChainListCards({
             const daysLeft = r?.runsOutOn ? diffDays(today, r.runsOutOn) : Infinity;
             const tone = r?.shortfall ? (daysLeft <= 7 ? 'red' : daysLeft <= 30 ? 'orange' : undefined) : undefined;
             const viaSubCount = viaChannels.reduce((acc, x) => acc + x.subs.length, 0);
+            const isStandaloneChannel = isChannelMethod(card) && viaChannels.length === 0;
             return (
               <section key={card.id} className="chain-card">
                 <div
@@ -1203,6 +1278,7 @@ function ChainListCards({
                       {tone && <span className={`badge ${tone}`}>{t('wallet.card.low')}</span>}
                     </div>
                     <div className="chain-card-sub">
+                      {isStandaloneChannel && <span>{card.balance != null ? t('wallet.sheet.selfFunded') : t('wallet.sheet.unlinkedCard')}</span>}
                       <span>{t('wallet.card.subs', { count: uniqueSubs.length })}</span>
                       {viaSubCount > 0 && <span>{t('wallet.card.viaCount', { count: viaSubCount })}</span>}
                       {gap > 0 ? (
@@ -1229,10 +1305,10 @@ function ChainListCards({
                         className="chip-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onRebind(card);
+                          onRebind(card, isStandaloneChannel ? 'channel' : 'source');
                         }}
                       >
-                        {t('wallet.sheet.rebindAction')}
+                        {isStandaloneChannel ? t('wallet.chain.bindCard') : t('wallet.sheet.rebindAction')}
                       </button>
                     )}
                     <Icon name="right" size={14} className="chain-chev" />
@@ -1241,22 +1317,31 @@ function ChainListCards({
 
                 {(direct.length > 0 || viaChannels.length > 0) && (
                   <div className="chain-branches">
-                    {direct.length > 0 && (
-                      <div className="chain-branch">
-                        <div className="chain-via">
-                          <MethodMark m={card} size={22} flag={false} />
-                          <span className="chain-via-text">
-                            <b>{t('wallet.chain.direct')}</b>
-                            <small>{t('wallet.card.subs', { count: direct.length })}</small>
-                          </span>
+                    {direct.length > 0 &&
+                      (isStandaloneChannel ? (
+                        <div className="chain-branch single">
+                          <div className="chain-subs">
+                            {direct.map((s) => (
+                              <SubChip key={s.id} s={s} state={state} today={today} onOpen={onOpenSub} />
+                            ))}
+                          </div>
                         </div>
-                        <div className="chain-subs">
-                          {direct.map((s) => (
-                            <SubChip key={s.id} s={s} state={state} today={today} onOpen={onOpenSub} />
-                          ))}
+                      ) : (
+                        <div className="chain-branch">
+                          <div className="chain-via">
+                            <MethodMark m={card} size={22} flag={false} />
+                            <span className="chain-via-text">
+                              <b>{t('wallet.chain.direct')}</b>
+                              <small>{t('wallet.card.subs', { count: direct.length })}</small>
+                            </span>
+                          </div>
+                          <div className="chain-subs">
+                            {direct.map((s) => (
+                              <SubChip key={s.id} s={s} state={state} today={today} onOpen={onOpenSub} />
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      ))}
                     {viaChannels.map(({ channel, subs }) => {
                       const chRunway = runways.get(channel.id);
                       const chHint = chRunway
@@ -1315,7 +1400,7 @@ function ChainListCards({
                       <span>{methodName(channel)}</span>
                     </div>
                     <div className="chain-card-sub">
-                      <span>{t('wallet.sheet.selfFunded')}</span>
+                      <span>{channel.balance != null ? t('wallet.sheet.selfFunded') : t('wallet.sheet.unlinkedCard')}</span>
                       <span>{t('wallet.card.subs', { count: subs.length })}</span>
                     </div>
                   </div>
@@ -1336,7 +1421,7 @@ function ChainListCards({
                         className="chip-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onRebind(channel);
+                          onRebind(channel, 'channel');
                         }}
                       >
                         {t('wallet.chain.bindCard')}
@@ -1382,30 +1467,72 @@ function SubChip({ s, state, today, onOpen }: { s: Subscription; state: AppState
  * - 从通道（如美区 App Store A）发起：列出该通道下所有活跃订阅，统一切换底层 fundingMethodId，可选同步更新 defaultFundingId；
  * - 从资金卡（如即将过期的虚拟卡 X）发起：列出直刷与经各通道扣到此卡的全部活跃订阅，自生效日起迁到新卡，历史统计零篡改。
  */
-export function RebindFundingSheet({ source, state, today, onClose }: { source: PaymentMethod; state: AppState; today: string; onClose: () => void }) {
-  const fromChannel = isChannelMethod(source);
+export function RebindFundingSheet({
+  source,
+  initialMode,
+  state,
+  today,
+  onClose,
+}: {
+  source: PaymentMethod;
+  initialMode?: 'source' | 'channel';
+  state: AppState;
+  today: string;
+  onClose: () => void;
+}) {
+  const isCh = isChannelMethod(source);
+  const live = useMemo(() => liveSubs(state, today).filter((s) => !s.proxy), [state, today]);
+  const defaultingChannels = useMemo(() => channelsDefaultingTo(state.methods, source.id), [state.methods, source.id]);
+  const { channelEligible, sourceEligible, hasFundedVia } = useMemo(() => {
+    const chSubs: Subscription[] = [];
+    const srcSubs: Subscription[] = [];
+    let fundedVia = defaultingChannels.length > 0;
+    for (const s of live) {
+      const vs = bundleView(s, state.subscriptions);
+      const phases = [currentPhase(vs, today), ...activePhases(vs, today)];
+      let onCh = false;
+      let onSrc = false;
+      for (const v of phases) {
+        const route = paymentRouteAt(v, today);
+        if (route.methodId === source.id) onCh = true;
+        if (route.fundingMethodId === source.id) {
+          onSrc = true;
+          fundedVia = true;
+        } else if (route.methodId === source.id && !route.fundingMethodId) {
+          onSrc = true;
+        }
+      }
+      if (onCh) chSubs.push(s);
+      if (onSrc) srcSubs.push(s);
+    }
+    return { channelEligible: chSubs, sourceEligible: srcSubs, hasFundedVia: fundedVia };
+  }, [live, state.subscriptions, today, source.id, defaultingChannels.length]);
+
+  // 混合账户（如同时直付又给商店兜底的微信）支持切换「替换付款来源」与「给此通道绑底卡」两种操作
+  const canSwitchMode = isCh && hasFundedVia && channelEligible.length > 0;
+  const [rebindMode, setRebindMode] = useState<'source' | 'channel'>(() => initialMode ?? (isCh && !hasFundedVia ? 'channel' : 'source'));
+  const fromChannel = rebindMode === 'channel';
+  const eligible = fromChannel ? channelEligible : sourceEligible;
   const candidates = useMemo(
     () => (fromChannel ? defaultFundingOptions(state.methods, source.id) : fundingCandidates(state.methods, source.id)),
     [state.methods, source.id, fromChannel],
-  );
-  const defaultingChannels = useMemo(() => (fromChannel ? [] : channelsDefaultingTo(state.methods, source.id)), [fromChannel, state.methods, source.id]);
-  const eligible = useMemo(
-    () =>
-      liveSubs(state, today).filter((s) => {
-        if (s.proxy) return false;
-        const vs = bundleView(s, state.subscriptions);
-        const phases = [currentPhase(vs, today), ...activePhases(vs, today)];
-        return phases.some((v) => {
-          const route = paymentRouteAt(v, today);
-          return fromChannel ? route.methodId === source.id : route.methodId === source.id || route.fundingMethodId === source.id;
-        });
-      }),
-    [state, today, source.id, fromChannel],
   );
   const [targetId, setTargetId] = useState<string | undefined>(() => candidates.find((c) => c.id !== source.defaultFundingId)?.id ?? candidates[0]?.id);
   const [effectiveDate, setEffectiveDate] = useState(today);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(eligible.map((s) => s.id)));
   const [syncDefault, setSyncDefault] = useState(fromChannel || defaultingChannels.length > 0);
+
+  const switchMode = (next: 'source' | 'channel') => {
+    if (next === rebindMode) return;
+    const nextElig = next === 'channel' ? channelEligible : sourceEligible;
+    const nextCands = next === 'channel' ? defaultFundingOptions(state.methods, source.id) : fundingCandidates(state.methods, source.id);
+    setRebindMode(next);
+    setPicked(new Set(nextElig.map((s) => s.id)));
+    setTargetId((cur) =>
+      cur && nextCands.some((c) => c.id === cur) ? cur : (nextCands.find((c) => c.id !== source.defaultFundingId)?.id ?? nextCands[0]?.id),
+    );
+    setSyncDefault(next === 'channel' || defaultingChannels.length > 0);
+  };
 
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -1480,6 +1607,17 @@ export function RebindFundingSheet({ source, state, today, onClose }: { source: 
       }
     >
       <div className="stack">
+        {canSwitchMode && (
+          <Seg
+            small
+            value={rebindMode}
+            onChange={switchMode}
+            options={[
+              ['source', t('wallet.rebind.modeSource')],
+              ['channel', t('wallet.rebind.modeChannel')],
+            ]}
+          />
+        )}
         <Group foot={t('wallet.rebind.effectiveHint')}>
           <Cell label={t('wallet.rebind.target')}>
             <MethodPicker

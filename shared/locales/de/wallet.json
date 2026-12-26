@@ -81,7 +81,8 @@
     "channelSubs": "Über {name}\n{count}",
     "selfFunded": "Nur Guthaben",
     "rebind": "Karte neu zuordnen",
-    "rebindAction": "Wechseln"
+    "rebindAction": "Wechseln",
+    "unlinkedCard": "Keine verknüpfte Karte"
   },
   "topup": {
     "toastAdd": "Aufladung erfasst",
@@ -220,29 +221,31 @@
     "updateChannels": {
       "one": "Auch Standardkarte bei {count} Kanal aktualisieren",
       "other": "Auch Standardkarte bei {count} Kanälen aktualisieren"
-    }
+    },
+    "modeSource": "Quelle wechseln",
+    "modeChannel": "Karte verknüpfen"
   },
   "chain": {
-    "cards": "Karten & Konten",
+    "cards": "Zahlungsquellen",
     "standalone": "Eigenständige Kanäle",
     "direct": "Direkt",
     "empty": "Noch keine zweistufigen Zahlungsketten.\nBearbeite ein Abo über App Store, Apple Pay, WeChat oder PayPal und wähle eine hinterlegte Karte.",
     "title": "Zahlungstopologie",
     "modeGraph": "Grafik",
     "modeList": "Liste",
-    "colCards": "Karten",
+    "colCards": "Zahlungsquellen",
     "colChannels": "Kanäle",
     "colSubs": "Abos",
-    "kpiSpend": "Monatl. Kartenabfluss",
+    "kpiSpend": "Monatliche Ausgaben",
     "kpiTopology": "Zahlungstopologie",
-    "kpiTopologySub": "{cards} Karten / {channels} Kanäle",
+    "kpiTopologySub": "{cards} Quellen / {channels} Kanäle",
     "kpiSubsSplit": "{via} über Kanal / {direct} direkt",
     "kpiBuffer": "Kanalguthaben",
     "kpiBufferNone": "Nur Durchlauf",
     "kpiGap30": "30-Tage-Aufladeradar",
     "kpiGapCount": {
-      "one": "{count} Karte knapp",
-      "other": "{count} Karten knapp"
+      "one": "{count} Konto zu knapp",
+      "other": "{count} Konten zu knapp"
     },
     "kpiGapSafe": "Gedeckt",
     "kpiGapSafeSub": "Keine Lücke in 30 T.",
@@ -253,8 +256,8 @@
     "directTag": "{count} direkt",
     "viaTag": "{count} über Kanal",
     "directCards": {
-      "one": "{count} Karte",
-      "other": "{count} Karten"
+      "one": "{count} Quelle",
+      "other": "{count} Quellen"
     }
   }
 }

@@ -248,6 +248,64 @@ export function methodWithLast4(m: Pick<PaymentMethod, 'name' | 'last4'>, displa
   return m.last4 && !label.includes(m.last4) ? `${label} •••• ${m.last4}` : label;
 }
 
+export interface TopologyRoles {
+  /** 第 1 列「资金来源」：所有终端卡，以及未挂上游卡的独立/兜底型钱包与商店账户 */
+  sourceIds: Set<string>;
+  /** 第 2 列「支付通道」：真正处于上游资金来源与订阅之间的中转平台 */
+  channelIds: Set<string>;
+  /** 罕见三级链（卡 → 通道 A → 通道 B → 订阅）中，把通道 A 映射到第 1 列的根资金来源 */
+  sourceRootOf: (id: string) => string | undefined;
+}
+
+/**
+ * 按账本里的真实资金流向划分每个支付方式的拓扑角色（严格满足 sourceIds ∩ channelIds = ∅）：
+ * - 只要有活跃订阅经某方式且挂了上游资金来源，或配置了 defaultFundingId 且未再为其他通道兜底，它就是第 2 列中转通道；
+ * - 其余支付方式（银行/虚拟卡、以及未绑底卡的微信/支付宝/独立余额商店，含同时给其他通道兜底且自身直付的混合账户）均归位第 1 列资金来源，
+ *   彻底杜绝同一支付方式同时出现在左列与中列的分裂重复。
+ */
+export function classifyTopologyRoles(methods: readonly MethodRef[], activeRoutes: readonly PaymentRoute[]): TopologyRoles {
+  const byId = new Map(methods.map((m) => [m.id, m]));
+  const hasActiveUpstream = new Set<string>();
+  const activeUpstreamOf = new Map<string, string>();
+  const fundsOtherChannel = new Set<string>();
+  const hasConfiguredUpstream = new Set<string>();
+
+  for (const r of activeRoutes) {
+    if (!r.methodId || !r.fundingMethodId || r.methodId === r.fundingMethodId) continue;
+    if (!byId.has(r.methodId) || !byId.has(r.fundingMethodId)) continue;
+    hasActiveUpstream.add(r.methodId);
+    if (!activeUpstreamOf.has(r.methodId)) activeUpstreamOf.set(r.methodId, r.fundingMethodId);
+    fundsOtherChannel.add(r.fundingMethodId);
+  }
+  for (const m of methods) {
+    if (!m.defaultFundingId || m.defaultFundingId === m.id || !byId.has(m.defaultFundingId)) continue;
+    hasConfiguredUpstream.add(m.id);
+    fundsOtherChannel.add(m.defaultFundingId);
+  }
+
+  const sourceIds = new Set<string>();
+  const channelIds = new Set<string>();
+  for (const m of methods) {
+    const isPassThrough = hasActiveUpstream.has(m.id) || (hasConfiguredUpstream.has(m.id) && !fundsOtherChannel.has(m.id));
+    if (isPassThrough) channelIds.add(m.id);
+    else sourceIds.add(m.id);
+  }
+
+  const sourceRootOf = (id: string): string | undefined => {
+    if (sourceIds.has(id)) return id;
+    const seen = new Set<string>([id]);
+    let cur = activeUpstreamOf.get(id) ?? byId.get(id)?.defaultFundingId;
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      if (sourceIds.has(cur)) return cur;
+      cur = activeUpstreamOf.get(cur) ?? byId.get(cur)?.defaultFundingId;
+    }
+    return undefined;
+  };
+
+  return { sourceIds, channelIds, sourceRootOf };
+}
+
 /** 判断账本里是否存在两层支付关系（有任一订阅、历史或通道默认配置） */
 export function hasPaymentChains(
   methods: readonly Pick<PaymentMethod, 'defaultFundingId'>[],

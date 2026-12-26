@@ -73,7 +73,8 @@
     "channelSubs": "{name} 경유\n{count}",
     "selfFunded": "잔액만 사용",
     "rebind": "자금 카드 일괄 변경",
-    "rebindAction": "변경"
+    "rebindAction": "변경",
+    "unlinkedCard": "연결된 카드 없음"
   },
   "topup": {
     "toastAdd": "충전을 기록했습니다",
@@ -187,27 +188,29 @@
     "none": "변경할 활성 구독이 없습니다",
     "submit": "구독 {count}개 변경",
     "saved": "구독 {count}개를 변경했습니다",
-    "updateChannels": "{count}개 채널의 기본 자금 카드도 함께 업데이트"
+    "updateChannels": "{count}개 채널의 기본 자금 카드도 함께 업데이트",
+    "modeSource": "결제 수단 교체",
+    "modeChannel": "이 채널에 카드 연결"
   },
   "chain": {
-    "cards": "자금 카드 및 계좌",
+    "cards": "결제 출처",
     "standalone": "단독 잔액 채널",
     "direct": "직접 결제",
     "empty": "2단계 결제 경로가 아직 없습니다.\nApp Store, Apple Pay, WeChat 또는 PayPal 구독 편집에서 연결 자금 카드를 선택하세요.",
     "title": "자금 토폴로지",
     "modeGraph": "맵",
     "modeList": "목록",
-    "colCards": "자금 카드",
+    "colCards": "결제 출처",
     "colChannels": "결제 채널",
     "colSubs": "활성 구독",
-    "kpiSpend": "월간 카드 지출",
+    "kpiSpend": "월간 총지출",
     "kpiTopology": "결제 구조",
-    "kpiTopologySub": "카드 {cards}개 / 채널 {channels}개",
-    "kpiSubsSplit": "경유 {via}건 / 직접 {direct}건",
+    "kpiTopologySub": "출처 {cards}개 / 채널 {channels}개",
+    "kpiSubsSplit": "채널 경유 {via}건 / 직접 {direct}건",
     "kpiBuffer": "채널 잔액 버퍼",
     "kpiBufferNone": "잔액 버퍼 없음",
     "kpiGap30": "30일 충전 레이더",
-    "kpiGapCount": "카드 {count}개 부족",
+    "kpiGapCount": "{count}개 계정 충전 필요",
     "kpiGapSafe": "여유 있음",
     "kpiGapSafeSub": "30일 내 부족 없음",
     "kpiGapUnset": "잔액 미설정",
@@ -216,6 +219,6 @@
     "bindCard": "카드 연결",
     "directTag": "직접 {count}건",
     "viaTag": "경유 {count}건",
-    "directCards": "카드 {count}개"
+    "directCards": "출처 {count}개"
   }
 }

@@ -13500,10 +13500,18 @@ button.chain-via:hover {
 .topo-tags {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   font-size: var(--fs-1);
   color: var(--label-2);
   white-space: nowrap;
+}
+.topo-tags > span + span::before {
+  content: '';
+  display: inline-block;
+  width: var(--hairline);
+  height: 10px;
+  margin: 0 7px;
+  background: var(--line);
+  vertical-align: -1px;
 }
 .topo-spill-pill {
   font-size: var(--fs-1);

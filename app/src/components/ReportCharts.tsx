@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff } from './ui-icons.tsx';
 import { OTHER, flowLayout, flowLevels, netByItem, flowShares, shareProfile } from '../../../shared/chart-data.ts';
 import { paymentMethodGroups } from '../../../shared/payment-groups.ts';
-import { isChannelMethod } from '../../../shared/payment-chain.ts';
 import { flow } from '../../../shared/format.ts';
 import { sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -60,20 +59,17 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
         t('report.comp.unassigned'),
       );
       const fundingNames = new Map(fundingGroups.map((x) => [x.id, x.name]));
-      const methodById = new Map(state.methods.map((m) => [m.id, m]));
       const channelGroups = paymentMethodGroups(
         state.methods,
-        pieces
-          .filter((p) => !!p.fundingMethodId || isChannelMethod(methodById.get(p.methodId)))
-          .map((p) => ({ methodId: p.methodId || undefined, value: p.amount, item: p })),
+        pieces.filter((p) => !!p.fundingMethodId).map((p) => ({ methodId: p.methodId || undefined, value: p.amount, item: p })),
         t('report.comp.unassigned'),
       );
       const channelNames = new Map(channelGroups.map((x) => [x.id, x.name]));
       const merged = new Map<string, { path: [string, string, string]; labels: [string, string, string]; value: number }>();
       for (const p of pieces) {
         const from = pieceMethodId(p, 'funding') || '';
-        const isStandaloneChannel = !p.fundingMethodId && isChannelMethod(methodById.get(p.methodId));
-        const via = p.fundingMethodId || isStandaloneChannel ? p.methodId || '' : DIRECT_KEY;
+        // 只有真正经由「资金来源 → 中转通道」的扣款才落到中栏通道节点；独立支付方式（含未绑底卡的微信/支付宝/余额商店）直走中栏「直接付款」，杜绝自我指向
+        const via = p.fundingMethodId ? p.methodId || '' : DIRECT_KEY;
         const k = `${from}\u0001${via}\u0001${p.sub.id}`;
         const cur = merged.get(k);
         if (cur) {
@@ -341,7 +337,7 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
               <span className="flow-chain-dot" style={{ background: color(subCatMap.get(row.path[2]) ?? null) }} />
               <span className="flow-chain-path">
                 <b>{row.labels[2]}</b>
-                <small>{row.path[0] === row.path[1] ? row.labels[0] : `${row.labels[0]} → ${row.labels[1]}`}</small>
+                <small>{row.path[1] === DIRECT_KEY || row.path[0] === row.path[1] ? row.labels[0] : `${row.labels[0]} → ${row.labels[1]}`}</small>
               </span>
               <span className="flow-chain-val num">
                 {asPct

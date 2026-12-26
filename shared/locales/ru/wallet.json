@@ -93,7 +93,8 @@
     "channelSubs": "Через {name}\n{count}",
     "selfFunded": "Только баланс",
     "rebind": "Перепривязать карту",
-    "rebindAction": "Сменить"
+    "rebindAction": "Сменить",
+    "unlinkedCard": "Карта не привязана"
   },
   "topup": {
     "toastAdd": "Пополнение записано",
@@ -250,31 +251,33 @@
       "few": "Также обновить карту по умолчанию в {count} каналах",
       "many": "Также обновить карту по умолчанию в {count} каналах",
       "other": "Также обновить карту по умолчанию в {count} каналах"
-    }
+    },
+    "modeSource": "Сменить источник",
+    "modeChannel": "Привязать карту"
   },
   "chain": {
-    "cards": "Карты и счета",
+    "cards": "Источники оплаты",
     "standalone": "Автономные счета",
     "direct": "Напрямую",
     "empty": "Двухуровневых цепочек оплаты пока нет.\nОткройте подписку через App Store, Apple Pay, WeChat или PayPal и выберите карту списания.",
     "title": "Топология платежей",
     "modeGraph": "Схема",
     "modeList": "Список",
-    "colCards": "Карты",
+    "colCards": "Источники оплаты",
     "colChannels": "Каналы",
     "colSubs": "Подписки",
-    "kpiSpend": "Расход по картам/мес",
+    "kpiSpend": "Расход в месяц",
     "kpiTopology": "Топология",
-    "kpiTopologySub": "{cards} карт / {channels} каналов",
+    "kpiTopologySub": "{cards} источников / {channels} каналов",
     "kpiSubsSplit": "{via} через канал / {direct} напрямую",
     "kpiBuffer": "Баланс каналов",
     "kpiBufferNone": "Без буфера",
     "kpiGap30": "Радар пополнения 30д",
     "kpiGapCount": {
-      "one": "Не хватает на {count} карте",
-      "few": "Не хватает на {count} картах",
-      "many": "Не хватает на {count} картах",
-      "other": "Не хватает на {count} картах"
+      "one": "{count} счёт требует пополнения",
+      "few": "{count} счёта требуют пополнения",
+      "many": "{count} счетов требуют пополнения",
+      "other": "{count} счёта требуют пополнения"
     },
     "kpiGapSafe": "Хватает",
     "kpiGapSafeSub": "Без дефицита на 30д",
@@ -285,10 +288,10 @@
     "directTag": "{count} напрямую",
     "viaTag": "{count} через канал",
     "directCards": {
-      "one": "{count} карта",
-      "few": "{count} карты",
-      "many": "{count} карт",
-      "other": "{count} карт"
+      "one": "{count} источник",
+      "few": "{count} источника",
+      "many": "{count} источников",
+      "other": "{count} источника"
     }
   }
 }
