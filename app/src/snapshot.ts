@@ -60,7 +60,10 @@ export function holdLines(root: HTMLElement) {
       }
       return c.nodeType === Node.ELEMENT_NODE && getComputedStyle(c as Element).display.startsWith('inline') ? [...(c as Element).getClientRects()] : [];
     });
-    const hold = !!line && rects.every((r) => r.top < line!.bottom && r.bottom > line!.top);
+    // 行距小时上下两行的字形框会叠上一两像素，所以看中线，不看有没有重叠
+    const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
+    const within = (y: number, r: DOMRect) => y > r.top && y < r.bottom;
+    const hold = !!line && rects.every((r) => within(mid(r), line!) || within(mid(line!), r));
     const style = getComputedStyle(node);
     const blocks = hold
       ? [...(node.children as HTMLCollectionOf<HTMLElement>)].flatMap((c) => {

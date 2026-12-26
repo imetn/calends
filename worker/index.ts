@@ -646,7 +646,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     const methodRecords = body?.methods;
     if (
       !Array.isArray(records) ||
-      !records.length ||
+      // 只写支付方式（给账户排序）时订阅可以是空的
+      (!records.length && !(Array.isArray(methodRecords) && methodRecords.length)) ||
       records.some((s) => typeof s?.id !== 'string' || !/^[\w-]+$/.test(s.id)) ||
       new Set(records.map((s) => s.id)).size !== records.length
     )

@@ -141,10 +141,10 @@ export function createLedgerWrites(
   function reorderMethods(ids: string[]) {
     const prev = getState().methods;
     const next = ids.map((id, i) => ({ ...prev.find((m) => m.id === id)!, order: i }));
-    // 全部重写，避免本地数据过期时出现重复的序号；部分失败时整体回滚并强制同步，以服务端为准
+    // 全部重写，避免本地数据过期时出现重复的序号。一次请求、一个事务：逐个发会同时改账本版本，自己和自己冲突
     return write(
       (s) => ({ ...s, methods: next }),
-      () => Promise.all(next.map((m) => api(`/api/methods/${m.id}`, { method: 'PUT', body: JSON.stringify(m) }))),
+      () => api('/api/subscriptions/batch', { method: 'POST', body: JSON.stringify({ subscriptions: [], methods: next }) }),
     );
   }
 
