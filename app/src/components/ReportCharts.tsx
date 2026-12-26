@@ -16,20 +16,24 @@ import { usePref } from '../prefs.ts';
 import { useSnapshotRender } from '../snapshot-render.tsx';
 
 type FlowUnit = 'amount' | 'pct';
-type PayBasis = 'funding' | 'channel';
+type PayBasis = 'chain' | 'funding' | 'channel';
+
+const DIRECT_KEY = '\u0000direct';
 
 /** 并进的小项写「其他」；没填分类的订阅写「未分类」 */
 const otherLabel = (k: string, label: string) => (k === OTHER ? t('common.other') : label || t('scope.uncategorized'));
 
 /**
- * 钱从哪张卡、经哪个分类、流到哪个订阅：三层桑基。按分类着色，与「钱花在哪」同一套分类色；支付方式一层用中性灰；
+ * 资金流向三层桑基：
+ * - 有双层支付链路时支持三种口径：全景链路（资金卡 → 支付通道/直接刷卡 → 订阅）、按资金卡（资金卡 → 分类 → 订阅）、按通道（通道 → 分类 → 订阅）；
+ * - 纯直刷账本保持原有「支付方式 → 分类 → 订阅」三层桑基；
  * 宽屏横排（左到右），窄屏竖排（上到下），标签在节点条下方，可以压在带子上。
  */
 export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pieces: SpendPiece[]; initialBasis?: PayBasis }) {
   const base = state.settings.baseCurrency;
   const [box, W] = useWidth();
   const hasChain = useMemo(() => pieces.some((p) => !!p.fundingMethodId), [pieces]);
-  const [basis, setBasis] = useState<PayBasis>(initialBasis ?? 'funding');
+  const [basis, setBasis] = useState<PayBasis>(initialBasis ?? 'chain');
   const effectiveBasis: PayBasis = hasChain ? basis : 'channel';
   // 复制成图片时按导出宽度重画：节点位置、带子路径和标签都由卡片宽度算出，直接拷页面上的像素会裁掉右侧
   const captureRef = useRef<HTMLDivElement>(null);
@@ -38,7 +42,50 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
   // 金额 / 百分比与「每日支出」的平面 / 立体一样随账本同步
   const [unit, setUnit] = usePref<FlowUnit>('report-flow', 'amount', (v): v is FlowUnit => v === 'amount' || v === 'pct');
   const asPct = unit === 'pct';
-  const g = useMemo(() => {
+  const vertical = W > 0 && W < 560;
+  const { g, subCatMap, chainDetails } = useMemo(() => {
+    const cats = new Map<string, string>();
+    for (const p of pieces) cats.set(p.sub.id, p.sub.category);
+    if (effectiveBasis === 'chain') {
+      const fundingGroups = paymentMethodGroups(
+        state.methods,
+        pieces.map((p) => ({ methodId: pieceMethodId(p, 'funding') || undefined, value: p.amount, item: p })),
+        t('report.comp.unassigned'),
+      );
+      const fundingNames = new Map(fundingGroups.map((x) => [x.id, x.name]));
+      const channelGroups = paymentMethodGroups(
+        state.methods,
+        pieces.filter((p) => !!p.fundingMethodId).map((p) => ({ methodId: p.methodId || undefined, value: p.amount, item: p })),
+        t('report.comp.unassigned'),
+      );
+      const channelNames = new Map(channelGroups.map((x) => [x.id, x.name]));
+      const merged = new Map<string, { path: [string, string, string]; labels: [string, string, string]; value: number }>();
+      for (const p of pieces) {
+        const from = pieceMethodId(p, 'funding') || '';
+        const via = p.fundingMethodId ? p.methodId || '' : DIRECT_KEY;
+        const k = `${from}\u0001${via}\u0001${p.sub.id}`;
+        const cur = merged.get(k);
+        if (cur) {
+          cur.value += p.amount;
+        } else {
+          merged.set(k, {
+            path: [from, via, p.sub.id],
+            labels: [
+              fundingNames.get(from) ?? t('report.comp.unassigned'),
+              via === DIRECT_KEY ? t('wallet.chain.direct') : (channelNames.get(via) ?? t('report.comp.unassigned')),
+              p.sub.name,
+            ],
+            value: p.amount,
+          });
+        }
+      }
+      const rows = [...merged.values()].filter((r) => r.value > 0.005).sort((a, b) => b.value - a.value);
+      return {
+        g: flowLevels(rows, vertical ? [4, 4, 5] : [6, 6, 10]),
+        subCatMap: cats,
+        chainDetails: rows,
+      };
+    }
     const groups = paymentMethodGroups(
       state.methods,
       pieces.map((p) => ({ methodId: pieceMethodId(p, effectiveBasis) || undefined, value: p.amount, item: p })),
@@ -48,11 +95,15 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
     const rows = netByItem(
       pieces.map((p) => ({ id: p.sub.id, from: pieceMethodId(p, effectiveBasis) || '', to: p.sub.category, value: p.amount, sub: p.sub })),
     );
-    return flowLevels(
-      rows.map((x) => ({ path: [x.from, x.to, x.id], labels: [names.get(x.from) ?? '', x.to, x.sub.name], value: x.value })),
-      [5, 6, 8],
-    );
-  }, [state.methods, pieces, effectiveBasis]);
+    return {
+      g: flowLevels(
+        rows.map((x) => ({ path: [x.from, x.to, x.id], labels: [names.get(x.from) ?? '', x.to, x.sub.name], value: x.value })),
+        [5, 6, 8],
+      ),
+      subCatMap: cats,
+      chainDetails: [] as Array<{ path: [string, string, string]; labels: [string, string, string]; value: number }>,
+    };
+  }, [state.methods, pieces, effectiveBasis, vertical]);
   // 缺汇率的部分没算进去：和构成卡一样在标题提示里说明
   const note = useMemo(() => totalNote(sumTotals(pieces.map((p) => p.partial))), [pieces]);
   // 换年份后原来悬停的节点可能已不在，不在就当没悬停
@@ -61,13 +112,12 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
   // 只有一张卡或一个分类时，构成卡已经说清楚了
   if (g.levels[0].length < 2 && g.levels[1].length < 2) return null;
 
-  const vertical = W > 0 && W < 560;
   const bar = 8;
   const gap = vertical ? 4 : 8;
   const labelW = Math.round(Math.min(150, Math.max(84, W * 0.18)));
   const cross = vertical ? [0, 168, 336] : [labelW, Math.round((labelW + W - labelW - bar) / 2), W - labelW - bar];
-  const horiz = vertical ? null : flowLayout(g, { barGap: gap });
-  const H = horiz ? horiz.height : 400;
+  const horiz = vertical ? null : flowLayout(g, { barGap: gap, labelGap: effectiveBasis === 'chain' ? 40 : 36 });
+  const H = horiz ? horiz.height + (effectiveBasis === 'chain' ? 14 : 0) : 396;
   const k = horiz ? horiz.k : Math.min(...g.levels.map((l) => (W - gap * (l.length - 1)) / g.total));
   const at =
     horiz?.nodes ??
@@ -104,14 +154,21 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
     into.set(key, o + r.w);
   }
   const label = (lv: number, nd: { key: string; label: string }) =>
-    nd.key.startsWith(OTHER) ? t('common.other') : lv === 1 ? nd.label || t('scope.uncategorized') : nd.label;
-  // 分类、订阅两层和所有带子都用所属分类的颜色；「其他」和跨分类合并的块用灰色
+    nd.key.startsWith(OTHER)
+      ? t('common.other')
+      : nd.key === DIRECT_KEY
+        ? t('wallet.chain.direct')
+        : lv === 1 && effectiveBasis !== 'chain'
+          ? nd.label || t('scope.uncategorized')
+          : nd.label;
+  // 分类视图下后两层用所属分类色；全景链路视图下资金卡与通道保持中性灰（不占色板），右侧订阅与流入订阅的丝带按所属分类着色
   const catOfNode = new Map<string, string | null>();
   for (const p of g.paths) {
     const k = p.path[2];
-    catOfNode.set(k, catOfNode.has(k) && catOfNode.get(k) !== p.path[1] ? null : p.path[1]);
+    const c = effectiveBasis === 'chain' ? (subCatMap.get(k) ?? null) : p.path[1];
+    catOfNode.set(k, catOfNode.has(k) && catOfNode.get(k) !== c ? null : c);
   }
-  const cat = (lv: number, key: string) => (lv === 0 ? null : lv === 1 ? key : (catOfNode.get(key) ?? null));
+  const cat = (lv: number, key: string) => (lv === 0 ? null : lv === 1 ? (effectiveBasis === 'chain' ? null : key) : (catOfNode.get(key) ?? null));
   const color = (c: string | null, step?: 7) => (c == null || c.startsWith(OTHER) ? 'var(--gray-9)' : catColor(c, step));
   const lit = (r: { level: number; from: string; to: string }) => !litPaths || litPaths.some((p) => p.path[r.level] === r.from && p.path[r.level + 1] === r.to);
   const path = (r: (typeof ribbons)[number]) => {
@@ -166,6 +223,7 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
                 setHover(null);
               }}
               options={[
+                ['chain', t('report.flow.basisChain')],
                 ['funding', t('report.flow.basisFunding')],
                 ['channel', t('report.flow.basisChannel')],
               ]}
@@ -209,7 +267,8 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
                     key={`${r.level}\u0001${r.from}\u0001${r.to}`}
                     d={path(r)}
                     style={{
-                      fill: color(r.level === 0 ? r.to : r.from, 7),
+                      fill:
+                        effectiveBasis === 'chain' ? color(r.level === 1 ? (catOfNode.get(r.to) ?? null) : null, 7) : color(r.level === 0 ? r.to : r.from, 7),
                       fillOpacity: on ? (hover ? 0.85 : 0.55) : 0.15,
                     }}
                     {...tipProps(() => `${label(r.level, from)} → ${label(r.level + 1, to)}\n${linkText(r)}`)}
@@ -239,7 +298,9 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
             {g.levels.map((_, lv) =>
               labels(lv).map(({ nd, c, len }) => {
                 const name = label(lv, nd);
-                if (vertical && len < 40) return null;
+                if (vertical && len < 48) return null;
+                // 窄屏宽度不足以放完整金额时省略数字，严禁把金额截断成 "-¥271..."；完整金额由下方明细列表呈现
+                const showNum = !vertical || len >= 62;
                 const style = vertical
                   ? { left: c, top: cross[lv] + bar + 4, width: Math.min(len + gap, 120) }
                   : lv === 0
@@ -253,7 +314,7 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
                     {...nodeProps(lv, nd.key, name, nd.value)}
                   >
                     <span className="flow-name">{name}</span>
-                    <span className="num">{asPct ? nodeShare(lv, nd.key, nd.value) : flow(-nd.value, base, { compact: true })}</span>
+                    {showNum && <span className="num">{asPct ? nodeShare(lv, nd.key, nd.value) : flow(-nd.value, base, { compact: true })}</span>}
                   </div>
                 );
               }),
@@ -261,6 +322,22 @@ export function FlowCard({ state, pieces, initialBasis }: { state: AppState; pie
           </>
         )}
       </div>
+      {vertical && effectiveBasis === 'chain' && chainDetails.length > 0 && (
+        <div className="flow-chain-list">
+          {chainDetails.map((row) => (
+            <div key={row.path.join('\u0001')} className="flow-chain-row">
+              <span className="flow-chain-dot" style={{ background: color(subCatMap.get(row.path[2]) ?? null) }} />
+              <span className="flow-chain-path">
+                <b>{row.labels[2]}</b>
+                <small>
+                  {row.labels[0]} → {row.labels[1]}
+                </small>
+              </span>
+              <span className="flow-chain-val num">{asPct ? `${Math.round((row.value / g.total) * 100)}%` : flow(-row.value, base, { compact: true })}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

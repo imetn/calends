@@ -187,8 +187,9 @@
     "title": "Aliran dana",
     "showPercent": "Tampilkan persentase",
     "showAmount": "Tampilkan jumlah",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "Kartu",
+    "basisChannel": "Kanal",
+    "basisChain": "Rantai"
   },
   "profile": {
     "title": "Komposisi pengeluaran",

@@ -194,8 +194,9 @@
     "title": "Money flow",
     "showPercent": "Show percentages",
     "showAmount": "Show amounts",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "Card",
+    "basisChannel": "Channel",
+    "basisChain": "Chain"
   },
   "profile": {
     "title": "Spending mix",

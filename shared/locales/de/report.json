@@ -194,8 +194,9 @@
     "title": "Geldfluss",
     "showPercent": "Prozente anzeigen",
     "showAmount": "Beträge anzeigen",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "Karte",
+    "basisChannel": "Kanal",
+    "basisChain": "Kette"
   },
   "profile": {
     "title": "Ausgabenmix",

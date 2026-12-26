@@ -187,8 +187,9 @@
     "title": "돈의 흐름",
     "showPercent": "비율로 보기",
     "showAmount": "금액으로 보기",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "결제 카드",
+    "basisChannel": "채널",
+    "basisChain": "전체"
   },
   "profile": {
     "title": "지출 구성 비교",

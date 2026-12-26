@@ -194,8 +194,9 @@
     "title": "Flux d'argent",
     "showPercent": "Afficher les pourcentages",
     "showAmount": "Afficher les montants",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "Carte",
+    "basisChannel": "Canal",
+    "basisChain": "Chaîne"
   },
   "profile": {
     "title": "Répartition des dépenses",

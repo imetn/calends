@@ -12732,8 +12732,62 @@ button.name-edit:focus-visible {
 .flow-label.m,
 .flow-label.v {
   text-shadow:
-    0 0 2px var(--card),
-    0 0 4px var(--card);
+    0 0 3px var(--card),
+    0 0 6px var(--card),
+    0 1px 2px var(--card);
+}
+.flow-label.m .num {
+  color: var(--label);
+  opacity: 0.78;
+}
+/* 移动端全景桑基图配套链路明细：保证窄屏不丢标签、不截断金额 */
+.flow-chain-list {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--sep);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flow-chain-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.flow-chain-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+.flow-chain-path {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.flow-chain-path b {
+  font-size: var(--fs-2);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-chain-path small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-chain-val {
+  font-size: var(--fs-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .flow-label.v {
   transform: translateX(-50%);
@@ -12905,6 +12959,10 @@ button.name-edit:focus-visible {
   flex: 0 0 auto;
   white-space: nowrap;
   padding-top: 2px;
+  align-items: center;
+}
+.cell:has(.proj-name) > .chev {
+  margin-top: 4px;
 }
 .cell:has(.proj-name) > .cell-r > * {
   white-space: nowrap;
@@ -12953,6 +13011,7 @@ button.name-edit:focus-visible {
 .dt-route-hist-row > span:first-child {
   white-space: nowrap;
   flex-shrink: 0;
+  min-width: 112px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -13191,4 +13250,331 @@ button.chain-via:hover {
     justify-content: space-between;
     text-align: left;
   }
+}
+
+/* 钱包「链路」交互式三列拓扑流图 */
+.chain-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.topo-card {
+  padding: 18px 20px 22px;
+}
+.topo-head {
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+.topo-insight {
+  margin: 5px 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  font-size: var(--fs-1);
+  color: var(--label-3);
+  line-height: 1.4;
+  min-height: 1.5em;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--duration) var(--ease);
+}
+.topo-insight.active {
+  color: var(--label-2);
+}
+.topo-insight-seg {
+  display: inline-flex;
+  align-items: center;
+}
+.topo-insight-seg + .topo-insight-seg::before {
+  content: '';
+  display: inline-block;
+  width: var(--hairline);
+  height: 11px;
+  margin: 0 9px;
+  background: var(--line);
+}
+.topo-insight-seg.strong {
+  color: var(--label);
+  font-weight: 600;
+}
+.topo-insight-seg.warn {
+  color: var(--orange-11);
+  font-weight: 600;
+}
+.topo-cols-head {
+  display: grid;
+  grid-template-columns: minmax(215px, 1.12fr) minmax(195px, 1fr) minmax(215px, 1.15fr);
+  column-gap: clamp(52px, 7.5vw, 100px);
+  padding: 0 2px 10px;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  color: var(--label-2);
+}
+.topo-cols-head.two-col {
+  grid-template-columns: minmax(240px, 1fr) minmax(240px, 1.1fr);
+}
+.topo-cols-head b {
+  font-weight: 600;
+  color: var(--label-3);
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.topo-stage {
+  position: relative;
+  min-height: 180px;
+}
+.topo-svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+.topo-edge-g {
+  transition: opacity var(--duration) var(--ease);
+}
+.topo-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(215px, 1.12fr) minmax(195px, 1fr) minmax(215px, 1.15fr);
+  column-gap: clamp(52px, 7.5vw, 100px);
+  align-items: start;
+}
+.topo-grid.two-col {
+  grid-template-columns: minmax(240px, 1fr) minmax(240px, 1.1fr);
+}
+.topo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.topo-col-subs {
+  gap: 7px;
+}
+.topo-node {
+  position: relative;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  color: var(--label);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    opacity var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease),
+    background var(--duration) var(--ease);
+}
+.topo-node:hover,
+.topo-node:focus-visible {
+  background: var(--hover);
+}
+.topo-node.dim {
+  opacity: 0.26;
+}
+.topo-node.lit {
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--node-c, var(--accent-9)),
+    0 0 0 1px var(--node-c, var(--accent-9));
+}
+.topo-card-node,
+.topo-ch-node {
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.topo-ch-node.alone {
+  background: var(--fill-1);
+}
+/* 拓扑图中列底部「直接刷卡」虚线中转枢纽：所有直刷虚线汇此再分叉，彻底避免横穿其他通道卡片 */
+.topo-direct-hub {
+  margin-top: 4px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fill-1);
+  box-shadow: none;
+  border: var(--hairline) dashed var(--line);
+  cursor: default;
+}
+.topo-direct-hub.lit {
+  border-color: var(--label-2);
+}
+.topo-direct-hub-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--fill-2);
+  color: var(--label-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.topo-direct-hub-name {
+  flex: 1;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  color: var(--label-2);
+}
+.topo-direct-hub-cnt {
+  font-size: var(--fs-1);
+  color: var(--label-3);
+  font-variant-numeric: tabular-nums;
+}
+.topo-node-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.topo-node-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.topo-node-id b {
+  font-size: var(--fs-2);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topo-node-id small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topo-act {
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+.topo-act:hover {
+  opacity: 1;
+}
+.topo-bind-btn {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-1);
+}
+.topo-node-nums {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.topo-amt {
+  font-size: var(--fs-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.topo-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  white-space: nowrap;
+}
+.topo-spill-pill {
+  font-size: var(--fs-1);
+  font-weight: 500;
+  color: var(--orange-11);
+  white-space: nowrap;
+}
+.topo-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.topo-meter {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  overflow: hidden;
+}
+.topo-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--node-c, var(--green-9));
+  transition: width var(--duration) var(--ease);
+}
+.topo-meter.warn > span {
+  background: var(--red-9);
+}
+.topo-meter.deplete > span {
+  background: var(--orange-9);
+}
+.topo-meter-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.topo-gap {
+  color: var(--orange-11);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.topo-spill-to {
+  color: var(--label-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topo-sub-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  min-height: 38px;
+}
+.topo-sub-node.direct {
+  background: var(--fill-1);
+}
+.topo-sub-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-2);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topo-hist-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  color: var(--label-2);
+  flex-shrink: 0;
+}
+.topo-sub-price {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }

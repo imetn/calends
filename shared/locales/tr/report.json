@@ -191,8 +191,9 @@
     "title": "Para akışı",
     "showPercent": "Yüzdeleri göster",
     "showAmount": "Tutarları göster",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "Kart",
+    "basisChannel": "Kanal",
+    "basisChain": "Zincir"
   },
   "profile": {
     "title": "Harcama dağılımı",

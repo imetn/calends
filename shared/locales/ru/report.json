@@ -204,8 +204,9 @@
     "title": "Движение денег",
     "showPercent": "Показать проценты",
     "showAmount": "Показать суммы",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "Карта",
+    "basisChannel": "Канал",
+    "basisChain": "Цепочка"
   },
   "profile": {
     "title": "Структура расходов",

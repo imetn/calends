@@ -187,8 +187,9 @@
     "title": "Dòng tiền",
     "showPercent": "Hiển thị phần trăm",
     "showAmount": "Hiển thị số tiền",
-    "basisFunding": "By funding card",
-    "basisChannel": "By channel"
+    "basisFunding": "Thẻ nguồn",
+    "basisChannel": "Kênh",
+    "basisChain": "Chuỗi"
   },
   "profile": {
     "title": "Cơ cấu chi tiêu",
