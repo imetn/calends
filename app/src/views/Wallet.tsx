@@ -1,15 +1,17 @@
 import { missingMethods } from '../../../shared/payment-methods.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
-import { formatTotal, sumTotals, totalNote } from '../../../shared/fx-total.ts';
+import { formatTotal, scaleTotal, sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { copyParts } from '../components/copy.tsx';
 import { CARD_KINDS, CardFace, faceClass } from '../components/PayCardFace.tsx';
+import { DetailHead, DetailSheet, Panel } from '../components/DetailKit.tsx';
 import { base } from '../base.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   activePhases,
   addDays,
+  chargeShort,
   currentPhase,
   currentPrice,
   cycleLabel,
@@ -17,10 +19,12 @@ import {
   effectiveStatus,
   monthlyTotal,
   monthlyTotalByBasis,
+  nextCharge,
   editedBalance,
   liveExpiry,
   runwayFor,
   runwaysFor,
+  shortWithin,
   uid,
   type Runway,
   isStopped,
@@ -43,12 +47,13 @@ import {
 } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { EmptyState } from '../components/EmptyGraphic.tsx';
-import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
+import { IconButton, Cell, Group, Metric, MetricCards, Toolbar } from '../components/ui.tsx';
 import { ClearablePreview, LinkInput, NoteInput, NumInput, MoneyInput, Seg, Toggle } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
-import { MethodMark, NetworkMark, SubIcon } from '../components/marks.tsx';
-import { bankOf, brandOf, domainOf, KIND_BG, KIND_LABEL, liveSubs, methodName, NETWORKS } from '../derive.ts';
+import { ArrowRight, CircleAlert } from '../components/ui-icons.tsx';
+import { MethodMark, NetworkMark, PayBadge, RegionTag, SubIcon } from '../components/marks.tsx';
+import { bankOf, brandOf, domainOf, KIND_BG, KIND_LABEL, liveSubs, methodName, methodRegion, NETWORKS } from '../derive.ts';
 import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, saveSubsBatch, today } from '../store.ts';
 import { rerouteSubs } from '../../../shared/phases.ts';
 import { run } from '../toast.ts';
@@ -78,13 +83,14 @@ import {
   rerouteChannel,
   resolveDefaultRoute,
   routeHops,
-  routeLabel,
   routeStops,
   routeUsesMethod,
   stopLabel,
   sourceOptions,
   subPocketsOf,
   terminalFundingId,
+  unbreakable,
+  type LayerLink,
 } from '../../../shared/payment-chain.ts';
 import { go } from '../router.ts';
 import { FlowMap, type FlowItem } from './wallet/FlowMap.tsx';
@@ -98,7 +104,21 @@ import { t } from '../../../shared/i18n.ts';
 import { tx } from '../i18n.ts';
 import { useMoneyPair } from '../components/MoneyPair.tsx';
 
-function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: string; state: AppState; flat?: boolean; detailsOnly?: boolean }) {
+function RunwayCard({
+  r,
+  today,
+  state,
+  flat,
+  detailsOnly,
+  bare,
+}: {
+  r: Runway;
+  today: string;
+  state: AppState;
+  flat?: boolean;
+  detailsOnly?: boolean;
+  bare?: boolean;
+}) {
   // 大字 / 小字金额跟随显示货币设置
   const pair = useMoneyPair(state);
   const m = r.method;
@@ -110,27 +130,29 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
   const bal = pair(r.current, m.currency, { plain: true });
   const body = (
     <div className="runway">
-      <div className="rw-top">
-        <MethodMark m={m} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600 }}>{methodLabel(state.methods, { ...m, last4: undefined })}</div>
-          {!detailsOnly && !(r.monthlyDrain <= 0 && r.depletesOn) && (
-            <div className="muted" style={{ fontSize: 'var(--fs-1)' }}>
-              {t('wallet.runway.drain', { amount: formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }) })}
-            </div>
-          )}
-        </div>
-        {!detailsOnly && (
-          <div style={{ textAlign: 'right' }}>
-            <div className="rw-bal">{r.partial.current.incomplete ? formatTotal(r.partial.current, m.currency) : bal.main}</div>
-            {!r.partial.current.incomplete && bal.alt && (
-              <div className="soft" style={{ fontSize: 'var(--fs-1)' }}>
-                {bal.alt}
+      {!bare && (
+        <div className="rw-top">
+          <MethodMark m={m} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 600 }}>{methodLabel(state.methods, { ...m, last4: undefined })}</div>
+            {!detailsOnly && !(r.monthlyDrain <= 0 && r.depletesOn) && (
+              <div className="muted" style={{ fontSize: 'var(--fs-1)' }}>
+                {t('wallet.runway.drain', { amount: formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }) })}
               </div>
             )}
           </div>
-        )}
-      </div>
+          {!detailsOnly && (
+            <div style={{ textAlign: 'right' }}>
+              <div className="rw-bal">{r.partial.current.incomplete ? formatTotal(r.partial.current, m.currency) : bal.main}</div>
+              {!r.partial.current.incomplete && bal.alt && (
+                <div className="soft" style={{ fontSize: 'var(--fs-1)' }}>
+                  {bal.alt}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <div className={`rw-track ${tone}`}>
         <span style={{ width: `${pct}%` }} />
       </div>
@@ -533,13 +555,14 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
             today={today}
             runway={runways.get(m.id)}
             runways={runways}
+            links={links}
             boundBy={[...links].flatMap(([id, list]) =>
               list.some(({ stop }) => stop.method.id === m.id || stop.pocket?.id === m.id) ? (state.methods.find((x) => x.id === id) ?? []) : [],
             )}
             onClose={popOpen}
             onEdit={() => setEdit(m)}
             onAddPocket={(preset) => setEdit(preset)}
-            onTopup={(current) => setTopup({ m, current })}
+            onTopup={(target, current) => setTopup({ m: target, current })}
             onReroute={() => setReroute(m)}
             onOpenMethod={pushOpen}
             onOpen={(s) => {
@@ -556,12 +579,121 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
   );
 }
 
-/** 渠道平时从哪里扣款；没设默认来源时为空 */
-function sourceLabel(methods: PaymentMethod[], m: PaymentMethod): string | undefined {
-  const { viaMethodId, fundingMethodId } = resolveDefaultRoute(methods, m.id);
-  const own = subPocketsOf(methods, m.id).find((p) => p.id === fundingMethodId);
-  if (own) return own.name;
-  return fundingMethodId ? routeLabel(methods, { methodId: viaMethodId ?? fundingMethodId, fundingMethodId }) : undefined;
+/** 供订阅详情等弹窗按需叠开账户详情或充值弹窗，共用同一套下钻栈与编辑器 */
+export function MethodSheetHost({
+  initialMethodId,
+  initialTopup,
+  state,
+  today,
+  onOpenSub,
+  onClose,
+}: {
+  initialMethodId?: string;
+  initialTopup?: { m: PaymentMethod; current: number };
+  state: AppState;
+  today: string;
+  onOpenSub?: (s: Subscription) => void;
+  onClose: () => void;
+}) {
+  const [openStack, setOpenStack] = useState<string[]>(() => (initialMethodId ? [initialMethodId] : []));
+  const [edit, setEdit] = useState<PaymentMethod | null>(null);
+  const [topup, setTopup] = useState<{ m: PaymentMethod; current: number } | null>(() => initialTopup ?? null);
+  const [reroute, setReroute] = useState<PaymentMethod | null>(null);
+  const live = useMemo(() => liveSubs(state, today), [state, today]);
+  const runways = useMemo(() => runwaysFor(state, today), [state, today]);
+  const routes = useMemo(() => live.flatMap((sub) => payingViews(sub, state, today).map((view) => paymentRouteAt(view, today))), [live, state, today]);
+  const links = useMemo(() => layerLinks(state.methods, routes), [state.methods, routes]);
+  const pushOpen = (id: string) => setOpenStack((prev) => (prev.at(-1) === id ? prev : [...prev.filter((x) => x !== id), id]));
+  const popOpen = () => {
+    setOpenStack((prev) => {
+      const next = prev.slice(0, -1);
+      if (next.length === 0) queueMicrotask(onClose);
+      return next;
+    });
+  };
+  return (
+    <>
+      {openStack
+        .map((id) => state.methods.find((m) => m.id === id))
+        .filter((m): m is PaymentMethod => !!m)
+        .map((m) => (
+          <MethodSheet
+            key={m.id}
+            m={m}
+            state={state}
+            today={today}
+            runway={runways.get(m.id)}
+            runways={runways}
+            links={links}
+            boundBy={[...links].flatMap(([id, list]) =>
+              list.some(({ stop }) => stop.method.id === m.id || stop.pocket?.id === m.id) ? (state.methods.find((x) => x.id === id) ?? []) : [],
+            )}
+            onClose={popOpen}
+            onEdit={() => setEdit(m)}
+            onAddPocket={(preset) => setEdit(preset)}
+            onTopup={(target, current) => setTopup({ m: target, current })}
+            onReroute={() => setReroute(m)}
+            onOpenMethod={pushOpen}
+            onOpen={(s) => {
+              setOpenStack([]);
+              onClose();
+              onOpenSub?.(s);
+            }}
+          />
+        ))}
+      {edit && <MethodEditor m={edit} state={state} onClose={() => setEdit(null)} />}
+      {topup && (
+        <TopupSheet
+          m={topup.m}
+          current={topup.current}
+          today={today}
+          onClose={() => {
+            setTopup(null);
+            if (openStack.length === 0) onClose();
+          }}
+        />
+      )}
+      {reroute && <RerouteSheet source={reroute} state={state} today={today} onClose={() => setReroute(null)} />}
+    </>
+  );
+}
+
+/** 详情头部的小按钮，与订阅详情的 .dt-act 共用同一套响应式收缩规则 */
+function SheetAct({
+  icon,
+  label,
+  onClick,
+  href,
+  round,
+  primary,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  round?: boolean;
+  primary?: boolean;
+}) {
+  const inner = (
+    <>
+      <i className="dt-act-i">{icon}</i>
+      <span className="dt-act-l">{label}</span>
+    </>
+  );
+  const cls = `${round ? 'icon-btn dt-round' : 'btn dt-act'} ${primary ? 'primary' : ''}`;
+  return href ? (
+    <a className={cls} href={href} target="_blank" rel="noreferrer" title={label} aria-label={label}>
+      {inner}
+    </a>
+  ) : round ? (
+    <IconButton className="dt-round" onClick={onClick} title={label} aria-label={label}>
+      {inner}
+    </IconButton>
+  ) : (
+    <button type="button" className={cls} onClick={onClick} title={label} aria-label={label}>
+      {inner}
+    </button>
+  );
 }
 
 function MethodSheet({
@@ -570,6 +702,7 @@ function MethodSheet({
   today,
   runway,
   runways,
+  links,
   boundBy,
   onClose,
   onEdit,
@@ -584,66 +717,288 @@ function MethodSheet({
   today: string;
   runway?: Runway;
   runways: Map<string, Runway>;
+  links: Map<string, LayerLink<PaymentMethod>[]>;
   /** 后一层里绑着它的钱包和商城 */
   boundBy: PaymentMethod[];
   onClose: () => void;
   onEdit: () => void;
   onAddPocket: (preset: PaymentMethod) => void;
-  onTopup: (current: number) => void;
+  onTopup: (target: PaymentMethod, current: number) => void;
   onReroute: () => void;
   onOpenMethod: (id: string) => void;
   onOpen: (s: Subscription) => void;
 }) {
+  const pair = useMoneyPair(state);
+  const baseCcy = state.settings.baseCurrency;
   const r = runway ?? runwayFor(m, state, today);
   const parent = parentWalletOf(state.methods, m);
   const pockets = subPocketsOf(state.methods, m.id);
   const ids = accountIds(state.methods, m);
+  const layer = layerOf(m);
+  const region = methodRegion(m);
   const canBalance = isStoredBalancePool(m) && pockets.length === 0;
   // 关联订阅：还在用的（含买断）在前，已退订、被停用的排到后面；同组内保持原有顺序
   const stopped = (s: Subscription) => isStopped(effectiveStatus(bundleView(s, state.subscriptions), today));
   const routeOf = (s: Subscription) => paymentRouteAt(currentPhase(bundleView(s, state.subscriptions), today), today);
   const subs = state.subscriptions.filter((s) => touches(routeOf(s), ids)).sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
-  const liveCount = liveSubs(state, today).filter((s) => payingViews(s, state, today).some((v) => touches(paymentRouteAt(v, today), ids))).length;
-  const from = canHaveDefaultFunding(m) ? sourceLabel(state.methods, m) : undefined;
+  const live = liveSubs(state, today).filter((s) => !s.proxy);
+  const touchedViews = live.flatMap((sub) =>
+    payingViews(sub, state, today)
+      .map((view) => ({ sub, view, route: paymentRouteAt(view, today) }))
+      .filter((x) => touches(x.route, ids)),
+  );
+  const liveCount = new Set(touchedViews.map((x) => x.sub.id)).size;
+  const directSubs = new Set(touchedViews.filter((x) => routeStops(state.methods, x.route).length <= 1).map((x) => x.sub.id)).size;
+  const viaSubs = Math.max(0, liveCount - directSubs);
+  const allPays = touchedViews.length > 0 && touchedViews.every((x) => ids.has(terminalFundingId(x.route) ?? ''));
+  const monthlyInMethod =
+    allPays && !isChannelMethod(m)
+      ? sumTotals(live.map((s) => monthlyTotalByBasis(state, s, today, m.id, 'funding', false, m.currency)))
+      : sumTotals(touchedViews.map((x) => monthlyTotal(state, x.view, today, undefined, false, m.currency)));
+  const monthlyInBase = sumTotals(touchedViews.map((x) => monthlyTotal(state, x.view, today)));
+  const ledgerTotalBase = sumTotals(live.map((s) => monthlyTotal(state, bundleView(s, state.subscriptions), today)));
+  const sharePct =
+    !monthlyInBase.incomplete && !ledgerTotalBase.incomplete && ledgerTotalBase.value > 0 && monthlyInBase.value > 0
+      ? Math.round((monthlyInBase.value / ledgerTotalBase.value) * 100)
+      : undefined;
+  const nextDue = touchedViews
+    .map((x) => {
+      const date = nextCharge(x.view, today);
+      return date ? { date, sub: x.sub, price: currentPrice(x.view, today), currency: x.view.currency } : undefined;
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
   const fallback = parent && m.defaultFundingId ? state.methods.find((x) => x.id === m.defaultFundingId) : undefined;
   const showPocketsGroup = !parent && (pockets.length > 0 || isWalletContainerKind(m.kind));
   const missingPresets = showPocketsGroup
     ? walletPocketPresets(m.kind).filter((p) => !pockets.some((ex) => ex.name.toLowerCase() === p.name.toLowerCase()))
     : [];
   const ro = !!state.readonly;
-  const live = liveSubs(state, today).filter((s) => !s.proxy);
   const pays = (s: Subscription) => paysFrom(routeOf(s), ids, runways);
+
+  // 钱包子资金池的余额汇总（全部与钱包同币种时展示在指标卡）
+  const pocketRunways = pockets.map((p) => ({ p, r: runways.get(p.id) })).filter((x): x is { p: PaymentMethod; r: Runway } => !!x.r);
+  const samePocketCcy = pocketRunways.length > 0 && pocketRunways.every((x) => x.p.currency === m.currency);
+  const pocketBalanceTotal = samePocketCcy ? sumTotals(pocketRunways.map((x) => x.r.partial.current)) : undefined;
+
+  // 支付链路：主干只画真正的主扣款上游（不把余额不够时的兜底卡画成「给余额充值」的上游箭头）；兜底卡单独画在底部旁支里
+  const upstreamItems: Array<{ id: string; method: PaymentMethod; pocket?: PaymentMethod }> = [];
+  const seenUp = new Set<string>();
+  const addUp = (method: PaymentMethod, pocket?: PaymentMethod) => {
+    const id = pocket?.id ?? method.id;
+    if (id === m.id || (!parent && method.id === m.id) || seenUp.has(id)) return;
+    seenUp.add(id);
+    upstreamItems.push({ id, method, pocket });
+  };
+  const fallbackCards: PaymentMethod[] = [];
+  const seenFb = new Set<string>();
+  const addFb = (card: PaymentMethod | undefined) => {
+    if (!card || card.id === m.id || seenFb.has(card.id)) return;
+    seenFb.add(card.id);
+    fallbackCards.push(card);
+  };
+  if (parent) {
+    addFb(fallback);
+  } else if (canHaveDefaultFunding(m)) {
+    const defStops = routeStops(state.methods, resolveDefaultRoute(state.methods, m.id));
+    for (const s of defStops.slice(1).reverse()) {
+      addUp(s.method, s.pocket);
+      if (s.pocket?.defaultFundingId) addFb(state.methods.find((x) => x.id === s.pocket!.defaultFundingId));
+    }
+    for (const { stop } of links.get(m.id) ?? []) addUp(stop.method, stop.pocket);
+    for (const p of pockets) {
+      if (p.defaultFundingId) addFb(state.methods.find((x) => x.id === p.defaultFundingId));
+    }
+  }
+  const hasUpstreamCol = !parent && (upstreamItems.length > 0 || (layer === 'store' && !r) || (layer === 'wallet' && !r && pockets.length === 0));
+  const showChain = hasUpstreamCol || boundBy.length > 0 || fallbackCards.length > 0;
+  const boundStat = (target: PaymentMethod) => {
+    const tIds = accountIds(state.methods, target);
+    const used = touchedViews.filter((x) => touches(x.route, tIds));
+    return {
+      count: new Set(used.map((x) => x.sub.id)).size,
+      monthly: sumTotals(used.map((x) => monthlyTotal(state, x.view, today, undefined, false, target.currency))),
+    };
+  };
+
+  // 指标卡数据：直接传数组给 MetricCards（不套 Fragment），确保 data-count 准确，手机端按 2×2 排布
+  const expiry = r ? liveExpiry(m, today) : undefined;
+  const balDisplay = r ? pair(r.current, m.currency, { plain: true }) : undefined;
+  const targetDeplete = r?.depletesToMethodId ? state.methods.find((x) => x.id === r.depletesToMethodId) : undefined;
+  const short30 = r?.shortfall ? shortWithin(r, today, Math.max(30, m.lowRunwayDays ?? 0)) : 0;
+  const showMetrics = !!r || liveCount > 0 || !!pocketBalanceTotal;
+  const monthlyNote = copyParts(
+    [
+      sharePct != null && sharePct > 0 ? t('wallet.flow.share', { pct: sharePct }) : '',
+      m.currency !== baseCcy && !monthlyInBase.incomplete && monthlyInBase.value > 0
+        ? `≈ ${formatTotal(monthlyInBase, baseCcy, { direction: -1, compact: true })}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  );
+  const breakdownNote =
+    directSubs > 0 && viaSubs > 0
+      ? t('wallet.sheet.directVia', { direct: directSubs, via: viaSubs })
+      : directSubs > 0
+        ? t('wallet.sheet.allDirect')
+        : viaSubs > 0
+          ? t('wallet.sheet.allVia')
+          : undefined;
+  const runwayDepleteNote =
+    r?.depletesOn && targetDeplete
+      ? r.depletesMode === 'whole' && r.depletesCharge
+        ? t('wallet.runway.skipsWholeShort', {
+            date: cnDateAuto(r.depletesOn, today),
+            name: r.depletesCharge.sub.name,
+            card: targetDeplete.name,
+          })
+        : t('wallet.runway.depletesShort', { date: cnDateAuto(r.depletesOn, today), card: targetDeplete.name })
+      : undefined;
+  const metricCells = r
+    ? [
+        <Metric
+          key="bal"
+          label={t('wallet.card.balance')}
+          value={r.partial.current.incomplete ? formatTotal(r.partial.current, m.currency) : balDisplay!.main}
+          valueClassName={r.shortfall ? 'loss' : undefined}
+          note={
+            copyParts(
+              [
+                !r.partial.current.incomplete && balDisplay?.alt ? balDisplay.alt : '',
+                expiry ? `${t('wallet.editor.expires')} ${cnDateAuto(expiry, today)}` : '',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            ) || undefined
+          }
+        />,
+        <Metric
+          key="mo"
+          label={t('wallet.card.monthlySpend')}
+          value={<FxAmount total={r.monthlyDrain > 0 ? r.partial.monthlyDrain : monthlyInMethod} direction={-1} ccy={m.currency} />}
+          note={monthlyNote || undefined}
+        />,
+        <Metric
+          key="rw"
+          label={t('wallet.sheet.runway')}
+          value={
+            r.incomplete
+              ? '—'
+              : r.shortfall
+                ? r.coveredCharges === 0
+                  ? t('wallet.card.low')
+                  : t('wallet.card.periodsLeft', { count: r.coveredCharges })
+                : r.depletesOn && targetDeplete
+                  ? r.coveredCharges
+                    ? t('wallet.card.periodsLeft', { count: r.coveredCharges })
+                    : cnDateAuto(r.depletesOn, today)
+                  : r.monthlyDrain > 0
+                    ? t('wallet.card.enough')
+                    : t('wallet.card.noCharges')
+          }
+          valueClassName={
+            r.incomplete ? undefined : r.shortfall ? (r.coveredCharges === 0 ? 'loss' : 'warn') : !r.depletesOn && r.monthlyDrain > 0 ? 'gain' : undefined
+          }
+          note={
+            r.incomplete
+              ? totalNote(r.partial.topUp12m)
+              : r.shortfall
+                ? short30 > 0
+                  ? t('wallet.flow.need', { amount: money(short30, m.currency, { compact: true }) })
+                  : cnDateAuto(r.shortfall.date, today)
+                : runwayDepleteNote
+                  ? runwayDepleteNote
+                  : r.monthlyDrain > 0
+                    ? t('wallet.runway.periods', { count: r.coveredCharges })
+                    : undefined
+          }
+        />,
+        nextDue ? (
+          <Metric
+            key="next"
+            label={t('detail.ev.next')}
+            value={<span className="wm-nowrap">{cnDateAuto(nextDue.date, today)}</span>}
+            note={copyParts([nextDue.sub.name, money(nextDue.price, nextDue.currency)].join('\n'))}
+          />
+        ) : (
+          <Metric key="subs" label={t('wallet.flow.subs')} value={t('wallet.card.subs', { count: liveCount })} note={breakdownNote} />
+        ),
+      ]
+    : [
+        <Metric
+          key="mo"
+          label={allPays ? t('wallet.card.monthlySpend') : t('wallet.sheet.monthlyThrough')}
+          value={<FxAmount total={monthlyInMethod} direction={-1} ccy={m.currency} />}
+          note={monthlyNote || undefined}
+        />,
+        pocketBalanceTotal ? (
+          <Metric
+            key="pbal"
+            label={t('wallet.sheet.pocketBalance')}
+            value={formatTotal(pocketBalanceTotal, m.currency, { compact: true })}
+            note={pocketRunways.map((x) => x.p.name).join(' / ')}
+          />
+        ) : !monthlyInMethod.incomplete && monthlyInMethod.value > 0 ? (
+          <Metric
+            key="yr"
+            label={t('wallet.sheet.yearlyEst')}
+            value={<FxAmount total={scaleTotal(monthlyInMethod, 12)} direction={-1} ccy={m.currency} />}
+            note={
+              m.currency !== baseCcy && !monthlyInBase.incomplete && monthlyInBase.value > 0
+                ? `≈ ${formatTotal(scaleTotal(monthlyInBase, 12), baseCcy, { direction: -1, compact: true })}`
+                : undefined
+            }
+          />
+        ) : null,
+        nextDue ? (
+          <Metric
+            key="next"
+            label={t('detail.ev.next')}
+            value={<span className="wm-nowrap">{cnDateAuto(nextDue.date, today)}</span>}
+            note={copyParts([nextDue.sub.name, money(nextDue.price, nextDue.currency)].join('\n'))}
+          />
+        ) : null,
+        <Metric key="subs" label={t('wallet.flow.subs')} value={t('wallet.card.subs', { count: liveCount })} note={breakdownNote} />,
+      ].filter(Boolean);
+  const anyStoredPocket = !ro && pockets.some((p) => isStoredBalancePool(p));
+
   const linked = (s: Subscription) => {
     const vs = bundleView(s, state.subscriptions);
     const cur = currentPhase(vs, today);
-    const stops = routeStops(state.methods, routeOf(s)).map(stopLabel);
-    const own = stops.join(' › ') === methodLabel(state.methods, m);
+    const route = routeOf(s);
+    const stops = routeStops(state.methods, route);
+    const own = stops.map(stopLabel).join(' › ') === methodLabel(state.methods, m);
+    const isEnd = stopped(s);
+    const st = effectiveStatus(vs, today);
+    const due = !isEnd ? nextCharge(cur, today) : undefined;
+    const isShort = !isEnd && chargeShort(r, s.id, due);
+    const methodM = state.methods.find((x) => x.id === route.methodId);
+    const viaM = state.methods.find((x) => x.id === route.viaMethodId);
+    const fundingM = state.methods.find((x) => x.id === route.fundingMethodId);
     return (
-      <Cell
-        key={s.id}
-        label={
-          <span className="row" style={{ opacity: stopped(s) ? 0.45 : 1 }}>
-            <SubIcon sub={s} size={28} />
-            {/* 直接用它付的不用再说；还经过别处的写出整条路径，换行只在两站之间 */}
-            <span className="proj-name wide">
-              {s.name}
-              {!own && (
-                <small className="route-stops">
-                  {stops.map((name, i) => (
-                    <span key={name}>
-                      {i > 0 && '› '}
-                      {name.replace('•••• ', '••••\u00a0')}
-                    </span>
-                  ))}
-                </small>
-              )}
-            </span>
+      <button key={s.id} type="button" className={`wm-sub-row ${isEnd ? 'stopped' : ''}`} onClick={() => onOpen(s)}>
+        <SubIcon sub={s} size={32} />
+        <span className="wm-sub-main">
+          <span className="wm-sub-top">
+            <b>{s.name}</b>
+            {isShort && <span className="dt-badge bad">{t('wallet.card.low')}</span>}
+            {isEnd && <span className="dt-badge">{t(`list.status.${st}`)}</span>}
+            {!isEnd && st === 'ending' && <span className="dt-badge warn">{t('list.status.ending')}</span>}
           </span>
-        }
-        onClick={() => onOpen(s)}
-      >
-        {money(currentPrice(vs, today), cur.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(cur.cycle)}
-      </Cell>
+          {(!own || due) && (
+            <span className="wm-sub-meta">
+              {!own && methodM && <PayBadge m={methodM} via={viaM} funding={fundingM} />}
+              {due && <small>{cnDateAuto(due, today)}</small>}
+            </span>
+          )}
+        </span>
+        <span className="wm-sub-price">
+          <b>{money(currentPrice(vs, today), cur.currency)}</b>
+          <small>{cycleLabel(cur.cycle)}</small>
+        </span>
+        <Icon name="right" size={14} className="wm-row-go" />
+      </button>
     );
   };
   const startPresetPocket = (preset?: PocketPreset) => {
@@ -659,109 +1014,315 @@ function MethodSheet({
       ...(migrateBal != null ? { balance: migrateBal, balanceAsOf: m.balanceAsOf ?? today } : {}),
     });
   };
+  const titleText = methodLabel(state.methods, { ...m, last4: undefined });
+
   return (
-    <Sheet
-      narrow
-      title={methodLabel(state.methods, { ...m, last4: undefined })}
-      onClose={onClose}
-      actions={
-        !ro && (
-          <>
-            {liveCount > 0 && state.methods.length > 1 && (
-              <IconButton onClick={onReroute} title={t('wallet.rebind.title')} aria-label={t('wallet.rebind.title')}>
-                <Icon name="swap" />
-              </IconButton>
-            )}
-            <IconButton onClick={onEdit} title={t('wallet.sheet.edit')} aria-label={t('wallet.sheet.edit')}>
-              <Icon name="edit" />
-            </IconButton>
-            {m.url && !BALANCE_KINDS.includes(m.kind) && (
-              <a className="icon-btn" href={m.url} target="_blank" rel="noreferrer" title={t('wallet.sheet.site')} aria-label={t('wallet.sheet.site')}>
-                <Icon name="link" />
-              </a>
-            )}
-            {(r || canBalance) && (
-              <IconButton
-                className="accent"
-                onClick={() => onTopup(r?.current ?? 0)}
-                title={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
-                aria-label={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
-              >
-                <Icon name="plus" />
-              </IconButton>
-            )}
-          </>
-        )
-      }
-    >
-      <div className="stack" style={{ gap: 18 }}>
-        {r && (
-          <div className="card">
-            <RunwayCard r={r} today={today} state={state} flat />
-          </div>
-        )}
-        {r && liveExpiry(m, today) && (
-          <Group>
-            <Cell label={t('wallet.editor.expires')}>{cnDateAuto(m.balanceExpires!, today)}</Cell>
-            {r.expiring && <Cell label={t('wallet.sheet.forfeit')}>{money(r.expiring.amount, m.currency, { compact: true })}</Cell>}
-          </Group>
-        )}
-        {(parent || from) && (
-          <Group>
-            {parent && (
-              <Cell label={t('wallet.pocket.parent')} onClick={() => onOpenMethod(parent.id)}>
-                <span className="row">
-                  <MethodMark m={parent} size={20} flag={false} />
-                  {parent.name}
+    <DetailSheet label={titleText} onClose={onClose}>
+      <div className="dt wm-detail">
+        <DetailHead
+          icon={<MethodMark m={m} size={48} flag={false} />}
+          title={unbreakable(titleText)}
+          badge={
+            <>
+              <span className="dt-badge">
+                {parent ? t(isCreditPool(m) ? 'wallet.pocket.roleCredit' : 'wallet.pocket.roleStored') : t(`wallet.layer.${layer}`)}
+              </span>
+              {r?.shortfall && (
+                <span className="dt-badge dot bad">
+                  <i />
+                  {t('wallet.card.low')}
                 </span>
-              </Cell>
-            )}
-            {fallback ? (
-              <Cell label={t('wallet.pocket.fallback')} onClick={() => onOpenMethod(fallback.id)}>
-                {methodLabel(state.methods, fallback)}
-              </Cell>
-            ) : (
-              from && (
-                <Cell label={t('editor.field.source')} onClick={() => onOpenMethod(m.defaultFundingId!)}>
-                  {from}
-                </Cell>
-              )
-            )}
-          </Group>
-        )}
-        {showPocketsGroup && (pockets.length > 0 || !ro) && (
-          <Group title={t('wallet.pocket.group')} foot={pockets.length === 0 ? t('wallet.pocket.emptyHint') : undefined}>
-            {pockets.map((p) => {
-              const pr = runways.get(p.id);
-              const next = p.defaultFundingId ? state.methods.find((x) => x.id === p.defaultFundingId) : undefined;
-              return (
-                <Cell
-                  key={p.id}
-                  label={p.name}
-                  sub={
-                    next
-                      ? t('wallet.pocket.fallbackHint', { card: methodLabel(state.methods, next).replace('•••• ', '••••\u00a0') })
-                      : isCreditPool(p)
-                        ? t('wallet.pocket.roleCredit')
-                        : undefined
-                  }
-                  onClick={() => onOpenMethod(p.id)}
-                >
-                  {pr ? (
-                    <b>{formatTotal(pr.partial.current, p.currency, { compact: true })}</b>
-                  ) : (
-                    <FxAmount
-                      total={sumTotals(live.map((s) => monthlyTotalByBasis(state, s, today, p.id, 'funding', false, p.currency)))}
-                      direction={-1}
-                      ccy={p.currency}
-                    />
+              )}
+            </>
+          }
+          meta={
+            <>
+              {parent && (
+                <button type="button" className="dt-link wm-parent-link" onClick={() => onOpenMethod(parent.id)}>
+                  {parent.name} ›
+                </button>
+              )}
+              {m.name.trim() !== KIND_LABEL[m.kind] && !parent && <span>{KIND_LABEL[m.kind]}</span>}
+              <b>{m.currency}</b>
+              {m.last4 && <b>•••• {m.last4}</b>}
+              {m.network && <NetworkMark network={m.network} height={15} />}
+              {region && <RegionTag cc={region} />}
+              {m.cashback ? <span className="dt-badge ok">{t('wallet.card.cashback', { pct: m.cashback })}</span> : null}
+              {m.kind === 'phone' && m.phone && <span>{m.phone}</span>}
+            </>
+          }
+          actions={
+            !ro && (
+              <>
+                {liveCount > 0 && state.methods.length > 1 && (
+                  <SheetAct icon={<Icon name="swap" size={15} />} label={t('wallet.rebind.title')} onClick={onReroute} />
+                )}
+                {m.url && !BALANCE_KINDS.includes(m.kind) && (
+                  <SheetAct round icon={<Icon name="link" size={15} />} label={t('wallet.sheet.site')} href={m.url} />
+                )}
+                <SheetAct primary={!r?.shortfall} icon={<Icon name="edit" size={15} />} label={t('wallet.sheet.edit')} onClick={onEdit} />
+                {(r || canBalance) && (
+                  <SheetAct
+                    primary={!!r?.shortfall}
+                    icon={<Icon name="plus" size={15} />}
+                    label={r ? t('wallet.sheet.goTopup') : t('wallet.sheet.setBalance')}
+                    onClick={() => onTopup(m, r?.current ?? 0)}
+                  />
+                )}
+              </>
+            )
+          }
+          onClose={onClose}
+        />
+
+        <div className="dt-body dt-flow">
+          {showMetrics && (
+            <Panel className="dt-metrics metric-stack">
+              <MetricCards inline>{metricCells}</MetricCards>
+            </Panel>
+          )}
+
+          {r && (
+            <Panel
+              title={t('wallet.runwayGroup')}
+              aside={
+                !ro && (
+                  <button type="button" className="dt-link" onClick={() => onTopup(m, r.current)}>
+                    {t('wallet.sheet.topup')} ›
+                  </button>
+                )
+              }
+            >
+              <RunwayCard r={r} today={today} state={state} flat detailsOnly bare />
+              {expiry && (
+                <div className="wm-expiry-row">
+                  <span>
+                    {t('wallet.editor.expires')} <b>{cnDateAuto(expiry, today)}</b>
+                  </span>
+                  {r.expiring && (
+                    <span className="wm-expiry-forfeit">
+                      {t('wallet.sheet.forfeit')} <b>{money(r.expiring.amount, m.currency, { compact: true })}</b>
+                    </span>
                   )}
-                </Cell>
-              );
-            })}
-            {!ro && (
-              <div className="cell">
-                <div className="pocket-presets">
+                </div>
+              )}
+            </Panel>
+          )}
+
+          {showChain && (
+            <Panel
+              title={t('wallet.sheet.chain')}
+              aside={
+                !ro &&
+                canHaveDefaultFunding(m) &&
+                (upstreamItems.length > 0 || !!r || pockets.length > 0) && (
+                  <button type="button" className="dt-link" onClick={liveCount > 0 ? onReroute : onEdit}>
+                    {t('wallet.rebind.title')} ›
+                  </button>
+                )
+              }
+            >
+              <div className={`wm-chain ${!hasUpstreamCol ? 'origin' : ''}`}>
+                {hasUpstreamCol && (
+                  <div className="wm-chain-col">
+                    <span className="wm-chain-lbl">{t('wallet.sheet.upstream')}</span>
+                    <div className="wm-chain-list">
+                      {upstreamItems.length > 0 ? (
+                        upstreamItems.map(({ id, method, pocket }) => {
+                          const target = pocket ?? method;
+                          const tr = runways.get(target.id);
+                          return (
+                            <button key={id} type="button" className="wm-node-btn" onClick={() => onOpenMethod(id)}>
+                              <MethodMark m={method} size={22} flag={false} />
+                              <span className="wm-node-meta">
+                                <b>{unbreakable(pocket ? stopLabel({ method, pocket }) : method.name)}</b>
+                                <small>
+                                  {!pocket && method.last4 ? `••••\u00a0${method.last4}` : t(`wallet.layer.${layerOf(method)}`)}
+                                  {tr && (
+                                    <em className={tr.shortfall ? 'short' : undefined}>
+                                      {' '}
+                                      {tr.shortfall ? t('wallet.card.low') : formatTotal(tr.partial.current, target.currency, { compact: true })}
+                                    </em>
+                                  )}
+                                </small>
+                              </span>
+                              <Icon name="right" size={12} />
+                            </button>
+                          );
+                        })
+                      ) : r || pocketBalanceTotal ? (
+                        <div className="wm-node-static">
+                          <span>{t('wallet.card.balance')}</span>
+                          <b>{formatTotal((r ? r.partial.current : pocketBalanceTotal)!, m.currency, { compact: true })}</b>
+                        </div>
+                      ) : (
+                        <button type="button" className="wm-node-empty" disabled={ro} onClick={onEdit}>
+                          <Icon name="plus" size={14} />
+                          <span>{t('wallet.sheet.bindSource')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {hasUpstreamCol && <ArrowRight size={14} className="wm-chain-sep" />}
+
+                <div className="wm-chain-col current">
+                  <span className="wm-chain-lbl">
+                    {!parent && layer === 'fund'
+                      ? t('wallet.sheet.directOrigin')
+                      : parent
+                        ? t(isCreditPool(m) ? 'wallet.pocket.roleCredit' : 'wallet.pocket.roleStored')
+                        : t(`wallet.layer.${layer}`)}
+                  </span>
+                  <div className="wm-node-cur">
+                    <MethodMark m={m} size={24} flag={false} />
+                    <span className="wm-node-meta">
+                      <b>{unbreakable(m.name)}</b>
+                      <small>
+                        {pocketBalanceTotal
+                          ? `${pocketRunways.map((x) => x.p.name).join(' / ')} ${formatTotal(pocketBalanceTotal, m.currency, { compact: true })}`
+                          : r
+                            ? formatTotal(r.partial.current, m.currency, { compact: true })
+                            : m.last4
+                              ? `••••\u00a0${m.last4}`
+                              : m.currency}
+                      </small>
+                    </span>
+                  </div>
+                </div>
+
+                {(boundBy.length > 0 || directSubs > 0) && (
+                  <>
+                    <ArrowRight size={14} className="wm-chain-sep" />
+                    <div className="wm-chain-col">
+                      <span className="wm-chain-lbl">{t('wallet.sheet.downstream')}</span>
+                      <div className="wm-chain-list">
+                        {boundBy.map((x) => {
+                          const bs = boundStat(x);
+                          return (
+                            <button key={x.id} type="button" className="wm-node-btn" onClick={() => onOpenMethod(x.id)}>
+                              <MethodMark m={x} size={22} flag={false} />
+                              <span className="wm-node-meta">
+                                <b>{unbreakable(x.name)}</b>
+                                <small>{bs.count > 0 ? t('wallet.card.subs', { count: bs.count }) : t(`wallet.layer.${layerOf(x)}`)}</small>
+                              </span>
+                              <Icon name="right" size={12} />
+                            </button>
+                          );
+                        })}
+                        {directSubs > 0 && <span className="wm-chain-direct">{t('wallet.sheet.directSubs', { count: directSubs })}</span>}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+              {fallbackCards.length > 0 && (
+                <div className="wm-chain-fallback">
+                  <span className="wm-chain-fb-lbl">{t('wallet.pocket.fallback')}</span>
+                  <div className="wm-chain-fb-chips">
+                    {fallbackCards.map((card) => (
+                      <button key={card.id} type="button" className="wm-fb-chip" onClick={() => onOpenMethod(card.id)}>
+                        <MethodMark m={card} size={18} flag={false} />
+                        <b>{unbreakable(card.name)}</b>
+                        {card.last4 && <small>••••&nbsp;{card.last4}</small>}
+                        <Icon name="right" size={12} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Panel>
+          )}
+
+          {showPocketsGroup && (pockets.length > 0 || !ro) && (
+            <Panel title={t('wallet.pocket.group')} className="wm-pockets-panel">
+              {pockets.length > 0 && (
+                <div className="wm-pockets-list">
+                  {pockets.map((p) => {
+                    const pr = runways.get(p.id);
+                    const next = p.defaultFundingId ? state.methods.find((x) => x.id === p.defaultFundingId) : undefined;
+                    const pSubsCount = live.filter((s) => payingViews(s, state, today).some((v) => touches(paymentRouteAt(v, today), new Set([p.id])))).length;
+                    const pEnd = pr?.runsOutOn ?? pr?.depletesOn;
+                    const pDays = pEnd ? diffDays(today, pEnd) : Infinity;
+                    const pPct =
+                      !pr || pr.incomplete || (pr.monthlyDrain <= 0 && !pr.shortfall && !pr.depletesOn) ? 0 : Math.min(100, (Math.min(pDays, 365) / 365) * 100);
+                    const pTone = pr?.shortfall ? (pDays <= 7 ? 'out' : pDays <= (p.lowRunwayDays ?? 30) ? 'low' : '') : '';
+                    const pRunwayLabel = pr
+                      ? pr.shortfall
+                        ? pr.coveredCharges === 0
+                          ? t('wallet.card.low')
+                          : t('wallet.card.periodsLeft', { count: pr.coveredCharges })
+                        : pr.depletesOn
+                          ? pr.coveredCharges
+                            ? t('wallet.card.periodsLeft', { count: pr.coveredCharges })
+                            : cnDateAuto(pr.depletesOn, today)
+                          : pr.monthlyDrain > 0
+                            ? t('wallet.card.enough')
+                            : undefined
+                      : undefined;
+                    return (
+                      <div key={p.id} className="wm-pocket-item">
+                        <button type="button" className="wm-pocket-main" onClick={() => onOpenMethod(p.id)}>
+                          <span className="wm-pocket-info">
+                            <span className="wm-pocket-head">
+                              <b>{p.name}</b>
+                              <span className="dt-badge">{t(isCreditPool(p) ? 'wallet.pocket.roleCredit' : 'wallet.pocket.roleStored')}</span>
+                              {pr?.shortfall && <span className="dt-badge bad">{t('wallet.card.low')}</span>}
+                            </span>
+                            {(next || pSubsCount > 0) && (
+                              <small className="wm-pocket-sub">
+                                {copyParts(
+                                  [
+                                    pSubsCount > 0 ? t('wallet.card.subs', { count: pSubsCount }) : '',
+                                    next ? t('wallet.pocket.fallbackHint', { card: methodLabel(state.methods, next).replace('•••• ', '••••\u00a0') }) : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join('\n'),
+                                )}
+                              </small>
+                            )}
+                            {pr && (pr.monthlyDrain > 0 || pr.shortfall || pr.depletesOn) && (
+                              <span className="wm-mini-row">
+                                <span className={`wm-mini-track ${pTone}`} aria-hidden="true">
+                                  <i style={{ width: `${pPct}%` }} />
+                                </span>
+                                {pRunwayLabel && <small>{pRunwayLabel}</small>}
+                              </span>
+                            )}
+                          </span>
+                          <span className="wm-pocket-val">
+                            {pr ? (
+                              <b>{formatTotal(pr.partial.current, p.currency, { compact: true })}</b>
+                            ) : (
+                              <FxAmount
+                                total={sumTotals(live.map((s) => monthlyTotalByBasis(state, s, today, p.id, 'funding', false, p.currency)))}
+                                direction={-1}
+                                ccy={p.currency}
+                              />
+                            )}
+                          </span>
+                          <Icon name="right" size={14} className="wm-row-go" />
+                        </button>
+                        {!ro && isStoredBalancePool(p) ? (
+                          <IconButton
+                            onClick={() => onTopup(p, pr?.current ?? 0)}
+                            title={pr ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
+                            aria-label={pr ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
+                          >
+                            <Icon name="plus" size={14} />
+                          </IconButton>
+                        ) : anyStoredPocket ? (
+                          <span className="wm-pocket-spacer" aria-hidden="true" />
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {pockets.length === 0 && <p className="muted wm-empty-hint">{t('wallet.pocket.emptyHint')}</p>}
+              {!ro && (
+                <div className="pocket-presets wm-pocket-add">
                   {missingPresets.map((preset) => (
                     <button key={preset.key} type="button" className="chip-btn" onClick={() => startPresetPocket(preset)}>
                       + {preset.name}
@@ -771,97 +1332,112 @@ function MethodSheet({
                     + {t('wallet.pocket.addCustom')}
                   </button>
                 </div>
-              </div>
-            )}
-          </Group>
-        )}
-        {boundBy.length > 0 && (
-          <Group title={t('wallet.layer.boundBy')}>
-            {boundBy.map((x) => (
-              <Cell
-                key={x.id}
-                label={
-                  <span className="row">
-                    <MethodMark m={x} size={28} />
-                    <span className="proj-name wide">{x.name}</span>
-                  </span>
-                }
-                onClick={() => onOpenMethod(x.id)}
-              >
-                {t(`wallet.layer.${layerOf(x)}`)}
-              </Cell>
-            ))}
-          </Group>
-        )}
-        {r && r.upcoming.length > 0 && (
-          <Group title={t('wallet.sheet.projection')} foot={projFoot(r, m)}>
-            {projRows(r).map((c, i) => {
-              const viaNames = (c.viaChain?.length ? c.viaChain : c.fromChannelId ? [c.fromChannelId] : [])
-                .map((id) => state.methods.find((x) => x.id === id))
-                .filter((x): x is PaymentMethod => !!x)
-                .map((x) => methodName(x));
-              const viaLabel = viaNames.join(' › ');
-              const spillTarget = c.spilledTo ? state.methods.find((x) => x.id === c.spilledTo!.methodId) : undefined;
-              const subNote =
-                c.channelCovered && viaLabel
-                  ? `${t('wallet.runway.viaTag', { name: viaLabel })} (${t('wallet.runway.splitNote', { covered: money(c.channelCovered.amount, c.channelCovered.currency, { compact: true }) })})`
-                  : viaLabel
-                    ? t('wallet.runway.viaTag', { name: viaLabel })
-                    : c.spilledTo && spillTarget
-                      ? t('wallet.runway.spillToNote', {
-                          amount: money(c.spilledTo.amount, m.currency, { compact: true }),
-                          card: methodLabel(state.methods, spillTarget),
-                        })
-                      : undefined;
-              return (
-                <Cell
-                  key={c.sub.id + c.date + i}
-                  label={
-                    <span className="row">
-                      <SubIcon sub={c.sub} size={28} />
-                      <span className={`proj-name ${subNote ? 'wide' : ''}`}>
-                        {c.sub.name}
-                        <small>{cnDate(c.date)}</small>
+              )}
+            </Panel>
+          )}
+
+          {r && r.upcoming.length > 0 && (
+            <Panel title={t('wallet.sheet.projection')} className="wm-proj-panel">
+              <div className="wm-proj-list">
+                {projRows(r).map((c, i) => {
+                  const viaNames = (c.viaChain?.length ? c.viaChain : c.fromChannelId ? [c.fromChannelId] : [])
+                    .map((id) => state.methods.find((x) => x.id === id))
+                    .filter((x): x is PaymentMethod => !!x)
+                    .map((x) => methodName(x));
+                  const viaLabel = viaNames.join(' › ');
+                  const spillTarget = c.spilledTo ? state.methods.find((x) => x.id === c.spilledTo!.methodId) : undefined;
+                  const subNote =
+                    c.channelCovered && viaLabel
+                      ? `${t('wallet.runway.viaTag', { name: viaLabel })} (${t('wallet.runway.splitNote', { covered: money(c.channelCovered.amount, c.channelCovered.currency, { compact: true }) })})`
+                      : viaLabel
+                        ? t('wallet.runway.viaTag', { name: viaLabel })
+                        : c.spilledTo && spillTarget
+                          ? t('wallet.runway.spillToNote', {
+                              amount: money(c.spilledTo.amount, m.currency, { compact: true }),
+                              card: methodLabel(state.methods, spillTarget),
+                            })
+                          : undefined;
+                  return (
+                    <button
+                      key={c.sub.id + c.date + i}
+                      type="button"
+                      className={`wm-proj-row ${c.balanceAfter < 0 ? 'short' : ''}`}
+                      onClick={() => onOpen(state.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub)}
+                    >
+                      <time className="wm-proj-date" dateTime={c.date}>
+                        {cnDate(c.date)}
+                      </time>
+                      <SubIcon sub={c.sub} size={26} />
+                      <span className="wm-proj-sub">
+                        <b>{c.sub.name}</b>
                         {subNote && <small>{subNote}</small>}
                       </span>
-                    </span>
-                  }
-                  onClick={() => onOpen(state.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub)}
-                >
-                  <span className={c.amountInMethod < 0 ? 'green' : undefined}>{formatTotal(c.partial, m.currency, { direction: -1, compact: true })}</span>
-                  {/* 两个金额并排时写明右边是扣后余额，手机上也分得清 */}
-                  <b style={{ color: c.balanceAfter < 0 ? 'var(--red)' : 'var(--label)', fontWeight: 600, minWidth: 80 }}>
-                    <small className="soft" style={{ fontSize: 'var(--fs-1)', fontWeight: 400 }}>
-                      {t('wallet.card.balance')}
-                    </small>{' '}
-                    {formatTotal(c.balancePartial, m.currency, { compact: true })}
-                  </b>
-                </Cell>
-              );
-            })}
-          </Group>
-        )}
-        {/* 钱从这里出的和只是借道的分开列：第一组的数与卡面、每月约扣同一口径。已停的淡显排在后面 */}
-        {(subs.some(pays) || !subs.length) && (
-          <Group title={t('wallet.sheet.linked', { count: subs.filter((s) => pays(s) && !stopped(s)).length })}>
-            {!subs.length && <div className="cell muted">{t('wallet.sheet.none')}</div>}
-            {subs.filter(pays).map(linked)}
-          </Group>
-        )}
-        {!subs.every(pays) && (
-          <Group title={t('wallet.sheet.passing', { count: subs.filter((s) => !pays(s) && !stopped(s)).length })}>
-            {subs.filter((s) => !pays(s)).map(linked)}
-          </Group>
-        )}
-        {m.notes && (
-          <Group title={t('wallet.sheet.notes')}>
-            <div className="cell" style={{ fontSize: 'var(--fs-2)' }}>
-              {m.notes}
-            </div>
-          </Group>
-        )}
+                      <span className={`wm-proj-amt ${c.amountInMethod < 0 ? 'green' : ''}`}>
+                        {formatTotal(c.partial, m.currency, { direction: -1, compact: true })}
+                      </span>
+                      <span className="wm-proj-bal" style={{ color: c.balanceAfter < 0 ? 'var(--red)' : 'var(--label)' }}>
+                        {c.balanceAfter < 0 && <CircleAlert size={13} />}
+                        <small>{t('wallet.card.balance')}</small>
+                        <b>{formatTotal(c.balancePartial, m.currency, { compact: true })}</b>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {projFoot(r, m) && <p className="wm-proj-foot">{projFoot(r, m)}</p>}
+            </Panel>
+          )}
+
+          {/* 钱从这里出的和只是借道的分开列：第一组的数与卡面、每月约扣同一口径。已停的淡显排在后面 */}
+          {(subs.some(pays) || !subs.length) && (
+            <Panel
+              title={copyParts(t('wallet.sheet.linked', { count: subs.filter((s) => pays(s) && !stopped(s)).length }))}
+              aside={
+                !ro &&
+                liveCount > 0 &&
+                state.methods.length > 1 && (
+                  <button type="button" className="dt-link" onClick={onReroute}>
+                    {t('wallet.sheet.batchChange')} ›
+                  </button>
+                )
+              }
+              className="wm-subs-panel"
+            >
+              {!subs.length ? (
+                <p className="muted wm-empty-hint">{t('wallet.sheet.none')}</p>
+              ) : (
+                <div className="wm-subs-list">{subs.filter(pays).map(linked)}</div>
+              )}
+            </Panel>
+          )}
+
+          {!subs.every(pays) && (
+            <Panel
+              title={copyParts(t('wallet.sheet.passing', { count: subs.filter((s) => !pays(s) && !stopped(s)).length }))}
+              aside={
+                !subs.some(pays) &&
+                !ro &&
+                liveCount > 0 &&
+                state.methods.length > 1 && (
+                  <button type="button" className="dt-link" onClick={onReroute}>
+                    {t('wallet.sheet.batchChange')} ›
+                  </button>
+                )
+              }
+              className="wm-subs-panel"
+            >
+              <div className="wm-subs-list">{subs.filter((s) => !pays(s)).map(linked)}</div>
+            </Panel>
+          )}
+
+          {m.notes && (
+            <Panel title={t('wallet.sheet.notes')}>
+              <p className="wm-notes">{m.notes}</p>
+            </Panel>
+          )}
+        </div>
       </div>
-    </Sheet>
+    </DetailSheet>
   );
 }
 

@@ -37,7 +37,8 @@
     "splitNote": "{covered} do saldo",
     "spillToNote": "Saldo esgotado; {amount} de {card}",
     "skipsWhole": "{name} em {date} ({rel}) ultrapassa o saldo: a cobrança inteira sai de {card} e o saldo não muda.",
-    "viaTag": "Via {name}"
+    "viaTag": "Via {name}",
+    "skipsWholeShort": "{name} em {date} vai para {card}"
   },
   "card": {
     "cashback": "{pct}% de cashback",
@@ -68,7 +69,24 @@
     "linked": "Assinaturas vinculadas\n{count}",
     "passing": "Passa por aqui, pago por outra conta\n{count}",
     "none": "Nenhuma",
-    "notes": "Notas"
+    "notes": "Notas",
+    "monthlyThrough": "Volume mensal",
+    "yearlyEst": "Est. anual",
+    "chain": "Cadeia de pagamento",
+    "upstream": "Financiado por",
+    "downstream": "Usado por",
+    "directOrigin": "Origem direta",
+    "directSubs": {
+      "one": "{count} assinatura direta",
+      "other": "{count} assinaturas diretas"
+    },
+    "bindSource": "Vincular origem",
+    "runway": "Cobertura",
+    "allDirect": "Todas diretas",
+    "directVia": "{direct} diretas, {via} via canal",
+    "allVia": "Todas via canal",
+    "batchChange": "Alterar em lote",
+    "pocketBalance": "Saldo da carteira"
   },
   "topup": {
     "toastAdd": "Recarga registrada",

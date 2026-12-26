@@ -37,7 +37,8 @@
     "splitNote": "{covered} from balance",
     "spillToNote": "Balance used up; {amount} from {card}",
     "skipsWhole": "{name} on {date} ({rel}) exceeds the balance, so the full charge comes from {card} and the balance stays.",
-    "viaTag": "Via {name}"
+    "viaTag": "Via {name}",
+    "skipsWholeShort": "{name} on {date} skips to {card}"
   },
   "card": {
     "cashback": "{pct}% back",
@@ -68,7 +69,24 @@
     "linked": "Linked subscriptions\n{count}",
     "passing": "Passes through, paid elsewhere\n{count}",
     "none": "None",
-    "notes": "Notes"
+    "notes": "Notes",
+    "monthlyThrough": "Monthly volume",
+    "yearlyEst": "Yearly est.",
+    "chain": "Payment chain",
+    "upstream": "Funded by",
+    "downstream": "Used by",
+    "directOrigin": "Direct source",
+    "directSubs": {
+      "one": "{count} direct subscription",
+      "other": "{count} direct subscriptions"
+    },
+    "bindSource": "Link funding source",
+    "runway": "Runway",
+    "allDirect": "All direct",
+    "directVia": "{direct} direct, {via} via channel",
+    "allVia": "All via channel",
+    "batchChange": "Batch reroute",
+    "pocketBalance": "Wallet balance"
   },
   "topup": {
     "toastAdd": "Top-up recorded",

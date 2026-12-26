@@ -28,7 +28,8 @@
     "splitNote": "余额先付 {covered}",
     "spillToNote": "余额用完，差额 {amount} 从 {card} 扣",
     "skipsWhole": "{date}（{rel}）的 {name} 超出余额，整笔改从 {card} 扣，余额不动。",
-    "viaTag": "经 {name}"
+    "viaTag": "经 {name}",
+    "skipsWholeShort": "{date} {name} 超额改扣 {card}"
   },
   "card": {
     "cashback": "返 {pct}%",
@@ -53,7 +54,21 @@
     "linked": "关联订阅\n{count}",
     "passing": "经过这里，从别处扣\n{count}",
     "none": "暂无",
-    "notes": "备注"
+    "notes": "备注",
+    "monthlyThrough": "每月经手",
+    "yearlyEst": "预计每年",
+    "chain": "支付链路",
+    "upstream": "扣款来源",
+    "downstream": "绑定与去向",
+    "directOrigin": "资金起点",
+    "directSubs": "{count} 个直付订阅",
+    "bindSource": "绑定扣款来源",
+    "runway": "预计续航",
+    "allDirect": "全部直付",
+    "directVia": "{direct} 项直付，{via} 项经其他账户",
+    "allVia": "全部经其他账户",
+    "batchChange": "批量更换",
+    "pocketBalance": "钱包余额"
   },
   "topup": {
     "toastAdd": "已记下这次充值",

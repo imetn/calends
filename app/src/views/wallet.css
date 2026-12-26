@@ -1204,33 +1204,46 @@
 .route-rail {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px 6px;
   margin: 0;
-  padding: 10px 16px 12px;
+  padding: 10px 14px 12px;
   list-style: none;
+  border-top: var(--hairline) solid var(--sep);
 }
 .route-rail li {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.route-rail li > .i {
+.route-rail li > .route-rail-arrow {
   flex-shrink: 0;
   color: var(--label-3);
 }
-.route-rail li > span:last-child {
+.route-rail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px 6px 8px;
+  border-radius: var(--radius-md);
+  background: var(--fill-2);
+}
+.route-rail-chip > span:last-child {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 .route-rail small {
   font-size: var(--fs-1);
+  line-height: 1.25;
   color: var(--label-2);
 }
 .route-rail b {
   font-size: var(--fs-1);
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .layer-note {
@@ -1238,4 +1251,553 @@
   padding: 0 2px;
   font-size: var(--fs-2);
   color: var(--label-2);
+}
+
+/* ---------- 账户详情弹窗（MethodSheet）：复用详情标准 760px 宽与指标卡样式，不另起炉灶 ---------- */
+.wm-detail .wm-nowrap {
+  white-space: nowrap;
+}
+.wm-detail .runway {
+  margin-top: 12px;
+}
+.wm-detail .dt-meta .net-mark {
+  display: block;
+}
+.wm-detail .wm-parent-link {
+  font-size: var(--fs-2);
+  color: var(--label);
+}
+.wm-detail .wm-parent-link:hover {
+  color: var(--accent);
+}
+.wm-detail .wm-expiry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--sep);
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-detail .wm-expiry-row b {
+  color: var(--label);
+  font-weight: 600;
+}
+.wm-detail .wm-expiry-forfeit b {
+  color: var(--orange);
+}
+
+/* 资金链路：上游 → 当前 → 下游（顶对齐保证各列标题在同一基线） */
+.wm-chain {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+}
+.wm-chain-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wm-chain-col.current {
+  flex: 0.9 1 0;
+}
+.wm-chain.origin .wm-chain-col.current {
+  flex: 0.85 1 0;
+}
+.wm-chain-lbl {
+  font-size: var(--fs-1);
+  line-height: 18px;
+  color: var(--label-3);
+}
+.wm-chain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.wm-chain-sep {
+  flex-shrink: 0;
+  margin-top: 43px;
+  color: var(--label-3);
+}
+.wm-node-btn,
+.wm-node-cur,
+.wm-node-static,
+.wm-node-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  text-align: left;
+  font: inherit;
+}
+.wm-node-btn {
+  background: var(--fill-2);
+  color: var(--label);
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wm-node-btn:hover {
+  background: var(--hover);
+}
+.wm-node-btn > .i:last-child {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+.wm-node-cur {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+}
+.wm-node-static {
+  justify-content: space-between;
+  background: var(--fill-2);
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  font-variant-numeric: tabular-nums;
+}
+.wm-node-static b {
+  color: var(--label);
+  font-weight: 600;
+}
+.wm-chain-direct {
+  padding: 4px 2px 0;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-node-empty {
+  justify-content: center;
+  border: var(--hairline) dashed var(--label-3);
+  background: none;
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.wm-node-empty:not(:disabled):hover {
+  background: var(--fill-2);
+  color: var(--label);
+}
+.wm-node-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wm-node-meta b {
+  font-size: var(--fs-1);
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.wm-node-meta small {
+  font-size: var(--fs-1);
+  line-height: 1.3;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-node-meta small em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--label);
+}
+.wm-node-meta small em.short {
+  color: var(--red);
+}
+/* 余额不够时的兜底卡旁支：独立行自然成句，不画进上游主箭头 */
+.wm-chain-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-chain-fb-lbl {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  white-space: nowrap;
+}
+.wm-chain-fb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wm-fb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 9px 5px 7px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  color: var(--label);
+  font: inherit;
+  font-size: var(--fs-1);
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wm-fb-chip:hover {
+  background: var(--hover);
+}
+.wm-fb-chip b {
+  font-weight: 600;
+}
+.wm-fb-chip small {
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-fb-chip > .i:last-child {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+@container detail-body (max-width: 520px) {
+  .wm-chain {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .wm-chain-col,
+  .wm-chain-col.current,
+  .wm-chain.origin .wm-chain-col.current {
+    flex: none;
+  }
+  .wm-chain-sep {
+    align-self: center;
+    margin: 0;
+    transform: rotate(90deg);
+  }
+}
+
+/* 钱包里的子资金池 */
+.wm-pockets-list {
+  display: flex;
+  flex-direction: column;
+  margin: 8px -8px 0;
+}
+.wm-pocket-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+}
+.wm-pocket-item + .wm-pocket-item {
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-pocket-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wm-pocket-main:hover {
+  background: var(--fill-2);
+}
+.wm-pocket-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wm-pocket-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wm-pocket-head b {
+  font-weight: 600;
+}
+.wm-pocket-sub {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.wm-mini-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+.wm-mini-row small {
+  flex-shrink: 0;
+  font-size: var(--fs-1);
+  color: var(--label-3);
+  font-variant-numeric: tabular-nums;
+}
+.wm-mini-track {
+  display: block;
+  flex: 1;
+  max-width: 180px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  overflow: hidden;
+}
+.wm-mini-track i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: var(--green-9);
+}
+.wm-mini-track.low i {
+  background: var(--orange-9);
+}
+.wm-mini-track.out i {
+  background: var(--red-9);
+}
+.wm-pocket-spacer {
+  width: var(--icon-button-size);
+  flex-shrink: 0;
+}
+.wm-pocket-val {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-pocket-val b {
+  font-weight: 600;
+}
+.wm-pocket-add {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-detail .wm-empty-hint {
+  margin-top: 8px;
+  font-size: var(--fs-1);
+}
+
+/* 扣款推演列表 */
+.wm-proj-list {
+  display: flex;
+  flex-direction: column;
+  margin: 8px -8px 0;
+}
+.wm-proj-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wm-proj-row:hover {
+  background: var(--fill-2);
+}
+.wm-proj-row.short {
+  background: var(--red-3);
+}
+.wm-proj-row.short:hover {
+  background: color-mix(in srgb, var(--red-3) 84%, var(--red));
+}
+.wm-proj-date {
+  flex: none;
+  min-width: 58px;
+  font-family: var(--mono);
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-proj-sub {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.wm-proj-sub b {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-proj-sub small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-proj-amt {
+  flex-shrink: 0;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-proj-bal {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 96px;
+  font-size: var(--fs-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-proj-bal small {
+  color: var(--label-3);
+  font-weight: 400;
+}
+.wm-proj-bal b {
+  font-weight: 600;
+}
+.wm-detail .wm-proj-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: var(--hairline) solid var(--sep);
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+@container detail-body (max-width: 520px) {
+  .wm-proj-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .wm-proj-date {
+    min-width: 0;
+  }
+  .wm-proj-amt {
+    margin-left: auto;
+  }
+  .wm-proj-bal {
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+}
+
+/* 关联订阅列表 */
+.wm-subs-list {
+  display: flex;
+  flex-direction: column;
+  margin: 6px -8px -4px;
+}
+.wm-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wm-sub-row:hover {
+  background: var(--fill-2);
+}
+.wm-sub-row.stopped {
+  opacity: 0.55;
+}
+.wm-sub-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wm-sub-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.wm-sub-top b {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-sub-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.wm-sub-meta small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-sub-price {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-sub-price b {
+  font-weight: 600;
+}
+.wm-sub-price small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.wm-row-go {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+.wm-detail .wm-notes {
+  margin-top: 8px;
+  font-size: var(--fs-2);
+  color: var(--label-2);
+  white-space: pre-wrap;
+  line-height: 1.6;
 }

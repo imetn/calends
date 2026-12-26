@@ -34,7 +34,8 @@
     "splitNote": "残高から {covered}",
     "spillToNote": "残高を使い切り、差額 {amount} は {card} から",
     "skipsWhole": "{date}（{rel}）の {name} は残高を超えるため、全額 {card} から引き落とし、残高はそのまま残ります。",
-    "viaTag": "{name} 経由"
+    "viaTag": "{name} 経由",
+    "skipsWholeShort": "{date} の {name} は {card} から引き落とし"
   },
   "card": {
     "cashback": "{pct}%還元",
@@ -63,7 +64,21 @@
     "linked": "紐づいたサブスク\n{count}",
     "passing": "ここを経由し、別の口座から支払い\n{count}",
     "none": "なし",
-    "notes": "メモ"
+    "notes": "メモ",
+    "monthlyThrough": "月間取扱額",
+    "yearlyEst": "年間見込",
+    "chain": "支払い経路",
+    "upstream": "引き落とし元",
+    "downstream": "紐づけ先",
+    "directOrigin": "資金元",
+    "directSubs": "直接支払い {count} 件",
+    "bindSource": "引き落とし元を設定",
+    "runway": "残高の持ち",
+    "allDirect": "すべて直接払い",
+    "directVia": "直接 {direct} 件、経由 {via} 件",
+    "allVia": "すべて経由払い",
+    "batchChange": "まとめて変更",
+    "pocketBalance": "ウォレット残高"
   },
   "topup": {
     "toastAdd": "チャージを記録しました",

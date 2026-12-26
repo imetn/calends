@@ -37,7 +37,8 @@
     "splitNote": "Bakiyeden {covered}",
     "spillToNote": "Bakiye bitti; {amount} {card} ile",
     "skipsWhole": "{date} ({rel}) tarihindeki {name} bakiyeyi aşıyor; tamamı {card} ile ödenir, bakiye değişmez.",
-    "viaTag": "{name} üzerinden"
+    "viaTag": "{name} üzerinden",
+    "skipsWholeShort": "{date} tarihli {name} için {card} kullanılır"
   },
   "card": {
     "cashback": "%{pct} iade",
@@ -68,7 +69,21 @@
     "linked": "Bağlı abonelikler\n{count}",
     "passing": "Buradan geçer, başka yerden ödenir\n{count}",
     "none": "Yok",
-    "notes": "Notlar"
+    "notes": "Notlar",
+    "monthlyThrough": "Aylık hacim",
+    "yearlyEst": "Yıllık tahmini",
+    "chain": "Ödeme zinciri",
+    "upstream": "Ödeme kaynağı",
+    "downstream": "Kullananlar",
+    "directOrigin": "Doğrudan kaynak",
+    "directSubs": "{count} doğrudan abonelik",
+    "bindSource": "Kaynak bağla",
+    "runway": "Bakiye süresi",
+    "allDirect": "Tümü doğrudan",
+    "directVia": "{direct} doğrudan, {via} kanal üzerinden",
+    "allVia": "Tümü kanal üzerinden",
+    "batchChange": "Toplu değiştir",
+    "pocketBalance": "Cüzdan bakiyesi"
   },
   "topup": {
     "toastAdd": "Yükleme kaydedildi",

@@ -34,7 +34,8 @@
     "splitNote": "{covered} dari saldo",
     "spillToNote": "Saldo habis; {amount} dari {card}",
     "skipsWhole": "{name} pada {date} ({rel}) melebihi saldo, jadi seluruh tagihan dibayar dari {card} dan saldo tidak berubah.",
-    "viaTag": "Lewat {name}"
+    "viaTag": "Lewat {name}",
+    "skipsWholeShort": "{name} pada {date} beralih ke {card}"
   },
   "card": {
     "cashback": "Cashback {pct}%",
@@ -63,7 +64,21 @@
     "linked": "Langganan terhubung\n{count}",
     "passing": "Lewat sini, dibayar dari tempat lain\n{count}",
     "none": "Tidak ada",
-    "notes": "Catatan"
+    "notes": "Catatan",
+    "monthlyThrough": "Volume bulanan",
+    "yearlyEst": "Perkiraan tahunan",
+    "chain": "Alur pembayaran",
+    "upstream": "Didanai dari",
+    "downstream": "Digunakan oleh",
+    "directOrigin": "Sumber langsung",
+    "directSubs": "{count} langganan langsung",
+    "bindSource": "Tautkan sumber dana",
+    "runway": "Ketahanan saldo",
+    "allDirect": "Semua langsung",
+    "directVia": "{direct} langsung, {via} lewat saluran",
+    "allVia": "Semua lewat saluran",
+    "batchChange": "Ubah massal",
+    "pocketBalance": "Saldo dompet"
   },
   "topup": {
     "toastAdd": "Top up dicatat",

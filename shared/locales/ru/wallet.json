@@ -43,7 +43,8 @@
     "splitNote": "{covered} с баланса",
     "spillToNote": "Баланс исчерпан; {amount} с {card}",
     "skipsWhole": "{name} {date} ({rel}) превышает баланс: вся сумма спишется с {card}, баланс не изменится.",
-    "viaTag": "Через {name}"
+    "viaTag": "Через {name}",
+    "skipsWholeShort": "{name} ({date}) спишется с {card}"
   },
   "card": {
     "cashback": "Кешбэк {pct}%",
@@ -78,7 +79,26 @@
     "linked": "Привязанные подписки\n{count}",
     "passing": "Проходит здесь, платит другой счёт\n{count}",
     "none": "Нет",
-    "notes": "Заметки"
+    "notes": "Заметки",
+    "monthlyThrough": "Оборот в месяц",
+    "yearlyEst": "В год (оценка)",
+    "chain": "Цепочка оплаты",
+    "upstream": "Источник средств",
+    "downstream": "Привязано к",
+    "directOrigin": "Прямой источник",
+    "directSubs": {
+      "one": "{count} прямая подписка",
+      "few": "{count} прямые подписки",
+      "many": "{count} прямых подписок",
+      "other": "{count} прямые подписки"
+    },
+    "bindSource": "Привязать источник",
+    "runway": "Запас баланса",
+    "allDirect": "Все напрямую",
+    "directVia": "{direct} напрямую, {via} через канал",
+    "allVia": "Все через канал",
+    "batchChange": "Сменить массово",
+    "pocketBalance": "Баланс кошелька"
   },
   "topup": {
     "toastAdd": "Пополнение записано",

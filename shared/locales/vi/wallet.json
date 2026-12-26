@@ -34,7 +34,8 @@
     "splitNote": "{covered} từ số dư",
     "spillToNote": "Hết số dư; {amount} từ {card}",
     "skipsWhole": "{name} ngày {date} ({rel}) vượt số dư nên toàn bộ được trừ từ {card}, số dư giữ nguyên.",
-    "viaTag": "Qua {name}"
+    "viaTag": "Qua {name}",
+    "skipsWholeShort": "{name} ngày {date} chuyển sang {card}"
   },
   "card": {
     "cashback": "Hoàn {pct}%",
@@ -63,7 +64,21 @@
     "linked": "Gói đăng ký liên kết\n{count}",
     "passing": "Đi qua đây, trả từ nơi khác\n{count}",
     "none": "Không có",
-    "notes": "Ghi chú"
+    "notes": "Ghi chú",
+    "monthlyThrough": "Lưu lượng hàng tháng",
+    "yearlyEst": "Ước tính năm",
+    "chain": "Chuỗi thanh toán",
+    "upstream": "Nguồn tiền",
+    "downstream": "Liên kết tới",
+    "directOrigin": "Nguồn trực tiếp",
+    "directSubs": "{count} gói trả trực tiếp",
+    "bindSource": "Liên kết nguồn tiền",
+    "runway": "Đủ dùng",
+    "allDirect": "Tất cả trực tiếp",
+    "directVia": "{direct} trực tiếp, {via} qua kênh",
+    "allVia": "Tất cả qua kênh",
+    "batchChange": "Đổi hàng loạt",
+    "pocketBalance": "Số dư ví"
   },
   "topup": {
     "toastAdd": "Đã ghi nhận nạp tiền",

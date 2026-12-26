@@ -34,7 +34,8 @@
     "splitNote": "잔액에서 {covered}",
     "spillToNote": "잔액 소진, 차액 {amount}은 {card}에서",
     "skipsWhole": "{date}({rel}) {name} 결제가 잔액을 초과해 전액 {card}에서 결제되고 잔액은 그대로 남습니다.",
-    "viaTag": "{name} 경유"
+    "viaTag": "{name} 경유",
+    "skipsWholeShort": "{date} {name} 결제만 {card}로 전환"
   },
   "card": {
     "cashback": "{pct}% 적립",
@@ -63,7 +64,21 @@
     "linked": "연결된 구독\n{count}",
     "passing": "여기를 거쳐 다른 곳에서 결제\n{count}",
     "none": "없음",
-    "notes": "메모"
+    "notes": "메모",
+    "monthlyThrough": "월 경유액",
+    "yearlyEst": "연간 예상",
+    "chain": "결제 경로",
+    "upstream": "출금 원본",
+    "downstream": "연결된 대상",
+    "directOrigin": "자금 원본",
+    "directSubs": "직접 결제 {count}개",
+    "bindSource": "출금 수단 연결",
+    "runway": "잔액 유지",
+    "allDirect": "모두 직접 결제",
+    "directVia": "직접 {direct}건, 경유 {via}건",
+    "allVia": "모두 경유 결제",
+    "batchChange": "일괄 변경",
+    "pocketBalance": "지갑 잔액"
   },
   "topup": {
     "toastAdd": "충전을 기록했습니다",

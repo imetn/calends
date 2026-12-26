@@ -37,7 +37,8 @@
     "splitNote": "{covered} aus Guthaben",
     "spillToNote": "Guthaben aufgebraucht; {amount} von {card}",
     "skipsWhole": "{name} am {date} ({rel}) übersteigt das Guthaben. Der volle Betrag kommt von {card}, das Guthaben bleibt.",
-    "viaTag": "Über {name}"
+    "viaTag": "Über {name}",
+    "skipsWholeShort": "{name} am {date} über {card}"
   },
   "card": {
     "cashback": "{pct} % zurück",
@@ -68,7 +69,24 @@
     "linked": "Verknüpfte Abos\n{count}",
     "passing": "Läuft hierüber, zahlt woanders\n{count}",
     "none": "Keine",
-    "notes": "Notizen"
+    "notes": "Notizen",
+    "monthlyThrough": "Monatliches Volumen",
+    "yearlyEst": "Pro Jahr (ca.)",
+    "chain": "Zahlungskette",
+    "upstream": "Gedeckt über",
+    "downstream": "Genutzt von",
+    "directOrigin": "Direkte Quelle",
+    "directSubs": {
+      "one": "{count} direktes Abo",
+      "other": "{count} direkte Abos"
+    },
+    "bindSource": "Quelle verknüpfen",
+    "runway": "Reichweite",
+    "allDirect": "Alle direkt",
+    "directVia": "{direct} direkt, {via} über Kanal",
+    "allVia": "Alle über Kanal",
+    "batchChange": "Mehrere ändern",
+    "pocketBalance": "Wallet-Guthaben"
   },
   "topup": {
     "toastAdd": "Aufladung erfasst",
