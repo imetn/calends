@@ -3085,6 +3085,10 @@ export interface Runway {
   topUp12m: number;
   /** 有扣款或月消耗缺汇率：从那一笔起余额、充值额为 NaN，不跳过 */
   incomplete: boolean;
+  /** 有下游兜底源且余额不足时，因整笔跳过或差额补足而溢出到下一跳的扣款明细（date >= today） */
+  spilled?: Array<{ subId: string; date: string; toMethodId: string }>;
+  /** 校准日为今天（balanceAsOf >= today）时，归属本账户且当日到期的订阅 id（口径上算已含在今日余额里） */
+  settledToday?: string[];
   /** 完整推演，供充值计划使用；明细单独截断 */
   forecast: RunwayForecastItem[];
   upcoming: RunwayForecastItem[];
@@ -3157,6 +3161,15 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
     if (list) list.push(ev);
     else eventsByMethod.set(id, [ev]);
   };
+  const settledTodayByMethod = new Map<string, Set<string>>();
+  const markSettledToday = (id: string, subId: string) => {
+    let set = settledTodayByMethod.get(id);
+    if (!set) {
+      set = new Set();
+      settledTodayByMethod.set(id, set);
+    }
+    set.add(subId);
+  };
   const balancedIds = new Set(balanced.map((m) => m.id));
   const depOut = new Map<string, Set<string>>();
   const inDegree = new Map<string, number>(balanced.map((m) => [m.id, 0]));
@@ -3206,12 +3219,17 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
     for (let i = 0; i < balSeq.length - 1; i++) addEdge(balSeq[i], balSeq[i + 1]);
   }
 
+  const rangeStart = minAsOf < today ? addDays(minAsOf, 1) : today;
   for (const phase of phases) {
-    for (const c of cashChargesBetween(phase, addDays(minAsOf, 1), horizon, today)) {
+    for (const c of cashChargesBetween(phase, rangeStart, horizon, today)) {
       if (c.funding?.length) {
         for (const src of chargeSources(c)) {
           if (src.methodId && src.share > 0 && balancedIds.has(src.methodId)) {
-            const chain = buildFullChain([src.methodId], isSubPocket(methodById.get(src.methodId)));
+            const targetM = methodById.get(src.methodId)!;
+            if (c.date === today && asOfOf(targetM) >= today && c.kind !== 'failed' && c.amount > 0) {
+              markSettledToday(src.methodId, c.sub.id);
+            }
+            const chain = buildFullChain([src.methodId], isSubPocket(targetM));
             const remaining = chain.slice(1);
             pushEvent(src.methodId, { c, share: src.share, ...(remaining.length ? { remainingChain: remaining } : {}) });
           }
@@ -3227,6 +3245,9 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
       const balSeq = fullChain.slice(firstBalIdx).filter((id) => balancedIds.has(id));
       for (let i = 0; i < balSeq.length - 1; i++) addEdge(balSeq[i], balSeq[i + 1]);
       const targetId = fullChain[firstBalIdx];
+      if (c.date === today && asOfOf(methodById.get(targetId)!) >= today && c.kind !== 'failed' && c.amount > 0) {
+        markSettledToday(targetId, c.sub.id);
+      }
       const viaChain = fullChain.slice(0, firstBalIdx);
       const remainingChain = fullChain.slice(firstBalIdx + 1);
       pushEvent(targetId, {
@@ -3279,6 +3300,7 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
 
     let bal = method.balance!;
     const forecast: RunwayForecastItem[] = [];
+    const spilled: NonNullable<Runway['spilled']> = [];
     let shortfall: Charge | undefined;
     let shortfallAmount: number | undefined;
     let beforeShortfall: number | undefined;
@@ -3387,6 +3409,9 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
           depletesCharge = c;
           depletesToMethodId = fallbackDisplayId;
         }
+        if (c.date >= today && fallbackDisplayId) {
+          spilled.push({ subId: c.sub.id, date: c.date, toMethodId: fallbackDisplayId });
+        }
         addSpill(ev, share * spillRatio, coveredAmt > 1e-9 ? { channelCovered: { amount: coveredAmt, currency: method.currency } } : undefined);
         if (coveredAmt > 1e-9) {
           const coveredRatio = coveredAmt / amt;
@@ -3455,6 +3480,7 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
     }
 
     if (expires && expires <= horizon) expire();
+    const settledToday = settledTodayByMethod.get(method.id);
     return {
       spills,
       runway: {
@@ -3476,6 +3502,8 @@ export function runwaysFor(state: AppState, today: string, horizonMonths = 36): 
         coveredCharges: covered,
         runsOutOn: shortfall?.date,
         topUp12m: Number.isFinite(yearBal) ? Math.max(0, -yearBal) : NaN,
+        ...(spilled.length ? { spilled } : {}),
+        ...(settledToday?.size ? { settledToday: [...settledToday] } : {}),
         forecast,
         upcoming: forecast.slice(0, 60),
         ...(expiring && expiring.amount > 0.005 ? { expiring } : {}),
@@ -3579,6 +3607,116 @@ export function chargeShort(r: Runway | undefined, subId: string, day: string | 
   if (!r?.shortfall || !day) return false;
   if (r.shortfall.sub.id === subId && r.shortfall.date === day) return true;
   return r.forecast.some((c) => c.sub.id === subId && c.date === day && c.amountInMethod > 0 && c.balanceAfter < -0.005);
+}
+
+export type NextChargeBalanceStatus =
+  | { kind: 'short'; need: number; hasOtherSoon: boolean }
+  | { kind: 'spills'; fallbackId: string }
+  | { kind: 'depletes'; date: string; fallbackId: string }
+  | { kind: 'shortLater' }
+  | { kind: 'ok'; fallbackId?: string };
+
+/**
+ * 某条订阅的下一次扣款（due）在带余额账户（r）上的真实状态：
+ * - 显式检查 r.spilled / r.forecast / r.dueToday / r.settledToday，不靠「没查到」反推 spills，
+ *   避免多余额层级（如商城余额 ¥100 → 微信零钱 ¥180）中未触及的下游池误报转扣；
+ * - 整笔跳过（whole）或余额为 ¥0 且有兜底卡时，r.spilled 精确命中返回 spills；
+ * - 0 元订阅（免费域名等）不耗余额，返回 undefined。
+ */
+export function nextChargeBalanceState(
+  r: Runway | undefined,
+  subId: string,
+  due: string | undefined,
+  price: number,
+  today: string,
+): NextChargeBalanceStatus | undefined {
+  if (!r || r.incomplete || !due || price <= 0) return undefined;
+  if (chargeShort(r, subId, due)) {
+    const windowDays = Math.max(30, r.method.lowRunwayDays ?? 0);
+    const need = shortWithin(r, today, windowDays);
+    const horizon = addDays(today, windowDays);
+    const hasOtherSoon = r.forecast.some((c) => c.date <= horizon && c.sub.id !== subId && c.amountInMethod > 0);
+    return { kind: 'short', need, hasOtherSoon };
+  }
+  const inSpilled = r.spilled?.find((c) => c.subId === subId && c.date === due);
+  if (inSpilled) {
+    return { kind: 'spills', fallbackId: inSpilled.toMethodId };
+  }
+  const inForecast = r.forecast.find((c) => c.sub.id === subId && c.date === due);
+  if (inForecast?.spilledTo) {
+    return { kind: 'spills', fallbackId: inForecast.spilledTo.methodId };
+  }
+  const fallbackId = r.depletesToMethodId ?? r.method.defaultFundingId;
+  const inDueToday = due === today && r.dueToday.some((c) => c.sub.id === subId);
+  const inSettledToday = due === today && !!r.settledToday?.includes(subId);
+  if (!inDueToday && !inForecast && !inSettledToday) {
+    return undefined;
+  }
+  if (inSettledToday && r.current <= 0 && fallbackId) {
+    return { kind: 'spills', fallbackId };
+  }
+  if (r.depletesOn && fallbackId && (r.depletesMode !== 'whole' || r.depletesCharge?.sub.id === subId)) {
+    return { kind: 'depletes', date: r.depletesOn, fallbackId };
+  }
+  if (r.shortfall) {
+    return { kind: 'shortLater' };
+  }
+  return { kind: 'ok', ...(fallbackId ? { fallbackId } : {}) };
+}
+
+export interface RouteBalanceHealth {
+  targetId: string;
+  runway: Runway;
+  status: NextChargeBalanceStatus;
+}
+
+/**
+ * 在多跳支付链路中按扣款顺序（商城 → 钱包子池 → 底卡）挑选最值得展示的余额状态，
+ * 并在连续溢流（如商城 ¥0 → 零钱 ¥0/¥3 → 银行卡，含隐式 defaultFundingId 顺延）时追到最终实际扣款方，
+ * 若下游顺延池无兜底且断供则优先暴露该断供节点。
+ */
+export function routeBalanceHealth(
+  runways: Map<string, Runway>,
+  chargeTargetIds: readonly string[],
+  subId: string,
+  due: string | undefined,
+  price: number,
+  today: string,
+): RouteBalanceHealth | undefined {
+  if (!due || price <= 0) return undefined;
+  const candidates: RouteBalanceHealth[] = [];
+  for (const targetId of chargeTargetIds) {
+    const runway = runways.get(targetId);
+    const status = nextChargeBalanceState(runway, subId, due, price, today);
+    if (runway && status) candidates.push({ targetId, runway, status });
+  }
+  const short = candidates.find((c) => c.status.kind === 'short');
+  if (short) return short;
+  const firstSpill = candidates.find((c) => c.status.kind === 'spills');
+  if (firstSpill && firstSpill.status.kind === 'spills') {
+    const visited = new Set<string>([firstSpill.targetId]);
+    let curFallbackId = firstSpill.status.fallbackId;
+    while (curFallbackId && !visited.has(curFallbackId)) {
+      visited.add(curFallbackId);
+      const nextRunway = runways.get(curFallbackId);
+      if (!nextRunway) break;
+      const nextStatus = nextChargeBalanceState(nextRunway, subId, due, price, today);
+      if (nextStatus?.kind === 'short') {
+        return { targetId: curFallbackId, runway: nextRunway, status: nextStatus };
+      }
+      if (nextStatus?.kind === 'spills') {
+        curFallbackId = nextStatus.fallbackId;
+        continue;
+      }
+      if (!nextStatus && due === today && nextRunway.current <= 0 && nextRunway.method.defaultFundingId) {
+        curFallbackId = nextRunway.method.defaultFundingId;
+        continue;
+      }
+      break;
+    }
+    return { ...firstSpill, status: { kind: 'spills', fallbackId: curFallbackId } };
+  }
+  return candidates[0];
 }
 
 export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {
