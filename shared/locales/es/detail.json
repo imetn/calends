@@ -383,11 +383,12 @@
     "title": "Cadena de pago",
     "setMethod": "Configurar método de pago",
     "shortAlert": "El saldo de {name} ({balance}) no cubre {amount} el {date}",
-    "balanceOk": "Saldo de {name}: {balance}, cubre el próximo cobro",
-    "balanceShortLater": "Saldo de {name}: {balance}, cubre {periods}",
+    "shortNext": "El saldo no cubre {amount} el {date}",
+    "coversNext": "El saldo cubre el próximo cobro",
     "openAccount": "Ver cuenta",
     "needTotal": "La cuenta necesita {amount} en 30 d",
     "current": "Actual",
-    "spillsNext": "Saldo de {name} ({balance}): el {date} se cobrará en {card}"
+    "spillsNext": "Saldo insuficiente: el {date} se cobrará de {card}",
+    "qualified": "{name}: {text}"
   }
 }

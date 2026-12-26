@@ -350,11 +350,12 @@
     "title": "支付鏈路",
     "setMethod": "設定支付方式",
     "shortAlert": "{name} 餘額 {balance}，不夠 {date} 的 {amount}",
-    "balanceOk": "{name} 現時餘額 {balance}，夠扣下一期",
-    "balanceShortLater": "{name} 現時餘額 {balance}，仲夠扣 {periods}",
+    "shortNext": "餘額不夠 {date} 的 {amount}",
+    "coversNext": "餘額夠扣下一期",
     "openAccount": "查看帳戶",
     "needTotal": "該帳戶 30 天內共需補 {amount}",
     "current": "現時",
-    "spillsNext": "{name} 餘額 {balance}，{date} 該筆改從 {card} 扣"
+    "spillsNext": "餘額不足，{date} 這筆改由 {card} 扣",
+    "qualified": "{name}：{text}"
   }
 }

@@ -362,11 +362,12 @@
     "title": "Chuỗi thanh toán",
     "setMethod": "Chọn phương thức thanh toán",
     "shortAlert": "Số dư {name} ({balance}) không đủ cho {amount} vào {date}",
-    "balanceOk": "Số dư {name} {balance}, đủ cho kỳ tới",
-    "balanceShortLater": "Số dư {name} {balance}, đủ cho {periods}",
+    "shortNext": "Số dư không đủ cho {amount} vào {date}",
+    "coversNext": "Số dư đủ cho kỳ tới",
     "openAccount": "Xem tài khoản",
     "needTotal": "Tài khoản cần bổ sung {amount} trong 30 ngày",
     "current": "Hiện tại",
-    "spillsNext": "Số dư {name} ({balance}): kỳ {date} chuyển sang {card}"
+    "spillsNext": "Số dư không đủ, kỳ {date} chuyển sang {card}",
+    "qualified": "{name}: {text}"
   }
 }

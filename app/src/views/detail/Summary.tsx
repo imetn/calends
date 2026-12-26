@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ArrowRight, CircleAlert, CircleCheck, Eye, EyeOff } from '../../components/ui-icons.tsx';
+import { CircleAlert, CircleCheck, Eye, EyeOff } from '../../components/ui-icons.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { IconButton } from '../../components/ui.tsx';
-import { MethodMark, PayBadge } from '../../components/marks.tsx';
+import { AccountMark, AccountSlot, AccountText, RouteLine } from '../../components/AccountStop.tsx';
 import {
   chargeShort,
   currentPhase,
@@ -11,6 +11,7 @@ import {
   isStopped,
   memberAboard,
   nextCharge,
+  nextChargeBalanceState,
   phaseSubs,
   routeBalanceHealth,
   runwaysFor,
@@ -18,7 +19,7 @@ import {
 import { bundleSource, followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { cnDateAuto, cnDateFull, money } from '../../../../shared/format.ts';
 import { formatTotal } from '../../../../shared/fx-total.ts';
-import { layerOf, methodLabel, paymentRouteAt, paymentRoutePoints, routeStops, unbreakable } from '../../../../shared/payment-chain.ts';
+import { methodLabel, paymentRouteAt, paymentRoutePoints, routeStops } from '../../../../shared/payment-chain.ts';
 import type { AppState, PaymentMethod, ShareMember, Subscription } from '../../../../shared/types.ts';
 import { CarMembers } from '../carpool/Members.tsx';
 import { carRule } from '../../../../shared/carpool.ts';
@@ -85,14 +86,28 @@ export function Summary({
     if (!pick) return undefined;
     const { runway: r, status } = pick;
     const target = r.method;
-    const name = methodLabel(state.methods, target);
-    const bal = formatTotal(r.partial.current, target.currency, { compact: true });
+    const nameOf = (m: PaymentMethod) => methodLabel(state.methods, m).replace('•••• ', '••••\u00a0');
+    const inStops = chargeStops.some((s) => (s.pocket ?? s.method).id === target.id);
+    // 链路上出现 2 个以上带余额的账户或目标在链路外时点名具体账户，避免不知在说哪一站
+    const qualify = !inStops || chargeStops.filter((s) => runways.has((s.pocket ?? s.method).id)).length > 1;
+    const prefix = (text: string) => (qualify ? t('detail.pay.qualified', { name: nameOf(target), text }) : text);
+    const base = {
+      target,
+      current: r.current,
+      tone: 'warn' as 'ok' | 'warn' | 'bad',
+      text: '',
+      sub: undefined as string | undefined,
+      canTopup: false,
+    };
     if (status.kind === 'short' && due) {
+      const vars = { date: cnDateAuto(due, today), amount: money(nowPrice, cur.currency) };
       return {
+        ...base,
         tone: 'bad' as const,
-        target,
-        current: r.current,
-        text: t('detail.pay.shortAlert', { name, balance: bal, date: cnDateAuto(due, today), amount: money(nowPrice, cur.currency) }),
+        // 单余额链路里账户和余额已写在上面那一站，只说差在哪；多余额或链路外备用账户才点名
+        text: qualify
+          ? t('detail.pay.shortAlert', { ...vars, name: nameOf(target), balance: formatTotal(r.partial.current, target.currency, { compact: true }) })
+          : t('detail.pay.shortNext', vars),
         sub:
           status.need > 0
             ? t(status.hasOtherSoon ? 'detail.pay.needTotal' : 'wallet.flow.need', { amount: money(status.need, target.currency, { compact: true }) })
@@ -101,51 +116,21 @@ export function Summary({
       };
     }
     if (status.kind === 'spills' && due) {
-      const spillCard = methodById(status.fallbackId);
-      if (!spillCard) return undefined;
-      return {
-        tone: 'warn' as const,
-        target,
-        current: r.current,
-        text: t('detail.pay.spillsNext', {
-          name,
-          balance: bal,
-          date: cnDateAuto(due, today),
-          card: methodLabel(state.methods, spillCard),
-        }),
-        canTopup: false,
-      };
+      const card = methodById(status.fallbackId);
+      return card && { ...base, text: prefix(t('detail.pay.spillsNext', { date: cnDateAuto(due, today), card: nameOf(card) })) };
     }
     if (status.kind === 'depletes') {
-      const fbCard = methodById(status.fallbackId);
-      if (!fbCard) return undefined;
-      return {
-        tone: 'warn' as const,
-        target,
-        current: r.current,
-        text: `${name} ${t('wallet.card.balance')} ${bal}`,
-        sub: t('wallet.runway.depletesShort', { date: cnDateAuto(status.date, today), card: methodLabel(state.methods, fbCard) }),
-        canTopup: false,
-      };
+      const card = methodById(status.fallbackId);
+      return card && { ...base, text: prefix(t('wallet.runway.depletesShort', { date: cnDateAuto(status.date, today), card: nameOf(card) })) };
     }
-    if (status.kind === 'shortLater') {
-      return {
-        tone: 'warn' as const,
-        target,
-        current: r.current,
-        text: t('detail.pay.balanceShortLater', { name, balance: bal, periods: t('wallet.runway.periods', { count: r.coveredCharges }) }),
-        canTopup: true,
-      };
-    }
+    if (status.kind === 'shortLater') return { ...base, text: prefix(t('wallet.card.periodsLeft', { count: r.coveredCharges })), canTopup: true };
     if (status.kind !== 'ok') return undefined;
-    const fbCard = status.fallbackId ? methodById(status.fallbackId) : undefined;
+    const card = methodById(status.fallbackId);
     return {
+      ...base,
       tone: 'ok' as const,
-      target,
-      current: r.current,
-      text: t('detail.pay.balanceOk', { name, balance: bal }),
-      sub: fbCard ? t('wallet.pocket.fallbackHint', { card: methodLabel(state.methods, fbCard).replace('•••• ', '••••\u00a0') }) : undefined,
-      canTopup: false,
+      text: prefix(t('detail.pay.coversNext')),
+      sub: card ? t('wallet.pocket.fallbackHint', { card: nameOf(card) }) : undefined,
     };
   })();
 
@@ -188,9 +173,7 @@ export function Summary({
       {showPay && (
         <div className={`dt-pay-sec ${hasPeriod || hasFacts ? 'sep' : ''}`}>
           <div className="dt-pay-h">
-            <span className="dt-pay-title">
-              <b>{t(stops.length > 1 ? 'detail.pay.title' : 'detail.field.method')}</b>
-            </span>
+            <b>{t(stops.length > 1 ? 'detail.pay.title' : 'detail.field.method')}</b>
             {onRoute && stops.length > 0 && (
               <button type="button" className="dt-link" data-snapshot-hide onClick={onRoute}>
                 {t('detail.field.changeRoute')} ›
@@ -203,26 +186,22 @@ export function Summary({
                 const target = s.pocket ?? s.method;
                 const sr = runways?.get(target.id);
                 const stopShort = nowPrice > 0 && chargeShort(sr, sub.id, due);
-                const layer = layerOf(s.method);
                 const cb = target.cashback ?? s.method.cashback;
+                // 这一站付不出下一笔时，从它出来的线变成虚线
+                const skipped = nextChargeBalanceState(sr, sub.id, due, nowPrice, today)?.kind === 'spills';
+                const broken = stopShort ? 'bad' : skipped ? 'warn' : '';
                 const inner = (
                   <>
-                    <MethodMark m={s.method} size={28} flag={layer === 'store'} />
-                    <span className="dt-pay-stop-info">
-                      <span className="dt-pay-stop-top">
-                        <small>{t(`wallet.layer.${layer}`)}</small>
-                        {!s.pocket && s.method.last4 && <small className="dt-pay-code">•••• {s.method.last4}</small>}
-                        {!s.pocket && !s.method.last4 && layer === 'fund' && <small className="dt-pay-code">{s.method.currency}</small>}
-                      </span>
-                      <span className="dt-pay-stop-name">
-                        <b>{unbreakable(s.method.name)}</b>
-                        {s.pocket && <span className="dt-pay-pocket">{s.pocket.name}</span>}
-                      </span>
+                    <span className="dt-pay-mark">
+                      <AccountMark m={s.method} />
                     </span>
-                    {cb ? <span className="dt-badge ok">{t('wallet.card.cashback', { pct: cb })}</span> : null}
-                    {sr && !sr.incomplete && (
-                      <span className={`dt-pay-bal ${stopShort ? 'short' : ''}`}>{formatTotal(sr.partial.current, target.currency, { compact: true })}</span>
-                    )}
+                    <AccountText
+                      stop={s}
+                      runway={sr && !sr.incomplete ? sr : undefined}
+                      short={stopShort}
+                      warn={!stopShort && skipped}
+                      note={cb ? <span className="acct-cb">{t('wallet.card.cashback', { pct: cb })}</span> : undefined}
+                    />
                     {onOpenMethod && (
                       <span className="dt-pay-go" data-snapshot-hide>
                         <Icon name="right" size={12} />
@@ -231,28 +210,26 @@ export function Summary({
                   </>
                 );
                 return (
-                  <li key={target.id}>
+                  <li key={target.id} className={broken}>
                     {onOpenMethod ? (
-                      <button
-                        type="button"
-                        className={`dt-pay-stop ${stopShort ? 'short' : ''}`}
-                        title={t('detail.pay.openAccount')}
-                        onClick={() => onOpenMethod(target.id)}
-                      >
+                      <button type="button" className="dt-pay-stop" title={t('detail.pay.openAccount')} onClick={() => onOpenMethod(target.id)}>
                         {inner}
                       </button>
                     ) : (
-                      <div className={`dt-pay-stop static ${stopShort ? 'short' : ''}`}>{inner}</div>
+                      <div className="dt-pay-stop static">{inner}</div>
                     )}
-                    {i < stops.length - 1 && <ArrowRight size={14} className="dt-pay-arrow" />}
+                    {i < stops.length - 1 && <i className="dt-pay-link" aria-hidden="true" />}
                   </li>
                 );
               })}
             </ol>
           ) : onRoute ? (
             <button type="button" className="dt-pay-empty" data-snapshot-hide onClick={onRoute}>
-              <Icon name="plus" size={14} />
+              <AccountSlot>
+                <Icon name="plus" size={14} />
+              </AccountSlot>
               <span>{t('detail.pay.setMethod')}</span>
+              <Icon name="right" size={12} />
             </button>
           ) : (
             <span className="muted">{t('ui.method.none')}</span>
@@ -276,17 +253,16 @@ export function Summary({
           {changes.length > 0 && (
             <div className="dt-pay-hist">
               <span className="dt-pay-hist-title">{t('detail.field.routeHistory')}</span>
-              <div className="dt-pay-hist-list">
-                {changes.map((p, idx) => (
-                  <div key={p.from} className="dt-route-from">
+              <ol>
+                {/* 最近一次在最上面，和上面的链路接着读 */}
+                {[...changes].reverse().map((p, idx) => (
+                  <li key={p.from} className={`dt-route-from ${idx === 0 ? 'now' : ''}`}>
                     <time dateTime={p.from}>{cnDateFull(p.from)}</time>
-                    <span className="dt-route-badges">
-                      <PayBadge m={methodById(p.methodId)} via={methodById(p.viaMethodId)} funding={methodById(p.fundingMethodId)} />
-                      {idx === changes.length - 1 && <span className="dt-badge">{t('detail.pay.current')}</span>}
-                    </span>
-                  </div>
+                    <RouteLine methods={state.methods} route={p} />
+                    {idx === 0 && <small>{t('detail.pay.current')}</small>}
+                  </li>
                 ))}
-              </div>
+              </ol>
             </div>
           )}
         </div>

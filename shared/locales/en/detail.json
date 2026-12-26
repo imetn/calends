@@ -383,11 +383,12 @@
     "title": "Payment chain",
     "setMethod": "Set payment method",
     "shortAlert": "{name} balance ({balance}) won’t cover {amount} on {date}",
-    "balanceOk": "{name} balance {balance}, covers next charge",
-    "balanceShortLater": "{name} balance {balance}, covers {periods}",
+    "shortNext": "Balance won’t cover {amount} on {date}",
+    "coversNext": "Balance covers the next charge",
     "openAccount": "View account",
     "needTotal": "Account needs {amount} in 30d",
     "current": "Current",
-    "spillsNext": "{name} balance ({balance}) falls back to {card} on {date}"
+    "spillsNext": "Balance too low, the {date} charge falls back to {card}",
+    "qualified": "{name}: {text}"
   }
 }

@@ -360,11 +360,12 @@
     "title": "결제 경로",
     "setMethod": "결제 수단 설정",
     "shortAlert": "{name} 잔액 {balance}로는 {date}의 {amount} 결제에 부족합니다",
-    "balanceOk": "{name} 잔액 {balance}, 다음 결제 가능",
-    "balanceShortLater": "{name} 잔액 {balance}, {periods} 결제 가능",
+    "shortNext": "잔액이 {date} {amount} 결제에 부족합니다",
+    "coversNext": "잔액으로 다음 결제 가능",
     "openAccount": "계정 보기",
     "needTotal": "계정 전체 30일 내 {amount} 부족",
     "current": "현재",
-    "spillsNext": "{name} 잔액 {balance}로 {date} 결제는 {card}로 전환"
+    "spillsNext": "잔액 부족으로 {date} 결제는 {card}에서 출금",
+    "qualified": "{name}: {text}"
   }
 }

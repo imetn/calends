@@ -362,11 +362,12 @@
     "title": "Alur pembayaran",
     "setMethod": "Atur metode pembayaran",
     "shortAlert": "Saldo {name} ({balance}) tidak cukup untuk {amount} pada {date}",
-    "balanceOk": "Saldo {name} {balance}, cukup untuk tagihan berikutnya",
-    "balanceShortLater": "Saldo {name} {balance}, cukup untuk {periods}",
+    "shortNext": "Saldo tidak cukup untuk {amount} pada {date}",
+    "coversNext": "Saldo cukup untuk tagihan berikutnya",
     "openAccount": "Lihat akun",
     "needTotal": "Akun perlu {amount} dalam 30 hari",
     "current": "Saat ini",
-    "spillsNext": "Saldo {name} ({balance}): tagihan {date} beralih ke {card}"
+    "spillsNext": "Saldo kurang, tagihan {date} beralih ke {card}",
+    "qualified": "{name}: {text}"
   }
 }

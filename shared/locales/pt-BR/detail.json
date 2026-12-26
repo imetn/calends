@@ -383,11 +383,12 @@
     "title": "Cadeia de pagamento",
     "setMethod": "Definir forma de pagamento",
     "shortAlert": "Saldo de {name} ({balance}) não cobre {amount} em {date}",
-    "balanceOk": "Saldo de {name}: {balance}, cobre a próxima cobrança",
-    "balanceShortLater": "Saldo de {name}: {balance}, cobre {periods}",
+    "shortNext": "O saldo não cobre {amount} em {date}",
+    "coversNext": "O saldo cobre a próxima cobrança",
     "openAccount": "Ver conta",
     "needTotal": "Conta precisa de {amount} em 30 d",
     "current": "Atual",
-    "spillsNext": "Saldo de {name} ({balance}): em {date} cobra em {card}"
+    "spillsNext": "Saldo insuficiente: em {date} a cobrança será de {card}",
+    "qualified": "{name}: {text}"
   }
 }
