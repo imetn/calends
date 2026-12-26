@@ -70,7 +70,6 @@
     "chain": "결제 경로",
     "upstream": "출금 원본",
     "downstream": "연결된 대상",
-    "directOrigin": "자금 원본",
     "directSubs": "직접 결제 {count}개",
     "bindSource": "출금 수단 연결",
     "runway": "잔액 유지",

@@ -75,7 +75,6 @@
     "chain": "Zahlungskette",
     "upstream": "Gedeckt über",
     "downstream": "Genutzt von",
-    "directOrigin": "Direkte Quelle",
     "directSubs": {
       "one": "{count} direktes Abo",
       "other": "{count} direkte Abos"

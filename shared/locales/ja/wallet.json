@@ -70,7 +70,6 @@
     "chain": "支払い経路",
     "upstream": "引き落とし元",
     "downstream": "紐づけ先",
-    "directOrigin": "資金元",
     "directSubs": "直接支払い {count} 件",
     "bindSource": "引き落とし元を設定",
     "runway": "残高の持ち",

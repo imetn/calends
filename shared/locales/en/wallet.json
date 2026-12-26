@@ -75,7 +75,6 @@
     "chain": "Payment chain",
     "upstream": "Funded by",
     "downstream": "Used by",
-    "directOrigin": "Direct source",
     "directSubs": {
       "one": "{count} direct subscription",
       "other": "{count} direct subscriptions"

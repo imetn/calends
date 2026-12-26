@@ -1,9 +1,10 @@
 import { missingMethods } from '../../../shared/payment-methods.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
-import { formatTotal, scaleTotal, sumTotals, totalNote } from '../../../shared/fx-total.ts';
+import { formatTotal, scaleTotal, sumTotals, totalNote, type FxTotal } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { copyParts } from '../components/copy.tsx';
 import { CARD_KINDS, CardFace, faceClass } from '../components/PayCardFace.tsx';
+import { AccountMark, AccountSlot, AccountText } from '../components/AccountStop.tsx';
 import { DetailHead, DetailSheet, Panel } from '../components/DetailKit.tsx';
 import { base } from '../base.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +31,7 @@ import {
   isStopped,
 } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
-import { flow, cnDate, cnDateAuto, cnDateFull, money, relDays } from '../../../shared/format.ts';
+import { flow, cnDateAuto, cnDateFull, money, relDays } from '../../../shared/format.ts';
 import { toBaseAt } from '../../../shared/fx.ts';
 import { intlLocale } from '../../../shared/i18n.ts';
 import {
@@ -51,8 +52,8 @@ import { IconButton, Cell, Group, Metric, MetricCards, Toolbar } from '../compon
 import { ClearablePreview, LinkInput, NoteInput, NumInput, MoneyInput, Seg, Toggle } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
-import { ArrowRight, CircleAlert } from '../components/ui-icons.tsx';
-import { MethodMark, NetworkMark, PayBadge, RegionTag, SubIcon } from '../components/marks.tsx';
+import { CircleAlert } from '../components/ui-icons.tsx';
+import { MethodMark, NetworkMark, RegionTag, SubIcon } from '../components/marks.tsx';
 import { bankOf, brandOf, domainOf, KIND_BG, KIND_LABEL, liveSubs, methodName, methodRegion, NETWORKS } from '../derive.ts';
 import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, saveSubsBatch, today } from '../store.ts';
 import { rerouteSubs } from '../../../shared/phases.ts';
@@ -782,13 +783,18 @@ function MethodSheet({
   const pocketBalanceTotal = samePocketCcy ? sumTotals(pocketRunways.map((x) => x.r.partial.current)) : undefined;
 
   // 支付链路：主干只画真正的主扣款上游（不把余额不够时的兜底卡画成「给余额充值」的上游箭头）；兜底卡单独画在底部旁支里
-  const upstreamItems: Array<{ id: string; method: PaymentMethod; pocket?: PaymentMethod }> = [];
+  // 一行是一条来源；商城绑钱包、钱包再绑卡时是同一行里前后相接的几站，不是并列的几个来源
+  type UpStop = { id: string; method: PaymentMethod; pocket?: PaymentMethod };
+  const upstreamRows: UpStop[][] = [];
+  /** 平时的扣款来源；关联订阅走的就是它时，行里不再重复写 */
+  let usualSource = '';
   const seenUp = new Set<string>();
-  const addUp = (method: PaymentMethod, pocket?: PaymentMethod) => {
+  const addUp = (row: UpStop[], method: PaymentMethod, pocket?: PaymentMethod) => {
     const id = pocket?.id ?? method.id;
     if (id === m.id || (!parent && method.id === m.id) || seenUp.has(id)) return;
     seenUp.add(id);
-    upstreamItems.push({ id, method, pocket });
+    row.push({ id, method, pocket });
+    if (row.length === 1) upstreamRows.push(row);
   };
   const fallbackCards: PaymentMethod[] = [];
   const seenFb = new Set<string>();
@@ -801,17 +807,34 @@ function MethodSheet({
     addFb(fallback);
   } else if (canHaveDefaultFunding(m)) {
     const defStops = routeStops(state.methods, resolveDefaultRoute(state.methods, m.id));
+    usualSource = defStops.slice(1).map(stopLabel).join(' › ');
+    const usual: UpStop[] = [];
     for (const s of defStops.slice(1).reverse()) {
-      addUp(s.method, s.pocket);
+      addUp(usual, s.method, s.pocket);
       if (s.pocket?.defaultFundingId) addFb(state.methods.find((x) => x.id === s.pocket!.defaultFundingId));
     }
-    for (const { stop } of links.get(m.id) ?? []) addUp(stop.method, stop.pocket);
+    for (const { stop } of links.get(m.id) ?? []) addUp([], stop.method, stop.pocket);
     for (const p of pockets) {
       if (p.defaultFundingId) addFb(state.methods.find((x) => x.id === p.defaultFundingId));
     }
   }
-  const hasUpstreamCol = !parent && (upstreamItems.length > 0 || (layer === 'store' && !r) || (layer === 'wallet' && !r && pockets.length === 0));
+  const hasUpstreamCol = !parent && (upstreamRows.length > 0 || (layer === 'store' && !r) || (layer === 'wallet' && !r && pockets.length === 0));
   const showChain = hasUpstreamCol || boundBy.length > 0 || fallbackCards.length > 0;
+  // 链路末端：商家直接向这个账户扣款的订阅
+  const billed = touchedViews.filter((x) => {
+    const entry = routeStops(state.methods, x.route)[0];
+    return !!entry && (ids.has(entry.method.id) || (!!entry.pocket && ids.has(entry.pocket.id)));
+  });
+  const billedSubs = [...new Map(billed.map((x) => [x.sub.id, x.sub])).values()];
+  /** 去向不止一个才写各自的金额：只有一个时就是上面指标卡里的数 */
+  const forks = boundBy.length + Number(billedSubs.length > 0) > 1;
+  const perMonth = (total: FxTotal, ccy: string) =>
+    total.incomplete || total.value > 0 ? (
+      <span className="wm-node-amt">
+        {formatTotal(total, ccy, { direction: -1, compact: true })}
+        <small>/{t('report.per.month')}</small>
+      </span>
+    ) : null;
   const boundStat = (target: PaymentMethod) => {
     const tIds = accountIds(state.methods, target);
     const used = touchedViews.filter((x) => touches(x.route, tIds));
@@ -968,28 +991,49 @@ function MethodSheet({
     const cur = currentPhase(vs, today);
     const route = routeOf(s);
     const stops = routeStops(state.methods, route);
-    const own = stops.map(stopLabel).join(' › ') === methodLabel(state.methods, m);
+    // 只写这一行特有的走法：用了哪项余额、经过谁、不走平时的来源时从哪扣；当前账户和平时的来源上面已经写过
+    const at = stops.findIndex((x) => ids.has(x.method.id) || (!!x.pocket && ids.has(x.pocket.id)));
+    const pocket = stops[at]?.pocket;
+    const source = stops
+      .slice(at + 1)
+      .map(stopLabel)
+      .join(' › ');
+    const path = [
+      pocket && pocket.id !== m.id ? pocket.name : '',
+      at > 0
+        ? t('wallet.runway.viaTag', {
+            name: stops
+              .slice(0, at)
+              .map((x) => unbreakable(stopLabel(x)))
+              .join(' › '),
+          })
+        : '',
+      source && source !== usualSource ? t('wallet.card.from', { name: source }) : '',
+    ].filter(Boolean);
     const isEnd = stopped(s);
     const st = effectiveStatus(vs, today);
     const due = !isEnd ? nextCharge(cur, today) : undefined;
     const isShort = !isEnd && chargeShort(r, s.id, due);
-    const methodM = state.methods.find((x) => x.id === route.methodId);
-    const viaM = state.methods.find((x) => x.id === route.viaMethodId);
-    const fundingM = state.methods.find((x) => x.id === route.fundingMethodId);
     return (
       <button key={s.id} type="button" className={`wm-sub-row ${isEnd ? 'stopped' : ''}`} onClick={() => onOpen(s)}>
         <SubIcon sub={s} size={32} />
-        <span className="wm-sub-main">
-          <span className="wm-sub-top">
+        <span className="wm-row-main">
+          <span className="wm-row-top">
             <b>{s.name}</b>
-            {isShort && <span className="dt-badge bad">{t('wallet.card.low')}</span>}
             {isEnd && <span className="dt-badge">{t(`list.status.${st}`)}</span>}
             {!isEnd && st === 'ending' && <span className="dt-badge warn">{t('list.status.ending')}</span>}
           </span>
-          {(!own || due) && (
-            <span className="wm-sub-meta">
-              {!own && methodM && <PayBadge m={methodM} via={viaM} funding={fundingM} />}
-              {due && <small>{cnDateAuto(due, today)}</small>}
+          {(due || path.length > 0) && (
+            <span className="wm-row-meta">
+              {due && (
+                <span className={isShort ? 'short' : undefined}>
+                  {cnDateAuto(due, today)}
+                  {isShort && ` ${t('wallet.card.low')}`}
+                </span>
+              )}
+              {path.map((x) => (
+                <span key={x}>{x}</span>
+              ))}
             </span>
           )}
         </span>
@@ -997,7 +1041,7 @@ function MethodSheet({
           <b>{money(currentPrice(vs, today), cur.currency)}</b>
           <small>{cycleLabel(cur.cycle)}</small>
         </span>
-        <Icon name="right" size={14} className="wm-row-go" />
+        <Icon name="right" size={12} className="wm-row-go" />
       </button>
     );
   };
@@ -1115,121 +1159,118 @@ function MethodSheet({
               aside={
                 !ro &&
                 canHaveDefaultFunding(m) &&
-                (upstreamItems.length > 0 || !!r || pockets.length > 0) && (
+                (upstreamRows.length > 0 || !!r || pockets.length > 0) && (
                   <button type="button" className="dt-link" onClick={liveCount > 0 ? onReroute : onEdit}>
                     {t('wallet.rebind.title')} ›
                   </button>
                 )
               }
             >
-              <div className={`wm-chain ${!hasUpstreamCol ? 'origin' : ''}`}>
+              <div className={`wm-chain ${upstreamRows.length === 1 && upstreamRows[0].length > 1 ? 'serial' : ''}`}>
                 {hasUpstreamCol && (
-                  <div className="wm-chain-col">
-                    <span className="wm-chain-lbl">{t('wallet.sheet.upstream')}</span>
-                    <div className="wm-chain-list">
-                      {upstreamItems.length > 0 ? (
-                        upstreamItems.map(({ id, method, pocket }) => {
-                          const target = pocket ?? method;
-                          const tr = runways.get(target.id);
+                  <ul className="wm-branch up" aria-label={t('wallet.sheet.upstream')}>
+                    {upstreamRows.map((row) => (
+                      <li key={row[0].id} className={row.length > 1 ? 'series' : undefined}>
+                        {row.map(({ id, method, pocket }) => {
+                          const tr = runways.get(id);
                           return (
-                            <button key={id} type="button" className="wm-node-btn" onClick={() => onOpenMethod(id)}>
-                              <MethodMark m={method} size={22} flag={false} />
-                              <span className="wm-node-meta">
-                                <b>{unbreakable(pocket ? stopLabel({ method, pocket }) : method.name)}</b>
-                                <small>
-                                  {!pocket && method.last4 ? `••••\u00a0${method.last4}` : t(`wallet.layer.${layerOf(method)}`)}
-                                  {tr && (
-                                    <em className={tr.shortfall ? 'short' : undefined}>
-                                      {' '}
-                                      {tr.shortfall ? t('wallet.card.low') : formatTotal(tr.partial.current, target.currency, { compact: true })}
-                                    </em>
-                                  )}
-                                </small>
+                            <button key={id} type="button" className="wm-node" title={t('detail.pay.openAccount')} onClick={() => onOpenMethod(id)}>
+                              <span className="wm-node-mark">
+                                <AccountMark m={method} />
                               </span>
-                              <Icon name="right" size={12} />
-                            </button>
-                          );
-                        })
-                      ) : r || pocketBalanceTotal ? (
-                        <div className="wm-node-static">
-                          <span>{t('wallet.card.balance')}</span>
-                          <b>{formatTotal((r ? r.partial.current : pocketBalanceTotal)!, m.currency, { compact: true })}</b>
-                        </div>
-                      ) : (
-                        <button type="button" className="wm-node-empty" disabled={ro} onClick={onEdit}>
-                          <Icon name="plus" size={14} />
-                          <span>{t('wallet.sheet.bindSource')}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {hasUpstreamCol && <ArrowRight size={14} className="wm-chain-sep" />}
-
-                <div className="wm-chain-col current">
-                  <span className="wm-chain-lbl">
-                    {!parent && layer === 'fund'
-                      ? t('wallet.sheet.directOrigin')
-                      : parent
-                        ? t(isCreditPool(m) ? 'wallet.pocket.roleCredit' : 'wallet.pocket.roleStored')
-                        : t(`wallet.layer.${layer}`)}
-                  </span>
-                  <div className="wm-node-cur">
-                    <MethodMark m={m} size={24} flag={false} />
-                    <span className="wm-node-meta">
-                      <b>{unbreakable(m.name)}</b>
-                      <small>
-                        {pocketBalanceTotal
-                          ? `${pocketRunways.map((x) => x.p.name).join(' / ')} ${formatTotal(pocketBalanceTotal, m.currency, { compact: true })}`
-                          : r
-                            ? formatTotal(r.partial.current, m.currency, { compact: true })
-                            : m.last4
-                              ? `••••\u00a0${m.last4}`
-                              : m.currency}
-                      </small>
-                    </span>
-                  </div>
-                </div>
-
-                {(boundBy.length > 0 || directSubs > 0) && (
-                  <>
-                    <ArrowRight size={14} className="wm-chain-sep" />
-                    <div className="wm-chain-col">
-                      <span className="wm-chain-lbl">{t('wallet.sheet.downstream')}</span>
-                      <div className="wm-chain-list">
-                        {boundBy.map((x) => {
-                          const bs = boundStat(x);
-                          return (
-                            <button key={x.id} type="button" className="wm-node-btn" onClick={() => onOpenMethod(x.id)}>
-                              <MethodMark m={x} size={22} flag={false} />
-                              <span className="wm-node-meta">
-                                <b>{unbreakable(x.name)}</b>
-                                <small>{bs.count > 0 ? t('wallet.card.subs', { count: bs.count }) : t(`wallet.layer.${layerOf(x)}`)}</small>
-                              </span>
-                              <Icon name="right" size={12} />
+                              <AccountText stop={{ method, pocket }} runway={tr} short={!!tr?.shortfall} />
+                              <Icon name="right" size={12} className="wm-row-go" />
                             </button>
                           );
                         })}
-                        {directSubs > 0 && <span className="wm-chain-direct">{t('wallet.sheet.directSubs', { count: directSubs })}</span>}
-                      </div>
-                    </div>
-                  </>
+                      </li>
+                    ))}
+                    {!upstreamRows.length && (
+                      <li>
+                        <button type="button" className="wm-node wm-node-empty" disabled={ro} onClick={onEdit}>
+                          <span className="wm-node-mark">
+                            <AccountSlot>
+                              <Icon name="plus" size={14} />
+                            </AccountSlot>
+                          </span>
+                          <span>{t('wallet.sheet.bindSource')}</span>
+                        </button>
+                      </li>
+                    )}
+                  </ul>
+                )}
+
+                {/* 当前账户是唯一有底的一块，一眼看出自己在链路的哪一段 */}
+                <div className="wm-node-cur" aria-current="true">
+                  <span className="wm-node-mark">
+                    <AccountMark m={m} />
+                  </span>
+                  <AccountText
+                    stop={parent ? { method: parent, pocket: m } : { method: m }}
+                    runway={r}
+                    short={!!r?.shortfall}
+                    note={
+                      pocketBalanceTotal && (
+                        <span>
+                          {pocketRunways.map((x) => x.p.name).join(' / ')}{' '}
+                          <b className="acct-bal">{formatTotal(pocketBalanceTotal, m.currency, { compact: true })}</b>
+                        </span>
+                      )
+                    }
+                  />
+                </div>
+
+                {(boundBy.length > 0 || billedSubs.length > 0) && (
+                  <ul className="wm-branch down" aria-label={t('wallet.sheet.downstream')}>
+                    {boundBy.map((x) => {
+                      const bs = boundStat(x);
+                      return (
+                        <li key={x.id}>
+                          <button type="button" className="wm-node" title={t('detail.pay.openAccount')} onClick={() => onOpenMethod(x.id)}>
+                            <span className="wm-node-mark">
+                              <AccountMark m={x} />
+                            </span>
+                            <span className="acct-text">
+                              <b className="acct-name">{unbreakable(x.name)}</b>
+                              <span className="acct-meta">
+                                <span>{bs.count > 0 ? t('wallet.card.subs', { count: bs.count }) : t('wallet.flow.idle')}</span>
+                              </span>
+                            </span>
+                            {forks && perMonth(bs.monthly, x.currency)}
+                            <Icon name="right" size={12} className="wm-row-go" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                    {billedSubs.length > 0 && (
+                      <li>
+                        <div className="wm-node static">
+                          <span className="wm-node-mark subs" aria-hidden="true">
+                            {billedSubs.slice(0, 3).map((x) => (
+                              <SubIcon key={x.id} sub={x} size={28} />
+                            ))}
+                          </span>
+                          <span className="acct-text">
+                            <b className="acct-name">{t(boundBy.length > 0 ? 'wallet.sheet.directSubs' : 'wallet.card.subs', { count: billedSubs.length })}</b>
+                          </span>
+                          {forks && perMonth(sumTotals(billed.map((x) => monthlyTotal(state, x.view, today, undefined, false, m.currency))), m.currency)}
+                        </div>
+                      </li>
+                    )}
+                  </ul>
                 )}
               </div>
               {fallbackCards.length > 0 && (
                 <div className="wm-chain-fallback">
-                  <span className="wm-chain-fb-lbl">{t('wallet.pocket.fallback')}</span>
-                  <div className="wm-chain-fb-chips">
-                    {fallbackCards.map((card) => (
-                      <button key={card.id} type="button" className="wm-fb-chip" onClick={() => onOpenMethod(card.id)}>
-                        <MethodMark m={card} size={18} flag={false} />
-                        <b>{unbreakable(card.name)}</b>
-                        {card.last4 && <small>••••&nbsp;{card.last4}</small>}
-                        <Icon name="right" size={12} />
-                      </button>
-                    ))}
-                  </div>
+                  <span>{t('wallet.pocket.fallback')}</span>
+                  {fallbackCards.map((card) => (
+                    <button key={card.id} type="button" className="wm-fb" title={t('detail.pay.openAccount')} onClick={() => onOpenMethod(card.id)}>
+                      <AccountMark m={card} size={16} />
+                      <b>{unbreakable(card.name)}</b>
+                      {card.last4 && <small>••••&nbsp;{card.last4}</small>}
+                      <Icon name="right" size={12} />
+                    </button>
+                  ))}
                 </div>
               )}
             </Panel>
@@ -1243,6 +1284,7 @@ function MethodSheet({
                     const pr = runways.get(p.id);
                     const next = p.defaultFundingId ? state.methods.find((x) => x.id === p.defaultFundingId) : undefined;
                     const pSubsCount = live.filter((s) => payingViews(s, state, today).some((v) => touches(paymentRouteAt(v, today), new Set([p.id])))).length;
+                    const pMonthly = sumTotals(live.map((s) => monthlyTotalByBasis(state, s, today, p.id, 'funding', false, p.currency)));
                     const pEnd = pr?.runsOutOn ?? pr?.depletesOn;
                     const pDays = pEnd ? diffDays(today, pEnd) : Infinity;
                     const pPct =
@@ -1264,45 +1306,32 @@ function MethodSheet({
                     return (
                       <div key={p.id} className="wm-pocket-item">
                         <button type="button" className="wm-pocket-main" onClick={() => onOpenMethod(p.id)}>
-                          <span className="wm-pocket-info">
-                            <span className="wm-pocket-head">
-                              <b>{p.name}</b>
-                              <span className="dt-badge">{t(isCreditPool(p) ? 'wallet.pocket.roleCredit' : 'wallet.pocket.roleStored')}</span>
-                              {pr?.shortfall && <span className="dt-badge bad">{t('wallet.card.low')}</span>}
+                          <span className="wm-row-main">
+                            <b>{p.name}</b>
+                            <span className="wm-row-meta">
+                              {isCreditPool(p) && <span>{t('wallet.pocket.roleCredit')}</span>}
+                              {pSubsCount > 0 && <span>{t('wallet.card.subs', { count: pSubsCount })}</span>}
+                              {next && !(showChain && fallbackCards.length === 1 && fallbackCards[0].id === next.id) && (
+                                <span>{t('wallet.pocket.fallbackHint', { card: methodLabel(state.methods, next).replace('•••• ', '••••\u00a0') })}</span>
+                              )}
                             </span>
-                            {(next || pSubsCount > 0) && (
-                              <small className="wm-pocket-sub">
-                                {copyParts(
-                                  [
-                                    pSubsCount > 0 ? t('wallet.card.subs', { count: pSubsCount }) : '',
-                                    next ? t('wallet.pocket.fallbackHint', { card: methodLabel(state.methods, next).replace('•••• ', '••••\u00a0') }) : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join('\n'),
-                                )}
-                              </small>
-                            )}
-                            {pr && (pr.monthlyDrain > 0 || pr.shortfall || pr.depletesOn) && (
-                              <span className="wm-mini-row">
-                                <span className={`wm-mini-track ${pTone}`} aria-hidden="true">
-                                  <i style={{ width: `${pPct}%` }} />
-                                </span>
-                                {pRunwayLabel && <small>{pRunwayLabel}</small>}
-                              </span>
-                            )}
                           </span>
                           <span className="wm-pocket-val">
                             {pr ? (
                               <b>{formatTotal(pr.partial.current, p.currency, { compact: true })}</b>
+                            ) : pMonthly.incomplete || pMonthly.value > 0 ? (
+                              perMonth(pMonthly, p.currency)
                             ) : (
-                              <FxAmount
-                                total={sumTotals(live.map((s) => monthlyTotalByBasis(state, s, today, p.id, 'funding', false, p.currency)))}
-                                direction={-1}
-                                ccy={p.currency}
-                              />
+                              <small>{t(isCreditPool(p) ? 'wallet.flow.idle' : 'wallet.card.noBalance')}</small>
                             )}
+                            {pRunwayLabel && <small className={pTone}>{pRunwayLabel}</small>}
                           </span>
-                          <Icon name="right" size={14} className="wm-row-go" />
+                          <Icon name="right" size={12} className="wm-row-go" />
+                          {pr && (pr.monthlyDrain > 0 || pr.shortfall || pr.depletesOn) && (
+                            <span className={`wm-mini-track ${pTone}`} aria-hidden="true">
+                              <i style={{ width: `${pPct}%` }} />
+                            </span>
+                          )}
                         </button>
                         {!ro && isStoredBalancePool(p) ? (
                           <IconButton
@@ -1339,11 +1368,15 @@ function MethodSheet({
           {r && r.upcoming.length > 0 && (
             <Panel title={t('wallet.sheet.projection')} className="wm-proj-panel">
               <div className="wm-proj-list">
+                <div className="wm-proj-head" aria-hidden="true">
+                  <span>{t('detail.field.amount')}</span>
+                  <span>{t('wallet.card.balance')}</span>
+                </div>
                 {projRows(r).map((c, i) => {
                   const viaNames = (c.viaChain?.length ? c.viaChain : c.fromChannelId ? [c.fromChannelId] : [])
                     .map((id) => state.methods.find((x) => x.id === id))
-                    .filter((x): x is PaymentMethod => !!x)
-                    .map((x) => methodName(x));
+                    .filter((x): x is PaymentMethod => !!x && x.id !== m.parentId)
+                    .map((x) => unbreakable(methodName(x)));
                   const viaLabel = viaNames.join(' › ');
                   const spillTarget = c.spilledTo ? state.methods.find((x) => x.id === c.spilledTo!.methodId) : undefined;
                   const subNote =
@@ -1364,13 +1397,13 @@ function MethodSheet({
                       className={`wm-proj-row ${c.balanceAfter < 0 ? 'short' : ''}`}
                       onClick={() => onOpen(state.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub)}
                     >
-                      <time className="wm-proj-date" dateTime={c.date}>
-                        {cnDate(c.date)}
-                      </time>
-                      <SubIcon sub={c.sub} size={26} />
-                      <span className="wm-proj-sub">
+                      <SubIcon sub={c.sub} size={32} />
+                      <span className="wm-row-main">
                         <b>{c.sub.name}</b>
-                        {subNote && <small>{subNote}</small>}
+                        <span className="wm-row-meta">
+                          <time dateTime={c.date}>{cnDateAuto(c.date, today)}</time>
+                          {subNote && <span>{subNote}</span>}
+                        </span>
                       </span>
                       <span className={`wm-proj-amt ${c.amountInMethod < 0 ? 'green' : ''}`}>
                         {formatTotal(c.partial, m.currency, { direction: -1, compact: true })}

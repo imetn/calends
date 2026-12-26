@@ -75,7 +75,6 @@
     "chain": "Cadeia de pagamento",
     "upstream": "Financiado por",
     "downstream": "Usado por",
-    "directOrigin": "Origem direta",
     "directSubs": {
       "one": "{count} assinatura direta",
       "other": "{count} assinaturas diretas"

@@ -75,7 +75,6 @@
     "chain": "Ödeme zinciri",
     "upstream": "Ödeme kaynağı",
     "downstream": "Kullananlar",
-    "directOrigin": "Doğrudan kaynak",
     "directSubs": "{count} doğrudan abonelik",
     "bindSource": "Kaynak bağla",
     "runway": "Bakiye süresi",

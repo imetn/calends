@@ -1200,50 +1200,10 @@
   }
 }
 
-/* ---------- 支付路径，按层摆开 ---------- */
+/* ---------- 表单里写出整条支付路径 ---------- */
 .route-rail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 6px;
-  margin: 0;
   padding: 10px 14px 12px;
-  list-style: none;
   border-top: var(--hairline) solid var(--sep);
-}
-.route-rail li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.route-rail li > .route-rail-arrow {
-  flex-shrink: 0;
-  color: var(--label-3);
-}
-.route-rail-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 10px 6px 8px;
-  border-radius: var(--radius-md);
-  background: var(--fill-2);
-}
-.route-rail-chip > span:last-child {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.route-rail small {
-  font-size: var(--fs-1);
-  line-height: 1.25;
-  color: var(--label-2);
-}
-.route-rail b {
-  font-size: var(--fs-1);
-  font-weight: 600;
-  line-height: 1.3;
 }
 
 .layer-note {
@@ -1291,235 +1251,242 @@
   color: var(--orange);
 }
 
-/* 资金链路：上游 → 当前 → 下游（顶对齐保证各列标题在同一基线） */
+/*
+ * 资金链路：来源 → 当前账户 → 去向，和资金去向图同一个方向。
+ * 账户都不套盒子，只有当前账户有底；线从它分出去，每行自己画自己那一段，几行都接得上
+ */
 .wm-chain {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 12px;
+  --link: var(--gray-9);
+  --link-w: 1.5px;
+  --link-r: 10px;
+  /* 线接在每行的哪个高度：单站在正中，前后相接的几站在最后一站的正中 */
+  --at: 50%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, auto);
+  grid-auto-columns: minmax(0, auto);
+  align-items: center;
+  /* 没有去向时靠左收拢，不把线拉到离名字很远的地方 */
+  justify-content: start;
+  margin-top: 10px;
 }
-.wm-chain-col {
-  flex: 1 1 0;
+.wm-chain > .down {
+  justify-self: stretch;
+}
+.wm-chain:has(> .down) {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+.wm-chain:has(> .up):has(> .down) {
+  grid-template-columns: minmax(0, auto) minmax(0, auto) minmax(210px, 1fr);
+}
+.wm-branch {
+  position: relative;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.wm-chain-col.current {
-  flex: 0.9 1 0;
+.wm-branch li {
+  position: relative;
 }
-.wm-chain.origin .wm-chain-col.current {
-  flex: 0.85 1 0;
+.wm-branch li.series,
+.wm-chain.serial > .up {
+  --at: calc(100% - 26px);
 }
-.wm-chain-lbl {
-  font-size: var(--fs-1);
-  line-height: 18px;
-  color: var(--label-3);
+.wm-branch.up {
+  padding-right: 44px;
 }
-.wm-chain-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+.wm-branch.down {
+  padding-left: 44px;
 }
-.wm-chain-sep {
-  flex-shrink: 0;
-  margin-top: 43px;
-  color: var(--label-3);
+/* 横排的线；竖排另画一套，见下面的窄屏规则 */
+@container detail-body (min-width: 520.01px) {
+  /* 当前账户伸出来的一小段 */
+  .wm-branch::before {
+    content: '';
+    position: absolute;
+    top: calc(var(--at) - var(--link-w) / 2);
+    width: 18px;
+    border-top: var(--link-w) solid var(--link);
+  }
+  .wm-branch.up::before {
+    right: 0;
+  }
+  .wm-branch.down::before {
+    left: 0;
+  }
+  /* 分到每一行：第一行向下弯、最后一行向上弯，中间的行竖线穿过再横着接出去 */
+  .wm-branch li::before,
+  .wm-branch li:not(:first-child, :last-child)::after {
+    content: '';
+    position: absolute;
+    width: 24px;
+    border: 0 solid var(--link);
+  }
+  .wm-branch.up li::before,
+  .wm-branch.up li::after {
+    right: -26px;
+  }
+  .wm-branch.down li::before,
+  .wm-branch.down li::after {
+    left: -26px;
+  }
+  .wm-branch li::before {
+    top: 0;
+    bottom: 0;
+  }
+  .wm-branch li:first-child::before {
+    top: calc(var(--at) - var(--link-w) / 2);
+    border-top-width: var(--link-w);
+  }
+  .wm-branch li:last-child::before {
+    bottom: calc(100% - var(--at) - var(--link-w) / 2);
+    border-bottom-width: var(--link-w);
+  }
+  .wm-branch li:only-child::before {
+    bottom: auto;
+    border-bottom-width: 0;
+  }
+  .wm-branch li:not(:first-child, :last-child)::after {
+    top: calc(var(--at) - var(--link-w) / 2);
+    border-top-width: var(--link-w);
+  }
+  .wm-branch.down li:not(:only-child)::before {
+    border-left-width: var(--link-w);
+  }
+  .wm-branch.up li:not(:only-child)::before {
+    border-right-width: var(--link-w);
+  }
+  .wm-branch.down li:first-child:not(:only-child)::before {
+    border-top-left-radius: var(--link-r);
+  }
+  .wm-branch.down li:last-child:not(:only-child)::before {
+    border-bottom-left-radius: var(--link-r);
+  }
+  .wm-branch.up li:first-child:not(:only-child)::before {
+    border-top-right-radius: var(--link-r);
+  }
+  .wm-branch.up li:last-child:not(:only-child)::before {
+    border-bottom-right-radius: var(--link-r);
+  }
+  /* 前后相接的来源从最后一站汇入，当前账户与那一站对齐 */
+  .wm-chain.serial {
+    align-items: end;
+  }
+  .wm-chain.serial > .wm-branch {
+    margin-bottom: 4px;
+  }
 }
-.wm-node-btn,
-.wm-node-cur,
-.wm-node-static,
-.wm-node-empty {
+.wm-node,
+.wm-node-cur {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   min-width: 0;
-  min-height: 54px;
-  padding: 8px 10px;
   border: 0;
   border-radius: var(--radius-md);
-  text-align: left;
-  font: inherit;
-}
-.wm-node-btn {
-  background: var(--fill-2);
   color: var(--label);
+  font: inherit;
+  text-align: left;
+}
+.wm-node {
+  position: relative;
+  padding: 8px;
+  background: none;
   cursor: pointer;
   transition: background var(--duration) var(--ease);
 }
-.wm-node-btn:hover {
+.wm-node.static,
+.wm-node:disabled {
+  cursor: default;
+}
+/* 没有箭头的行把箭头位置（8px 内距 + 10px 间距 + 18px 图标宽）空出来，金额列才和上面几行完全对齐 */
+.wm-node.static {
+  padding-right: 36px;
+}
+.wm-node:not(.static, :disabled):hover {
   background: var(--hover);
 }
-.wm-node-btn > .i:last-child {
-  flex-shrink: 0;
-  color: var(--label-3);
-}
 .wm-node-cur {
+  padding: 12px 16px 12px 12px;
   background: var(--bg);
   box-shadow: inset 0 0 0 var(--hairline) var(--line);
 }
-.wm-node-static {
-  justify-content: space-between;
-  background: var(--fill-2);
-  color: var(--label-2);
-  font-size: var(--fs-1);
-  font-variant-numeric: tabular-nums;
+/* 来源一栏左边和标题对齐；行内的箭头会和方向线混在一起，宽屏不放 */
+.wm-branch.up .wm-node {
+  margin-left: -8px;
+  width: calc(100% + 8px);
 }
-.wm-node-static b {
-  color: var(--label);
-  font-weight: 600;
+.wm-branch.up .wm-row-go {
+  display: none;
 }
-.wm-chain-direct {
-  padding: 4px 2px 0;
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
+/* 去向一栏右边和标题栏对齐 */
+.wm-branch.down .wm-node {
+  width: calc(100% + 8px);
+}
+/* 来源里有卡时方形标志按卡宽居中，文字对齐，前后相接的竖线也压在同一条轴上 */
+.wm-branch.up:has(.acct-card) .wm-node-mark {
+  width: 42px;
+  justify-content: center;
+}
+.wm-node + .wm-node::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: calc(29px - var(--link-w) / 2);
+  height: 18px;
+  border-left: var(--link-w) solid var(--link);
+}
+.wm-node-mark {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.wm-node-mark.subs > .ico + .ico {
+  margin-left: -6px;
+  box-shadow: 0 0 0 2px var(--card);
 }
 .wm-node-empty {
-  justify-content: center;
-  border: var(--hairline) dashed var(--label-3);
-  background: none;
   color: var(--label-2);
-  font-size: var(--fs-1);
-  cursor: pointer;
-  transition:
-    background var(--duration) var(--ease),
-    color var(--duration) var(--ease);
 }
 .wm-node-empty:not(:disabled):hover {
-  background: var(--fill-2);
   color: var(--label);
 }
-.wm-node-meta {
+.wm-node .acct-text {
   flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
-.wm-node-meta b {
-  font-size: var(--fs-1);
-  font-weight: 600;
-  line-height: 1.3;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-}
-.wm-node-meta small {
-  font-size: var(--fs-1);
-  line-height: 1.3;
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.wm-node.static .acct-name {
   white-space: nowrap;
 }
-.wm-node-meta small em {
-  font-style: normal;
-  font-weight: 500;
-  color: var(--label);
+.wm-node-amt {
+  flex-shrink: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.wm-node-meta small em.short {
-  color: var(--red);
+.wm-node-amt small {
+  font-weight: 400;
+  color: var(--label-2);
 }
-/* 余额不够时的兜底卡旁支：独立行自然成句，不画进上游主箭头 */
+/* 余额不够时的备用账户：不是平时的来源，不接进主线，单独一行说清楚 */
 .wm-chain-fallback {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  margin-top: 12px;
+  gap: 4px 8px;
+  margin-top: 14px;
   padding-top: 10px;
   border-top: var(--hairline) solid var(--sep);
-}
-.wm-chain-fb-lbl {
   font-size: var(--fs-1);
   color: var(--label-2);
-  white-space: nowrap;
 }
-.wm-chain-fb-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.wm-fb-chip {
+.wm-fb {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  padding: 5px 9px 5px 7px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--fill-2);
-  color: var(--label);
-  font: inherit;
-  font-size: var(--fs-1);
-  cursor: pointer;
-  transition: background var(--duration) var(--ease);
-}
-.wm-fb-chip:hover {
-  background: var(--hover);
-}
-.wm-fb-chip b {
-  font-weight: 600;
-}
-.wm-fb-chip small {
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.wm-fb-chip > .i:last-child {
-  flex-shrink: 0;
-  color: var(--label-3);
-}
-@container detail-body (max-width: 520px) {
-  .wm-chain {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-  .wm-chain-col,
-  .wm-chain-col.current,
-  .wm-chain.origin .wm-chain-col.current {
-    flex: none;
-  }
-  .wm-chain-sep {
-    align-self: center;
-    margin: 0;
-    transform: rotate(90deg);
-  }
-}
-
-/* 钱包里的子资金池 */
-.wm-pockets-list {
-  display: flex;
-  flex-direction: column;
-  margin: 8px -8px 0;
-}
-.wm-pocket-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px 2px 0;
-}
-.wm-pocket-item + .wm-pocket-item {
-  border-top: var(--hairline) solid var(--sep);
-}
-.wm-pocket-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px;
+  padding: 5px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -1529,48 +1496,215 @@
   cursor: pointer;
   transition: background var(--duration) var(--ease);
 }
-.wm-pocket-main:hover {
-  background: var(--fill-2);
+.wm-fb:hover {
+  background: var(--hover);
 }
-.wm-pocket-info {
+.wm-fb b {
+  font-weight: 600;
+}
+.wm-fb small {
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-fb > .i:last-child {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+/* 窄屏改成一棵竖着的树：当前账户在主干上，来源和去向各缩进一级 */
+@container detail-body (max-width: 520px) {
+  .wm-chain,
+  .wm-chain:has(> .down),
+  .wm-chain:has(> .up):has(> .down) {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wm-branch.up,
+  .wm-branch.down {
+    padding: 6px 0 6px 50px;
+  }
+  .wm-branch::before {
+    content: '';
+    position: absolute;
+    left: 32px;
+    height: 6px;
+    border-left: var(--link-w) solid var(--link);
+  }
+  .wm-branch.up::before {
+    bottom: 0;
+  }
+  .wm-branch.down::before {
+    top: 0;
+  }
+  .wm-branch li::before,
+  .wm-branch li::after {
+    content: '';
+    position: absolute;
+    left: -18px;
+    border: 0 solid var(--link);
+  }
+  .wm-branch li::before {
+    width: 18px;
+  }
+  .wm-branch.down li::before {
+    top: 0;
+    bottom: calc(100% - var(--at));
+    border-width: 0 0 var(--link-w) var(--link-w);
+    border-bottom-left-radius: var(--link-r);
+  }
+  .wm-branch.up li::before {
+    top: var(--at);
+    bottom: 0;
+    border-width: var(--link-w) 0 0 var(--link-w);
+    border-top-left-radius: var(--link-r);
+  }
+  .wm-branch.down li:not(:last-child)::after,
+  .wm-branch.up li:not(:first-child)::after {
+    top: 0;
+    bottom: 0;
+    border-left-width: var(--link-w);
+  }
+  .wm-branch.up .wm-node {
+    margin-left: 0;
+  }
+  .wm-branch.up .wm-row-go {
+    display: block;
+  }
+  .wm-node-cur .wm-node-mark {
+    width: 42px;
+    justify-content: center;
+  }
+}
+
+/*
+ * 余额、扣款推演、关联订阅共用一种行：左边图标，名字下面一行小字，右边数字；
+ * 行间细线从文字开始，图标下面不画
+ */
+.wm-pockets-list,
+.wm-proj-list,
+.wm-subs-list {
+  margin: 6px -8px -8px;
+}
+.wm-pockets-list,
+.wm-subs-list {
+  display: flex;
+  flex-direction: column;
+}
+.wm-proj-row,
+.wm-sub-row,
+.wm-pocket-main {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+:is(.wm-proj-row, .wm-sub-row, .wm-pocket-main):hover {
+  background: var(--hover);
+}
+.wm-proj-row + .wm-proj-row::before,
+.wm-sub-row + .wm-sub-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 52px;
+  right: 8px;
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-row-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
-.wm-pocket-head {
+.wm-row-main b {
+  min-width: 0;
+  font-weight: 500;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-row-top {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
 }
-.wm-pocket-head b {
-  font-weight: 600;
-}
-.wm-pocket-sub {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-}
-.wm-mini-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 3px;
-}
-.wm-mini-row small {
+.wm-row-top > .dt-badge {
   flex-shrink: 0;
+}
+.wm-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
   font-size: var(--fs-1);
-  color: var(--label-3);
+  line-height: 16px;
+  color: var(--label-2);
   font-variant-numeric: tabular-nums;
 }
-.wm-mini-track {
-  display: block;
+.wm-row-meta .short {
+  font-weight: 500;
+  color: var(--red);
+}
+.wm-row-go {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+
+/* 钱包里的余额：续航条压在整行下面 */
+.wm-pocket-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wm-pocket-item + .wm-pocket-item {
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-pocket-main {
   flex: 1;
-  max-width: 180px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 10px;
+}
+.wm-pocket-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-pocket-val > b {
+  font-weight: 600;
+  line-height: 18px;
+}
+.wm-pocket-val > small {
+  line-height: 16px;
+  color: var(--label-2);
+}
+.wm-pocket-val > small.low {
+  color: var(--orange);
+}
+.wm-pocket-val > small.out {
+  color: var(--red);
+}
+.wm-mini-track {
+  grid-column: 1 / -1;
+  display: block;
   height: 4px;
   border-radius: var(--radius-pill);
-  background: var(--fill-2);
+  background: var(--fill);
   overflow: hidden;
 }
 .wm-mini-track i {
@@ -1590,194 +1724,122 @@
   width: var(--icon-button-size);
   flex-shrink: 0;
 }
-.wm-pocket-val {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.wm-pocket-val b {
-  font-weight: 600;
-}
 .wm-pocket-add {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: var(--hairline) solid var(--sep);
+  margin-top: 12px;
+}
+.wm-pockets-list + .wm-pocket-add {
+  margin-top: 16px;
 }
 .wm-detail .wm-empty-hint {
   margin-top: 8px;
   font-size: var(--fs-1);
 }
 
-/* 扣款推演列表 */
+/* 扣款推演：金额、余额两列在各行之间对齐，标题只写一次 */
 .wm-proj-list {
-  display: flex;
-  flex-direction: column;
-  margin: 8px -8px 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 12px;
 }
+.wm-proj-head,
 .wm-proj-row {
-  display: flex;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--label);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--duration) var(--ease);
 }
-.wm-proj-row:hover {
-  background: var(--fill-2);
-}
-.wm-proj-row.short {
-  background: var(--red-3);
-}
-.wm-proj-row.short:hover {
-  background: color-mix(in srgb, var(--red-3) 84%, var(--red));
-}
-.wm-proj-date {
-  flex: none;
-  min-width: 58px;
-  font-family: var(--mono);
+.wm-proj-head {
+  padding: 0 8px;
   font-size: var(--fs-1);
+  line-height: 16px;
   color: var(--label-2);
+  text-align: right;
+}
+.wm-proj-head > span:first-child {
+  grid-column: 3;
+}
+.wm-proj-amt,
+.wm-proj-bal {
+  text-align: right;
   font-variant-numeric: tabular-nums;
-}
-.wm-proj-sub {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.wm-proj-sub b {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wm-proj-sub small {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .wm-proj-amt {
-  flex-shrink: 0;
-  font-size: var(--fs-1);
   color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .wm-proj-bal {
-  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  min-width: 96px;
-  font-size: var(--fs-1);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  min-width: 84px;
 }
 .wm-proj-bal small {
-  color: var(--label-3);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   font-weight: 400;
+  color: var(--label-2);
 }
 .wm-proj-bal b {
   font-weight: 600;
 }
 .wm-detail .wm-proj-foot {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: var(--hairline) solid var(--sep);
+  margin-top: 16px;
   font-size: var(--fs-1);
   color: var(--label-2);
 }
 @container detail-body (max-width: 520px) {
-  .wm-proj-row {
-    flex-wrap: wrap;
-    row-gap: 4px;
+  /* 金额和余额上下叠放并与左侧两行文字基线对齐；没有了列标题，余额前写明是余额 */
+  .wm-proj-list {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .wm-proj-date {
-    min-width: 0;
+  .wm-proj-head {
+    display: none;
+  }
+  .wm-proj-row > :is(.ico, .wm-row-main) {
+    grid-row: 1 / 3;
+  }
+  .wm-proj-row {
+    row-gap: 2px;
+  }
+  .wm-proj-amt,
+  .wm-proj-bal {
+    grid-column: 3;
   }
   .wm-proj-amt {
-    margin-left: auto;
+    align-self: end;
+    line-height: 18px;
   }
   .wm-proj-bal {
-    width: 100%;
+    align-self: start;
     min-width: 0;
-    justify-content: flex-end;
+    font-size: var(--fs-1);
+    line-height: 16px;
+  }
+  .wm-proj-bal small {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
   }
 }
 
-/* 关联订阅列表 */
-.wm-subs-list {
-  display: flex;
-  flex-direction: column;
-  margin: 6px -8px -4px;
-}
+/* 关联订阅 */
 .wm-sub-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--label);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--duration) var(--ease);
-}
-.wm-sub-row:hover {
-  background: var(--fill-2);
+  gap: 12px;
 }
 .wm-sub-row.stopped {
   opacity: 0.55;
 }
-.wm-sub-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.wm-sub-top {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-.wm-sub-top b {
-  font-weight: 550;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wm-sub-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  min-width: 0;
-}
-.wm-sub-meta small {
-  font-size: var(--fs-1);
-  color: var(--label-2);
-  font-variant-numeric: tabular-nums;
-}
 .wm-sub-price {
   flex-shrink: 0;
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   gap: 4px;
   font-variant-numeric: tabular-nums;
@@ -1789,10 +1851,6 @@
 .wm-sub-price small {
   font-size: var(--fs-1);
   color: var(--label-2);
-}
-.wm-row-go {
-  flex-shrink: 0;
-  color: var(--label-3);
 }
 .wm-detail .wm-notes {
   margin-top: 8px;

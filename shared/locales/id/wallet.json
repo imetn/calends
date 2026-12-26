@@ -70,7 +70,6 @@
     "chain": "Alur pembayaran",
     "upstream": "Didanai dari",
     "downstream": "Digunakan oleh",
-    "directOrigin": "Sumber langsung",
     "directSubs": "{count} langganan langsung",
     "bindSource": "Tautkan sumber dana",
     "runway": "Ketahanan saldo",

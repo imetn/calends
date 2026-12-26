@@ -60,7 +60,6 @@
     "chain": "支付鏈路",
     "upstream": "扣款來源",
     "downstream": "綁定與去向",
-    "directOrigin": "資金起點",
     "directSubs": "{count} 個直付訂閱",
     "bindSource": "綁定扣款來源",
     "runway": "預計續航",

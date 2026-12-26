@@ -85,7 +85,6 @@
     "chain": "Цепочка оплаты",
     "upstream": "Источник средств",
     "downstream": "Привязано к",
-    "directOrigin": "Прямой источник",
     "directSubs": {
       "one": "{count} прямая подписка",
       "few": "{count} прямые подписки",

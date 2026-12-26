@@ -70,7 +70,6 @@
     "chain": "Chuỗi thanh toán",
     "upstream": "Nguồn tiền",
     "downstream": "Liên kết tới",
-    "directOrigin": "Nguồn trực tiếp",
     "directSubs": "{count} gói trả trực tiếp",
     "bindSource": "Liên kết nguồn tiền",
     "runway": "Đủ dùng",
