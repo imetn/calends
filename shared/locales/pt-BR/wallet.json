@@ -1,6 +1,9 @@
 {
   "title": "Carteira",
-  "sub": { "one": "{count} forma de pagamento", "other": "{count} formas de pagamento" },
+  "sub": {
+    "one": "{count} forma de pagamento",
+    "other": "{count} formas de pagamento"
+  },
   "subDrag": {
     "one": "{count} forma de pagamento\nArraste os cartões para reordenar",
     "other": "{count} formas de pagamento\nArraste os cartões para reordenar"
@@ -13,12 +16,21 @@
   "unassigned": "Forma de pagamento necessária\n{count}",
   "runway": {
     "drain": "Cerca de {amount}/mês",
-    "scale": { "today": "Hoje", "m3": "3 m", "m6": "6 m", "m9": "9 m", "y1": "1 a" },
+    "scale": {
+      "today": "Hoje",
+      "m3": "3 m",
+      "m6": "6 m",
+      "m9": "9 m",
+      "y1": "1 a"
+    },
     "noSubs": "Nenhuma assinatura com cobrança vinculada.",
     "shortNow": "Não dá para os {amount} de {name} em {date} ({rel}). Recarregue {topup} para cobrir um ano inteiro.",
     "shortLater": "Cobre {periods} e depois acaba antes de {name} em {date} ({rel}). Recarregue {topup} para cobrir um ano inteiro.",
     "ok": "Suficiente para os próximos 3 anos, cobrindo {periods}.",
-    "periods": { "one": "{count} cobrança", "other": "{count} cobranças" },
+    "periods": {
+      "one": "{count} cobrança",
+      "other": "{count} cobranças"
+    },
     "projFoot": "As cobranças seguintes não serão cobertas. Recarregue {amount} para cobrir um ano inteiro.",
     "depletes": "O saldo cobre até {name} em {date} ({rel}); depois, a cobrança sai de {card}.",
     "depletesShort": "De {card} a partir de {date}",
@@ -31,9 +43,15 @@
     "cashback": "{pct}% de cashback",
     "balance": "Saldo",
     "monthlySpend": "Por mês",
-    "subs": { "one": "{count} assinatura", "other": "{count} assinaturas" },
+    "subs": {
+      "one": "{count} assinatura",
+      "other": "{count} assinaturas"
+    },
     "noCharges": "Sem cobranças",
-    "periodsLeft": { "one": "Resta {count} cobrança", "other": "Restam {count} cobranças" },
+    "periodsLeft": {
+      "one": "Resta {count} cobrança",
+      "other": "Restam {count} cobranças"
+    },
     "low": "Insuficiente",
     "enough": "Suficiente",
     "noBalance": "Saldo não definido",
@@ -115,7 +133,10 @@
     "nextCharge": "{name} ({amount}) em {date} ainda sairá deste saldo, restando {after}. Se já foi cobrado, registre primeiro.",
     "todayIncluded": "A cobrança de hoje de {name} ({amount}) é considerada incluída neste saldo. Se ainda não foi cobrada, atualize amanhã.",
     "lowAlert": "Alerta de saldo baixo",
-    "lowAlertOpt": { "one": "{count} dia antes", "other": "{count} dias antes" },
+    "lowAlertOpt": {
+      "one": "{count} dia antes",
+      "other": "{count} dias antes"
+    },
     "lowAlertAria": "Alerta de saldo",
     "notes": "Notas",
     "sourceFoot": "Preenchido quando uma nova assinatura usa esta forma. Cada assinatura ainda pode escolher outra origem.",
@@ -123,7 +144,10 @@
     "shortfallSplit": "Só a diferença",
     "shortfallWhole": "Cobrança inteira",
     "shortfallFoot": "“Só a diferença” usa o saldo primeiro e cobra o resto da origem do pagamento. “Cobrança inteira” não mexe no saldo e cobra tudo da origem do pagamento.",
-    "syncSubs": { "one": "Trocar também {count} assinatura que a usa", "other": "Trocar também {count} assinaturas que a usam" }
+    "syncSubs": {
+      "one": "Trocar também {count} assinatura que a usa",
+      "other": "Trocar também {count} assinaturas que a usam"
+    }
   },
   "logo": {
     "uploaded": "Enviado",
@@ -137,8 +161,14 @@
   },
   "delete": {
     "title": "Apagar “{name}”",
-    "usedBy": { "one": "{count} assinatura usa esta forma de pagamento.", "other": "{count} assinaturas usam esta forma de pagamento." },
-    "usedInHistory": { "one": "Mais {count} assinatura a usou no histórico.", "other": "Mais {count} assinaturas a usaram no histórico." },
+    "usedBy": {
+      "one": "{count} assinatura usa esta forma de pagamento.",
+      "other": "{count} assinaturas usam esta forma de pagamento."
+    },
+    "usedInHistory": {
+      "one": "Mais {count} assinatura a usou no histórico.",
+      "other": "Mais {count} assinaturas a usaram no histórico."
+    },
     "isDefault": "É a forma de pagamento padrão para novas assinaturas.",
     "moveTo": "Mover referências para",
     "clear": "Limpar (sem forma de pagamento)",
@@ -152,15 +182,28 @@
       "other": "{count} formas de pagamento costumam ser cobradas daqui."
     }
   },
+  "layer": {
+    "label": "Camada",
+    "fund": "Contas de fundos",
+    "fundNote": "Onde o dinheiro está",
+    "wallet": "Carteiras de pagamento",
+    "walletNote": "Com saldo próprio ou vinculadas a uma conta de fundos",
+    "store": "Contas de loja",
+    "storeNote": "Com saldo próprio ou vinculadas a uma carteira ou conta de fundos",
+    "add": "Adicionar: {layer}",
+    "unbound": "Nenhuma origem vinculada",
+    "boundBy": "Contas vinculadas a ela"
+  },
   "flow": {
     "title": "Para onde vai o dinheiro",
     "hint": "Quanto mais larga a faixa, maior a cobrança mensal. A cor é a conta que paga no final; as listras indicam saldo insuficiente.\nPasse o cursor ou toque em qualquer ponto para ver o caminho inteiro.",
-    "accounts": { "one": "{count} conta pagadora", "many": "{count} contas pagadoras", "other": "{count} contas pagadoras" },
+    "accounts": {
+      "one": "{count} conta pagadora",
+      "many": "{count} contas pagadoras",
+      "other": "{count} contas pagadoras"
+    },
     "through": "Repassa",
     "share": "{pct}% do total",
-    "cards": "Cartões",
-    "wallets": "Carteiras",
-    "stores": "Lojas de apps",
     "subs": "Assinaturas",
     "idle": "Ainda sem uso",
     "need": "Faltam {amount} em 30 dias",
@@ -177,8 +220,14 @@
     },
     "subs": "Assinaturas a trocar\n{count}",
     "none": "Nenhuma assinatura ativa a usa",
-    "submit": { "one": "Trocar {count} assinatura", "other": "Trocar {count} assinaturas" },
-    "saved": { "one": "{count} assinatura trocada", "other": "{count} assinaturas trocadas" }
+    "submit": {
+      "one": "Trocar {count} assinatura",
+      "other": "Trocar {count} assinaturas"
+    },
+    "saved": {
+      "one": "{count} assinatura trocada",
+      "other": "{count} assinaturas trocadas"
+    }
   },
   "pocket": {
     "group": "Saldos desta carteira",

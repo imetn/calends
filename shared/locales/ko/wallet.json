@@ -161,15 +161,24 @@
     "usedAsFunding": "구독 {count}개가 다른 결제 수단을 거쳐 여기에서 결제됩니다.",
     "usedAsDefaultFunding": "결제 수단 {count}개가 평소 여기에서 출금됩니다."
   },
+  "layer": {
+    "label": "계층",
+    "fund": "자금 계정",
+    "fundNote": "돈이 실제로 있는 곳",
+    "wallet": "결제 지갑",
+    "walletNote": "잔액을 보유하거나 자금 계정에 연결할 수 있습니다",
+    "store": "스토어 계정",
+    "storeNote": "잔액을 보유하거나 지갑 또는 자금 계정에 연결할 수 있습니다",
+    "add": "{layer} 추가",
+    "unbound": "연결된 출금처 없음",
+    "boundBy": "여기에 연결된 계정"
+  },
   "flow": {
     "title": "자금 흐름",
     "hint": "띠가 굵을수록 매월 결제액이 큽니다. 색은 최종적으로 결제하는 계정이고, 빗금은 잔액이 부족하다는 뜻입니다.\n마우스를 올리거나 탭하면 전체 경로를 볼 수 있습니다.",
     "accounts": "결제 계정 {count}개",
     "through": "경유",
     "share": "전체의 {pct}%",
-    "cards": "카드",
-    "wallets": "지갑",
-    "stores": "앱 스토어",
     "subs": "구독",
     "idle": "아직 사용하지 않음",
     "need": "30일 안에 {amount} 필요",

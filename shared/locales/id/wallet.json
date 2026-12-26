@@ -1,7 +1,11 @@
 {
   "title": "Dompet",
-  "sub": { "other": "{count} metode pembayaran" },
-  "subDrag": { "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan" },
+  "sub": {
+    "other": "{count} metode pembayaran"
+  },
+  "subDrag": {
+    "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan"
+  },
   "add": "Tambah",
   "orderSaved": "Urutan disimpan",
   "runwayGroup": "Daya tahan saldo",
@@ -10,12 +14,20 @@
   "unassigned": "Perlu metode pembayaran\n{count}",
   "runway": {
     "drain": "Sekitar {amount}/bln",
-    "scale": { "today": "Hari ini", "m3": "3 bln", "m6": "6 bln", "m9": "9 bln", "y1": "1 thn" },
+    "scale": {
+      "today": "Hari ini",
+      "m3": "3 bln",
+      "m6": "6 bln",
+      "m9": "9 bln",
+      "y1": "1 thn"
+    },
     "noSubs": "Tidak ada langganan berbayar yang terhubung.",
     "shortNow": "Tidak cukup untuk {amount} {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "shortLater": "Cukup untuk {periods}, lalu habis sebelum {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "ok": "Cukup untuk 3 tahun ke depan, mencakup {periods}.",
-    "periods": { "other": "{count} tagihan" },
+    "periods": {
+      "other": "{count} tagihan"
+    },
     "projFoot": "Tagihan setelahnya tidak tercukupi. Top up {amount} agar cukup setahun penuh.",
     "depletes": "Saldo cukup sampai {name} pada {date} ({rel}); setelah itu dibayar dari {card}.",
     "depletesShort": "Dari {card} mulai {date}",
@@ -28,9 +40,13 @@
     "cashback": "Cashback {pct}%",
     "balance": "Saldo",
     "monthlySpend": "Per bulan",
-    "subs": { "other": "{count} langganan" },
+    "subs": {
+      "other": "{count} langganan"
+    },
     "noCharges": "Tidak ada tagihan",
-    "periodsLeft": { "other": "Sisa {count} tagihan" },
+    "periodsLeft": {
+      "other": "Sisa {count} tagihan"
+    },
     "low": "Tidak cukup",
     "enough": "Cukup",
     "noBalance": "Saldo belum diatur",
@@ -112,7 +128,9 @@
     "nextCharge": "{name} ({amount}) pada {date} juga akan dipotong dari saldo ini, sisa {after}. Jika sudah terpotong, catat dulu.",
     "todayIncluded": "{name} ({amount}) hari ini dianggap sudah termasuk dalam saldo ini. Jika belum terpotong, perbarui besok.",
     "lowAlert": "Peringatan saldo rendah",
-    "lowAlertOpt": { "other": "{count} hari sebelumnya" },
+    "lowAlertOpt": {
+      "other": "{count} hari sebelumnya"
+    },
     "lowAlertAria": "Peringatan saldo",
     "notes": "Catatan",
     "sourceFoot": "Terisi otomatis saat langganan baru memakainya. Tiap langganan tetap bisa memilih sumber lain.",
@@ -143,15 +161,24 @@
     "usedAsFunding": "{count} langganan dibayar dari sini melalui metode pembayaran lain.",
     "usedAsDefaultFunding": "{count} metode pembayaran biasanya dibayar dari sini."
   },
+  "layer": {
+    "label": "Lapisan",
+    "fund": "Akun dana",
+    "fundNote": "Tempat uang disimpan",
+    "wallet": "Dompet pembayaran",
+    "walletNote": "Bisa punya saldo atau ditautkan ke akun dana",
+    "store": "Akun toko",
+    "storeNote": "Bisa punya saldo atau ditautkan ke dompet atau akun dana",
+    "add": "Tambah: {layer}",
+    "unbound": "Belum ada sumber tertaut",
+    "boundBy": "Akun yang tertaut ke sini"
+  },
   "flow": {
     "title": "Ke mana uang mengalir",
     "hint": "Makin lebar pitanya, makin besar tagihan bulanannya. Warnanya adalah akun yang akhirnya membayar; garis miring berarti saldo tidak cukup.\nArahkan kursor atau ketuk untuk melihat seluruh jalurnya.",
     "accounts": "{count} akun pembayar",
     "through": "Meneruskan",
     "share": "{pct}% dari total",
-    "cards": "Kartu",
-    "wallets": "Dompet",
-    "stores": "Toko aplikasi",
     "subs": "Langganan",
     "idle": "Belum dipakai",
     "need": "Perlu {amount} dalam 30 hari",

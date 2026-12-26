@@ -10,7 +10,13 @@
   "unassigned": "待補付款方式\n{count}",
   "runway": {
     "drain": "每月約扣 {amount}",
-    "scale": { "today": "今天", "m3": "3 個月", "m6": "半年", "m9": "9 個月", "y1": "1 年" },
+    "scale": {
+      "today": "今天",
+      "m3": "3 個月",
+      "m6": "半年",
+      "m9": "9 個月",
+      "y1": "1 年"
+    },
     "noSubs": "沒有關聯的計費訂閱。",
     "shortNow": "餘額不足以支付 {date}（{rel}）{name} 的 {amount}。要撐滿一年需再增值 {topup}。",
     "shortLater": "還能扣 {periods}，會在 {date}（{rel}）的 {name} 之前用完。要撐滿一年需再增值 {topup}。",
@@ -143,15 +149,24 @@
     "usedAsFunding": "有 {count} 個訂閱經其他付款方式由它扣款。",
     "usedAsDefaultFunding": "有 {count} 個付款方式平時由它扣款。"
   },
+  "layer": {
+    "label": "帳戶層級",
+    "fund": "資金帳戶",
+    "fundNote": "錢真正存放的地方",
+    "wallet": "支付錢包",
+    "walletNote": "可以存餘額，也可以綁資金帳戶",
+    "store": "商店帳戶",
+    "storeNote": "可以有餘額，也可以綁錢包或資金帳戶",
+    "add": "新增{layer}",
+    "unbound": "尚未綁定來源",
+    "boundBy": "綁定它的帳戶"
+  },
   "flow": {
     "title": "資金去向",
     "hint": "帶子越粗，每月扣得越多；顏色是最終付款的帳戶，斜紋表示餘額還不夠扣。\n懸停或點選任何一處，可以看清整條路徑。",
     "accounts": "{count} 個帳戶付款",
     "through": "經手",
     "share": "佔全部 {pct}%",
-    "cards": "卡",
-    "wallets": "錢包",
-    "stores": "應用程式商店",
     "subs": "訂閱",
     "idle": "尚未使用",
     "need": "30 天內需補 {amount}",

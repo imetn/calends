@@ -1,7 +1,13 @@
 {
   "title": "Cüzdan",
-  "sub": { "one": "{count} ödeme yöntemi", "other": "{count} ödeme yöntemi" },
-  "subDrag": { "one": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin", "other": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin" },
+  "sub": {
+    "one": "{count} ödeme yöntemi",
+    "other": "{count} ödeme yöntemi"
+  },
+  "subDrag": {
+    "one": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin",
+    "other": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin"
+  },
   "add": "Ekle",
   "orderSaved": "Sıralama kaydedildi",
   "runwayGroup": "Bakiye ömrü",
@@ -10,12 +16,21 @@
   "unassigned": "Ödeme yöntemi gerekli\n{count}",
   "runway": {
     "drain": "Ayda yaklaşık {amount}",
-    "scale": { "today": "Bugün", "m3": "3 ay", "m6": "6 ay", "m9": "9 ay", "y1": "1 yıl" },
+    "scale": {
+      "today": "Bugün",
+      "m3": "3 ay",
+      "m6": "6 ay",
+      "m9": "9 ay",
+      "y1": "1 yıl"
+    },
     "noSubs": "Bağlı ücretli abonelik yok.",
     "shortNow": "{date} tarihindeki {name} ödemesi ({amount}) için yetmiyor ({rel}). Tam bir yıl yetmesi için {topup} yükleyin.",
     "shortLater": "{periods} karşılar, ardından {date} tarihindeki {name} ödemesinden önce biter ({rel}). Tam bir yıl yetmesi için {topup} yükleyin.",
     "ok": "Önümüzdeki 3 yıla yeter; {periods} karşılar.",
-    "periods": { "one": "{count} ödeme", "other": "{count} ödeme" },
+    "periods": {
+      "one": "{count} ödeme",
+      "other": "{count} ödeme"
+    },
     "projFoot": "Sonraki ödemeler karşılanmayacak. Tam bir yıl yetmesi için {amount} yükleyin.",
     "depletes": "Bakiye {date} ({rel}) tarihindeki {name} ödemesine kadar yeter; sonrası {card} ile ödenir.",
     "depletesShort": "{date} itibarıyla {card}",
@@ -28,9 +43,15 @@
     "cashback": "%{pct} iade",
     "balance": "Bakiye",
     "monthlySpend": "Aylık",
-    "subs": { "one": "{count} abonelik", "other": "{count} abonelik" },
+    "subs": {
+      "one": "{count} abonelik",
+      "other": "{count} abonelik"
+    },
     "noCharges": "Ödeme yok",
-    "periodsLeft": { "one": "{count} ödeme kaldı", "other": "{count} ödeme kaldı" },
+    "periodsLeft": {
+      "one": "{count} ödeme kaldı",
+      "other": "{count} ödeme kaldı"
+    },
     "low": "Yetersiz",
     "enough": "Yeterli",
     "noBalance": "Bakiye belirtilmedi",
@@ -112,7 +133,10 @@
     "nextCharge": "{date} tarihli {name} ({amount}) da bu bakiyeden çekilecek, geriye {after} kalacak. Zaten çekildiyse önce kaydedin.",
     "todayIncluded": "Bugünkü {name} ({amount}) bu bakiyeye dahil sayılır. Henüz çekilmediyse yarın güncelleyin.",
     "lowAlert": "Düşük bakiye uyarısı",
-    "lowAlertOpt": { "one": "{count} gün önce", "other": "{count} gün önce" },
+    "lowAlertOpt": {
+      "one": "{count} gün önce",
+      "other": "{count} gün önce"
+    },
     "lowAlertAria": "Bakiye uyarısı",
     "notes": "Notlar",
     "sourceFoot": "Yeni abonelik bu yöntemi seçtiğinde otomatik gelir. Her abonelik için başka kaynak seçilebilir.",
@@ -120,7 +144,10 @@
     "shortfallSplit": "Yalnızca fark",
     "shortfallWhole": "Tamamı",
     "shortfallFoot": "“Yalnızca fark” önce bakiyeyi kullanır, kalanı ödeme kaynağından alır. “Tamamı” bakiyeye dokunmaz, tümünü ödeme kaynağından alır.",
-    "syncSubs": { "one": "Bunu kullanan {count} aboneliği de değiştir", "other": "Bunu kullanan {count} aboneliği de değiştir" }
+    "syncSubs": {
+      "one": "Bunu kullanan {count} aboneliği de değiştir",
+      "other": "Bunu kullanan {count} aboneliği de değiştir"
+    }
   },
   "logo": {
     "uploaded": "Yüklendi",
@@ -134,8 +161,14 @@
   },
   "delete": {
     "title": "“{name}” sil",
-    "usedBy": { "one": "{count} abonelik bu ödeme yöntemini kullanıyor.", "other": "{count} abonelik bu ödeme yöntemini kullanıyor." },
-    "usedInHistory": { "one": "{count} abonelik daha geçmişinde bunu kullandı.", "other": "{count} abonelik daha geçmişinde bunu kullandı." },
+    "usedBy": {
+      "one": "{count} abonelik bu ödeme yöntemini kullanıyor.",
+      "other": "{count} abonelik bu ödeme yöntemini kullanıyor."
+    },
+    "usedInHistory": {
+      "one": "{count} abonelik daha geçmişinde bunu kullandı.",
+      "other": "{count} abonelik daha geçmişinde bunu kullandı."
+    },
     "isDefault": "Yeni abonelikler için varsayılan ödeme yöntemidir.",
     "moveTo": "Referansları taşı",
     "clear": "Temizle (ödeme yöntemi yok)",
@@ -144,17 +177,32 @@
       "one": "{count} abonelik başka bir ödeme yöntemi üzerinden buradan ödeniyor.",
       "other": "{count} abonelik başka ödeme yöntemleri üzerinden buradan ödeniyor."
     },
-    "usedAsDefaultFunding": { "one": "{count} ödeme yöntemi normalde buradan ödeniyor.", "other": "{count} ödeme yöntemi normalde buradan ödeniyor." }
+    "usedAsDefaultFunding": {
+      "one": "{count} ödeme yöntemi normalde buradan ödeniyor.",
+      "other": "{count} ödeme yöntemi normalde buradan ödeniyor."
+    }
+  },
+  "layer": {
+    "label": "Katman",
+    "fund": "Para hesapları",
+    "fundNote": "Paranın bulunduğu yer",
+    "wallet": "Ödeme cüzdanları",
+    "walletNote": "Kendi bakiyesi olabilir veya para hesabına bağlanabilir",
+    "store": "Mağaza hesapları",
+    "storeNote": "Kendi bakiyesi olabilir; cüzdana veya para hesabına bağlanabilir",
+    "add": "Ekle: {layer}",
+    "unbound": "Henüz kaynak bağlanmadı",
+    "boundBy": "Buna bağlı hesaplar"
   },
   "flow": {
     "title": "Para nereye gidiyor",
     "hint": "Bant ne kadar genişse aylık ödeme o kadar yüksektir. Renk, sonunda ödeyen hesabı gösterir; çizgiler bakiyenin yetmediği anlamına gelir.\nTüm yolu görmek için üzerine gelin veya dokunun.",
-    "accounts": { "one": "{count} ödeyen hesap", "other": "{count} ödeyen hesap" },
+    "accounts": {
+      "one": "{count} ödeyen hesap",
+      "other": "{count} ödeyen hesap"
+    },
     "through": "Aktarır",
     "share": "Toplamın %{pct} kadarı",
-    "cards": "Kartlar",
-    "wallets": "Cüzdanlar",
-    "stores": "Uygulama mağazaları",
     "subs": "Abonelikler",
     "idle": "Henüz kullanılmıyor",
     "need": "30 gün içinde {amount} gerekli",
@@ -171,8 +219,14 @@
     },
     "subs": "Değişecek abonelikler\n{count}",
     "none": "Bunu kullanan etkin abonelik yok",
-    "submit": { "one": "{count} aboneliği değiştir", "other": "{count} aboneliği değiştir" },
-    "saved": { "one": "{count} abonelik değiştirildi", "other": "{count} abonelik değiştirildi" }
+    "submit": {
+      "one": "{count} aboneliği değiştir",
+      "other": "{count} aboneliği değiştir"
+    },
+    "saved": {
+      "one": "{count} abonelik değiştirildi",
+      "other": "{count} abonelik değiştirildi"
+    }
   },
   "pocket": {
     "group": "Bu cüzdandaki bakiyeler",

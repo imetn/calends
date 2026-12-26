@@ -10,7 +10,13 @@
   "unassigned": "待补支付方式\n{count}",
   "runway": {
     "drain": "每月约扣 {amount}",
-    "scale": { "today": "今天", "m3": "3 个月", "m6": "半年", "m9": "9 个月", "y1": "1 年" },
+    "scale": {
+      "today": "今天",
+      "m3": "3 个月",
+      "m6": "半年",
+      "m9": "9 个月",
+      "y1": "1 年"
+    },
     "noSubs": "没有关联的计费订阅。",
     "shortNow": "余额不够 {date}（{rel}）{name} 的 {amount}。撑满一年需再充 {topup}。",
     "shortLater": "还能扣 {periods}，在 {date}（{rel}）的 {name} 前用完。撑满一年需再充 {topup}。",
@@ -143,15 +149,24 @@
     "usedAsFunding": "有 {count} 个订阅经其他支付方式从它扣款。",
     "usedAsDefaultFunding": "有 {count} 个支付方式平时从它扣款。"
   },
+  "layer": {
+    "label": "账户层级",
+    "fund": "资金账户",
+    "fundNote": "钱真正存放的地方",
+    "wallet": "支付钱包",
+    "walletNote": "可以存余额，也可以绑资金账户",
+    "store": "商城账户",
+    "storeNote": "可以有余额，也可以绑钱包或资金账户",
+    "add": "添加{layer}",
+    "unbound": "还没绑定来源",
+    "boundBy": "绑着它的账户"
+  },
   "flow": {
     "title": "资金去向",
     "hint": "带子越粗，每月扣得越多；颜色是最终出钱的账户，斜纹表示余额还不够扣。\n悬停或点选任意一处，可以看清整条路径。",
     "accounts": "{count} 个账户出钱",
     "through": "经手",
     "share": "占全部 {pct}%",
-    "cards": "卡",
-    "wallets": "钱包",
-    "stores": "应用商店",
     "subs": "订阅",
     "idle": "还没用上",
     "need": "30 天内需补 {amount}",
