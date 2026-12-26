@@ -23,11 +23,11 @@
     "ok": "未來 3 年都夠用，涵蓋 {periods}扣款。",
     "periods": "{count} 期",
     "projFoot": "之後的扣款都不夠扣，要撐滿一年需再增值 {amount}。",
-    "depletes": "餘額將於 {date}（{rel}）的 {name} 用完，之後轉由 {card} 扣款。",
-    "depletesShort": "{date} 餘額用完，轉由 {card} 扣款",
+    "depletes": "餘額將於 {date}（{rel}）{name} 扣完，隨後改由 {card} 兜底。",
+    "depletesShort": "{date} 扣完轉 {card}",
     "viaTag": "經 {name}",
-    "splitNote": "通道餘額抵 {covered}，本卡實扣",
-    "spillToNote": "餘額抵完，差額 {amount} 轉扣 {card}"
+    "splitNote": "通道餘額已抵 {covered}",
+    "spillToNote": "餘額扣完，差額 {amount} 轉 {card}"
   },
   "card": {
     "cashback": "回贈 {pct}%",
@@ -41,8 +41,9 @@
     "noBalance": "未設餘額",
     "viaChannel": "經此通道",
     "defaultFunding": "預設 {name}",
-    "fundingCount": "{count} 張資金卡",
-    "viaCount": "含 {count} 經通道"
+    "fundingCount": "綁 {count} 張底卡",
+    "viaCount": "{count} 項經通道",
+    "fundedBy": "底卡 {name}"
   },
   "sheet": {
     "topup": "增值 / 校正餘額",
@@ -56,13 +57,13 @@
     "none": "暫無",
     "notes": "備註",
     "defaultFunding": "預設資金卡",
-    "fundingCards": "底層資金卡",
+    "fundingCards": "關聯資金卡",
     "viaChannel": "經 {name}",
     "directSubs": "直接扣款\n{count}",
     "channelSubs": "經 {name}\n{count}",
     "selfFunded": "僅用帳戶餘額",
     "rebind": "批次換綁資金卡",
-    "rebindAction": "換綁卡"
+    "rebindAction": "換綁"
   },
   "topup": {
     "toastAdd": "已記下這次增值",
@@ -132,11 +133,12 @@
     "notes": "備註",
     "defaultFunding": "預設資金卡",
     "defaultFundingNone": "不指定",
-    "defaultFundingFoot": "新增或編輯訂閱選中此通道時自動預填；每條訂閱仍可單獨改為其他卡。",
+    "defaultFundingFoot": "新增訂閱選擇此通道時自動預填，各訂閱仍可單獨改為其他卡。",
     "shortfallMode": "餘額不足時",
-    "shortfallSplit": "差額刷卡",
-    "shortfallWhole": "整筆刷卡",
-    "shortfallFoot": "差額刷卡：先扣光餘額，剩餘部分由資金卡補足（App Store / PayPal 常見）。整筆刷卡：餘額不足時不動餘額，整筆走資金卡。"
+    "shortfallSplit": "差額轉底卡",
+    "shortfallWhole": "整筆走底卡",
+    "shortfallFoot": "差額轉底卡會先扣完通道餘額再把剩餘扣到底卡（App Store / PayPal 常見）；整筆走底卡保留原餘額不動，整筆直接扣底卡。",
+    "syncSubs": "同時更新此通道下 {count} 個使用中訂閱"
   },
   "logo": {
     "uploaded": "已上傳",
@@ -156,8 +158,8 @@
     "moveTo": "引用遷移到",
     "clear": "清空（不指定支付方式）",
     "clearHint": "用它的方案將不指定支付方式；單獨記在它上的扣款改隨所在方案；含它的拆分付款不再拆分。",
-    "usedAsFunding": "有 {count} 個訂閱將它作為底層資金卡。",
-    "usedAsDefaultFunding": "有 {count} 個支付通道將它設為預設資金卡。"
+    "usedAsFunding": "有 {count} 個訂閱把它作為底層資金卡。",
+    "usedAsDefaultFunding": "有 {count} 個通道把它設為預設資金卡。"
   },
   "view": {
     "cards": "卡片",
@@ -165,42 +167,43 @@
   },
   "rebind": {
     "title": "批次換綁資金卡",
-    "target": "新資金卡",
-    "effective": "生效日期",
-    "effectiveHint": "此前已扣帳單保留原卡歸屬，僅從該日起改走新卡。",
-    "updateDefault": "同時設為「{name}」的預設資金卡",
-    "subs": "跟隨換綁的訂閱\n{count}",
-    "none": "沒有可換綁的活躍訂閱",
-    "submit": "換綁 {count} 個訂閱",
-    "saved": "已換綁 {count} 個訂閱"
+    "target": "切換至新卡",
+    "effective": "換綁生效日",
+    "effectiveHint": "生效日之前的歷史扣款保留舊卡歸屬，僅從該日起切換至新卡。",
+    "updateDefault": "同時設為 {name} 的預設資金卡",
+    "subs": "要換綁的訂閱\n{count}",
+    "none": "沒有可換綁的使用中訂閱",
+    "submit": "換綁 {count} 項訂閱",
+    "saved": "已換綁 {count} 項訂閱",
+    "updateChannels": "同時更新 {count} 個通道的預設資金卡"
   },
   "chain": {
     "cards": "資金卡與帳戶",
-    "standalone": "獨立帳戶（未綁底層卡）",
+    "standalone": "獨立餘額通道",
     "direct": "直接刷卡",
-    "monthlyOut": "月流出 {amount}",
-    "empty": "還沒有建立兩層支付鏈路。\n編輯訂閱並選擇 App Store、Apple Pay、微信或 PayPal 後，即可為其指定底層資金卡。",
-    "title": "資金流向拓撲",
-    "modeGraph": "拓撲圖",
-    "modeList": "列表",
+    "empty": "還沒有雙層付款鏈路。\n在訂閱編輯頁選擇 App Store、Apple Pay、微信或 PayPal 後，可指定底層資金卡。",
+    "title": "資金拓樸流向",
+    "modeGraph": "拓樸圖",
+    "modeList": "清單",
     "colCards": "資金卡",
-    "colChannels": "支付通道",
-    "colSubs": "活躍訂閱",
+    "colChannels": "付款通道",
+    "colSubs": "使用中訂閱",
     "kpiSpend": "資金卡月支出",
-    "kpiTopology": "支付拓撲",
+    "kpiTopology": "付款拓樸",
     "kpiTopologySub": "{cards} 張卡 / {channels} 個通道",
-    "kpiSubsSplit": "{via} 經通道 / {direct} 直刷",
+    "kpiSubsSplit": "{via} 項經通道 / {direct} 項直刷",
     "kpiBuffer": "通道餘額緩衝",
-    "kpiBufferNone": "純過橋無預存",
-    "kpiGap30": "30 天補錢雷達",
-    "kpiGapCount": "{count} 張卡待補",
-    "kpiGapSafe": "充足",
+    "kpiBufferNone": "無餘額緩衝",
+    "kpiGap30": "30 天補款雷達",
+    "kpiGapCount": "{count} 張卡需補款",
+    "kpiGapSafe": "餘量充足",
     "kpiGapSafeSub": "未來 30 天無缺口",
-    "kpiGapUnset": "未設餘額",
-    "needTopup": "30 天差 {amount}",
-    "hintHover": "懸停任意節點高亮完整扣款鏈，點擊開啟詳情",
+    "kpiGapUnset": "未設卡內餘額",
+    "needTopup": "30 天缺口 {amount}",
+    "hintHover": "滑鼠停於任意節點追蹤完整資金鏈，點擊檢視詳情",
     "bindCard": "綁底卡",
-    "directTag": "直刷 {count}",
-    "viaTag": "通道 {count}"
+    "directTag": "{count} 項直刷",
+    "viaTag": "{count} 項經通道",
+    "directCards": "{count} 張卡"
   }
 }

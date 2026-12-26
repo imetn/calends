@@ -116,14 +116,14 @@
     "originalDue": "Tanggal awal",
     "alignedDue": "Dari tanggal mulai",
     "manualDue": "Tanggal berakhir saat ini",
-    "fundingMethod": "Funding card",
-    "fundingMethodNone": "Account balance only / none",
-    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
-    "routeChangeMode": "Payment switch",
-    "routeChangeFrom": "Switch from date",
-    "routeChangeReplace": "Correct current",
-    "routeChangeDate": "Effective date",
-    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
+    "fundingMethod": "Kartu sumber dana",
+    "fundingMethodNone": "Saldo akun saja / tidak ada",
+    "fundingHint": "Dibayar lewat {channel}; kartu ini menanggung tagihan saat saldo tidak cukup.",
+    "routeChangeMode": "Perubahan pembayaran",
+    "routeChangeFrom": "Mulai tanggal",
+    "routeChangeReplace": "Koreksi saat ini",
+    "routeChangeDate": "Tanggal berlaku",
+    "routeChangeHint": "Riwayat sebelum tanggal ini tetap di kartu lama; hanya tagihan berikutnya yang pindah."
   },
   "share": {
     "none": "Hanya saya",

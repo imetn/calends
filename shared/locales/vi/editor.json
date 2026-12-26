@@ -116,14 +116,14 @@
     "originalDue": "Ngày cũ",
     "alignedDue": "Theo ngày bắt đầu",
     "manualDue": "Ngày hết hạn hiện tại",
-    "fundingMethod": "Funding card",
-    "fundingMethodNone": "Account balance only / none",
-    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
-    "routeChangeMode": "Payment switch",
-    "routeChangeFrom": "Switch from date",
-    "routeChangeReplace": "Correct current",
-    "routeChangeDate": "Effective date",
-    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
+    "fundingMethod": "Thẻ nguồn tiền",
+    "fundingMethodNone": "Chỉ dùng số dư / không chọn",
+    "fundingHint": "Thanh toán qua {channel}; thẻ này sẽ chi trả khi không đủ số dư.",
+    "routeChangeMode": "Thay đổi phương thức",
+    "routeChangeFrom": "Đổi từ ngày",
+    "routeChangeReplace": "Sửa bản ghi hiện tại",
+    "routeChangeDate": "Ngày hiệu lực",
+    "routeChangeHint": "Giữ nguyên lịch sử trước ngày này ở thẻ cũ; chỉ các kỳ sau chuyển sang thẻ mới."
   },
   "share": {
     "none": "Chỉ mình tôi",

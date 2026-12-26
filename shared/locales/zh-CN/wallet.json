@@ -23,11 +23,11 @@
     "ok": "未来 3 年都够用，覆盖 {periods}扣款。",
     "periods": "{count} 期",
     "projFoot": "之后的扣款都不够扣，撑满一年需再充 {amount}。",
-    "depletes": "余额将于 {date}（{rel}）的 {name} 用完，之后转由 {card} 扣款。",
-    "depletesShort": "{date} 余额用完，转由 {card} 扣款",
+    "depletes": "余额将在 {date}（{rel}）{name} 扣完，随后改由 {card} 兜底。",
+    "depletesShort": "{date} 扣完转 {card}",
     "viaTag": "经 {name}",
-    "splitNote": "通道余额抵 {covered}，本卡实扣",
-    "spillToNote": "余额抵完，差额 {amount} 转扣 {card}"
+    "splitNote": "通道余额已抵 {covered}",
+    "spillToNote": "余额扣完，差额 {amount} 转 {card}"
   },
   "card": {
     "cashback": "返 {pct}%",
@@ -41,8 +41,9 @@
     "noBalance": "未设余额",
     "viaChannel": "经此通道",
     "defaultFunding": "默认 {name}",
-    "fundingCount": "{count} 张资金卡",
-    "viaCount": "含 {count} 经通道"
+    "fundingCount": "挂 {count} 张底卡",
+    "viaCount": "{count} 项经通道",
+    "fundedBy": "底卡 {name}"
   },
   "sheet": {
     "topup": "充值 / 校准余额",
@@ -56,13 +57,13 @@
     "none": "暂无",
     "notes": "备注",
     "defaultFunding": "默认资金卡",
-    "fundingCards": "底层资金卡",
+    "fundingCards": "关联资金卡",
     "viaChannel": "经 {name}",
     "directSubs": "直接扣款\n{count}",
     "channelSubs": "经 {name}\n{count}",
     "selfFunded": "仅用账户余额",
     "rebind": "批量换绑资金卡",
-    "rebindAction": "换绑卡"
+    "rebindAction": "换绑"
   },
   "topup": {
     "toastAdd": "已记下这次充值",
@@ -132,11 +133,12 @@
     "notes": "备注",
     "defaultFunding": "默认资金卡",
     "defaultFundingNone": "不指定",
-    "defaultFundingFoot": "新建或编辑订阅选中此通道时自动预填；每条订阅仍可单独改为其他卡。",
+    "defaultFundingFoot": "新建订阅选择此通道时自动预填，各订阅仍可单独改为其他卡。",
     "shortfallMode": "余额不足时",
-    "shortfallSplit": "差额刷卡",
-    "shortfallWhole": "整笔刷卡",
-    "shortfallFoot": "差额刷卡：先扣光余额，剩余部分由资金卡补足（App Store / PayPal 常见）。整笔刷卡：余额不足时不动余额，整笔走资金卡。"
+    "shortfallSplit": "差额转底卡",
+    "shortfallWhole": "整笔走底卡",
+    "shortfallFoot": "差额转底卡会先扣完通道余额再把剩余扣到底卡（App Store / PayPal 常见）；整笔走底卡保留原余额不动，整笔直接扣底卡。",
+    "syncSubs": "同时更新此通道下 {count} 个在付订阅"
   },
   "logo": {
     "uploaded": "已上传",
@@ -156,8 +158,8 @@
     "moveTo": "引用迁移到",
     "clear": "清空（不指定支付方式）",
     "clearHint": "用它的方案将不指定支付方式；单独记在它上的扣款改随所在方案；含它的拆分付款不再拆分。",
-    "usedAsFunding": "有 {count} 个订阅将它作为底层资金卡。",
-    "usedAsDefaultFunding": "有 {count} 个支付通道将它设为默认资金卡。"
+    "usedAsFunding": "有 {count} 个订阅把它作为底层资金卡。",
+    "usedAsDefaultFunding": "有 {count} 个通道把它设为默认资金卡。"
   },
   "view": {
     "cards": "卡片",
@@ -165,22 +167,22 @@
   },
   "rebind": {
     "title": "批量换绑资金卡",
-    "target": "新资金卡",
-    "effective": "生效日期",
-    "effectiveHint": "此前已扣账单保留原卡归属，仅从该日起改走新卡。",
-    "updateDefault": "同时设为「{name}」的默认资金卡",
-    "subs": "跟随换绑的订阅\n{count}",
-    "none": "没有可换绑的活跃订阅",
-    "submit": "换绑 {count} 个订阅",
-    "saved": "已换绑 {count} 个订阅"
+    "target": "切换至新卡",
+    "effective": "换绑生效日",
+    "effectiveHint": "生效日之前的历史扣款保留旧卡归属，仅从该日起切换至新卡。",
+    "updateDefault": "同时设为 {name} 的默认资金卡",
+    "subs": "要换绑的订阅\n{count}",
+    "none": "没有可换绑的在付订阅",
+    "submit": "换绑 {count} 项订阅",
+    "saved": "已换绑 {count} 项订阅",
+    "updateChannels": "同时更新 {count} 个通道的默认资金卡"
   },
   "chain": {
     "cards": "资金卡与账户",
-    "standalone": "独立账户（未绑底层卡）",
+    "standalone": "独立余额通道",
     "direct": "直接刷卡",
-    "monthlyOut": "月流出 {amount}",
-    "empty": "还没有建立两层支付链路。\n编辑订阅并选择 App Store、Apple Pay、微信或 PayPal 后，即可为其指定底层资金卡。",
-    "title": "资金流向拓扑",
+    "empty": "还没有双层支付链路。\n在订阅编辑页选择 App Store、Apple Pay、微信或 PayPal 后，可指定底层资金卡。",
+    "title": "资金拓扑流向",
     "modeGraph": "拓扑图",
     "modeList": "列表",
     "colCards": "资金卡",
@@ -189,18 +191,19 @@
     "kpiSpend": "资金卡月支出",
     "kpiTopology": "支付拓扑",
     "kpiTopologySub": "{cards} 张卡 / {channels} 个通道",
-    "kpiSubsSplit": "{via} 经通道 / {direct} 直刷",
+    "kpiSubsSplit": "{via} 项经通道 / {direct} 项直刷",
     "kpiBuffer": "通道余额缓冲",
-    "kpiBufferNone": "纯过桥无预存",
-    "kpiGap30": "30 天补钱雷达",
-    "kpiGapCount": "{count} 张卡待补",
-    "kpiGapSafe": "充足",
+    "kpiBufferNone": "无余额缓冲",
+    "kpiGap30": "30 天补款雷达",
+    "kpiGapCount": "{count} 张卡需补款",
+    "kpiGapSafe": "余量充足",
     "kpiGapSafeSub": "未来 30 天无缺口",
-    "kpiGapUnset": "未设余额",
-    "needTopup": "30 天差 {amount}",
-    "hintHover": "悬停任意节点高亮完整扣款链，点击打开详情",
+    "kpiGapUnset": "未设卡内余额",
+    "needTopup": "30 天缺口 {amount}",
+    "hintHover": "悬停任意节点追踪完整资金链，点击查看详情",
     "bindCard": "绑底卡",
-    "directTag": "直刷 {count}",
-    "viaTag": "通道 {count}"
+    "directTag": "{count} 项直刷",
+    "viaTag": "{count} 项经通道",
+    "directCards": "{count} 张卡"
   }
 }

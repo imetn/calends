@@ -131,14 +131,14 @@
     "originalDue": "Исходная дата",
     "alignedDue": "От даты начала",
     "manualDue": "Текущий срок до",
-    "fundingMethod": "Funding card",
-    "fundingMethodNone": "Account balance only / none",
-    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
-    "routeChangeMode": "Payment switch",
-    "routeChangeFrom": "Switch from date",
-    "routeChangeReplace": "Correct current",
-    "routeChangeDate": "Effective date",
-    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
+    "fundingMethod": "Карта списания",
+    "fundingMethodNone": "Только баланс / нет",
+    "fundingHint": "Оплата через {channel}; эта карта покрывает списание, если баланса не хватает.",
+    "routeChangeMode": "Смена способа",
+    "routeChangeFrom": "Сменить с даты",
+    "routeChangeReplace": "Исправить текущую",
+    "routeChangeDate": "Дата смены",
+    "routeChangeHint": "Прошлые списания останутся на старой карте; на новую перейдут только последующие."
   },
   "share": {
     "none": "Только я",

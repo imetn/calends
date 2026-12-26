@@ -187,9 +187,9 @@
     "title": "お金の流れ",
     "showPercent": "割合で表示",
     "showAmount": "金額で表示",
-    "basisFunding": "資金元",
-    "basisChannel": "経路",
-    "basisChain": "全体"
+    "basisFunding": "カード別",
+    "basisChannel": "チャネル別",
+    "basisChain": "決済チェーン"
   },
   "profile": {
     "title": "支出構成の比較",

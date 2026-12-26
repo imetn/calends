@@ -32,11 +32,11 @@
       "other": "{count} Abbuchungen"
     },
     "projFoot": "Spätere Abbuchungen sind nicht gedeckt. Lade {amount} auf, um ein ganzes Jahr abzudecken.",
-    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
-    "depletesShort": "Depletes {date}, switches to {card}",
-    "viaTag": "Via {name}",
-    "splitNote": "{covered} from channel balance",
-    "spillToNote": "Balance exhausted; {amount} billed to {card}"
+    "depletes": "Guthaben erschöpft bei {name} am {date} ({rel}), danach über {card}.",
+    "depletesShort": "Leer am {date}, weiter über {card}",
+    "viaTag": "Über {name}",
+    "splitNote": "{covered} vom Kanalguthaben",
+    "spillToNote": "Guthaben leer; {amount} über {card}"
   },
   "card": {
     "cashback": "{pct} % zurück",
@@ -54,10 +54,14 @@
     "low": "Reicht nicht",
     "enough": "Reicht",
     "noBalance": "Kein Guthaben festgelegt",
-    "viaChannel": "Via channel",
-    "defaultFunding": "Default {name}",
-    "fundingCount": "{count} funding cards",
-    "viaCount": "{count} via channel"
+    "viaChannel": "Über Kanal",
+    "defaultFunding": "Standard {name}",
+    "fundingCount": {
+      "one": "{count} Karte",
+      "other": "{count} Karten"
+    },
+    "viaCount": "{count} über Kanal",
+    "fundedBy": "Karte {name}"
   },
   "sheet": {
     "topup": "Aufladen / Guthaben anpassen",
@@ -70,14 +74,14 @@
     "linked": "Verknüpfte Abos\n{count}",
     "none": "Keine",
     "notes": "Notizen",
-    "defaultFunding": "Default funding card",
-    "fundingCards": "Funding cards",
-    "viaChannel": "Via {name}",
-    "directSubs": "Direct charges\n{count}",
-    "channelSubs": "Via {name}\n{count}",
-    "selfFunded": "Balance only",
-    "rebind": "Rebind funding card",
-    "rebindAction": "Rebind"
+    "defaultFunding": "Standardkarte",
+    "fundingCards": "Hinterlegte Karten",
+    "viaChannel": "Über {name}",
+    "directSubs": "Direktbuchungen\n{count}",
+    "channelSubs": "Über {name}\n{count}",
+    "selfFunded": "Nur Guthaben",
+    "rebind": "Karte neu zuordnen",
+    "rebindAction": "Wechseln"
   },
   "topup": {
     "toastAdd": "Aufladung erfasst",
@@ -148,13 +152,17 @@
     },
     "lowAlertAria": "Guthabenwarnung",
     "notes": "Notizen",
-    "defaultFunding": "Default funding card",
-    "defaultFundingNone": "None",
-    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
-    "shortfallMode": "When balance is short",
-    "shortfallSplit": "Split remainder",
-    "shortfallWhole": "Charge full amount",
-    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
+    "defaultFunding": "Standardkarte",
+    "defaultFundingNone": "Keine",
+    "defaultFundingFoot": "Wird bei neuen Abos über diesen Kanal vorausgefüllt; jedes Abo kann weiterhin eine andere Karte wählen.",
+    "shortfallMode": "Bei zu wenig Guthaben",
+    "shortfallSplit": "Restbetrag abbuchen",
+    "shortfallWhole": "Gesamtbetrag abbuchen",
+    "shortfallFoot": "Restbetrag leert zuerst das Guthaben und bucht die Differenz von der Karte ab (üblich bei App Store / PayPal). Gesamtbetrag lässt das Guthaben unberührt.",
+    "syncSubs": {
+      "one": "Auch {count} aktives Abo dieses Kanals aktualisieren",
+      "other": "Auch {count} aktive Abos dieses Kanals aktualisieren"
+    }
   },
   "logo": {
     "uploaded": "Hochgeladen",
@@ -180,51 +188,73 @@
     "moveTo": "Verweise verschieben nach",
     "clear": "Leeren (keine Zahlungsmethode)",
     "clearHint": "Tarife damit haben keine Zahlungsmethode mehr; darauf erfasste Abbuchungen folgen ihrem Tarif. Aufgeteilte Zahlungen damit sind nicht mehr aufgeteilt.",
-    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
-    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+    "usedAsFunding": {
+      "one": "{count} Abo nutzt sie als hinterlegte Karte.",
+      "other": "{count} Abos nutzen sie als hinterlegte Karte."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} Kanal nutzt sie als Standardkarte.",
+      "other": "{count} Kanäle nutzen sie als Standardkarte."
+    }
   },
   "view": {
-    "cards": "Cards",
-    "chains": "Chains"
+    "cards": "Karten",
+    "chains": "Ketten"
   },
   "rebind": {
-    "title": "Rebind funding card",
-    "target": "New funding card",
-    "effective": "Effective from",
-    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
-    "updateDefault": "Also set as default funding card for {name}",
-    "subs": "Subscriptions to switch\n{count}",
-    "none": "No active subscriptions to rebind",
-    "submit": "Rebind {count} subscriptions",
-    "saved": "Rebound {count} subscriptions"
+    "title": "Karte neu zuordnen",
+    "target": "Neue Karte",
+    "effective": "Gültig ab",
+    "effectiveHint": "Frühere Buchungen bleiben bei der bisherigen Karte; nur Buchungen ab diesem Datum wechseln.",
+    "updateDefault": "Auch als Standardkarte für {name} festlegen",
+    "subs": "Abos zum Wechseln\n{count}",
+    "none": "Keine aktiven Abos zum Zuordnen",
+    "submit": {
+      "one": "{count} Abo umstellen",
+      "other": "{count} Abos umstellen"
+    },
+    "saved": {
+      "one": "{count} Abo umgestellt",
+      "other": "{count} Abos umgestellt"
+    },
+    "updateChannels": {
+      "one": "Auch Standardkarte bei {count} Kanal aktualisieren",
+      "other": "Auch Standardkarte bei {count} Kanälen aktualisieren"
+    }
   },
   "chain": {
-    "cards": "Funding cards & accounts",
-    "standalone": "Standalone accounts",
-    "direct": "Direct",
-    "monthlyOut": "{amount}/mo",
-    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
+    "cards": "Karten & Konten",
+    "standalone": "Eigenständige Kanäle",
+    "direct": "Direkt",
+    "empty": "Noch keine zweistufigen Zahlungsketten.\nBearbeite ein Abo über App Store, Apple Pay, WeChat oder PayPal und wähle eine hinterlegte Karte.",
     "title": "Zahlungstopologie",
-    "modeGraph": "Karte",
+    "modeGraph": "Grafik",
     "modeList": "Liste",
-    "colCards": "Zahlungskarten",
+    "colCards": "Karten",
     "colChannels": "Kanäle",
-    "colSubs": "Abonnements",
-    "kpiSpend": "Monatlicher Kartenabfluss",
-    "kpiTopology": "Zahlungsstruktur",
+    "colSubs": "Abos",
+    "kpiSpend": "Monatl. Kartenabfluss",
+    "kpiTopology": "Zahlungstopologie",
     "kpiTopologySub": "{cards} Karten / {channels} Kanäle",
     "kpiSubsSplit": "{via} über Kanal / {direct} direkt",
     "kpiBuffer": "Kanalguthaben",
-    "kpiBufferNone": "Kein Guthaben",
+    "kpiBufferNone": "Nur Durchlauf",
     "kpiGap30": "30-Tage-Aufladeradar",
-    "kpiGapCount": "{count} Karte(n) knapp",
+    "kpiGapCount": {
+      "one": "{count} Karte knapp",
+      "other": "{count} Karten knapp"
+    },
     "kpiGapSafe": "Gedeckt",
-    "kpiGapSafeSub": "Kein Engpass in 30 T.",
+    "kpiGapSafeSub": "Keine Lücke in 30 T.",
     "kpiGapUnset": "Kein Guthaben erfasst",
-    "needTopup": "30T-Lücke {amount}",
-    "hintHover": "Knoten überfahren zum Hervorheben, klicken für Details",
-    "bindCard": "Karte zuordnen",
+    "needTopup": "30-T.-Lücke {amount}",
+    "hintHover": "Knoten überfahren, um die Kette zu verfolgen; klicken für Details",
+    "bindCard": "Karte wählen",
     "directTag": "{count} direkt",
-    "viaTag": "{count} Kanal"
+    "viaTag": "{count} über Kanal",
+    "directCards": {
+      "one": "{count} Karte",
+      "other": "{count} Karten"
+    }
   }
 }

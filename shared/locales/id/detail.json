@@ -43,9 +43,9 @@
     "period": "Periode",
     "present": "sekarang",
     "endedUnknown": "Berakhir; tanggal tidak diketahui",
-    "fundingRoute": "Payment route",
+    "fundingRoute": "Jalur pembayaran",
     "fundingVia": "{channel} → {card}",
-    "routeHistory": "Card switches"
+    "routeHistory": "Riwayat ganti kartu"
   },
   "up": {
     "planned": "Rencana perubahan\nbelum pasti",

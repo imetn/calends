@@ -43,9 +43,9 @@
     "period": "Zeitraum",
     "present": "heute",
     "endedUnknown": "Beendet; Datum unbekannt",
-    "fundingRoute": "Payment route",
+    "fundingRoute": "Zahlungsweg",
     "fundingVia": "{channel} → {card}",
-    "routeHistory": "Card switches"
+    "routeHistory": "Kartenwechsel"
   },
   "up": {
     "planned": "Geplante Änderung\nnicht bestätigt",

@@ -32,11 +32,11 @@
       "other": "{count} ödeme"
     },
     "projFoot": "Sonraki ödemeler karşılanmayacak. Tam bir yıl yetmesi için {amount} yükleyin.",
-    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
-    "depletesShort": "Depletes {date}, switches to {card}",
-    "viaTag": "Via {name}",
-    "splitNote": "{covered} from channel balance",
-    "spillToNote": "Balance exhausted; {amount} billed to {card}"
+    "depletes": "Bakiye {date} ({rel}) tarihinde {name} ile tükenir, ardından {card} kullanılır.",
+    "depletesShort": "{date} biter, {card} geçer",
+    "viaTag": "{name} üzerinden",
+    "splitNote": "{covered} kanal bakiyesinden",
+    "spillToNote": "Bakiye bitti; {amount} {card} kartından çekildi"
   },
   "card": {
     "cashback": "%{pct} iade",
@@ -54,10 +54,11 @@
     "low": "Yetersiz",
     "enough": "Yeterli",
     "noBalance": "Bakiye belirtilmedi",
-    "viaChannel": "Via channel",
-    "defaultFunding": "Default {name}",
-    "fundingCount": "{count} funding cards",
-    "viaCount": "{count} via channel"
+    "viaChannel": "Kanal üzerinden",
+    "defaultFunding": "Varsayılan {name}",
+    "fundingCount": "{count} kaynak kart",
+    "viaCount": "{count} kanal üzerinden",
+    "fundedBy": "Kart {name}"
   },
   "sheet": {
     "topup": "Yükle / bakiyeyi düzelt",
@@ -70,14 +71,14 @@
     "linked": "Bağlı abonelikler\n{count}",
     "none": "Yok",
     "notes": "Notlar",
-    "defaultFunding": "Default funding card",
-    "fundingCards": "Funding cards",
-    "viaChannel": "Via {name}",
-    "directSubs": "Direct charges\n{count}",
-    "channelSubs": "Via {name}\n{count}",
-    "selfFunded": "Balance only",
-    "rebind": "Rebind funding card",
-    "rebindAction": "Rebind"
+    "defaultFunding": "Varsayılan kaynak kart",
+    "fundingCards": "Bağlı kaynak kartlar",
+    "viaChannel": "{name} üzerinden",
+    "directSubs": "Doğrudan ödemeler\n{count}",
+    "channelSubs": "{name} üzerinden\n{count}",
+    "selfFunded": "Yalnızca bakiye",
+    "rebind": "Kaynak kartı değiştir",
+    "rebindAction": "Değiştir"
   },
   "topup": {
     "toastAdd": "Yükleme kaydedildi",
@@ -148,13 +149,14 @@
     },
     "lowAlertAria": "Bakiye uyarısı",
     "notes": "Notlar",
-    "defaultFunding": "Default funding card",
-    "defaultFundingNone": "None",
-    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
-    "shortfallMode": "When balance is short",
-    "shortfallSplit": "Split remainder",
-    "shortfallWhole": "Charge full amount",
-    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
+    "defaultFunding": "Varsayılan kaynak kart",
+    "defaultFundingNone": "Yok",
+    "defaultFundingFoot": "Bu kanal seçildiğinde otomatik doldurulur; her abonelik yine farklı kart seçebilir.",
+    "shortfallMode": "Bakiye yetersizse",
+    "shortfallSplit": "Farkı karttan çek",
+    "shortfallWhole": "Tamamını karttan çek",
+    "shortfallFoot": "Farkı çekme önce bakiyeyi bitirip kalanı karta yansıtır (App Store / PayPal gibi). Tamamını çekme bakiyeye dokunmadan tüm tutarı karttan alır.",
+    "syncSubs": "Bu kanaldaki {count} aktif aboneliği de güncelle"
   },
   "logo": {
     "uploaded": "Yüklendi",
@@ -180,30 +182,30 @@
     "moveTo": "Referansları taşı",
     "clear": "Temizle (ödeme yöntemi yok)",
     "clearHint": "Bunu kullanan planların ödeme yöntemi olmaz; buna kaydedilen ödemeler planlarını izler. Bunu içeren bölünmüş ödemeler artık bölünmez.",
-    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
-    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+    "usedAsFunding": "{count} abonelik bunu kaynak kart olarak kullanıyor.",
+    "usedAsDefaultFunding": "{count} kanal bunu varsayılan kaynak kart olarak kullanıyor."
   },
   "view": {
-    "cards": "Cards",
-    "chains": "Chains"
+    "cards": "Kartlar",
+    "chains": "Zincirler"
   },
   "rebind": {
-    "title": "Rebind funding card",
-    "target": "New funding card",
-    "effective": "Effective from",
-    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
-    "updateDefault": "Also set as default funding card for {name}",
-    "subs": "Subscriptions to switch\n{count}",
-    "none": "No active subscriptions to rebind",
-    "submit": "Rebind {count} subscriptions",
-    "saved": "Rebound {count} subscriptions"
+    "title": "Kaynak kartı değiştir",
+    "target": "Yeni kaynak kart",
+    "effective": "Başlangıç tarihi",
+    "effectiveHint": "Önceki ödemeler eski kartta kalır; yalnızca bu tarihten itibaren yeni karta geçer.",
+    "updateDefault": "{name} için varsayılan kaynak kart olarak da ayarla",
+    "subs": "Değiştirilecek abonelikler\n{count}",
+    "none": "Değiştirilecek aktif abonelik yok",
+    "submit": "{count} aboneliği değiştir",
+    "saved": "{count} abonelik güncellendi",
+    "updateChannels": "{count} kanalın varsayılan kaynak kartını da güncelle"
   },
   "chain": {
-    "cards": "Funding cards & accounts",
-    "standalone": "Standalone accounts",
-    "direct": "Direct",
-    "monthlyOut": "{amount}/mo",
-    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
+    "cards": "Kaynak kartlar ve hesaplar",
+    "standalone": "Bağımsız hesaplar",
+    "direct": "Doğrudan",
+    "empty": "Henüz iki katmanlı ödeme zinciri yok.\nApp Store, Apple Pay, WeChat veya PayPal ile ödenen bir aboneliği düzenleyip kaynak kart seçin.",
     "title": "Ödeme topolojisi",
     "modeGraph": "Harita",
     "modeList": "Liste",
@@ -211,20 +213,21 @@
     "colChannels": "Kanallar",
     "colSubs": "Abonelikler",
     "kpiSpend": "Aylık kart çıkışı",
-    "kpiTopology": "Ödeme yapısı",
+    "kpiTopology": "Ödeme topolojisi",
     "kpiTopologySub": "{cards} kart / {channels} kanal",
-    "kpiSubsSplit": "{via} kanaldan / {direct} doğrudan",
-    "kpiBuffer": "Kanal bakiyesi",
-    "kpiBufferNone": "Bakiye yok",
-    "kpiGap30": "30 günlük dolum radarı",
+    "kpiSubsSplit": "{via} kanal / {direct} doğrudan",
+    "kpiBuffer": "Kanal bakiye tamponu",
+    "kpiBufferNone": "Yalnızca geçiş",
+    "kpiGap30": "30 günlük yükleme radarı",
     "kpiGapCount": "{count} kart yetersiz",
     "kpiGapSafe": "Yeterli",
     "kpiGapSafeSub": "30 günde açık yok",
-    "kpiGapUnset": "Bakiye girilmedi",
+    "kpiGapUnset": "Bakiye takibi yok",
     "needTopup": "30g açık {amount}",
-    "hintHover": "Zinciri görmek için bir öğenin üzerine gelin, detay için tıklayın",
+    "hintHover": "Zinciri izlemek için düğümün üzerine gelin; detay için tıklayın",
     "bindCard": "Kart bağla",
     "directTag": "{count} doğrudan",
-    "viaTag": "{count} kanal"
+    "viaTag": "{count} kanal",
+    "directCards": "{count} kart"
   }
 }

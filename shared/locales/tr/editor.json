@@ -121,14 +121,14 @@
     "originalDue": "Önceki tarih",
     "alignedDue": "Başlangıca göre",
     "manualDue": "Mevcut bitiş tarihi",
-    "fundingMethod": "Funding card",
-    "fundingMethodNone": "Account balance only / none",
-    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
-    "routeChangeMode": "Payment switch",
-    "routeChangeFrom": "Switch from date",
-    "routeChangeReplace": "Correct current",
-    "routeChangeDate": "Effective date",
-    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
+    "fundingMethod": "Kaynak kart",
+    "fundingMethodNone": "Yalnızca bakiye / yok",
+    "fundingHint": "{channel} üzerinden ödenir; bakiye yetersizse bu kart devreye girer.",
+    "routeChangeMode": "Ödeme değişikliği",
+    "routeChangeFrom": "Tarihten itibaren",
+    "routeChangeReplace": "Mevcut kaydı düzelt",
+    "routeChangeDate": "Geçerlilik tarihi",
+    "routeChangeHint": "Bu tarihten önceki ödemeler eski kartta kalır; yalnızca sonrakiler yeni karta geçer."
   },
   "share": {
     "none": "Yalnızca ben",

@@ -56,8 +56,12 @@
     "noBalance": "No balance set",
     "viaChannel": "Via channel",
     "defaultFunding": "Default {name}",
-    "fundingCount": "{count} funding cards",
-    "viaCount": "{count} via channel"
+    "fundingCount": {
+      "one": "{count} funding card",
+      "other": "{count} funding cards"
+    },
+    "viaCount": "{count} via channel",
+    "fundedBy": "Card {name}"
   },
   "sheet": {
     "topup": "Top up / adjust balance",
@@ -154,7 +158,11 @@
     "shortfallMode": "When balance is short",
     "shortfallSplit": "Split remainder",
     "shortfallWhole": "Charge full amount",
-    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
+    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card.",
+    "syncSubs": {
+      "one": "Also update {count} active subscription on this channel",
+      "other": "Also update {count} active subscriptions on this channel"
+    }
   },
   "logo": {
     "uploaded": "Uploaded",
@@ -180,8 +188,14 @@
     "moveTo": "Move references to",
     "clear": "Clear (no payment method)",
     "clearHint": "Plans using it will have no payment method; charges recorded on it follow their plan. Split charges that include it are no longer split.",
-    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
-    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+    "usedAsFunding": {
+      "one": "{count} subscription uses it as its underlying funding card.",
+      "other": "{count} subscriptions use it as their underlying funding card."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} channel uses it as its default funding card.",
+      "other": "{count} channels use it as their default funding card."
+    }
   },
   "view": {
     "cards": "Cards",
@@ -195,14 +209,23 @@
     "updateDefault": "Also set as default funding card for {name}",
     "subs": "Subscriptions to switch\n{count}",
     "none": "No active subscriptions to rebind",
-    "submit": "Rebind {count} subscriptions",
-    "saved": "Rebound {count} subscriptions"
+    "submit": {
+      "one": "Rebind {count} subscription",
+      "other": "Rebind {count} subscriptions"
+    },
+    "saved": {
+      "one": "Rebound {count} subscription",
+      "other": "Rebound {count} subscriptions"
+    },
+    "updateChannels": {
+      "one": "Also update default funding card on {count} channel",
+      "other": "Also update default funding card on {count} channels"
+    }
   },
   "chain": {
     "cards": "Funding cards & accounts",
     "standalone": "Standalone accounts",
     "direct": "Direct",
-    "monthlyOut": "{amount}/mo",
     "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
     "title": "Funding topology",
     "modeGraph": "Map",
@@ -217,7 +240,10 @@
     "kpiBuffer": "Channel balance buffer",
     "kpiBufferNone": "Pass-through only",
     "kpiGap30": "30-day top-up radar",
-    "kpiGapCount": "{count} card(s) short",
+    "kpiGapCount": {
+      "one": "{count} card short",
+      "other": "{count} cards short"
+    },
     "kpiGapSafe": "Covered",
     "kpiGapSafeSub": "No shortfall in 30d",
     "kpiGapUnset": "No balance tracked",
@@ -225,6 +251,10 @@
     "hintHover": "Hover any node to trace its funding chain; click to inspect",
     "bindCard": "Bind card",
     "directTag": "{count} direct",
-    "viaTag": "{count} via"
+    "viaTag": "{count} via",
+    "directCards": {
+      "one": "{count} card",
+      "other": "{count} cards"
+    }
   }
 }

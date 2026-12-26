@@ -32,11 +32,11 @@
       "other": "{count} cobros"
     },
     "projFoot": "Los cobros posteriores no estarán cubiertos. Recarga {amount} para cubrir un año completo.",
-    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
-    "depletesShort": "Depletes {date}, switches to {card}",
-    "viaTag": "Via {name}",
-    "splitNote": "{covered} from channel balance",
-    "spillToNote": "Balance exhausted; {amount} billed to {card}"
+    "depletes": "El saldo se agota con {name} el {date} ({rel}) y pasa a {card}.",
+    "depletesShort": "Agota {date}, pasa a {card}",
+    "viaTag": "Vía {name}",
+    "splitNote": "{covered} desde saldo del canal",
+    "spillToNote": "Saldo agotado; {amount} cargado a {card}"
   },
   "card": {
     "cashback": "{pct}% de reembolso",
@@ -54,10 +54,14 @@
     "low": "Insuficiente",
     "enough": "Suficiente",
     "noBalance": "Sin saldo definido",
-    "viaChannel": "Via channel",
-    "defaultFunding": "Default {name}",
-    "fundingCount": "{count} funding cards",
-    "viaCount": "{count} via channel"
+    "viaChannel": "Por canal",
+    "defaultFunding": "Predet. {name}",
+    "fundingCount": {
+      "one": "{count} tarjeta",
+      "other": "{count} tarjetas"
+    },
+    "viaCount": "{count} por canal",
+    "fundedBy": "Tarjeta {name}"
   },
   "sheet": {
     "topup": "Recargar / ajustar saldo",
@@ -70,14 +74,14 @@
     "linked": "Suscripciones vinculadas\n{count}",
     "none": "Ninguna",
     "notes": "Notas",
-    "defaultFunding": "Default funding card",
-    "fundingCards": "Funding cards",
-    "viaChannel": "Via {name}",
-    "directSubs": "Direct charges\n{count}",
-    "channelSubs": "Via {name}\n{count}",
-    "selfFunded": "Balance only",
-    "rebind": "Rebind funding card",
-    "rebindAction": "Rebind"
+    "defaultFunding": "Tarjeta predeterminada",
+    "fundingCards": "Tarjetas vinculadas",
+    "viaChannel": "Vía {name}",
+    "directSubs": "Cobros directos\n{count}",
+    "channelSubs": "Vía {name}\n{count}",
+    "selfFunded": "Solo saldo",
+    "rebind": "Reasignar tarjeta",
+    "rebindAction": "Cambiar"
   },
   "topup": {
     "toastAdd": "Recarga registrada",
@@ -148,13 +152,17 @@
     },
     "lowAlertAria": "Alerta de saldo",
     "notes": "Notas",
-    "defaultFunding": "Default funding card",
-    "defaultFundingNone": "None",
-    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
-    "shortfallMode": "When balance is short",
-    "shortfallSplit": "Split remainder",
-    "shortfallWhole": "Charge full amount",
-    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
+    "defaultFunding": "Tarjeta predeterminada",
+    "defaultFundingNone": "Ninguna",
+    "defaultFundingFoot": "Se rellena al elegir este canal en una suscripción; cada una puede usar otra tarjeta.",
+    "shortfallMode": "Si falta saldo",
+    "shortfallSplit": "Cobrar diferencia",
+    "shortfallWhole": "Cobrar total",
+    "shortfallFoot": "Cobrar diferencia agota primero el saldo y carga el resto a la tarjeta (común en App Store / PayPal). Cobrar total mantiene el saldo intacto.",
+    "syncSubs": {
+      "one": "Actualizar también {count} suscripción activa de este canal",
+      "other": "Actualizar también {count} suscripciones activas de este canal"
+    }
   },
   "logo": {
     "uploaded": "Subido",
@@ -180,51 +188,73 @@
     "moveTo": "Mover referencias a",
     "clear": "Vaciar (sin método de pago)",
     "clearHint": "Los planes que lo usan quedarán sin método de pago; los cargos registrados en él seguirán a su plan. Los pagos divididos que lo incluyen dejarán de estar divididos.",
-    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
-    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+    "usedAsFunding": {
+      "one": "{count} suscripción la usa como tarjeta de respaldo.",
+      "other": "{count} suscripciones la usan como tarjeta de respaldo."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} canal la usa como tarjeta predeterminada.",
+      "other": "{count} canales la usan como tarjeta predeterminada."
+    }
   },
   "view": {
-    "cards": "Cards",
-    "chains": "Chains"
+    "cards": "Tarjetas",
+    "chains": "Cadenas"
   },
   "rebind": {
-    "title": "Rebind funding card",
-    "target": "New funding card",
-    "effective": "Effective from",
-    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
-    "updateDefault": "Also set as default funding card for {name}",
-    "subs": "Subscriptions to switch\n{count}",
-    "none": "No active subscriptions to rebind",
-    "submit": "Rebind {count} subscriptions",
-    "saved": "Rebound {count} subscriptions"
+    "title": "Reasignar tarjeta",
+    "target": "Nueva tarjeta",
+    "effective": "Vigente desde",
+    "effectiveHint": "Los cobros anteriores conservan la tarjeta previa; solo cambian desde esta fecha.",
+    "updateDefault": "Definir también como tarjeta predeterminada de {name}",
+    "subs": "Suscripciones a cambiar\n{count}",
+    "none": "No hay suscripciones activas para reasignar",
+    "submit": {
+      "one": "Reasignar {count} suscripción",
+      "other": "Reasignar {count} suscripciones"
+    },
+    "saved": {
+      "one": "{count} suscripción reasignada",
+      "other": "{count} suscripciones reasignadas"
+    },
+    "updateChannels": {
+      "one": "Actualizar también la tarjeta predeterminada en {count} canal",
+      "other": "Actualizar también la tarjeta predeterminada en {count} canales"
+    }
   },
   "chain": {
-    "cards": "Funding cards & accounts",
-    "standalone": "Standalone accounts",
-    "direct": "Direct",
-    "monthlyOut": "{amount}/mo",
-    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
-    "title": "Topología de fondos",
+    "cards": "Tarjetas y cuentas",
+    "standalone": "Cuentas independientes",
+    "direct": "Directo",
+    "empty": "Aún no hay cadenas de pago de dos niveles.\nEdita una suscripción pagada con App Store, Apple Pay, WeChat o PayPal y elige una tarjeta de respaldo.",
+    "title": "Topología de pagos",
     "modeGraph": "Mapa",
     "modeList": "Lista",
-    "colCards": "Tarjetas de origen",
+    "colCards": "Tarjetas",
     "colChannels": "Canales",
     "colSubs": "Suscripciones",
-    "kpiSpend": "Gasto mensual en tarjetas",
-    "kpiTopology": "Estructura de pago",
+    "kpiSpend": "Salida mensual",
+    "kpiTopology": "Topología de pago",
     "kpiTopologySub": "{cards} tarjetas / {channels} canales",
-    "kpiSubsSplit": "{via} por canal / {direct} directo",
+    "kpiSubsSplit": "{via} por canal / {direct} directas",
     "kpiBuffer": "Saldo en canales",
-    "kpiBufferNone": "Sin saldo guardado",
+    "kpiBufferNone": "Solo pasarela",
     "kpiGap30": "Radar de recarga 30d",
-    "kpiGapCount": "{count} tarjeta(s) corta(s)",
+    "kpiGapCount": {
+      "one": "{count} tarjeta corta",
+      "other": "{count} tarjetas cortas"
+    },
     "kpiGapSafe": "Cubierto",
-    "kpiGapSafeSub": "Sin déficit en 30 días",
+    "kpiGapSafeSub": "Sin déficit en 30d",
     "kpiGapUnset": "Sin saldo registrado",
-    "needTopup": "Falta 30d {amount}",
-    "hintHover": "Pasa el cursor por un nodo para resaltar la ruta; haz clic para ver",
+    "needTopup": "Déficit 30d {amount}",
+    "hintHover": "Pasa sobre un nodo para seguir la cadena; haz clic para ver detalles",
     "bindCard": "Vincular",
-    "directTag": "{count} directo",
-    "viaTag": "{count} canal"
+    "directTag": "{count} directas",
+    "viaTag": "{count} por canal",
+    "directCards": {
+      "one": "{count} tarjeta",
+      "other": "{count} tarjetas"
+    }
   }
 }

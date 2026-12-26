@@ -121,14 +121,14 @@
     "originalDue": "Bisheriges Datum",
     "alignedDue": "Ab Startdatum",
     "manualDue": "Aktuelles Ablaufdatum",
-    "fundingMethod": "Funding card",
-    "fundingMethodNone": "Account balance only / none",
-    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
-    "routeChangeMode": "Payment switch",
-    "routeChangeFrom": "Switch from date",
-    "routeChangeReplace": "Correct current",
-    "routeChangeDate": "Effective date",
-    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
+    "fundingMethod": "Hinterlegte Karte",
+    "fundingMethodNone": "Nur Guthaben / keine",
+    "fundingHint": "Abgebucht über {channel}; diese Karte deckt Beträge ab, wenn kein Guthaben reicht.",
+    "routeChangeMode": "Zahlungswechsel",
+    "routeChangeFrom": "Ab Datum wechseln",
+    "routeChangeReplace": "Aktuellen Eintrag korrigieren",
+    "routeChangeDate": "Gültig ab",
+    "routeChangeHint": "Frühere Buchungen bleiben bei der alten Karte; erst ab diesem Datum gilt die neue."
   },
   "share": {
     "none": "Nur ich",

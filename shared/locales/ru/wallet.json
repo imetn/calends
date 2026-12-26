@@ -38,11 +38,11 @@
       "other": "{count} списания"
     },
     "projFoot": "Последующие списания не покрыты. Пополните на {amount}, чтобы хватило на год.",
-    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
-    "depletesShort": "Depletes {date}, switches to {card}",
-    "viaTag": "Via {name}",
-    "splitNote": "{covered} from channel balance",
-    "spillToNote": "Balance exhausted; {amount} billed to {card}"
+    "depletes": "Баланс закончится на {name} {date} ({rel}), затем списание пойдёт с {card}.",
+    "depletesShort": "До {date}, далее {card}",
+    "viaTag": "Через {name}",
+    "splitNote": "{covered} с баланса канала",
+    "spillToNote": "Баланс исчерпан; {amount} списано с {card}"
   },
   "card": {
     "cashback": "Кешбэк {pct}%",
@@ -64,10 +64,16 @@
     "low": "Не хватает",
     "enough": "Хватает",
     "noBalance": "Баланс не указан",
-    "viaChannel": "Via channel",
-    "defaultFunding": "Default {name}",
-    "fundingCount": "{count} funding cards",
-    "viaCount": "{count} via channel"
+    "viaChannel": "Через канал",
+    "defaultFunding": "По умолч. {name}",
+    "fundingCount": {
+      "one": "{count} карта",
+      "few": "{count} карты",
+      "many": "{count} карт",
+      "other": "{count} карт"
+    },
+    "viaCount": "{count} через канал",
+    "fundedBy": "Карта {name}"
   },
   "sheet": {
     "topup": "Пополнить / изменить баланс",
@@ -80,14 +86,14 @@
     "linked": "Привязанные подписки\n{count}",
     "none": "Нет",
     "notes": "Заметки",
-    "defaultFunding": "Default funding card",
-    "fundingCards": "Funding cards",
-    "viaChannel": "Via {name}",
-    "directSubs": "Direct charges\n{count}",
-    "channelSubs": "Via {name}\n{count}",
-    "selfFunded": "Balance only",
-    "rebind": "Rebind funding card",
-    "rebindAction": "Rebind"
+    "defaultFunding": "Карта по умолчанию",
+    "fundingCards": "Привязанные карты",
+    "viaChannel": "Через {name}",
+    "directSubs": "Прямые списания\n{count}",
+    "channelSubs": "Через {name}\n{count}",
+    "selfFunded": "Только баланс",
+    "rebind": "Перепривязать карту",
+    "rebindAction": "Сменить"
   },
   "topup": {
     "toastAdd": "Пополнение записано",
@@ -160,13 +166,19 @@
     },
     "lowAlertAria": "Оповещение о балансе",
     "notes": "Заметки",
-    "defaultFunding": "Default funding card",
-    "defaultFundingNone": "None",
-    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
-    "shortfallMode": "When balance is short",
-    "shortfallSplit": "Split remainder",
-    "shortfallWhole": "Charge full amount",
-    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
+    "defaultFunding": "Карта по умолчанию",
+    "defaultFundingNone": "Не выбрана",
+    "defaultFundingFoot": "Подставляется при выборе этого канала; для каждой подписки можно указать другую карту.",
+    "shortfallMode": "При нехватке баланса",
+    "shortfallSplit": "Доплатить разницу",
+    "shortfallWhole": "Списать всю сумму",
+    "shortfallFoot": "Доплата разницы сначала тратит баланс и списывает остаток с карты (как в App Store / PayPal). Вся сумма оставляет баланс нетронутым.",
+    "syncSubs": {
+      "one": "Также обновить {count} активную подписку в этом канале",
+      "few": "Также обновить {count} активные подписки в этом канале",
+      "many": "Также обновить {count} активных подписок в этом канале",
+      "other": "Также обновить {count} активных подписок в этом канале"
+    }
   },
   "logo": {
     "uploaded": "Загружен",
@@ -196,51 +208,87 @@
     "moveTo": "Перенести ссылки на",
     "clear": "Очистить (без способа оплаты)",
     "clearHint": "Тарифы с ним останутся без способа оплаты; списания, записанные на него, будут следовать своему тарифу. Разделённые платежи с ним перестанут быть разделёнными.",
-    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
-    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+    "usedAsFunding": {
+      "one": "{count} подписка использует её как карту списания.",
+      "few": "{count} подписки используют её как карту списания.",
+      "many": "{count} подписок используют её как карту списания.",
+      "other": "{count} подписок используют её как карту списания."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} канал использует её как карту по умолчанию.",
+      "few": "{count} канала используют её как карту по умолчанию.",
+      "many": "{count} каналов используют её как карту по умолчанию.",
+      "other": "{count} каналов используют её как карту по умолчанию."
+    }
   },
   "view": {
-    "cards": "Cards",
-    "chains": "Chains"
+    "cards": "Карты",
+    "chains": "Цепочки"
   },
   "rebind": {
-    "title": "Rebind funding card",
-    "target": "New funding card",
-    "effective": "Effective from",
-    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
-    "updateDefault": "Also set as default funding card for {name}",
-    "subs": "Subscriptions to switch\n{count}",
-    "none": "No active subscriptions to rebind",
-    "submit": "Rebind {count} subscriptions",
-    "saved": "Rebound {count} subscriptions"
+    "title": "Перепривязать карту",
+    "target": "Новая карта",
+    "effective": "Действует с",
+    "effectiveHint": "Прошлые списания останутся на старой карте; с этой даты перейдёт на новую.",
+    "updateDefault": "Также сделать картой по умолчанию для {name}",
+    "subs": "Подписки к смене\n{count}",
+    "none": "Нет активных подписок для смены",
+    "submit": {
+      "one": "Сменить для {count} подписки",
+      "few": "Сменить для {count} подписок",
+      "many": "Сменить для {count} подписок",
+      "other": "Сменить для {count} подписок"
+    },
+    "saved": {
+      "one": "Обновлена {count} подписка",
+      "few": "Обновлены {count} подписки",
+      "many": "Обновлено {count} подписок",
+      "other": "Обновлено {count} подписок"
+    },
+    "updateChannels": {
+      "one": "Также обновить карту по умолчанию в {count} канале",
+      "few": "Также обновить карту по умолчанию в {count} каналах",
+      "many": "Также обновить карту по умолчанию в {count} каналах",
+      "other": "Также обновить карту по умолчанию в {count} каналах"
+    }
   },
   "chain": {
-    "cards": "Funding cards & accounts",
-    "standalone": "Standalone accounts",
-    "direct": "Direct",
-    "monthlyOut": "{amount}/mo",
-    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
+    "cards": "Карты и счета",
+    "standalone": "Автономные счета",
+    "direct": "Напрямую",
+    "empty": "Двухуровневых цепочек оплаты пока нет.\nОткройте подписку через App Store, Apple Pay, WeChat или PayPal и выберите карту списания.",
     "title": "Топология платежей",
     "modeGraph": "Схема",
     "modeList": "Список",
-    "colCards": "Карты списания",
+    "colCards": "Карты",
     "colChannels": "Каналы",
     "colSubs": "Подписки",
     "kpiSpend": "Расход по картам/мес",
-    "kpiTopology": "Структура связей",
+    "kpiTopology": "Топология",
     "kpiTopologySub": "{cards} карт / {channels} каналов",
     "kpiSubsSplit": "{via} через канал / {direct} напрямую",
     "kpiBuffer": "Баланс каналов",
-    "kpiBufferNone": "Без остатка",
+    "kpiBufferNone": "Без буфера",
     "kpiGap30": "Радар пополнения 30д",
-    "kpiGapCount": "Нужно пополнить: {count}",
+    "kpiGapCount": {
+      "one": "Не хватает на {count} карте",
+      "few": "Не хватает на {count} картах",
+      "many": "Не хватает на {count} картах",
+      "other": "Не хватает на {count} картах"
+    },
     "kpiGapSafe": "Хватает",
-    "kpiGapSafeSub": "Без дефицита 30 дней",
+    "kpiGapSafeSub": "Без дефицита на 30д",
     "kpiGapUnset": "Баланс не задан",
-    "needTopup": "Не хватает {amount}",
-    "hintHover": "Наведите на узел, чтобы подсветить цепочку; нажмите для деталей",
+    "needTopup": "Дефицит 30д {amount}",
+    "hintHover": "Наведите на узел, чтобы проследить цепочку; нажмите для деталей",
     "bindCard": "Привязать",
-    "directTag": "Напрямую {count}",
-    "viaTag": "Канал {count}"
+    "directTag": "{count} напрямую",
+    "viaTag": "{count} через канал",
+    "directCards": {
+      "one": "{count} карта",
+      "few": "{count} карты",
+      "many": "{count} карт",
+      "other": "{count} карт"
+    }
   }
 }

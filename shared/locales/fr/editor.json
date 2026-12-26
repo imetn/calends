@@ -121,14 +121,14 @@
     "originalDue": "Date initiale",
     "alignedDue": "Selon le début",
     "manualDue": "Échéance actuelle",
-    "fundingMethod": "Funding card",
-    "fundingMethodNone": "Account balance only / none",
-    "fundingHint": "Paid through {channel}; this card covers charges when balance is absent or depleted.",
-    "routeChangeMode": "Payment switch",
-    "routeChangeFrom": "Switch from date",
-    "routeChangeReplace": "Correct current",
-    "routeChangeDate": "Effective date",
-    "routeChangeHint": "Keeps historical attribution before this date; only later charges use the new card."
+    "fundingMethod": "Carte associée",
+    "fundingMethodNone": "Solde uniquement / aucune",
+    "fundingHint": "Facturé via {channel} ; cette carte couvre les débits si le solde est insuffisant.",
+    "routeChangeMode": "Changement de moyen",
+    "routeChangeFrom": "Changer dès une date",
+    "routeChangeReplace": "Corriger actuel",
+    "routeChangeDate": "Date d’effet",
+    "routeChangeHint": "Conserve l’historique sur l’ancienne carte ; seuls les débits suivants changent."
   },
   "share": {
     "none": "Moi seul",

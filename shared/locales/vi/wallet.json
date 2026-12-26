@@ -29,11 +29,11 @@
       "other": "{count} khoản phí"
     },
     "projFoot": "Các khoản phí sau đó sẽ không đủ. Nạp {amount} để đủ dùng cả năm.",
-    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
-    "depletesShort": "Depletes {date}, switches to {card}",
-    "viaTag": "Via {name}",
-    "splitNote": "{covered} from channel balance",
-    "spillToNote": "Balance exhausted; {amount} billed to {card}"
+    "depletes": "Số dư sẽ hết ở {name} vào {date} ({rel}), sau đó chuyển sang {card}.",
+    "depletesShort": "Hết {date}, chuyển sang {card}",
+    "viaTag": "Qua {name}",
+    "splitNote": "{covered} từ số dư kênh",
+    "spillToNote": "Hết số dư; trừ {amount} vào {card}"
   },
   "card": {
     "cashback": "Hoàn {pct}%",
@@ -49,10 +49,11 @@
     "low": "Không đủ",
     "enough": "Đủ",
     "noBalance": "Chưa đặt số dư",
-    "viaChannel": "Via channel",
-    "defaultFunding": "Default {name}",
-    "fundingCount": "{count} funding cards",
-    "viaCount": "{count} via channel"
+    "viaChannel": "Qua kênh",
+    "defaultFunding": "Mặc định {name}",
+    "fundingCount": "{count} thẻ nguồn",
+    "viaCount": "{count} qua kênh",
+    "fundedBy": "Thẻ {name}"
   },
   "sheet": {
     "topup": "Nạp tiền / điều chỉnh số dư",
@@ -65,14 +66,14 @@
     "linked": "Gói đăng ký liên kết\n{count}",
     "none": "Không có",
     "notes": "Ghi chú",
-    "defaultFunding": "Default funding card",
-    "fundingCards": "Funding cards",
-    "viaChannel": "Via {name}",
-    "directSubs": "Direct charges\n{count}",
-    "channelSubs": "Via {name}\n{count}",
-    "selfFunded": "Balance only",
-    "rebind": "Rebind funding card",
-    "rebindAction": "Rebind"
+    "defaultFunding": "Thẻ nguồn mặc định",
+    "fundingCards": "Thẻ nguồn liên kết",
+    "viaChannel": "Qua {name}",
+    "directSubs": "Trừ trực tiếp\n{count}",
+    "channelSubs": "Qua {name}\n{count}",
+    "selfFunded": "Chỉ dùng số dư",
+    "rebind": "Đổi thẻ nguồn hàng loạt",
+    "rebindAction": "Đổi thẻ"
   },
   "topup": {
     "toastAdd": "Đã ghi nhận nạp tiền",
@@ -142,13 +143,14 @@
     },
     "lowAlertAria": "Cảnh báo số dư",
     "notes": "Ghi chú",
-    "defaultFunding": "Default funding card",
-    "defaultFundingNone": "None",
-    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
-    "shortfallMode": "When balance is short",
-    "shortfallSplit": "Split remainder",
-    "shortfallWhole": "Charge full amount",
-    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
+    "defaultFunding": "Thẻ nguồn mặc định",
+    "defaultFundingNone": "Không chọn",
+    "defaultFundingFoot": "Tự điền khi đăng ký chọn kênh này; từng đăng ký vẫn có thể chọn thẻ khác.",
+    "shortfallMode": "Khi thiếu số dư",
+    "shortfallSplit": "Trừ phần thiếu",
+    "shortfallWhole": "Trừ toàn bộ vào thẻ",
+    "shortfallFoot": "Trừ phần thiếu sẽ dùng hết số dư trước rồi trừ phần còn lại vào thẻ (như App Store / PayPal). Trừ toàn bộ giữ nguyên số dư.",
+    "syncSubs": "Cập nhật luôn {count} đăng ký đang hoạt động trên kênh này"
   },
   "logo": {
     "uploaded": "Đã tải lên",
@@ -168,51 +170,52 @@
     "moveTo": "Chuyển tham chiếu sang",
     "clear": "Xóa trống (không có phương thức thanh toán)",
     "clearHint": "Các gói dùng nó sẽ không còn phương thức thanh toán; các khoản phí ghi trên nó theo gói của chúng. Các khoản thanh toán chia nhỏ có nó sẽ không còn chia nhỏ.",
-    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
-    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+    "usedAsFunding": "{count} đăng ký đang dùng thẻ này làm nguồn tiền.",
+    "usedAsDefaultFunding": "{count} kênh đang đặt làm thẻ nguồn mặc định."
   },
   "view": {
-    "cards": "Cards",
-    "chains": "Chains"
+    "cards": "Thẻ",
+    "chains": "Chuỗi"
   },
   "rebind": {
-    "title": "Rebind funding card",
-    "target": "New funding card",
-    "effective": "Effective from",
-    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
-    "updateDefault": "Also set as default funding card for {name}",
-    "subs": "Subscriptions to switch\n{count}",
-    "none": "No active subscriptions to rebind",
-    "submit": "Rebind {count} subscriptions",
-    "saved": "Rebound {count} subscriptions"
+    "title": "Đổi thẻ nguồn",
+    "target": "Thẻ nguồn mới",
+    "effective": "Áp dụng từ",
+    "effectiveHint": "Các kỳ trước giữ nguyên thẻ cũ; chỉ các khoản từ ngày này chuyển sang thẻ mới.",
+    "updateDefault": "Đặt luôn làm thẻ mặc định cho {name}",
+    "subs": "Đăng ký sẽ chuyển\n{count}",
+    "none": "Không có đăng ký hoạt động để chuyển",
+    "submit": "Chuyển {count} đăng ký",
+    "saved": "Đã chuyển {count} đăng ký",
+    "updateChannels": "Cập nhật luôn thẻ mặc định cho {count} kênh"
   },
   "chain": {
-    "cards": "Funding cards & accounts",
-    "standalone": "Standalone accounts",
-    "direct": "Direct",
-    "monthlyOut": "{amount}/mo",
-    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
+    "cards": "Thẻ và tài khoản nguồn",
+    "standalone": "Tài khoản độc lập",
+    "direct": "Trực tiếp",
+    "empty": "Chưa có chuỗi thanh toán hai lớp.\nSửa một đăng ký qua App Store, Apple Pay, WeChat hoặc PayPal và chọn thẻ nguồn tiền.",
     "title": "Sơ đồ dòng tiền",
     "modeGraph": "Sơ đồ",
     "modeList": "Danh sách",
     "colCards": "Thẻ nguồn",
-    "colChannels": "Kênh thanh toán",
-    "colSubs": "Gói đăng ký",
+    "colChannels": "Kênh",
+    "colSubs": "Đăng ký",
     "kpiSpend": "Chi thẻ hàng tháng",
     "kpiTopology": "Cấu trúc thanh toán",
     "kpiTopologySub": "{cards} thẻ / {channels} kênh",
     "kpiSubsSplit": "{via} qua kênh / {direct} trực tiếp",
-    "kpiBuffer": "Số dư tại kênh",
-    "kpiBufferNone": "Không có số dư",
-    "kpiGap30": "Cảnh báo nạp 30 ngày",
+    "kpiBuffer": "Số dư đệm kênh",
+    "kpiBufferNone": "Chỉ trung gian",
+    "kpiGap30": "Ra-đa nạp tiền 30 ngày",
     "kpiGapCount": "{count} thẻ thiếu tiền",
     "kpiGapSafe": "Đủ dùng",
     "kpiGapSafeSub": "Không thiếu trong 30 ngày",
     "kpiGapUnset": "Chưa theo dõi số dư",
     "needTopup": "Thiếu 30n {amount}",
-    "hintHover": "Di chuột qua mục bất kỳ để làm nổi chuỗi thanh toán; bấm để xem",
+    "hintHover": "Di chuột vào nút để theo dõi chuỗi; nhấp để xem chi tiết",
     "bindCard": "Gắn thẻ",
-    "directTag": "Trực tiếp {count}",
-    "viaTag": "Qua kênh {count}"
+    "directTag": "{count} trực tiếp",
+    "viaTag": "{count} qua kênh",
+    "directCards": "{count} thẻ"
   }
 }

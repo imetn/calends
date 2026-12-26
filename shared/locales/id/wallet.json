@@ -29,11 +29,11 @@
       "other": "{count} tagihan"
     },
     "projFoot": "Tagihan setelahnya tidak tercukupi. Top up {amount} agar cukup setahun penuh.",
-    "depletes": "Balance runs out at {name} on {date} ({rel}), then switches to {card}.",
-    "depletesShort": "Depletes {date}, switches to {card}",
-    "viaTag": "Via {name}",
-    "splitNote": "{covered} from channel balance",
-    "spillToNote": "Balance exhausted; {amount} billed to {card}"
+    "depletes": "Saldo habis saat {name} pada {date} ({rel}), lalu beralih ke {card}.",
+    "depletesShort": "Habis {date}, alih ke {card}",
+    "viaTag": "Lewat {name}",
+    "splitNote": "{covered} dari saldo kanal",
+    "spillToNote": "Saldo habis; {amount} ditagih ke {card}"
   },
   "card": {
     "cashback": "Cashback {pct}%",
@@ -49,10 +49,11 @@
     "low": "Tidak cukup",
     "enough": "Cukup",
     "noBalance": "Saldo belum diatur",
-    "viaChannel": "Via channel",
+    "viaChannel": "Lewat kanal",
     "defaultFunding": "Default {name}",
-    "fundingCount": "{count} funding cards",
-    "viaCount": "{count} via channel"
+    "fundingCount": "{count} kartu dana",
+    "viaCount": "{count} lewat kanal",
+    "fundedBy": "Kartu {name}"
   },
   "sheet": {
     "topup": "Top up / sesuaikan saldo",
@@ -65,14 +66,14 @@
     "linked": "Langganan terhubung\n{count}",
     "none": "Tidak ada",
     "notes": "Catatan",
-    "defaultFunding": "Default funding card",
-    "fundingCards": "Funding cards",
-    "viaChannel": "Via {name}",
-    "directSubs": "Direct charges\n{count}",
-    "channelSubs": "Via {name}\n{count}",
-    "selfFunded": "Balance only",
-    "rebind": "Rebind funding card",
-    "rebindAction": "Rebind"
+    "defaultFunding": "Kartu dana default",
+    "fundingCards": "Kartu sumber dana",
+    "viaChannel": "Lewat {name}",
+    "directSubs": "Tagihan langsung\n{count}",
+    "channelSubs": "Lewat {name}\n{count}",
+    "selfFunded": "Saldo saja",
+    "rebind": "Pindah kartu dana",
+    "rebindAction": "Pindah"
   },
   "topup": {
     "toastAdd": "Top up dicatat",
@@ -142,13 +143,14 @@
     },
     "lowAlertAria": "Peringatan saldo",
     "notes": "Catatan",
-    "defaultFunding": "Default funding card",
-    "defaultFundingNone": "None",
-    "defaultFundingFoot": "Prefilled when a subscription uses this channel; each subscription can still pick a different card.",
-    "shortfallMode": "When balance is short",
-    "shortfallSplit": "Split remainder",
-    "shortfallWhole": "Charge full amount",
-    "shortfallFoot": "Split remainder drains balance first and bills the difference to the card (typical for App Store / PayPal). Charge full amount keeps balance untouched and bills the full charge to the card."
+    "defaultFunding": "Kartu dana default",
+    "defaultFundingNone": "Tidak ada",
+    "defaultFundingFoot": "Diisi otomatis saat langganan memilih kanal ini; tiap langganan tetap bisa memilih kartu lain.",
+    "shortfallMode": "Saat saldo kurang",
+    "shortfallSplit": "Potong selisih",
+    "shortfallWhole": "Tagih penuh",
+    "shortfallFoot": "Potong selisih menghabiskan saldo dulu lalu menagih sisanya ke kartu (umum di App Store / PayPal). Tagih penuh membiarkan saldo utuh.",
+    "syncSubs": "Perbarui juga {count} langganan aktif di kanal ini"
   },
   "logo": {
     "uploaded": "Diunggah",
@@ -168,51 +170,52 @@
     "moveTo": "Pindahkan referensi ke",
     "clear": "Kosongkan (tanpa metode pembayaran)",
     "clearHint": "Paket yang memakainya tidak lagi punya metode pembayaran; tagihan yang dicatat padanya mengikuti paketnya. Pembayaran terpisah yang menyertakannya tidak lagi dipisah.",
-    "usedAsFunding": "{count} subscriptions use it as their underlying funding card.",
-    "usedAsDefaultFunding": "{count} channels use it as their default funding card."
+    "usedAsFunding": "{count} langganan menggunakannya sebagai kartu sumber dana.",
+    "usedAsDefaultFunding": "{count} kanal menggunakannya sebagai kartu dana default."
   },
   "view": {
-    "cards": "Cards",
-    "chains": "Chains"
+    "cards": "Kartu",
+    "chains": "Rantai"
   },
   "rebind": {
-    "title": "Rebind funding card",
-    "target": "New funding card",
-    "effective": "Effective from",
-    "effectiveHint": "Earlier charges keep the previous card; only charges from this date switch.",
-    "updateDefault": "Also set as default funding card for {name}",
-    "subs": "Subscriptions to switch\n{count}",
-    "none": "No active subscriptions to rebind",
-    "submit": "Rebind {count} subscriptions",
-    "saved": "Rebound {count} subscriptions"
+    "title": "Pindah kartu dana",
+    "target": "Kartu dana baru",
+    "effective": "Berlaku sejak",
+    "effectiveHint": "Tagihan sebelumnya tetap di kartu lama; hanya tagihan mulai tanggal ini yang berpindah.",
+    "updateDefault": "Jadikan juga kartu default untuk {name}",
+    "subs": "Langganan dipindah\n{count}",
+    "none": "Tidak ada langganan aktif untuk dipindah",
+    "submit": "Pindah {count} langganan",
+    "saved": "{count} langganan dipindahkan",
+    "updateChannels": "Perbarui juga kartu default pada {count} kanal"
   },
   "chain": {
-    "cards": "Funding cards & accounts",
-    "standalone": "Standalone accounts",
-    "direct": "Direct",
-    "monthlyOut": "{amount}/mo",
-    "empty": "No two-tier payment chains yet.\nEdit a subscription paid through App Store, Apple Pay, WeChat, or PayPal and pick an underlying funding card.",
+    "cards": "Kartu & akun dana",
+    "standalone": "Akun mandiri",
+    "direct": "Langsung",
+    "empty": "Belum ada rantai pembayaran dua lapis.\nEdit langganan lewat App Store, Apple Pay, WeChat, atau PayPal lalu pilih kartu sumber dana.",
     "title": "Topologi dana",
     "modeGraph": "Peta",
     "modeList": "Daftar",
-    "colCards": "Kartu sumber",
+    "colCards": "Kartu dana",
     "colChannels": "Kanal",
     "colSubs": "Langganan",
     "kpiSpend": "Pengeluaran kartu/bln",
-    "kpiTopology": "Struktur pembayaran",
+    "kpiTopology": "Topologi bayar",
     "kpiTopologySub": "{cards} kartu / {channels} kanal",
     "kpiSubsSplit": "{via} lewat kanal / {direct} langsung",
-    "kpiBuffer": "Saldo kanal",
-    "kpiBufferNone": "Tanpa saldo",
+    "kpiBuffer": "Cadangan saldo kanal",
+    "kpiBufferNone": "Hanya perantara",
     "kpiGap30": "Radar isi ulang 30h",
     "kpiGapCount": "{count} kartu kurang",
-    "kpiGapSafe": "Aman",
-    "kpiGapSafeSub": "Tidak ada kekurangan 30h",
-    "kpiGapUnset": "Saldo belum diatur",
+    "kpiGapSafe": "Cukup",
+    "kpiGapSafeSub": "Tanpa kekurangan 30h",
+    "kpiGapUnset": "Saldo belum dicatat",
     "needTopup": "Kurang 30h {amount}",
-    "hintHover": "Arahkan kursor ke simpul untuk menyorot jalur, klik untuk detail",
-    "bindCard": "Ikat kartu",
+    "hintHover": "Arahkan kursor ke simpul untuk melacak rantai; klik untuk detail",
+    "bindCard": "Tautkan",
     "directTag": "{count} langsung",
-    "viaTag": "{count} kanal"
+    "viaTag": "{count} lewat kanal",
+    "directCards": "{count} kartu"
   }
 }

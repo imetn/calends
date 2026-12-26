@@ -179,9 +179,9 @@
     "title": "資金流向",
     "showPercent": "顯示百分比",
     "showAmount": "顯示金額",
-    "basisFunding": "資金卡",
-    "basisChannel": "通道",
-    "basisChain": "全景"
+    "basisFunding": "按資金卡",
+    "basisChannel": "按通道",
+    "basisChain": "全景鏈路"
   },
   "profile": {
     "title": "支出結構對比",

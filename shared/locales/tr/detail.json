@@ -43,9 +43,9 @@
     "period": "Dönem",
     "present": "bugün",
     "endedUnknown": "Sona erdi; tarih bilinmiyor",
-    "fundingRoute": "Payment route",
+    "fundingRoute": "Ödeme zinciri",
     "fundingVia": "{channel} → {card}",
-    "routeHistory": "Card switches"
+    "routeHistory": "Kart değişiklikleri"
   },
   "up": {
     "planned": "Planlanan değişiklik\nonaylanmadı",
