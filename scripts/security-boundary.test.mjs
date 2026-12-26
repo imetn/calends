@@ -93,8 +93,11 @@ test('页面带同源嵌入限制，接口响应不受影响', async (t) => {
   assert.equal(page.headers.get('x-frame-options'), 'SAMEORIGIN');
   // 全站内容安全策略其余指令仍以 Report-Only 试运行：强制策略只有 frame-ancestors 与 frame-src（子帧只能是同源的插件引导页）
   const report = page.headers.get('content-security-policy-report-only') ?? '';
-  for (const part of ["script-src 'self' 'sha256-", "'wasm-unsafe-eval'", "object-src 'none'", "base-uri 'self'", 'https://fonts.googleapis.com'])
+  for (const part of ["script-src 'self' 'sha256-", "'wasm-unsafe-eval'", "object-src 'none'", "base-uri 'self'", "font-src 'self' data:"])
     assert.ok(report.includes(part), part);
+  // 首屏样式和字体都随应用自带：外部字体服务连不上时，页面会一直白屏等它
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /<link[^>]+href="https?:/);
   const api = await call('/api/sync/v1/hello');
   assert.equal(api.headers.get('x-frame-options'), null);
   assert.equal(api.headers.get('content-security-policy-report-only'), null);

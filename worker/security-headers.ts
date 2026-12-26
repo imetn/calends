@@ -17,10 +17,10 @@ export function appCsp(): string {
   return join({
     'default-src': ["'self'"],
     'script-src': ["'self'", ...INLINE_SCRIPT_HASHES.map((h) => `'${h}'`), "'wasm-unsafe-eval'"],
-    'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-    'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+    'style-src': ["'self'", "'unsafe-inline'"],
+    'font-src': ["'self'", 'data:'],
     'img-src': ["'self'", 'https:', 'data:', 'blob:'],
-    'connect-src': ["'self'", 'https://fonts.googleapis.com', 'https://fonts.gstatic.com', 'https://api.github.com', 'https://itunes.apple.com'],
+    'connect-src': ["'self'", 'https://api.github.com', 'https://itunes.apple.com'],
     'worker-src': ["'self'", 'blob:'],
     'frame-src': ["'self'"],
     'object-src': ["'none'"],
