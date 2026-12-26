@@ -357,5 +357,16 @@
   "priceChange": {
     "title": "Thay đổi giá sắp tới",
     "impact": "Chênh lệch"
+  },
+  "pay": {
+    "title": "Chuỗi thanh toán",
+    "setMethod": "Chọn phương thức thanh toán",
+    "shortAlert": "Số dư {name} ({balance}) không đủ cho {amount} vào {date}",
+    "balanceOk": "Số dư {name} {balance}, đủ cho kỳ tới",
+    "balanceShortLater": "Số dư {name} {balance}, đủ cho {periods}",
+    "openAccount": "Xem tài khoản",
+    "needTotal": "Tài khoản cần bổ sung {amount} trong 30 ngày",
+    "current": "Hiện tại",
+    "spillsNext": "Số dư {name} ({balance}): kỳ {date} chuyển sang {card}"
   }
 }

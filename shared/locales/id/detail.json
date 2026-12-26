@@ -357,5 +357,16 @@
   "priceChange": {
     "title": "Perubahan harga mendatang",
     "impact": "Selisih"
+  },
+  "pay": {
+    "title": "Alur pembayaran",
+    "setMethod": "Atur metode pembayaran",
+    "shortAlert": "Saldo {name} ({balance}) tidak cukup untuk {amount} pada {date}",
+    "balanceOk": "Saldo {name} {balance}, cukup untuk tagihan berikutnya",
+    "balanceShortLater": "Saldo {name} {balance}, cukup untuk {periods}",
+    "openAccount": "Lihat akun",
+    "needTotal": "Akun perlu {amount} dalam 30 hari",
+    "current": "Saat ini",
+    "spillsNext": "Saldo {name} ({balance}): tagihan {date} beralih ke {card}"
   }
 }

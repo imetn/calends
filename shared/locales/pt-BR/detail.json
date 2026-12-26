@@ -378,5 +378,16 @@
   "priceChange": {
     "title": "Alteração de preço prevista",
     "impact": "Diferença"
+  },
+  "pay": {
+    "title": "Cadeia de pagamento",
+    "setMethod": "Definir forma de pagamento",
+    "shortAlert": "Saldo de {name} ({balance}) não cobre {amount} em {date}",
+    "balanceOk": "Saldo de {name}: {balance}, cobre a próxima cobrança",
+    "balanceShortLater": "Saldo de {name}: {balance}, cobre {periods}",
+    "openAccount": "Ver conta",
+    "needTotal": "Conta precisa de {amount} em 30 d",
+    "current": "Atual",
+    "spillsNext": "Saldo de {name} ({balance}): em {date} cobra em {card}"
   }
 }

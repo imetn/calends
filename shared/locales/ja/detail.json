@@ -355,5 +355,16 @@
   "priceChange": {
     "title": "予定されている価格改定",
     "impact": "年間差額"
+  },
+  "pay": {
+    "title": "支払い経路",
+    "setMethod": "支払い方法を設定",
+    "shortAlert": "{name} の残高 {balance} では {date} の {amount} に足りません",
+    "balanceOk": "{name} の残高 {balance}（次回引き落とし可能）",
+    "balanceShortLater": "{name} の残高 {balance}（残り {periods}）",
+    "openAccount": "アカウントを見る",
+    "needTotal": "口座全体で30日以内に {amount} 不足",
+    "current": "現在",
+    "spillsNext": "{name} 残高 {balance} のため {date} は {card} から引き落とし"
   }
 }

@@ -30,7 +30,7 @@ import {
 } from '../../../shared/billing.ts';
 import { priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import { paymentRouteAt } from '../../../shared/payment-chain.ts';
-import type { AppState, Payment, ShareMember, Subscription } from '../../../shared/types.ts';
+import type { AppState, Payment, PaymentMethod, ShareMember, Subscription } from '../../../shared/types.ts';
 import { CarSheet } from './carpool/CarSheet.tsx';
 import { carLedger } from '../../../shared/carpool.ts';
 import { MemberSheet } from './Members.tsx';
@@ -74,6 +74,7 @@ import { canAttach, FilesCard } from './detail/FilesCard.tsx';
 import { filesRouteFor } from '../files.ts';
 import { go } from '../router.ts';
 import { useFilePicker, useUpload } from '../components/FileUpload.tsx';
+import { MethodHost } from './detail/MethodHost.tsx';
 
 /**
  * 详情顶部的操作按钮。宽屏：常用的带文字（胶囊），次要的只有图标（正圆）；
@@ -161,6 +162,7 @@ export function Detail({
   const [pay, setPay] = useState<{ pay?: Payment; index?: number; phase?: string } | null>(null);
   const [renewOpen, setRenewOpen] = useState(false);
   const [routeOpen, setRouteOpen] = useState(false);
+  const [methodView, setMethodView] = useState<{ methodId?: string; topup?: { m: PaymentMethod; current: number } } | null>(null);
   const md = manualDue(view, today);
   const [share, setShare] = useState(false);
   // 合租弹窗：从详情的合租区点进去，看收了多少、付了多少；成员资料再叠一层
@@ -367,6 +369,8 @@ export function Detail({
           state={state}
           today={today}
           onRoute={!state.readonly && state.methods.length > 0 && !isStopped(st) && sub.cycle.unit !== 'lifetime' ? () => setRouteOpen(true) : undefined}
+          onOpenMethod={(id) => setMethodView({ methodId: id })}
+          onTopup={!state.readonly ? (m, current) => setMethodView({ topup: { m, current } }) : undefined}
         />
         {!compact && (
           <Timeline sub={view} state={state} today={today} history={history} range={axis.range} onRange={(range) => setRangePick({ id: sub.id, range })} />
@@ -563,6 +567,19 @@ export function Detail({
         )}
       {routeOpen && createPortal(<RouteSheet sub={sub} state={state} today={today} onClose={() => setRouteOpen(false)} />, document.body)}
       {renewOpen && createPortal(<RenewSheet sub={sub} today={today} onClose={() => setRenewOpen(false)} />, document.body)}
+      {methodView &&
+        createPortal(
+          <MethodHost
+            key={methodView.methodId ?? `topup-${methodView.topup?.m.id ?? ''}`}
+            initialMethodId={methodView.methodId}
+            initialTopup={methodView.topup}
+            state={state}
+            today={today}
+            onOpenSub={onOpen}
+            onClose={() => setMethodView(null)}
+          />,
+          document.body,
+        )}
     </div>
   );
   return (

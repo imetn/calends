@@ -385,5 +385,16 @@
   "priceChange": {
     "title": "Предстоящее изменение цены",
     "impact": "Разница"
+  },
+  "pay": {
+    "title": "Цепочка оплаты",
+    "setMethod": "Указать способ оплаты",
+    "shortAlert": "Баланса {name} ({balance}) не хватит на {amount} {date}",
+    "balanceOk": "Баланс {name}: {balance}, хватит на следующее списание",
+    "balanceShortLater": "Баланс {name}: {balance}, хватит на {periods}",
+    "openAccount": "Открыть счёт",
+    "needTotal": "Счёту нужно {amount} за 30 дн.",
+    "current": "Текущий",
+    "spillsNext": "Баланс {name} ({balance}): {date} спишется с {card}"
   }
 }

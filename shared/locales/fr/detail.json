@@ -378,5 +378,16 @@
   "priceChange": {
     "title": "Changement de tarif prévu",
     "impact": "Différence"
+  },
+  "pay": {
+    "title": "Chaîne de paiement",
+    "setMethod": "Définir un moyen de paiement",
+    "shortAlert": "Le solde de {name} ({balance}) ne couvre pas {amount} le {date}",
+    "balanceOk": "Solde {name} : {balance}, couvre le prochain débit",
+    "balanceShortLater": "Solde {name} : {balance}, couvre {periods}",
+    "openAccount": "Voir le compte",
+    "needTotal": "Le compte a besoin de {amount} sous 30 j",
+    "current": "Actuel",
+    "spillsNext": "Solde {name} ({balance}) : débit sur {card} le {date}"
   }
 }

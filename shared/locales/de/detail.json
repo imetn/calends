@@ -378,5 +378,16 @@
   "priceChange": {
     "title": "Geplante Preisänderung",
     "impact": "Unterschied"
+  },
+  "pay": {
+    "title": "Zahlungskette",
+    "setMethod": "Zahlungsmethode festlegen",
+    "shortAlert": "Guthaben auf {name} ({balance}) reicht nicht für {amount} am {date}",
+    "balanceOk": "{name} Guthaben {balance}, nächste Abbuchung gedeckt",
+    "balanceShortLater": "{name} Guthaben {balance}, deckt {periods}",
+    "openAccount": "Konto ansehen",
+    "needTotal": "Konto braucht {amount} in 30 Tg.",
+    "current": "Aktuell",
+    "spillsNext": "{name} ({balance}) weicht am {date} auf {card} aus"
   }
 }
