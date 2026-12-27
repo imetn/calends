@@ -109,6 +109,7 @@ const child = buildLinkedSubRecord(
   },
   parent,
   parent,
+  '2023-01-01',
 );
 async function setup(t) {
   const f = fixture();

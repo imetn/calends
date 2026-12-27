@@ -385,9 +385,67 @@ test('删掉钱包后独立出来的预付余额仍能通过校验，之后还�
   assert.doesNotThrow(() => validateMethod({ ...st, methods: [left, card('A')] }, { ...left, balance: 5 }, left));
 });
 
+test('update_subscription 只换入口：旧入口的钱包和来源不留下，用新入口平时的来源', async () => {
+  const methods = [
+    store('S'),
+    wallet('W'),
+    wallet('P', { parentId: 'W', poolRole: 'stored' }),
+    wallet('Z', { defaultFundingId: 'A' }),
+    wallet('N'),
+    card('A'),
+    card('B'),
+  ];
+  const base = sub({ methodId: 'S', viaMethodId: 'W', fundingMethodId: 'P' });
+  const to = async (set: object) => {
+    const db = memory(methods, [base]);
+    await db.call('update_subscription', { subscription: 's1', set });
+    return at(db.sub(), TODAY);
+  };
+  assert.equal(await to({ method: 'N' }), 'N');
+  assert.equal(await to({ method: 'Z' }), 'Z>A');
+  assert.equal(await to({ method: 'Z', funding_method: null }), 'Z');
+  assert.equal(await to({ method: 'Z', funding_method: 'B' }), 'Z>B');
+  assert.equal(await to({ method: 'S' }), 'S>W>P');
+  assert.equal(await to({ funding_method: 'B' }), 'S>W>B');
+});
+
 test('change_plan 编辑当前方案的支付方式：改今天在用的那张，已预约的更换不动', async () => {
   const planned = changePaymentRoute(sub(), '2026-06-01', { methodId: 'B' }, TODAY);
   const db = memory([card('A'), card('B'), card('C')], [planned]);
   await db.call('change_plan', { subscription: 's1', action: 'edit', at: '2026-01-15', set: { method: 'C' } });
   assert.deepEqual([at(db.sub(), TODAY), at(db.sub(), '2026-06-15')], ['C', 'B']);
+});
+
+test('付费的关联订阅沿用主订阅整条支付路径；create_subscription 用默认支付方式时带上它平时的来源', async () => {
+  const parent = changePaymentRoute(sub({ methodId: 'S', viaMethodId: 'W', fundingMethodId: 'A' }), '2026-06-01', { methodId: 'B' }, TODAY);
+  const item = {
+    id: 'c',
+    name: '虚构加购',
+    category: '工具',
+    price: 5,
+    currency: 'USD',
+    cycle: { unit: 'month' as const, every: 1 },
+    start: TODAY,
+    follow: false,
+  };
+  assert.equal(at(buildLinkedSubRecord(item, parent, parent, TODAY), TODAY), 'S>W>A');
+  const two = buildLinkedSubRecord({ ...item, price: 0, end: '2026-06-30', after: { price: 8 } }, parent, parent, TODAY);
+  assert.deepEqual([at(two, TODAY), at(two, '2026-07-01'), hops(two)], ['', 'B', 'B']);
+
+  const db = memory([store('S', { defaultFundingId: 'W' }), wallet('W', { defaultFundingId: 'A' }), card('A')], [sub({ methodId: 'S' })]);
+  const make = async (id: string, args: object) => {
+    await db.call('create_subscription', {
+      id,
+      name: `虚构 ${id}`,
+      price: 5,
+      currency: 'USD',
+      cycle: { unit: 'month' },
+      category: '工具',
+      start: TODAY,
+      ...args,
+    });
+    return at(db.sub(id), TODAY);
+  };
+  assert.equal(await make('n1', { method: 'S' }), 'S>W>A');
+  assert.equal(await make('n2', { method: 'S', funding_method: null }), 'S');
 });

@@ -217,6 +217,7 @@ test('两阶段关联子卡构造 + prepareSubWrite：订 1 个月送 3 个月�
     },
     google,
     google,
+    '2026-01-10',
   );
 
   // 顶层镜像最后一段（全价、无 end、无 bundle），start 保留最早开始日

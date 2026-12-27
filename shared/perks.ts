@@ -6,6 +6,7 @@ import { hasAnyBundleLink, isFreeBundlePhase, validBundleParent } from './bundle
 import { convertOn } from './fx.ts';
 import { t } from './i18n.ts';
 import { iconInput } from './icon.ts';
+import { normalizeRoute, paymentRouteAt, type PaymentRoute } from './payment-chain.ts';
 import type { AppState, Cycle, Perk, Phase, Resale, Subscription } from './types.ts';
 
 export type PerkStatus = 'ended' | 'expired' | 'paused' | 'used' | 'active';
@@ -287,18 +288,31 @@ export interface TwoPhaseLinkedInput {
     currency?: string;
     cycle?: Cycle;
     methodId?: string;
+    viaMethodId?: string;
+    fundingMethodId?: string;
   };
   methodId?: string;
+  viaMethodId?: string;
+  fundingMethodId?: string;
 }
 
 /**
  * 构造新建的关联子订阅（支持单阶段带可选 end，或「优惠/免费关联阶段 → 到期次日独立全价阶段」两阶段）。
  * 两阶段模式下直接构造标准 phases，顶层严格镜像最后一段（全价、无 end、无 bundle），保留最早 start，不复制父卡 nextDue。
+ * 没单独指定支付方式时沿用主订阅的整条支付路径：今天生效的，或以后开始时那天生效的
  */
-export function buildLinkedSubRecord(item: TwoPhaseLinkedInput, parent: Subscription, parentPhase: Subscription): Subscription {
+export function buildLinkedSubRecord(item: TwoPhaseLinkedInput, parent: Subscription, parentPhase: Subscription, today: string): Subscription {
   const free = !(item.price > 0);
   const promoCycle: Cycle = item.follow && free ? { ...parentPhase.cycle } : { ...item.cycle };
-  const promoMethod = !free ? (item.methodId ?? parentPhase.methodId) : undefined;
+  const routeOf = (own: PaymentRoute, start: string) => {
+    const route = own.methodId ? normalizeRoute(own) : paymentRouteAt(parentPhase, start > today ? start : today);
+    return {
+      ...(route.methodId ? { methodId: route.methodId } : {}),
+      ...(route.viaMethodId ? { viaMethodId: route.viaMethodId } : {}),
+      ...(route.fundingMethodId ? { fundingMethodId: route.fundingMethodId } : {}),
+    };
+  };
+  const promoRoute = free ? {} : routeOf(item, item.start);
   const end = !item.follow && item.end ? item.end : undefined;
 
   if (end && item.after) {
@@ -308,19 +322,19 @@ export function buildLinkedSubRecord(item: TwoPhaseLinkedInput, parent: Subscrip
       price: item.price,
       currency: item.currency,
       cycle: promoCycle,
-      ...(promoMethod ? { methodId: promoMethod } : {}),
+      ...promoRoute,
       bundle: { parentId: parent.id, follow: false },
     };
     const p2Start = addDays(end, 1);
     const p2Currency = item.after.currency ?? item.currency;
     const p2Cycle: Cycle = item.after.cycle ? { ...item.after.cycle } : { ...promoCycle };
-    const p2Method = item.after.methodId ?? parentPhase.methodId;
+    const p2Route = routeOf(item.after, p2Start);
     const p2: Phase = {
       start: p2Start,
       price: item.after.price,
       currency: p2Currency,
       cycle: p2Cycle,
-      ...(p2Method ? { methodId: p2Method } : {}),
+      ...p2Route,
     };
     return {
       id: item.id,
@@ -334,7 +348,7 @@ export function buildLinkedSubRecord(item: TwoPhaseLinkedInput, parent: Subscrip
       cycle: { ...p2.cycle },
       start: p1.start,
       status: 'active',
-      ...(p2.methodId ? { methodId: p2.methodId } : {}),
+      ...p2Route,
       phases: [p1, p2],
     };
   }
@@ -352,7 +366,7 @@ export function buildLinkedSubRecord(item: TwoPhaseLinkedInput, parent: Subscrip
     start: item.start,
     ...(end ? { end } : {}),
     status: 'active',
-    ...(promoMethod ? { methodId: promoMethod } : {}),
+    ...promoRoute,
     bundle: { parentId: parent.id, ...(item.follow ? {} : { follow: false }) },
   };
 }

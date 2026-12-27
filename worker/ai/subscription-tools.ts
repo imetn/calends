@@ -51,7 +51,7 @@ import { prepareSubWrite } from '../../shared/sub-write.ts';
 import { validateCurrency, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
 import { buildLinkedSubRecord, resolveResaleOwner } from '../../shared/perks.ts';
 import { hasMethodHistory } from '../../shared/payment-methods.ts';
-import { chargeOverride, isChannelMethod, paymentRouteAt, resolveChargeRoute } from '../../shared/payment-chain.ts';
+import { chargeOverride, isChannelMethod, paymentRouteAt, resolveChargeRoute, resolveDefaultRoute } from '../../shared/payment-chain.ts';
 import { bundleView, hasAnyBundleLink, validBundleParent } from '../../shared/bundle.ts';
 import { netCostOut } from './tool-views.ts';
 import { cleanTransfers } from '../../shared/transfers.ts';
@@ -194,7 +194,8 @@ export const create_subscription: Tool = {
       tags: { type: 'array', items: { type: 'string' } },
       method: {
         type: ['string', 'null'],
-        description: 'Payment method id or name. Omitted uses the default payment method; null means no payment method.',
+        description:
+          'Payment method id or name. Omitted uses the default payment method; null means no payment method. Its own default source applies unless via_method or funding_method is given.',
       },
       via_method: {
         type: ['string', 'null'],
@@ -307,6 +308,7 @@ export const create_subscription: Tool = {
       : undefined;
     const freeBundle = isFreeBundlePhase({ bundle, price, intro });
     const perks = perksInput(st, a.perks);
+    const entryId = a.method === null ? undefined : a.method !== undefined ? methodRef(st, a.method) : freeBundle ? undefined : st.settings.defaultMethodId;
     let sub: Subscription = {
       // 确认草稿时沿用草稿里生成的 id，后续基于它的草稿（合租、成员）才能对上
       id: str(a.id) && !st.subscriptions.some((s) => s.id === str(a.id)) ? str(a.id)! : uid(),
@@ -326,9 +328,10 @@ export const create_subscription: Tool = {
       contract: contractInput(a.contract),
       status: (['trial', 'cancelled', 'terminated'].includes(String(a.status)) ? a.status : 'active') as Subscription['status'],
       // null 明确不绑定支付方式；免费附赠省略时不套默认卡；普通订阅省略时才用默认的
-      methodId: a.method === null ? undefined : a.method !== undefined ? methodRef(st, a.method) : freeBundle ? undefined : st.settings.defaultMethodId,
+      methodId: entryId,
       ...(a.via_method != null ? { viaMethodId: methodRef(st, a.via_method) } : {}),
       ...(a.funding_method != null ? { fundingMethodId: methodRef(st, a.funding_method) } : {}),
+      ...(a.via_method === undefined && a.funding_method === undefined ? resolveDefaultRoute(st.methods, entryId) : {}),
       region: str(a.region)?.toUpperCase(),
       url: str(a.url) ?? service?.url,
       manageUrl: str(a.manage_url),
@@ -363,10 +366,11 @@ export const create_subscription: Tool = {
           ...sub,
           follow: false,
           end: options.end,
-          after: options.after && { ...options.after, currency: afterCurrency, methodId: methodRef(st, options.after.method) },
+          after: options.after && { ...options.after, currency: afterCurrency, ...resolveDefaultRoute(st.methods, methodRef(st, options.after.method)) },
         },
         parent,
         parentCur,
+        today,
       );
       if (
         linked.phases &&
@@ -382,7 +386,15 @@ export const create_subscription: Tool = {
           a.cancelLeadDays != null)
       )
         throw new Error(t('mcp.error.invalidInput', { field: 'use save_subscription for custom phase details' }));
-      sub = { ...sub, bundle: linked.bundle, methodId: linked.methodId, ...linked, tags: sub.tags };
+      sub = {
+        ...sub,
+        bundle: linked.bundle,
+        methodId: linked.methodId,
+        viaMethodId: linked.viaMethodId,
+        fundingMethodId: linked.fundingMethodId,
+        ...linked,
+        tags: sub.tags,
+      };
     }
     if (parent && options?.from_perk !== undefined) {
       const perk = findPerk(parent, options.from_perk);
@@ -583,7 +595,11 @@ export const update_subscription: Tool = {
         manage_url: { type: ['string', 'null'] },
         notes: { type: ['string', 'null'], description: 'Set to null to clear only the subscription note.' },
         account: { type: ['string', 'null'], description: 'Login account (email / phone / username).' },
-        method: { type: ['string', 'null'], description: 'Payment method id or name.' },
+        method: {
+          type: ['string', 'null'],
+          description:
+            'Payment method id or name. Changing it drops the old via_method and funding_method; when neither is given, the new method’s own default source is used.',
+        },
         via_method: {
           type: ['string', 'null'],
           description: 'Optional middle intermediary wallet/channel id or name for a 3-hop chain (e.g. App Store -> WeChat Pay -> Bank Card); null clears.',
@@ -619,7 +635,11 @@ export const update_subscription: Tool = {
         settledBefore: { ...DATE, description: `${SETTLED_BEFORE.description} Requires settlement separate.` },
       }),
       ...CATEGORY_CREATE,
-      funding_from: { ...DATE, description: 'Optional effective date when switching method/funding_method so earlier charges keep the old card.' },
+      funding_from: {
+        ...DATE,
+        description:
+          'Optional effective date when switching method/funding_method so earlier charges keep the old card. Replaces changes already recorded between this date and today; later scheduled ones stay.',
+      },
       shift_billing: SHIFT_BILLING,
       dry_run: drySchema,
     },
@@ -680,7 +700,12 @@ export const update_subscription: Tool = {
     if ('method' in set) put('methodId', methodRef(st, set.method), 'method');
     if ('via_method' in set) put('viaMethodId', set.via_method === null ? undefined : methodRef(st, set.via_method), 'via_method');
     if ('funding_method' in set) put('fundingMethodId', set.funding_method === null ? undefined : methodRef(st, set.funding_method), 'funding_method');
-    if ('method' in set && !('funding_method' in set)) {
+    // 换了入口：原来的中间钱包和来源是旧入口的，不能接在新入口后面；没另外指定时用新入口平时的来源，与网页一致
+    if ('method' in set && next.methodId !== toEditForm(base, today).methodId) {
+      const usual = 'via_method' in set || 'funding_method' in set ? {} : resolveDefaultRoute(st.methods, next.methodId);
+      if (!('via_method' in set)) next.viaMethodId = usual.viaMethodId;
+      if (!('funding_method' in set)) next.fundingMethodId = usual.fundingMethodId;
+    } else if ('method' in set && !('funding_method' in set)) {
       const mObj = next.methodId ? st.methods.find((x) => x.id === next.methodId) : undefined;
       if (!next.methodId || !isChannelMethod(mObj) || next.fundingMethodId === next.methodId) {
         next.fundingMethodId = undefined;

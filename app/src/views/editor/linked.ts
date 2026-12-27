@@ -64,7 +64,7 @@ export interface LinkedChildView {
 /** 构造本次新建的附属订阅完整记录（支持单阶段带可选 end，或两阶段优惠/免费 → 期满转全价） */
 export function buildLinkedChildSub(item: LinkedNewChild, parent: Subscription, today: string): Subscription {
   const pc = currentPhase(parent, today);
-  return buildLinkedSubRecord(item, parent, pc);
+  return buildLinkedSubRecord(item, parent, pc, today);
 }
 
 /** 把已有独立订阅的当前阶段挂到 parentId（或调整跟随模式），保留历史阶段 */
