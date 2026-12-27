@@ -527,6 +527,23 @@ a {
   height: 64%;
   object-fit: contain;
 }
+.ico-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--white-a12);
+  font-size: var(--fs-1);
+  font-weight: 700;
+  background: var(--tint);
+  /* 正常速度下图标转眼就到，等一会儿还没来才显示 */
+  animation: ico-wait 160ms var(--ease) 300ms backwards;
+}
+@keyframes ico-wait {
+  from {
+    opacity: 0;
+  }
+}
 .ico.emoji {
   font-size: var(--fs-1);
   background: var(--card-2);
@@ -1311,8 +1328,7 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(0) scale(1);
   transition:
     transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    var(--sort-t, translate 0s);
+    box-shadow 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 .paycard:hover {
@@ -1323,8 +1339,7 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
 .paycard:hover {
   transition:
     transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    var(--sort-t, translate 0s);
+    box-shadow 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .paycard:active {
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px) scale(0.99);
@@ -1399,44 +1414,6 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.wallet-grid {
-  display: grid;
-  /* 每张卡至少 240px，能多放一列就多放：卡宽自然落在 240px 到约 320px 之间，大屏不浪费空间 */
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 18px;
-}
-/* 新建占位卡：与卡面同尺寸的虚线框，只在手机上出现（桌面的新建在工具栏） */
-.wallet-add {
-  display: none;
-  aspect-ratio: 1.586;
-  border-radius: 18px;
-  border: var(--hairline) dashed var(--label-3);
-  background: none;
-  color: var(--label-2);
-  font: inherit;
-  font-size: var(--fs-2);
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
-}
-.wallet-add .i {
-  width: 20px;
-  height: 20px;
-}
-.wallet-add:active {
-  background: var(--fill-2);
-}
-@media (max-width: 860px) {
-  .wallet-add {
-    display: flex;
-  }
-}
-/* 卡面内的字号、内边距随卡宽缩放（cqw 以卡片自身宽度为基准） */
-.wallet-grid > * {
-  container-type: inline-size;
 }
 /* ================================================================
    卡面 v2：品牌水印 + 角标 + SIM 卡
@@ -1588,22 +1565,17 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
 .paycard.light .pc-ccy {
   background: rgba(0, 0, 0, 0.06);
 }
-/* 钱包卡片拖动排序：拿起的卡片微微放大、阴影加深；拖动中不触发悬停光效；长按不弹系统菜单 */
+.dark .paycard.applepay {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.32);
+}
+/* 长按不弹系统菜单、不选中文字；卡面里的 logo 不可被浏览器原生拖走，否则会打断左右拖动 */
 .paycard {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
 }
-.paycard.lifted {
-  z-index: 5;
-  scale: 1.03;
-  cursor: grabbing;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.22);
-}
-.wallet-grid.dragging .paycard::after {
-  opacity: 0 !important;
-}
-/* 卡面里的 logo 不可被浏览器原生拖走，否则会打断卡片排序拖动 */
 .paycard img {
   -webkit-user-drag: none;
   user-drag: none;
@@ -1700,74 +1672,9 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   .paycard:hover,
   .paycard:active {
     transform: none;
-    transition:
-      box-shadow 0.2s,
-      var(--sort-t, translate 0s);
+    transition: box-shadow 0.2s;
   }
 }
-@media (max-width: 680px) {
-  .wallet-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* 卡面自然增高后各行一样高，单独落在末行的新建占位卡也与卡面同高 */
-    grid-auto-rows: 1fr;
-    gap: 12px;
-  }
-}
-/* 手机一行两张：卡太窄放不下横向信息，改为自然增高，右下说明落到金额下方 */
-@media (max-width: 520px) {
-  .wallet-grid {
-    gap: 10px;
-  }
-  .paycard {
-    aspect-ratio: auto;
-    height: 100%;
-    gap: 10px;
-    padding: 12px;
-    border-radius: 14px;
-  }
-  /* 卡面不再按比例，占位卡也去掉比例，随行拉伸与卡面同高（留着比例会按拉高后的高度反推宽度，撑出列外） */
-  .wallet-add {
-    aspect-ratio: auto;
-    border-radius: 14px;
-  }
-  /* 一张卡都没有时没有卡面可对齐，仍按卡片比例 */
-  .wallet-add:only-child {
-    aspect-ratio: 1.586;
-  }
-  .pc-id {
-    gap: 8px;
-  }
-  /* 横版 logo 已写明品牌，与名称并排会把名称挤成「By…」：窄卡上 logo 一行、名称一行 */
-  .pc-id:has(.pc-logo.wide) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-  /* SIM 卡名称和号码在压痕左侧折行，不省略成「SMART 手…」「+639 195 …」 */
-  .sim-name,
-  .sim-name small {
-    white-space: normal;
-  }
-  .pc-logo {
-    width: 24px;
-    height: 24px;
-  }
-  .pc-id .pc-name {
-    font-size: 15px;
-  }
-  .pc-bal {
-    font-size: 21px;
-  }
-  .pc-foot {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-  .pc-meta {
-    text-align: start;
-  }
-}
-
 /* 余额续航 */
 .runway {
   display: flex;
@@ -1953,6 +1860,10 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+/* 叠在别的弹窗上打开：背景本来就暗着，不再重新暗一遍 */
+.scrim.over {
+  animation: none;
 }
 /* 被上一层盖住的弹窗不显示（状态保留），同一时刻只露出一层 */
 .scrim.covered {
@@ -5174,6 +5085,52 @@ button.h-price-row:focus-visible {
 .sc-meta > .pay {
   flex-shrink: 1;
 }
+/* 路径有几站时账号比分类更需要宽度：窄一些的卡片上分类只留图标 */
+.sc-meta {
+  container-type: inline-size;
+}
+@container (min-width: 181px) and (max-width: 250px) {
+  .cat-chip:has(+ .pay > .pay-stop + .pay-stop) {
+    padding: 0 5px;
+  }
+  .cat-chip:has(+ .pay > .pay-stop + .pay-stop) .cat-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* 中间的钱包看图标就认得 */
+  .pay-stop:not(.entry, :last-child) > .pay-name {
+    display: none;
+  }
+}
+/* 手机两列的窄卡放不下几个名字：前面几站只留图标，最后一站写全 */
+@media (max-width: 680px) {
+  .sc-meta > .pay:has(.pay-stop + .pay-stop) {
+    gap: 3px;
+    padding-right: 7px;
+  }
+  .sc-meta > .pay > .pay-stop:not(:last-child) > :is(.pay-name, .pay-pocket),
+  .sc-meta > .pay .pay-name:has(+ .pay-pocket) {
+    display: none;
+  }
+  /* 尾号与余额名是认来源的依据，先让分类胶囊收窄 */
+  .sc-meta:has(.pay-stop) > .cat-chip {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .sc-meta .cat-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sc-meta > .pay:has(.pay-stop + .pay-stop, .pay-pocket) {
+    flex-shrink: 0;
+  }
+  .sc-meta > .pay > .pay-stop:last-child {
+    flex-shrink: 1;
+  }
+}
 /* 宽屏价格与折算/原价同处基线一行，避免卡片被撑成三行；手机窄卡（≤680px）回退为上下两行 */
 .sc-price-row {
   display: flex;
@@ -5708,6 +5665,27 @@ button.h-price-row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 路径上的每一站；放不下时先截入口的名字，后面的站保持完整 */
+.pay-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.pay-stop.entry {
+  flex-shrink: 1;
+}
+.pay-stop > .mmark {
+  flex-shrink: 0;
+}
+:is(.pay-stop + .pay-stop, .pay-pocket)::before {
+  content: '›';
+  color: var(--label-3);
+}
+.pay-pocket::before {
+  margin-right: 5px;
+}
 
 /* 手机端：工具栏控件自动换行；输入框 16px 防止 iOS 聚焦时放大页面 */
 @media (max-width: 860px) {
@@ -5742,6 +5720,7 @@ button.h-price-row:focus-visible {
   font-size: var(--fs-1);
   color: var(--label-2);
   margin-top: 1px;
+  white-space: normal;
 }
 
 /* 侧边栏底部：主题一行（右侧显示当前模式）、设置一行 */
@@ -5911,10 +5890,19 @@ button.h-price-row:focus-visible {
   border-radius: var(--radius-sm);
 }
 .mp-pop {
+  display: flex;
+  flex-direction: column;
   width: 280px;
   padding: 6px;
   max-height: 420px;
+  overflow: hidden;
+}
+/* 搜索框不跟着滚；列表高度停在整行上（MethodPicker 里按行量），不露半行 */
+.mp-list {
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-md);
 }
 .mp-opt {
   display: flex;
@@ -5954,6 +5942,11 @@ button.h-price-row:focus-visible {
   font-weight: 400;
   color: var(--label-3);
 }
+.mp-group {
+  padding: 10px 10px 4px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
 .mp-none {
   width: 28px;
   height: 28px;
@@ -5966,6 +5959,15 @@ button.h-price-row:focus-visible {
   max-height: 70vh;
   /* iOS 工具栏显示时 vh 偏大，按可见高度再限一次 */
   max-height: min(70dvh, calc(100dvh - var(--safe-t) - 16px));
+}
+
+/* 编辑订阅时改了支付方式：从哪天起改，或只是更正记录 */
+.route-when {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* 待生效变更：卡片上的一行提示 */
@@ -6668,7 +6670,7 @@ a.car-toggle {
   height: 12px;
 }
 
-/* 订阅列表的多维筛选：每行一个维度，选项一行排开、放不下横向滑动 */
+/* 订阅列表的多维筛选：每行一个维度；选项放不下时桌面换行、手机横向滑动 */
 .facets {
   position: relative;
   display: grid;
@@ -6700,6 +6702,34 @@ a.car-toggle {
   padding: 1px 24px 1px 1px;
   -webkit-mask-image: linear-gradient(90deg, var(--black-a12) calc(100% - 28px), transparent);
   mask-image: linear-gradient(90deg, var(--black-a12) calc(100% - 28px), transparent);
+}
+/* 桌面放不下就换行，不把标签截成半个 */
+@media (min-width: 861px) {
+  .facet-opts {
+    flex-wrap: wrap;
+    padding-right: 1px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+.facet-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.facet-group > small {
+  padding: 0 4px 0 10px;
+  font-size: var(--fs-1);
+  color: var(--label-3);
+  white-space: nowrap;
+}
+@media (min-width: 861px) {
+  .facet-group {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
 }
 .facet,
 .facet-clear {
@@ -11797,6 +11827,72 @@ img.mm-flag {
   height: 100%;
   object-fit: cover;
   object-position: top;
+}
+/*
+ * 打开、关闭账户和订阅的弹窗（components/fly.ts）：同一张卡或图标从点的地方移到弹窗里的位置，关掉再移回去。
+ * 起步快、收得稳：前三分之一的时间走完大半路程
+ */
+::view-transition-group(fly-card),
+::view-transition-group(fly-icon),
+::view-transition-group(fly-sheet) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-group(fly-card),
+::view-transition-group(fly-icon) {
+  overflow: clip;
+  border-radius: 18px;
+}
+::view-transition-group(fly-icon) {
+  border-radius: 12px;
+}
+/* 卡在两处大小不同（只露卡头、完整卡面）：都按宽度缩放、上沿对齐，露出多少由外框裁，卡头不会被撑成大字 */
+::view-transition-old(fly-card),
+::view-transition-new(fly-card),
+::view-transition-old(fly-icon),
+::view-transition-new(fly-icon),
+::view-transition-old(fly-sheet),
+::view-transition-new(fly-sheet) {
+  height: auto;
+  mix-blend-mode: normal;
+}
+/* 新的一面很快盖住旧的，旧的在底下等盖好了再撤，途中不透出背景，也看不到两份字叠着 */
+::view-transition-new(fly-card),
+::view-transition-new(fly-icon),
+::view-transition-new(fly-sheet) {
+  animation: vt-fade-in 90ms linear both;
+}
+::view-transition-old(fly-card),
+::view-transition-old(fly-icon),
+::view-transition-old(fly-sheet) {
+  animation: vt-fade-out 60ms linear 90ms both;
+}
+::view-transition-old(fly-scrim) {
+  animation: vt-fade-out 110ms linear both;
+}
+/* 从日历点开时，月历框自己的过渡名先收起来，不然它单独成层，会盖在新弹窗上面 */
+.vt-fly [style*='cal-month'] {
+  view-transition-name: none !important;
+}
+/* 飞的途中照样能点，不用等它落定 */
+.vt-fly::view-transition {
+  pointer-events: none;
+}
+/* 弹窗换层时由上面的过渡接手，不再自己弹一下；类名跟着弹窗一直在，飞完也不会补播 */
+.scrim.over.flown > .sheet {
+  animation: none;
+}
+/* 从页面上点开第一层：只有背景慢慢变暗，弹窗不跟着半透明，底下的字不会透上来 */
+.scrim.flown:not(.over) {
+  animation-name: scrim-dim;
+}
+.scrim.flown:not(.over) > .sheet {
+  animation: vt-fade-in 70ms linear both;
+}
+@keyframes scrim-dim {
+  from {
+    background-color: transparent;
+  }
 }
 @keyframes vt-fade-out {
   to {

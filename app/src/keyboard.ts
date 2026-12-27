@@ -33,7 +33,8 @@ export function canUseSingleKey(e: KeyboardEvent, scope?: HTMLElement | null): b
   const target = element(e.target);
   if (e.defaultPrevented || composing(e) || e.metaKey || e.ctrlKey || e.altKey || (e.shiftKey && e.key !== '?') || target?.closest(editable)) return false;
   const doc = target?.ownerDocument ?? document;
-  return ![...doc.querySelectorAll(overlays)].some((overlay) => !scope || !overlay.contains(scope));
+  // 被上一层盖住的弹窗不算：它们只是还留着，等着返回
+  return ![...doc.querySelectorAll(overlays)].some((overlay) => !scope || (!overlay.contains(scope) && !overlay.closest('.scrim.covered')));
 }
 
 export function pageShortcut(e: KeyboardEvent, detail?: HTMLElement | null): 'edit' | 'search' | 'help' | 'new' | number | undefined {

@@ -1,8 +1,9 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { t } from '../../../shared/i18n.ts';
+import { unbreakable } from '../../../shared/payment-chain.ts';
 import type { MethodKind, PaymentMethod } from '../../../shared/types.ts';
 import { base } from '../base.ts';
-import { bankOf, brandOf, KIND_LABEL, methodLogo, methodRegion } from '../derive.ts';
+import { bankOf, brandOf, KIND_BG, KIND_LABEL, methodLogo, methodRegion, paleSurface } from '../derive.ts';
 import { copyParts } from './copy.tsx';
 import { FlagImg, NetworkMark } from './marks.tsx';
 
@@ -19,8 +20,16 @@ function fmtPhone(p: string): string {
 
 const isSim = (m: PaymentMethod) => m.kind === 'phone';
 
-/** 卡面样式：手机话费做成 SIM 卡，App Store 余额做成钛金属卡（参照 Apple Card），Google Play 是白底深字 */
-export const faceClass = (m: PaymentMethod) => (isSim(m) ? 'sim' : brandOf(m) === 'appstore' ? 'apple' : m.kind === 'googleplay' ? 'light' : '');
+/** 卡面样式：手机话费做成 SIM 卡，App Store 余额做成钛金属卡（参照 Apple Card），Google Play 和自定义的浅色卡面用深字，Apple Pay 深色卡加暗底描边 */
+export function faceClass(m: PaymentMethod): string {
+  if (isSim(m)) return 'sim';
+  if (brandOf(m) === 'appstore') return 'apple';
+  if (m.color ? paleSurface(m.color) : m.kind === 'googleplay') return 'light';
+  return m.kind === 'applepay' ? 'applepay' : '';
+}
+
+/** 卡面底色：自定义的优先，其余按类型 */
+export const surface = (m: PaymentMethod) => ({ '--card-bg': m.color || KIND_BG[m.kind] }) as CSSProperties;
 
 /** 卡面：品牌标旋转放大做水印并渐隐，角上放清晰的小 logo；手机话费做成 SIM 卡 */
 export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMethod; label: string; value: ReactNode; right: string; rightSub: string }) {
@@ -75,7 +84,7 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
         <div className="pc-top">
           <div className="pc-id">
             <span className="ac-logo" aria-hidden="true" />
-            <div className="ac-name">{m.name}</div>
+            <div className="ac-name">{unbreakable(m.name)}</div>
           </div>
           <span className="ac-flag">
             <FlagImg cc={methodRegion(m)} />
@@ -109,13 +118,15 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
             <img className="pc-logo bank" src={base(`/banks/${bank}-rect.svg`)} alt="" />
           ) : null}
           <div style={{ minWidth: 0 }}>
-            <div className="pc-name text-ellipsis">{m.name}</div>
-            <div className="pc-kind">
-              {KIND_LABEL[m.kind]}
-              {copyParts(m.network ? `\n${m.currency}` : '')}
-              {copyParts(m.region ? `\n${m.region}` : '')}
-              {copyParts(m.cashback ? `\n${t('wallet.card.cashback', { pct: m.cashback })}` : '')}
-            </div>
+            <div className="pc-name">{unbreakable(m.name)}</div>
+            {(m.name.trim() !== KIND_LABEL[m.kind] || m.network || m.region || m.cashback) && (
+              <div className="pc-kind">
+                {m.name.trim() !== KIND_LABEL[m.kind] ? KIND_LABEL[m.kind] : ''}
+                {copyParts(m.network ? `\n${m.currency}` : '')}
+                {copyParts(m.region ? `\n${m.region}` : '')}
+                {copyParts(m.cashback ? `\n${t('wallet.card.cashback', { pct: m.cashback })}` : '')}
+              </div>
+            )}
           </div>
         </div>
         {m.network ? <NetworkMark network={m.network} height={26} /> : <span className="pc-ccy">{m.currency}</span>}

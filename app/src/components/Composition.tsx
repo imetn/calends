@@ -6,7 +6,8 @@ import { paymentMethodGroups } from '../../../shared/payment-groups.ts';
 import { mrrTotal, contributionOn } from '../../../shared/metrics.ts';
 import { flow } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
-import type { SpendPiece } from '../../../shared/scope-report.ts';
+import { paymentRouteAt, terminalFundingId } from '../../../shared/payment-chain.ts';
+import { pieceSourceId, type SpendPiece } from '../../../shared/scope-report.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { EmptyState } from './EmptyGraphic.tsx';
 import { CardTitle } from './ui.tsx';
@@ -45,9 +46,14 @@ export function Composition({
   const H = W < 560 ? 320 : 400;
   const fmt = pieces ? (amount: string) => amount : perMonth;
   const items: Item[] = pieces
-    ? pieces.map((p) => ({ s: p.sub, v: p.amount, method: p.methodId, ccy: p.currency }))
+    ? pieces.map((p) => ({ s: p.sub, v: p.amount, method: pieceSourceId(p), ccy: p.currency }))
     : state.subscriptions
-        .map((s) => ({ s, v: contributionOn(state, s, today), method: currentPhase(s, today).methodId ?? '', ccy: s.currency }))
+        .map((s) => ({
+          s,
+          v: contributionOn(state, s, today),
+          method: terminalFundingId(paymentRouteAt(currentPhase(s, today), today)) ?? '',
+          ccy: s.currency,
+        }))
         .filter((x) => x.v > 0);
   const partial = pieces ? sumTotals(pieces.map((p) => p.partial)) : mrrTotal(state, today);
   const keyOf = (x: Item) => {

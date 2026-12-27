@@ -10,6 +10,7 @@ import { createContext, Fragment, useEffect, useEffectEvent, useLayoutEffect, us
 import { t, withoutOverlay } from '../../../shared/i18n.ts';
 import { Toaster } from 'sonner';
 import { Icon } from './icons.tsx';
+import { flying, withoutFly } from './fly.ts';
 import { attachSheetDrag, isDragInputTarget } from './sheet-drag.ts';
 import { usePopNestedOverlay } from './Pop.tsx';
 import { IconButton } from './ui.tsx';
@@ -54,6 +55,9 @@ export function Sheet(props: {
   // 兜底：焦点不在弹窗里（如落在 body 上）时 react-aria 收不到 Esc，这里替最上面那层关掉
   const close = useEffectEvent(() => props.onClose());
   const [me] = useState(() => ({ seq: ++sheetSeq }));
+  const [over] = useState(() => openSheets.length > 0);
+  // 记在弹窗自己身上、一直不变：若只在飞的途中关掉入场动画，飞完一恢复，浏览器会从透明重新播一遍，整个弹窗闪一下
+  const [flown] = useState(flying);
   // 「第几层/共几层」：下面的层隐藏，上面的层带返回
   const [index, count] = useSyncExternalStore(subscribeSheets, () => `${openSheets.indexOf(me)}/${openSheets.length}`)
     .split('/')
@@ -95,7 +99,7 @@ export function Sheet(props: {
         const el = target instanceof Element ? target : null;
         return !!el?.closest('.sheet-head, .dt-head');
       },
-      onDismiss: () => close(),
+      onDismiss: () => withoutFly(close),
     });
     return () => {
       sheet.removeEventListener('scroll', syncScroll);
@@ -103,7 +107,12 @@ export function Sheet(props: {
     };
   }, []);
   return (
-    <ModalOverlay className={`scrim${covered ? ' covered' : ''}`} isOpen isDismissable onOpenChange={(o) => !o && props.onClose()}>
+    <ModalOverlay
+      className={`scrim${over ? ' over' : ''}${covered ? ' covered' : ''}${flown ? ' flown' : ''}`}
+      isOpen
+      isDismissable
+      onOpenChange={(o) => !o && props.onClose()}
+    >
       <Modal className={`sheet ${props.narrow ? 'narrow' : ''} ${props.bare ? 'bare' : ''}`}>
         <Dialog ref={dialog} className="sheet-dlg" aria-label={props.bare ? props.label : undefined}>
           {props.header !== undefined ? (

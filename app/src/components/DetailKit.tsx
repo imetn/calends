@@ -1,4 +1,4 @@
-import { use, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { use, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { StickyNote, X } from './ui-icons.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { copyParts } from './copy.tsx';
@@ -28,19 +28,23 @@ export function DetailHead({
   badge,
   meta,
   actions,
+  tight,
   onClose,
 }: {
-  icon: ReactNode;
+  /** 账户弹窗没有：卡面就在下面，标志在标题里 */
+  icon?: ReactNode;
   title: ReactNode;
   badge?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
+  /** 操作不超过三个图标按钮：手机上和价格排在同一行，不单占一行 */
+  tight?: boolean;
   onClose: () => void;
 }) {
   // 叠在别的弹窗上时和普通弹窗一样：左上角返回，没有关闭
   const nested = use(SheetNested);
   return (
-    <header className={`dt-head${nested ? ' nested' : ''}`}>
+    <header className={`dt-head${nested ? ' nested' : ''}${tight ? ' tight' : ''}`}>
       <div className="sheet-grab" aria-hidden="true" data-snapshot-hide />
       {nested && (
         <IconButton className="dt-back" onClick={onClose} title={t('common.back')} aria-label={t('common.back')} data-snapshot-hide>
@@ -62,6 +66,73 @@ export function DetailHead({
         </IconButton>
       )}
     </header>
+  );
+}
+
+/**
+ * 首屏：左边是付钱的卡，右边是最要紧的一个数、几行事实和能做的事。订阅与账户弹窗同一副骨架；
+ * 没有卡可画时只剩右边一栏
+ */
+export function Hero({ card, children, className = '' }: { card?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`dt-hero ${card ? '' : 'solo'} ${className}`}>
+      {card && <div className="dt-hero-card">{card}</div>}
+      <div className="dt-hero-main">{children}</div>
+    </section>
+  );
+}
+
+export interface LeadProps {
+  label: ReactNode;
+  value: ReactNode;
+  tone?: string;
+  amount?: ReactNode;
+  notes?: ReactNode[];
+  /** 金额下面的小字，通常是折算 */
+  alt?: ReactNode;
+}
+
+/** 首屏最大的一个数：左边是日期或还能撑多久，右边是金额 */
+export function Lead({ label, value, tone = '', amount, notes = [], alt }: LeadProps) {
+  return (
+    <div className="dt-lead">
+      <small className="dt-lead-k">{label}</small>
+      <b className={`dt-lead-v ${tone}`}>{value}</b>
+      {amount && <b className="dt-lead-a">{amount}</b>}
+      {notes.length > 0 && (
+        <p className="dt-lead-n">
+          {notes.map((n, i) => (
+            <span key={i}>{n}</span>
+          ))}
+        </p>
+      )}
+      {alt && <p className="dt-lead-b">{alt}</p>}
+    </div>
+  );
+}
+
+/** 首屏里的一行事实：左边是什么，右边是多少，可带一行小字；能点开的整行可点 */
+export function Row({ k, children, hint, onClick }: { k: ReactNode; children: ReactNode; hint?: ReactNode; onClick?: () => void }) {
+  const value = (
+    <>
+      <span>{children}</span>
+      {hint && <small>{copyParts(hint)}</small>}
+    </>
+  );
+  const id = useId();
+  return (
+    <div className="dt-kv">
+      <dt id={`${id}k`}>{k}</dt>
+      <dd>
+        {onClick ? (
+          <button type="button" id={`${id}v`} aria-labelledby={`${id}k ${id}v`} data-snapshot-keep onClick={onClick}>
+            {value}
+          </button>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
   );
 }
 

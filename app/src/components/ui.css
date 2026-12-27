@@ -377,6 +377,11 @@
 .metric-value .amt .dec {
   white-space: nowrap;
 }
+/* 小数用小一号的字，行盒会被基线差撑高；不参与行高，各格下面的说明才在同一条线上 */
+.metric-value .amt,
+.metric-value .amt small {
+  line-height: 1;
+}
 /* 桌面端主数字再大一号，手机沿用 --fs-3 */
 @media (min-width: 681px) {
   .metric-value,
@@ -767,4 +772,151 @@ details[open] > summary::before {
   background: var(--fill);
   text-align: center;
   text-transform: uppercase;
+}
+
+/* ---------- 一行小字写的支付路径（AccountStop.tsx）：迷你卡面与名字 ---------- */
+.acct-card {
+  --s: 28px;
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: calc(var(--s) * 1.5);
+  height: var(--s);
+  padding: calc(var(--s) * 0.14);
+  border-radius: calc(var(--s) * 0.18);
+  background: var(--card-bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--white-a6);
+}
+.acct-card.light,
+.acct-card.sim {
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+}
+.acct-card.tiny {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.acct-card .mmark {
+  border-radius: calc(var(--s) * 0.24);
+}
+.acct-card .net-mark {
+  align-self: flex-end;
+  border-radius: 1px;
+}
+.acct-chip {
+  width: calc(var(--s) * 0.28);
+  height: calc(var(--s) * 0.22);
+  margin-top: calc(var(--s) * 0.24);
+  border-radius: 1.5px;
+  /* 卡面不随主题变，芯片也用两种主题下相同的颜色调出来 */
+  background: color-mix(in srgb, var(--white-a12) 55%, var(--gold-9));
+}
+.acct-card.tiny .acct-chip {
+  margin: 0;
+}
+.acct-card.empty {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: var(--hairline) dashed var(--label-3);
+  color: var(--label-2);
+}
+.route-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--fs-1);
+  line-height: 18px;
+}
+.route-line-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.route-line-stop > svg {
+  flex-shrink: 0;
+  margin-right: 2px;
+  color: var(--label-3);
+}
+
+/* ---------- 插在别的卡后面时露出的卡头（StackHead.tsx） ---------- */
+.sk-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 14px;
+}
+/* 只露卡头的一张卡：沿用卡面颜色，不倾斜、不放大 */
+.sk-card.paycard,
+.sk-card.paycard:is(:hover, :active) {
+  display: block;
+  width: 100%;
+  padding: 0;
+  aspect-ratio: auto;
+  border-radius: 14px;
+  font: inherit;
+  text-align: left;
+  transform: none;
+}
+.sk-card.paycard:not(.light, .sim, .apple) {
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--white-a6),
+    0 8px 20px -12px var(--black-a9);
+}
+.sk-card.paycard:is(.light, .sim, .apple) {
+  box-shadow:
+    inset 0 0 0 1px var(--black-a4),
+    0 8px 18px -12px var(--black-a8);
+}
+div.sk-card.paycard {
+  cursor: default;
+}
+.sk-head > .mmark {
+  border-radius: 8px;
+}
+.sk-name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.sk-name > :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-name > b {
+  font-size: var(--fs-2);
+  font-weight: 600;
+}
+.sk-name > small {
+  opacity: 0.85;
+}
+.sk-right {
+  flex-shrink: 0;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sk-tag {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--white-a5);
+  font-size: var(--fs-1);
+}
+.paycard:is(.light, .sim, .apple) .sk-tag {
+  background: var(--black-a3);
+}
+.paycard .sk-tag.bad {
+  background: var(--red-9);
+  color: var(--white-a12);
 }
