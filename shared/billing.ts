@@ -892,7 +892,7 @@ export interface Charge {
   /** 账单与缴费分开记：结清这期账单（date 为账单日）的那笔缴费的实际日期 */
   paidOn?: string;
   /** 合并账单保留各次缴费的折算依据，仅派生，不写入存储。 */
-  valuationParts?: Array<Pick<Charge, 'amount' | 'currency' | 'date' | 'projected' | 'paidOn' | 'settled'>>;
+  valuationParts?: Array<Pick<Charge, 'amount' | 'currency' | 'date' | 'projected' | 'paidOn' | 'settled' | 'methodId' | 'funding'>>;
   /** 账单与缴费分开记：账单未缴的部分；overdue 为账单日已过 */
   unpaid?: 'due' | 'overdue';
   /** 账单与缴费分开记的实际缴费（cashChargesBetween）：记下的指定账单（Payment.periods），修改时原样带回 */
@@ -1669,7 +1669,9 @@ function mergePieces(cs: Charge[]): Charge {
   return {
     ...rest,
     amount,
-    valuationParts: cs.map(({ amount, currency, date, projected, paidOn, settled }) => ({
+    valuationParts: cs.map(({ amount, currency, date, projected, paidOn, settled, methodId, funding }) => ({
+      ...(methodId ? { methodId } : {}),
+      ...(funding ? { funding } : {}),
       amount,
       currency,
       date,
@@ -2954,12 +2956,10 @@ export function liveExpiry(m: Pick<PaymentMethod, 'balance' | 'balanceAsOf' | 'b
   return m.balanceExpires >= asOf ? m.balanceExpires : undefined;
 }
 
-export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {
-  if (method.balance == null) return undefined;
+/** Exact cash inputs used by runway and the sync balance fingerprint. */
+export function walletCashRows(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36) {
   state = resolveState(state);
-  // 按阶段展开：换区前后可能用不同的支付方式。月消耗仍按阶段的支付方式
   const phases = state.subscriptions.flatMap(phaseSubs);
-  const subs = phases.filter((s) => s.methodId === method.id);
   // 校准日写成未来时按今天算，否则这段时间的扣款会被跳过
   const asOf = method.balanceAsOf && method.balanceAsOf < today ? method.balanceAsOf : today;
   const horizon = addMonths(today, Math.max(12, horizonMonths));
@@ -2971,12 +2971,20 @@ export function runwayFor(method: PaymentMethod, state: AppState, today: string,
     .map((c) => ({ c, share: share(c) }))
     .filter((x) => x.share > 0)
     .sort((a, b) => a.c.date.localeCompare(b.c.date));
-  let bal = method.balance;
-  const forecast: Runway['forecast'] = [];
   // 代付各期记过的卡上实扣
   const proxyCharges = new Map(
     state.subscriptions.filter((s) => s.proxy?.charged?.length).map((s) => [s.id, new Map(s.proxy!.charged!.map((c) => [c.charge, c]))]),
   );
+  return { charges, horizon, proxyCharges, phases };
+}
+
+export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {
+  if (method.balance == null) return undefined;
+  const { charges, horizon, proxyCharges, phases } = walletCashRows(method, state, today, horizonMonths);
+  // 按阶段展开：换区前后可能用不同的支付方式。月消耗仍按阶段的支付方式
+  const subs = phases.filter((s) => s.methodId === method.id);
+  let bal = method.balance;
+  const forecast: Runway['forecast'] = [];
   let shortfall: Charge | undefined;
   let beforeShortfall: number | undefined;
   let spentSince = 0;

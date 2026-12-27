@@ -1,0 +1,54 @@
+import { chargeSources, liveExpiry, myShareFactor, runwayFor, type Charge } from './billing.ts';
+import { chargeTotal, scaleTotal, type FxTotal } from './fx-total.ts';
+import type { AppState, PaymentMethod } from './types.ts';
+
+export type FundingEvidence = 'recorded' | 'inferred' | 'projected';
+export interface FundingAllocation {
+  methodId: string | null;
+  amount: number;
+  currency: string;
+  evidence: FundingEvidence;
+  settled?: { amount: number; currency: string };
+  total: FxTotal;
+}
+export interface BookBalance {
+  current: number;
+  partial: FxTotal;
+  asOf: string;
+  expires?: string;
+}
+
+export function resolveChargeFunding(
+  state: AppState,
+  charge: Charge,
+  { currency, scope }: { currency: string; scope: 'gross' | 'mine' },
+): readonly FundingAllocation[] {
+  const factor = scope === 'mine' ? myShareFactor(charge.sub, charge.date) : 1;
+  const pieces = charge.valuationParts?.length ? charge.valuationParts : [charge];
+  return pieces.flatMap((part) => {
+    const sources = chargeSources({ ...part, sub: charge.sub });
+    const recorded = part.paidOn || part.funding?.length || part.methodId || part.settled || charge.sub.payments?.some((p) => p.date === part.date);
+    const total = scaleTotal(chargeTotal(state, part, currency), factor);
+    let allocated = 0;
+    return sources.map(({ methodId, share }, index): FundingAllocation => {
+      const last = index === sources.length - 1;
+      const split = scaleTotal(total, share);
+      if (last) split.value = total.value - allocated;
+      allocated += split.value;
+      return {
+        methodId: methodId || null,
+        amount: (part.funding?.[index]?.amount ?? part.amount) * factor,
+        currency: part.currency,
+        evidence: part.projected ? 'projected' : recorded ? 'recorded' : 'inferred',
+        ...(part.settled && !part.projected ? { settled: { currency: part.settled.currency, amount: part.settled.amount * factor * share } } : {}),
+        total: split,
+      };
+    });
+  });
+}
+
+export function bookBalance(state: AppState, method: PaymentMethod, today: string): BookBalance | undefined {
+  const r = runwayFor(method, state, today);
+  if (!r) return;
+  return { current: r.current, partial: r.partial.current, asOf: today, expires: liveExpiry(method, today) };
+}

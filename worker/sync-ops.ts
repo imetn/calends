@@ -1,12 +1,33 @@
 // App 同步协议的操作集（docs/sync-api.md「操作」）：在 BatchStore 的内存快照上执行一个操作。
 // 意图操作直接调现有 MCP 写工具（同一校验与账务口径）；同 id 新建、期望值、补丁原值、按内容定位这些同步专有的前置检查在本层做，
 // 不改工具行为，MCP 与网页不受影响。返回 ok 或拒绝码；非业务异常（引擎缺陷）按 invalid / engine_error 拒绝并告警。
+import { executeCommand, reconcileCredits } from './method-commands.ts';
+import {
+  SCHEMA_FIELDS,
+  checkWholeLedgerCapability,
+  inspectLedgerRequirements,
+  liftWrite,
+  projectDoc,
+  projectedHash,
+  type ProjectionContext,
+} from '../shared/sync-projection.ts';
+import { validDay, runwayFor } from '../shared/billing.ts';
 import { t } from '../shared/i18n.ts';
 import { type PaymentMethod, type Person, type Subscription } from '../shared/types.ts';
 import { paymentsOn } from '../shared/phases.ts';
 import { prepareSubWrite } from '../shared/sub-write.ts';
 import { deleteMethodData, validateMethod } from '../shared/ledger-edit.ts';
-import { canonicalJson, contentHash, isSyncedSetting, PATCH_FIELDS, projectSettings, splitKey, type RejectCode } from '../shared/sync-check.ts';
+import {
+  canonicalJson,
+  encodeRejectReason,
+  EMPTY_CAPABILITIES,
+  SERVER_CAPABILITIES,
+  isSyncedSetting,
+  PATCH_FIELDS,
+  projectSettings,
+  splitKey,
+  type RejectCode,
+} from '../shared/sync-check.ts';
 import { TOOLS } from './ai/mcp-tools.ts';
 import type { Tool, ToolCtx } from './ai/tool-kit.ts';
 import type { Env } from './env.ts';
@@ -34,9 +55,22 @@ export interface SyncOp {
   clear?: boolean;
 }
 
-export type OpResult = { ok: true; rotate?: boolean } | { ok: false; code: RejectCode; detail: string };
+export type OpResult = { ok: true; rotate?: boolean } | { ok: false; code: RejectCode; detail: string; failedIndex?: number };
 
-const GENERIC = ['noop', 'patch', 'create', 'delete', 'replace', 'set_member', 'fx_fill', 'import_ledger'];
+const GENERIC = [
+  'top_up',
+  'calibrate_balance',
+  'delete_method',
+  'atomic',
+  'noop',
+  'patch',
+  'create',
+  'delete',
+  'replace',
+  'set_member',
+  'fx_fill',
+  'import_ledger',
+];
 
 /**
  * 可作为同步意图的写工具：sync-design 4.2 的显式清单。新增 MCP 写工具不会自动进入同步；
@@ -173,9 +207,32 @@ export function parseOpName(name: unknown): { base: string; version: number } | 
   if (!m) return undefined;
   const range = OP_VERSIONS[m[1]];
   const version = Number(m[2]);
-  return range && version >= range[0] && version <= range[1] ? { base: m[1], version } : undefined;
+  return String(version) === m[2] && range && version >= range[0] && version <= range[1] ? { base: m[1], version } : undefined;
 }
 
+export function expandSyncMutations(mutations: readonly { mid: number; op: SyncOp }[]): { mid: number; op: SyncOp }[] {
+  return mutations.flatMap(({ mid, op }) => {
+    if (parseOpName(op.name)?.base !== 'atomic') return [{ mid, op }];
+    const ops = op.args?.ops;
+    const id = op.args?.commandId;
+    if (!isDate(op.at?.date) || !validDay(op.at.date) || typeof id !== 'string' || !id.trim() || id.length > 200 || !Array.isArray(ops) || !ops.length)
+      throw new Error('invalid_atomic');
+    return ops.map((child: SyncOp) => {
+      const parsed = parseOpName(child?.name);
+      if (
+        !parsed ||
+        parsed.base === 'atomic' ||
+        parsed.base === 'import_ledger' ||
+        child.args?.commandId === id ||
+        (child.at !== undefined && (!isDate(child.at?.date) || !validDay(child.at.date)))
+      )
+        throw new Error('invalid_atomic');
+      return { mid, op: { ...child, at: child.at ?? op.at } };
+    });
+  });
+}
+
+const lossy = (): OpResult => reject('invalid', encodeRejectReason('lossy_write', 'Edit would discard protected data'));
 const reject = (code: RejectCode, detail = ''): OpResult => ({ ok: false, code, detail });
 const OK: OpResult = { ok: true };
 const norm = (v: unknown) => canonicalJson(v ?? null);
@@ -211,7 +268,16 @@ const withoutStamp = (d: unknown) => (d && typeof d === 'object' && !Array.isArr
 export class SyncExec {
   private readonly env: Env;
   private readonly store: BatchStore;
-  constructor(env: Env, store: BatchStore) {
+  private readonly projection: ProjectionContext;
+  private readonly generation: string;
+  constructor(
+    env: Env,
+    store: BatchStore,
+    projection: ProjectionContext = { view: 'ledger.v1', capabilities: EMPTY_CAPABILITIES },
+    generation = store.generation,
+  ) {
+    this.projection = { ...projection, policy: projection.policy ?? SCHEMA_FIELDS };
+    this.generation = generation;
     this.env = env;
     this.store = store;
   }
@@ -235,22 +301,78 @@ export class SyncExec {
 
   /** 对象键 → 当前文档（未推导的原始 JSON）；kv/settings 为同步投影 */
   current(key: string): unknown {
+    return projectDoc(key, this.canonical(key), this.projection);
+  }
+  private canonical(key: string): unknown {
     const k = splitKey(key);
     if (!k) return undefined;
     if (k.kind === 'sub') return this.store.raw('subscriptions', k.id);
     if (k.kind === 'method') return this.store.raw('methods', k.id);
-    if (k.kind === 'kv') return k.id === 'settings' ? projectSettings(this.settings()) : this.store.rawKv('people');
+    if (k.kind === 'kv') return k.id === 'settings' ? this.store.rawKv('settings') : this.store.rawKv('people');
     return undefined;
   }
 
   /** 执行一个操作；调用方负责保存点与回滚 */
   async run(op: SyncOp): Promise<OpResult> {
-    const { base } = parseOpName(op.name)!;
+    const result = await this.execute(op);
+    if (!result.ok && this.projection.policy?.some((d) => !this.projection.capabilities.schema.includes(d.capability) && result.detail.includes(d.field))) {
+      return {
+        ...result,
+        detail:
+          result.failedIndex === undefined ? 'Protected data' : encodeRejectReason('atomic_child_failed', 'atomic[' + result.failedIndex + ']:Protected data'),
+      };
+    }
+    return result;
+  }
+
+  private async execute(op: SyncOp): Promise<OpResult> {
+    const parsed = parseOpName(op.name);
+    if (!parsed) return reject('invalid', 'op_version');
+    const { base } = parsed;
     const today = isDate(op.at?.date) ? op.at.date : undefined;
     if (!today && base !== 'noop' && base !== 'fx_fill') return reject('invalid', 'at.date');
     try {
+      if (base === 'atomic') {
+        let children;
+        try {
+          children = expandSyncMutations([{ mid: 1, op }]);
+        } catch {
+          return reject('invalid', 'invalid_atomic');
+        }
+        const sp = this.store.savepoint();
+        const result = await executeCommand(this.store, this.generation, this.projection, op, today!, async () => {
+          for (const [idx, child] of children.entries()) {
+            const r = await this.run(child.op);
+            if (!r.ok)
+              return { ok: false, code: r.code, detail: encodeRejectReason('atomic_child_failed', 'atomic[' + idx + ']:' + r.detail), failedIndex: idx };
+          }
+          return OK;
+        });
+        if (!result.ok) this.store.rollback(sp);
+        return result;
+      }
+      if (['top_up', 'calibrate_balance', 'delete_method'].includes(base))
+        return await executeCommand(this.store, this.generation, this.projection, op, today!);
+      const before =
+        base !== 'noop' && base !== 'import_ledger' && [...this.store.receipts.values()].some((r) => r.generation === this.generation && r.checkpoint_json)
+          ? await this.store.loadState()
+          : undefined;
+      const original = op.target && this.projection.policy?.length ? this.canonical(op.target) : undefined;
       const r = await this.dispatch(base, op, today!);
-      return r;
+      if (!r.ok) return r;
+      if (original && op.target) {
+        const lifted = liftWrite(op.target, original, this.current(op.target), this.projection);
+        if (!lifted.ok) return lossy();
+        const k = splitKey(op.target)!;
+        if (lifted.doc && (k.kind === 'method' || k.kind === 'sub') && norm(lifted.doc) !== norm(this.canonical(op.target))) {
+          this.store.apply({
+            upserts: [{ table: k.kind === 'method' ? 'methods' : 'subscriptions', id: k.id, data: JSON.stringify(lifted.doc) }],
+            deletes: [],
+            kv: [],
+          });
+        }
+      }
+      return before ? await reconcileCredits(this.store, this.generation, before) : r;
     } catch (e) {
       if (e instanceof Error && e.constructor === Error) {
         // 工具的业务错误。「没有可改的字段」= 目标值已经达成
@@ -495,7 +617,11 @@ export class SyncExec {
     };
     if (name === 'record_payment' || name === 'delete_payment') {
       if (name === 'record_payment' && a.replace == null) return undefined;
-      const s = st.subscriptions.find((x) => x.id === id);
+      const s = projectDoc(
+        'sub/' + id,
+        st.subscriptions.find((x) => x.id === id),
+        this.projection,
+      ) as Subscription | undefined;
       if (!s) return reject('target_deleted', `sub/${id}`);
       const phase = isDate(a.phase) ? a.phase : undefined;
       const i = pick(paymentsOn(s, today, l.date, phase, st.subscriptions), 'payment');
@@ -506,7 +632,11 @@ export class SyncExec {
     }
     if (name === 'record_transfer') {
       if (a.replace == null && a.delete == null) return undefined;
-      const s = st.subscriptions.find((x) => x.id === id);
+      const s = projectDoc(
+        'sub/' + id,
+        st.subscriptions.find((x) => x.id === id),
+        this.projection,
+      ) as Subscription | undefined;
       if (!s) return reject('target_deleted', `sub/${id}`);
       const i = pick(
         (s.transfers ?? []).filter((x) => x.date === l.date),
@@ -521,8 +651,9 @@ export class SyncExec {
       if (!m) return reject('target_deleted', `method/${id}`);
       const tops = m.topUps ?? [];
       const sameDay = tops.map((x, k) => [x, k] as const).filter(([x]) => x.date === l.date);
+      const visible = projectDoc('method/' + id, m, this.projection) as PaymentMethod;
       const i = pick(
-        sameDay.map(([x]) => x),
+        sameDay.map(([, i]) => visible.topUps![i]),
         'top_up',
       );
       if (typeof i !== 'number') return i;
@@ -540,7 +671,7 @@ export class SyncExec {
     const table = k.kind === 'sub' ? PATCH_FIELDS.sub : k.kind === 'method' ? PATCH_FIELDS.method : k.kind === 'kv' && k.id === 'settings' ? null : undefined;
     if (table === undefined) return reject('invalid', `patch ${op.target}`);
     const bad = Object.keys(op.fields).find((f) => (table ? !(f in table) : !isSyncedSetting(f)));
-    if (bad) return reject('invalid', `patch field ${bad}`);
+    if (bad) return reject('invalid', 'patch field');
     if (table) {
       const noClear = Object.entries(op.fields).find(
         ([f, c]) => c && typeof c === 'object' && (c as { to?: unknown }).to === null && !(NULLABLE as Record<string, readonly string[]>)[k.kind].includes(f),
@@ -569,6 +700,8 @@ export class SyncExec {
   private async create(op: SyncOp, today: string): Promise<OpResult> {
     const k = op.target ? splitKey(op.target) : undefined;
     if (!k || k.kind === 'fx' || !op.doc || typeof op.doc !== 'object') return reject('invalid', 'create target/doc');
+    const lifted = liftWrite(op.target!, this.canonical(op.target!), op.doc, this.projection);
+    if (!lifted.ok) return lossy();
     const doc = op.doc as Record<string, unknown>;
     if (k.kind !== 'kv' && doc.id !== k.id) return reject('invalid', 'create: doc.id');
     const cur = this.current(op.target!);
@@ -578,7 +711,7 @@ export class SyncExec {
       return this.writeDoc(k.kind, k.id, doc, today);
     }
     if (cur !== undefined) return norm(withoutStamp(cur)) === norm(withoutStamp(doc)) ? OK : reject('id_conflict', op.target!);
-    return this.writeDoc(k.kind, k.id, doc, today);
+    return this.writeDoc(k.kind, k.id, lifted.doc, today);
   }
 
   /** 整条写入一个对象：订阅走 prepareSubWrite，支付方式走 validateMethod，人员走 save_person 同一校验，设置只覆盖白名单字段 */
@@ -615,6 +748,7 @@ export class SyncExec {
     const k = op.target ? splitKey(op.target) : undefined;
     if (!k || (k.kind !== 'sub' && k.kind !== 'method')) return reject('invalid', `delete ${op.target}`);
     if (this.current(op.target!) === undefined) return OK;
+    if (!liftWrite(op.target!, this.canonical(op.target!), null, this.projection).ok) return lossy();
     if (k.kind === 'sub') return this.tool('delete_subscription', { subscription: k.id }, today);
     if (op.into && this.store.raw('methods', op.into) === undefined) return reject('target_deleted', `method/${op.into}`);
     if (op.clear && !op.into) {
@@ -635,15 +769,41 @@ export class SyncExec {
     if (op.expect !== null && !(op.expect && typeof (op.expect as { hash?: unknown }).hash === 'string')) return reject('invalid', 'replace expect');
     const cur = this.current(op.target!);
     const want = op.expect === null ? null : (op.expect as { hash: string }).hash;
-    const have = cur === undefined ? null : await contentHash(cur);
+    const have = cur === undefined ? null : await projectedHash(op.target!, this.canonical(op.target!), this.projection);
     if (have !== want) return reject('expect_failed', `replace ${op.target}`);
+    const lifted = liftWrite(op.target!, this.canonical(op.target!), op.doc, this.projection);
+    if (!lifted.ok) return lossy();
     if (op.doc === null) {
       // 期望相符的删除：等同 delete@1
       return cur === undefined ? OK : this.remove({ ...op, name: 'delete@1' }, op.at!.date!);
     }
-    if (cur !== undefined && norm(cur) === norm(k.kind === 'kv' && k.id === 'settings' ? projectSettings(op.doc as Record<string, unknown>) : op.doc))
-      return OK;
-    return this.writeDoc(k.kind, k.id, op.doc, op.at!.date!);
+    if (cur !== undefined && norm(cur) === norm(projectDoc(op.target!, lifted.doc, this.projection))) return OK;
+    const protocol = this.projection.capabilities.protocol;
+    if (k.kind === 'method' && cur && (!protocol.includes('method.topUp.v1') || !protocol.includes('method.calibration.v1'))) {
+      const old = cur as PaymentMethod;
+      const next = lifted.doc as PaymentMethod;
+      const tops = old.topUps ?? [];
+      if (
+        old.balance != null &&
+        (old.balance !== next.balance || old.balanceAsOf !== next.balanceAsOf) &&
+        next.topUps?.length === tops.length + 1 &&
+        norm(next.topUps.slice(0, -1)) === norm(tops)
+      ) {
+        const amount = next.topUps.at(-1)!.amount;
+        const value = (runwayFor(old, await this.store.loadState(), op.at!.date!)?.current ?? NaN) + amount;
+        if (
+          !Number.isFinite(amount) ||
+          amount <= 0 ||
+          !Number.isFinite(value) ||
+          !Number.isFinite(next.balance) ||
+          Math.abs(value - next.balance!) > 0.005 ||
+          next.balanceAsOf !== op.at!.date! ||
+          next.currency !== old.currency
+        )
+          return reject('expect_failed', encodeRejectReason('balance_basis_changed'));
+      }
+    }
+    return this.writeDoc(k.kind, k.id, lifted.doc, op.at!.date!);
   }
 
   // —— set_member@1：集合字段加减成员（publicHidden） ——
@@ -693,6 +853,10 @@ export class SyncExec {
         fx.push([k.id, (d.rates ?? doc) as Record<string, number>, typeof d.source === 'string' ? d.source : 'import']);
       }
     }
+    const current = inspectLedgerRequirements(await this.store.loadState(), this.projection.policy);
+    const incoming = inspectLedgerRequirements({ subscriptions: subs, methods }, this.projection.policy);
+    if (!checkWholeLedgerCapability(current, incoming, this.projection.capabilities, SERVER_CAPABILITIES))
+      return reject('invalid', encodeRejectReason('ledger_requires_newer_client'));
     // 设备副本一条订阅都没有、服务器却有：多半是设备读取失败或误操作，拒绝整本替换，不让服务器账本被清空
     if (!subs.length && this.store.ids('subscriptions').length) return reject('invalid', 'import_ledger: device copy has no subscriptions');
     const priv = Object.fromEntries(Object.entries(this.settings()).filter(([f]) => !isSyncedSetting(f)));

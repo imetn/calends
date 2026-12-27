@@ -278,7 +278,14 @@ test('core migrations create no plugin tables; plugin migrations are separate, a
     for (const m of MIGRATIONS) db.exec(readFileSync(new URL(`../worker/migrations/${m.name}`, import.meta.url), 'utf8'));
     // 不用插件的库：没有任何插件表或索引
     for (const type of ['table', 'index']) assert.equal(objects(type).filter((n) => n.startsWith('plugin')).length, 0, type);
-    assert.equal(MIGRATIONS.at(-1)?.name, '0015_file_receipt_group.sql');
+    assert.equal(MIGRATIONS.at(-1)?.name, '0016_command_receipts.sql');
+    assert.deepEqual(
+      db
+        .prepare("SELECT name FROM pragma_table_info('ledger_command_receipts') ORDER BY cid")
+        .all()
+        .map((r) => r.name),
+      ['command_id', 'op_name', 'payload_hash', 'generation', 'checkpoint_json', 'applied_at'],
+    );
     const triggers = objects('trigger');
     // v1.101.0 基线 15 个
     assert.equal(triggers.length, 15);

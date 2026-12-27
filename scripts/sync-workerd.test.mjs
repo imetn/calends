@@ -490,3 +490,42 @@ test('对拍：同步批量（含失败操作）== 经 /mcp 逐个调用成功�
     });
   assert.deepEqual(pick(x.kv), pick(y.kv));
 });
+
+test('D1 shares wallet receipts across HTTP and sync and rolls back atomic children', async () => {
+  const { balanceAnchorHash, balanceBasisHash } = await import('../shared/sync-check.ts');
+  const d = await device(mfA, await syncToken(mfA), 'wallet-v1');
+  const date = '2026-03-10';
+  const wallet = { id: 'receipt_test', name: 'Fictional wallet', kind: 'prepaid', currency: 'USD', balance: 12, balanceAsOf: date };
+  const path = '/api/methods/' + wallet.id;
+  assert.equal((await call(mfA, path, { method: 'PUT', body: wallet })).status, 200);
+  const state = (await call(mfA, '/api/state')).body;
+  const top = {
+    name: 'top_up@1',
+    target: 'method/' + wallet.id,
+    at: { date },
+    args: { commandId: 'workerd-top', mode: 'credit', currency: 'USD', topUp: { amount: 20, date } },
+    expect: { anchorHash: await balanceAnchorHash(wallet), basisHash: await balanceBasisHash(state, wallet.id, date) },
+  };
+  const tx = await d.push(
+    [
+      {
+        name: 'atomic@1',
+        args: { commandId: 'workerd-tx', ops: [top, { name: 'patch@1', target: 'method/absent', fields: { name: { from: 'A', to: 'B' } } }] },
+      },
+    ],
+    date,
+  );
+  assert.equal(tx.body.rejections[0].failedIndex, 1);
+  const post = () => call(mfA, path + '/top-up', { method: 'POST', body: top });
+  const writes = await Promise.all([post(), post()]);
+  for (const r of writes) {
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.balance, 32);
+  }
+  assert.deepEqual((await d.push([top], date)).body.rejections, []);
+  const db = await mfA.getD1Database('DB');
+  const row = await db.prepare('SELECT data FROM methods WHERE id=?').bind(wallet.id).first();
+  assert.deepEqual(JSON.parse(row.data).topUps, [{ amount: 20, date }]);
+  const receipts = await db.prepare("SELECT command_id FROM ledger_command_receipts WHERE command_id LIKE 'workerd-%'").all();
+  assert.deepEqual(receipts.results, [{ command_id: 'workerd-top' }]);
+});

@@ -1,3 +1,7 @@
+import type { AppState, PaymentMethod } from './types.ts';
+import { walletCashRows } from './billing.ts';
+import { sha256Bytes } from './sha256.ts';
+import { rateOn } from './fx.ts';
 // App 同步协议（v1）的常量与纯函数：协议版本、设置白名单、补丁字段表、规范化。服务器与客户端共用，见 docs/sync-api.md。
 
 /** 协议版本：只增可选字段不升；与备份格式版本无关 */
@@ -97,8 +101,7 @@ export function canonicalJson(v: unknown): string {
 
 /** replace@1 的期望哈希：规范化 JSON 的 SHA-256（十六进制） */
 export async function contentHash(v: unknown): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(v)));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return sha256Bytes(new TextEncoder().encode(canonicalJson(v)));
 }
 
 /** 对象键：sub/<id>、method/<id>、kv/settings、kv/people、fx/<date> */
@@ -114,3 +117,141 @@ export function splitKey(key: string): { kind: SyncKind; id: string } | undefine
 }
 
 export type RejectCode = 'target_deleted' | 'field_changed' | 'expect_failed' | 'id_conflict' | 'invalid';
+
+export type SyncViewId = string;
+export interface LedgerCapabilities {
+  readonly schema: readonly string[];
+  readonly compute: readonly string[];
+  readonly protocol: readonly string[];
+  readonly presentation: readonly string[];
+}
+export interface LedgerRequirements {
+  readonly activeSchema: readonly string[];
+  readonly requiresRead: readonly string[];
+  readonly requiresCompute: readonly string[];
+  readonly requiresWrite: readonly string[];
+}
+export interface FeatureRequirement {
+  readonly server?: readonly string[];
+  readonly engine?: readonly string[];
+  readonly runtime?: readonly string[];
+  readonly presentation?: readonly string[];
+  readonly ops?: readonly string[];
+}
+export const EMPTY_CAPABILITIES: LedgerCapabilities = { schema: [], compute: [], protocol: [], presentation: [] };
+export const SERVER_CAPABILITIES: LedgerCapabilities = {
+  schema: [],
+  compute: ['balance.book.v1', 'funding.resolve.v1'],
+  protocol: ['projection.v1', 'method.topUp.v1', 'method.calibration.v1', 'method.delete.v1', 'tx.atomic.v1'],
+  presentation: [],
+};
+
+export function parseCapabilities(raw: unknown): LedgerCapabilities {
+  if (raw == null) return EMPTY_CAPABILITIES;
+  const invalid = () => {
+    throw Object.assign(new Error('invalid_capabilities'), { code: 'invalid_capabilities' });
+  };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return invalid();
+  const result = { ...EMPTY_CAPABILITIES };
+  for (const [key, list] of Object.entries(raw)) {
+    if (!Object.hasOwn(result, key) || !Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim()) || new Set(list).size !== list.length)
+      return invalid();
+    result[key as keyof LedgerCapabilities] = [...list];
+  }
+  return result;
+}
+
+export function supportsFeature(
+  req: FeatureRequirement,
+  ctx: Partial<Record<'server' | 'engine' | 'runtime' | 'presentation', LedgerCapabilities>> & { ops?: Record<string, [number, number]> },
+): boolean {
+  for (const layer of ['server', 'engine', 'runtime', 'presentation'] as const) {
+    const caps = ctx[layer] ?? EMPTY_CAPABILITIES;
+    if (req[layer]?.some((item) => !Object.values(caps).some((list) => list.includes(item)))) return false;
+  }
+  return (req.ops ?? []).every((op) => {
+    const match = /^([a-z_]+)(?:@(\d+))?$/.exec(op);
+    const range = match && ctx.ops?.[match[1]];
+    const version = Number(match?.[2] ?? 1);
+    return !!range && range[0] <= version && version <= range[1];
+  });
+}
+
+export function computeViewId(caps: LedgerCapabilities, activeSchema: readonly string[]): SyncViewId {
+  const visible = [...new Set(activeSchema)].filter((x) => caps.schema.includes(x)).sort();
+  return visible.length ? 'ledger.v1/' + visible.map(encodeURIComponent).join('/') : 'ledger.v1';
+}
+
+const ordered = <T>(items: T[]) =>
+  items
+    .map((item) => ({ item, key: canonicalJson(item) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .map((x) => x.item);
+
+export function methodReferencesBasis(st: AppState, methodId: string) {
+  const refs: unknown[] = [];
+  for (const sub of st.subscriptions) {
+    for (const phase of [sub, ...(sub.phases ?? [])]) {
+      const ref = { sub: sub.id, phase: phase === sub ? null : phase.start };
+      if (phase.methodId === methodId) refs.push(ref);
+      for (const p of phase.payments ?? []) {
+        if (p.methodId === methodId || p.funding?.some((f) => f.methodId === methodId))
+          refs.push({
+            ...ref,
+            date: p.date,
+            amount: p.amount,
+            currency: p.currency ?? phase.currency,
+            kind: p.kind,
+            methodId: p.methodId,
+            settled: p.settled,
+            funding: p.funding && ordered(p.funding),
+          });
+      }
+    }
+  }
+  return { methodId, defaultMethod: st.settings.defaultMethodId === methodId, references: ordered(refs) };
+}
+export const methodReferencesHash = (st: AppState, id: string) => contentHash(methodReferencesBasis(st, id));
+
+type Anchor = Pick<PaymentMethod, 'currency' | 'balance' | 'balanceAsOf' | 'balanceExpires'>;
+const anchor = (m: Anchor | undefined) =>
+  m ? { currency: m.currency, balance: m.balance ?? null, balanceAsOf: m.balanceAsOf ?? null, balanceExpires: m.balanceExpires ?? null } : null;
+export const balanceAnchorHash = (method: Anchor | undefined) => contentHash(anchor(method));
+
+export function balanceBasis(st: AppState, methodId: string, throughDay: string) {
+  const method = st.methods.find((m) => m.id === methodId);
+  const rows: unknown[] = [];
+  if (method && method.balance != null) {
+    const { charges, proxyCharges } = walletCashRows(method, st, throughDay);
+    for (const { c, share } of charges) {
+      if (c.date > throughDay) break;
+      const entry = proxyCharges.get(c.sub.id)?.get(c.date);
+      const proxy = c.kind !== 'failed' && entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : undefined;
+      const from = (proxy ?? c.settled)?.currency ?? c.currency;
+      const date = c.paidOn ?? c.date;
+      const rate = (currency: string) =>
+        rateOn(c.projected ? undefined : st.fxHistory, currency, date) ?? { rate: st.fx.rates[currency] ?? null, date: st.fx.fetchedAt?.slice(0, 10) ?? null };
+      rows.push({
+        sub: c.sub.id,
+        phase: c.sub.start,
+        date: c.date,
+        paidOn: c.paidOn,
+        kind: c.kind,
+        amount: c.amount,
+        currency: c.currency,
+        share,
+        settled: c.settled,
+        proxy,
+        fx: from === method.currency ? null : [rate(from), rate(method.currency)],
+      });
+    }
+  }
+  return { methodId, anchor: anchor(method), timezone: st.settings.timezone, throughDay, charges: ordered(rows) };
+}
+export const balanceBasisHash = (st: AppState, id: string, throughDay: string) => contentHash(balanceBasis(st, id, throughDay));
+
+export const encodeRejectReason = (reason: string, message = '') => '[' + reason + ']' + (message ? ' ' + message : '');
+export function parseRejectReason(detail: string): { reason?: string; detail: string } {
+  const match = /^\[([a-z][a-z0-9_]*)\](?: |$)/.exec(detail);
+  return match ? { reason: match[1], detail: detail.slice(match[0].length) } : { detail };
+}

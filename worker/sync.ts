@@ -4,16 +4,32 @@
 // 网页、MCP 等现有路径不经过这里。同步默认休眠（sync-mode.ts）：未启用时 POST sync 回 409 sync_disabled，不返回不完整的数据。
 import pkg from '../package.json' with { type: 'json' };
 import type { LiveCapability } from '../shared/live-protocol.ts';
-import { MAX_MUTATIONS, MIN_CLIENT_PROTOCOL, PAGE_BYTES, SYNC_PROTOCOL, projectSettings, type RejectCode } from '../shared/sync-check.ts';
+import {
+  MAX_MUTATIONS,
+  MIN_CLIENT_PROTOCOL,
+  PAGE_BYTES,
+  SYNC_PROTOCOL,
+  parseCapabilities,
+  computeViewId,
+  EMPTY_CAPABILITIES,
+  SERVER_CAPABILITIES,
+  parseRejectReason,
+  type LedgerCapabilities,
+  type SyncViewId,
+  type RejectCode,
+} from '../shared/sync-check.ts';
+import { SCHEMA_FIELDS, inspectLedgerRequirements, projectDoc, type ProjectionContext } from '../shared/sync-projection.ts';
 import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
 import { loadState, rotateGenerationStmt } from './store.ts';
-import { OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
+import { expandSyncMutations, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { forgetHostedSync, syncEnabled } from './sync-mode.ts';
 
 export interface SyncRequest {
+  client?: LedgerCapabilities;
+  view?: SyncViewId;
   protocol: number;
   reqId: string;
   installId: string;
@@ -29,6 +45,8 @@ export interface Rejection {
   mid: number;
   code: RejectCode;
   detail: string;
+  reason?: string;
+  failedIndex?: number;
 }
 
 /**
@@ -59,7 +77,7 @@ export interface SyncOptions {
 }
 
 type Prepared =
-  | { kind: 'error'; status: number; code: string }
+  | { kind: 'error'; status: number; code: string; view?: string }
   | { kind: 'mismatch'; ledgerId: string }
   | { kind: 'gone'; ledgerId: string; drEpoch: string; row: ClientRow | null; insert: boolean; mark: boolean; last: number; rejections: Rejection[] }
   | {
@@ -68,6 +86,8 @@ type Prepared =
       drEpoch: string;
       gen: string;
       head: number;
+      rev: number | null;
+      projection: ProjectionContext;
       row: ClientRow | null;
       last: number;
       expected: number | null;
@@ -120,7 +140,24 @@ export function parseSyncRequest(body: unknown): SyncRequest {
     prev = m.mid;
     if (!parseOpName((m.op as SyncOp).name)) throw new SyncHttpError(426, 'op_version');
   }
+  let client;
+  try {
+    client = parseCapabilities(b.client);
+  } catch {
+    throw new SyncHttpError(400, 'invalid_capabilities');
+  }
+  if (b.view !== undefined && !isStr(b.view)) throw new SyncHttpError(400, 'invalid_request');
+  if (muts.length > 1 && muts.some((m) => parseOpName(m.op.name)?.base === 'import_ledger')) throw new SyncHttpError(400, 'invalid_request');
+  let expanded;
+  try {
+    expanded = expandSyncMutations(muts);
+  } catch {
+    throw new SyncHttpError(400, 'invalid_atomic');
+  }
+  if (expanded.length > MAX_MUTATIONS) throw new SyncHttpError(413, 'too_many_mutations');
   return {
+    client,
+    view: b.view as string | undefined,
     protocol: b.protocol,
     reqId: typeof b.reqId === 'string' ? b.reqId : '',
     installId: b.installId,
@@ -141,12 +178,13 @@ const rejectionsStmt = (env: Env, installId: string, after: number) =>
 
 /** 第 2、3 步：读一致快照、判定资格、在内存行上执行。不写库 */
 export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPrincipal): Promise<Prepared> {
+  const needLedger = req.mutations.length > 0 || SCHEMA_FIELDS.length > 0;
   const reads = [
     env.DB.prepare('SELECT key, value FROM sync_meta'),
     env.DB.prepare('SELECT seq FROM sync_head'),
     env.DB.prepare('SELECT last_mutation_id AS last, gone, owner FROM sync_clients WHERE install_id = ?1').bind(req.installId),
     rejectionsStmt(env, req.installId, req.ackedMid),
-    ...(req.mutations.length ? batchReadStmts(env) : []),
+    ...(needLedger ? batchReadStmts(env) : [env.DB.prepare("SELECT value FROM kv WHERE key='rev'")]),
   ];
   const results = await env.DB.batch(reads);
   const meta = Object.fromEntries((results[0].results as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
@@ -178,14 +216,19 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
 
   if (readOnly && (!row || req.mutations.length)) return denied;
 
+  const capabilities = req.client ?? EMPTY_CAPABILITIES;
+  const store = needLedger ? new BatchStore(results.slice(4)) : null;
+  const ledger = inspectLedgerRequirements(SCHEMA_FIELDS.length && store ? await store.loadState() : { subscriptions: [], methods: [] });
+  const view = computeViewId(capabilities, ledger.activeSchema);
+  if (req.view !== undefined && req.view !== view) return { kind: 'error', status: 409, code: 'projection_changed', view };
+  const projection = { view, capabilities };
   let last = row?.last ?? 0;
   let expected: number | null = null;
   let rotate = false;
   const fresh: Rejection[] = [];
   const executed: Array<{ tid: unknown; ok: boolean; code?: RejectCode }> = [];
-  const store = req.mutations.length ? new BatchStore(results.slice(4)) : null;
   if (store) {
-    const exec = new SyncExec(env, store);
+    const exec = new SyncExec(env, store, projection, gen);
     for (const m of req.mutations) {
       if (m.mid <= last) continue;
       if (m.mid > last + 1) {
@@ -202,7 +245,8 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
       last = m.mid; // 语义失败也推进
     }
   }
-  return { kind: 'run', ledgerId, drEpoch, gen, head, row, last, expected, rejections, fresh, executed, rotate, store };
+  const rev = store ? store.initialRev() : results[4].results.length ? Number((results[4].results[0] as { value: string }).value) : null;
+  return { kind: 'run', rev, projection, ledgerId, drEpoch, gen, head, row, last, expected, rejections, fresh, executed, rotate, store };
 }
 
 const utf8 = new TextEncoder();
@@ -236,10 +280,9 @@ export async function commitSync(env: Env, req: SyncRequest, p: Prepared, opts: 
     const changed = p.executed.length > 0 || p.fresh.length > 0 || p.last !== (p.row?.last ?? 0) || !p.row;
     if (!changed) return true; // 纯拉取或全部重发：没有要写的
     stmts.push(
-      env.DB.prepare("INSERT INTO sync_cas (ok) SELECT (SELECT seq FROM sync_head) IS ?1 AND (SELECT value FROM sync_meta WHERE key = 'generation') = ?2").bind(
-        p.head,
-        p.gen,
-      ),
+      env.DB.prepare(
+        "INSERT INTO sync_cas (ok) SELECT (SELECT seq FROM sync_head) IS ?1 AND (SELECT value FROM sync_meta WHERE key = 'generation') = ?2 AND (SELECT CAST(value AS INTEGER) FROM kv WHERE key='rev') IS ?3",
+      ).bind(p.head, p.gen, p.rev),
     );
     if (!p.row)
       stmts.push(
@@ -277,14 +320,19 @@ export async function commitSync(env: Env, req: SyncRequest, p: Prepared, opts: 
 }
 
 /** 拉取一页：cookie.seq 只越过已交付的对象；代际不符或无 cookie = 从 0 全量（只发未删除） */
-export async function changesSince(env: Env, cookie: SyncRequest['cookie'], pageBytes = PAGE_BYTES) {
+export async function changesSince(
+  env: Env,
+  cookie: SyncRequest['cookie'],
+  pageBytes = PAGE_BYTES,
+  projection: ProjectionContext = { view: 'ledger.v1', capabilities: EMPTY_CAPABILITIES },
+) {
   const LIMIT = 1000;
   const doc = `CASE o.kind
       WHEN 'sub' THEN (SELECT data FROM subscriptions WHERE id = o.id)
       WHEN 'method' THEN (SELECT data FROM methods WHERE id = o.id)
       WHEN 'kv' THEN (SELECT value FROM kv WHERE key = o.id)
       WHEN 'fx' THEN (SELECT json_object('rates', json(rates), 'source', source) FROM fx_daily WHERE date = o.id) END`;
-  const [g, rows, fx, m] = await env.DB.batch([
+  const [g, rows, fx, m, ...stateRows] = await env.DB.batch([
     env.DB.prepare("SELECT value FROM sync_meta WHERE key = 'generation'"),
     env.DB.prepare(
       `SELECT o.kind, o.id, o.seq, o.deleted, ${doc} AS doc FROM sync_objects o
@@ -294,6 +342,7 @@ export async function changesSince(env: Env, cookie: SyncRequest['cookie'], page
     ).bind(cookie?.gen ?? null, cookie?.seq ?? 0),
     env.DB.prepare("SELECT value FROM kv WHERE key = 'fx'"),
     env.DB.prepare("SELECT value FROM sync_meta WHERE key = 'mode'"),
+    ...(SCHEMA_FIELDS.length ? batchReadStmts(env) : []),
   ]);
   // 与对象在同一份快照里核对：提交之后、拉取之前被停用（吊销最后一个令牌）也不会交出被清空的对象表
   if (!syncEnabled((m.results[0] as { value: string } | undefined)?.value)) throw new SyncHttpError(409, 'sync_disabled');
@@ -307,7 +356,7 @@ export async function changesSince(env: Env, cookie: SyncRequest['cookie'], page
   for (const r of list) {
     const key = `${r.kind}/${r.id}`;
     let d: unknown = r.deleted || r.doc == null ? null : JSON.parse(r.doc);
-    if (key === 'kv/settings' && d) d = projectSettings(d as Record<string, unknown>) ?? null;
+    d = projectDoc(key, d, projection) ?? null;
     const text = d === null ? '' : JSON.stringify(d);
     const size = utf8.encode(key).length + utf8.encode(text).length;
     if (objects.length && bytes + size > pageBytes) {
@@ -319,9 +368,23 @@ export async function changesSince(env: Env, cookie: SyncRequest['cookie'], page
     seq = r.seq;
   }
   const fxValue = (fx.results[0] as { value: string } | undefined)?.value;
-  return { full, objects, cookie: { gen, seq }, more, fx: fxValue ? JSON.parse(fxValue) : null };
+  const ledger = inspectLedgerRequirements(stateRows.length ? await new BatchStore(stateRows).loadState() : { subscriptions: [], methods: [] });
+  return {
+    ledger,
+    view: computeViewId(projection.capabilities, ledger.activeSchema),
+    full,
+    objects,
+    cookie: { gen, seq },
+    more,
+    fx: fxValue ? JSON.parse(fxValue) : null,
+  };
 }
 
+function exposeRejection(r: Rejection): Rejection {
+  const parsed = parseRejectReason(r.detail);
+  const child = parsed.reason === 'atomic_child_failed' ? /^atomic\[(\d+)\]:/.exec(parsed.detail) : null;
+  return { ...r, ...parsed, ...(child ? { failedIndex: Number(child[1]) } : {}) };
+}
 const RETRIES = 3;
 
 /** POST /sync：prepare + commit，快照变了重算，最多 3 次，仍冲突 503 */
@@ -331,16 +394,19 @@ export async function runSync(env: Env, req: SyncRequest, opts: SyncOptions = {}
   if (req.mutations.length) await loadState(env);
   for (let i = 0; i < RETRIES; i++) {
     const p = await prepareSync(env, req, opts.principal);
-    if (p.kind === 'error') return { status: p.status, body: { error: p.code, code: p.code } };
+    if (p.kind === 'error') return { status: p.status, body: { error: p.code, code: p.code, ...(p.view ? { view: p.view } : {}) } };
     if (p.kind === 'mismatch') return { status: 200, body: { reqId: req.reqId, ledgerMismatch: true, ledgerId: p.ledgerId } };
     await opts.beforeCommit?.();
     if (!(await commitSync(env, req, p, opts))) continue;
     if (p.kind === 'gone')
-      return { status: 200, body: { reqId: req.reqId, ledgerId: p.ledgerId, drEpoch: p.drEpoch, gone: { lastMutationId: p.last, rejections: p.rejections } } };
+      return {
+        status: 200,
+        body: { reqId: req.reqId, ledgerId: p.ledgerId, drEpoch: p.drEpoch, gone: { lastMutationId: p.last, rejections: p.rejections.map(exposeRejection) } },
+      };
     opts.onCommitted?.(p.executed);
     let page: Awaited<ReturnType<typeof changesSince>>;
     try {
-      page = await changesSince(env, req.cookie, opts.pageBytes);
+      page = await changesSince(env, req.cookie, opts.pageBytes, p.projection);
     } catch (e) {
       if (e instanceof SyncHttpError) return { status: e.status, body: { error: e.code, code: e.code } };
       throw e;
@@ -353,7 +419,7 @@ export async function runSync(env: Env, req: SyncRequest, opts: SyncOptions = {}
         drEpoch: p.drEpoch,
         lastMutationId: p.last,
         expected: p.expected,
-        rejections: [...p.rejections, ...p.fresh].filter((r) => r.mid > req.ackedMid),
+        rejections: [...p.rejections, ...p.fresh].filter((r) => r.mid > req.ackedMid).map(exposeRejection),
         ...page,
       },
     };
@@ -366,7 +432,7 @@ export async function runSync(env: Env, req: SyncRequest, opts: SyncOptions = {}
  * opts.live：鉴权且同步已启用时原样附上 live（实时提醒的传输方式与路径）；匿名与休眠时不带，匿名 hello 不透露运行方式。
  */
 export async function hello(env: Env, authed: boolean, opts: { live?: LiveCapability | null } = {}) {
-  const base = { protocol: SYNC_PROTOCOL, minClientProtocol: MIN_CLIENT_PROTOCOL, ops: OP_VERSIONS, engine: pkg.version };
+  const base = { capabilities: SERVER_CAPABILITIES, protocol: SYNC_PROTOCOL, minClientProtocol: MIN_CLIENT_PROTOCOL, ops: OP_VERSIONS, engine: pkg.version };
   if (!authed) return base;
   const [subs, methods, people, meta, mode] = await env.DB.batch([
     env.DB.prepare('SELECT count(*) AS n FROM subscriptions'),
@@ -377,8 +443,10 @@ export async function hello(env: Env, authed: boolean, opts: { live?: LiveCapabi
   ]);
   const n = (r: D1Result) => Number((r.results[0] as { n: number } | undefined)?.n ?? 0);
   const enabled = syncEnabled((mode.results[0] as { value: string } | undefined)?.value);
+  const ledger = enabled ? inspectLedgerRequirements(SCHEMA_FIELDS.length ? await loadState(env, false) : { subscriptions: [], methods: [] }) : undefined;
   return {
     ...base,
+    ...(ledger ? { ledger, view: computeViewId(SERVER_CAPABILITIES, ledger.activeSchema) } : {}),
     counts: { sub: n(subs), method: n(methods), people: n(people) },
     ledgerId: (meta.results[0] as { value: string } | undefined)?.value ?? null,
     // 休眠时 hello 照常回 200，POST sync 才回 409 sync_disabled；App 可据此提前提示

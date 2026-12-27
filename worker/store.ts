@@ -45,7 +45,7 @@ export const revGuardStmt = (env: Env, expectedRev: number): D1PreparedStatement
  * extraStmts：调用方附带、与账本写入同一事务提交的语句（如插件扩展数据的行级乐观锁与写入）。
  * 存储层只负责把它们放进同一个 batch，不认识也不导入插件层（依赖方向见 scripts/plugin-boundary.test.mjs）。
  */
-async function mutate(env: Env, stmts: D1PreparedStatement[], expectedRev?: number, extraStmts: D1PreparedStatement[] = []): Promise<Revision> {
+export async function mutate(env: Env, stmts: D1PreparedStatement[], expectedRev?: number, extraStmts: D1PreparedStatement[] = []): Promise<Revision> {
   // 守卫作用域里（网页 REST、MCP、助手的读改写）首条核对读时的序号，别处抢先写入则整批回滚（write-guard.ts）
   const g = currentGuard();
   const scoped = g ? guardStmts(env, g) : undefined;

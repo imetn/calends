@@ -484,7 +484,24 @@ test('审查 P1-2：同步操作是显式白名单；save_subscription 等整条
     writes.filter((n) => !ops[n]),
     ['save_subscription', 'batch_update_subscriptions', 'record_resale', 'upload_file', 'update_file'],
   );
-  assert.deepEqual(Object.keys(ops).sort(), [...SYNC_INTENTS, 'noop', 'patch', 'create', 'delete', 'replace', 'set_member', 'fx_fill', 'import_ledger'].sort());
+  assert.deepEqual(
+    Object.keys(ops).sort(),
+    [
+      ...SYNC_INTENTS,
+      'top_up',
+      'calibrate_balance',
+      'delete_method',
+      'atomic',
+      'noop',
+      'patch',
+      'create',
+      'delete',
+      'replace',
+      'set_member',
+      'fx_fill',
+      'import_ledger',
+    ].sort(),
+  );
   // 反例：先记一笔付款，再用付款前的快照 save_subscription@1 改名 —— 现在整请求 426，付款仍在
   const a = await device(f.env);
   await a.push([SUB(), { name: 'record_payment@1', target: 'sub/s1', args: { subscription: 's1', date: '2026-02-05', amount: 10 } }]);

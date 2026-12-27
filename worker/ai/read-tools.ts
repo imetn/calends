@@ -1,3 +1,4 @@
+import { resolveChargeFunding } from '../../shared/funding-resolve.ts';
 import { amountTotal, chargesTotal, dueTotal, emptyTotal, sumTotals, type FxTotal } from '../../shared/fx-total.ts';
 import { FILE_EXT, fileBadgeKind, fileReceiptPerson, fileTitle, filesOf } from '../../shared/files.ts';
 import { partialOut } from './tool-views.ts';
@@ -5,7 +6,6 @@ import { searchServices, serviceDisplayName } from '../../shared/service-catalog
 import { SERVICES, serviceCategory } from './tool-kit.ts';
 import {
   chargeMethodId,
-  chargeSources,
   activePhases,
   addMonths,
   cashChargesBetween,
@@ -566,17 +566,25 @@ export const spending_stats: Tool = {
       // 缺汇率为 NaN：标为不完整而不是算进 0
       const v = chargeBaseOrNaN(st, c, out) * (scope === 'mine' ? myShareFactor(c.sub, c.date) : 1);
       const ccy = chargeCcy(c);
-      // 按支付方式分组时，拆分付款按份额分到各来源
-      for (const x of by === 'method' ? chargeSources(c) : [{ methodId: chargeMethodId(c), share: 1 }]) {
-        const m = st.methods.find((y) => y.id === x.methodId);
-        const [key, label] = groupOf(by, c, sub, m);
-        add(
-          key,
-          label,
-          v * x.share,
-          ccy,
-          (c.settled && !c.projected ? c.settled.amount : c.amount) * (scope === 'mine' ? myShareFactor(c.sub, c.date) : 1) * x.share,
+      if (by === 'method') {
+        for (const x of resolveChargeFunding(st, c, { currency: out, scope: scope === 'mine' ? 'mine' : 'gross' })) {
+          const [key, label] = groupOf(
+            by,
+            c,
+            sub,
+            st.methods.find((y) => y.id === x.methodId),
+          );
+          const original = x.settled ?? x;
+          add(key, label, x.total.incomplete ? NaN : x.total.value, original.currency, original.amount);
+        }
+      } else {
+        const [key, label] = groupOf(
+          by,
+          c,
+          sub,
+          st.methods.find((y) => y.id === chargeMethodId(c)),
         );
+        add(key, label, v, ccy, (c.settled && !c.projected ? c.settled.amount : c.amount) * (scope === 'mine' ? myShareFactor(c.sub, c.date) : 1));
       }
       total += v;
     }

@@ -2,7 +2,8 @@ import { validateAvatar, personSummary } from '../../shared/avatar.ts';
 // Non-secret ledger editing, shared by external MCP and the confirmed in-app assistant.
 import type { AppState, PaymentMethod, Person, Proxy, TopUp } from '../../shared/types.ts';
 import { PERSON_COLORS } from '../../shared/types.ts';
-import { uid, runwayFor } from '../../shared/billing.ts';
+import { creditedBalance } from '../method-commands.ts';
+import { uid } from '../../shared/billing.ts';
 import { t } from '../../shared/i18n.ts';
 import { objectSchema as obj, textSchema as text, drySchema as dry, nullable } from '../../shared/tool-schema.ts';
 import {
@@ -104,9 +105,9 @@ export const paymentMethodTool: Tool = {
         next.topUps = [...tops, top];
         if (a.balance === undefined && !('balance' in set) && old?.balance != null) {
           // A missing FX estimate must never silently become the saved balance.
-          const current = runwayFor(old, st, today)?.current ?? old.balance;
+          const current = creditedBalance(old, st, today, top.amount);
           if (!Number.isFinite(current)) throw new Error(t('mcp.error.invalidInput', { field: 'current_balance' }));
-          next.balance = Math.round((current + top.amount) * 100) / 100;
+          next.balance = current;
           next.balanceAsOf = today;
         }
       }

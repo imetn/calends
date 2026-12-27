@@ -161,6 +161,12 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
     "statements": [
       "-- 打包收款「一图多绑」：同一次上传挂到多笔收款的几条 files 行共享一个 receipt_group，重复凭证提示把它们算作同一个逻辑凭证。\n-- 只加一列，不加索引（查询按 sha256 找行）与触发器；旧版不认识这一列时照常读写（新列缺省为 NULL）。\nALTER TABLE files ADD COLUMN receipt_group TEXT;\n"
     ]
+  },
+  {
+    "name": "0016_command_receipts.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS ledger_command_receipts (\n  command_id TEXT PRIMARY KEY,\n  op_name TEXT NOT NULL,\n  payload_hash TEXT NOT NULL,\n  generation TEXT NOT NULL,\n  checkpoint_json TEXT,\n  applied_at TEXT NOT NULL\n) WITHOUT ROWID;\n"
+    ]
   }
 ];
 export const PLUGIN_MIGRATIONS: Array<{ name: string; statements: string[] }> = [

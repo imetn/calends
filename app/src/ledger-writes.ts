@@ -1,4 +1,6 @@
-import type { AppState, PaymentMethod, Person, Settings, Subscription } from '../../shared/types.ts';
+import { balanceAnchorHash, balanceBasisHash } from '../../shared/sync-check.ts';
+import { uid } from '../../shared/billing.ts';
+import type { TopUp, AppState, PaymentMethod, Person, Settings, Subscription } from '../../shared/types.ts';
 import { mergePeople, syncPerson } from '../../shared/people.ts';
 import { resyncShares } from '../../shared/carpool.ts';
 import { deleteMethodData, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
@@ -139,7 +141,32 @@ export function createLedgerWrites(
     );
   }
 
-  function saveMethod(m: PaymentMethod) {
+  type BalanceEdit = { balance: number; date: string; expires?: string; top?: TopUp };
+  function balanceCommand(m: PaymentMethod, edit: BalanceEdit, path: string, args: Record<string, unknown>) {
+    const state = getState();
+    const commandId = crypto.randomUUID?.() ?? uid() + uid();
+    const local = {
+      ...m,
+      balance: edit.balance,
+      balanceAsOf: edit.date,
+      balanceExpires: edit.expires,
+      ...(edit.top ? { topUps: [...(m.topUps ?? []), edit.top] } : {}),
+    };
+    return write(
+      (s) => ({ ...s, methods: upsertById(s.methods, local) }),
+      async () => {
+        const expect = { anchorHash: await balanceAnchorHash(m), basisHash: await balanceBasisHash(state, m.id, edit.date) };
+        const body = { at: { date: edit.date }, args: { ...args, commandId, currency: m.currency, balanceExpires: edit.expires ?? null }, expect };
+        return api<PaymentMethod>('/api/methods/' + m.id + '/' + path, { method: 'POST', body: JSON.stringify(body) });
+      },
+      (s, saved) => (saved?.id === m.id && s.methods.find((x) => x.id === m.id) === local ? { ...s, methods: upsertById(s.methods, saved) } : s),
+    );
+  }
+  const topUpMethod = (m: PaymentMethod, edit: BalanceEdit) =>
+    balanceCommand(m, edit, 'top-up', { mode: m.balance == null ? 'initialize' : 'credit', topUp: edit.top });
+  const calibrateMethod = (m: PaymentMethod, edit: BalanceEdit) => balanceCommand(m, edit, 'calibrate', { balance: edit.balance, balanceAsOf: edit.date });
+  function saveMethod(m: PaymentMethod, edit?: BalanceEdit) {
+    if (edit) return edit.top ? topUpMethod(m, edit) : calibrateMethod(m, edit);
     return write(
       (s) => ({ ...s, methods: upsertById(s.methods, m) }),
       () => api<PaymentMethod>(`/api/methods/${m.id}`, { method: 'PUT', body: JSON.stringify(m) }),
@@ -245,6 +272,8 @@ export function createLedgerWrites(
     deleteSub,
     reorderMethods,
     saveMethod,
+    topUpMethod,
+    calibrateMethod,
     deleteMethod,
     savePerson,
     deletePerson,

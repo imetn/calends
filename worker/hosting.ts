@@ -4,6 +4,8 @@ import type { Env } from './env.ts';
 import { ensureMigrated } from './migrate.ts';
 import { enableHostedSync } from './sync-mode.ts';
 
+export { expandSyncMutations } from './sync-ops.ts';
+export { type LedgerCapabilities, type LedgerRequirements, type SyncViewId, SERVER_CAPABILITIES } from '../shared/sync-check.ts';
 export { syncHandler, runSync, parseSyncRequest, hello as syncHello, disasterRecovery, type SyncOptions, type SyncPrincipal } from './sync.ts';
 export { mcpHandler, type McpIdentity } from './ai/mcp.ts';
 /** 实时提醒（docs/sync-api.md「Live updates」）：同步头与协议常量、消息校验只有这一份，托管经 vendor/calends 引用 */

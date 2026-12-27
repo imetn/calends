@@ -197,3 +197,26 @@ test('R3 收口 P1 端到端：编辑器调用链 mergeEditorSave → saveSub �
   assert.equal(now.notes, 'from sync');
   assert.equal(now.price, 12);
 });
+
+test('wallet sheet sends frozen command expectations and keeps ordinary method edits on PUT', async () => {
+  const h = harness([]);
+  const wallet = { id: 'a', name: 'Fictional wallet', kind: 'prepaid', currency: 'USD', balance: 10, balanceAsOf: '2026-02-01' } as const;
+  h.state = { ...h.state, methods: [wallet] };
+  const before = h.state;
+  const date = '2026-02-03';
+  const top = { date, amount: 9 };
+  const { balanceAnchorHash, balanceBasisHash } = await import('./sync-check.ts');
+  await h.w.saveMethod(wallet, { balance: 19, date, top });
+  assert.equal(h.sent[0].path, '/api/methods/a/top-up');
+  const first = h.sent[0].body;
+  assert.deepEqual(first.expect, { anchorHash: await balanceAnchorHash(wallet), basisHash: await balanceBasisHash(before, 'a', date) });
+  assert.equal(first.args.mode, 'credit');
+  assert.deepEqual(first.args.topUp, top);
+  assert.equal(first.args.balance, undefined);
+  assert.equal(h.state.methods[0].balance, 19);
+  await h.w.saveMethod(h.state.methods[0], { date, balance: 12 });
+  assert.equal(h.sent[1].path, '/api/methods/a/calibrate');
+  assert.notEqual(h.sent[1].body.args.commandId, first.args.commandId);
+  await h.w.saveMethod({ ...h.state.methods[0], name: 'New' });
+  assert.equal(h.sent[2].path, '/api/methods/a');
+});

@@ -66,6 +66,7 @@ import {
   getKv,
   getPeople,
   getRev,
+  mutate,
   getSettings,
   loadState,
   loadMethods,
@@ -83,8 +84,11 @@ import type { Revision } from './store.ts';
 import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
 import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
+import { parseCapabilities, parseRejectReason, SERVER_CAPABILITIES } from '../shared/sync-check.ts';
+import { inspectLedgerRequirements, checkWholeLedgerCapability } from '../shared/sync-projection.ts';
+import { BatchStore, batchReadStmts } from './sync-store.ts';
+import { privateSettingsArg, SyncExec, type SyncOp } from './sync-ops.ts';
 import { syncHandler } from './sync.ts';
-import { privateSettingsArg } from './sync-ops.ts';
 import { dockerLiveHub, type LiveNotifyOptions } from './live.ts';
 import type { LiveCapability, LiveHead } from '../shared/live-protocol.ts';
 import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken, syncTokenView } from './sync-auth.ts';
@@ -788,6 +792,30 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       });
     }
   }
+  const command = path.match(/^\/api\/methods\/([\w-]+)\/(top-up|calibrate)$/);
+  if (command && method === 'POST') {
+    const body = (await readJson(req)) as SyncOp;
+    if (!body?.args || !body.expect) return bad(t('server.invalidMethod'));
+    const target = 'method/' + command[1];
+    return withRevRetry(async () => {
+      const store = new BatchStore(await env.DB.batch(batchReadStmts(env)));
+      const exec = new SyncExec(env, store, { view: 'ledger.v1', capabilities: SERVER_CAPABILITIES });
+      const result = await exec.run({
+        name: command[2] === 'top-up' ? 'top_up@1' : 'calibrate_balance@1',
+        target,
+        args: body.args,
+        expect: body.expect,
+        at: body.at,
+      });
+      if (!result.ok) {
+        const { reason } = parseRejectReason(result.detail);
+        const invalid = result.code === 'invalid';
+        return json({ error: t(invalid ? 'server.invalidMethod' : 'server.conflict'), code: result.code, reason }, invalid ? 400 : 409);
+      }
+      const rev = await mutate(env, store.commitStmts(env), store.initialRev() ?? undefined);
+      return json(exec.current(target) ?? null, 200, rev);
+    });
+  }
   m = path.match(/^\/api\/methods\/([\w-]+)$/);
   if (m) {
     if (method === 'PUT') {
@@ -921,7 +949,13 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   }
   if (path === '/api/import' && method === 'POST') {
     // 只导入订阅与支付方式；设置走 PUT /api/settings 的校验，这里不再接受
-    const body = (await readJson(req)) as { subscriptions?: Subscription[]; methods?: PaymentMethod[]; mode?: 'merge' | 'replace' };
+    const body = (await readJson(req)) as { subscriptions?: Subscription[]; methods?: PaymentMethod[]; mode?: 'merge' | 'replace'; client?: unknown };
+    let client;
+    try {
+      client = parseCapabilities(body.client);
+    } catch {
+      return bad('invalid_capabilities');
+    }
     const subs = body.subscriptions ?? [];
     const methods = body.methods ?? [];
     const mode = body.mode === 'replace' ? 'replace' : 'merge';
@@ -953,6 +987,15 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     const refused = await withRevRetry(async (): Promise<Response | undefined> => {
       // 合并导入可能覆盖别的订阅正在关联的指标或主订阅，按导入后的整个账本查并用 rev 守卫提交
       const { rev: expectedRev, subscriptions: before } = await loadSubsWithRev(env);
+      if (
+        !checkWholeLedgerCapability(
+          inspectLedgerRequirements({ subscriptions: before, methods: await loadMethods(env) }),
+          inspectLedgerRequirements({ subscriptions: subs, methods }),
+          client,
+          SERVER_CAPABILITIES,
+        )
+      )
+        return json({ error: 'ledger_requires_newer_client', code: 'invalid', reason: 'ledger_requires_newer_client' }, 400);
       const imported = new Set(subs.map((s) => s.id));
       const afterSubs = [...(mode === 'merge' ? before.filter((s) => !imported.has(s.id)) : []), ...subs];
       const err = mode === 'merge' ? invalidIn(subs, afterSubs) : undefined;
