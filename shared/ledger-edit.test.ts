@@ -134,11 +134,11 @@ test('indexed history editing rejects missing/stale records and preserves siblin
 
 test('phase corrections keep historical payments, reject invalid dates and leave unrelated phases intact', () => {
   const s = fixture().subscriptions[0];
-  const after = editPhase(s, '2026-01-01', { price: 12, intro: { price: 1, until: '2026-01-02' } });
+  const after = editPhase(s, '2026-01-01', { price: 12, intro: { price: 1, until: '2026-01-02' } }, '2026-06-01');
   assert.deepEqual(after.phases![0].payments, s.phases![0].payments);
   assert.deepEqual(after.phases![1], s.phases![1]);
-  assert.throws(() => editPhase(s, '2026-01-01', { start: '2026-07-01' }));
-  assert.throws(() => editPhase(s, '2026-01-01', { start: '2026-02-31' }));
+  assert.throws(() => editPhase(s, '2026-01-01', { start: '2026-07-01' }, '2026-06-01'));
+  assert.throws(() => editPhase(s, '2026-01-01', { start: '2026-02-31' }, '2026-06-01'));
   assert.equal(removePhase(s, 0).price, 20);
   const bonus = { from: '2026-02-01', until: '2026-02-10' };
   const previous = { ...s, phases: [{ ...s.phases![0], bonus }, s.phases![1]] };

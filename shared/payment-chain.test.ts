@@ -447,7 +447,7 @@ test('validation, savePayment, setPhaseMethod, editPhase, and deleteMethodData p
   assert.equal(paymentRouteAt(clearedPhase, '2026-04-10').methodId, 'card-x');
 
   // editPhase clears stale fundingMethodId when methodId changes without explicit fundingMethodId
-  const editedPhase = editPhase(baseSub({}), '2026-01-15', { methodId: 'card-x' });
+  const editedPhase = editPhase(baseSub({}), '2026-01-15', { methodId: 'card-x' }, '2026-04-10');
   assert.equal(editedPhase.fundingMethodId, undefined);
 
   // deleteMethodData: migrating a channel into its own funding card avoids self-ref on Payment & Subscription

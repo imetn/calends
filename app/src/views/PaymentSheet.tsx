@@ -23,7 +23,7 @@ import { settlementCurrencyOf, toBaseOrNaN } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { meterRows, periodReading, periodReadingCount, setPeriodValues, usageWithin } from '../../../shared/meters.ts';
 import { deletePayment, earlyRenewalEffect, multiPrepayStart, savePayment, setPhaseMethod } from '../../../shared/phases.ts';
-import { chargeOverride, paymentRouteAt, pickEntry, resolveChargeRoute, sameRoute, type PaymentRoute } from '../../../shared/payment-chain.ts';
+import { chargeOverride, paymentRouteAt, pickEntry, resolveChargeRoute, routeSince, sameRoute, type PaymentRoute } from '../../../shared/payment-chain.ts';
 import type { Meter, Payment, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
 import { CurrencySelect, CurrencyTag, Picker } from '../components/Picker.tsx';
@@ -85,7 +85,9 @@ export function PaymentSheet({
   const allMethods = getState().methods;
   const phaseRoute = paymentRouteAt(phase, date);
   const initialRoute = existingPay ? resolveChargeRoute(phase, date, existingPay) : phaseRoute;
-  const [route, setRoute] = useState(initialRoute);
+  // 没亲手选过就跟着扣款日走：改日期不算换支付方式
+  const [chosenRoute, setRoute] = useState<PaymentRoute | undefined>(undefined);
+  const route = chosenRoute ?? initialRoute;
   const effectiveCardId = route.fundingMethodId ?? route.methodId;
   const settledCcy = settledCcyOverride ?? settlementCurrencyOf(getState(), effectiveCardId);
   const changed = !sameRoute(route, initialRoute);
@@ -94,7 +96,9 @@ export function PaymentSheet({
     const view = bundleView(sub, getState().subscriptions ?? []);
     return phaseSubs(view).find((v) => v.start === phase.start) ?? currentPhase(view, date);
   })();
-  const phaseCount = chargesBetween(viewPhase, viewPhase.start, today, today).length;
+  // 「这一段」指扣款日生效的那张卡管着的扣款；中途换过卡时，换卡前后的不一起算
+  const since = routeSince(phase, date);
+  const phaseCount = chargesBetween(viewPhase, viewPhase.start, today, today).filter((c) => routeSince(phase, c.date) === since).length;
   // 资金拆分：一笔订单由几个来源合付；金额按订阅币种，合计等于本笔
   const [split, setSplit] = useState<Array<{ methodId?: string; amount: string }> | null>(
     existingPay?.funding?.length ? existingPay.funding.map((f) => ({ methodId: f.methodId, amount: String(Math.abs(f.amount)) })) : null,
@@ -232,7 +236,7 @@ export function PaymentSheet({
           const subs = getState().subscriptions ?? [];
           let next = savePayment(sub, today, pay, target, pick, subs);
           if (!split && changed && scope === 'phase') {
-            next = setPhaseMethod(next, phase.start, route.methodId, today, {
+            next = setPhaseMethod(next, phase.start, route.methodId, date, {
               subs,
               viaMethodId: route.viaMethodId,
               hasVia: true,

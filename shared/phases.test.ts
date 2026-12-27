@@ -465,12 +465,17 @@ test('价格修正只重算已发生的预计扣款，计数排除实付、未�
 
 test('change_plan 编辑整个价格历史：排序、最新价保持一致，并验证重复与越界', () => {
   const s = priceStory();
-  const next = editPhase(s, s.start, {
-    priceHistory: [
-      { from: '2025-01-15', amount: 180 },
-      { from: s.start, amount: 30 },
-    ],
-  });
+  const next = editPhase(
+    s,
+    s.start,
+    {
+      priceHistory: [
+        { from: '2025-01-15', amount: 180 },
+        { from: s.start, amount: 30 },
+      ],
+    },
+    '2026-12-01',
+  );
   assert.equal(next.phases![0].price, 180);
   assert.deepEqual(
     next.phases![0].priceHistory?.map((p) => p.amount),
@@ -478,17 +483,22 @@ test('change_plan 编辑整个价格历史：排序、最新价保持一致，�
   );
   assert.deepEqual(next.phases![0].payments, s.phases![0].payments);
   assert.deepEqual(next.phases![1], s.phases![1]);
-  assert.throws(() => editPhase(s, s.start, { priceHistory: [] }));
-  assert.throws(() => editPhase(s, s.start, { priceHistory: [{ from: '2025-01-15', amount: 10 }] }));
+  assert.throws(() => editPhase(s, s.start, { priceHistory: [] }, '2026-12-01'));
+  assert.throws(() => editPhase(s, s.start, { priceHistory: [{ from: '2025-01-15', amount: 10 }] }, '2026-12-01'));
   assert.throws(() =>
-    editPhase(s, s.start, {
-      priceHistory: [
-        { from: s.start, amount: 10 },
-        { from: s.start, amount: 20 },
-      ],
-    }),
+    editPhase(
+      s,
+      s.start,
+      {
+        priceHistory: [
+          { from: s.start, amount: 10 },
+          { from: s.start, amount: 20 },
+        ],
+      },
+      '2026-12-01',
+    ),
   );
-  assert.throws(() => editPhase(s, s.start, { priceHistory: [{ from: '2026-01-15', amount: 10 }] }));
+  assert.throws(() => editPhase(s, s.start, { priceHistory: [{ from: '2026-01-15', amount: 10 }] }, '2026-12-01'));
 });
 
 test('上一段结束日等于下一段开始日：新写入拒绝，已存的旧记录仍可保存，真并行和无缝切换照常', () => {

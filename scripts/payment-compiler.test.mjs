@@ -255,3 +255,113 @@ test('separate settlement payment preselects the oldest unpaid bills the amount 
     ['2026-09-01', '2026-10-01'],
   );
 });
+
+/** 能重画的付款弹窗：状态留在 spots 里，改完再调用一次 render 就是下一次渲染 */
+function livePaymentSheet(props, methods) {
+  const spots = [];
+  let cursor = 0;
+  const out = { saved: undefined };
+  const deps = {
+    ...billing,
+    ...bundle,
+    ...phases,
+    ...paymentChain,
+    settlementCurrencyOf,
+    toBaseOrNaN,
+    React: { createElement: (type, p, ...children) => ({ type, props: p ?? {}, children }) },
+    _c: (n) => Array(n).fill(Symbol.for('react.memo_cache_sentinel')),
+    useState: (v) => {
+      const i = cursor++;
+      if (!(i in spots)) spots[i] = typeof v === 'function' ? v() : v;
+      return [spots[i], (next) => (spots[i] = typeof next === 'function' ? next(spots[i]) : next)];
+    },
+    useSubmit: () => [false, (fn) => fn()],
+    getState: () => ({ methods, subscriptions: [props.sub], settings: DEFAULT_SETTINGS }),
+    saveSub: async (s) => {
+      out.saved = s;
+    },
+    run: (fn) => fn(),
+    currencyDecimals: () => 2,
+    cnDateAuto: String,
+    money: String,
+    t: (key, vars) => (vars?.count == null ? key : `${key}:${vars.count}`),
+  };
+  for (const name of 'ConfirmButton Sheet MoneyInput NoteInput Seg Cell Group IconButton Icon DatePicker CurrencySelect CurrencyTag Picker MethodPicker SourceField'.split(
+    ' ',
+  ))
+    deps[name] = name;
+  const source = readFileSync(new URL('../app/src/views/PaymentSheet.tsx', import.meta.url), 'utf8');
+  const code = transformSync('PaymentSheet.tsx', source, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: true })
+    .code.replace(/^import .*;$/gm, '')
+    .replace('export function PaymentSheet', 'function PaymentSheet');
+  const all = { ...fileStubs, ...deps };
+  const PaymentSheet = new Function(...Object.keys(all), code + ';return PaymentSheet;')(...Object.values(all));
+  const flat = (node) =>
+    Array.isArray(node) ? node.flatMap(flat) : node && typeof node === 'object' ? [node, ...flat(node.children), ...flat(node.props?.foot)] : [];
+  out.nodes = () => {
+    cursor = 0;
+    return flat(PaymentSheet({ onClose() {}, ...props }));
+  };
+  out.find = (type) => out.nodes().find((n) => n.type === type);
+  out.save = () =>
+    out
+      .nodes()
+      .find((n) => n.type === 'button' && n.props.className === 'btn primary')
+      .props.onClick();
+  return out;
+}
+const switchedSub = (extra = {}) => ({
+  id: 'switched',
+  name: 'Fictional switched',
+  category: 'tools',
+  tags: [],
+  status: 'active',
+  start: '2026-01-10',
+  price: 10,
+  currency: 'USD',
+  cycle: { unit: 'month', every: 1 },
+  methodId: 'B',
+  paymentHistory: [
+    { from: '2026-01-10', methodId: 'A' },
+    { from: '2026-06-01', methodId: 'B' },
+  ],
+  ...extra,
+});
+const cards = ['A', 'B', 'C', 'D'].map((id) => ({ id, name: `Fictional ${id}`, kind: 'debit', currency: 'USD' }));
+const routeOn = (s, date) => {
+  const pay = s.payments.find((p) => p.date === date);
+  return paymentChain.resolveChargeRoute(s, date, pay).methodId;
+};
+
+test('补记换卡前的扣款只改日期：支付方式跟着日期走，不记成现在这张卡', async () => {
+  const sheet = livePaymentSheet({ sub: switchedSub(), today: '2026-12-20' }, cards);
+  assert.equal(sheet.find('MethodPicker').props.value, 'B');
+  sheet.find('DatePicker').props.onChange('2026-05-10');
+  assert.equal(sheet.find('MethodPicker').props.value, 'A');
+  await sheet.save();
+  assert.equal(routeOn(sheet.saved, '2026-05-10'), 'A');
+  assert.equal(sheet.saved.payments.find((p) => p.date === '2026-05-10').methodId, undefined, '没选过支付方式就不写单笔覆盖');
+
+  // 亲手选过的，改日期后仍然是选的那张
+  const picked = livePaymentSheet({ sub: switchedSub(), today: '2026-12-20' }, cards);
+  picked.find('MethodPicker').props.onChange('C');
+  picked.find('DatePicker').props.onChange('2026-05-10');
+  await picked.save();
+  assert.equal(routeOn(picked.saved, '2026-05-10'), 'C');
+});
+
+test('从旧扣款选「这一段」改卡：改的是那天生效的那次，笔数也只数那次管着的', async () => {
+  const pay = { date: '2026-03-10', amount: 10 };
+  const sub = switchedSub({ payments: ['2026-01-10', '2026-02-10', '2026-03-10'].map((date) => ({ ...pay, date })) });
+  const sheet = livePaymentSheet({ sub, today: '2026-12-20', edit: { pay, index: 0 } }, cards);
+  sheet.find('MethodPicker').props.onChange('D');
+  const scope = sheet.nodes().find((n) => n.type === 'Seg' && n.props.options.some(([k]) => k === 'phase'));
+  assert.equal(scope.props.options.find(([k]) => k === 'phase')[1], 'editor.payment.scopePhase:5');
+  scope.props.onChange('phase');
+  await sheet.save();
+  assert.equal(routeOn(sheet.saved, '2026-03-10'), 'D');
+  assert.deepEqual(
+    ['2026-02-10', '2026-06-10', '2026-12-10'].map((d) => paymentChain.paymentRouteAt(sheet.saved, d).methodId),
+    ['D', 'B', 'B'],
+  );
+});

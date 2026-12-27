@@ -1037,7 +1037,7 @@ export const change_plan: Tool = {
       const moved =
         act === 'edit' && moveTo != null && moveTo !== at ? movePhaseStart(s, at, date(moveTo, 'set.start'), { shiftBilling: a.shift_billing === true }) : s;
       const target = act === 'edit' && moveTo != null ? String(moveTo) : at;
-      const after = act === 'remove' ? removePhase(s, index) : Object.keys(rest).length ? editPhase(moved, target, rest) : moved;
+      const after = act === 'remove' ? removePhase(s, index) : Object.keys(rest).length ? editPhase(moved, target, rest, today) : moved;
       return {
         ...(await commit(ctx, st, today, after, a.dry_run, [act])),
         ...outsidePayments(s, moved),

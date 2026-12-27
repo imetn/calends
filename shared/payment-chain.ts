@@ -322,6 +322,12 @@ export function paymentRouteAt(phase: Pick<Phase, 'methodId' | 'viaMethodId' | '
   return normalizeRoute({ methodId: cur.methodId, viaMethodId: cur.viaMethodId, fundingMethodId: cur.fundingMethodId });
 }
 
+/** day 当天生效的那条路由从哪天起算：两天返回同一个值，就是同一次更换管着的 */
+export function routeSince(phase: Pick<Phase, 'start' | 'methodId' | 'viaMethodId' | 'fundingMethodId' | 'paymentHistory'>, day: string): string {
+  const points = paymentRoutePoints(phase);
+  return (points.findLast((p) => p.from <= day) ?? points[0]).from;
+}
+
 /** 覆写阶段当前生效路由点（修正当前记录，不新增历史分叉），并同步顶层字段与压缩后的 paymentHistory */
 export function replaceCurrentRoute(
   phase: Pick<Phase, 'start' | 'methodId' | 'viaMethodId' | 'fundingMethodId' | 'paymentHistory'>,
@@ -397,16 +403,20 @@ export function chargeOverrideError(base: PaymentRoute, override: PaymentRoute):
   return paymentRouteError({ methodId, viaMethodId, fundingMethodId: override.fundingMethodId });
 }
 
-/** 在指定阶段里记录一条按生效日的路由变更（返回更新后的 paymentHistory 与最新顶层字段） */
+/**
+ * 在指定阶段里记录一条按生效日的路由变更（返回更新后的 paymentHistory 与最新顶层字段）。
+ * 说的是「从 at 起都用它」：早于阶段开始日的从开始日算，at 到 today 之间原来的更换不再生效，today 之后排定的保留
+ */
 export function appendRouteHistory(
   phase: Pick<Phase, 'start' | 'methodId' | 'viaMethodId' | 'fundingMethodId' | 'paymentHistory'>,
   at: string,
   next: PaymentRoute,
+  today: string,
 ): { methodId?: string; viaMethodId?: string; fundingMethodId?: string; paymentHistory?: PaymentRoutePoint[] } {
   const clean = normalizeRoute(next);
-  const basePoints = paymentRoutePoints(phase);
-  const filtered = basePoints.filter((p) => p.from !== at);
-  const merged = [...filtered, toRoutePoint(at, clean)].sort((a, b) => a.from.localeCompare(b.from));
+  const from = at < phase.start ? phase.start : at;
+  const kept = paymentRoutePoints(phase).filter((p) => p.from < from || (p.from > from && p.from > today));
+  const merged = [...kept, toRoutePoint(from, clean)].sort((a, b) => a.from.localeCompare(b.from));
   // 去掉相邻重复路由点，保持历史干净
   const compact: PaymentRoutePoint[] = [];
   for (const pt of merged) {

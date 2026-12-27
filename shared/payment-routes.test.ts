@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { cashChargesBetween, nextCharge, routeBalanceHealth, runwaysFor } from './billing.ts';
+import { addDays, cashChargesBetween, nextCharge, routeBalanceHealth, runwaysFor, todayIn } from './billing.ts';
 import { chargeOverride, chargeOverrideError, normalizeRoute, paymentRouteAt, resolveChargeRoute, routeHops, type PaymentRoute } from './payment-chain.ts';
-import { changePaymentRoute, rerouteSubs, savePayment, switchPlan } from './phases.ts';
+import { exportSubscriptionsCsv } from './csv.ts';
+import { flatten, setLocale } from './i18n.ts';
+import { deleteMethodData, validateMethod } from './ledger-edit.ts';
+import { buildLinkedSubRecord } from './perks.ts';
+import { changePaymentRoute, changePrice, rerouteSubs, savePayment, setPhaseMethod, switchPlan, toEditForm } from './phases.ts';
 import { spendPiecesBetween } from './scope-report.ts';
 import { DEFAULT_SETTINGS, type AppState, type Payment, type PaymentMethod, type Subscription } from './types.ts';
 
@@ -18,6 +22,10 @@ const hook = registerHooks({
 const { TOOLS } = await import('../worker/ai/mcp-tools.ts');
 const { SyncExec } = await import('../worker/sync-ops.ts');
 const { BatchStore } = await import('../worker/sync-store.ts');
+const { buildDaily } = await import('../worker/notify.ts');
+const { buildIcs } = await import('../worker/ics.ts');
+const { diffSubscription } = await import('../worker/plugins/proposals.ts');
+const { prepareEditorSave, rebuildEditForm } = await import('../app/src/views/editor/save.ts');
 hook.deregister();
 
 const TODAY = '2026-04-10';
@@ -287,4 +295,56 @@ test('今天校准成 0 的账户，提示转去这条订阅自己的下一张�
   assert.deepEqual(health(sub({ methodId: 'S', fundingMethodId: 'A' })), { kind: 'spills', fallbackId: 'A' });
   // 只用商城余额付的订阅没有下一张卡，不编一张出来
   assert.notEqual(health(sub({ methodId: 'S' }))?.kind, 'spills');
+});
+
+test('整段换卡只去掉读回来仍是这张卡的单笔记录', () => {
+  const s = sub({
+    methodId: 'B',
+    paymentHistory: [
+      { from: '2026-01-15', methodId: 'A' },
+      { from: '2026-03-01', methodId: 'B' },
+    ],
+    payments: ['2026-02-15', '2026-03-15'].map((date) => ({ date, amount: 20, methodId: 'C' })),
+  });
+  const next = setPhaseMethod(s, s.start, 'C', TODAY);
+  const read = next.payments!.map((p) => hops(resolveChargeRoute(next, p.date, p)));
+  assert.deepEqual(read, ['C', 'C']);
+  assert.deepEqual(
+    next.payments!.map((p) => p.methodId),
+    ['C', undefined],
+  );
+});
+
+test('换卡的生效日早于当前方案：从那天到今天都用新卡，之后排定的更换保留', () => {
+  // 早于订阅开始日
+  const early = changePaymentRoute(sub(), '2025-12-01', { methodId: 'B' }, TODAY);
+  assert.deepEqual([at(early, '2026-01-15'), at(early, TODAY)], ['B', 'B']);
+  // 中间已经换过一次、以后还排了一次
+  const planned = changePaymentRoute(changePaymentRoute(sub(), '2026-03-01', { methodId: 'C' }, TODAY), '2026-06-01', { methodId: 'D' }, TODAY);
+  const moved = changePaymentRoute(planned, '2026-02-01', { methodId: 'B' }, TODAY);
+  assert.deepEqual(
+    ['2026-01-15', '2026-02-15', TODAY, '2026-06-15'].map((d) => at(moved, d)),
+    ['A', 'B', 'B', 'D'],
+  );
+  // 落在以前的方案里
+  const plan = (methodId: string) => ({ price: 30, currency: 'USD', cycle: { unit: 'month' as const, every: 1 }, methodId });
+  const three = switchPlan(switchPlan(sub(), '2026-03-15', plan('A')), '2026-07-15', plan('E'));
+  const across = changePaymentRoute(three, '2026-02-15', { methodId: 'B' }, TODAY);
+  assert.deepEqual(
+    ['2026-01-15', '2026-02-15', '2026-03-15', TODAY, '2026-07-15'].map((d) => at(across, d)),
+    ['A', 'B', 'B', 'B', 'E'],
+  );
+  // 以后才生效的照旧只加一条
+  const later = changePaymentRoute(three, '2026-05-01', { methodId: 'B' }, TODAY);
+  assert.deepEqual(
+    [TODAY, '2026-05-15', '2026-07-15'].map((d) => at(later, d)),
+    ['A', 'B', 'E'],
+  );
+});
+
+test('change_plan 编辑当前方案的支付方式：改今天在用的那张，已预约的更换不动', async () => {
+  const planned = changePaymentRoute(sub(), '2026-06-01', { methodId: 'B' }, TODAY);
+  const db = memory([card('A'), card('B'), card('C')], [planned]);
+  await db.call('change_plan', { subscription: 's1', action: 'edit', at: '2026-01-15', set: { method: 'C' } });
+  assert.deepEqual([at(db.sub(), TODAY), at(db.sub(), '2026-06-15')], ['C', 'B']);
 });

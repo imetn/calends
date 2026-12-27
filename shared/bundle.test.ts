@@ -487,7 +487,7 @@ test('multi-phase standalone <-> bundled transition preserves historical charges
   assert.deepEqual(form.bundle, { parentId: 'ultra', follow: true });
   const synced = syncPhase(form, '2026-05-15');
   assert.deepEqual(synced.phases![1].bundle, { parentId: 'ultra', follow: true });
-  const edited = editPhase(ytBundled, '2026-03-01', { bundle: { parentId: 'ultra', follow: false } });
+  const edited = editPhase(ytBundled, '2026-03-01', { bundle: { parentId: 'ultra', follow: false } }, '2026-05-15');
   assert.deepEqual(edited.phases![1].bundle, { parentId: 'ultra', follow: false });
 });
 
