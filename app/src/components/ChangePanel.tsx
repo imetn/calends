@@ -18,7 +18,7 @@ import {
   type UpgradeMode,
 } from '../../../shared/phases.ts';
 import { cnDateAuto, money } from '../../../shared/format.ts';
-import { paymentRouteAt, pickEntry } from '../../../shared/payment-chain.ts';
+import { normalizeRoute, pickEntry, type PaymentRoute } from '../../../shared/payment-chain.ts';
 import type { AppState, Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { History } from './History.tsx';
@@ -106,7 +106,7 @@ export function ChangePanel({
   const [planCycle, setPlanCycle] = useState<Cycle>(f.cycle);
   const [customCycle, setCustomCycle] = useState(() => !presetCycleKey(f.cycle));
   const cycleKey = customCycle || !presetCycleKey(planCycle) ? 'custom' : presetCycleKey(planCycle)!;
-  const [route, setRoute] = useState(() => paymentRouteAt(f, today));
+  const [route, setRoute] = useState<PaymentRoute>(() => normalizeRoute(f));
   const [region, setRegion] = useState(f.region ?? '');
   const [billing, setBilling] = useState<'prepaid' | 'postpaid'>(f.billing ?? 'prepaid');
   const [bundleParentId, setBundleParentId] = useState(f.bundle?.parentId ?? '');
@@ -134,7 +134,8 @@ export function ChangePanel({
     setPlanCycle(f.cycle);
     setCustomCycle(!presetCycleKey(f.cycle));
     setBilling(f.billing ?? 'prepaid');
-    setRoute(paymentRouteAt(f, today));
+    // 表单里现在的支付方式，包括刚选、还没保存的
+    setRoute(normalizeRoute(f));
     setRegion(f.region ?? '');
     setBundleParentId(m === 'switch' ? (f.bundle?.parentId ?? '') : '');
     setBundleFollow(m === 'switch' ? f.bundle?.follow !== false : true);

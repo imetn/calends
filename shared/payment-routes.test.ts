@@ -342,6 +342,21 @@ test('换卡的生效日早于当前方案：从那天到今天都用新卡，�
   );
 });
 
+test('编辑器里刚选的支付方式在调价、换套餐后还在，保存后真的生效', () => {
+  const saved = changePaymentRoute(sub(), '2026-03-01', { methodId: 'B' }, TODAY);
+  const opened = toEditForm(saved, TODAY);
+  const picked = { ...opened, methodId: 'S', viaMethodId: 'W', fundingMethodId: 'C' };
+  const repriced = rebuildEditForm(picked, changePrice(picked, TODAY, 25), TODAY);
+  assert.equal(hops(repriced), 'S>W>C');
+  const out = prepareEditorSave(saved, repriced, TODAY, false, repriced.price, undefined, [saved], { mode: 'from', from: TODAY });
+  assert.deepEqual([at(out, '2026-02-15'), at(out, '2026-03-15'), at(out, TODAY)], ['A', 'B', 'S>W>C']);
+  // 没动过支付方式时照历史取；当前方案换成新的一段时用那一段自己选的
+  assert.equal(hops(rebuildEditForm(opened, changePrice(opened, TODAY, 25), TODAY)), 'B');
+  const plan = { price: 30, currency: 'USD', cycle: { unit: 'month' as const, every: 1 }, methodId: 'D' };
+  assert.equal(hops(rebuildEditForm(picked, switchPlan(picked, TODAY, plan), TODAY)), 'D');
+  assert.equal(hops(rebuildEditForm(picked, switchPlan(picked, '2026-05-15', plan), TODAY)), 'S>W>C');
+});
+
 test('删掉钱包并迁到银行卡：卡自己出钱，零钱变成独立账户；迁到另一个钱包时零钱跟过去', () => {
   const methods = [store('S'), wallet('W'), wallet('P', { parentId: 'W', poolRole: 'stored', balance: 100 }), card('V'), wallet('Z')];
   const subs = [

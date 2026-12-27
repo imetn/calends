@@ -1,9 +1,21 @@
 import type { Subscription } from '../../../../shared/types.ts';
-import { preserveRenewalHistory } from '../../../../shared/billing.ts';
+import { currentPhase, preserveRenewalHistory } from '../../../../shared/billing.ts';
 import { sameRoute } from '../../../../shared/payment-chain.ts';
 import { changePaymentRoute, changePrice, replacePaymentRoute, syncPhase, toEditForm } from '../../../../shared/phases.ts';
 import { applyStopForm, type StopForm } from '../../../../shared/stop-form.ts';
 import { mergeEdits } from '../../../../shared/ledger-edit.ts';
+
+/**
+ * 编辑表单里做了一次历程操作（调价、换套餐、改日期）后重建的表单。toEditForm 按已保存的换卡历史取支付方式，
+ * 用户刚选、还没保存的不在里面，要接着带上；操作后当前方案换成了另一段时，用那一段自己的
+ */
+export function rebuildEditForm(prev: Subscription, next: Subscription, today: string, samePhase = false): Subscription {
+  const form = toEditForm(next, today);
+  const picked = { methodId: prev.methodId, viaMethodId: prev.viaMethodId, fundingMethodId: prev.fundingMethodId };
+  if (sameRoute(picked, toEditForm(prev, today))) return form;
+  return samePhase || currentPhase(next, today).start === currentPhase(prev, today).start ? { ...form, ...picked } : form;
+}
+
 export function prepareEditorSave(
   sub: Subscription,
   f: Subscription,

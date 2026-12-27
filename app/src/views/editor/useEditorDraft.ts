@@ -6,6 +6,7 @@ import { stopForm, type StopForm } from '../../../../shared/stop-form.ts';
 import { onDraftCreated } from '../../handoff.ts';
 import { newSub } from './new-sub.ts';
 import { draftKey, sig, readDraft, writeDraft } from './draft.ts';
+import { rebuildEditForm } from './save.ts';
 import { EMPTY_LINKED, hasLinkedChanges, type LinkedPlan } from './linked.ts';
 
 export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscription; state: AppState; today: string; onClose: () => void }) {
@@ -31,7 +32,7 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
   // 历程操作会改写价格；记录操作后的价格，用来判断表单里的价格是否又被手动改过
   const [basePrice, setBasePrice] = useState(draft?.basePrice ?? initialForm.price);
   const setF = (next: Subscription, keepBasePrice = false) => {
-    const form = toEditForm(next, today);
+    const form = rebuildEditForm(f, next, today, keepBasePrice);
     setFRaw(form);
     // 同一阶段只校正日期，表单里尚未保存的调价仍应从今天生效。
     if (!keepBasePrice) setBasePrice(form.price);
