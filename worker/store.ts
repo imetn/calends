@@ -271,6 +271,15 @@ export async function loadMethods(env: Env): Promise<PaymentMethod[]> {
   return (await env.DB.prepare('SELECT data FROM methods').all<{ data: string }>()).results.map((r) => JSON.parse(r.data) as PaymentMethod);
 }
 
+/** 在同一个 D1 batch 快照中读取 rev 与全部支付方式，供校验 + 版本守卫写入使用 */
+export async function loadMethodsWithRev(env: Env): Promise<{ rev: number; methods: PaymentMethod[] }> {
+  const rows = await env.DB.batch([env.DB.prepare(revSql), env.DB.prepare('SELECT data FROM methods')]);
+  const revRow = (rows[0] as D1Result<{ rev: number }>).results[0];
+  if (!revRow) throw new Error('Missing ledger revision');
+  const methods = (rows[1] as D1Result<{ data: string }>).results.map((r) => JSON.parse(r.data) as PaymentMethod);
+  return { rev: revRow.rev, methods };
+}
+
 /** 订阅（续费规则按旧数据兼容转换，与 loadState 同一口径） */
 export async function loadSubs(env: Env): Promise<Subscription[]> {
   return (await env.DB.prepare('SELECT data FROM subscriptions').all<{ data: string }>()).results.map((r) => migrateStored(JSON.parse(r.data) as Subscription));

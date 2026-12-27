@@ -197,3 +197,21 @@ test('R3 收口 P1 端到端：编辑器调用链 mergeEditorSave → saveSub �
   assert.equal(now.notes, 'from sync');
   assert.equal(now.price, 12);
 });
+
+test('reordering accounts is one atomic request, so its own writes cannot conflict with each other', async () => {
+  const h = harness([]);
+  const pm = (id: string) => ({ id, name: id, kind: 'debit' as const, currency: 'USD' });
+  h.state = { ...h.state, methods: [pm('a'), pm('b'), pm('c')] };
+  await h.w.reorderMethods(['c', 'a', 'b']);
+  assert.deepEqual(
+    h.state.methods.map((m) => [m.id, m.order]),
+    [
+      ['c', 0],
+      ['a', 1],
+      ['b', 2],
+    ],
+  );
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.sent[0].path, '/api/subscriptions/batch');
+  assert.deepEqual(h.sent[0].body, { subscriptions: [], methods: h.state.methods });
+});

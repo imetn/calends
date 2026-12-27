@@ -3,7 +3,7 @@
 // 不改工具行为，MCP 与网页不受影响。返回 ok 或拒绝码；非业务异常（引擎缺陷）按 invalid / engine_error 拒绝并告警。
 import { t } from '../shared/i18n.ts';
 import { type PaymentMethod, type Person, type Subscription } from '../shared/types.ts';
-import { paymentsOn } from '../shared/phases.ts';
+import { paymentsOn, toEditForm } from '../shared/phases.ts';
 import { prepareSubWrite } from '../shared/sub-write.ts';
 import { deleteMethodData, validateMethod } from '../shared/ledger-edit.ts';
 import { canonicalJson, contentHash, isSyncedSetting, PATCH_FIELDS, projectSettings, splitKey, type RejectCode } from '../shared/sync-check.ts';
@@ -81,12 +81,31 @@ const SUB_SET_KEYS: Record<string, string> = {
   show_on_public: 'showOnPublic',
   manage_url: 'manageUrl',
   method: 'methodId',
+  via_method: 'viaMethodId',
+  funding_method: 'fundingMethodId',
   remind_days: 'remindDays',
   next_due: 'nextDue',
   trial_end: 'trialEnd',
 };
 /** 阶段类意图（change_plan）可能改动的顶层字段 */
-const PLAN_KEYS = ['price', 'currency', 'cycle', 'billing', 'start', 'end', 'stop', 'status', 'priceHistory', 'phases', 'methodId', 'region', 'planned'];
+const PLAN_KEYS = [
+  'price',
+  'currency',
+  'cycle',
+  'billing',
+  'start',
+  'end',
+  'stop',
+  'status',
+  'priceHistory',
+  'paymentHistory',
+  'phases',
+  'methodId',
+  'viaMethodId',
+  'fundingMethodId',
+  'region',
+  'planned',
+];
 /** 不按顶层字段比较、由专门规则核对的期望键 */
 const SPECIAL_EXPECT = new Set(['readings', 'member', 'record', 'charged']);
 
@@ -99,8 +118,11 @@ export function requiredExpect(name: string, a: Record<string, unknown>): string
   const set = a.set && typeof a.set === 'object' ? Object.keys(a.set as object) : [];
   const action = typeof a.action === 'string' ? a.action : undefined;
   switch (name) {
-    case 'update_subscription':
-      return set.map((k) => SUB_SET_KEYS[k] ?? k);
+    case 'update_subscription': {
+      const keys = set.map((k) => SUB_SET_KEYS[k] ?? k);
+      if (a.funding_from != null) keys.push('methodId', 'viaMethodId', 'fundingMethodId', 'paymentHistory', 'phases');
+      return [...new Set(keys)];
+    }
     case 'change_price':
       return ['price', 'priceHistory', 'phases'];
     case 'change_plan':
@@ -158,8 +180,39 @@ export const OP_VERSIONS: Record<string, [number, number]> = Object.fromEntries(
  * 其余（名称、分类、标签、公开页开关，以及支付方式的 logoWide、order）必须给具体值，null 先判 invalid
  */
 const NULLABLE = {
-  sub: ['icon', 'url', 'manageUrl', 'methodId', 'region', 'remindDays', 'account', 'notes', 'expires', 'trialEnd', 'chargeLeadDays', 'cancelLeadDays'],
-  method: ['color', 'region', 'notes', 'lowRunwayDays', 'brand', 'logo', 'bank', 'network', 'phone', 'url', 'balanceExpires'],
+  sub: [
+    'icon',
+    'url',
+    'manageUrl',
+    'methodId',
+    'viaMethodId',
+    'fundingMethodId',
+    'region',
+    'remindDays',
+    'account',
+    'notes',
+    'expires',
+    'trialEnd',
+    'chargeLeadDays',
+    'cancelLeadDays',
+  ],
+  method: [
+    'color',
+    'region',
+    'notes',
+    'lowRunwayDays',
+    'brand',
+    'logo',
+    'bank',
+    'network',
+    'phone',
+    'url',
+    'balanceExpires',
+    'parentId',
+    'poolRole',
+    'defaultFundingId',
+    'balanceShortfallMode',
+  ],
 } as const;
 
 /** 没有存值时的等效值：续费提前天数缺省即 0（billing.ts 的 ?? 0），补丁比较与清空都按它 */
@@ -186,6 +239,15 @@ function sameOrConflict(cur: Record<string, unknown>, frozen: Record<string, unk
   for (const [k, v] of Object.entries(frozen))
     if (v !== undefined && norm(cur[k]) !== norm(v)) return reject('id_conflict', `${k}: server=${norm(cur[k])} op=${norm(v)}`);
   return OK;
+}
+
+/**
+ * 顶层的支付路由存的是最后安排的那一条，可能要到以后才生效；update_subscription 改的是 at.date 那天生效的。
+ * 核对也按那一天，否则会拿以后那张卡通过检查、改掉现在这张
+ */
+function withRouteInEffect(doc: Record<string, unknown>, today: string): Record<string, unknown> {
+  const { methodId, viaMethodId, fundingMethodId } = toEditForm(doc as unknown as Subscription, today);
+  return { ...doc, methodId, viaMethodId, fundingMethodId };
 }
 
 /** 补丁：当前 = from 应用；当前 = to 已达成跳过；都不等 field_changed */
@@ -308,6 +370,8 @@ export class SyncExec {
           cycle: cyc ? { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) } : undefined,
           start: a.start ?? today,
           methodId: given(a, 'method'),
+          viaMethodId: given(a, 'via_method'),
+          fundingMethodId: given(a, 'funding_method'),
         });
       }
     }
@@ -322,6 +386,10 @@ export class SyncExec {
           currency: set.currency,
           balance,
           balanceAsOf: balance === undefined ? undefined : balance === null ? null : (set.balanceAsOf ?? today),
+          parentId: given(set, 'parentId'),
+          poolRole: given(set, 'poolRole'),
+          defaultFundingId: given(set, 'defaultFundingId'),
+          balanceShortfallMode: given(set, 'balanceShortfallMode'),
         });
       }
     }
@@ -353,7 +421,10 @@ export class SyncExec {
     // 期望字段逐个比较目标当前值（sync-design 4.4）；成员、收款记录、代付实扣、读数另有专门规则
     if (op.expect && typeof op.expect === 'object' && !('hash' in op.expect)) {
       const fields = Object.entries(op.expect as Record<string, unknown>).filter(([k]) => !SPECIAL_EXPECT.has(k));
-      const cur = doc ?? (target?.kind === 'kv' ? ((this.current(op.target!) as Record<string, unknown> | undefined) ?? {}) : undefined);
+      // 冻结了整份安排（阶段与更换记录）时顶层字段就是设备看到的那一份，照存储值核对；否则按当天生效的路由核对
+      const scheduled = 'phases' in op.expect && 'paymentHistory' in op.expect;
+      const stored = name === 'update_subscription' && doc && !scheduled ? withRouteInEffect(doc, today) : doc;
+      const cur = stored ?? (target?.kind === 'kv' ? ((this.current(op.target!) as Record<string, unknown> | undefined) ?? {}) : undefined);
       if (fields.length && !cur) return reject('target_deleted', op.target ?? '');
       for (const [k, v] of fields) if (norm(cur![k]) !== norm(v)) return reject('expect_failed', `${k}: server=${norm(cur![k])} expect=${norm(v)}`);
       const inner = this.checkInner(name, a, op.expect as Record<string, unknown>, doc);
@@ -549,7 +620,7 @@ export class SyncExec {
     }
     const cur = k.kind === 'kv' ? this.settings() : (this.current(op.target!) as Record<string, unknown> | undefined);
     if (!cur) return reject('target_deleted', op.target!);
-    const checked = patchCheck(cur, op.fields, k.kind === 'sub' ? SUB_DEFAULTS : {});
+    const checked = patchCheck(k.kind === 'sub' ? withRouteInEffect(cur, today) : cur, op.fields, k.kind === 'sub' ? SUB_DEFAULTS : {});
     if ('err' in checked) return checked.err;
     const set = checked.set;
     if (!Object.keys(set).length) return OK;
@@ -593,7 +664,11 @@ export class SyncExec {
     }
     if (kind === 'method') {
       const pm = { ...(doc as PaymentMethod), id };
-      validateMethod(st, pm);
+      validateMethod(
+        st,
+        pm,
+        st.methods.find((x) => x.id === id),
+      );
       await this.store.saveLedgerEdit({ methods: [pm] });
       return OK;
     }
@@ -621,7 +696,7 @@ export class SyncExec {
       // 与网页 DELETE /api/methods/:id?clear 相同：引用清空为「未指定」
       const st = await this.store.loadState();
       const r = deleteMethodData(st, k.id, null);
-      await this.store.saveLedgerEdit({ settings: r.settings, subscriptions: r.subscriptions, methods: [] }, [k.id]);
+      await this.store.saveLedgerEdit({ settings: r.settings, subscriptions: r.subscriptions, methods: r.methods }, [k.id]);
       return OK;
     }
     return this.tool('update_payment_method', { action: 'delete', method: k.id, ...(op.into ? { migrate_to: op.into } : {}) }, today);
