@@ -24,11 +24,14 @@ import {
   chargeOverrideError,
   compactRouteHistory,
   defaultFundingError,
+  isWalletContainerKind,
   layerError,
   normalizeRoute,
   parentIdError,
   paymentRouteAt,
   resolveChargeRoute,
+  routeHops,
+  routeUsesMethod,
   sameRoute,
   subPocketsOf,
   type PaymentRoute,
@@ -177,13 +180,23 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
   if (into !== null) requireMigration(references, into);
   const target = into ?? undefined;
   const uses = (pays?: Payment[]) => pays?.some((x) => usesMethod(x, id));
+  const to = (m: string | undefined) => (m === id ? target : m);
   const usesHistory = (hist?: Subscription['paymentHistory']) => hist?.some((h) => h.methodId === id || h.viaMethodId === id || h.fundingMethodId === id);
+  const heir = target ? st.methods.find((m) => m.id === target) : undefined;
+  // 银行卡这类账户自己出钱：被删账户后面的来源（零钱等）不再接在它后面，路径到它为止
+  const heirPays = !!heir && !canHaveDefaultFunding(heir.parentId === id ? { ...heir, parentId: undefined } : heir);
+  /** 整条路径换掉这个账户；没经过它的原样返回 */
+  const swapRoute = (r: PaymentRoute): PaymentRoute => {
+    const swapped = normalizeRoute({ methodId: to(r.methodId), viaMethodId: to(r.viaMethodId), fundingMethodId: to(r.fundingMethodId) });
+    if (!heirPays || !routeUsesMethod(r, id)) return swapped;
+    const [methodId, ...behind] = routeHops(swapped);
+    if (methodId === target) return normalizeRoute({ methodId });
+    return behind[0] === target ? normalizeRoute({ methodId, fundingMethodId: target }) : swapped;
+  };
   const remapRoute = (r: { methodId?: string; viaMethodId?: string; fundingMethodId?: string }, phaseFallbackMethod?: string) => {
     const methodId = r.methodId === id ? target : r.methodId;
     const effMethod = methodId ?? phaseFallbackMethod;
-    const nextVia = r.viaMethodId === id ? target : r.viaMethodId;
-    const nextFunding = r.fundingMethodId === id ? target : r.fundingMethodId;
-    const clean = normalizeRoute({ methodId: effMethod, viaMethodId: nextVia, fundingMethodId: nextFunding });
+    const clean = r.methodId ? swapRoute(r) : normalizeRoute({ methodId: effMethod, viaMethodId: to(r.viaMethodId), fundingMethodId: to(r.fundingMethodId) });
     return {
       methodId,
       viaMethodId: clean.viaMethodId,
@@ -211,7 +224,6 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
     }
     return [...merged].map(([methodId, amount]) => ({ methodId, amount: Math.round(amount * 100) / 100 }));
   };
-  const to = (m: string | undefined) => (m === id ? target : m);
   /** 单笔付款：before、after 是它所在阶段迁移前后的样子。迁移后读回来的路径必须是原来那条换掉这张卡，不能落到阶段的默认来源上 */
   const move = (pays: Payment[] | undefined, before: RoutedSpan, after: RoutedSpan) =>
     pays?.map((x): Payment => {
@@ -239,7 +251,7 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
         return { ...moved, viaMethodId: rest.viaMethodId, fundingMethodId: rest.fundingMethodId };
       }
       const was = resolveChargeRoute(before, x.date, x);
-      const want = normalizeRoute({ methodId: to(was.methodId), viaMethodId: to(was.viaMethodId), fundingMethodId: to(was.fundingMethodId) });
+      const want = swapRoute(was);
       if (!usesMethod(x, id) && sameRoute(resolveChargeRoute(after, x.date, x), want)) return x;
       // 原来就写明由入口自己付的保留原样；其余写成最少的字段，不添多余的自指
       const own = !!x.methodId && x.fundingMethodId === x.methodId;
@@ -274,10 +286,16 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
   const targetObj = target ? surviving.find((m) => m.id === target) : undefined;
   for (const child of subPocketsOf(st.methods, id)) {
     const base = touchedMethods.get(child.id) ?? { ...child };
-    const nextParent = targetObj && !targetObj.parentId && targetObj.id !== child.id ? targetObj.id : undefined;
+    // 只有微信、支付宝这类钱包能装子余额；迁到银行卡时它们变成独立账户
+    const nextParent = targetObj && !targetObj.parentId && targetObj.id !== child.id && isWalletContainerKind(targetObj.kind) ? targetObj.id : undefined;
     if (nextParent) base.parentId = nextParent;
     else delete base.parentId;
     if (base.defaultFundingId && defaultFundingError(surviving, base)) delete base.defaultFundingId;
+    // 独立后自己就是出钱的账户，不能再带「平时的来源」和「余额不够时怎么办」，否则以后每次保存都通不过校验
+    if (!canHaveDefaultFunding(base)) {
+      delete base.defaultFundingId;
+      delete base.balanceShortfallMode;
+    }
     touchedMethods.set(child.id, base);
   }
   return {

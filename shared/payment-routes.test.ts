@@ -342,6 +342,34 @@ test('换卡的生效日早于当前方案：从那天到今天都用新卡，�
   );
 });
 
+test('删掉钱包并迁到银行卡：卡自己出钱，零钱变成独立账户；迁到另一个钱包时零钱跟过去', () => {
+  const methods = [store('S'), wallet('W'), wallet('P', { parentId: 'W', poolRole: 'stored', balance: 100 }), card('V'), wallet('Z')];
+  const subs = [
+    sub({ methodId: 'W', fundingMethodId: 'P', payments: [{ date: '2026-02-15', amount: 20, methodId: 'S', viaMethodId: 'W', fundingMethodId: 'P' }] }),
+    sub({ id: 's2', methodId: 'S', viaMethodId: 'W', fundingMethodId: 'P' }),
+    sub({ id: 's3', methodId: 'P' }),
+  ];
+  const read = (into: string) => {
+    const r = deleteMethodData(ledger(methods, subs), 'W', into);
+    const [first] = r.subscriptions;
+    return {
+      parent: r.methods.find((m) => m.id === 'P')?.parentId,
+      routes: r.subscriptions.map((s) => at(s, TODAY)),
+      paid: hops(resolveChargeRoute(first, '2026-02-15', first.payments![0])),
+    };
+  };
+  assert.deepEqual(read('V'), { parent: undefined, routes: ['V', 'S>V'], paid: 'S>V' });
+  assert.deepEqual(read('Z'), { parent: 'Z', routes: ['Z>P', 'S>Z>P'], paid: 'S>Z>P' });
+});
+
+test('删掉钱包后独立出来的预付余额仍能通过校验，之后还能充值和排序', () => {
+  const pocket = card('P', { kind: 'prepaid', parentId: 'W', poolRole: 'stored', balanceShortfallMode: 'whole', defaultFundingId: 'A' });
+  const st = ledger([wallet('W'), pocket, card('A')], []);
+  const [left] = deleteMethodData(st, 'W', null).methods;
+  assert.deepEqual([left.parentId, left.balanceShortfallMode, left.defaultFundingId], [undefined, undefined, undefined]);
+  assert.doesNotThrow(() => validateMethod({ ...st, methods: [left, card('A')] }, { ...left, balance: 5 }, left));
+});
+
 test('change_plan 编辑当前方案的支付方式：改今天在用的那张，已预约的更换不动', async () => {
   const planned = changePaymentRoute(sub(), '2026-06-01', { methodId: 'B' }, TODAY);
   const db = memory([card('A'), card('B'), card('C')], [planned]);
