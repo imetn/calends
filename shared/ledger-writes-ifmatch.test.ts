@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
+import { moveBalanceToPocket } from './pocket-balance.ts';
+import { DEFAULT_SETTINGS, type AppState, type PaymentMethod, type Subscription } from './types.ts';
 import { FALLBACK_FX } from './billing.ts';
 
 registerHooks({
@@ -214,4 +215,22 @@ test('reordering accounts is one atomic request, so its own writes cannot confli
   assert.equal(h.sent.length, 1);
   assert.equal(h.sent[0].path, '/api/subscriptions/batch');
   assert.deepEqual(h.sent[0].body, { subscriptions: [], methods: h.state.methods });
+});
+
+test('只有账户、没有订阅要改时也真的发出保存：给没有订阅在扣的钱包新建零钱，余额要一起搬过去', async () => {
+  const wallet: PaymentMethod = { id: 'W', name: '虚构钱包', kind: 'wechat', currency: 'CNY', balance: 100, balanceAsOf: '2026-01-01' };
+  const h = harness([]);
+  h.state = { ...h.state, methods: [wallet] };
+  const pocket: PaymentMethod = { ...wallet, id: 'P', name: '零钱', parentId: 'W', poolRole: 'stored' };
+  const edit = moveBalanceToPocket(h.state, pocket, '2026-02-01');
+  assert.deepEqual(edit.subscriptions, []);
+  await h.w.saveSubsBatch(edit.subscriptions, { methods: edit.methods });
+  assert.deepEqual(
+    h.sent.map((x) => [x.path, (x.body.methods as PaymentMethod[]).map((m) => [m.id, m.balance ?? null])]),
+    [['/api/subscriptions/batch', edit.methods.map((m) => [m.id, m.balance ?? null])]],
+  );
+  assert.deepEqual(Object.fromEntries(h.state.methods.map((m) => [m.id, m.balance])), { W: undefined, P: 100 });
+  // 两样都没有时仍然什么都不发
+  await h.w.saveSubsBatch([], {});
+  assert.equal(h.sent.length, 1);
 });

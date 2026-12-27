@@ -73,7 +73,8 @@ export function createLedgerWrites(
     nextList: Subscription[],
     opts: { methods?: PaymentMethod[]; pluginEntities?: PluginEntities; pluginTarget?: string; preview?: { expectedRev: number; expectedDay: string } } = {},
   ) {
-    if (!nextList.length) return Promise.resolve({ subscriptions: [] as Subscription[], methods: [] as PaymentMethod[] });
+    // 只有账户要保存时订阅可以是空的（给钱包新建零钱、调整账户顺序）
+    if (!nextList.length && !opts.methods?.length) return Promise.resolve({ subscriptions: [] as Subscription[], methods: [] as PaymentMethod[] });
     setTimeout(() => void syncFx(), 500);
     const st = getState();
     const prepared = nextList.map((next) =>
