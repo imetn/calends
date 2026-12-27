@@ -467,6 +467,17 @@ test('运行时：静态资源的缓存、压缩与单页回退', async () => {
   assert.match(gunzipSync(asset.raw).toString(), /^console\.log\(1\);/);
   assert.equal((await send(run.port, { path: '/assets/app-abc123.js' })).headers['content-encoding'], undefined);
 
+  // 图标、字体可以在 CDN 节点和浏览器里存着；文件不存在时回的是首页，不能当图标存
+  const { createAssets } = await import('../docker/assets.mjs');
+  mkdirSync(join(root, 'icon-dist', 'brands'), { recursive: true });
+  writeFileSync(join(root, 'icon-dist', 'index.html'), '<title>calends</title>');
+  writeFileSync(join(root, 'icon-dist', 'sw.js'), '');
+  writeFileSync(join(root, 'icon-dist', 'brands', 'a.svg'), '<svg/>');
+  const cacheOf = async (path) => (await createAssets(join(root, 'icon-dist')).fetch(new Request(`http://x${path}`))).headers.get('cache-control');
+  assert.equal(await cacheOf('/brands/a.svg'), 'public, max-age=86400, stale-while-revalidate=604800');
+  assert.equal(await cacheOf('/brands/missing.svg'), 'public, max-age=0, must-revalidate');
+  assert.equal(await cacheOf('/sw.js'), 'public, max-age=0, must-revalidate');
+
   const page = await send(run.port, { path: '/overview' });
   assert.equal(page.status, 200);
   assert.match(page.text(), /<title>calends/);
