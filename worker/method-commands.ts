@@ -222,8 +222,9 @@ export async function executeCommand(
   }
   const head = op.name === 'top_up@1' ? currentTip(store, links, cur) : undefined;
   if (op.name === 'top_up@1' && links.length && !head) {
-    // A newer explicit calibration from a legacy client starts another chain.
-    if (links.some((l) => l.point.effectiveDate === cur.balanceAsOf)) return conflict();
+    // Only conflict when cur still matches a checkpoint anchor yet the tip chain is broken/ambiguous;
+    // a newer explicit calibration supersedes the old chain.
+    if (links.some((l) => sameCalibration(l.point.nextAnchor, cur))) return conflict();
     clear(store, links);
   }
   await store.saveLedgerEdit({ methods: [next] });

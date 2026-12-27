@@ -821,13 +821,18 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     if (method === 'PUT') {
       const pm = (await readJson(req)) as PaymentMethod;
       if (pm?.id !== m[1] || !pm.name?.trim()) return bad(t('server.invalidMethod'));
-      const error = methodError(
-        await getFx(env),
-        (await loadMethods(env)).find((x) => x.id === pm.id),
-        pm,
-      );
+      const prevMethod = (await loadMethods(env)).find((x) => x.id === pm.id);
+      const error = methodError(await getFx(env), prevMethod, pm);
       if (error) return bad(error);
-      const rev = await upsert(env, 'methods', pm.id, pm);
+      const extraStmts =
+        prevMethod && (prevMethod.currency !== pm.currency || prevMethod.balance !== pm.balance || prevMethod.balanceAsOf !== pm.balanceAsOf)
+          ? [
+              env.DB.prepare(
+                "UPDATE ledger_command_receipts SET checkpoint_json = NULL WHERE checkpoint_json IS NOT NULL AND json_extract(checkpoint_json, '$.methodId') = ?1",
+              ).bind(pm.id),
+            ]
+          : undefined;
+      const rev = await upsert(env, 'methods', pm.id, pm, undefined, extraStmts);
       return json(pm, 200, rev);
     }
     // 删卡：与 MCP update_payment_method action=delete 同一套引用处理（订阅、阶段、单笔、拆分来源、默认支付方式）。
@@ -952,7 +957,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     const body = (await readJson(req)) as { subscriptions?: Subscription[]; methods?: PaymentMethod[]; mode?: 'merge' | 'replace'; client?: unknown };
     let client;
     try {
-      client = parseCapabilities(body.client);
+      client = body.client === undefined ? SERVER_CAPABILITIES : parseCapabilities(body.client);
     } catch {
       return bad('invalid_capabilities');
     }

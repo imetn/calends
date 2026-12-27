@@ -410,3 +410,77 @@ test('missing FX refuses a credit while history keeps the calibrated anchor', as
   assert.deepEqual(await f.push({ ...history, args: { ...history.args, balanceExpires: null } }), []);
   assert.equal(await balanceAnchorHash(await f.method()), await balanceAnchorHash(m));
 });
+
+test('same-day manual balance edits via replace and web PUT retire stale chains so later credit succeeds', async () => {
+  const f = await fixture();
+  assert.deepEqual(await f.push(await f.top('c1')), []);
+  assert.equal((await f.method()).balance, 120);
+  const afterTop = await f.method();
+  assert.deepEqual(
+    await f.push({ name: 'replace@1', target, expect: { hash: await contentHash(afterTop) }, doc: { ...afterTop, balance: 50, balanceAsOf: date } }),
+    [],
+  );
+  assert.equal((await f.method()).balance, 50);
+  assert.deepEqual(await f.push(await f.top('c2')), []);
+  assert.equal((await f.method()).balance, 70);
+
+  await f.env.DB.prepare('INSERT INTO sessions(token_hash, expires_at) VALUES (?,?)')
+    .bind(await sha256('fictional-put'), Date.now() + 60000)
+    .run();
+  const putRes = await worker.fetch(
+    new Request('https://example.test/api/methods/w', {
+      method: 'PUT',
+      headers: { origin: 'https://example.test', 'content-type': 'application/json', cookie: 'sid=fictional-put' },
+      body: JSON.stringify({ ...(await f.method()), balance: 30, balanceAsOf: date }),
+    }),
+    f.env,
+  );
+  assert.equal(putRes.status, 200);
+  assert.equal(await f.env.DB.prepare('SELECT COUNT(*) AS n FROM ledger_command_receipts WHERE checkpoint_json IS NOT NULL').first('n'), 0);
+  assert.deepEqual(await f.push(await f.top('c3')), []);
+  assert.equal((await f.method()).balance, 50);
+});
+
+test('web POST /api/import defaults omitted client to server capabilities and rejects malformed client', async () => {
+  const f = await fixture();
+  await f.env.DB.prepare('INSERT INTO sessions(token_hash, expires_at) VALUES (?,?)')
+    .bind(await sha256('fictional-imp'), Date.now() + 60000)
+    .run();
+  const postImport = (body: object) =>
+    worker.fetch(
+      new Request('https://example.test/api/import', {
+        method: 'POST',
+        headers: { origin: 'https://example.test', 'content-type': 'application/json', cookie: 'sid=fictional-imp' },
+        body: JSON.stringify(body),
+      }),
+      f.env,
+    );
+  assert.equal((await postImport({ subscriptions: [sub], methods: [wallet], mode: 'replace' })).status, 200);
+  const bad = await postImport({ subscriptions: [sub], methods: [wallet], mode: 'replace', client: 'invalid' });
+  assert.equal(bad.status, 400);
+  assert.equal((await postImport({ subscriptions: [sub], methods: [wallet], mode: 'replace', client: EMPTY_CAPABILITIES })).status, 200);
+});
+
+test('intents omitting op.target cannot delete objects with hidden financial fields', async () => {
+  const subPolicy = [...ctx.policy, { kind: 'sub', capability: 'sub.meta.v2', field: 'hiddenCost', financial: true } as const];
+  const hiddenMethod = { ...wallet, fees: { fixed: 2 } };
+  const hiddenSub = { ...sub, methodId: undefined, hiddenCost: { value: 3 } };
+  const f = await fixture(hiddenMethod, [hiddenSub]);
+  const store = new BatchStore(await f.env.DB.batch(batchReadStmts(f.env)));
+  const exec = new SyncExec(f.env, store, { capabilities: EMPTY_CAPABILITIES, view: 'ledger.v1', policy: subPolicy });
+  const sp1 = store.savepoint();
+  const r1 = await exec.run({ name: 'update_payment_method@1', at, args: { action: 'delete', method: 'w' } });
+  assert.equal(r1.ok, false);
+  assert.equal(r1.code, 'invalid');
+  assert.match(r1.detail, /lossy_write/);
+  store.rollback(sp1);
+  assert.ok(store.raw('methods', 'w'));
+
+  const sp2 = store.savepoint();
+  const r2 = await exec.run({ name: 'delete_subscription@1', at, args: { subscription: 's' } });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 'invalid');
+  assert.match(r2.detail, /lossy_write/);
+  store.rollback(sp2);
+  assert.ok(store.raw('subscriptions', 's'));
+});

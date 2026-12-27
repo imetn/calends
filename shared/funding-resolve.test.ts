@@ -132,3 +132,18 @@ test('bookBalance is the runway balance, including incomplete totals and expiry'
     assert.deepEqual(bookBalance(state, m, today), { current: runway.current, partial: runway.partial.current, asOf: today, expires: m.balanceExpires });
   }
 });
+
+test('three-way split funding with missing FX conserves exact unconverted total', () => {
+  const c: Charge = {
+    ...charge,
+    currency: 'ZZZ',
+    amount: 3,
+    funding: [
+      { methodId: 'a', amount: 1 },
+      { methodId: 'b', amount: 1 },
+      { methodId: 'c', amount: 1 },
+    ],
+  };
+  const rows = resolveChargeFunding(st, c, gross);
+  assert.deepEqual(sumTotals(rows.map((r) => r.total)), chargeTotal(st, c));
+});

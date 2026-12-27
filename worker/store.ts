@@ -66,7 +66,7 @@ export async function mutate(env: Env, stmts: D1PreparedStatement[], expectedRev
     if (g && isConflictError(err)) throw new WriteConflict();
     if (expectedRev != null && /UNIQUE|PRIMARY KEY|constraint/i.test(String((err as { message?: unknown })?.message ?? err))) {
       const current = await getRev(env).catch(() => expectedRev);
-      if (current !== expectedRev) throw new RevConflictError();
+      if (current !== expectedRev || isConflictError(err)) throw new RevConflictError();
     }
     throw err;
   }

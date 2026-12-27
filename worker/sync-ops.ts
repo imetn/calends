@@ -262,6 +262,32 @@ function patchCheck(
   return { set };
 }
 
+const SUB_TARGET_INTENTS = new Set([
+  'update_subscription',
+  'change_price',
+  'change_plan',
+  'set_status',
+  'record_payment',
+  'delete_payment',
+  'record_transfer',
+  'set_meters',
+  'add_readings',
+  'delete_subscription',
+  'set_share',
+  'save_share_member',
+  'remove_share_member',
+  'record_receivable',
+  'set_proxy',
+]);
+
+function effectiveTarget(base: string, op: SyncOp): string | undefined {
+  if (op.target) return op.target;
+  const a = op.args;
+  if (base === 'update_payment_method' && typeof a?.method === 'string') return `method/${a.method}`;
+  if (SUB_TARGET_INTENTS.has(base) && typeof a?.subscription === 'string') return `sub/${a.subscription}`;
+  return undefined;
+}
+
 /** 文档去掉服务器盖的时间戳后再比较（两端各自盖） */
 const withoutStamp = (d: unknown) => (d && typeof d === 'object' && !Array.isArray(d) ? { ...(d as Record<string, unknown>), updatedAt: undefined } : d);
 
@@ -357,14 +383,15 @@ export class SyncExec {
         base !== 'noop' && base !== 'import_ledger' && [...this.store.receipts.values()].some((r) => r.generation === this.generation && r.checkpoint_json)
           ? await this.store.loadState()
           : undefined;
-      const original = op.target && this.projection.policy?.length ? this.canonical(op.target) : undefined;
+      const targetKey = effectiveTarget(base, op);
+      const original = targetKey && this.projection.policy?.length ? this.canonical(targetKey) : undefined;
       const r = await this.dispatch(base, op, today!);
       if (!r.ok) return r;
-      if (original && op.target) {
-        const lifted = liftWrite(op.target, original, this.current(op.target), this.projection);
+      if (original && targetKey) {
+        const lifted = liftWrite(targetKey, original, this.current(targetKey) ?? null, this.projection);
         if (!lifted.ok) return lossy();
-        const k = splitKey(op.target)!;
-        if (lifted.doc && (k.kind === 'method' || k.kind === 'sub') && norm(lifted.doc) !== norm(this.canonical(op.target))) {
+        const k = splitKey(targetKey)!;
+        if (lifted.doc && (k.kind === 'method' || k.kind === 'sub') && norm(lifted.doc) !== norm(this.canonical(targetKey))) {
           this.store.apply({
             upserts: [{ table: k.kind === 'method' ? 'methods' : 'subscriptions', id: k.id, data: JSON.stringify(lifted.doc) }],
             deletes: [],

@@ -30,10 +30,16 @@ export function resolveChargeFunding(
     const recorded = part.paidOn || part.funding?.length || part.methodId || part.settled || charge.sub.payments?.some((p) => p.date === part.date);
     const total = scaleTotal(chargeTotal(state, part, currency), factor);
     let allocated = 0;
+    const allocatedUnconverted: Record<string, number> = {};
     return sources.map(({ methodId, share }, index): FundingAllocation => {
       const last = index === sources.length - 1;
       const split = scaleTotal(total, share);
-      if (last) split.value = total.value - allocated;
+      if (last) {
+        split.value = total.value - allocated;
+        split.unconverted = Object.fromEntries(Object.entries(total.unconverted).map(([c, v]) => [c, v - (allocatedUnconverted[c] ?? 0)]));
+      } else {
+        for (const [c, v] of Object.entries(split.unconverted)) allocatedUnconverted[c] = (allocatedUnconverted[c] ?? 0) + v;
+      }
       allocated += split.value;
       return {
         methodId: methodId || null,
