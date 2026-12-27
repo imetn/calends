@@ -41,6 +41,7 @@ export const PREF_KEYS = [
   'files-sort',
   'files-dir',
   'apps-dock',
+  'wallet-view',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 

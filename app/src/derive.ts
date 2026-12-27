@@ -59,6 +59,9 @@ export const KIND_LABEL: Record<MethodKind, string> = {
   get paypal() {
     return t('list.kind.paypal');
   },
+  get applepay() {
+    return t('list.kind.applepay');
+  },
   get appstore() {
     return t('list.kind.appstore');
   },
@@ -89,6 +92,7 @@ export const KIND_BG: Record<MethodKind, string> = {
   alipay: '#1677ff',
   wechat: '#07c160',
   paypal: '#003087',
+  applepay: 'linear-gradient(135deg,#1d1d21,#0a0a0c)',
   appstore: 'linear-gradient(135deg,#fbfbfd,#e4e4e8)',
   googleplay: '#ffffff',
   giftcard: 'linear-gradient(135deg,#f08a4b,#d4532b)',
@@ -139,6 +143,17 @@ export function paletteColor(value: string | undefined, fallback = 'var(--c9)'):
   return fallback;
 }
 
+/** 自定义卡面浅到白字看不清（对比度不到 2.2）：改用深色字。渐变按各色平均；认不出的写法当深色处理 */
+export function paleSurface(color: string | undefined): boolean {
+  const stops = color?.match(/#(?:[\da-f]{6}|[\da-f]{3})\b/gi);
+  if (!stops) return false;
+  const light = stops.map((hex) => {
+    const [r, g, b] = rgb(hex.slice(1)).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  });
+  return 1.05 / (light.reduce((a, b) => a + b, 0) / light.length + 0.05) < 2.2;
+}
+
 /**
  * 平台品牌：这几类支付方式本身就是一个平台，选了类型就自动用它的 logo。
  * 其余的（银行卡从银行列表选；加密卡、商家余额、运营商等）由用户自己设 logo，不在代码里写死某一家。
@@ -153,6 +168,7 @@ interface Brand {
 }
 export const BRANDS: Brand[] = [
   { key: 'appstore', name: 'App Store', logo: base(METHOD_BRAND_LOGO.appstore!), kinds: ['appstore'] },
+  { key: 'applepay', name: 'Apple Pay', logo: base(METHOD_BRAND_LOGO.applepay!), kinds: ['applepay'], onColor: true },
   { key: 'googleplay', name: 'Google Play', logo: base(METHOD_BRAND_LOGO.googleplay!), kinds: ['googleplay'] },
   { key: 'paypal', name: 'PayPal', logo: base(METHOD_BRAND_LOGO.paypal!), kinds: ['paypal'], onColor: true },
   {

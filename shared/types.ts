@@ -35,6 +35,10 @@ export interface Payment {
   settled?: { amount: number; currency: string };
   /** 这一笔单独用的支付方式；缺省为所属阶段的支付方式（偶尔换卡扣了一次时填） */
   methodId?: string;
+  /** 三跳扣款链路中的中间转发通道（如 国区 App Store → 微信支付 → 招行卡 中的微信支付）；需与 methodId、fundingMethodId 同时存在 */
+  viaMethodId?: string;
+  /** 当 methodId 为中间通道（App Store / Apple Pay / 微信 / PayPal 等）时，这一笔实际扣款的最终资金来源；缺省随阶段路由 */
+  fundingMethodId?: string;
   /** 资金拆分：一笔订单由多个来源合付（PayPal 168.05 + 余额 10.75）；金额为订阅币种，合计等于 amount；有它时不填 methodId */
   funding?: FundingPart[];
   /** 提前续费结清的那一期原到期日：下次扣款日因此顺延一期，删除这笔时据此恢复；记账时自动写入 */
@@ -99,6 +103,15 @@ export interface PricePoint {
   /** 自该日起生效 */
   from: string;
   amount: number;
+}
+
+/** 支付路由变更点：像 priceHistory 一样记录某日起换绑卡或换扣款方式，确保历史扣款统计不被改乱 */
+export interface PaymentRoutePoint {
+  /** 自该日起生效（含当天）YYYY-MM-DD */
+  from: string;
+  methodId?: string;
+  viaMethodId?: string;
+  fundingMethodId?: string;
 }
 
 export interface MemberFeePoint {
@@ -360,6 +373,12 @@ export interface Phase extends RenewalRules {
   /** 付费方式：缺省为先付费；postpaid 为后付费，每期结束时按刚用完的那一期出账单 */
   billing?: 'postpaid';
   methodId?: string;
+  /** 三跳扣款链路中的中间转发通道（如 国区 App Store → 微信支付 → 零钱通/招行卡 中的微信支付） */
+  viaMethodId?: string;
+  /** 当 methodId 为中间通道（App Store / Apple Pay / 微信 / PayPal 等）时，实际兜底或扣款的最终资金来源 */
+  fundingMethodId?: string;
+  /** 支付路由按生效日历史：换绑资金卡时按日期切分，不拆阶段、不改乱历史统计 */
+  paymentHistory?: PaymentRoutePoint[];
   region?: string;
   priceHistory?: PricePoint[];
   intro?: { price: number; until: string };
@@ -411,6 +430,12 @@ export interface Subscription extends RenewalRules {
   /** 已结束的暂停：from（暂停日）起、to（恢复日）前不推算扣款；实际扣款记录不受影响 */
   pauses?: Array<{ from: string; to: string }>;
   methodId?: string;
+  /** 三跳扣款链路中的中间转发通道；有阶段时镜像最后一个阶段 */
+  viaMethodId?: string;
+  /** 当 methodId 为中间通道时，实际兜底或扣款的最终资金来源；有阶段时镜像最后一个阶段 */
+  fundingMethodId?: string;
+  /** 支付路由按生效日历史；无阶段时存在顶层，有阶段时存在各阶段里 */
+  paymentHistory?: PaymentRoutePoint[];
   /** App Store 区域等，例如 TR、NG */
   region?: string;
   share?: Share;
@@ -466,8 +491,9 @@ export type MethodKind =
   | 'alipay'
   | 'wechat'
   | 'paypal'
-  | 'appstore' // App Store 余额 / 礼品卡
-  | 'googleplay' // Google Play 余额
+  | 'applepay' // Apple Pay 纯扣款通道，背后刷绑定的卡
+  | 'appstore' // App Store 账号（可有礼品卡余额，也可绑卡）
+  | 'googleplay' // Google Play 账号（可有余额，也可绑卡）
   | 'giftcard'
   | 'prepaid' // 商家账户余额：先充值，扣费从余额里走（如 Uzuma）
   | 'phone' // 手机话费余额，如 SMART Load
@@ -475,6 +501,9 @@ export type MethodKind =
   | 'other';
 
 export type CardNetwork = 'visa' | 'mastercard' | 'unionpay' | 'jcb' | 'american-express' | 'discover' | 'diners' | 'maestro';
+
+/** 资金池性质：'stored' 储值/生息余额池（参与余额续航预警）；'credit' 信用/后付额度池（只计月账单压力，不算余额耗尽） */
+export type PoolRole = 'stored' | 'credit';
 
 export interface PaymentMethod {
   id: string;
@@ -512,6 +541,29 @@ export interface PaymentMethod {
   url?: string;
   /** 充值记录：充进多少（账户币种），以及实际花了多少（如买礼品卡的人民币成本） */
   topUps?: TopUp[];
+  /**
+   * 归属母钱包 ID（表达「内部子资金池」归属，如 微信零钱 / 零钱通 / 分付 归属微信支付，支付宝余额 / 余额宝 / 花呗 归属支付宝）。
+   * 外部独立银行卡与虚拟卡不设此字段；仅允许 1 层嵌套；公开页不下发。
+   */
+  parentId?: string;
+  /**
+   * 资金池角色（缺省按 kind 推导：credit 视为 'credit'，其余可持余额类型为 'stored'）。
+   * 用于区分储值余额池（如零钱、零钱通、余额宝）与信用额度池（如花呗、分付）；公开页不下发。
+   */
+  poolRole?: PoolRole;
+  /**
+   * 通道或子池的默认下一跳资金来源：
+   * - 顶层通道（App Store / 微信 / 支付宝等）用于新建订阅预填与自有余额溢出兜底；
+   * - 钱包子资金池（如零钱 → 零钱通 → 银行卡）用于余额不足时的瀑布流顺延兜底。
+   * 只能指向已存在的支付方式，不能指自己、不能指回母钱包、不能成环；公开页不下发。
+   */
+  defaultFundingId?: string;
+  /**
+   * 自有余额不足时的扣款策略（同时设有余额与下一跳兜底源时生效）：
+   * 缺省 / 'split' 先扣光余额、差额转下一跳（App Store / PayPal 常见）；
+   * 'whole' 余额不足该笔时余额不动、整笔金额走下一跳（微信零钱 / 支付宝余额免密常见）。
+   */
+  balanceShortfallMode?: 'split' | 'whole';
 }
 
 export interface TopUp {
@@ -648,6 +700,34 @@ export interface AppState {
 }
 
 export const BALANCE_KINDS: MethodKind[] = ['appstore', 'googleplay', 'giftcard', 'prepaid', 'phone', 'paypal', 'alipay', 'wechat', 'crypto'];
+
+/**
+ * 账户的三层：钱只会从低层流向高层，再到订阅。
+ * - fund 资金账户：钱真正存放的地方，前面没有别的账户（银行卡、虚拟卡、加密货币、礼品卡、话费）；
+ * - wallet 支付钱包：可以有自己的余额，也可以绑资金账户（微信支付、支付宝、PayPal、Apple Pay）；
+ * - store 商城账户：可以有自己的余额，也可以绑支付钱包或资金账户（App Store、Google Play）。
+ * 层级完全由类型决定，不另存字段，旧账本不用迁移。
+ */
+export type MethodLayer = 'fund' | 'wallet' | 'store';
+export const METHOD_LAYERS: MethodLayer[] = ['fund', 'wallet', 'store'];
+export const KIND_LAYER: Record<MethodKind, MethodLayer> = {
+  debit: 'fund',
+  credit: 'fund',
+  prepaid: 'fund',
+  crypto: 'fund',
+  giftcard: 'fund',
+  phone: 'fund',
+  other: 'fund',
+  wechat: 'wallet',
+  alipay: 'wallet',
+  paypal: 'wallet',
+  applepay: 'wallet',
+  appstore: 'store',
+  googleplay: 'store',
+};
+
+/** 内置多资金池的超级钱包类型：编辑器提供一键创建子资金池快捷预设（零钱/零钱通/分付、余额/余额宝/花呗、多币种余额/信用等） */
+export const WALLET_CONTAINER_KINDS: MethodKind[] = ['wechat', 'alipay', 'paypal'];
 
 /** 头像地址：没设置时用产品图标 */
 export const avatarOf = (s: Pick<Settings, 'avatar'>) => s.avatar || '/icons/logo.svg';
