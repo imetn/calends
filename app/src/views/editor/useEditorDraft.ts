@@ -66,7 +66,9 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
     setHistoryReset((n) => n + 1);
     setLinked(EMPTY_LINKED);
     const fresh =
-      isNew && !initialForm.bundle?.parentId ? toEditForm(newSub(today, state.settings.defaultMethodId, state.settings.baseCurrency), today) : initialForm;
+      isNew && !initialForm.bundle?.parentId
+        ? toEditForm(newSub(today, state.settings.defaultMethodId, state.settings.baseCurrency, state.methods), today)
+        : initialForm;
     setFRaw(fresh);
     setBasePrice(fresh.price);
     setStop(fresh.stop || fresh.end || ['cancelled', 'terminated'].includes(fresh.status) ? stopForm(fresh, today, state) : undefined);

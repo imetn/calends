@@ -30,13 +30,33 @@ import { EditorSchemaSection, usePluginEntities, type EntityFieldError } from '.
 import { applyChildLink, buildLinkedChildSub, unlinkChildSub, validateExistingChildLink } from './editor/linked.ts';
 
 export function Editor({ sub, state, today, onClose }: { sub: Subscription; state: AppState; today: string; onClose: () => void }) {
-  const { isNew, key, restored, priceValid, setPriceValid, historyReset, f, setF, up, stop, setStop, linked, setLinked, basePrice, dirty, close, reset } =
-    useEditorDraft({
-      sub,
-      state,
-      today,
-      onClose,
-    });
+  const {
+    isNew,
+    key,
+    initialForm,
+    restored,
+    priceValid,
+    setPriceValid,
+    historyReset,
+    f,
+    setF,
+    up,
+    stop,
+    setStop,
+    linked,
+    setLinked,
+    basePrice,
+    dirty,
+    close,
+    reset,
+  } = useEditorDraft({
+    sub,
+    state,
+    today,
+    onClose,
+  });
+  const [routeMode, setRouteMode] = useState<'from' | 'replace'>('from');
+  const [routeFrom, setRouteFrom] = useState<string>(today);
   const [aiReady, setAiReady] = useState<boolean | null>(cachedAssistantConfigured);
   useEffect(() => {
     if (!isNew) return;
@@ -86,7 +106,7 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
     if (!priceValid) return;
     let out: Subscription;
     try {
-      out = prepareEditorSave(sub, f, today, isNew, basePrice, stop, state.subscriptions);
+      out = prepareEditorSave(sub, f, today, isNew, basePrice, stop, state.subscriptions, { mode: routeMode, from: routeFrom });
     } catch (e) {
       await run(async () => {
         throw e;
@@ -196,7 +216,14 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
             </ConfirmButton>
           )}
           {dirty ? (
-            <button className="btn plain" onClick={reset}>
+            <button
+              className="btn plain"
+              onClick={() => {
+                reset();
+                setRouteMode('from');
+                setRouteFrom(today);
+              }}
+            >
               {isNew ? t('editor.clearForm') : t('editor.revert')}
             </button>
           ) : null}
@@ -260,6 +287,11 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
           setStop={setStop}
           linked={linked}
           setLinked={setLinked}
+          initialRoute={{ methodId: initialForm.methodId, viaMethodId: initialForm.viaMethodId, fundingMethodId: initialForm.fundingMethodId }}
+          routeMode={routeMode}
+          setRouteMode={setRouteMode}
+          routeFrom={routeFrom}
+          setRouteFrom={setRouteFrom}
           onIconBusy={setIconBusy}
           onStart={editStart}
           history={

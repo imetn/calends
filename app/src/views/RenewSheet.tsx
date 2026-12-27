@@ -4,9 +4,10 @@ import { cnDateFull, currencyDecimals, money } from '../../../shared/format.ts';
 import { settlementCurrencyOf } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { manualRenewPreview, renewManual, type ManualRenewInput } from '../../../shared/phases.ts';
+import { paymentRouteAt, pickEntry } from '../../../shared/payment-chain.ts';
 import type { Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from '../components/DatePicker.tsx';
-import { MethodPicker } from '../components/MethodPicker.tsx';
+import { MethodPicker, SourceField } from '../components/MethodPicker.tsx';
 import { CurrencySelect, Picker } from '../components/Picker.tsx';
 import { NoteInput, NumInput, Seg, Stepper, useSubmit } from '../components/inputs.tsx';
 import { Sheet } from '../components/overlays.tsx';
@@ -40,7 +41,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   };
   const [periods, setPeriods] = useState(defaultDuePeriods);
   const [customPaid, setCustomPaid] = useState<number | undefined>();
-  const [methodId, setMethodId] = useState<string | undefined>(cur.methodId);
+  const [route, setRoute] = useState(() => paymentRouteAt(cur, today));
   const [renewal, setRenewal] = useState<'manual' | 'auto'>('manual');
   const [settled, setSettled] = useState<number | undefined>();
   const [settledCcyOverride, setSettledCcy] = useState<string | undefined>();
@@ -49,8 +50,9 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   const lt = cycle.unit === 'lifetime';
   const preset = CYCLES.find(([, c]) => c.unit === cycle.unit && c.every === cycle.every)?.[0];
   const cycleKey = customCycle || !preset ? 'custom' : preset;
-  const settledCcy = settledCcyOverride ?? settlementCurrencyOf(state, methodId);
-  const cardCcy = state.methods.find((m) => m.id === methodId)?.currency;
+  const effectiveCardId = route.fundingMethodId ?? route.methodId;
+  const settledCcy = settledCcyOverride ?? settlementCurrencyOf(state, effectiveCardId);
+  const cardCcy = state.methods.find((m) => m.id === effectiveCardId)?.currency;
   const cross = !!cardCcy && cardCcy !== currency;
   const effectivePrice = price ?? 0;
 
@@ -62,7 +64,9 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
     currency,
     cycle,
     periods: lt ? 1 : periods,
-    methodId,
+    methodId: route.methodId,
+    viaMethodId: route.viaMethodId,
+    fundingMethodId: route.fundingMethodId,
     region: cur.region,
     renewal: lt ? 'auto' : renewal,
     ...(settled != null && cross ? { settled: { amount: settled, currency: settledCcy } } : {}),
@@ -221,8 +225,9 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
 
         <Group>
           <Cell label={t('editor.field.method')}>
-            <MethodPicker methods={state.methods} value={methodId} onChange={setMethodId} />
+            <MethodPicker methods={state.methods} value={route.methodId} onChange={(id) => setRoute(pickEntry(state.methods, route, id))} />
           </Cell>
+          <SourceField methods={state.methods} route={route} onChange={setRoute} />
           {cross && (
             <Cell label={t('proxy.table.charged')}>
               <span className="ed-amount">
