@@ -11874,6 +11874,12 @@ img.mm-flag {
 .vt-fly [style*='cal-month'] {
   view-transition-name: none !important;
 }
+/* 弹窗打开时整页会锁住滚动（html 上的 overflow: hidden）。Chrome 在锁着的时候做视图过渡，会按页面滚了多远裁掉固定定位的元素：
+   侧栏、遮罩和弹窗在动画期间整块消失，结束时再一下冒出来。飞的这一会儿先不锁，落定再锁上。
+   不用「让 :root 也参与过渡」来绕开：那样途中的点击全落在 html 上，会被当成点了弹窗外面而关掉它 */
+:root.vt-fly {
+  overflow: visible !important;
+}
 /* 飞的途中照样能点，不用等它落定 */
 .vt-fly::view-transition {
   pointer-events: none;

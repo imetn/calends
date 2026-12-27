@@ -48,3 +48,10 @@ test('飞行途中的临时类名不管弹窗的入场动画：飞完摘掉类�
   for (const [, selector, body] of rules) assert.doesNotMatch(body, /animation/, selector.trim());
   assert.match(css, /\.scrim\.over\.flown > \.sheet\s*\{\s*animation: none/);
 });
+
+test('页面滚下去之后点开弹窗：飞行途中不锁整页滚动，侧栏、遮罩和弹窗才不会被 Chrome 裁掉；整页也不参与过渡，途中的点击才落得到弹窗上', () => {
+  const css = readFileSync(new URL('../app/src/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const root = [...css.matchAll(/:root\.vt-fly\s*\{([^{}]*)\}/g)].map((x) => x[1]).join('');
+  assert.match(root, /overflow: visible !important/);
+  assert.doesNotMatch(root, /view-transition-name/);
+});
