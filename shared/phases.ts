@@ -36,6 +36,16 @@ import {
 } from './billing.ts';
 import { bundleView, isFreeBundlePhase } from './bundle.ts';
 import type { BundleLink, Cycle, Payment, Phase, PricePoint, Stop, Subscription, RenewalRules } from './types.ts';
+import {
+  appendRouteHistory,
+  compactRouteHistory,
+  normalizeRoute,
+  paymentRouteAt,
+  paymentRoutePoints,
+  replaceCurrentRoute,
+  sameRoute,
+  type PaymentRoute,
+} from './payment-chain.ts';
 import { t } from './i18n.ts';
 import { applyFields } from './ledger-edit.ts';
 import { currencyDecimals } from './format.ts';
@@ -46,6 +56,8 @@ export interface PlanChange extends RenewalRules {
   cycle: Cycle;
   billing?: 'postpaid';
   methodId?: string;
+  viaMethodId?: string;
+  fundingMethodId?: string;
   region?: string;
   note?: string;
   /** 只是计划，还没确定 */
@@ -72,6 +84,9 @@ function fromTop(s: Subscription, start: string): Phase {
     cycle: s.cycle,
     billing: s.billing,
     methodId: s.methodId,
+    viaMethodId: s.viaMethodId,
+    fundingMethodId: s.fundingMethodId,
+    paymentHistory: s.paymentHistory,
     region: s.region,
     priceHistory: s.priceHistory,
     intro: s.intro,
@@ -102,6 +117,9 @@ function phaseToTop(s: Subscription, p: Phase): Subscription {
     cycle: p.cycle,
     billing: p.billing,
     methodId: p.methodId,
+    viaMethodId: p.viaMethodId,
+    fundingMethodId: p.fundingMethodId,
+    paymentHistory: p.paymentHistory,
     region: p.region,
     priceHistory: p.priceHistory,
     intro: p.intro,
@@ -131,6 +149,9 @@ function phaseBase(sub: Subscription): Subscription {
     stop: undefined,
     billing: undefined,
     methodId: undefined,
+    viaMethodId: undefined,
+    fundingMethodId: undefined,
+    paymentHistory: undefined,
     region: undefined,
     priceHistory: undefined,
     intro: undefined,
@@ -158,6 +179,8 @@ function mirror(s: Subscription, phases: Phase[]): Subscription {
     cycle: last.cycle,
     billing: last.billing,
     methodId: last.methodId,
+    viaMethodId: last.viaMethodId,
+    fundingMethodId: last.fundingMethodId,
     region: last.region,
     renewal: last.renewal,
     chargeLeadDays: last.chargeLeadDays,
@@ -170,6 +193,7 @@ function mirror(s: Subscription, phases: Phase[]): Subscription {
     bundleAvail: undefined,
 
     priceHistory: undefined,
+    paymentHistory: undefined,
     // 首期优惠、赠送时长跟着最后一段走，编辑表单才能看到并修改；计费只读阶段，不会重复生效
     intro: last.intro,
     bonus: last.bonus,
@@ -213,7 +237,16 @@ export function switchPlan(s: Subscription, at: string, next: PlanChange, keepUn
   endBefore(phases, at, last);
   // 换套餐默认沿用原合同期；新周期比合同期还长时合同期失效
   const contract = next.contract ?? (last.contract && contractFits(last.contract.term, next.cycle) ? last.contract : undefined);
-  phases.push({ start: at, ...next, contract });
+  const lastRoute = paymentRouteAt(last, at);
+  const sameEntry = !!next.methodId && next.methodId === lastRoute.methodId;
+  const nextFunding = 'fundingMethodId' in next ? next.fundingMethodId : sameEntry ? lastRoute.fundingMethodId : undefined;
+  const nextVia = 'viaMethodId' in next ? next.viaMethodId : sameEntry && nextFunding === lastRoute.fundingMethodId ? lastRoute.viaMethodId : undefined;
+  const route = normalizeRoute({
+    methodId: next.methodId,
+    viaMethodId: nextVia,
+    fundingMethodId: nextFunding,
+  });
+  phases.push({ start: at, ...next, methodId: route.methodId, viaMethodId: route.viaMethodId, fundingMethodId: route.fundingMethodId, contract });
   return { ...mirror(s, phases), status: 'active', pausedAt: undefined };
 }
 
@@ -484,16 +517,24 @@ function editIndex(phases: Phase[], today: string): number {
 
 /** 打开编辑表单时，顶层字段换成当前阶段的，避免把未生效的计划阶段当成现在的样子 */
 export function toEditForm(s: Subscription, today: string): Subscription {
-  if (!s.phases?.length) return s;
+  if (!s.phases?.length) {
+    if (!s.paymentHistory?.length) return s;
+    const route = paymentRouteAt(s, today);
+    return { ...s, methodId: route.methodId, viaMethodId: route.viaMethodId, fundingMethodId: route.fundingMethodId };
+  }
   const phases = phasesOf(s);
   const p = phases[editIndex(phases, today)];
+  const route = paymentRouteAt(p, today);
   return {
     ...s,
     price: p.price,
     currency: p.currency,
     cycle: p.cycle,
     billing: p.billing,
-    methodId: p.methodId,
+    methodId: route.methodId,
+    viaMethodId: route.viaMethodId,
+    fundingMethodId: route.fundingMethodId,
+    paymentHistory: p.paymentHistory,
     region: p.region,
     renewal: p.renewal,
     chargeLeadDays: p.chargeLeadDays,
@@ -513,14 +554,35 @@ export function toEditForm(s: Subscription, today: string): Subscription {
  * （并行的旧段各有自己的结束日，没改结束日时不动它们；订阅的结束日对所有阶段封顶）
  */
 export function syncPhase(s: Subscription, today: string): Subscription {
-  if (!s.phases?.length) return s;
+  const preserveTopRoute = (
+    base: Pick<Phase, 'start' | 'methodId' | 'viaMethodId' | 'fundingMethodId' | 'paymentHistory'>,
+    form: Pick<Phase, 'methodId' | 'viaMethodId' | 'fundingMethodId'>,
+  ) => {
+    if (!base.paymentHistory?.length) return normalizeRoute({ methodId: form.methodId, viaMethodId: form.viaMethodId, fundingMethodId: form.fundingMethodId });
+    const latest = paymentRoutePoints(base).at(-1)!;
+    if (sameRoute({ methodId: form.methodId, viaMethodId: form.viaMethodId, fundingMethodId: form.fundingMethodId }, paymentRouteAt(base, today))) {
+      return { methodId: latest.methodId, viaMethodId: latest.viaMethodId, fundingMethodId: latest.fundingMethodId };
+    }
+    return normalizeRoute({ methodId: form.methodId, viaMethodId: form.viaMethodId, fundingMethodId: form.fundingMethodId });
+  };
+  if (!s.phases?.length) {
+    if (!s.paymentHistory?.length) return s;
+    const kept = preserveTopRoute(s, s);
+    if (sameRoute(kept, s)) return s;
+    return { ...s, methodId: kept.methodId, viaMethodId: kept.viaMethodId, fundingMethodId: kept.fundingMethodId };
+  }
   const phases = phasesOf(s);
-  Object.assign(phases[editIndex(phases, today)], {
+  const idx = editIndex(phases, today);
+  const kept = preserveTopRoute(phases[idx], s);
+  Object.assign(phases[idx], {
     price: s.price,
     currency: s.currency,
     cycle: s.cycle,
     billing: s.billing,
-    methodId: s.methodId,
+    methodId: kept.methodId,
+    viaMethodId: kept.viaMethodId,
+    fundingMethodId: kept.fundingMethodId,
+    paymentHistory: s.paymentHistory,
     region: s.region,
     renewal: s.renewal,
     chargeLeadDays: s.chargeLeadDays,
@@ -580,12 +642,19 @@ export function movePhaseStart(s: Subscription, start: string, nextStart: string
   const priceHistory = crossed
     ? [...hist, ...(hist.some((h) => h.from === nextStart) ? [] : [{ from: nextStart, amount: priceAt(v, nextStart) }])]
     : hist.map((h) => (h.from === start ? { ...h, from: nextStart } : h));
+  const rHist = p.paymentHistory ?? [];
+  const rCrossed = rHist.some((h) => h.from !== start && h.from > start && h.from <= nextStart);
+  const movedRouteHistory = rCrossed
+    ? [...rHist, ...(rHist.some((h) => h.from === nextStart) ? [] : [{ from: nextStart, ...paymentRouteAt(v, nextStart) }])]
+    : rHist.map((h) => (h.from === start ? { ...h, from: nextStart } : h));
+  const paymentHistory = p.paymentHistory ? compactRouteHistory(movedRouteHistory) : undefined;
   const shift = !!opts.shiftBilling;
   const payments = !shift && p.cycle.unit === 'lifetime' && !p.payments?.length ? [{ date: start, amount: priceAt(v, start) }] : p.payments;
   phases[i] = {
     ...p,
     start: nextStart,
     priceHistory: p.priceHistory ? priceHistory : undefined,
+    ...(p.paymentHistory ? { paymentHistory } : {}),
     payments,
     billingStart: shift ? undefined : (p.billingStart ?? start),
   };
@@ -926,6 +995,22 @@ function manualRollbackFor(view: Subscription, remaining: Payment[], target: Pay
   return undefined;
 }
 
+/** 改写一笔时没有带的来源键沿用原来那一笔的；带了拆分，或换了入口，就不再沿用原来的下游 */
+function keepSources(pay: Payment, target: Payment): Payment {
+  if (pay.funding?.length) return pay;
+  if (!('methodId' in pay) && !('funding' in pay) && target.funding?.length) return { ...pay, funding: target.funding };
+  const sameEntry = !('methodId' in pay) || pay.methodId === target.methodId;
+  const keepFunding = sameEntry && !('fundingMethodId' in pay) && target.fundingMethodId;
+  // 中间钱包跟着最终来源走：来源换了，原来的中间钱包就不一定还在这条路上
+  const keepVia = sameEntry && !('viaMethodId' in pay) && target.viaMethodId && (keepFunding || pay.fundingMethodId === target.fundingMethodId);
+  return {
+    ...pay,
+    ...(!('methodId' in pay) && target.methodId ? { methodId: target.methodId } : {}),
+    ...(keepFunding ? { fundingMethodId: target.fundingMethodId } : {}),
+    ...(keepVia ? { viaMethodId: target.viaMethodId } : {}),
+  };
+}
+
 /** 新增或修改一笔扣款记录；old 为原记录的日期与序号（修改时）；subs 为完整账本以正确跳过父订阅暂停期间的推算扣款 */
 export function savePayment(
   s: Subscription,
@@ -951,8 +1036,7 @@ export function savePayment(
     const target = list[old.index];
     if (!target) throw new Error(t('mcp.error.invalidTarget'));
     // 资金拆分同理：两个键都没带时沿用原来的拆分；带了拆分就不再沿用单独的支付方式
-    if (!('methodId' in pay) && !('funding' in pay) && target.funding?.length) pay = { ...pay, funding: target.funding };
-    else if (!('methodId' in pay) && !pay.funding?.length && target.methodId) pay = { ...pay, methodId: target.methodId };
+    pay = keepSources(pay, target);
     const kept = { ...phases[oi], payments: (phases[oi].payments ?? []).filter((x) => x !== target) };
     const origView = phaseView(phases, oi, s, subs);
     // 改金额、改支付方式，或日期仍早于到期日：仍结清原来那一期，留在原段；手动续订编辑正常续费时保留原期与 nextDue，改为退款/补差/失败时回退 nextDue
@@ -1007,20 +1091,169 @@ export function savePayment(
   return next;
 }
 
+/** 从 from 起变更覆盖 from 的阶段支付路由（入口 / 中间通道 / 最终资金池），写入 paymentHistory 保护历史统计 */
+export function changePaymentRoute(s: Subscription, from: string, next: PaymentRoute, today: string): Subscription {
+  if (!validDay(from)) throw new Error(t('mcp.error.notDate', { what: 'from' }));
+  if (!s.phases?.length) {
+    const updated = appendRouteHistory(s, from, next);
+    return {
+      ...s,
+      methodId: updated.methodId,
+      viaMethodId: updated.viaMethodId,
+      fundingMethodId: updated.fundingMethodId,
+      paymentHistory: updated.paymentHistory,
+    };
+  }
+  const phases = phasesOf(s);
+  const views = phaseSubs(s);
+  const matchIdx = views.findLastIndex((v) => v.start <= from && (!v.end || from <= v.end));
+  const idx = matchIdx >= 0 ? matchIdx : from < phases[0].start ? 0 : editIndex(phases, today);
+  const target = phases[idx];
+  const updated = appendRouteHistory(target, from, next);
+  phases[idx] = {
+    ...target,
+    methodId: updated.methodId,
+    viaMethodId: updated.viaMethodId,
+    fundingMethodId: updated.fundingMethodId,
+    paymentHistory: updated.paymentHistory,
+  };
+  return mirror(s, phases);
+}
+
+/** 修正当前生效阶段的支付路由（同步覆写 paymentHistory 中 today 生效的节点，不留矛盾历史） */
+export function replacePaymentRoute(s: Subscription, next: PaymentRoute, today: string): Subscription {
+  if (!s.phases?.length) {
+    const updated = replaceCurrentRoute(s, next, today);
+    return {
+      ...s,
+      methodId: updated.methodId,
+      viaMethodId: updated.viaMethodId,
+      fundingMethodId: updated.fundingMethodId,
+      paymentHistory: updated.paymentHistory,
+    };
+  }
+  const phases = phasesOf(s);
+  const idx = editIndex(phases, today);
+  const target = phases[idx];
+  const updated = replaceCurrentRoute(target, next, today);
+  phases[idx] = {
+    ...target,
+    methodId: updated.methodId,
+    viaMethodId: updated.viaMethodId,
+    fundingMethodId: updated.fundingMethodId,
+    paymentHistory: updated.paymentHistory,
+  };
+  return mirror(s, phases);
+}
+
+type RoutedSpan = Pick<Phase, 'start' | 'methodId' | 'viaMethodId' | 'fundingMethodId' | 'paymentHistory'>;
+
 /**
- * 改一段方案的支付方式：这一段的扣款都跟着换；这一段里单独记成同一张卡的扣款去掉单独记录，
- * 单独记成别的卡的保持不变。没有分段的订阅就是改订阅本身
+ * 一段里从 from 起按历史点逐个换路径：from 那天生效的记一条更换，之后已经排定的更换各自判断，与这次无关的照旧。
+ * from 早于这一段时，这一段里的每个点都算「之后」。没有任何一点要换时返回 undefined
+ */
+function rerouteSpan<T extends RoutedSpan>(span: T, from: string, next: (route: PaymentRoute) => PaymentRoute | undefined): T | undefined {
+  let touched = false;
+  const swap = (route: PaymentRoute): PaymentRoute => {
+    const to = next(normalizeRoute(route));
+    if (!to || sameRoute(to, route)) return route;
+    touched = true;
+    return to;
+  };
+  const points = paymentRoutePoints(span);
+  const before = span.start > from ? [] : points.filter((p) => p.from <= from);
+  const after = points.slice(before.length).map((p) => ({ ...swap(p), from: p.from }));
+  if (span.start <= from) {
+    const now = paymentRouteAt(span, from);
+    const to = swap(now);
+    if (to !== now) before.push({ ...to, from });
+  }
+  if (!touched) return undefined;
+  const all = [...before.filter((p, i) => p.from !== before[i + 1]?.from), ...after];
+  const latest = normalizeRoute(all[all.length - 1]);
+  return { ...span, ...latest, paymentHistory: compactRouteHistory(all) };
+}
+
+/**
+ * 从 from 起更换一批订阅的支付路径。next 按当时的路径给出新路径，返回 undefined 表示这一段不用换。
+ * 多阶段订阅里覆盖 from 的每一段记一条更换，之后才开始的段和已排定的更换按各自的路径判断；from 之前的扣款仍归原来的支付方式。
+ */
+export function rerouteSubs(
+  subs: readonly Subscription[],
+  ids: ReadonlySet<string>,
+  from: string,
+  next: (route: PaymentRoute) => PaymentRoute | undefined,
+): Subscription[] {
+  if (!validDay(from)) throw new Error(t('mcp.error.notDate', { what: 'from' }));
+  const out: Subscription[] = [];
+  for (const s of subs) {
+    if (!ids.has(s.id)) continue;
+    if (!s.phases?.length) {
+      const moved = rerouteSpan(s, from, next);
+      if (moved) out.push(moved);
+      continue;
+    }
+    const views = phaseSubs(s);
+    let touched = false;
+    const phases = phasesOf(s).map((p, i) => {
+      const end = views[i].end;
+      if (p.start <= from && end && end < from) return p;
+      const moved = rerouteSpan(p, from, next);
+      if (!moved) return p;
+      touched = true;
+      return moved;
+    });
+    if (touched) out.push(mirror(s, phases));
+  }
+  return out;
+}
+
+/**
+ * 改一段方案的支付方式（及可选中间通道、最终资金源）：这一段的扣款都跟着换；这一段里单独记成同一路由的扣款去掉单独记录，
+ * 单独记成别的卡的保持不变。没有分段的订阅就是改订阅本身。
+ * 这一段中途换过支付方式时只改 today 生效的那一次，更早和已排定的更换都不动，所以 today 必传
  */
 export function setPhaseMethod(
   s: Subscription,
   phaseStart: string,
   methodId: string | undefined,
-  options?: { preserveOverrides?: boolean; subs?: readonly Subscription[] },
+  today: string,
+  options?: {
+    preserveOverrides?: boolean;
+    subs?: readonly Subscription[];
+    viaMethodId?: string;
+    hasVia?: boolean;
+    fundingMethodId?: string;
+    hasFunding?: boolean;
+  },
 ): Subscription {
   // 批量补全只填阶段默认值，保留原本逐笔指定的来源，即使刚好与新默认值相同。
-  const clear = (pays?: Payment[]) => (options?.preserveOverrides ? pays : pays?.map((x) => (x.methodId === methodId ? { ...x, methodId: undefined } : x)));
-  if (!s.phases?.length) return { ...s, methodId, payments: clear(s.payments) };
-  const phases = phasesOf(s).map((p) => (p.start === phaseStart ? { ...p, methodId, payments: clear(p.payments) } : p));
+  const applyToPhase = <T extends Pick<Phase, 'start' | 'methodId' | 'viaMethodId' | 'fundingMethodId' | 'paymentHistory' | 'payments'>>(p: T): T => {
+    const now = paymentRouteAt(p, today);
+    const sameEntry = !!methodId && methodId === now.methodId;
+    const nextFunding = options?.hasFunding ? options.fundingMethodId : sameEntry ? now.fundingMethodId : undefined;
+    const nextVia = options?.hasVia ? options.viaMethodId : sameEntry && nextFunding === now.fundingMethodId ? now.viaMethodId : undefined;
+    const clean = normalizeRoute({ methodId, viaMethodId: nextVia, fundingMethodId: nextFunding });
+    const route = replaceCurrentRoute(p, clean, today);
+    const payments = options?.preserveOverrides
+      ? p.payments
+      : p.payments?.map((x) => {
+          if (x.methodId !== clean.methodId) return x;
+          const sameVia = (x.viaMethodId ?? undefined) === (clean.viaMethodId ?? undefined);
+          const sameFunding = (x.fundingMethodId ?? undefined) === (clean.fundingMethodId ?? undefined);
+          return sameVia && sameFunding ? { ...x, methodId: undefined, viaMethodId: undefined, fundingMethodId: undefined } : x;
+        });
+    return {
+      ...p,
+      methodId: route.methodId,
+      viaMethodId: route.viaMethodId,
+      fundingMethodId: route.fundingMethodId,
+      paymentHistory: route.paymentHistory,
+      payments,
+    };
+  };
+  if (!s.phases?.length) return applyToPhase(s);
+  const phases = phasesOf(s).map((p) => (p.start === phaseStart ? applyToPhase(p) : p));
   const next = mirror(s, phases);
   const error = subError(next, options?.subs);
   if (error) throw new Error(error);
@@ -1051,8 +1284,7 @@ function saveSeparatePayment(
   const phases = phasesOf(s);
   if (old) {
     const [oi, target] = findSeparatePayment(phases, old.date, old.index, phase);
-    if (!('methodId' in pay) && !('funding' in pay) && target.funding?.length) pay = { ...pay, funding: target.funding };
-    else if (!('methodId' in pay) && !pay.funding?.length && target.methodId) pay = { ...pay, methodId: target.methodId };
+    pay = keepSources(pay, target);
     if (!('periods' in pay) && target.periods && !pay.kind) pay = { ...pay, periods: target.periods };
     phases[oi] = { ...phases[oi], payments: (phases[oi].payments ?? []).filter((x) => x !== target) };
   }
@@ -1321,7 +1553,31 @@ export function editPhase(s: Subscription, start: string, patch: Partial<Phase>)
   const phases = phasesOf(s);
   const index = phases.findIndex((p) => p.start === start);
   if (index < 0) throw new Error(t('mcp.error.invalidTarget'));
-  phases[index] = applyFields(phases[index], patch);
+  const before = phases[index];
+  phases[index] = applyFields(before, patch);
+  if (('methodId' in patch || 'viaMethodId' in patch || 'fundingMethodId' in patch) && !('paymentHistory' in patch)) {
+    const methodChanged = 'methodId' in patch && phases[index].methodId !== before.methodId;
+    const nextFunding = methodChanged && !('fundingMethodId' in patch) ? undefined : phases[index].fundingMethodId;
+    const nextVia = methodChanged && !('viaMethodId' in patch) ? undefined : phases[index].viaMethodId;
+    const clean = normalizeRoute({
+      methodId: phases[index].methodId,
+      viaMethodId: nextVia,
+      fundingMethodId: nextFunding,
+    });
+    if (before.paymentHistory?.length) {
+      const latest = paymentRoutePoints(before).at(-1)!;
+      const updated = replaceCurrentRoute(before, clean, latest.from);
+      phases[index] = {
+        ...phases[index],
+        methodId: updated.methodId,
+        viaMethodId: updated.viaMethodId,
+        fundingMethodId: updated.fundingMethodId,
+        paymentHistory: updated.paymentHistory,
+      };
+    } else {
+      phases[index] = { ...phases[index], methodId: clean.methodId, viaMethodId: clean.viaMethodId, fundingMethodId: clean.fundingMethodId };
+    }
+  }
   phases.sort((a, b) => a.start.localeCompare(b.start));
   if (new Set(phases.map((p) => p.start)).size !== phases.length) throw new Error(t('mcp.error.invalidTarget'));
   // 其余字段格式由写入入口统一校验（subRefsError → newShapeError）；开始日先查，后面的定位依赖它
@@ -1363,6 +1619,8 @@ export interface ManualRenewInput {
   /** 本次续几期（默认 1；买断时忽略） */
   periods?: number;
   methodId?: string;
+  viaMethodId?: string;
+  fundingMethodId?: string;
   region?: string;
   /** 续费后保持手动续订还是切回自动续订（默认 'manual'；买断时忽略） */
   renewal?: 'manual' | 'auto';
@@ -1403,10 +1661,17 @@ export function manualRenewPreview(s: Subscription, input: ManualRenewInput, tod
   const newNextDue = input.cycle.unit === 'lifetime' ? undefined : nthCharge(serviceStart, input.cycle, periods);
   const paidThrough = newNextDue ? addDays(newNextDue, -1) : undefined;
   const sameCycle = last.cycle.unit === input.cycle.unit && last.cycle.every === input.cycle.every;
+  const lastRoute = paymentRouteAt(last, serviceStart);
+  const sameEntry = !!input.methodId && input.methodId === lastRoute.methodId;
+  const effectiveFunding = 'fundingMethodId' in input ? input.fundingMethodId : sameEntry ? lastRoute.fundingMethodId : undefined;
+  const effectiveVia =
+    'viaMethodId' in input ? input.viaMethodId : sameEntry && effectiveFunding === lastRoute.fundingMethodId ? lastRoute.viaMethodId : undefined;
   const sameAttrs =
     sameCycle &&
     last.currency === input.currency &&
-    (last.methodId ?? undefined) === (input.methodId ?? undefined) &&
+    (lastRoute.methodId ?? undefined) === (input.methodId ?? undefined) &&
+    (lastRoute.viaMethodId ?? undefined) === (effectiveVia ?? undefined) &&
+    (lastRoute.fundingMethodId ?? undefined) === (effectiveFunding ?? undefined) &&
     (last.region ?? undefined) === (input.region ?? undefined) &&
     isManual(v) === targetManual &&
     input.cycle.unit !== 'lifetime';
@@ -1504,12 +1769,23 @@ export function renewManual(s: Subscription, input: ManualRenewInput, today: str
   }
   endBefore(phases, preview.serviceStart, last);
   const contract = last.contract && contractFits(last.contract.term, input.cycle) ? last.contract : undefined;
+  const lastRoute = paymentRouteAt(last, preview.serviceStart);
+  const sameEntry = !!input.methodId && input.methodId === lastRoute.methodId;
+  const nextFunding = 'fundingMethodId' in input ? input.fundingMethodId : sameEntry ? lastRoute.fundingMethodId : undefined;
+  const nextVia = 'viaMethodId' in input ? input.viaMethodId : sameEntry && nextFunding === lastRoute.fundingMethodId ? lastRoute.viaMethodId : undefined;
+  const newRoute = normalizeRoute({
+    methodId: input.methodId,
+    viaMethodId: nextVia,
+    fundingMethodId: nextFunding,
+  });
   const newPhase: Phase = {
     start: preview.serviceStart,
     price: input.price,
     currency: input.currency,
     cycle: input.cycle,
-    ...(input.methodId ? { methodId: input.methodId } : {}),
+    ...(newRoute.methodId ? { methodId: newRoute.methodId } : {}),
+    ...(newRoute.viaMethodId ? { viaMethodId: newRoute.viaMethodId } : {}),
+    ...(newRoute.fundingMethodId ? { fundingMethodId: newRoute.fundingMethodId } : {}),
     ...(input.region ? { region: input.region } : {}),
     ...(preview.targetManual ? { renewal: 'manual' as const } : {}),
     ...(preview.newNextDue ? { nextDue: preview.newNextDue } : {}),

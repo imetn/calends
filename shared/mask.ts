@@ -1,6 +1,7 @@
 // 公开页脱敏：服务端只下发这里处理过的数据，浏览器拿不到原始信息
 import { DEFAULT_SETTINGS, type AppState, type Payment, type PaymentMethod, type Phase, type Stop, type Subscription } from './types.ts';
 import { currentPhase, effectiveStatus, fnv1a, isStopped, migrateStored, priceAt, todayIn } from './billing.ts';
+import { paymentRouteAt } from './payment-chain.ts';
 import { displayCycle, isFreeBundlePhase, publicBundleAvail, resolveState } from './bundle.ts';
 import { isLocale, t } from './i18n.ts';
 import { categoryList, isDomainCategory, presetOf, type Category } from './categories.ts';
@@ -102,7 +103,7 @@ function publicPhase(p: Phase, publicIdMap: ReadonlyMap<string, string>, today: 
     currency: p.currency,
     cycle: p.cycle,
     billing: p.billing,
-    methodId: p.methodId,
+    methodId: paymentRouteAt(p, today).methodId,
     region: p.region,
     priceHistory: p.priceHistory,
     intro: p.intro,
@@ -152,7 +153,7 @@ function publicSub(s: Subscription, cats: Category[], publicIdMap: ReadonlyMap<s
     trialEnd: s.trialEnd,
     pausedAt: s.pausedAt,
     pauses: s.pauses,
-    methodId: s.methodId,
+    methodId: paymentRouteAt(s, today).methodId,
     region: s.region,
     intro: s.intro,
     bonus: s.bonus,

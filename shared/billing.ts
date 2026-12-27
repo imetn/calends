@@ -23,6 +23,18 @@ import { transferError } from './transfers.ts';
 import { meterError } from './meters.ts';
 import { perkError, resaleError } from './perks.ts';
 import {
+  chargeOverride,
+  chargeOverrideError,
+  isSubPocket,
+  paymentRouteAt,
+  paymentRouteError,
+  resolveChargeRoute,
+  routeHops,
+  routeKey,
+  shortfallModeOf,
+  type PaymentRoute,
+} from './payment-chain.ts';
+import {
   availActiveDays,
   availCoversDay,
   availInSpan,
@@ -172,6 +184,13 @@ export function subError(s: Subscription, subs?: readonly Subscription[]): strin
   if (!s.name?.trim()) return t('core.subError.name');
   if (!Number.isFinite(s.price) || s.price < 0) return t('core.subError.price');
   if (!validDay(s.start) || (s.share?.collectFrom && !validDay(s.share.collectFrom))) return t('core.subError.start');
+  for (const p of [s, ...(Array.isArray(s.phases) ? s.phases : [])]) {
+    if (p?.paymentHistory != null) {
+      if (!Array.isArray(p.paymentHistory) || p.paymentHistory.some((h) => !h || !validDay(h.from))) {
+        return t('mcp.error.invalidInput', { field: 'paymentHistory' });
+      }
+    }
+  }
   const transfer = transferError(s) ?? meterError(s) ?? bundleError(s) ?? perkError(s) ?? resaleError(s);
   if (transfer) return transfer;
   for (const m of s.share?.members ?? []) {
@@ -331,9 +350,40 @@ function shapeIssues(s: Subscription): Array<[key: string, error: string]> {
       if (isDay(p.bonus.from) && isDay(p.bonus.until) && p.bonus.from >= p.bonus.until) add('bonus', [p.bonus.from, p.bonus.until], t('core.subError.bonus'));
     }
     // 扣款金额始终按所属方案的币种计；另写的币种会被忽略，卡上实扣的币种用 settled
-    for (const pay of Array.isArray(p.payments) ? p.payments : [])
+    if (
+      (p.fundingMethodId != null || p.viaMethodId != null) &&
+      paymentRouteError({ methodId: p.methodId, viaMethodId: p.viaMethodId, fundingMethodId: p.fundingMethodId })
+    ) {
+      add(
+        p.viaMethodId != null ? 'viaMethodId' : 'fundingMethodId',
+        [p.methodId, p.viaMethodId, p.fundingMethodId],
+        t('mcp.error.invalidInput', { field: p.viaMethodId != null ? 'viaMethodId' : 'fundingMethodId' }),
+      );
+    }
+    if (p.paymentHistory != null) {
+      if (
+        !Array.isArray(p.paymentHistory) ||
+        p.paymentHistory.some(
+          (h) => !h || !isDay(h.from) || !!paymentRouteError({ methodId: h.methodId, viaMethodId: h.viaMethodId, fundingMethodId: h.fundingMethodId }),
+        )
+      ) {
+        add('paymentHistory', p.paymentHistory, t('mcp.error.invalidInput', { field: 'paymentHistory' }));
+      }
+    }
+    for (const pay of Array.isArray(p.payments) ? p.payments : []) {
       if (pay?.currency != null && pay.currency !== p.currency)
         add('payment.currency', [pay.date, pay.currency, p.currency], t('core.subError.paymentCurrency'));
+      if (pay?.fundingMethodId != null || pay?.viaMethodId != null) {
+        const base = paymentRouteAt(p, pay.date);
+        if (chargeOverrideError(base, pay)) {
+          add(
+            pay.viaMethodId != null ? 'payment.viaMethodId' : 'payment.fundingMethodId',
+            [pay.date, pay.methodId ?? base.methodId, pay.viaMethodId, pay.fundingMethodId],
+            t('mcp.error.invalidInput', { field: pay.viaMethodId != null ? 'viaMethodId' : 'fundingMethodId' }),
+          );
+        }
+      }
+    }
   }
   // 结束日含当天：等于下一段开始日会让两段在那天各扣一次，多半是把「到期日」当成了结束日；真要并行至少多出一天（switchPlan 的 keepUntil 同理）
   const phases = (Array.isArray(s.phases) ? s.phases : []).filter((p) => p && isDay(p.start));
@@ -408,6 +458,9 @@ export function phaseSubs(s: Subscription): Subscription[] {
       cycle: p.cycle,
       billing: p.billing,
       methodId: p.methodId,
+      viaMethodId: p.viaMethodId,
+      fundingMethodId: p.fundingMethodId,
+      paymentHistory: p.paymentHistory,
       region: p.region,
       priceHistory: p.priceHistory,
       intro: p.intro,
@@ -887,8 +940,12 @@ export interface Charge {
   serviceDate?: string;
   /** 这一笔单独记的支付方式；缺省用所属阶段的，读取用 chargeMethodId() */
   methodId?: string;
-  /** 这一笔由几个来源合付；读取用 chargeSources() */
-  funding?: Payment['funding'];
+  /** 三跳扣款链路中的中间转发通道；读取用 chargeViaMethodId() */
+  viaMethodId?: string;
+  /** 这一笔经中间通道时实际扣款的最终资金来源；读取用 chargeFundingMethodId() */
+  fundingMethodId?: string;
+  /** 这一笔由几个来源合付；读取用 chargeSources()。几笔缴费合成一条账单时，每份另带自己途经的钱包与最终来源（仅派生，不写入存储） */
+  funding?: Array<NonNullable<Payment['funding']>[number] & { viaMethodId?: string; fundingMethodId?: string }>;
   /** 账单与缴费分开记：结清这期账单（date 为账单日）的那笔缴费的实际日期 */
   paidOn?: string;
   /** 合并账单保留各次缴费的折算依据，仅派生，不写入存储。 */
@@ -903,15 +960,53 @@ export interface Charge {
   allocationPending?: number;
 }
 
-/** 一笔扣款实际用的支付方式：拆分付款取金额最大的来源，否则这一笔单独记的优先，再否则是所属阶段的 */
-export const chargeMethodId = (c: Pick<Charge, 'methodId' | 'sub' | 'funding'>) =>
-  c.funding?.length ? c.funding.reduce((a, b) => (Math.abs(b.amount) > Math.abs(a.amount) ? b : a)).methodId : (c.methodId ?? c.sub.methodId);
+type RoutedCharge = Pick<Charge, 'methodId' | 'viaMethodId' | 'fundingMethodId' | 'sub' | 'funding' | 'date' | 'paidOn'>;
+
+/** 一笔没有拆分的扣款实际走的支付路径：单笔覆盖优先；分开记账的账单按真正缴费那天的安排，不按账单日 */
+const chargeRoute = (c: RoutedCharge): PaymentRoute => resolveChargeRoute(c.sub, c.paidOn ?? c.date, c);
+
+/** 一笔扣款实际用的扣款入口（通道或直刷卡）：拆分付款取金额最大的来源，否则单笔覆盖优先，再按扣款日查路由历史 */
+export const chargeMethodId = (c: RoutedCharge) =>
+  c.funding?.length ? c.funding.reduce((a, b) => (Math.abs(b.amount) > Math.abs(a.amount) ? b : a)).methodId : chargeRoute(c).methodId;
+
+/** 一笔扣款三跳链路中的中间转发通道（如 国区 App Store → 微信支付 → 招行卡 中的微信支付） */
+export const chargeViaMethodId = (c: RoutedCharge) => (c.funding?.length ? undefined : chargeRoute(c).viaMethodId);
+
+/** 一笔扣款经中间通道时的最终资金来源（单笔已手动拆分成 funding 时返回 undefined） */
+export const chargeFundingMethodId = (c: RoutedCharge) => (c.funding?.length ? undefined : chargeRoute(c).fundingMethodId);
 
 /** 一笔扣款各来源及所占比例（合计为 1）；未拆分时只有 chargeMethodId() 一个来源 */
-export function chargeSources(c: Pick<Charge, 'methodId' | 'sub' | 'funding' | 'amount'>): Array<{ methodId: string | undefined; share: number }> {
+export function chargeSources(c: RoutedCharge & Pick<Charge, 'amount'>): Array<{ methodId: string | undefined; share: number }> {
   if (!c.funding?.length) return [{ methodId: chargeMethodId(c), share: 1 }];
   const total = c.funding.reduce((a, f) => a + f.amount, 0);
   return c.funding.map((f) => ({ methodId: f.methodId, share: total ? f.amount / total : 1 / c.funding!.length }));
+}
+
+/** 一笔扣款按视角展开来源：'funding' 取最终出钱资金池（3 跳与 2 跳均落到 fundingMethodId），'channel' 取直接扣款入口 */
+export function chargeEffectiveSources(
+  c: RoutedCharge & Pick<Charge, 'amount'>,
+  basis: 'funding' | 'channel' = 'channel',
+): Array<{ methodId: string | undefined; channelId: string | undefined; viaMethodId: string | undefined; fundingMethodId: string | undefined; share: number }> {
+  if (c.funding?.length) {
+    const total = c.funding.reduce((a, f) => a + f.amount, 0);
+    return c.funding.map((f) => ({
+      methodId: basis === 'funding' ? (f.fundingMethodId ?? f.methodId) : f.methodId,
+      channelId: f.methodId,
+      viaMethodId: f.viaMethodId,
+      fundingMethodId: f.fundingMethodId,
+      share: total ? f.amount / total : 1 / c.funding!.length,
+    }));
+  }
+  const route = chargeRoute(c);
+  return [
+    {
+      methodId: basis === 'funding' ? (route.fundingMethodId ?? route.methodId) : route.methodId,
+      channelId: route.methodId,
+      viaMethodId: route.viaMethodId,
+      fundingMethodId: route.fundingMethodId,
+      share: 1,
+    },
+  ];
 }
 
 /** 资金拆分：至少两个不同来源，与本笔同号且不为零，合计等于本笔金额；失败的扣款和单独记的 methodId 不能同时拆分 */
@@ -923,6 +1018,8 @@ export function fundingError(p: Payment): string | undefined {
     parts.length < 2 ||
     p.kind === 'failed' ||
     p.methodId != null ||
+    p.viaMethodId != null ||
+    p.fundingMethodId != null ||
     parts.some(
       (f) => !f || typeof f.methodId !== 'string' || !f.methodId || !Number.isFinite(f.amount) || f.amount === 0 || Math.sign(f.amount) !== Math.sign(p.amount),
     ) ||
@@ -1610,6 +1707,8 @@ function paymentCharge(s: Subscription, p: Payment, date: string, amount: number
     projected: false,
     ...(p.note ? { note: p.note } : {}),
     ...(p.methodId ? { methodId: p.methodId } : {}),
+    ...(p.viaMethodId ? { viaMethodId: p.viaMethodId } : {}),
+    ...(p.fundingMethodId ? { fundingMethodId: p.fundingMethodId } : {}),
     ...(share ?? { ...(p.settled ? { settled: p.settled } : {}), ...(p.funding?.length ? { funding: p.funding } : {}) }),
     ...extra,
     ...(date > today && !extra.paidOn ? { projected: true } : {}),
@@ -1652,7 +1751,7 @@ function paymentShares({ bills, credit, pending }: Settlement): Map<object, Part
   return out;
 }
 
-/** 同一期由几笔缴费结清时合成一条：金额相加，缴费日取最晚的；卡上实扣同币种才相加，支付方式不同时写成资金来源 */
+/** 同一期由几笔缴费结清时合成一条：金额相加，缴费日取最晚的；卡上实扣同币种才相加；各笔走的路径不同时写成资金来源，每份带自己的完整路径 */
 function mergePieces(cs: Charge[]): Charge {
   if (cs.length < 2) return cs[0];
   const [first] = cs;
@@ -1660,12 +1759,22 @@ function mergePieces(cs: Charge[]): Charge {
   const ccy = first.settled?.currency;
   const settled =
     ccy && cs.every((c) => c.settled?.currency === ccy) ? { amount: cents(cs.reduce((a, c) => a + c.settled!.amount, 0)), currency: ccy } : undefined;
-  const sources = new Map<string, number>();
-  for (const c of cs)
-    for (const f of c.funding?.length ? c.funding : [{ methodId: chargeMethodId(c) ?? '', amount: c.amount }])
-      sources.set(f.methodId, cents((sources.get(f.methodId) ?? 0) + f.amount));
+  const sources = new Map<string, { route: PaymentRoute; amount: number }>();
+  const addSource = (route: PaymentRoute, value: number) => {
+    const key = routeKey(route);
+    sources.set(key, { route, amount: cents((sources.get(key)?.amount ?? 0) + value) });
+  };
+  for (const c of cs) {
+    if (c.funding?.length) for (const { amount: value, ...route } of c.funding) addSource(route, value);
+    else addSource(chargeRoute(c), c.amount);
+  }
   const notes = [...new Set(cs.map((c) => c.note).filter(Boolean))];
-  const { settled: _s, funding: _f, methodId: _m, note: _n, ...rest } = first;
+  const { settled: _s, funding: _f, methodId: _m, viaMethodId: _vm, fundingMethodId: _fm, note: _n, ...rest } = first;
+  const paidOn = cs
+    .map((c) => c.paidOn ?? c.date)
+    .sort()
+    .at(-1)!;
+  const routes = [...sources.values()];
   return {
     ...rest,
     amount,
@@ -1677,17 +1786,19 @@ function mergePieces(cs: Charge[]): Charge {
       paidOn,
       ...(settled ? { settled } : {}),
     })),
-    paidOn: cs
-      .map((c) => c.paidOn ?? c.date)
-      .sort()
-      .at(-1),
+    paidOn,
     ...(settled ? { settled } : {}),
     ...(notes.length ? { note: notes.join('\n') } : {}),
-    ...(sources.size === 1
-      ? sources.has('')
-        ? {}
-        : { methodId: [...sources.keys()][0] }
-      : { funding: [...sources].map(([methodId, value]) => ({ methodId, amount: value })) }),
+    ...(routes.length === 1
+      ? chargeOverride(paymentRouteAt(first.sub, paidOn), routes[0].route)
+      : {
+          funding: routes.map(({ route, amount: value }) => ({
+            methodId: route.methodId ?? '',
+            ...(route.viaMethodId ? { viaMethodId: route.viaMethodId } : {}),
+            ...(route.fundingMethodId ? { fundingMethodId: route.fundingMethodId } : {}),
+            amount: value,
+          })),
+        }),
   };
 }
 
@@ -1785,6 +1896,8 @@ function recordedOnlyCharges(s: Subscription, from: string, to: string, today: s
       note: p.note,
       ...(p.serviceDate ? { serviceDate: p.serviceDate } : {}),
       ...(p.methodId ? { methodId: p.methodId } : {}),
+      ...(p.viaMethodId ? { viaMethodId: p.viaMethodId } : {}),
+      ...(p.fundingMethodId ? { fundingMethodId: p.fundingMethodId } : {}),
       ...(p.funding?.length ? { funding: p.funding } : {}),
     }));
 }
@@ -1882,6 +1995,8 @@ function rawCharges(s: Subscription, from: string, to: string, today: string): C
         note: p.note,
         ...(p.serviceDate ? { serviceDate: p.serviceDate } : {}),
         ...(p.methodId ? { methodId: p.methodId } : {}),
+        ...(p.viaMethodId ? { viaMethodId: p.viaMethodId } : {}),
+        ...(p.fundingMethodId ? { fundingMethodId: p.fundingMethodId } : {}),
         ...(p.funding?.length ? { funding: p.funding } : {}),
       }));
     if (s.cycle.unit === 'lifetime') return out;
@@ -2846,7 +2961,8 @@ function billedMonthly(state: AppState, s: Subscription, day: string, methodId?:
   let gross = 0;
   let mine = 0;
   for (const v of billedPhases(s, day)) {
-    if ((methodId !== undefined && v.methodId !== methodId) || !['active', 'ending'].includes(effectiveStatus(v, day))) continue;
+    const route = paymentRouteAt(v, day);
+    if ((methodId !== undefined && route.methodId !== methodId) || !['active', 'ending'].includes(effectiveStatus(v, day))) continue;
     const m = convert(monthlyGross(v, day), v.currency, state.settings.baseCurrency, state.fx);
     gross += m;
     mine += m * myShareFactor(v, day);
@@ -2859,7 +2975,34 @@ export function monthlyTotal(state: AppState, s: Subscription, day: string, meth
   s = bundleView(s, state.subscriptions);
   return sumTotals(
     billedPhases(s, day)
-      .filter((v) => (methodId === undefined || v.methodId === methodId) && ['active', 'ending'].includes(effectiveStatus(v, day)))
+      .filter((v) => (methodId === undefined || paymentRouteAt(v, day).methodId === methodId) && ['active', 'ending'].includes(effectiveStatus(v, day)))
+      .map((v) => {
+        const original = monthlyGross(v, day) * (gross ? 1 : myShareFactor(v, day));
+        return amountTotal(original, v.currency, convert(original, v.currency, to, state.fx));
+      }),
+  );
+}
+
+/** 按指定视角（'funding' 最终出钱池 / 'channel' 扣款入口 / 'any' 链路上任一节点）统计单个订阅在某张卡上的月度成本 */
+export function monthlyTotalByBasis(
+  state: AppState,
+  s: Subscription,
+  day: string,
+  methodId: string,
+  basis: 'funding' | 'channel' | 'any',
+  gross = false,
+  to = state.settings.baseCurrency,
+): FxTotal {
+  s = bundleView(s, state.subscriptions);
+  return sumTotals(
+    billedPhases(s, day)
+      .filter((v) => {
+        if (!['active', 'ending'].includes(effectiveStatus(v, day))) return false;
+        const route = paymentRouteAt(v, day);
+        if (basis === 'any') return routeHops(route).includes(methodId);
+        const owner = basis === 'funding' ? (route.fundingMethodId ?? route.methodId) : route.methodId;
+        return owner === methodId;
+      })
       .map((v) => {
         const original = monthlyGross(v, day) * (gross ? 1 : myShareFactor(v, day));
         return amountTotal(original, v.currency, convert(original, v.currency, to, state.fx));
@@ -2909,6 +3052,23 @@ export function totals(state: AppState, today: string): Totals {
 
 // ---------- 余额续航 ----------
 
+export interface RunwayForecastItem extends Charge {
+  balanceAfter: number;
+  amountInMethod: number;
+  partial: FxTotal;
+  balancePartial: FxTotal;
+  /** 本笔由上游通道（App Store / Apple Pay / 微信等）透传或溢流过来时的直接上游通道 id */
+  fromChannelId?: string;
+  /** 本笔上游经过的完整透传/溢流通道链路（按扣款顺序，用于多跳提示） */
+  viaChain?: string[];
+  /** 差额补足时上游通道余额已抵扣的金额（通道币种） */
+  channelCovered?: { amount: number; currency: string };
+  /** 通道余额不足时溢流到下一跳资金池的金额（通道币种） */
+  spilledTo?: { methodId: string; amount: number };
+  /** 本账户付不出时，这一笔按自己的路径会转去的账户 */
+  fallbackId?: string;
+}
+
 export interface Runway {
   partial: { current: FxTotal; monthlyDrain: FxTotal; topUp12m: FxTotal };
   method: PaymentMethod;
@@ -2917,12 +3077,22 @@ export interface Runway {
   monthlyDrain: number;
   /** 余额首次不足以支付的那笔扣款；今天这笔不够时就是今天；current 始终扣到今天，充值和校准都以它为准 */
   shortfall?: Charge;
+  /** 触发 shortfall 那笔扣款在账户币种里的实际需求额（差额溢流时为溢流部分而非整笔原价） */
+  shortfallAmount?: number;
   /** 扣那一笔之前还剩多少 */
   beforeShortfall?: number;
+  /** 有下一跳兜底源时首次余额耗尽/转扣的日期（不视为断供 shortfall） */
+  depletesOn?: string;
+  /** 触发首次转扣时的策略：'split' 表示余额扣至 0 且差额转下一跳；'whole' 表示余额未动、整笔跳过转下一跳 */
+  depletesMode?: 'split' | 'whole';
+  /** 触发余额耗尽/转扣的那笔扣款 */
+  depletesCharge?: Charge;
+  /** 余额耗尽/转扣后流向的目标资金池 id */
+  depletesToMethodId?: string;
   /** 校准之后到今天已经扣掉的金额（账户币种） */
   spentSince: number;
   /** 今天到期的扣款：校准日设为今天时，它们算已包含在余额里 */
-  dueToday: Array<Charge & { amountInMethod: number }>;
+  dueToday: Array<Charge & { amountInMethod: number; fallbackId?: string }>;
   /** 余额还能完整支付的期数 */
   coveredCharges: number;
   runsOutOn?: string;
@@ -2930,9 +3100,13 @@ export interface Runway {
   topUp12m: number;
   /** 有扣款或月消耗缺汇率：从那一笔起余额、充值额为 NaN，不跳过 */
   incomplete: boolean;
+  /** 有下游兜底源且余额不足时，因整笔跳过或差额补足而溢出到下一跳的扣款明细（date >= today） */
+  spilled?: Array<{ subId: string; date: string; toMethodId: string; rest: string[] }>;
+  /** 校准日为今天（balanceAsOf >= today）时，归属本账户且当日到期的订阅（口径上算已含在今日余额里）；rest 是这一笔自己在本账户之后的路 */
+  settledToday?: Array<{ subId: string; toMethodId?: string; rest: string[] }>;
   /** 完整推演，供充值计划使用；明细单独截断 */
-  forecast: Array<Charge & { balanceAfter: number; amountInMethod: number; partial: FxTotal; balancePartial: FxTotal }>;
-  upcoming: Runway['forecast'];
+  forecast: RunwayForecastItem[];
+  upcoming: RunwayForecastItem[];
   /** 设了余额到期日、到期时还有余额：那天作废多少（账户币种）；早于今天的表示已经作废 */
   expiring?: { date: string; amount: number };
 }
@@ -2954,125 +3128,565 @@ export function liveExpiry(m: Pick<PaymentMethod, 'balance' | 'balanceAsOf' | 'b
   return m.balanceExpires >= asOf ? m.balanceExpires : undefined;
 }
 
-export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {
-  if (method.balance == null) return undefined;
+interface RunwayEvent {
+  c: Charge;
+  share: number;
+  /** 本节点之后剩余的有序兜底/路由链（含显式多跳与尾随 defaultFundingId）；非空即有兜底，不触发本节点断供 */
+  remainingChain?: string[];
+  /** 直接把本笔传过来的上游通道/子池 id */
+  fromChannelId?: string;
+  /** 经过的完整上游链路 */
+  viaChain?: string[];
+  channelCovered?: { amount: number; currency: string };
+  /** 上游通道因缺汇率导致余量与溢流比例未知时向下游传播的不确定标记，防止底卡假健康 */
+  uncertain?: boolean;
+}
+
+/**
+ * 全账本多跳瀑布流余额续航引擎（支持 1–3 跳显式路由 + 子池串行 defaultFundingId 顺延）：
+ * 1. 信用额度池（花呗、分付、信用卡）不参与储值余额续航推演；
+ * 2. 任意长度链路上的无余额透传节点（如 国区 App Store → 微信支付 → 零钱通）自动透明穿透到首个带余额节点，绝不丢事件；
+ * 3. 全部扣款按日期排成一队，每一笔沿自己的路径逐个账户扣完再轮到下一笔；付不出时按 balanceShortfallMode
+ *    （split 差额补足 / whole 整笔跳过）转给路径上的下一个账户，区分 depletesMode，不误报断供、不重复扣减。
+ *    不同订阅的路径合起来可以互为上下游（甲订阅 X→Y，乙订阅 Y→X），单笔路径自身不会绕回，所以不需要给账户排先后；
+ * 4. 每张卡严格只扣除 date > 各自 balanceAsOf 的扣款，避免不同校准日导致的历史双算。
+ */
+export function runwaysFor(state: AppState, today: string, horizonMonths = 36): Map<string, Runway> {
   state = resolveState(state);
-  // 按阶段展开：换区前后可能用不同的支付方式。月消耗仍按阶段的支付方式
-  const phases = state.subscriptions.flatMap(phaseSubs);
-  const subs = phases.filter((s) => s.methodId === method.id);
-  // 校准日写成未来时按今天算，否则这段时间的扣款会被跳过
-  const asOf = method.balanceAsOf && method.balanceAsOf < today ? method.balanceAsOf : today;
+  const result = new Map<string, Runway>();
+  const balanced = state.methods.filter((m) => m.balance != null && m.poolRole !== 'credit');
+  if (!balanced.length) return result;
+
+  const methodById = new Map(state.methods.map((m) => [m.id, m]));
+  const asOfOf = (m: PaymentMethod) => (m.balanceAsOf && m.balanceAsOf < today ? m.balanceAsOf : today);
+  const minAsOf = balanced.reduce((min, m) => {
+    const a = asOfOf(m);
+    return a < min ? a : min;
+  }, today);
   const horizon = addMonths(today, Math.max(12, horizonMonths));
-  // 余额按每笔实际的来源扣：单笔记的支付方式优先，拆分付款按份额；预测的扣款没有单笔记录，仍归阶段的支付方式
-  const share = (c: Charge) => chargeSources(c).reduce((a, x) => a + (x.methodId === method.id ? x.share : 0), 0);
-  // 余额按实际扣款日走：分开记的合并缴只扣一次（见 cashChargesBetween）
-  const charges = phases
-    .flatMap((s) => cashChargesBetween(s, addDays(asOf, 1), horizon, today))
-    .map((c) => ({ c, share: share(c) }))
-    .filter((x) => x.share > 0)
-    .sort((a, b) => a.c.date.localeCompare(b.c.date));
-  let bal = method.balance;
-  const forecast: Runway['forecast'] = [];
-  // 代付各期记过的卡上实扣
+  const yearOut = addMonths(today, 12);
+  const phases = state.subscriptions.flatMap(phaseSubs);
   const proxyCharges = new Map(
     state.subscriptions.filter((s) => s.proxy?.charged?.length).map((s) => [s.id, new Map(s.proxy!.charged!.map((c) => [c.charge, c]))]),
   );
-  let shortfall: Charge | undefined;
-  let beforeShortfall: number | undefined;
-  let spentSince = 0;
-  const dueToday: Runway['dueToday'] = [];
-  let covered = 0;
-  let current = bal;
-  let incomplete = false;
-  let balancePartial = amountTotal(method.balance, method.currency, method.balance);
-  let currentPartial = balancePartial;
-  // 余额到期：到期日当天的扣款照常，之后剩余的正余额作废；欠着的（负数）和算不出的（NaN）不动。早于校准日的到期日已失效
-  const expires = liveExpiry(method, today);
-  let expiring: Runway['expiring'];
-  const yearOut = addMonths(today, 12);
-  let yearBal = bal;
-  let yearPartial = balancePartial;
-  const expire = () => {
-    if (expiring || !expires) return;
-    expiring = { date: expires, amount: Number.isFinite(bal) ? Math.max(0, bal) : NaN };
-    if (bal > 0) {
-      bal = 0;
-      balancePartial = amountTotal(0, method.currency, 0);
-    }
-    if (expires < today) {
-      current = bal;
-      currentPartial = balancePartial;
-    }
-    if (expires <= yearOut) {
-      yearBal = bal;
-      yearPartial = balancePartial;
+
+  const balancedIds = new Set(balanced.map((m) => m.id));
+  const subOrder = new Map(state.subscriptions.map((s, i) => [s.id, i]));
+  /** 一条链上付不出时接手的账户：优先下一个带余额的，都不带余额时是最后那张卡 */
+  const fallbackOf = (rest: readonly string[] | undefined): string | undefined => rest?.find((id) => balancedIds.has(id)) ?? rest?.at(-1);
+
+  // 全部扣款排成一队：先落到各自路径上第一个带余额的账户，付不出再沿自己的路径往下走
+  const queue: Array<{ to: string; ev: RunwayEvent }> = [];
+  const settledTodayByMethod = new Map<string, Map<string, NonNullable<Runway['settledToday']>[number]>>();
+  const enqueue = (to: string, ev: RunwayEvent) => {
+    const { c } = ev;
+    if (c.date > asOfOf(methodById.get(to)!)) queue.push({ to, ev });
+    else if (c.date === today && c.kind !== 'failed' && c.amount > 0) {
+      const settled = settledTodayByMethod.get(to) ?? new Map();
+      const toMethodId = fallbackOf(ev.remainingChain);
+      if (!settled.has(c.sub.id)) settled.set(c.sub.id, { subId: c.sub.id, ...(toMethodId ? { toMethodId } : {}), rest: ev.remainingChain ?? [] });
+      settledTodayByMethod.set(to, settled);
     }
   };
-  for (const { c, share } of charges) {
-    if (expires && c.date > expires) expire();
-    const entry = proxyCharges.get(c.sub.id)?.get(c.date);
-    const settled = c.kind === 'failed' ? undefined : entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : c.settled;
-    const amt = chargeBaseOrNaN(state, { ...c, settled }, method.currency) * share;
-    // 缺汇率的扣款照样扣：余额从这里起不可知（NaN），而不是假装没扣
-    if (!Number.isFinite(amt)) incomplete = true;
-    const partial = scaleTotal(chargeTotal(state, { ...c, settled }, method.currency), share);
-    balancePartial = sumTotals([balancePartial, scaleTotal(partial, -1)]);
-    if (c.date === today && !c.kind && amt !== 0) dueToday.push({ ...c, amountInMethod: amt });
-    // 退款、失败记录不会让余额不够；过去的扣款已经发生，只有今天和之后才谈得上付不付得起
-    if (!shortfall && c.date >= today && amt > 0 && bal - amt < -1e-9) {
-      shortfall = c;
-      beforeShortfall = bal;
+
+  /** 把显式路由链与尾节点的 defaultFundingId 顺延链拼接成无环完整扣款链 */
+  const buildFullChain = (explicitHops: readonly string[], followDefault = true): string[] => {
+    const chain: string[] = [];
+    const seen = new Set<string>();
+    for (const id of explicitHops) {
+      if (!id || seen.has(id) || !methodById.has(id)) continue;
+      seen.add(id);
+      chain.push(id);
     }
-    if (c.date <= today) {
-      if (!shortfall) spentSince += amt;
-      currentPartial = balancePartial;
+    if (!chain.length || !followDefault) return chain;
+    let cur = methodById.get(chain[chain.length - 1])?.defaultFundingId;
+    while (cur && !seen.has(cur) && methodById.has(cur)) {
+      seen.add(cur);
+      chain.push(cur);
+      cur = methodById.get(cur)?.defaultFundingId;
+    }
+    return chain;
+  };
+  // 顶层通道上 fundingMethodId=undefined 严格表示「仅用本账户余额」，不得静默滑到 defaultFundingId；
+  // 仅当订阅显式配置了下游（>=2 跳）或落在内部子资金池（如零钱→零钱通）时才顺延尾节点的 defaultFundingId。
+  const chargeChain = (explicitHops: readonly string[]): string[] => {
+    if (!explicitHops.length) return [];
+    return buildFullChain(explicitHops, explicitHops.length > 1 || isSubPocket(methodById.get(explicitHops[0])));
+  };
+
+  const rangeStart = minAsOf < today ? addDays(minAsOf, 1) : today;
+  for (const phase of phases) {
+    for (const c of cashChargesBetween(phase, rangeStart, horizon, today)) {
+      if (c.funding?.length) {
+        // 手工拆分是已经发生的付款：每个来源付了多少就扣多少，不再往下转
+        for (const src of chargeSources(c)) {
+          if (src.methodId && src.share > 0 && balancedIds.has(src.methodId)) enqueue(src.methodId, { c, share: src.share });
+        }
+        continue;
+      }
+      const fullChain = chargeChain(routeHops(chargeRoute(c)));
+      const first = fullChain.findIndex((id) => balancedIds.has(id));
+      if (first < 0) continue;
+      const viaChain = fullChain.slice(0, first);
+      const remainingChain = fullChain.slice(first + 1);
+      enqueue(fullChain[first], {
+        c,
+        share: 1,
+        ...(viaChain.length ? { fromChannelId: viaChain[0], viaChain } : {}),
+        ...(remainingChain.length ? { remainingChain } : {}),
+      });
+    }
+  }
+  // 同一天先退款、再按订阅在账本里的顺序；稳定排序，并列时保持入队顺序
+  queue.sort(
+    ({ ev: { c: a } }, { ev: { c: b } }) =>
+      a.date.localeCompare(b.date) ||
+      (a.kind === 'refund' ? -1 : 0) - (b.kind === 'refund' ? -1 : 0) ||
+      (subOrder.get(a.sub.id) ?? 0) - (subOrder.get(b.sub.id) ?? 0) ||
+      a.sub.id.localeCompare(b.sub.id),
+  );
+
+  /** 一个账户的余额推演：take 收一笔扣款，付不出的部分作为返回值交给路径上的下一个账户；close 收尾并给出结果 */
+  const openAccount = (method: PaymentMethod) => {
+    const asOf = asOfOf(method);
+    const spill = (
+      ev: RunwayEvent,
+      spillShare: number,
+      extra?: { channelCovered?: { amount: number; currency: string }; uncertain?: boolean },
+    ): { to: string; ev: RunwayEvent } | undefined => {
+      const rem = ev.remainingChain ?? [];
+      const nextIdx = rem.findIndex((id) => balancedIds.has(id));
+      if (nextIdx < 0) return undefined;
+      const nextRemaining = rem.slice(nextIdx + 1);
+      return {
+        to: rem[nextIdx],
+        ev: {
+          c: ev.c,
+          share: spillShare,
+          fromChannelId: method.id,
+          viaChain: [...(ev.viaChain ?? []), method.id, ...rem.slice(0, nextIdx)],
+          ...(nextRemaining.length ? { remainingChain: nextRemaining } : {}),
+          ...extra,
+        },
+      };
+    };
+
+    let bal = method.balance!;
+    const forecast: RunwayForecastItem[] = [];
+    const spilled: NonNullable<Runway['spilled']> = [];
+    let shortfall: Charge | undefined;
+    let shortfallAmount: number | undefined;
+    let beforeShortfall: number | undefined;
+    let depletesOn: string | undefined;
+    let depletesMode: 'split' | 'whole' | undefined;
+    let depletesCharge: Charge | undefined;
+    let depletesToMethodId: string | undefined;
+    let spentSince = 0;
+    const dueToday: Runway['dueToday'] = [];
+    let covered = 0;
+    let current = bal;
+    let incomplete = false;
+    let balancePartial = amountTotal(method.balance!, method.currency, method.balance!);
+    let currentPartial = balancePartial;
+    const expires = liveExpiry(method, today);
+    let expiring: Runway['expiring'];
+    let yearBal = bal;
+    let yearPartial = balancePartial;
+    const mode = shortfallModeOf(method);
+
+    const expire = () => {
+      if (expiring || !expires) return;
+      expiring = { date: expires, amount: Number.isFinite(bal) ? Math.max(0, bal) : NaN };
+      if (bal > 0) {
+        bal = 0;
+        balancePartial = amountTotal(0, method.currency, 0);
+      }
+      if (expires < today) {
+        current = bal;
+        currentPartial = balancePartial;
+      }
+      if (expires <= yearOut) {
+        yearBal = bal;
+        yearPartial = balancePartial;
+      }
+    };
+
+    const take = (ev: RunwayEvent): { to: string; ev: RunwayEvent } | undefined => {
+      const { c, share, remainingChain, fromChannelId, viaChain, channelCovered, uncertain } = ev;
+      // 校准日及以前的扣款已经含在余额里（上一个账户转来的也一样）
+      if (c.date <= asOf) return undefined;
+      const hasFallback = !!remainingChain?.length;
+      const fallbackId = fallbackOf(remainingChain);
+      const trail = {
+        ...(fromChannelId ? { fromChannelId } : {}),
+        ...(viaChain?.length ? { viaChain } : {}),
+        ...(channelCovered ? { channelCovered } : {}),
+        ...(fallbackId ? { fallbackId } : {}),
+      };
+      if (expires && c.date > expires) expire();
+      const entry = proxyCharges.get(c.sub.id)?.get(c.date);
+      const settled = c.kind === 'failed' ? undefined : entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : c.settled;
+      const amt = uncertain ? NaN : chargeBaseOrNaN(state, { ...c, settled }, method.currency) * share;
+      const partial = uncertain ? amountTotal(c.amount * share, c.currency, NaN) : scaleTotal(chargeTotal(state, { ...c, settled }, method.currency), share);
+
+      if (!Number.isFinite(amt)) {
+        incomplete = true;
+        balancePartial = sumTotals([balancePartial, scaleTotal(partial, -1)]);
+        const next = hasFallback ? spill(ev, share, { uncertain: true }) : undefined;
+        if (c.date <= today) {
+          currentPartial = balancePartial;
+          bal = NaN;
+          current = NaN;
+          yearBal = NaN;
+          yearPartial = balancePartial;
+          return next;
+        }
+        bal = NaN;
+        forecast.push({
+          ...c,
+          balanceAfter: bal,
+          amountInMethod: amt,
+          partial,
+          balancePartial,
+          ...trail,
+        });
+        if (c.date <= yearOut) {
+          yearBal = bal;
+          yearPartial = balancePartial;
+        }
+        return next;
+      }
+
+      // 若上游余额已因前面某笔缺汇率变为 NaN，对有兜底卡的正向扣款向下游传播不确定事件，绝不静默丢扣款让底卡假健康
+      if (hasFallback && amt > 0 && c.kind !== 'failed' && !Number.isFinite(bal)) {
+        if (c.date > today) {
+          forecast.push({
+            ...c,
+            balanceAfter: NaN,
+            amountInMethod: NaN,
+            partial: amountTotal(c.amount * share, c.currency, NaN),
+            balancePartial: { ...balancePartial, incomplete: true },
+            ...trail,
+          });
+        }
+        return spill(ev, share, { uncertain: true });
+      }
+
+      // 有下游兜底源的正向扣款：按 split / whole 策略溢出，不把余额扣成负数、也不误报断供
+      if (hasFallback && amt > 0 && c.kind !== 'failed' && Number.isFinite(bal) && bal - amt < -1e-9) {
+        const hadBalance = bal > 1e-9;
+        const coveredAmt = mode === 'split' && hadBalance ? bal : 0;
+        const spillAmt = amt - coveredAmt;
+        const spillRatio = amt > 0 ? spillAmt / amt : 1;
+        // 仅当账户原本有正余额并因该笔耗尽/跳过转扣时记录 depletesOn，并注明 depletesMode ('split' | 'whole')
+        if (hadBalance && c.date >= today && !depletesOn) {
+          depletesOn = c.date;
+          depletesMode = mode;
+          depletesCharge = c;
+          depletesToMethodId = fallbackId;
+        }
+        if (c.date >= today && fallbackId) {
+          spilled.push({ subId: c.sub.id, date: c.date, toMethodId: fallbackId, rest: remainingChain ?? [] });
+        }
+        if (coveredAmt > 1e-9) {
+          const coveredRatio = coveredAmt / amt;
+          const coveredPartial = scaleTotal(partial, coveredRatio);
+          bal = 0;
+          balancePartial = amountTotal(0, method.currency, 0);
+          if (c.date === today && !c.kind) dueToday.push({ ...c, amountInMethod: coveredAmt, ...(fallbackId ? { fallbackId } : {}) });
+          if (c.date <= today) {
+            spentSince += coveredAmt;
+            current = bal;
+            currentPartial = balancePartial;
+            yearBal = bal;
+            yearPartial = balancePartial;
+          } else {
+            forecast.push({
+              ...c,
+              balanceAfter: 0,
+              amountInMethod: coveredAmt,
+              partial: coveredPartial,
+              balancePartial,
+              ...trail,
+              ...(fallbackId ? { spilledTo: { methodId: fallbackId, amount: spillAmt } } : {}),
+            });
+            if (c.date <= yearOut) {
+              yearBal = bal;
+              yearPartial = balancePartial;
+            }
+          }
+        }
+        return spill(ev, share * spillRatio, coveredAmt > 1e-9 ? { channelCovered: { amount: coveredAmt, currency: method.currency } } : undefined);
+      }
+
+      balancePartial = sumTotals([balancePartial, scaleTotal(partial, -1)]);
+      if (c.date === today && !c.kind && amt !== 0) dueToday.push({ ...c, amountInMethod: amt, ...(fallbackId ? { fallbackId } : {}) });
+      if (!shortfall && !hasFallback && c.date >= today && amt > 0 && bal - amt < -1e-9) {
+        shortfall = c;
+        shortfallAmount = amt;
+        beforeShortfall = bal;
+      }
+      if (c.date <= today) {
+        if (!shortfall) spentSince += amt;
+        currentPartial = balancePartial;
+        bal -= amt;
+        current = bal;
+        yearBal = bal;
+        yearPartial = balancePartial;
+        return undefined;
+      }
       bal -= amt;
-      current = bal;
-      yearBal = bal;
-      yearPartial = balancePartial;
-      continue;
-    }
-    bal -= amt;
-    if (!shortfall && Number.isFinite(bal)) covered++;
-    forecast.push({ ...c, balanceAfter: bal, amountInMethod: amt, partial, balancePartial });
-    if (c.date <= yearOut) {
-      yearBal = bal;
-      yearPartial = balancePartial;
-    }
-  }
-  if (expires && expires <= horizon) expire();
-  let monthlyDrain = 0;
-  for (const s of subs) {
-    const st = effectiveStatus(s, today);
-    if (st === 'active' || st === 'ending') monthlyDrain += convert(monthlyGross(s, today), s.currency, method.currency, state.fx);
-  }
-  if (!Number.isFinite(monthlyDrain)) incomplete = true;
-  return {
-    partial: {
-      current: currentPartial,
-      monthlyDrain: sumTotals(
-        subs
-          .filter((s) => ['active', 'ending'].includes(effectiveStatus(s, today)))
-          .map((s) => amountTotal(monthlyGross(s, today), s.currency, convert(monthlyGross(s, today), s.currency, method.currency, state.fx))),
-      ),
-      // 撑满 12 个月要补的 = 12 个月后的余额缺口；余额到期作废也算在里面
-      topUp12m: scaleTotal(yearPartial, -1),
-    },
-    method,
-    current,
-    monthlyDrain,
-    incomplete,
-    shortfall,
-    beforeShortfall,
-    spentSince,
-    dueToday,
-    coveredCharges: covered,
-    runsOutOn: shortfall?.date,
-    topUp12m: Number.isFinite(yearBal) ? Math.max(0, -yearBal) : NaN,
-    forecast,
-    upcoming: forecast.slice(0, 60),
-    ...(expiring && expiring.amount > 0.005 ? { expiring } : {}),
+      if (!shortfall && Number.isFinite(bal)) covered++;
+      forecast.push({
+        ...c,
+        balanceAfter: bal,
+        amountInMethod: amt,
+        partial,
+        balancePartial,
+        ...trail,
+      });
+      if (c.date <= yearOut) {
+        yearBal = bal;
+        yearPartial = balancePartial;
+      }
+      return undefined;
+    };
+
+    const close = (): Runway => {
+      if (expires && expires <= horizon) expire();
+      const settledToday = settledTodayByMethod.get(method.id);
+      return {
+        partial: {
+          current: currentPartial,
+          monthlyDrain: amountTotal(0, method.currency, 0),
+          topUp12m: scaleTotal(yearPartial, -1),
+        },
+        method,
+        current,
+        monthlyDrain: 0,
+        incomplete,
+        shortfall,
+        ...(shortfallAmount != null ? { shortfallAmount } : {}),
+        beforeShortfall,
+        ...(depletesOn ? { depletesOn, depletesMode, depletesCharge, depletesToMethodId } : {}),
+        spentSince,
+        dueToday,
+        coveredCharges: covered,
+        runsOutOn: shortfall?.date,
+        topUp12m: Number.isFinite(yearBal) ? Math.max(0, -yearBal) : NaN,
+        ...(spilled.length ? { spilled } : {}),
+        ...(settledToday?.size ? { settledToday: [...settledToday.values()] } : {}),
+        forecast,
+        upcoming: forecast.slice(0, 60),
+        ...(expiring && expiring.amount > 0.005 ? { expiring } : {}),
+      };
+    };
+    return { take, close };
   };
+
+  const accounts = new Map(balanced.map((m) => [m.id, openAccount(m)]));
+  for (const first of queue) {
+    let next: { to: string; ev: RunwayEvent } | undefined = first;
+    // 路径上的账户不重复，每转一次剩下的路就短一截，一定走得完
+    while (next) next = accounts.get(next.to)!.take(next.ev);
+  }
+  for (const m of balanced) result.set(m.id, accounts.get(m.id)!.close());
+
+  // 计算每张余额卡的稳定月消耗（monthlyDrain），支持 1–3 跳透传与子池顺延，避免 whole 虚高或把远期兜底误算进当前月扣
+  const livePhases = phases.filter((s) => ['active', 'ending'].includes(effectiveStatus(s, today)));
+  const nearHorizon = addMonths(today, 1);
+  for (const m of balanced) {
+    const r = result.get(m.id)!;
+    const forecastSubIds = new Set(
+      r.forecast.filter((x) => x.date <= yearOut && (x.amountInMethod > 0 || !Number.isFinite(x.amountInMethod))).map((x) => x.sub.id),
+    );
+    const drainSubs: Subscription[] = [];
+    for (const s of livePhases) {
+      const fullChain = chargeChain(routeHops(paymentRouteAt(s, today)));
+      const idx = fullChain.indexOf(m.id);
+      if (idx < 0) continue;
+      const upstreamBalanced = fullChain.slice(0, idx).filter((id) => balancedIds.has(id));
+      const hasDownstream = idx < fullChain.length - 1;
+      if (upstreamBalanced.length === 0) {
+        if (!hasDownstream) {
+          drainSubs.push(s);
+        } else {
+          // 首个带余额节点且有下游兜底：仅当未来 12 个月内本池真正承担该订阅且不会很快耗尽时算稳定月消耗
+          const mode = shortfallModeOf(m);
+          const canCoverWhole =
+            mode !== 'whole' || !Number.isFinite(r.current) || r.current >= convert(currentPrice(s, today), s.currency, m.currency, state.fx) - 1e-9;
+          const sustained = !r.depletesOn || r.depletesOn > yearOut;
+          if (canCoverWhole && (r.current > 0.005 || !Number.isFinite(r.current)) && sustained && (forecastSubIds.has(s.id) || r.current > 0.005)) {
+            drainSubs.push(s);
+          }
+        }
+      } else if (forecastSubIds.has(s.id)) {
+        // 上游有带余额节点：仅当上游全部已空或 1 个月内即溢流/整笔跳过时计入当前月消耗（数月后才兜底的只进 12m 推演与补款，不误抬当月卡面口径）
+        const upstreamSpillingNow = upstreamBalanced.every((upId) => {
+          const up = result.get(upId);
+          return !up || up.current <= 0.005 || (!!up.depletesOn && up.depletesOn <= nearHorizon);
+        });
+        if (upstreamSpillingNow) drainSubs.push(s);
+      }
+    }
+    let monthlyDrain = 0;
+    for (const s of drainSubs) monthlyDrain += convert(monthlyGross(s, today), s.currency, m.currency, state.fx);
+    if (!Number.isFinite(monthlyDrain)) r.incomplete = true;
+    r.monthlyDrain = monthlyDrain;
+    r.partial.monthlyDrain = sumTotals(
+      drainSubs.map((s) => amountTotal(monthlyGross(s, today), s.currency, convert(monthlyGross(s, today), s.currency, m.currency, state.fx))),
+    );
+  }
+
+  return result;
+}
+
+/** 从今天起 days 天内余额最多会差多少（账户币种）；够用或算不出时为 0 */
+export function shortWithin(r: Runway, today: string, days: number): number {
+  const until = addDays(today, days);
+  let low = r.current;
+  for (const c of r.forecast) {
+    if (c.date > until) break;
+    low = Math.min(low, c.balanceAfter);
+  }
+  return Number.isFinite(low) && low < -0.005 ? -low : 0;
+}
+
+/** 这条订阅在 day 的扣款轮不上余额：那天真要扣钱、而余额到时已经不够。免费的（$0 域名）不花余额，不算 */
+export function chargeShort(r: Runway | undefined, subId: string, day: string | undefined): boolean {
+  if (!r?.shortfall || !day) return false;
+  if (r.shortfall.sub.id === subId && r.shortfall.date === day) return true;
+  return r.forecast.some((c) => c.sub.id === subId && c.date === day && c.amountInMethod > 0 && c.balanceAfter < -0.005);
+}
+
+export type NextChargeBalanceStatus =
+  | { kind: 'short'; need: number; hasOtherSoon: boolean }
+  | { kind: 'spills'; fallbackId: string }
+  | { kind: 'depletes'; date: string; fallbackId: string }
+  | { kind: 'shortLater' }
+  | { kind: 'ok'; fallbackId?: string };
+
+/**
+ * 某条订阅的下一次扣款（due）在带余额账户（r）上的真实状态：
+ * - 显式检查 r.spilled / r.forecast / r.dueToday / r.settledToday，不靠「没查到」反推 spills，
+ *   避免多余额层级（如商城余额 ¥100 → 微信零钱 ¥180）中未触及的下游池误报转扣；
+ * - 整笔跳过（whole）或余额为 ¥0 且有兜底卡时，r.spilled 精确命中返回 spills；
+ * - 0 元订阅（免费域名等）不耗余额，返回 undefined。
+ */
+export function nextChargeBalanceState(
+  r: Runway | undefined,
+  subId: string,
+  due: string | undefined,
+  price: number,
+  today: string,
+): NextChargeBalanceStatus | undefined {
+  if (!r || r.incomplete || !due || price <= 0) return undefined;
+  if (chargeShort(r, subId, due)) {
+    const windowDays = Math.max(30, r.method.lowRunwayDays ?? 0);
+    const need = shortWithin(r, today, windowDays);
+    const horizon = addDays(today, windowDays);
+    const hasOtherSoon = r.forecast.some((c) => c.date <= horizon && c.sub.id !== subId && c.amountInMethod > 0);
+    return { kind: 'short', need, hasOtherSoon };
+  }
+  const inSpilled = r.spilled?.find((c) => c.subId === subId && c.date === due);
+  if (inSpilled) {
+    return { kind: 'spills', fallbackId: inSpilled.toMethodId };
+  }
+  const inForecast = r.forecast.find((c) => c.sub.id === subId && c.date === due);
+  if (inForecast?.spilledTo) {
+    return { kind: 'spills', fallbackId: inForecast.spilledTo.methodId };
+  }
+  const inDueToday = due === today ? r.dueToday.find((c) => c.sub.id === subId) : undefined;
+  const inSettledToday = due === today ? r.settledToday?.find((x) => x.subId === subId) : undefined;
+  if (!inDueToday && !inForecast && !inSettledToday) {
+    return undefined;
+  }
+  // 接手的账户按这条订阅自己的路径，不取别的订阅转去的那张，也不取账户平时的来源
+  const fallbackId = inSettledToday ? inSettledToday.toMethodId : (inDueToday ?? inForecast)?.fallbackId;
+  if (inSettledToday && r.current <= 0 && fallbackId) {
+    return { kind: 'spills', fallbackId };
+  }
+  if (r.depletesOn && fallbackId && (r.depletesMode !== 'whole' || r.depletesCharge?.sub.id === subId)) {
+    return { kind: 'depletes', date: r.depletesOn, fallbackId };
+  }
+  if (r.shortfall) {
+    return { kind: 'shortLater' };
+  }
+  return { kind: 'ok', ...(fallbackId ? { fallbackId } : {}) };
+}
+
+export interface RouteBalanceHealth {
+  targetId: string;
+  runway: Runway;
+  status: NextChargeBalanceStatus;
+}
+
+/**
+ * 在多跳支付链路中按扣款顺序（商城 → 钱包子池 → 底卡）挑选最值得展示的余额状态，
+ * 并在连续溢流（如商城 ¥0 → 零钱 ¥0/¥3 → 银行卡，含隐式 defaultFundingId 顺延）时追到最终实际扣款方，
+ * 若下游顺延池无兜底且断供则优先暴露该断供节点。
+ */
+export function routeBalanceHealth(
+  runways: Map<string, Runway>,
+  chargeTargetIds: readonly string[],
+  subId: string,
+  due: string | undefined,
+  price: number,
+  today: string,
+): RouteBalanceHealth | undefined {
+  if (!due || price <= 0) return undefined;
+  const candidates: RouteBalanceHealth[] = [];
+  for (const targetId of chargeTargetIds) {
+    const runway = runways.get(targetId);
+    const status = nextChargeBalanceState(runway, subId, due, price, today);
+    if (runway && status) candidates.push({ targetId, runway, status });
+  }
+  const short = candidates.find((c) => c.status.kind === 'short');
+  if (short) return short;
+  const firstSpill = candidates.find((c) => c.status.kind === 'spills');
+  if (firstSpill && firstSpill.status.kind === 'spills') {
+    const visited = new Set<string>([firstSpill.targetId]);
+    let curFallbackId = firstSpill.status.fallbackId;
+    // 这一笔自己在第一个账户之后的路：下游账户今天校准过时没有这笔的记录，只能照它往下找
+    const { runway: from } = firstSpill;
+    const rest =
+      from.spilled?.find((c) => c.subId === subId && c.date === due)?.rest ??
+      (due === today ? from.settledToday?.find((x) => x.subId === subId)?.rest : undefined) ??
+      [];
+    while (curFallbackId && !visited.has(curFallbackId)) {
+      visited.add(curFallbackId);
+      const nextRunway = runways.get(curFallbackId);
+      if (!nextRunway) break;
+      const nextStatus = nextChargeBalanceState(nextRunway, subId, due, price, today);
+      if (nextStatus?.kind === 'short') {
+        return { targetId: curFallbackId, runway: nextRunway, status: nextStatus };
+      }
+      if (nextStatus?.kind === 'spills') {
+        curFallbackId = nextStatus.fallbackId;
+        continue;
+      }
+      if (!nextStatus && due === today && nextRunway.current <= 0) {
+        const after = rest.slice(rest.indexOf(curFallbackId) + 1);
+        const beyond = after.find((id) => runways.has(id)) ?? after.at(-1);
+        if (beyond) {
+          curFallbackId = beyond;
+          continue;
+        }
+      }
+      break;
+    }
+    return { ...firstSpill, status: { kind: 'spills', fallbackId: curFallbackId } };
+  }
+  return candidates[0];
+}
+
+export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {
+  if (method.balance == null || method.poolRole === 'credit') return undefined;
+  const has = state.methods.some((m) => m.id === method.id);
+  const nextState = has
+    ? { ...state, methods: state.methods.map((m) => (m.id === method.id ? method : m)) }
+    : { ...state, methods: [...state.methods, method] };
+  return runwaysFor(nextState, today, horizonMonths).get(method.id);
 }
 
 // ---------- 合租 ----------

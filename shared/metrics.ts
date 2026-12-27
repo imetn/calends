@@ -4,6 +4,7 @@ import { amountTotal, convertedTotal, formatTotal, chargeTotal, emptyTotal, scal
 // MRR 与退订省钱按当前汇率；历史现金、停用损失按发生日汇率。
 import {
   activePhases,
+  chargeMethodId,
   chargeServicePeriod,
   stopSummary,
   addDays,
@@ -30,7 +31,7 @@ import {
   nthCharge,
   paidServedDays,
   priceAt,
-  runwayFor,
+  runwaysFor,
   servedTime,
   type Charge,
   DAYS_PER_MONTH,
@@ -597,8 +598,9 @@ export interface TopUp {
 
 export function topUpPlan(state: AppState, today: string, months = 6): TopUp[] {
   const out: TopUp[] = [];
+  const runways = runwaysFor(state, today, Math.max(12, months));
   for (const m of state.methods) {
-    const r = runwayFor(m, state, today, Math.max(12, months));
+    const r = runways.get(m.id);
     if (!r || (!r.forecast.length && !r.shortfall)) continue;
     const horizon = addMonths(today, months);
     const inRange = r.forecast.filter((c) => c.date <= horizon);
@@ -862,8 +864,9 @@ export function insights(state: AppState, today: string): Insight[] {
   }
 
   // 5. 余额 30 天内不够
+  const runways = runwaysFor(state, today);
   for (const m of state.methods) {
-    const r = runwayFor(m, state, today);
+    const r = runways.get(m.id);
     if (r?.shortfall && diffDays(today, r.shortfall.date) <= (m.lowRunwayDays ?? 30)) {
       // 今天这笔已算进页面上的余额，这里和卡片用同一个数，并说明已扣过
       const dueNow = r.shortfall.date === today;
@@ -874,7 +877,10 @@ export function insights(state: AppState, today: string): Insight[] {
         title: t('core.insight.balance.title', { name: m.name, date: cnDateAuto(r.shortfall.date, today) }),
         body: t(dueNow ? 'core.insight.balance.bodyToday' : left < 0 ? 'core.insight.balance.bodyOver' : 'core.insight.balance.body', {
           sub: r.shortfall.sub.name,
-          need: money(r.shortfall.amount, r.shortfall.currency),
+          need:
+            r.shortfallAmount != null && chargeMethodId(r.shortfall) !== m.id
+              ? money(r.shortfallAmount, m.currency)
+              : money(r.shortfall.amount, r.shortfall.currency),
           current: money(left, m.currency, { compact: true }),
         }),
         methods: [m],

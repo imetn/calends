@@ -220,7 +220,7 @@ export function PaymentSheet({
         async () => {
           const subs = getState().subscriptions ?? [];
           let next = savePayment(sub, today, pay, target, pick, subs);
-          if (!split && changed && scope === 'phase') next = setPhaseMethod(next, phase.start, method, { subs });
+          if (!split && changed && scope === 'phase') next = setPhaseMethod(next, phase.start, method, today, { subs });
           if (period && Object.keys(usage).length) {
             // 新建的记录记在周期末日，周期还没过完时记今天
             const last = addDays(period.until, -1);

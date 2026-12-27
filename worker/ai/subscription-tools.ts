@@ -745,7 +745,7 @@ export const batch_update_subscriptions: Tool = {
         affectsHistory = hasMethodHistory(view, today);
         if (affectsHistory) history.push({ id, phase: plan.start, previous: plan.methodId ?? null });
       }
-      const next = 'method' in set ? setPhaseMethod(sub, plan.start, method, { preserveOverrides: true, subs: st.subscriptions }) : { ...sub };
+      const next = 'method' in set ? setPhaseMethod(sub, plan.start, method, today, { preserveOverrides: true, subs: st.subscriptions }) : { ...sub };
       if (category !== undefined) next.category = category;
       if ('notes' in set) next.notes = str(set.notes);
       if ('remind_days' in set) next.remindDays = set.remind_days == null ? undefined : Number(set.remind_days);

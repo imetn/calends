@@ -14,6 +14,7 @@ import {
   phaseSubs,
   totals,
   type Charge,
+  chargeEffectiveSources,
   chargeSources,
 } from './billing.ts';
 import { diffDays, effectiveStatus, isManual, isStopped, lastCharge, latestDay, servedTime, undatedStop } from './billing.ts';
@@ -34,6 +35,7 @@ import {
   type StopLoss,
 } from './metrics.ts';
 import { bundleView, resolveState } from './bundle.ts';
+import { paymentRouteAt } from './payment-chain.ts';
 import type { AppState, Subscription } from './types.ts';
 import { transferRows } from './transfers.ts';
 import { resaleRows, resalesOf } from './perks.ts';
@@ -458,7 +460,11 @@ function legacyScopeReport(state: AppState, subs: readonly Subscription[], today
     composition(live.map((r) => ({ key: r.sub.category, amount: r.amount, partial: r.partial }))),
     composition(
       scoped.subscriptions.flatMap((s) =>
-        phaseSubs(s).map((p) => ({ key: p.methodId ?? '', amount: contributionOn(scoped, p, today), partial: contributionTotal(scoped, p, today) })),
+        phaseSubs(s).map((p) => ({
+          key: paymentRouteAt(p, today).methodId ?? '',
+          amount: contributionOn(scoped, p, today),
+          partial: contributionTotal(scoped, p, today),
+        })),
       ),
     ),
     true,
@@ -756,14 +762,21 @@ export interface AllOutlook {
 
 export interface SpendPiece {
   sub: Subscription;
-  /** '' when unassigned or a transfer. */
+  /** Direct payment channel/method id; '' when unassigned or a transfer. */
   methodId: string;
+  /** Middle intermediary wallet/channel id in a 3-hop chain (e.g. App Store -> WeChat -> Bank Card). */
+  viaMethodId?: string;
+  /** Underlying terminal funding card/pool id when paid via intermediate channel(s); '' when direct or unassigned. */
+  fundingMethodId?: string;
   currency: string;
   /** Region recorded on the charged phase (or subscription); '' when none. */
   region: string;
   amount: number;
   partial: FxTotal;
 }
+
+/** The card or balance a piece was finally paid from; '' when unassigned. Store and wallet charges count toward the source behind them. */
+export const pieceSourceId = (p: Pick<SpendPiece, 'methodId' | 'fundingMethodId'>): string => p.fundingMethodId || p.methodId;
 
 export interface SpendRank {
   sub: Subscription;
@@ -835,9 +848,10 @@ export function spendPiecesBetween(state: AppState, from: string, to: string, to
 }
 
 function spendPieces(rows: CashRow[]): SpendPiece[] {
-  // 1. 先按 (sub, method, currency, region) 聚合有符号扣款，让同卡同币种的原路退款先在本块内部抵消
+  // 1. 先按 (sub, method, viaMethod, fundingMethod, currency, region) 聚合有符号扣款，让同卡同币种的原路退款先在本块内部抵消
   const chargeBuckets = new Map<string, SpendPiece>();
-  const keyOf = (p: { sub: Subscription; methodId: string; currency: string; region: string }) => `${p.sub.id}|${p.methodId}|${p.currency}|${p.region}`;
+  const keyOf = (p: { sub: Subscription; methodId: string; viaMethodId?: string; fundingMethodId?: string; currency: string; region: string }) =>
+    `${p.sub.id}|${p.methodId}|${p.viaMethodId ?? ''}|${p.fundingMethodId ?? ''}|${p.currency}|${p.region}`;
   const subOrder: Subscription[] = [];
   const subSeen = new Set<string>();
   const trackSub = (s: Subscription) => {
@@ -848,12 +862,23 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
   const charged = rows.filter((r): r is ChargeRow => 'original' in r);
   for (const r of charged) {
     trackSub(r.sub);
-    for (const src of chargeSources(r.original)) {
-      const methodId = src.methodId ?? '';
+    for (const src of chargeEffectiveSources(r.original, 'channel')) {
+      const methodId = src.channelId ?? '';
+      const viaMethodId = src.viaMethodId ?? '';
+      const fundingMethodId = src.fundingMethodId ?? '';
       const currency = r.original.currency;
       const region = r.original.sub.region || '';
-      const k = keyOf({ sub: r.sub, methodId, currency, region });
-      const e = chargeBuckets.get(k) ?? { sub: r.sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+      const k = keyOf({ sub: r.sub, methodId, viaMethodId, fundingMethodId, currency, region });
+      const e = chargeBuckets.get(k) ?? {
+        sub: r.sub,
+        methodId,
+        ...(viaMethodId ? { viaMethodId } : {}),
+        ...(fundingMethodId ? { fundingMethodId } : {}),
+        currency,
+        region,
+        amount: 0,
+        partial: emptyTotal(),
+      };
       e.amount += r.amount * src.share;
       e.partial = sumTotals([e.partial, scaleTotal(rowTotal([r]), src.share)]);
       chargeBuckets.set(k, e);
@@ -883,10 +908,21 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
       for (const r of sides) {
         const main = [...local.values()].sort((a, b) => b.amount - a.amount)[0];
         const methodId = main?.methodId ?? sub.methodId ?? '';
+        const viaMethodId = main ? main.viaMethodId : sub.viaMethodId;
+        const fundingMethodId = main ? main.fundingMethodId : sub.fundingMethodId;
         const currency = main?.currency ?? sub.currency;
         const region = main?.region ?? sub.region ?? '';
-        const k = keyOf({ sub, methodId, currency, region });
-        const e = local.get(k) ?? { sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+        const k = keyOf({ sub, methodId, viaMethodId, fundingMethodId, currency, region });
+        const e = local.get(k) ?? {
+          sub,
+          methodId,
+          ...(viaMethodId ? { viaMethodId } : {}),
+          ...(fundingMethodId ? { fundingMethodId } : {}),
+          currency,
+          region,
+          amount: 0,
+          partial: emptyTotal(),
+        };
         e.amount += r.amount;
         e.partial = sumTotals([e.partial, rowTotal([r])]);
         local.set(k, e);
@@ -915,10 +951,21 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
           (a, b) => (Number.isFinite(b.amount) ? b.amount : -Infinity) - (Number.isFinite(a.amount) ? a.amount : -Infinity),
         )[0];
         const methodId = main?.methodId ?? sub.methodId ?? '';
+        const viaMethodId = main ? main.viaMethodId : sub.viaMethodId;
+        const fundingMethodId = main ? main.fundingMethodId : sub.fundingMethodId;
         const currency = main?.currency ?? sub.currency;
         const region = main?.region ?? sub.region ?? '';
-        const k = keyOf({ sub, methodId, currency, region });
-        const e = local.get(k) ?? { sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
+        const k = keyOf({ sub, methodId, viaMethodId, fundingMethodId, currency, region });
+        const e = local.get(k) ?? {
+          sub,
+          methodId,
+          ...(viaMethodId ? { viaMethodId } : {}),
+          ...(fundingMethodId ? { fundingMethodId } : {}),
+          currency,
+          region,
+          amount: 0,
+          partial: emptyTotal(),
+        };
         e.amount += r.amount;
         e.partial = sumTotals([e.partial, rowTotal([r])]);
         local.set(k, e);
@@ -950,6 +997,8 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
       result.push({
         sub,
         methodId: sub.methodId ?? '',
+        ...(sub.viaMethodId ? { viaMethodId: sub.viaMethodId } : {}),
+        ...(sub.fundingMethodId ? { fundingMethodId: sub.fundingMethodId } : {}),
         currency: sub.currency,
         region: sub.region ?? '',
         amount: subNet,

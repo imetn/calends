@@ -15,6 +15,7 @@ import {
   undatedStop,
 } from './billing.ts';
 import { bundleView, isFreeBundlePhase } from './bundle.ts';
+import { paymentRoutePoints } from './payment-chain.ts';
 import type { AppState, PaymentMethod, Subscription } from './types.ts';
 
 /** An old reference to a removed method is also unassigned. Never rewrite the stored reference on read. */
@@ -87,10 +88,14 @@ export function missingMethods(state: Pick<AppState, 'subscriptions' | 'methods'
   });
 }
 
-/** Only called when opening the preview. Split funding and single-payment overrides keep their own sources. */
+/** Only called when opening the preview. Split funding and single-payment overrides keep their own sources.
+ * A reassignment replaces the route in effect today, so charges from before that route started keep theirs. */
 export function hasMethodHistory(phase: Subscription, today: string) {
+  const routeFrom = paymentRoutePoints(phase)
+    .slice(1)
+    .findLast((p) => p.from <= today)?.from;
   // Wallet balances include recorded cash payments even when they predate the first cycle.
-  const from = (phase.payments ?? []).reduce((day, p) => (p.date < day ? p.date : day), phase.start);
+  const from = routeFrom ?? (phase.payments ?? []).reduce((day, p) => (p.date < day ? p.date : day), phase.start);
   // Separate billing dates cannot reveal prepayments or mixed-source receipts.
   return cashChargesBetween(phase, from, today, today).some(
     (c) => (c.date < today || isPaidOnDay(c, today) || !!c.kind) && c.amount !== 0 && !c.funding?.length && !c.methodId,

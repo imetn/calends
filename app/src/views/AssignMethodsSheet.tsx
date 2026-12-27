@@ -50,7 +50,7 @@ export function AssignMethodsSheet({ preview, onClose }: { preview: AssignmentPr
       async () => {
         const edits = new Map<string, Subscription>();
         for (const { sub, start } of selected)
-          edits.set(sub.id, setPhaseMethod(edits.get(sub.id) ?? sub, start, method.id, { preserveOverrides: true, subs: subscriptions }));
+          edits.set(sub.id, setPhaseMethod(edits.get(sub.id) ?? sub, start, method.id, today, { preserveOverrides: true, subs: subscriptions }));
         try {
           await saveSubsBatch([...edits.values()], { preview: { expectedRev: rev, expectedDay: today } });
         } catch (e) {
