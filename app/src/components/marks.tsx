@@ -45,6 +45,7 @@ function SubIconBase({ sub, size = 40, proxied, fly }: { sub: IconSub; size?: nu
   // failed 是模块级的集合，React Compiler 看不到它的变化：用 tried 计数让「挑哪张图」随失败重新计算
   const [tried, force] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [shown, setShown] = useState('');
   const tint = catColor(sub.category);
   const style = { '--s': `${size}px`, '--tint': tint } as Record<string, string>;
   // 域名用注册商的图标，不用各自的站点图标：默认 Cloudflare，其他注册商在 icon 里填它的图标
@@ -87,15 +88,15 @@ function SubIconBase({ sub, size = 40, proxied, fly }: { sub: IconSub; size?: nu
       fail();
     };
     const done = () => {
-      if (loaded.has(src)) return;
       loaded.add(src);
-      force((n) => n + 1);
+      // 同一个图标在页面上常有好几处，各处都要自己揭掉首字母，不能因为别处先加载好了就跳过
+      setShown(src);
     };
     return (
       // 目录里的矢量标志（public/ai、public/brands/*.svg）是透明底，按站点图标那样放在白底上
       <span className={`ico ${raw === icon && !/^\/(ai\/|brands\/.*\.svg$)/.test(icon) ? 'app' : 'fav'}`} style={style} data-fly={fly}>
         {/* 图还没到（网络慢、站点不回应）时先垫首字母，不留一块空白 */}
-        {!loaded.has(src) && (
+        {shown !== src && !loaded.has(src) && (
           <span className="ico-wait" aria-hidden="true">
             {letter}
           </span>
