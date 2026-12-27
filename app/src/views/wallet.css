@@ -1,0 +1,1414 @@
+/* 钱包：插卡与托盘、批量更换、钱包里的余额 */
+
+/* ---------- 插卡与托盘（Stage.tsx） ----------
+   选中的卡居中，给它出钱的插在后面，付出去的收在托盘里，其余站在两侧。
+   位置和大小由 stack-motion.ts 逐帧写在元素上，这里只管每种站位长什么样。 */
+.wk {
+  min-width: 0;
+  scroll-margin-top: 80px;
+}
+.wk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: var(--ctl-h-lg);
+}
+.wk-bar > .copy-tools {
+  margin-left: auto;
+}
+.wk-total {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.wk-total > b {
+  font-size: var(--fs-metric);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.wk-total > small {
+  color: var(--label-2);
+}
+.wk-total > .wk-gist {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-left: 12px;
+}
+/* 快不够的余额：顶栏只写有几个，点开是全部 */
+.wk-low {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.wk-low::after {
+  content: '';
+  position: absolute;
+  inset: -10px -6px;
+}
+.wk-low > :is(svg, .i) {
+  flex: none;
+}
+.wk-low > .i {
+  width: 12px;
+  height: 12px;
+  transition: rotate var(--duration) var(--ease);
+}
+.wk-low[aria-expanded='true'] > .i {
+  rotate: 180deg;
+}
+.wk-low-pop:not(.mobile) {
+  width: 380px;
+}
+.wk-low-pop .mp-name {
+  flex: 1;
+}
+.wk-low-pop .mp-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-low-pop .mp-name > small {
+  color: var(--label-2);
+}
+.wk-low-pop .copy-parts {
+  display: inline;
+}
+.wk-low-pop .copy-parts > span + span {
+  margin-left: 0.5em;
+}
+.wk-low-need {
+  flex: none;
+  max-width: 50%;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  text-align: right;
+  color: var(--red);
+}
+.wk-date,
+.wk-sign {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.wk-date {
+  margin-left: auto;
+}
+.wk-sign {
+  margin-top: 14px;
+  text-align: right;
+}
+.wk.exporting {
+  padding: 24px;
+}
+/* 导出时字宽和页面稍有出入，不让最后一项掉到下一行 */
+.wk.exporting .wk-gist {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.wk-index {
+  display: flex;
+  gap: 10px;
+  margin: 10px -8px 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wk-index::-webkit-scrollbar {
+  display: none;
+}
+.wk-index > button {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+}
+.wk-index .mmark {
+  border-radius: var(--radius-md);
+}
+.wk-index > [aria-current] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--label);
+}
+.wk-index > .add {
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--label-2);
+}
+
+.wk-stage {
+  position: relative;
+  /* 卡片前后的层级只在舞台里算，不盖住弹窗标题和页面顶栏 */
+  isolation: isolate;
+  display: flow-root;
+  overflow-x: clip;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wk-cap {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  font-size: var(--fs-1);
+  text-align: center;
+  color: var(--label-2);
+}
+.wk-unbound {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  border: var(--hairline) dashed var(--label-3);
+  border-radius: 14px;
+  background: none;
+  color: var(--label-2);
+  font: inherit;
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+.wk-unbound:not(:disabled):hover {
+  color: var(--label);
+  background: var(--fill-2);
+}
+
+/* 每个账户从头到尾是同一个元素，换站位只换样式，不换元素 */
+.wk-acct {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: translate var(--duration) var(--ease);
+}
+.wk-face.paycard {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  aspect-ratio: auto;
+  border-radius: 14px;
+  will-change: auto;
+}
+.paycard.wk-face:not(.front) {
+  transform: none;
+}
+.wk-acct:not(.center) > .wk-face:not(.light, .sim, .apple) {
+  box-shadow:
+    inset 0 0 0 var(--hairline) var(--white-a6),
+    0 8px 20px -12px var(--black-a9);
+}
+.wk-acct:not(.center) > .wk-face:is(.light, .sim, .apple) {
+  box-shadow:
+    inset 0 0 0 1px var(--black-a4),
+    0 8px 18px -12px var(--black-a8);
+}
+.paycard.wk-face.front {
+  border-radius: 18px;
+}
+.paycard.wk-face.front:hover {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-3px);
+}
+.paycard.wk-face.front:active {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(0.99);
+}
+@media (hover: hover) {
+  .wk-acct.rail:hover {
+    translate: 0 -10px;
+  }
+  .wk-acct:is(.source, .below):hover {
+    translate: 0 -4px;
+  }
+}
+/* 完整卡面按最终大小排好，卡片张开时像掀开一角，文字不跟着缩放 */
+.wk-full {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 20px;
+  container-type: inline-size;
+  isolation: isolate;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration) var(--ease);
+}
+.wk-acct.center .wk-full {
+  opacity: 1;
+  animation: wk-in 0.32s var(--ease);
+}
+.wk-full.has-pockets {
+  padding-bottom: 82px;
+}
+.wk-full.has-pockets .pc-mark {
+  bottom: -20%;
+}
+.wk-mini {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--duration) var(--ease);
+}
+.wk-acct.center .wk-mini {
+  opacity: 0;
+}
+.wk-shine {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  z-index: 1;
+  width: 60%;
+  /* 斜光在方框的左下、右上角之前就要淡完，否则会被方框切出一条竖边 */
+  background: linear-gradient(105deg, transparent 25%, var(--white-a7) 50%, transparent 75%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+.wk-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 2;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--red-9);
+  box-shadow: 0 0 0 2px var(--white-a12);
+}
+.wk-index .wk-dot {
+  top: -2px;
+  right: -2px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* 两侧：标志在上、金额在下；被压住的只露标志和整数金额 */
+.wk-acct.rail .sk-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  height: auto;
+  padding: 11px;
+}
+.wk-acct.rail .sk-name {
+  width: 100%;
+}
+.wk-value {
+  position: absolute;
+  inset-inline: 11px;
+  bottom: 10px;
+  font-size: var(--fs-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wk-value b {
+  font-weight: 650;
+}
+.wk-value .tick {
+  display: none;
+}
+.wk-acct.sliver .sk-name,
+.wk-acct.sliver .wk-value .amt {
+  display: none;
+}
+.wk-acct.sliver .wk-value .tick {
+  display: inline;
+}
+.wk-acct.sliver .wk-value {
+  font-size: var(--fs-2);
+}
+/* 窄屏两侧只露出一条边，写字会被切掉半个，只留标志；全部账户在上面那排图标里 */
+@container (max-width: 640px) {
+  .wk-acct.rail.left .sk-head {
+    align-items: flex-end;
+  }
+  .wk-acct.rail :is(.sk-name, .wk-value) {
+    display: none;
+  }
+}
+
+/* 钱包里的各项余额：插在卡面下沿 */
+.wk-pockets {
+  position: absolute;
+  inset: auto 12px 0;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  height: 62px;
+  overflow: hidden;
+  border-radius: 11px 11px 0 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration) var(--ease);
+}
+.wk-acct.center .wk-pockets {
+  opacity: 1;
+  pointer-events: auto;
+}
+.wk-pocket {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 11px 11px 0 0;
+  background: var(--white-a4);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  translate: 0 4px;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease),
+    translate var(--duration) var(--ease);
+}
+.wk-acct .wk-pocket {
+  color: var(--white-a12);
+}
+.wk-face.light + .wk-pockets > .wk-pocket {
+  background: var(--black-a3);
+  color: var(--black-a12);
+}
+.wk-pocket > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-pocket b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.wk-pocket.more {
+  flex: 0 0 auto;
+}
+.wk-pocket:is(:hover, [data-hit], :focus-visible) {
+  background: var(--white-a12);
+  color: var(--black-a12);
+  translate: none;
+}
+.wk-pocket .short::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--red-9);
+  box-shadow: 0 0 0 1.5px var(--white-a12);
+  vertical-align: 1px;
+}
+
+/* 托盘：付给谁 */
+.wk-tray {
+  position: relative;
+  z-index: 1;
+  min-height: 210px;
+  padding: 62px 18px 22px;
+  border-radius: 24px;
+  background: var(--card-2);
+  overflow: clip;
+}
+.wk-sum {
+  position: absolute;
+  inset: 13px 20px auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wk-sum-l > b {
+  display: block;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.wk-sum-l > b > small {
+  font-weight: 400;
+  color: var(--label-2);
+}
+.wk-sum-l > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--label-2);
+}
+.wk-sum-r {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  /* 给中间压下来的卡让开 */
+  max-width: calc(50% - 184px);
+  min-height: var(--ctl-h-sm);
+  text-align: right;
+}
+.wk-sum-r > .short,
+.wk-row .short {
+  color: var(--red);
+  font-weight: 600;
+}
+.wk-act {
+  flex-shrink: 0;
+  min-height: var(--ctl-h-sm);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--label);
+  font: inherit;
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.wk-act:hover {
+  background: var(--gray-5);
+}
+.wk-act.primary {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.wk-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 18px;
+  align-items: start;
+  justify-content: center;
+}
+.wk-groups[data-n='1'] {
+  grid-template-columns: minmax(0, 420px);
+}
+.wk-groups[data-n='2'] {
+  grid-template-columns: repeat(2, minmax(0, 420px));
+}
+.wk-groups[data-long] {
+  grid-template-columns: minmax(0, 860px);
+}
+.wk-groups[data-long] .wk-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+}
+.wk-group {
+  position: relative;
+  min-width: 0;
+}
+.wk-slot {
+  position: relative;
+  z-index: 2;
+  height: 50px;
+}
+/* 小票：上沿压在卡下面，下沿是撕开的锯齿 */
+.wk-paper {
+  position: relative;
+  margin: -10px 9px 0;
+  padding: 16px 6px 14px;
+  background: var(--bg);
+  -webkit-mask: radial-gradient(circle at 5px 100%, transparent 4px, black 4.5px) 0 0 / 10px 100%;
+  mask: radial-gradient(circle at 5px 100%, transparent 4px, black 4.5px) 0 0 / 10px 100%;
+}
+.dark .wk-paper {
+  background: var(--gray-5);
+}
+.direct > .wk-paper {
+  margin-top: 0;
+  padding-top: 8px;
+  border-radius: 12px 12px 0 0;
+}
+.wk-paper .wk-group {
+  margin: 8px 6px 4px;
+}
+.wk-paper .wk-paper {
+  margin-inline: 6px;
+  padding: 14px 2px 4px;
+  border-radius: 0 0 12px 12px;
+  background: var(--card-2);
+  -webkit-mask: none;
+  mask: none;
+}
+.dark .wk-paper .wk-paper {
+  background: var(--gray-4);
+}
+.wk-direct {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+}
+.wk-direct b {
+  font-weight: 600;
+}
+.wk-direct span {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wk-row {
+  position: relative;
+  border-radius: var(--radius-md);
+  transition:
+    opacity var(--duration) var(--ease),
+    background var(--duration) var(--ease);
+}
+.wk-row:hover,
+.wk-row[data-hit] {
+  background: var(--hover);
+}
+.dark .wk-row:hover,
+.dark .wk-row[data-hit] {
+  background: var(--gray-6);
+}
+.wk-row-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wk-row-name {
+  flex: 1;
+  min-width: 0;
+}
+.wk-row-name > b {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-row-name > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 8px;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wk-row-name > small > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.wk-row .ending {
+  color: var(--orange);
+}
+.wk-row .rise {
+  color: var(--loss);
+}
+.wk-row .fall {
+  color: var(--gain);
+}
+.wk-payer > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-payer .mmark {
+  border-radius: 4px;
+}
+.wk-price {
+  flex-shrink: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: opacity var(--duration) var(--ease);
+}
+.wk-price small {
+  font-weight: 400;
+  color: var(--label-2);
+}
+/* 悬停时按钮盖在价格左边淡入，不挤窄名字，整行不跳 */
+.wk-change {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  translate: 0 -50%;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--card);
+}
+@media (hover: hover) {
+  .wk-row:is(:hover, :focus-within:has(:focus-visible)) .wk-change {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .wk-row:has(.wk-change):is(:hover, :focus-within:has(:focus-visible)) .wk-price {
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  .wk-change {
+    display: none;
+  }
+}
+.wk-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: var(--ctl-h-lg);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--label-2);
+  font: inherit;
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+.wk-more:hover {
+  background: var(--hover);
+}
+.wk-none {
+  margin: 0;
+  padding: 26px 0;
+  text-align: center;
+  color: var(--label-2);
+}
+
+/* ---------- 总览（WalletMap.tsx） ----------
+   一张出钱的卡一组，按列往下排，高矮不一也不留空洞 */
+.wk-map {
+  margin-top: 14px;
+  padding: 20px 20px 2px;
+  border-radius: 24px;
+  background: var(--card-2);
+  columns: 264px;
+  column-gap: 18px;
+}
+.wk-lane {
+  break-inside: avoid;
+  padding-bottom: 18px;
+}
+.wk-lane,
+.wk-via {
+  transition: opacity var(--duration) var(--ease);
+}
+.wk-map .sk-card {
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
+  transform-origin: 0 0;
+  transition: translate var(--duration) var(--ease);
+}
+.wk-map .sk-name > small b {
+  font-weight: 600;
+}
+/* 一条订阅一行；写不下由谁付时才换到第二行 */
+.wk-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wk-line-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+}
+.wk-line-name > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wk-line-name > b {
+  font-weight: 500;
+}
+.wk-line-name > small {
+  color: var(--label-2);
+  white-space: normal;
+}
+/* 途经的账户：一行小标志，按钱走的方向 */
+.wk-via {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 6px 4px 0;
+  padding-top: 6px;
+  color: var(--label-2);
+}
+.wk-chain:first-child > .wk-via {
+  margin-top: 0;
+  padding-top: 0;
+}
+.wk-chain:not(:first-child) > .wk-via {
+  border-top: var(--hairline) solid var(--line);
+}
+.wk-via > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: var(--ctl-h-sm);
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-1);
+  cursor: pointer;
+  transition: opacity var(--duration) var(--ease);
+}
+.wk-via > button:hover {
+  background: var(--hover);
+  color: var(--label);
+}
+.wk-via .mmark {
+  border-radius: 5px;
+}
+.wk-idle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wk-idle > p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--label-2);
+}
+.wk-idle > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: var(--ctl-h-lg);
+  padding: 4px 12px 4px 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: opacity var(--duration) var(--ease);
+}
+.dark .wk-idle > button {
+  background: var(--gray-5);
+}
+.wk-idle > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 不相干的一整组一起变淡，卡头不会透出下面的纸 */
+.wk-map[data-lit] :is(.wk-lane, .wk-via):not(:has([data-hit])),
+.wk-map[data-lit] .wk-via:has([data-hit]) > [data-acct]:not([data-hit]) {
+  opacity: 0.32;
+}
+.wk-map[data-lit] .wk-lane:not(:has([data-hit])) .wk-via,
+.wk-map[data-lit] .wk-lane:not(:has([data-hit])) .wk-row {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .wk-map .sk-card:hover {
+    translate: 0 -2px;
+  }
+}
+@container (max-width: 640px) {
+  .wk-map {
+    padding: 12px 10px 0;
+    border-radius: 20px;
+  }
+}
+
+/* 指着一条订阅或一张卡：相关的留着，其余变淡，谁也不挪位置 */
+.wk-acct::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 14px;
+  background: var(--bg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration) var(--ease);
+}
+[data-lit] .wk-row:not([data-hit]) {
+  opacity: 0.32;
+}
+[data-lit] .wk-acct:is(.source, .below):not([data-hit])::after {
+  opacity: 0.62;
+}
+[data-lit] .wk-acct.source[data-hit] {
+  translate: 0 -5px;
+}
+
+/* 卡片两边放不下小结和按钮时，小结挪到卡片下面 */
+@container (max-width: 900px) {
+  .wk-stage .wk-tray {
+    padding-top: 44px;
+  }
+  .wk-sum {
+    position: static;
+    margin: 0 10px 14px;
+  }
+  .wk-sum-r {
+    max-width: none;
+  }
+}
+@container (max-width: 640px) {
+  .wk-stage {
+    margin-inline: calc(-1 * var(--wk-bleed, 0px));
+  }
+  .wk-stage .wk-tray {
+    margin-inline: var(--wk-bleed, 0px);
+    padding: 44px 8px 14px;
+    border-radius: 20px;
+  }
+  .wk-groups,
+  .wk-groups:is([data-n='1'], [data-n='2'], [data-long]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wk-groups[data-long] .wk-rows {
+    display: block;
+  }
+  .wk-full {
+    padding: 14px 16px;
+  }
+  .wk-full.has-pockets {
+    padding-bottom: 68px;
+  }
+  .wk-pockets {
+    height: 54px;
+  }
+  .wk-pocket {
+    padding: 6px 10px;
+  }
+}
+@keyframes wk-in {
+  from {
+    opacity: 0;
+  }
+}
+/* 窄屏顶栏：总数和按钮同一行 */
+@media (max-width: 860px) {
+  .wk-total {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .wk-total > .wk-gist {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wk-acct,
+  .wk-acct::after,
+  .wk-row,
+  .wk-pocket,
+  .wk-full,
+  .wk-mini,
+  .wk-map .sk-card,
+  .wk-lane,
+  .wk-via,
+  .wk-via > button,
+  .wk-idle > button {
+    transition: none;
+    animation: none !important;
+  }
+  .wk-acct:hover,
+  .wk-map .sk-card:hover,
+  [data-lit] .wk-acct.source[data-hit],
+  .wm-title > span,
+  .paycard.wk-face.front:is(:hover, :active) {
+    translate: none;
+    transform: none;
+  }
+}
+
+/* 调整顺序 */
+.wk-order-name {
+  margin-left: 12px;
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.wk-order-name b {
+  font-weight: 500;
+}
+.wk-order-name small {
+  color: var(--label-2);
+}
+
+/* 路径只在两站之间换行，账户名不从中间断开 */
+.route-stops > span {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 0.35em;
+}
+
+/* 名称下还写一行路径的列表行：左边让出换行，右边金额不折行 */
+.cell:has(.proj-name.wide) > .cell-l {
+  flex: 1 1 0;
+  max-width: none;
+  min-width: 0;
+}
+.cell:has(.proj-name.wide) > .cell-l > .row {
+  min-width: 0;
+}
+.proj-name.wide {
+  white-space: normal;
+}
+.cell:has(.proj-name.wide) > .cell-r {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* ---------- 批量更换：勾选订阅 ---------- */
+.rebind-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+}
+.rebind-row:hover {
+  background: var(--hover);
+}
+.rebind-row + .rebind-row {
+  border-top: var(--hairline) solid var(--sep);
+}
+.rebind-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--on-ink);
+}
+.rebind-check.on {
+  background: var(--accent-solid);
+  box-shadow: none;
+}
+.rebind-row-meta {
+  flex: 1;
+  min-width: 0;
+}
+.rebind-row-meta b {
+  display: block;
+  overflow: hidden;
+  font-size: var(--fs-2);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rebind-row-meta small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.rebind-price {
+  font-size: var(--fs-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 钱包里还没添加的常见余额 */
+.pocket-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.paycard.preview,
+.paycard.preview:hover,
+.paycard.preview:active {
+  cursor: default;
+  transform: none;
+  box-shadow: 0 10px 26px rgba(20, 30, 50, 0.14);
+}
+.paycard.preview::after {
+  opacity: 0;
+}
+/* 卡面名字最多两行；写成两行时类型那行让位 */
+.paycard .pc-id > div {
+  max-height: 2.96em;
+  overflow: hidden;
+  font-size: 15px;
+}
+.paycard .pc-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: normal;
+  text-wrap: balance;
+}
+/* ---------- 表单里写出整条支付路径 ---------- */
+.route-rail {
+  padding: 10px 14px 12px;
+  border-top: var(--hairline) solid var(--sep);
+}
+
+.layer-note {
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--fs-2);
+  color: var(--label-2);
+}
+
+/* ---------- 账户弹窗（Wallet.tsx 的 AccountSheet）：首屏和面板用订阅详情那一套，这里只写它自己的 ---------- */
+.wm-detail .dt-head {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'id close';
+}
+.wm-detail .dt-head.nested {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'back id';
+}
+/* 卡面还在眼前时头部只写这是哪一层的账户；卡滚出去了换成它的名字 */
+.wm-title {
+  display: grid;
+  align-items: center;
+}
+.wm-title > span {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--duration) var(--ease),
+    translate var(--duration) var(--ease);
+}
+.wm-who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  opacity: 0;
+  translate: 0 8px;
+}
+.wm-detail[data-past] .wm-who {
+  opacity: 1;
+  translate: none;
+}
+.wm-detail[data-past] .wm-kind {
+  opacity: 0;
+  translate: 0 -8px;
+}
+.wm-detail .wm-say {
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-say b {
+  color: var(--label);
+  font-weight: 600;
+}
+.wm-say .warn {
+  margin-left: 14px;
+}
+.wm-say .warn b {
+  color: var(--orange);
+}
+/* 从别的账户转手付出去的：一张卡头，下面是经它付的订阅 */
+.wm-spend > .wk-rows {
+  margin: 4px -10px 0;
+}
+.wm-via {
+  margin-top: 14px;
+}
+.wm-via .sk-card.paycard {
+  cursor: pointer;
+}
+.wm-via > .wk-rows {
+  margin-top: 4px;
+}
+.wm-via > .wm-via {
+  margin-inline: 12px;
+}
+
+/*
+ * 余额、扣款推演、关联订阅共用一种行：左边图标，名字下面一行小字，右边数字；
+ * 行间细线从文字开始，图标下面不画
+ */
+.wm-pockets-list,
+.wm-proj-list,
+.wm-subs-list {
+  margin: 6px -8px -8px;
+}
+.wm-say + .wm-proj-list {
+  margin-top: 10px;
+}
+.wm-pockets-list,
+.wm-subs-list {
+  display: flex;
+  flex-direction: column;
+}
+.wm-proj-row,
+.wm-sub-row,
+.wm-pocket-main {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+:is(.wm-proj-row, .wm-sub-row, .wm-pocket-main):hover {
+  background: var(--hover);
+}
+.wm-proj-row + .wm-proj-row::before,
+.wm-sub-row + .wm-sub-row::before,
+.wm-spend .wk-row + .wk-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 52px;
+  right: 8px;
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wm-row-main b {
+  min-width: 0;
+  font-weight: 600;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  font-size: var(--fs-1);
+  line-height: 16px;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+.wm-row-go {
+  flex-shrink: 0;
+  color: var(--label-3);
+}
+
+/* 钱包里的余额：续航条压在整行下面 */
+.wm-pocket-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wm-pocket-item + .wm-pocket-item {
+  border-top: var(--hairline) solid var(--sep);
+}
+.wm-pocket-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 10px;
+}
+.wm-pocket-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-pocket-val > b {
+  font-weight: 600;
+  line-height: 18px;
+}
+.wm-pocket-val > small {
+  line-height: 16px;
+  color: var(--label-2);
+}
+.wm-pocket-val > small.low {
+  color: var(--orange);
+}
+.wm-pocket-val > small.out {
+  color: var(--red);
+}
+.wm-mini-track {
+  grid-column: 1 / -1;
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  overflow: hidden;
+}
+.wm-mini-track i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: var(--green-9);
+}
+.wm-mini-track.low i {
+  background: var(--orange-9);
+}
+.wm-mini-track.out i {
+  background: var(--red-9);
+}
+.wm-pocket-spacer {
+  width: var(--icon-button-size);
+  flex-shrink: 0;
+}
+.wm-pocket-add {
+  margin-top: 12px;
+}
+.wm-pockets-list + .wm-pocket-add {
+  margin-top: 16px;
+}
+.wm-detail .wm-empty-hint {
+  margin-top: 8px;
+  font-size: var(--fs-1);
+}
+
+/* 接下来的扣款：右边的细条是付完还剩多少，一行比一行短 */
+.wm-proj-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 132px;
+  align-items: center;
+  column-gap: 12px;
+}
+.wm-proj-amt,
+.wm-proj-bal {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-proj-amt {
+  font-weight: 600;
+}
+.wm-proj-bal {
+  display: grid;
+  gap: 6px;
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  line-height: 16px;
+}
+/* 面额大的币种（如越南盾）写不下时折行，不顶到边框外 */
+.wm-proj-bal > span {
+  white-space: normal;
+}
+.wm-proj-bal > i {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+}
+.wm-proj-bal > i::after {
+  content: '';
+  display: block;
+  width: calc(var(--left) * 100%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-ink);
+}
+.wm-proj-row.short .wm-proj-bal {
+  color: var(--red);
+  font-weight: 600;
+}
+.wm-proj-row.short .wm-proj-bal > i {
+  background: var(--red-5);
+}
+@container detail-body (max-width: 520px) {
+  /* 金额叠在余额上面，和左边两行文字对齐 */
+  .wm-proj-row {
+    grid-template-columns: auto minmax(0, 1fr) 104px;
+    row-gap: 2px;
+  }
+  .wm-proj-row > :is(.ico, .wm-row-main) {
+    grid-row: 1 / 3;
+  }
+  .wm-proj-bal {
+    grid-column: 3;
+    gap: 4px;
+  }
+}
+
+/* 关联订阅 */
+.wm-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wm-sub-row.stopped {
+  opacity: 0.55;
+}
+.wm-sub-price {
+  flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wm-sub-price b {
+  font-weight: 600;
+}
+.wm-sub-price small {
+  font-size: var(--fs-1);
+  color: var(--label-2);
+}
+.wm-detail .wm-notes {
+  margin-top: 8px;
+  font-size: var(--fs-2);
+  color: var(--label-2);
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
