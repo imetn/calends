@@ -138,7 +138,8 @@ export async function snapshot(el: HTMLElement, opts: SnapshotOptions = {}) {
         copy.tagName === 'LINK'
           ? new Promise<void>((resolve, reject) => {
               copy.onload = () => resolve();
-              copy.onerror = () => reject(new Error('Snapshot stylesheet'));
+              // 外部字体取不到时页面本身也在用系统字体：照样导出，不因为它整张失败
+              copy.onerror = () => (copy.hasAttribute('data-font') ? resolve() : reject(new Error('Snapshot stylesheet')));
             })
           : Promise.resolve();
       doc.head.appendChild(copy);
