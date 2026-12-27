@@ -11846,6 +11846,13 @@ img.mm-flag {
 ::view-transition-group(fly-icon) {
   border-radius: 12px;
 }
+/* 两层弹窗高矮不同：由外框裁，旧的不会在新的下面露出一截；圆角和阴影跟着外框走 */
+::view-transition-group(fly-sheet) {
+  overflow: clip;
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow-lg);
+}
 /* 卡在两处大小不同（只露卡头、完整卡面）：都按宽度缩放、上沿对齐，露出多少由外框裁，卡头不会被撑成大字 */
 ::view-transition-old(fly-card),
 ::view-transition-new(fly-card),
@@ -11873,6 +11880,15 @@ img.mm-flag {
 /* 从日历点开时，月历框自己的过渡名先收起来，不然它单独成层，会盖在新弹窗上面 */
 .vt-fly [style*='cal-month'] {
   view-transition-name: none !important;
+}
+@media (max-width: 680px) {
+  ::view-transition-group(fly-sheet) {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+}
+/* 换层时阴影由外框带着，两张弹窗自己的先收起来，不然矮的那张会在框里多画一道边 */
+.sheet[style*='fly-sheet'] {
+  box-shadow: none;
 }
 /* 弹窗打开时整页会锁住滚动（html 上的 overflow: hidden）。Chrome 在锁着的时候做视图过渡，会按页面滚了多远裁掉固定定位的元素：
    侧栏、遮罩和弹窗在动画期间整块消失，结束时再一下冒出来。飞的这一会儿先不锁，落定再锁上。
