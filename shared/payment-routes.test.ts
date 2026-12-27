@@ -470,3 +470,18 @@ test('预约换卡后，换卡前那笔的提醒、日历和导出仍写现在�
   const event = ics.split('BEGIN:VEVENT').find((x) => x.includes('-manual-'))!;
   assert.ok(event.includes('卡 A') && !event.includes('卡 B'), event);
 });
+
+test('插件提议记账只写了资金来源时，确认页的差异里看得到这笔从哪张卡出', () => {
+  const before = sub({ methodId: 'S', fundingMethodId: 'A', start: '2026-04-08' });
+  const pay = { date: '2026-04-08', amount: 20 };
+  const shown = (extra: Partial<Payment>) =>
+    diffSubscription(before, savePayment(before, TODAY, { ...pay, ...extra }), TODAY, pay).find((d) => d.field === 'payments')!.payments!;
+  assert.deepEqual(
+    shown({ methodId: 'S', viaMethodId: 'W', fundingMethodId: 'B' }).map((p) => [p.methodId, p.viaMethodId, p.fundingMethodId]),
+    [['S', 'W', 'B']],
+  );
+  assert.deepEqual(
+    shown({ fundingMethodId: 'B' }).map((p) => p.fundingMethodId),
+    ['B'],
+  );
+});

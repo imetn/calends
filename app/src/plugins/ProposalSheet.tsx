@@ -82,6 +82,8 @@ export interface PaymentChange {
   kind?: 'refund' | 'adjust' | 'failed';
   settled?: { amount: number; currency: string };
   methodId?: string;
+  viaMethodId?: string;
+  fundingMethodId?: string;
   funding?: Array<{ methodId: string; amount: number }>;
   periods?: string[];
   note?: string;
@@ -143,6 +145,9 @@ const FIELD_LABELS: Record<string, string> = {
       `plugins.proposal.field.${k}`,
     ]),
   ),
+  viaMethodId: 'editor.field.via',
+  fundingMethodId: 'editor.field.source',
+  paymentHistory: 'editor.field.method',
   account: 'editor.field.account',
   billing: 'editor.field.billing',
   billingStart: 'plugins.proposal.field.billingStart',
@@ -182,6 +187,7 @@ const actionLabel = (a: string) => ((ACTIONS as readonly string[]).includes(a) ?
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 const methodName = (id: unknown, ledger?: ProposalLedger) => ledger?.methods.find((m) => m.id === id)?.name ?? String(id);
+const METHOD_FIELDS = new Set(['methodId', 'viaMethodId', 'fundingMethodId']);
 const labelled = (key: string, value: string | undefined) => value && `${t(key)} ${value}`;
 
 /** 没有专门写法的值：逐项写出内容，不截断；只有内嵌图片缩短 */
@@ -193,6 +199,7 @@ function describe(v: unknown, cx: ShowContext): string {
   return Object.entries(v)
     .filter(([k, x]) => k !== 'id' && x !== undefined)
     .map(([k, x]) => {
+      if (METHOD_FIELDS.has(k)) return methodName(x, cx.ledger);
       if (k === 'cycle' || k === 'term') return cycleLabel(x as Cycle);
       if ((k === 'amount' || k === 'price') && typeof x === 'number' && cx.currency) return money(x, cx.currency);
       if (typeof x === 'boolean') return `${k}: ${t(x ? 'plugins.proposal.on' : 'plugins.proposal.off')}`;
@@ -218,7 +225,7 @@ function show(v: unknown, field: string, cx: ShowContext): string {
   if (field === 'billing') return t(`editor.billing.${v === 'postpaid' ? 'postpaid' : 'prepaid'}`);
   if (field === 'settlement') return t('editor.settlement.separate');
   if (field === 'renewal') return t(`editor.renewal.${v === 'manual' ? 'manual' : 'auto'}`);
-  if (field === 'methodId') return methodName(v, cx.ledger);
+  if (METHOD_FIELDS.has(field)) return methodName(v, cx.ledger);
   if (field === 'remindDays' && typeof v === 'number')
     return v < 0 ? t('editor.remind.never') : v === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: v });
   if (typeof v === 'boolean') return t(v ? 'plugins.proposal.on' : 'plugins.proposal.off');
@@ -392,6 +399,9 @@ function DiffRow({ d, before, after }: { d: ProposalDiff; before: ShowContext; a
                 cnDateFull(p.date),
                 p.settled && money(p.settled.amount, p.settled.currency),
                 p.methodId && labelled('editor.field.method', methodName(p.methodId, after.ledger)),
+                // 与入口相同表示不经过中间钱包，不写
+                p.viaMethodId && p.viaMethodId !== p.methodId && labelled('editor.field.via', methodName(p.viaMethodId, after.ledger)),
+                p.fundingMethodId && labelled('editor.field.source', methodName(p.fundingMethodId, after.ledger)),
                 p.funding && p.funding.map((x) => `${methodName(x.methodId, after.ledger)} ${money(x.amount, p.currency)}`).join(' + '),
                 p.periods && periods(p.periods),
                 labelled('family.member.note', p.note),

@@ -329,7 +329,8 @@ function diffPayments(before: Subscription | undefined, after: Subscription, tod
   });
   const target = named && fresh.findLast((p) => p.date === named.date && Math.abs(Math.abs(p.amount) - named.amount) < 0.005);
   const listed = fresh.filter((p) => {
-    if (p === target || p.kind || p.settled || p.methodId || p.funding?.length || p.periods?.length || p.note) return true;
+    if (p === target || p.kind || p.settled || p.methodId || p.viaMethodId || p.fundingMethodId || p.funding?.length || p.periods?.length || p.note)
+      return true;
     const i = inferred.findIndex((c) => same(c, p));
     if (i >= 0) inferred.splice(i, 1);
     return i < 0;
@@ -344,6 +345,8 @@ function diffPayments(before: Subscription | undefined, after: Subscription, tod
       ...(p.kind ? { kind: p.kind } : {}),
       ...(p.settled ? { settled: p.settled } : {}),
       ...(p.methodId ? { methodId: p.methodId } : {}),
+      ...(p.viaMethodId ? { viaMethodId: p.viaMethodId } : {}),
+      ...(p.fundingMethodId ? { fundingMethodId: p.fundingMethodId } : {}),
       ...(p.funding?.length ? { funding: p.funding } : {}),
       ...(p.periods?.length ? { periods: p.periods } : {}),
       ...(p.note ? { note: p.note } : {}),
