@@ -5659,6 +5659,11 @@ button.h-price-row:focus-visible {
   height: 64%;
   object-fit: contain;
 }
+/* 图标默认 18px，标志比它还小时要跟着缩 */
+.mmark > .i {
+  max-width: 70%;
+  max-height: 70%;
+}
 .mmark b {
   font-size: var(--fs-1);
   font-weight: 700;
@@ -5930,7 +5935,8 @@ button.h-price-row:focus-visible {
 .mp-opt.sel {
   background: var(--fill-2);
 }
-.mp-opt .i {
+/* 只管行尾的勾，不碰账户标志里的图标 */
+.mp-opt > .i {
   width: 16px;
   height: 16px;
   margin-left: auto;

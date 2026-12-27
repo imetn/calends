@@ -2249,6 +2249,9 @@ test('payment marks fall back for missing, legacy and failed logos and recover w
   nodes = render('/replacement.svg', 'credit');
   assert.equal(glyph(nodes), false);
   assert.equal(nodes.find((n) => n.type === 'img')!.props.src, '/replacement.svg');
+  // 自定义 logo 常是照卡面挑的白色字标：底色跟卡面走，不放白底；SIM 卡面本身是白的
+  assert.equal(nodes[0].props.style.background, '#222');
+  assert.equal(render('/carrier.svg', 'phone')[0].props.style.background, 'var(--white-a12)');
 });
 
 test('收款保存失败保留草稿且不关闭；重试成功只增加一条并关闭', async () => {
