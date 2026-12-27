@@ -15,7 +15,7 @@ import { AskLayer, TipLayer, Toasts } from './components/overlays.tsx';
 import { Icon } from './components/icons.tsx';
 import { SubIcon } from './components/marks.tsx';
 import { useMedia } from './components/inputs.tsx';
-import { authStatus, boot, login, loginPasskey, saveSettings, setupPassword, startPasskeyAutofill, today, useStore } from './store.ts';
+import { authStatus, boot, getState, login, loginPasskey, saveSettings, setupPassword, startPasskeyAutofill, today, useStore } from './store.ts';
 import { run } from './toast.ts';
 import { autoCheckUpdate, availableUpdate, useUpdateState } from './update-check.ts';
 import { usePref } from './prefs.ts';
@@ -40,12 +40,20 @@ import { PublicSnapshotPublisher } from './plugins/CardSpecRenderer.tsx';
 import { PluginNav, runPluginAction } from './plugins/PluginNav.tsx';
 import { cardBusy, hostUi, subscribeHostUi } from './plugins/host-ui.ts';
 import { setSubscriptionOpener } from './plugins/navigate.ts';
+import { fly } from './components/fly.ts';
+import { flyName, leave, standing, visit, type Stop } from './trail.ts';
 import { monthEnd } from '../../shared/metrics.ts';
 import { useTextSearch } from './use-search.ts';
 import { installTitleTips } from './components/title-tips.ts';
 
 const loadReview = () => import('./views/Review.tsx');
 const loadOAuthAuthorize = () => import('./views/OAuthAuthorize.tsx');
+/** 账户弹窗和钱包页在同一个分包里。先取到再打开，不用 lazy：它第一次显示会晚约 0.3 秒，点的那张卡接不上弹窗里的 */
+let AccountSheet: typeof import('./views/Wallet.tsx').AccountSheet | undefined;
+const withAccountSheet = async (open: () => void) => {
+  AccountSheet ??= (await loadWallet()).AccountSheet;
+  open();
+};
 const Review = lazy(() => loadReview().then((m) => ({ default: m.Review })));
 const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
 // 插件打开的弹窗与确认卡：没装插件时永远用不到
@@ -505,18 +513,27 @@ function App() {
   const route = useRoute();
   const [theme, toggleTheme] = useThemeMode();
   const [editing, setEditing] = useState<Subscription | null>(null);
-  const [viewId, setViewId] = useState<string | null>(null);
-  // 从详情点「编辑」时记下来源，编辑关闭后回到这条订阅的详情，直接看到改动效果（删除后该订阅不存在，就不再打开）
-  const [backTo, setBackTo] = useState<string | null>(null);
+  // 点开的订阅详情和账户弹窗，按点进去的先后；关掉一层回到上一层（见 trail.ts）
+  const [trail, setTrail] = useState<Stop[]>([]);
+  // 从详情点「编辑」时记下走到哪了，编辑关闭后回到原处，直接看到改动效果（订阅删掉了就回到它的上一层）
+  const [backTo, setBackTo] = useState<Stop[] | null>(null);
   const [review, setReview] = useState<string | null>(null);
   const [ics, setIcs] = useState(false);
   const [palette, setPalette] = useState(false);
   const [keyboardHelp, setKeyboardHelp] = useState(false);
+  const goTo = (stop: Stop) => {
+    setMore(false);
+    fly(flyName(stop.kind, stop.id), () => setTrail((t) => visit(t, stop)));
+  };
+  const close = (stop: Stop) => fly(flyName(stop.kind, stop.id), () => setTrail((t) => leave(t, stop)), true);
+  const layers = state ? standing(trail, state) : [];
+  const top = layers.at(-1);
+  const viewId = top?.kind === 'sub' ? top.id : null;
   const editFromDetail = () => {
     const sub = state?.subscriptions.find((s) => s.id === viewId);
     if (!sub || state?.readonly) return;
-    setBackTo(sub.id);
-    setViewId(null);
+    setBackTo(trail);
+    setTrail([]);
     setEditing(sub);
   };
   const [collapsedPref, setCollapsedPref] = usePref<'0' | '1'>('sidebar-collapsed', '0', (v): v is '0' | '1' => v === '0' || v === '1');
@@ -563,7 +580,7 @@ function App() {
   useEffect(() => {
     setSubscriptionOpener((id) => {
       setMore(false);
-      setViewId(id);
+      setTrail((t) => visit(t, { kind: 'sub', id }));
     });
     return () => setSubscriptionOpener(undefined);
   }, []);
@@ -598,7 +615,8 @@ function App() {
         if (!narrow) setCollapsed(!collapsed);
         return;
       }
-      const detail = viewId ? document.querySelector<HTMLElement>('.sheet-dlg:has(.dt)') : null;
+      // 只认这条订阅自己的详情：它上面又叠了合租、插件等弹窗时不响应
+      const detail = viewId ? document.querySelector<HTMLElement>(`.scrim:not(.covered) .dt[data-sub="${CSS.escape(viewId)}"]`) : null;
       const action = pageShortcut(e, detail);
       if (action === 'edit') {
         e.preventDefault();
@@ -611,7 +629,7 @@ function App() {
         setKeyboardHelp(true);
       } else if (action === 'new' && state && !state.readonly) {
         e.preventDefault();
-        setEditing(newSub(today(), state.settings.defaultMethodId, state.settings.baseCurrency));
+        setEditing(newSub(today(), state.settings.defaultMethodId, state.settings.baseCurrency, state.methods));
       } else if (typeof action === 'number' && state) {
         const target = coreNav(MODULES, state.settings)[action - 1];
         if (target) navigate(target.path);
@@ -622,7 +640,9 @@ function App() {
       state &&
       !state.readonly &&
       !cardBusy() &&
-      setEditing((e as CustomEvent<Subscription | undefined>).detail ?? newSub(today(), state?.settings.defaultMethodId, state?.settings.baseCurrency));
+      setEditing(
+        (e as CustomEvent<Subscription | undefined>).detail ?? newSub(today(), state?.settings.defaultMethodId, state?.settings.baseCurrency, state?.methods),
+      );
     document.addEventListener('keydown', onKey);
     document.addEventListener('keydown', preventBrowserSave, true);
     window.addEventListener('ledger:add', onAdd);
@@ -654,14 +674,11 @@ function App() {
 
   const d = today();
   const ro = !!state.readonly;
-  const open = (s: Subscription) => {
-    setMore(false);
-    setViewId(s.id);
-  };
+  const open = (s: Subscription) => goTo({ kind: 'sub', id: s.id });
+  const openMethod = (id: string) => void run(() => withAccountSheet(() => goTo({ kind: 'method', id })));
   const add = () => {
-    setEditing(newSub(d, state?.settings.defaultMethodId, state?.settings.baseCurrency));
+    setEditing(newSub(d, state?.settings.defaultMethodId, state?.settings.baseCurrency, state?.methods));
   };
-  const viewing = state.subscriptions.find((s) => s.id === viewId);
   const mobile = narrow ? mobileOf(state.settings, ro, wideDock) : null;
   // 插件页只进「更多」，不占底栏胶囊的位置
   const mobileMore = mobile && pluginMore.length ? [...mobile.more, ...pluginMore] : mobile?.more;
@@ -674,6 +691,7 @@ function App() {
     today: d,
     readonly: ro,
     onOpen: open,
+    onOpenMethod: openMethod,
     onAdd: add,
     onIcs: () => setIcs(true),
     onReview: (y) => setReview(String(y)),
@@ -735,7 +753,25 @@ function App() {
         />
       )}
 
-      {viewing && <Detail key={viewing.id} sub={viewing} state={state} today={d} onEdit={editFromDetail} onOpen={open} onClose={() => setViewId(null)} />}
+      {layers.map((stop) =>
+        stop.kind === 'sub' ? (
+          <Detail
+            key={`sub ${stop.id}`}
+            sub={state.subscriptions.find((s) => s.id === stop.id)!}
+            state={state}
+            today={d}
+            onEdit={editFromDetail}
+            onOpen={open}
+            onOpenMethod={openMethod}
+            onLeave={() => setTrail([])}
+            onClose={() => close(stop)}
+          />
+        ) : (
+          AccountSheet && (
+            <AccountSheet key={`method ${stop.id}`} id={stop.id} state={state} today={d} onOpen={open} onOpenMethod={openMethod} onClose={() => close(stop)} />
+          )
+        ),
+      )}
       {editing && (
         <Editor
           key={editing.id}
@@ -744,7 +780,8 @@ function App() {
           today={d}
           onClose={() => {
             setEditing(null);
-            if (backTo) setViewId(backTo);
+            // 不是从这里的详情进的编辑（插件叠出来的详情）时，下面开着的弹窗不动
+            if (backTo) setTrail(standing(backTo, getState()));
             setBackTo(null);
           }}
         />
@@ -759,7 +796,7 @@ function App() {
       {keyboardHelp && <KeyboardHelp onClose={() => setKeyboardHelp(false)} />}
       {pluginLayers && (
         <Suspense fallback={null}>
-          <PluginHostLayer state={state} today={d} onEdit={setEditing} onOpen={open} />
+          <PluginHostLayer state={state} today={d} onEdit={setEditing} onOpen={open} onOpenMethod={openMethod} />
         </Suspense>
       )}
       <Toasts />

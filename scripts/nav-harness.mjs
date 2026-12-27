@@ -15,7 +15,7 @@ const VIEWS = {
   'views/List.tsx': ['List'],
   'views/Calendar.tsx': ['Calendar'],
   'views/Report.tsx': ['Report'],
-  'views/Wallet.tsx': ['Wallet'],
+  'views/Wallet.tsx': ['Wallet', 'AccountSheet'],
   'views/Carpool.tsx': ['Carpool'],
   'views/Proxy.tsx': ['ProxyPage'],
   'views/People.tsx': ['PeopleView'],

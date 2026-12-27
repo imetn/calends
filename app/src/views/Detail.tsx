@@ -9,7 +9,6 @@ import { perkStatus, resalesForPerk, resaleValue } from '../../../shared/perks.t
 import { meterView } from '../../../shared/meters.ts';
 import { createPortal } from 'react-dom';
 import { useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { Paperclip, Pause, Pencil, Play, Plus, Repeat2, Settings2, Share, TrendingDown, TrendingUp } from '../components/ui-icons.tsx';
 import {
   cashChargesBetween,
@@ -29,13 +28,15 @@ import {
   type Charge,
 } from '../../../shared/billing.ts';
 import { priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
-import type { AppState, Payment, ShareMember, Subscription } from '../../../shared/types.ts';
+import { paymentRouteAt } from '../../../shared/payment-chain.ts';
+import type { AppState, Payment, PaymentMethod, ShareMember, Subscription } from '../../../shared/types.ts';
 import { CarSheet } from './carpool/CarSheet.tsx';
 import { carLedger } from '../../../shared/carpool.ts';
 import { MemberSheet } from './Members.tsx';
 import { PaymentSheet } from './PaymentSheet.tsx';
 import { RenewSheet } from './RenewSheet.tsx';
-import { IconButton } from '../components/ui.tsx';
+import { RouteSheet } from '../components/RouteSheet.tsx';
+import { Act } from '../components/Act.tsx';
 import { CatChip, RegionTag, SubIcon } from '../components/marks.tsx';
 import { PersonAvatar, personFor } from '../components/PersonAvatar.tsx';
 import { withProxyCharged } from '../../../shared/proxy.ts';
@@ -63,7 +64,7 @@ import { Timeline, timelineAxis, type Range } from './detail/ChargeTimeline.tsx'
 import { Events } from './detail/Events.tsx';
 import { Summary } from './detail/Summary.tsx';
 import { Notices } from './detail/Notices.tsx';
-import { NoteBlock, ShareCard } from './detail/Summary.tsx';
+import { NoteBlock, RouteHistory, ShareCard } from './detail/Summary.tsx';
 import { Charges } from './detail/Ledgers.tsx';
 import { Meters, usageMetrics } from './detail/Meters.tsx';
 import { BundleCard, ParentCard } from './detail/BundleCard.tsx';
@@ -72,47 +73,7 @@ import { canAttach, FilesCard } from './detail/FilesCard.tsx';
 import { filesRouteFor } from '../files.ts';
 import { go } from '../router.ts';
 import { useFilePicker, useUpload } from '../components/FileUpload.tsx';
-
-/**
- * 详情顶部的操作按钮。宽屏：常用的带文字（胶囊），次要的只有图标（正圆）；
- * 窄屏：同高的胶囊与圆形图标操作，空间不足时整项换行
- */
-export function Act({
-  icon,
-  label,
-  onClick,
-  href,
-  round,
-  primary,
-}: {
-  icon: ReactNode;
-  label: string;
-  onClick?: () => void;
-  href?: string;
-  round?: boolean;
-  primary?: boolean;
-}) {
-  const inner = (
-    <>
-      <i className="dt-act-i">{icon}</i>
-      <span className="dt-act-l">{label}</span>
-    </>
-  );
-  const cls = `${round ? 'icon-btn dt-round' : 'btn dt-act'} ${primary ? 'primary' : ''}`;
-  return href ? (
-    <a className={cls} href={href} target="_blank" rel="noreferrer" title={label} aria-label={label}>
-      {inner}
-    </a>
-  ) : round ? (
-    <IconButton className="dt-round" onClick={onClick} title={label} aria-label={label}>
-      {inner}
-    </IconButton>
-  ) : (
-    <button className={cls} onClick={onClick} title={label} aria-label={label}>
-      {inner}
-    </button>
-  );
-}
+import { TopupHost } from './detail/TopupHost.tsx';
 
 /** 把详情复制成图片：和弹窗一样的圆角，圆角外透明；去掉顶部按钮 */
 export async function detailImage(el: HTMLElement) {
@@ -130,13 +91,19 @@ export function Detail({
   today,
   onEdit,
   onOpen,
+  onOpenMethod,
   onClose,
+  onLeave = onClose,
 }: {
   sub: Subscription;
   state: AppState;
   today: string;
   onEdit: () => void;
   onOpen?: (s: Subscription) => void;
+  /** 打开付钱的账户 */
+  onOpenMethod?: (id: string) => void;
+  /** 要去别的页面：把一层层点开的弹窗都关掉；不给就只关这一层 */
+  onLeave?: () => void;
   onClose: () => void;
 }) {
   const pair = useMoneyPair(state);
@@ -158,6 +125,8 @@ export function Detail({
   const paid = separate ? cashChargesBetween(view, historyStart(view), today, today) : history;
   const [pay, setPay] = useState<{ pay?: Payment; index?: number; phase?: string } | null>(null);
   const [renewOpen, setRenewOpen] = useState(false);
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [topup, setTopup] = useState<{ m: PaymentMethod; current: number } | null>(null);
   const md = manualDue(view, today);
   const [share, setShare] = useState(false);
   // 合租弹窗：从详情的合租区点进去，看收了多少、付了多少；成员资料再叠一层
@@ -203,6 +172,8 @@ export function Detail({
         settled: c.settled,
         note: c.note,
         methodId: c.methodId,
+        viaMethodId: c.viaMethodId,
+        fundingMethodId: c.fundingMethodId,
         funding: c.funding,
         periods: c.periods,
       },
@@ -241,10 +212,17 @@ export function Detail({
   const canRenewManual = !state.readonly && !isStopped(st) && !paused && !parentPaused && isManual(cur) && !freeBundle && !upcomingPhase(view, today);
   const renewUrgent = md?.state === 'due' || md?.state === 'overdue';
   // 插件行操作：没有插件声明时是空数组，不多出任何按钮
-  const rowActions = usePluginRowActions(sub, onClose);
+  const rowActions = usePluginRowActions(sub, onLeave);
+  // 换支付方式、暂停这些都写出字来，放在首屏右边；头部只留附件、复制图片和分享
+  const canRoute = !state.readonly && state.methods.length > 0 && !isStopped(st) && sub.cycle.unit !== 'lifetime';
+  const routed = !!paymentRouteAt(cur, today).methodId;
   const actions = (
     <>
       {canRenewManual && <Act primary={renewUrgent} icon={<Repeat2 size={15} />} label={t('detail.action.renew')} onClick={() => setRenewOpen(true)} />}
+      <Act primary={!renewUrgent} icon={<Pencil size={15} />} label={t('detail.action.edit')} onClick={onEdit} />
+      {canRoute && routed && !(freeBundle && followsParent(cur)) && (
+        <Act icon={<Icon name="swap" size={15} />} label={t('detail.field.changeRoute')} onClick={() => setRouteOpen(true)} />
+      )}
       {/* 跟随主订阅的免费附赠：暂停停订都随主订阅，不单独暂停（已暂停的旧数据仍可恢复） */}
       {sub.cycle.unit !== 'lifetime' && !isStopped(st) && !parentPaused && (paused || !(freeBundle && followsParent(cur))) && (
         <Act
@@ -266,7 +244,6 @@ export function Detail({
       {rowActions.map((a) => (
         <Act key={a.key} icon={<Icon name={a.icon} size={15} />} label={a.label} onClick={a.run} />
       ))}
-      <Act primary={!renewUrgent} icon={<Pencil size={15} />} label={t('detail.action.edit')} onClick={onEdit} />
     </>
   );
   const utilityActions = (
@@ -278,8 +255,9 @@ export function Detail({
   );
 
   const content = (
-    <div className={`dt ${compact ? 'compact' : ''}`} ref={root}>
+    <div className={`dt ${compact ? 'compact' : ''}`} data-sub={sub.id} ref={root}>
       <DetailHead
+        tight
         icon={<SubIcon sub={sub} size={48} proxied parent={parentInfo?.parent} />}
         title={sub.name}
         badge={
@@ -324,7 +302,7 @@ export function Detail({
             <RegionTag
               cc={subRegion(
                 cur,
-                state.methods.find((x) => x.id === cur.methodId),
+                state.methods.find((x) => x.id === paymentRouteAt(cur, today).methodId),
               )}
             />
             {sub.proxy && (
@@ -338,25 +316,26 @@ export function Detail({
             {sub.category && <CatChip cat={sub.category} />}
           </>
         }
-        actions={
-          <>
-            {actions}
-            <span className="dt-header-tools">{utilityActions}</span>
-          </>
-        }
+        actions={utilityActions}
         onClose={onClose}
       />
 
-      {/*
-          顶部四格随状态变：下次扣款、本期进度、累计、每月；下面单列分节，
-          提醒仍是卡片，其余（走势、记录、合租、详情、历程）用分隔线隔开
-        */}
+      {/* 首屏是下次扣款和付钱的卡，下面依次是指标、走势、提醒和记录 */}
       <div className="dt-body dt-flow">
-        {/* 附属订阅：先写明由谁附赠 / 是谁的加购，再看自己的指标 */}
+        {/* 附属订阅：先写明由谁附赠 / 是谁的加购，再看自己的 */}
         <ParentCard sub={sub} state={state} today={today} onOpen={onOpen} />
+        <Summary
+          key={sub.id}
+          sub={view}
+          state={state}
+          today={today}
+          history={paid}
+          actions={actions}
+          onRoute={canRoute ? () => setRouteOpen(true) : undefined}
+          onOpenMethod={onOpenMethod}
+          onTopup={!state.readonly ? (m, current) => setTopup({ m, current }) : undefined}
+        />
         <Kpis sub={view} state={state} today={today} history={paid} usage={meter && usageMetrics(usageSub, meter, today)} />
-        {/* 指标下面：本期进度与属性（不加标题），然后是扣款走势、提醒和记录 */}
-        <Summary key={sub.id} sub={view} state={state} today={today} />
         {!compact && (
           <Timeline sub={view} state={state} today={today} history={history} range={axis.range} onRange={(range) => setRangePick({ id: sub.id, range })} />
         )}
@@ -387,7 +366,7 @@ export function Detail({
           onFiles={attach.upload}
           onOpen={onOpen}
           onFilesPage={() => {
-            onClose();
+            onLeave();
             go(filesRouteFor(sub.id));
           }}
         />
@@ -400,6 +379,7 @@ export function Detail({
         <Transfers sub={sub} state={state} onRow={(index) => setTransfer({ index })} onAdd={() => setTransfer({})} />
         {/* 还没有指标时只留轻入口，放在记录后面不抢走势的位置 */}
         {!sub.meters?.length && <Meters key={`m${sub.id}`} sub={sub} state={state} today={today} />}
+        <RouteHistory sub={view} state={state} today={today} />
         {events}
         <NoteBlock sub={sub} />
         {!sub.proxy && <PluginSectionSlot slot="subscription.section" subscriptionId={sub.id} />}
@@ -550,7 +530,9 @@ export function Detail({
           />,
           document.body,
         )}
+      {routeOpen && createPortal(<RouteSheet sub={sub} state={state} today={today} onClose={() => setRouteOpen(false)} />, document.body)}
       {renewOpen && createPortal(<RenewSheet sub={sub} today={today} onClose={() => setRenewOpen(false)} />, document.body)}
+      {topup && createPortal(<TopupHost m={topup.m} current={topup.current} today={today} onClose={() => setTopup(null)} />, document.body)}
     </div>
   );
   return (

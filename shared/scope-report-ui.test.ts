@@ -16,6 +16,8 @@ import { t as tr } from './i18n.ts';
 import { waterfallDomain } from './chart-data.ts';
 import { transformSync } from 'oxc-transform-react';
 import * as billing from './billing.ts';
+import * as paymentChain from './payment-chain.ts';
+import { chargeSteps } from './charge-steps.ts';
 import * as bundle from './bundle.ts';
 import * as perks from './perks.ts';
 import * as format from './format.ts';
@@ -93,6 +95,9 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
           'FxAmount',
           'MetricCards',
           'Metric',
+          'Hero',
+          'Lead',
+          'Row',
           'YearLedger',
           'FeeRuleFields',
           'ReceivableSheet',
@@ -113,6 +118,8 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     shouldGroupYears,
     canUseSingleKey,
     ...billing,
+    ...paymentChain,
+    chargeSteps,
     ...bundle,
     ...perks,
     detailHistoryEnd,
@@ -747,9 +754,16 @@ test('a single charge owns its amount instead of repeating an identical cumulati
     nodes.some((n) => n.children.includes('detail.stats.spent')),
     false,
   );
-  // 三格：下次扣款、本期进度、预计每月；下次扣款只在第一格
-  assert.equal(nodes.filter((n) => n.props.className === 'metric').length, 3);
-  assert.equal(nodes.filter((n) => n.children.includes('detail.ev.next')).length, 1);
+  // 两格：订了多久、预计每月；下次扣款在首屏写过，不再占一格
+  assert.equal(nodes.filter((n) => n.props.className === 'metric').length, 2);
+  assert.equal(nodes.filter((n) => n.children.includes('detail.ev.next')).length, 0);
+  const lead = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailForecast, detailHistoryEnd }).render('Summary', {
+    sub,
+    state: { ...st, subscriptions: [sub] },
+    today,
+    history,
+  });
+  assert.equal(lead.filter((n) => n.children.includes('detail.ev.next')).length, 1);
 });
 
 test('detail third KPI leads with this year spending only when earlier years were paid', () => {
@@ -801,10 +815,11 @@ test('detail third KPI leads with this year spending only when earlier years wer
   const refundText = JSON.stringify(r.render('Kpis', { sub: stopped, state: { ...st, subscriptions: [stopped] }, today, history: stoppedHistory }));
   assert.ok(!refundText.includes('detail.stats.spentThisYear'));
   assert.ok(refundText.includes('detail.stats.spent"'));
-  // 停用日不详：订了多久写不详，笔数照样留在这一格
+  // 停用日不详：首屏写订了多久，写不详，笔数跟在后面
   const undated = { ...stopped, id: 'undated', end: undefined, status: 'terminated' as const };
   const undatedHistory = billing.chargesBetween(undated, undated.start, '2025-06-30', today);
-  const undatedText = JSON.stringify(r.render('Kpis', { sub: undated, state: { ...st, subscriptions: [undated] }, today, history: undatedHistory }));
+  const summary = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailForecast, detailHistoryEnd });
+  const undatedText = JSON.stringify(summary.render('Summary', { sub: undated, state: { ...st, subscriptions: [undated] }, today, history: undatedHistory }));
   assert.ok(undatedText.includes('detail.field.endedUnknown'));
   assert.ok(undatedText.includes('detail.stats.count'));
   // 用户反馈：今年花了要看出比去年涨了多少；比去年同期（1 月 1 日到去年的今天），今年还没过完不拿去年全年比
@@ -1283,7 +1298,7 @@ test('退订与停用：每笔未退款损失一行，损失合计只出现一�
   }
 });
 
-test('钱包续航列表不重复卡面余额和月扣；单年度分享用时长替代重复总额', () => {
+test('钱包续航卡写余额；单年度分享用时长替代重复总额', () => {
   const wallet = harness('../app/src/views/Wallet.tsx', 'RunwayCard', {}, { tx: (key: string) => key });
   const method = { id: 'w', name: 'Wallet', kind: 'debit' as const, currency: 'USD', balance: 30, balanceAsOf: today };
   const sub: Subscription = {
@@ -1300,12 +1315,7 @@ test('钱包续航列表不重复卡面余额和月扣；单年度分享用时�
   };
   const state = { ...st, methods: [method], subscriptions: [sub] };
   const r = billing.runwayFor(method, state, today);
-  const render = (detailsOnly: boolean) => wallet.render('RunwayCard', { r, today, state, flat: true, detailsOnly });
-  assert.equal(
-    render(true).find((n) => n.props.className === 'rw-bal'),
-    undefined,
-  );
-  assert.ok(render(false).find((n) => n.props.className === 'rw-bal'));
+  assert.ok(wallet.render('RunwayCard', { r, today, state }).find((n) => n.props.className === 'rw-bal'));
   const share = harness('../app/src/views/SubShare.tsx', 'SYears', {}, { location: { host: 'example.test' } });
   for (const years of [
     [['2026', 10]],
@@ -2735,6 +2745,7 @@ test('分开记的年付预缴三年后仍可在记账表单选择下一期', as
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),
@@ -2776,6 +2787,7 @@ test('日付表单输入超大金额时限定预览数量且保留原金额', as
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),
@@ -2820,6 +2832,7 @@ test('一起记模式输入大额提前续费时不显示分开记 120 期预览
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),
@@ -2859,6 +2872,7 @@ test('卡与套餐币种不同时，扣款表单以卡上实扣为主输入，�
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => state,
@@ -2917,6 +2931,7 @@ test('卡上实扣一行隐藏时（失败、调整等类型）不写入看不�
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     Picker: 'Picker',
     ConfirmButton: 'ConfirmButton',
@@ -2983,6 +2998,7 @@ test('转让和扣款删除通过胶囊执行，保留同日其他记录且不�
     CurrencySelect: 'CurrencySelect',
     CurrencyTag: 'CurrencyTag',
     MethodPicker: 'MethodPicker',
+    SourceField: 'SourceField',
     MoneyInput: 'MoneyInput',
     ConfirmButton: 'ConfirmButton',
     getState: () => ({ ...st, subscriptions: [sub] }),
@@ -3899,8 +3915,8 @@ test('detail leaves the account to the editor; the bottom notes panel can be mas
     start: '2026-01-01',
     status: 'active',
   };
-  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailHistoryEnd });
-  const summary = h.render('Summary', { sub, state, today });
+  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailForecast, detailHistoryEnd });
+  const summary = h.render('Summary', { sub, state, today, history: [] });
   assert.ok(!JSON.stringify(summary.map((n) => n.props.children ?? null)).includes(sub.account!));
   assert.ok(!JSON.stringify(summary.map((n) => n.props.text ?? null)).includes(sub.notes!));
   const nh = harness('../app/src/views/Detail.tsx', 'NoteBlock', {}, { Eye: 'Eye', EyeOff: 'EyeOff' });
@@ -3921,6 +3937,178 @@ test('detail leaves the account to the editor; the bottom notes panel can be mas
   assert.deepEqual(harness('../app/src/views/Detail.tsx', 'NoteBlock', {}, {}).render('NoteBlock', { sub: { ...sub, notes: undefined } }), []);
 });
 
+test('订阅首屏和左边的卡说的是同一笔：今天要扣的先说今天，不跳到下个月', () => {
+  const plan = (extra: Partial<Subscription> = {}): Subscription => ({
+    id: 'plan',
+    name: 'Fictional plan',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    start: '2026-01-01',
+    status: 'active',
+    ...extra,
+  });
+  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailForecast, detailHistoryEnd });
+  const lead = (sub: Subscription) =>
+    h.render('Summary', { sub, state: { ...st, subscriptions: [sub] }, today, history: [] }).find((n) => String(n.props.className).startsWith('dt-lead-v'))!;
+  const dueToday = plan({ start: today.replace(/^\d{4}-\d{2}/, '2026-01') });
+  assert.equal(billing.nextCharge(dueToday, today), today);
+  assert.deepEqual(lead(dueToday).children, [format.cnDateAuto(today, today)]);
+  // 今天已经记过付款的，这笔就算扣完，说下一笔
+  const paid = plan({ start: dueToday.start, payments: [{ date: today, amount: 10 }] });
+  const next = detailForecast(paid, today).charges[0].date;
+  assert.ok(next > today);
+  assert.deepEqual(lead(paid).children, [format.cnDateAuto(next, today)]);
+});
+
+test('到期不续的订阅照样画本期进度，画到服务的最后一天', () => {
+  const sub: Subscription = {
+    id: 'ending',
+    name: 'Fictional ending plan',
+    category: 'Tools',
+    tags: [],
+    price: 10,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    start: '2026-01-01',
+    end: '2026-10-31',
+    status: 'active',
+  };
+  assert.equal(detailForecast(sub, today).charges.length, 0);
+  const nodes = harness('../app/src/views/Detail.tsx', 'PeriodBar', {}, { detailForecast, detailHistoryEnd }).render('PeriodBar', { sub, today });
+  // end 是下一期的第一天，图例写到前一天
+  assert.deepEqual([nodes[0].props.from, nodes[0].props.end], ['2026-10-01', '2026-11-01']);
+});
+
+test('余额够付这一笔、但会先被别的扣款用掉时，说清楚原因，不写成余额不够这个数', () => {
+  const method = { id: 'w', name: 'Wallet', kind: 'debit' as const, currency: 'USD', balance: 100, balanceAsOf: today };
+  const make = (id: string, price: number, start: string): Subscription => ({
+    id,
+    name: id,
+    category: 'Tools',
+    tags: [],
+    price,
+    currency: 'USD',
+    cycle: { unit: 'year', every: 1 },
+    start,
+    status: 'active',
+    methodId: 'w',
+  });
+  const first = make('first', 60, '2025-11-01');
+  const second = make('second', 80, '2025-11-20');
+  const text = (balance: number) => {
+    const state = { ...st, methods: [{ ...method, balance }], subscriptions: [first, second] };
+    const h = harness(
+      '../app/src/views/Detail.tsx',
+      'Summary',
+      {},
+      { detailForecast, detailHistoryEnd, ChargeStack: 'ChargeStack', CircleAlert: 'CircleAlert', CircleCheck: 'CircleCheck' },
+    );
+    return JSON.stringify(h.render('Summary', { sub: second, state, today, history: [], runways: billing.runwaysFor(state, today) }));
+  };
+  assert.ok(text(100).includes('detail.pay.shortByThen'));
+  assert.ok(!text(70).includes('detail.pay.shortByThen'));
+  assert.ok(text(70).includes('detail.pay.shortNext'));
+  assert.ok(!text(500).includes('detail.pay.short'));
+});
+
+const plainSub = (extra: Partial<Subscription> = {}): Subscription => ({
+  id: 'plain',
+  name: 'Fictional plan',
+  category: 'Tools',
+  tags: [],
+  price: 10,
+  currency: 'USD',
+  cycle: { unit: 'month', every: 1 },
+  start: '2026-01-01',
+  status: 'active',
+  ...extra,
+});
+/** 订阅详情首屏最大的那个数、它的标题和右边的金额 */
+const leadOf = (sub: Subscription) => {
+  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailForecast, detailHistoryEnd, toBase: (_: AppState, amount: number) => amount });
+  const nodes = h.render('Summary', { sub, state: { ...st, subscriptions: [sub] }, today, history: [] });
+  const of = (cls: string) => nodes.find((n) => String(n.props.className).startsWith(cls));
+  return { label: of('dt-lead-k')?.children[0], value: of('dt-lead-v')?.children[0], amount: JSON.stringify(of('dt-lead-a')?.children ?? null) };
+};
+
+test('换套餐时旧的一段还没到期，两段同时在付：首屏说最早的那笔，今天已付的不再说一遍', () => {
+  const day = today.slice(8);
+  const tomorrow = billing.addDays(today, 1);
+  const phase = (extra: object) => ({ price: 10, currency: 'USD', cycle: { unit: 'month' as const, every: 1 }, ...extra });
+  const both = (paidOld: boolean, newStart: string) =>
+    plainSub({
+      start: `2026-01-${day}`,
+      phases: [
+        phase({ start: `2026-01-${day}`, end: '2027-06-30', ...(paidOld ? { payments: [{ date: today, amount: 10 }] } : {}) }),
+        phase({ start: newStart, price: 20 }),
+      ] as Subscription['phases'],
+    });
+  // 旧套餐今天已记付款，新套餐今天待扣 $20
+  const a = leadOf(both(true, `2026-02-${day}`));
+  assert.equal(a.value, format.cnDateAuto(today, today));
+  assert.ok(a.amount.includes('-20'), a.amount);
+  // 旧套餐今天待扣 $10，新套餐明天才扣：不能跳过今天
+  const b = leadOf(both(false, `2026-02-${tomorrow.slice(8)}`));
+  assert.equal(b.value, format.cnDateAuto(today, today));
+  assert.ok(b.amount.includes('-10'), b.amount);
+});
+
+test('试用后要手动续费的说试用哪天截止；还没开始的买断说哪天付多少', () => {
+  const trialEnd = billing.addDays(today, 8);
+  const trial = leadOf(plainSub({ status: 'trial', start: billing.addDays(today, -6), trialEnd, renewal: 'manual' }));
+  assert.deepEqual([trial.label, trial.value], ['detail.field.trialEnd', format.cnDateAuto(trialEnd, today)]);
+  const start = billing.addDays(today, 10);
+  const buy = leadOf(plainSub({ cycle: { unit: 'lifetime', every: 1 }, start }));
+  assert.deepEqual([buy.label, buy.value], ['detail.ev.next', format.cnDateAuto(start, today)]);
+  assert.ok(buy.amount.includes('-10'));
+});
+
+test('余额在扣款前到期时写到期日，不说成被别的扣款用掉', () => {
+  const expires = billing.addDays(today, 5);
+  const method = { id: 'w', name: 'Wallet', kind: 'debit' as const, currency: 'USD', balance: 100, balanceAsOf: today, balanceExpires: expires };
+  const sub = plainSub({ methodId: 'w', cycle: { unit: 'year', every: 1 }, start: billing.addDays(today, 15).replace(/^\d{4}/, '2025') });
+  const state = { ...st, methods: [method], subscriptions: [sub] };
+  const h = harness(
+    '../app/src/views/Detail.tsx',
+    'Summary',
+    {},
+    { detailForecast, detailHistoryEnd, ChargeStack: 'ChargeStack', CircleAlert: 'CircleAlert', CircleCheck: 'CircleCheck' },
+  );
+  const text = JSON.stringify(h.render('Summary', { sub, state, today, history: [] }));
+  assert.ok(text.includes('detail.pay.shortNext') && !text.includes('detail.pay.shortByThen'));
+  assert.ok(text.includes(`wallet.editor.expires ${format.cnDateAuto(expires, today)}`));
+});
+
+test('账户弹窗的扣款推演：正好扣光不算不够，缺多少只说这一笔差的', () => {
+  const run = (balance: number, price: number) => {
+    const method = { id: 'w', name: 'Wallet', kind: 'debit' as const, currency: 'USD', balance, balanceAsOf: today };
+    const sub = plainSub({ methodId: 'w', price, start: billing.addDays(today, -20) });
+    const state = { ...st, methods: [method], subscriptions: [sub] };
+    const r = billing.runwayFor(method, state, today)!;
+    const rows = harness('../app/src/views/wallet/Upcoming.tsx', 'Upcoming', {}, { SubIcon: 'SubIcon', Panel: 'Panel' })
+      .render('Upcoming', { r, state, today, note: '', onOpen() {} })
+      .filter((n) => String(n.props.className).startsWith('wm-proj-row'));
+    return { r, short: rows.map((n) => String(n.props.className).includes('short')) };
+  };
+  // $29.97 连扣三次 $9.99，剩下的是浮点零头
+  const exact = run(29.97, 9.99);
+  assert.equal(exact.r.coveredCharges, 3);
+  assert.deepEqual(exact.short, [false, false, false, true]);
+});
+
+test('一年内都够、之后才不够时，不说「未来 3 年都够用」', () => {
+  const method = { id: 'w', name: 'Wallet', kind: 'debit' as const, currency: 'USD', balance: 200, balanceAsOf: today };
+  const sub = plainSub({ methodId: 'w' });
+  const state = { ...st, methods: [method], subscriptions: [sub] };
+  const r = billing.runwayFor(method, state, today)!;
+  assert.ok(r.shortfall && r.topUp12m === 0);
+  const text = JSON.stringify(harness('../app/src/views/Wallet.tsx', 'RunwayCard').render('RunwayCard', { r, today, state }));
+  assert.ok(text.includes('wallet.flow.short') && !text.includes('wallet.runway.ok'));
+});
+
 test('owner carpool detail shows the subscription and collection periods side by side', () => {
   const sub: Subscription = {
     id: 'car',
@@ -3935,14 +4123,14 @@ test('owner carpool detail shows the subscription and collection periods side by
     share: { role: 'owner', seats: 4, collectFrom: '2026-03-01', rule: { billEvery: 1, fee: 10, currency: 'USD' }, members: [] },
   };
   const state = { ...st, subscriptions: [sub] };
-  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailHistoryEnd });
-  const nodes = h.render('Summary', { sub, state, today });
+  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailForecast, detailHistoryEnd });
+  const nodes = h.render('Summary', { sub, state, today, history: [] });
   const pair = nodes.find((n) => n.props.className === 'dt-period-pair');
   assert.ok(pair);
   assert.ok(nodes.some((n) => n.props.split === true));
   const collect = nodes.find((n) => n.props.title === 'detail.period.collect')!;
   assert.deepEqual([collect.props.from, collect.props.end], ['2026-10-01', '2026-11-01']);
-  assert.ok(!h.render('Summary', { sub: { ...sub, share: undefined }, state, today }).some((n) => n.props.className === 'dt-period-pair'));
+  assert.ok(!h.render('Summary', { sub: { ...sub, share: undefined }, state, today, history: [] }).some((n) => n.props.className === 'dt-period-pair'));
 });
 
 test('collection period stays when a mid-period joiner shares the end date and hides when member periods differ', () => {
@@ -3967,10 +4155,10 @@ test('collection period stays when a mid-period joiner shares the end date and h
     status: 'active',
     share: { role: 'owner', seats: 4, collectFrom: '2026-03-01', rule: { billEvery: 1, fee: 10, currency: 'USD' }, members: members as never },
   });
-  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailHistoryEnd });
+  const h = harness('../app/src/views/Detail.tsx', 'Summary', {}, { detailForecast, detailHistoryEnd });
   const collectOf = (members: unknown[]) => {
     const s = sub(members);
-    const nodes = h.render('Summary', { sub: s, state: { ...st, subscriptions: [s] }, today });
+    const nodes = h.render('Summary', { sub: s, state: { ...st, subscriptions: [s] }, today, history: [] });
     return nodes.find((n) => n.props.title === 'detail.period.collect');
   };
   // 10 月 15 日上车的人首期折算到 10 月 31 日，与大家同一天到期：仍画收费周期，从本期开始日画起

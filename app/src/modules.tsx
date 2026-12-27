@@ -71,7 +71,9 @@ export const MODULES: ModuleDef[] = [
   {
     id: 'wallet',
     nav: { icon: 'wallet', label: 'wallet', hideable: true, startOption: true },
-    routes: [{ match: 'wallet', eager: false, render: (app) => <Wallet state={app.state} today={app.today} onOpen={app.onOpen} /> }],
+    routes: [
+      { match: 'wallet', eager: false, render: (app) => <Wallet state={app.state} today={app.today} onOpen={app.onOpen} onOpenMethod={app.onOpenMethod} /> },
+    ],
   },
   {
     id: 'family',

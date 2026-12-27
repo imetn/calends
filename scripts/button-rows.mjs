@@ -231,7 +231,7 @@ export async function auditButtonRows(
               await capture('calendar-feed', width, locale, theme);
             }
             if (route === 'wallet') {
-              await page.click('.wallet-grid button');
+              await page.click('.wk-acct.center > button');
               await page.waitForSelector('.sheet');
               await capture('wallet-detail', width, locale, theme);
               await page.click('.sheet-body .row > .btn >> nth=0');

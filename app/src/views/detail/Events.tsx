@@ -31,6 +31,7 @@ import { transfersOf } from '../../../../shared/transfers.ts';
 import { resalesOf } from '../../../../shared/perks.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { pricePoints } from '../../../../shared/phases.ts';
+import { paymentRouteAt, routeLabel } from '../../../../shared/payment-chain.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { Panel } from '../../components/DetailKit.tsx';
 import { Seg } from '../../components/inputs.tsx';
@@ -58,7 +59,7 @@ export function Events({ sub, state, today }: { sub: Subscription; state: AppSta
   const [view, setView] = useState<'list' | 'trend'>('list');
   const vs = phaseSubs(sub);
   const plan = (v: Subscription) => {
-    const m = methodOf(state, v.methodId);
+    const routeText = routeLabel(state.methods, paymentRouteAt(v, v.start));
     const parent = v.bundle?.parentId ? state.subscriptions.find((x) => x.id === v.bundle!.parentId)?.name : undefined;
     const pricePart = isFreeBundlePhase(v)
       ? `${t('list.badge.included')} ${cycleLabel(displayCycle(v, today))}`
@@ -66,7 +67,7 @@ export function Events({ sub, state, today }: { sub: Subscription; state: AppSta
     return (
       <span className="dt-inline">
         {v.region && <Region cc={v.region} />}
-        {copyParts([pricePart, parent ? t('detail.bundle.withParent', { name: parent }) : undefined, m?.name].filter(Boolean).join('\n'))}
+        {copyParts([pricePart, parent ? t('detail.bundle.withParent', { name: parent }) : undefined, routeText || undefined].filter(Boolean).join('\n'))}
       </span>
     );
   };

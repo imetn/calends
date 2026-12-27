@@ -131,7 +131,7 @@ test('路由：每个地址渲染的页面、传入的数据，以及哪些页�
     ['cat/AI', 'List', ['category', 'onAdd', 'onOpen', 'state', 'today'], true],
     ['calendar', 'Calendar', ['onIcs', 'onOpen', 'state', 'today'], false],
     ['report', 'Report', ['onOpen', 'onReview', 'state', 'today'], true],
-    ['wallet', 'Wallet', ['onOpen', 'state', 'today'], false],
+    ['wallet', 'Wallet', ['onOpen', 'onOpenMethod', 'state', 'today'], false],
     ['family', 'Carpool', ['onOpen', 'state', 'today'], true],
     ['family/people', 'PeopleView', ['onOpen', 'state', 'today'], true],
     ['family/view/demo/x', 'FamilyPluginMode', ['route', 'state'], false],

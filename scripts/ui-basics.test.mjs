@@ -7,6 +7,7 @@ import { transformSync } from 'oxc-transform-react';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { tooltipPlacement, tooltipPosition } from '../app/src/components/tooltip-position.ts';
+import * as paymentChain from '../shared/payment-chain.ts';
 
 const root = new URL('../app/src/', import.meta.url);
 const sources = [];
@@ -55,6 +56,7 @@ test('SIM and bank faces render identical chips with independent gradient IDs', 
     'methodRegion',
     'fmtPhone',
     'copyParts',
+    'unbreakable',
     `${compiled.code}; return CardFace;`,
   )(
     React,
@@ -67,6 +69,7 @@ test('SIM and bank faces render identical chips with independent gradient IDs', 
     ['debit', 'credit', 'crypto'],
     () => null,
     () => 'US',
+    (s) => s,
     (s) => s,
     (s) => s,
   );
@@ -130,7 +133,8 @@ test('payment method picker filters names by pinyin and keeps currency code matc
   const { loadSearch, searchIndex, matchText } = await import('../app/src/search.ts');
   await loadSearch('zh-CN');
   const [, ast, source] = sources.find(([file]) => file === 'components/MethodPicker.tsx');
-  const compiled = transformSync('MethodPicker.tsx', source.slice(...functionRange(ast, 'MethodPicker')), {
+  const parts = ['ChoicePicker', 'MethodPicker'].map((name) => source.slice(...functionRange(ast, name))).join('\n');
+  const compiled = transformSync('MethodPicker.tsx', parts, {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
@@ -145,6 +149,7 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     'React',
     'useState',
     'useRef',
+    'useLayoutEffect',
     'useTextSearch',
     't',
     'KIND_LABEL',
@@ -152,11 +157,17 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     'MethodMark',
     'Pop',
     'touchFirst',
+    'isSubPocket',
+    'parentWalletOf',
+    'kindNote',
+    'accountLayers',
+    'subPocketsOf',
     `${compiled.code}; return MethodPicker;`,
   )(
     React,
     () => [cursor++ === 0 ? true : query, () => {}],
     () => ({ current: null }),
+    () => {},
     (texts) => {
       const indexes = new Map(texts.map((text) => [text, searchIndex(text, 'zh-CN')]));
       return (key, text) => matchText(key, indexes.get(text), 'zh-CN');
@@ -167,6 +178,11 @@ test('payment method picker filters names by pinyin and keeps currency code matc
     () => null,
     ({ children }) => React.createElement('div', null, children),
     () => false,
+    () => false,
+    () => undefined,
+    () => null,
+    (accounts) => [{ layer: 'fund', accounts }],
+    () => [],
   );
   for (const [key, expected, excluded] of [
     ['zsyh', '招商银行', '土耳其钱包'],
@@ -393,6 +409,7 @@ async function priceEditorHarness() {
     ...billing,
     ...phases,
     ...keyboard,
+    ...paymentChain,
     React,
     t,
     useState(initial) {
@@ -734,7 +751,7 @@ const styleFiles = readdirSync(root, { recursive: true }).filter((file) => file.
 const styleSources = styleFiles.map((file) => [file, readUiSource(new URL(file, root)).replace(/\/\*[\s\S]*?\*\//g, '')]);
 // 钱包卡面按用户要求与 main 第一版保持一致（实体卡模拟：卡面配色、投影、倾斜反光、随卡片缩放的字号），
 // 不受全站视觉规范约束；其余样式仍按规范检查。
-const walletRule = (selector) => selector.split(',').every((sel) => /(?:^|\s)\.(?:paycard|pc-[\w-]+|sim-[\w-]+)(?=[.:\s]|$)|^\.wallet-grid/.test(sel.trim()));
+const walletRule = (selector) => selector.split(',').every((sel) => /(?:^|\s)\.(?:paycard|pc-[\w-]+|sim-[\w-]+)(?=[.:\s]|$)/.test(sel.trim()));
 const withoutWallet = (css) =>
   cssRules(css)
     .map(([selector, body]) => (selector.startsWith('@') ? `${selector}{${withoutWallet(body)}}` : walletRule(selector) ? '' : `${selector}{${body}}`))
@@ -792,7 +809,7 @@ test('borders use hairlines and keyboard focus uses only the shared ring', () =>
 });
 
 // Only physical wallet-card surfaces may tilt, reflect light and cast material shadows.
-const physicalCardSelector = (selector) => selector.split(',').every((sel) => /^(?:\.wallet-grid\.dragging )?\.paycard(?=[.:\s]|$)/.test(sel.trim()));
+const physicalCardSelector = (selector) => selector.split(',').every((sel) => /^\.paycard(?=[.:\s]|$)/.test(sel.trim()));
 const leafRules = (css) => cssRules(css).flatMap(([selector, body]) => (selector.startsWith('@') ? leafRules(body) : [[selector, body]]));
 
 test('remaining CSS transitions use 250ms ease-out and only physical cards lift on hover', () => {
@@ -802,9 +819,7 @@ test('remaining CSS transitions use 250ms ease-out and only physical cards lift 
         if (value.startsWith('none')) continue;
         // The phone dock's More arc is the one choreographed motion: springs, sweeps and staggered delays.
         if (/^\.(?:dock(?:-bar|-more)?|arc(?:-scrim|-slot|-item)?)(?![\w-])/.test(selector.trim()) && !selector.includes(':hover')) continue;
-        // dnd-kit owns only translate timing; card transform/shadow still use the shared transition.
-        const fixed = physicalCardSelector(selector) ? value.replace(/,\s*var\(--sort-t, translate 0s\)/, '') : value;
-        for (const part of fixed.split(',')) assert.match(part.trim(), /^[\w-]+ var\(--duration\) var\(--ease\)$/, `${file}: ${value}`);
+        for (const part of value.split(',')) assert.match(part.trim(), /^[\w-]+ var\(--duration\) var\(--ease\)$/, `${file}: ${value}`);
       }
       if (selector.includes(':hover') && !physicalCardSelector(selector))
         assert.doesNotMatch(body, /transform:\s*(?:translateY\(-|perspective)/, `${file}: ${selector}`);
@@ -877,11 +892,16 @@ test('copy separates facts into elements and preserves punctuation in user names
 
 test('wallet card face and card sheet count the same live subscriptions', () => {
   const [, , source] = sources.find(([file]) => file === 'views/Wallet.tsx');
-  // 卡面「N 个订阅」与详情「关联订阅 N」同一口径：都只数这张卡正在付的
-  assert.match(source, /const liveHere = live\.filter\(\(s\) => paysWith\(s, m, today\)\)/);
-  assert.match(source, /t\('wallet\.sheet\.linked', \{ count: liveSubs\(state, today\)\.filter\(\(s\) => paysWith\(s, m, today\)\)\.length \}\)/);
+  const data = readFileSync(new URL('views/wallet/stack-data.ts', root), 'utf8');
+  // 卡面「N 个订阅」只数钱从这个账户（含它里面的余额）出的；详情的支付链路用同一份 stackLedger，
+  // 正在扣款的都在链路里，「其他关联订阅」只列剩下的，两处不会把同一条算两遍
+  assert.match(data, /count: new Set\(used\.filter\(\(e\) => paysFrom\(e\.route, ids, runways\)\)\.map\(\(e\) => e\.sub\.id\)\)\.size/);
+  assert.match(source, /const ledger = useMemo\(\(\) => stackLedger\(state, live, today, runways\)/);
+  assert.match(source, /const charging = new Set\(\[\.\.\.ledger\.entries\.values\(\)\]\.map\(\(e\) => e\.sub\.id\)\)/);
+  assert.match(source, /\.filter\(\(s\) => !charging\.has\(s\.id\) && touches\(routeOf\(s\), ids\)\)/);
   // 没设余额的卡也按卡的币种写每月支出，与角上的币种一致
-  assert.match(source, /<FxAmount total=\{monthly\} direction=\{-1\} ccy=\{m\.currency\} \/>/);
+  const stage = sources.find(([file]) => file === 'views/wallet/Stage.tsx')[2];
+  assert.match(stage, /<FxAmount total=\{face\.monthly\} direction=\{-1\} ccy=\{m\.currency\} \/>/);
 });
 
 test('UI copy and locale templates never introduce middle-dot separators', async () => {
@@ -1207,27 +1227,12 @@ test('single-series charts share the monochrome chart ink and keep readable data
   for (const n of [1, 2, 3, 4, 5]) assert.match(pub, new RegExp(`--chart-${n}:\\s*var\\(--gray-\\d+\\)`));
 });
 
-test('physical wallet cards keep bounded pointer tilt and reflection without taking over sort translation', () => {
-  const [, ast, source] = sources.find(([file]) => file === 'views/Wallet.tsx');
-  const result = transformSync('SortableCard.tsx', source.slice(...functionRange(ast, 'SortableCard')), {
-    lang: 'tsx',
-    jsx: { runtime: 'classic' },
-    reactCompiler: false,
-  });
+test('physical wallet cards keep bounded pointer tilt and reflection, and only the selected card tilts', () => {
+  const [, ast, source] = sources.find(([file]) => file === 'views/wallet/Stage.tsx');
+  const helpers = ['tilt', 'untilt'].map((name) => source.slice(...functionRange(ast, name))).join('\n');
+  const result = transformSync('tilt.ts', helpers, { lang: 'ts' });
   assert.equal(result.fatal, false);
-  let dragging = false;
-  const useSortable = () => ({ attributes: {}, listeners: {}, transform: { x: 24, y: 16 }, transition: 'transform 200ms ease', isDragging: dragging });
-  const Card = new Function('React', 'useSortable', 'faceClass', 'paletteColor', 'KIND_BG', `${result.code}; return SortableCard;`)(
-    React,
-    useSortable,
-    () => '',
-    (_, fallback) => fallback,
-    { debit: 'neutral' },
-  );
-  const props = { m: { id: 'fictional-card', kind: 'debit' }, onOpen() {}, children: null };
-  const card = Card(props);
-  assert.equal(card.props.style.translate, '24px 16px');
-  assert.equal(card.props.style['--sort-t'], 'translate 200ms ease');
+  const { tilt, untilt } = new Function(`${result.code}; return { tilt, untilt };`)();
   const values = {};
   const currentTarget = {
     getBoundingClientRect: () => ({ left: 20, top: 30, width: 300, height: 180 }),
@@ -1237,17 +1242,17 @@ test('physical wallet cards keep bounded pointer tilt and reflection without tak
       },
     },
   };
-  card.props.onMouseMove({ currentTarget, clientX: 320, clientY: 30 });
+  tilt({ pointerType: 'mouse', currentTarget, clientX: 320, clientY: 30 });
   assert.deepEqual(values, { '--mx': '300px', '--my': '0px', '--ry': '4.00deg', '--rx': '4.00deg' });
-  card.props.onMouseMove({ currentTarget, clientX: -100, clientY: 900 });
+  tilt({ pointerType: 'mouse', currentTarget, clientX: -100, clientY: 900 });
   assert.equal(values['--rx'], '-4.00deg');
   assert.equal(values['--ry'], '-4.00deg');
-  card.props.onMouseLeave({ currentTarget });
+  untilt({ currentTarget });
   assert.equal(values['--rx'], '0deg');
   assert.equal(values['--ry'], '0deg');
-  dragging = true;
-  Card(props).props.onMouseMove({ currentTarget, clientX: 320, clientY: 30 });
-  assert.equal(values['--rx'], '0deg');
+  assert.match(source, /onPointerMove=\{mode === 'center' \? tilt : undefined\}/);
+  // 左右拖动时指针被舞台接管，卡面收不到移动事件，拖着走的卡不会一边歪
+  assert.match(source, /e\.currentTarget\.setPointerCapture\(e\.pointerId\)/);
 });
 
 test('wallet cards keep the main-branch physical-card design with pointer tilt and reflection', () => {
@@ -1264,16 +1269,15 @@ test('wallet cards keep the main-branch physical-card design with pointer tilt a
   assert.match(bodies('.paycard::before'), /radial-gradient/);
   assert.match(bodies('.paycard::after'), /var\(--mx, 50%\) var\(--my, 50%\)/);
   assert.match(bodies('.paycard:hover::after'), /opacity: 1/);
-  assert.match(bodies('.wallet-grid.dragging .paycard::after'), /opacity: 0/);
-  const wallet = sources.find(([file]) => file === 'views/Wallet.tsx')[2];
-  assert.match(wallet, /'--card-bg': m\.color \|\| KIND_BG\[m\.kind\]/);
+  const wallet = sources.find(([file]) => file === 'views/wallet/Stage.tsx')[2];
   assert.match(wallet, /setProperty\('--rx'/);
   assert.match(wallet, /setProperty\('--mx'/);
   // 银行卡芯片画出触点分区，而不是纯色块；卡面与芯片在钱包和订阅详情共用
   const face = sources.find(([file]) => file === 'components/PayCardFace.tsx')[2];
+  assert.match(face, /'--card-bg': m\.color \|\| KIND_BG\[m\.kind\]/);
   assert.match(face, /function CardChip\(\)/);
   assert.match(face, /'M20\.6 8\.6H27\.4L31\.7 13V36H16\.3V13Z'/);
-  assert.match(wallet, /from '\.\.\/components\/PayCardFace\.tsx'/);
+  assert.match(wallet, /from '\.\.\/\.\.\/components\/PayCardFace\.tsx'/);
 });
 
 test('connection terminals keep theme-independent dark surfaces and light text', () => {
@@ -1753,9 +1757,31 @@ test('弹窗里的支付方式弹层自己选方向并限高，翻上去也不�
   assert.match(pop, /closest\('\.sheet-dlg'\)\?\.querySelector\('\.sheet-head'\)/);
   assert.match(pop, /shouldFlip=\{!fit\}/);
   const mp = readFileSync(new URL('components/MethodPicker.tsx', root), 'utf8');
-  assert.match(mp, /setFit\(fitBelowSheetHead\(btn\.current, 420\)\)/);
-  assert.match(mp, /maxHeight=\{fit\?\.maxHeight\}/);
+  assert.match(mp, /setFit\(fitBelowSheetHead\(btn\.current, 420, \{ need: contentHeight\(choices\), width: 280 \}\)\)/);
+  assert.match(mp, /maxHeight=\{fit\?\.maxHeight\} offset=\{fit\?\.offset\}/);
   assert.match(rulesFor('.pop-shell > .dp-pop.fit:not(.mobile)'), /max-height:\s*inherit/);
+});
+
+test('弹窗矮到上下都放不下时，支付方式弹层放到弹窗右侧，不盖住底部按钮', () => {
+  const [, ast, source] = sources.find(([file]) => file === 'components/Pop.tsx');
+  const code = source.slice(...functionRange(ast, 'fitBelowSheetHead')).replace(/^export /, '');
+  const compiled = transformSync('Pop.tsx', code, { lang: 'tsx', reactCompiler: false }).code;
+  const fitIn = (view, trigger, { head, foot, right }) => {
+    const box = (r) => ({ getBoundingClientRect: () => r });
+    const dlg = { ...box({ right }), querySelector: (s) => (s === '.sheet-head' ? box({ bottom: head }) : box({ top: foot })) };
+    const fit = new Function('window', 'OFFSET', 'PADDING', `${compiled}; return fitBelowSheetHead;`)(view, 6, 12);
+    return fit({ ...box(trigger), closest: () => dlg }, 420, { need: 360, width: 280 });
+  };
+  const view = { innerWidth: 1440, innerHeight: 900 };
+  // 弹窗够高：照旧朝下，且不越过底栏
+  assert.deepEqual(fitIn(view, { top: 200, bottom: 240, right: 900 }, { head: 120, foot: 700, right: 960 }), { placement: 'bottom end', maxHeight: 360 });
+  // 弹窗矮：放到弹窗右缘之外，高度够放下全部选项
+  const side = fitIn(view, { top: 450, bottom: 490, right: 900 }, { head: 350, foot: 560, right: 960 });
+  assert.deepEqual(side, { placement: 'right top', maxHeight: 360, offset: 66 });
+  // 右侧没有地方：仍留在视口内
+  const tight = fitIn({ innerWidth: 1000, innerHeight: 900 }, { top: 450, bottom: 490, right: 900 }, { head: 350, foot: 560, right: 960 });
+  assert.equal(tight.placement, 'bottom end');
+  assert.ok(490 + 6 + tight.maxHeight <= 900);
 });
 
 test('合租成员行的欠款缺汇率时写出原币部分，不悄悄少算', () => {
@@ -1815,7 +1841,7 @@ test('#12 盈亏配色：金额语义色走 gain/loss，红盈绿亏时整体对
   ])
     assert.match(css, rule);
   // 透支是状态色，不随涨跌配色对调
-  assert.match(readFileSync(new URL('../app/src/views/Wallet.tsx', import.meta.url), 'utf8'), /balanceAfter < 0 \? 'var\(--red\)'/);
+  assert.match(readFileSync(new URL('../app/src/views/wallet.css', import.meta.url), 'utf8'), /\.wm-proj-row\.short \.wm-proj-bal \{\s*color: var\(--red\)/);
 });
 
 test('#12 公开页语言包加载失败仍渲染账本，不把分包错误显示给访客', () => {

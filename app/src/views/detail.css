@@ -263,6 +263,7 @@
 }
 .dt-close {
   grid-area: close;
+  justify-self: end;
 }
 /* 叠在别的弹窗上：最左是返回，右侧不再有关闭 */
 .dt-head.nested {
@@ -334,6 +335,25 @@
   .dt-id h2 {
     font-size: var(--fs-3);
     line-height: 26px;
+  }
+  /* 只有三个以内的图标按钮时和价格同一行，不单占一行 */
+  .dt-head.tight {
+    grid-template-areas: 'ico id close' 'meta meta act';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .dt-head.nested.tight {
+    grid-template-areas: 'back ico id id' 'meta meta meta act';
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+  .dt-head.tight .dt-id {
+    display: contents;
+  }
+  .dt-head.tight .dt-id h2 {
+    grid-area: id;
+    align-self: center;
+  }
+  .dt-head.tight .dt-meta {
+    grid-area: meta;
   }
 }
 
@@ -1138,33 +1158,348 @@
   box-shadow: none;
   border-top: var(--hairline) solid var(--sep);
 }
-/* 详情：标签在上、数值在下，宽时四列，窄时两列；账号占两列 */
-.dt-about-grid {
+/*
+ * 首屏（DetailKit 的 Hero）：左边是付钱的卡，右边是最要紧的一个数、几行事实和按钮，不套框，和下面的面板分得开。
+ * 订阅与账户弹窗同一副骨架，来回点开时眼睛不用重新找位置
+ */
+.dt-hero {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px 16px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  padding-block: 4px 8px;
 }
-@container detail-body (max-width: 560px) {
-  .dt-about-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.dt-hero.solo {
+  grid-template-columns: minmax(0, 1fr);
 }
-.dt-about-grid .dt-prop {
+.dt-hero-main {
+  display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 4px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
+  gap: 16px;
+  min-width: 0;
 }
-.dt-about-grid .dt-prop dt {
-  font-size: var(--fs-1);
+.dt-lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.dt-lead-k {
+  grid-column: 1 / -1;
+  color: var(--label-2);
+  font-size: var(--fs-2);
+}
+.dt-lead > b {
+  font-size: var(--fs-4);
+  line-height: 34px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.dt-lead-v {
+  grid-column: 1;
+  text-wrap: balance;
+}
+.dt-lead-v.warn {
+  color: var(--dt-warn);
+}
+.dt-lead-v.loss {
+  color: var(--red);
+}
+.dt-lead-v.gain {
+  color: var(--green);
+}
+.dt-lead-a,
+.dt-lead-b {
+  grid-column: 2;
+  text-align: right;
+  white-space: nowrap;
+}
+.dt-lead-n,
+.dt-lead-b {
   color: var(--label-2);
 }
-.dt-about-grid .dt-prop dd {
-  align-items: flex-start;
+.dt-lead-n {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  grid-column: 1;
+}
+.dt-lead-go {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   text-align: left;
+  cursor: pointer;
+}
+.dt-lead-go:hover {
+  color: var(--label);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dt-kvs:empty {
+  display: none;
+}
+.dt-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 7px;
+}
+.dt-kv + .dt-kv {
+  border-top: var(--hairline) solid var(--sep);
+}
+.dt-kv dt {
+  flex-shrink: 0;
+  color: var(--label-2);
+}
+.dt-kv dd,
+.dt-kv dd > button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 10px;
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dt-kv dd > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dt-kv dd > button:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dt-kv dd span {
+  font-weight: 550;
+}
+.dt-kv dd small {
+  color: var(--label-2);
+  font-size: var(--fs-1);
+}
+.dt-kv dd small span {
+  font-weight: 400;
+}
+/* 能做的事写出字来，最常用的一个是实心 */
+.dt-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dt-do > .primary {
+  order: -1;
+}
+
+/* 一摞卡（CardPile）：后一张压住前一张的下沿，最前面一张是完整的卡面 */
+.dt-pile {
+  padding: 0;
+  list-style: none;
+}
+.dt-pile > li {
+  position: relative;
+  /* 越靠后的越窄一点，和钱包页一样有前后 */
+  margin-inline: calc(var(--up) * 9px);
+}
+.dt-pile > li + li {
+  margin-top: -10px;
+}
+/* 键盘选中后面的卡时露出完整的焦点框，不被前一张压住 */
+.dt-pile > li:has(:focus-visible) {
+  z-index: 1;
+}
+.dt-pile .sk-card.paycard {
+  height: 60px;
+}
+.dt-pile .sk-head {
+  height: 50px;
+}
+.dt-pile .sk-name > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  height: 1.3em;
+  overflow: hidden;
+  white-space: normal;
+}
+/* 这一笔轮不到它：还在路上，但退到后面去 */
+.dt-pile .dim > .sk-head {
+  opacity: 0.72;
+}
+@media (hover: hover) {
+  .dt-pile button.sk-card {
+    transition: translate var(--duration) var(--ease);
+  }
+  .dt-pile button.sk-card:not(:disabled):hover {
+    translate: 0 -5px;
+  }
+}
+.dt-pile > li:last-child {
+  container-type: inline-size;
+}
+.dt-front.paycard {
+  padding: 16px 18px;
+  font: inherit;
+}
+/* 正在看的这张点不了：指着它不抬起，也不亮反光 */
+div.dt-front.paycard {
+  pointer-events: none;
+}
+/* 空着的位置：还没选支付方式，或钱包还没绑来源 */
+.dt-noc,
+.dt-pile-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  border: var(--hairline) dashed var(--label-3);
+  background: none;
+  color: var(--label-2);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.dt-noc {
+  aspect-ratio: 1.586;
+  flex-direction: column;
+  border-radius: 18px;
+}
+.dt-pile-slot {
+  height: 56px;
+  padding-bottom: 10px;
+  border-radius: 14px 14px 0 0;
+}
+:is(.dt-noc, .dt-pile-slot):hover {
+  background: var(--hover);
+  color: var(--label);
+}
+@container detail-body (max-width: 600px) {
+  .dt-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .dt-hero-card {
+    width: min(100%, 340px);
+    margin-inline: auto;
+  }
+  /* 订阅先看下次扣款，付钱的卡放在后面；账户先看卡 */
+  .dt-hero.sub > .dt-hero-card {
+    order: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-pile button.sk-card {
+    transition: none;
+  }
+  .dt-pile button.sk-card:not(:disabled):hover {
+    translate: none;
+  }
+}
+.dt-pay-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--label-2);
+  font-size: var(--fs-1);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.dt-pay-health > svg {
+  flex-shrink: 0;
+}
+.dt-pay-health.ok > svg {
+  color: var(--green);
+}
+.dt-pay-health.warn > svg {
+  color: var(--orange);
+}
+.dt-pay-health.bad > svg,
+.dt-pay-health.bad .dt-pay-health-text > span {
+  color: var(--red);
+}
+.dt-pay-health-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.dt-pay-health-text > span {
+  font-weight: 500;
+  color: var(--label);
+}
+.dt-pay-health-text small {
+  font-size: var(--fs-1);
+}
+.dt-pay-topup {
+  flex-shrink: 0;
+  height: var(--ctl-h-sm);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font: inherit;
+  font-size: var(--fs-1);
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity var(--duration) var(--ease);
+}
+.dt-pay-topup:hover {
+  opacity: 0.85;
+}
+/* 更换记录：日期、当时的路径；只有现在这条用正文色 */
+.dt-pay-hist {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 8px 16px;
+  padding: 0;
+  list-style: none;
+}
+.dt-route-from {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  font-size: var(--fs-1);
+  line-height: 18px;
+  color: var(--label-2);
+}
+.dt-route-from.now .route-line {
+  color: var(--label);
+}
+.dt-route-from time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@container detail-body (max-width: 520px) {
+  .dt-pay-health {
+    align-items: flex-start;
+  }
+  .dt-pay-health > svg {
+    margin-top: 2px;
+  }
+  .dt-pay-health-text {
+    flex-direction: column;
+  }
+  .dt-pay-topup {
+    align-self: center;
+  }
+  .dt-pay-hist {
+    column-gap: 12px;
+  }
 }
 .dt-oc-reason {
   margin: 0 0 4px !important;
@@ -1294,13 +1629,6 @@
   }
 }
 /* 本期与属性都没有时（如没有账号的买断）不留空白 */
-.dt-about-grid:empty {
-  display: none;
-}
-.dt-flow > .dt-about:not(:has(.dt-period, .dt-prop)) {
-  display: none;
-}
-
 /* 本期：详情开头一条进度，试用期绿色、赠送期青色；刻度为最晚取消（橙）与扣款日（墨） */
 .dt-period {
   --fill-c: var(--chart-ink);
@@ -1318,9 +1646,9 @@
 .dt-period-pair .dt-period-ends span:last-child {
   margin-left: auto;
 }
-/* 下面有属性时才隔开；属性为空时整栏隐藏，不留空白 */
-:is(.dt-period, .dt-period-pair) + .dt-about-grid {
-  margin-top: 18px;
+/* 合租弹窗里没有周期可画（试用后要手动续费）时，整块不显示 */
+.dt-about:not(:has(.dt-period)) {
+  display: none;
 }
 .dt-period.trial {
   --fill-c: var(--green-9);
@@ -1447,13 +1775,15 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
 }
 /* 订阅期间是两个完整日期，占两列，不在年份中间折行 */
-.dt-about-grid .dt-prop.dt-period-text {
-  grid-column: span 2;
-}
 
 /* 主次：年份行是小计，金额深色加粗；明细行常规字重，不比小计更醒目 */
 .dt-ledger .ld-year {
   font-size: var(--fs-2);
+}
+/* 这一列按内容取宽，刚好放下：导出图片时宽度取整差一点点，会把笔数折到下一行截掉 */
+.dt-ledger .ld-year > .ld-year-title {
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 .dt-ledger .ld-year > span:nth-child(n + 3) {
   color: var(--label);

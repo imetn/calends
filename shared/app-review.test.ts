@@ -105,6 +105,14 @@ test('视图合计：缺汇率不按 0 计，显示用合计为 NaN（金额显�
   assert.deepEqual([3, NaN, 5].sort((a, b) => sortValue(b) - sortValue(a)).map(String), ['5', '3', 'NaN']);
 });
 
+test('自定义卡面：浅色底用深色字，深色和饱和的品牌色仍用白字', async () => {
+  const { paleSurface } = await import('../app/src/derive.ts');
+  for (const pale of ['#9fe870', '#ffcc00', '#fff', '#C9F2D8', 'linear-gradient(135deg, #fbfbfd, #e4e4e8)']) assert.equal(paleSurface(pale), true, pale);
+  // 微信绿、支付宝蓝、橙和深色渐变都保持白字；认不出的写法不改字色
+  for (const deep of ['#07c160', '#1677ff', '#f26a21', '#8a1c2b', 'linear-gradient(135deg,#3a3f47,#1c1f24)', 'var(--c3)', undefined])
+    assert.equal(paleSurface(deep), false, String(deep));
+});
+
 test('分类色板：色值与 CSS 一致，旧自定义色与渐变换到最近一格，浅深级都由同一色混出', async () => {
   const { swatch, tint } = await import('../app/src/derive.ts');
   const css = readFileSync(new URL('../app/src/design-tokens.css', import.meta.url), 'utf8');

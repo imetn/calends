@@ -8,10 +8,11 @@ import { extractUiFunction } from './ui-test-source.ts';
 import { currentPhase, currentPrice, priceAt } from '../shared/billing.ts';
 import * as perks from '../shared/perks.ts';
 import * as formatMod from '../shared/format.ts';
+import * as paymentChain from '../shared/payment-chain.ts';
 
 const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), Fragment: 'fragment' };
 function component(file, name, deps) {
-  deps = { ...fxTotals, ...deps };
+  deps = { ...fxTotals, ...paymentChain, ...deps };
   const base = file.startsWith('../') ? new URL(file, new URL('../app/src/views/', import.meta.url)) : new URL('../app/src/views/' + file, import.meta.url);
   const code = transformSync(name + '.tsx', extractUiFunction(base, name), {
     lang: 'tsx',
@@ -238,8 +239,8 @@ test('issue #18: a subscription that has not started has no current period or ca
   const sub = { id: 's', name: 'Gift', price: 0, currency: 'AUD', cycle: { n: 1, unit: 'year' }, start: '2026-12-07', end: '2027-12-06', status: 'active' };
   assert.equal(periodLive(sub, '2026-11-19'), false);
   assert.equal(periodLive(sub, '2026-12-07'), true);
-  const kpis = extractUiFunction(new URL('../app/src/views/Detail.tsx', import.meta.url), 'Kpis');
-  assert.match(kpis, /const duration = upcoming\s*\?\s*'—'/);
+  const held = extractUiFunction(new URL('../app/src/views/Detail.tsx', import.meta.url), 'heldTime');
+  assert.match(held, /const duration = upcoming\s*\?\s*'—'/);
 });
 
 test('issue #18: non-renewing tiles label the stop date as the last day of service', () => {

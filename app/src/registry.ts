@@ -13,6 +13,8 @@ export interface AppContext {
   today: string;
   readonly: boolean;
   onOpen: (s: Subscription) => void;
+  /** 打开一个账户（卡、钱包或里面的一项余额）的弹窗 */
+  onOpenMethod: (id: string) => void;
   onAdd: () => void;
   onIcs: () => void;
   onReview: (year: string) => void;

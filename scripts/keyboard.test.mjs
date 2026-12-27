@@ -147,8 +147,12 @@ test('E is limited to the open detail; / and ? resolve to page search and help',
   assert.equal(pageShortcut(f.event({ key: 'e' }), detail), 'edit');
   assert.equal(pageShortcut(f.event({ key: 'e' })), undefined);
   for (const key of ['/', '?', 'n', '1']) assert.equal(pageShortcut(f.event({ key })), undefined);
-  f.doc.querySelectorAll = () => [scrim, { contains: () => false }];
+  const other = (covered) => ({ contains: () => false, closest: (sel) => (covered && sel === '.scrim.covered' ? {} : null) });
+  f.doc.querySelectorAll = () => [scrim, other(false)];
   assert.equal(pageShortcut(f.event({ key: 'e' }), detail), undefined);
+  // 从账户弹窗点进订阅：盖在下面的账户弹窗还留着，不挡最上面这层的快捷键
+  f.doc.querySelectorAll = () => [scrim, other(true)];
+  assert.equal(pageShortcut(f.event({ key: 'e' }), detail), 'edit');
   f.doc.querySelectorAll = () => [];
   assert.equal(pageShortcut(f.event({ key: '/' })), 'search');
   assert.equal(pageShortcut(f.event({ key: '?', shiftKey: true })), 'help');

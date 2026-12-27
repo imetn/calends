@@ -1,6 +1,7 @@
 import { formatTotal, totalNote } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { currentPhase, currentPrice } from '../../../shared/billing.ts';
+import { paymentRouteAt } from '../../../shared/payment-chain.ts';
 import { copyParts } from '../components/copy.tsx';
 import { PersonAvatar, personFor } from '../components/PersonAvatar.tsx';
 import { useState } from 'react';
@@ -38,7 +39,10 @@ export function ProxyCard({ state, s, onOpen }: { state: AppState; s: Subscripti
   const ahead = proxyAhead(state, s, today);
   const [ledger, setLedger] = useState(false);
   const next = nextCharge(s, today);
-  const method = state.methods.find((m) => m.id === s.methodId);
+  const route = paymentRouteAt(currentPhase(s, today), today);
+  const method = state.methods.find((m) => m.id === route.methodId);
+  const via = state.methods.find((m) => m.id === route.viaMethodId);
+  const funding = state.methods.find((m) => m.id === route.fundingMethodId);
   const { partial, open } = proxyTotals(list);
   // 同一张卡的三格同一精度：有一格要写小数（如盈亏 −¥15.20），三格都写到分
   const exact = [partial.charged, partial.received, open.length ? partial.owed : partial.diff].some(
@@ -80,7 +84,7 @@ export function ProxyCard({ state, s, onOpen }: { state: AppState; s: Subscripti
             {t('proxy.payFor', { name: s.proxy!.forName || t('proxy.unset') })}
             {contactText(s.proxy!) && <em>{contactText(s.proxy!)}</em>}
           </span>
-          <PayBadge m={method} />
+          <PayBadge m={method} via={via} funding={funding} />
         </div>
 
         <MetricCards inline>
@@ -251,7 +255,11 @@ export function ProxyTable({
                 )}
               </span>
               <span className="lt-pay" data-p={2}>
-                <PayBadge m={state.methods.find((m) => m.id === s.methodId)} />
+                <PayBadge
+                  m={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).methodId)}
+                  via={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).viaMethodId)}
+                  funding={state.methods.find((m) => m.id === paymentRouteAt(currentPhase(s, today), today).fundingMethodId)}
+                />
               </span>
               <PlanPrice state={state} s={s} today={today} />
               <span className="lt-num">
@@ -304,7 +312,7 @@ export function ProxyPage({ state, today, onOpen }: { state: AppState; today: st
   const [convert, setConvert] = useState<Subscription | null>(null);
   const candidates = state.subscriptions.filter((s) => isProxyCandidate(s, today));
   const add = () => {
-    const draft = newSub(today, state.settings.defaultMethodId, base);
+    const draft = newSub(today, state.settings.defaultMethodId, base, state.methods);
     window.dispatchEvent(new CustomEvent('ledger:add', { detail: { ...draft, proxy: { forName: '' } } }));
   };
   const [filter, setFilter] = usePref<ProxyFilter>('proxy-filter', 'all', (v): v is ProxyFilter => (PROXY_FILTERS as readonly string[]).includes(v));

@@ -43,6 +43,7 @@ import { useOrig } from '../display.ts';
 import { Gantt } from './Gantt.tsx';
 import { PerksView } from './PerksView.tsx';
 import { hasPerksOrBundles, perksOf, perkStatus } from '../../../shared/perks.ts';
+import { accountLayers, methodLabel, parentWalletOf, paymentRouteAt, routeLabel, sameRoute, subPocketsOf } from '../../../shared/payment-chain.ts';
 import { priceChangeDeltaText, priceChangePctText, priceChangeTooltip, priceWithCycle } from '../../../shared/price-change.ts';
 import { perLabel } from './Overview.tsx';
 import { SortControl } from '../components/SortControl.tsx';
@@ -51,7 +52,17 @@ import { usePref } from '../prefs.ts';
 import { scopeReport } from '../../../shared/scope-report.ts';
 import { ScopeReport } from '../components/ScopeReport.tsx';
 import { useTextSearch } from '../use-search.ts';
-import { inListScope, listHaystack, listMethod, listStatus, listWords, type ListFacet, type ListStatus } from '../../../shared/list-scope.ts';
+import {
+  inListScope,
+  listFundingMethod,
+  listHaystack,
+  listMethod,
+  listMethodKeys,
+  listStatus,
+  listWords,
+  type ListFacet,
+  type ListStatus,
+} from '../../../shared/list-scope.ts';
 
 type Filter = ListStatus;
 type Sort = 'next' | 'cost' | 'name' | 'category' | 'method' | 'amount' | 'start';
@@ -184,7 +195,18 @@ export function List({
   };
   const statusN = facet('status', (s) => listStatus(viewOf(s), today));
   const catN = facet('cat', (s) => s.category);
-  const payN = facet('pay', payOf);
+  // 选某张资金卡时同时计入直刷与经通道扣到该卡的订阅，与筛选结果同口径
+  const payN = (() => {
+    const n = new Map<string, number>();
+    let all = 0;
+    for (const s of mine) {
+      if (!hit(s, 'pay')) continue;
+      all++;
+      for (const key of listMethodKeys(viewOf(s), today, state.methods)) n.set(key, (n.get(key) ?? 0) + 1);
+    }
+    n.set('all', all);
+    return n;
+  })();
   // 按分类表的顺序（设置里可拖动调整）
   const cats = categories()
     .map((c) => c.name)
@@ -357,7 +379,18 @@ export function List({
               onChange={setPay}
               options={[
                 { key: 'all', label: t('list.all'), n: payN.get('all') ?? 0 },
-                ...state.methods.map((m) => ({ key: m.id, label: m.name, icon: <MethodMark m={m} size={16} />, n: payN.get(m.id) ?? 0 })),
+                // 按账户的三层分组；钱包里的余额跟在钱包后面，与钱包命中的订阅完全一样时不重复列
+                ...accountLayers(state.methods).flatMap(({ layer, accounts }) =>
+                  accounts
+                    .flatMap((m) => [m, ...subPocketsOf(state.methods, m.id).filter((p) => p.id === pay || payN.get(p.id) !== payN.get(m.id))])
+                    .map((m) => ({
+                      key: m.id,
+                      label: parentWalletOf(state.methods, m) ? methodLabel(state.methods, m) : m.name,
+                      icon: <MethodMark m={m} size={16} />,
+                      n: payN.get(m.id) ?? 0,
+                      group: t(`wallet.layer.${layer}`),
+                    })),
+                ),
                 { key: 'none', label: t('list.unassigned'), n: payN.get('none') ?? 0 },
               ]}
             />
@@ -387,7 +420,10 @@ export function List({
               // 不续订且已无扣款时按停止日算临近
               const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
               const v = shown(vs);
-              const m = state.methods.find((x) => x.id === cur.methodId);
+              const curRoute = paymentRouteAt(cur, today);
+              const m = state.methods.find((x) => x.id === curRoute.methodId);
+              const via = curRoute.viaMethodId ? state.methods.find((x) => x.id === curRoute.viaMethodId) : undefined;
+              const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
               const region = subRegion(cur, m);
               const badges = cardBadges(state, s, today);
               const freeBundle = isFreeBundlePhase(cur);
@@ -446,7 +482,7 @@ export function List({
                   </div>
                   <div className="sc-meta">
                     <CatChip cat={s.category} />
-                    <PayBadge m={m} />
+                    <PayBadge m={m} via={via} funding={funding} />
                   </div>
                   <div className="sc-price-row">
                     <div className="sc-price">
@@ -515,7 +551,10 @@ export function List({
                 const left = d ?? (st === 'ending' && histEnd ? diffDays(today, histEnd) : undefined);
                 const up = upcomingPhase(vs, today);
                 const priceCh = upcomingPriceChange(vs, today);
-                const m = state.methods.find((x) => x.id === cur.methodId);
+                const curRoute = paymentRouteAt(cur, today);
+                const m = state.methods.find((x) => x.id === curRoute.methodId);
+                const via = curRoute.viaMethodId ? state.methods.find((x) => x.id === curRoute.viaMethodId) : undefined;
+                const funding = state.methods.find((x) => x.id === listFundingMethod(vs, today, state.methods));
                 const v = shown(vs);
                 const live = !['lifetime', 'ended', 'terminated'].includes(st);
                 const freeBundle = isFreeBundlePhase(cur);
@@ -528,12 +567,7 @@ export function List({
                         <span className="nm">
                           <b>{s.name}</b>
                           {s.intro && s.intro.until > today && <Icon name="leaf" size={13} />}
-                          <RegionTag
-                            cc={subRegion(
-                              cur,
-                              state.methods.find((x) => x.id === cur.methodId),
-                            )}
-                          />
+                          <RegionTag cc={subRegion(cur, m)} />
                           <SubBadges state={state} s={s} today={today} />
                         </span>
                         {/* 退款情况单独一行，窄屏不挤掉名称 */}
@@ -551,7 +585,7 @@ export function List({
                       <CatChip cat={s.category} />
                     </span>
                     <span className="lt-pay">
-                      <PayBadge m={m} />
+                      <PayBadge m={m} via={via} funding={funding} />
                     </span>
                     <span className="lt-amt">
                       {freeBundle ? (
@@ -706,7 +740,9 @@ function readReportPref(pref: string, key: string): { key: string; open: boolean
 /** 待生效变更的简短说明（卡片右上角标签）与完整说明（悬停提示），和 ChangeNote 同一口径 */
 function changeSummary(cur: Subscription, up: Subscription, st: string, today: string, state: AppState, priceCh?: UpcomingPriceChange) {
   const when = nearDate(up.start, today);
-  const m = state.methods.find((x) => x.id === up.methodId);
+  const curRoute = paymentRouteAt(cur, today);
+  const upRoute = paymentRouteAt(up, up.start);
+  const routeText = routeLabel(state.methods, upRoute) || t('list.change.noMethod');
   const short = t(st === 'upcoming' ? 'list.change.starts' : 'list.change.from', { when });
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
@@ -717,7 +753,7 @@ function changeSummary(cur: Subscription, up: Subscription, st: string, today: s
     up.region && up.region !== cur.region ? up.region : '',
     st === 'upcoming' || Math.abs(upPrice - curPrice) > 1e-9 || up.currency !== cur.currency ? `${money(upPrice, up.currency)}/${perLabel(up)}` : '',
     delta ?? '',
-    up.methodId !== cur.methodId || st === 'upcoming' ? (m ? m.name : t('list.change.noMethod')) : '',
+    !sameRoute(upRoute, curRoute) || st === 'upcoming' ? routeText : '',
   ].filter(Boolean);
   return { short, full: parts.join('\n') };
 }
@@ -750,7 +786,9 @@ function ChangeNote({
   priceCh?: UpcomingPriceChange;
 }) {
   const when = nearDate(up.start, today);
-  const m = state.methods.find((x) => x.id === up.methodId);
+  const curRoute = paymentRouteAt(cur, today);
+  const upRoute = paymentRouteAt(up, up.start);
+  const routeText = routeLabel(state.methods, upRoute) || t('list.change.noMethod');
   const curPrice = currentPrice(cur, today);
   const upPrice = priceAt(up, up.start);
   const pctText = priceCh ? priceChangePctText(priceCh) : undefined;
@@ -761,7 +799,7 @@ function ChangeNote({
       ? `${money(upPrice, up.currency, { compact: true })}/${perLabel(up)}`
       : '',
     pctBadge ?? '',
-    up.methodId !== cur.methodId || st === 'upcoming' ? (m ? m.name : t('list.change.noMethod')) : '',
+    !sameRoute(upRoute, curRoute) || st === 'upcoming' ? routeText : '',
   ].filter(Boolean);
   const cls = priceCh && priceCh.direction > 0 ? 'loss' : priceCh && priceCh.direction < 0 ? 'gain' : '';
   return (
@@ -1104,7 +1142,8 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
       priceCh.direction !== 0 &&
       up.methodId === cur.methodId &&
       up.region === cur.region &&
-      up.currency === cur.currency;
+      up.currency === cur.currency &&
+      sameRoute(paymentRouteAt(up, up.start), paymentRouteAt(cur, today));
     if (purePricePhase && priceCh) {
       pushPriceBadge(priceCh);
     } else {

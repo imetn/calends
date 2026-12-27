@@ -17,6 +17,8 @@ interface Props {
   /** 从插件打开的订阅详情里点「编辑」 */
   onEdit: (sub: Subscription) => void;
   onOpen: (sub: Subscription) => void;
+  /** 叠开付钱的账户 */
+  onOpenMethod: (id: string) => void;
 }
 
 /** 目标不在了就撤掉这一层，绝不退化成「新建」 */
@@ -25,7 +27,7 @@ function Gone({ layer }: { layer: HostLayer }) {
   return null;
 }
 
-function Layer({ layer, state, today, onEdit, onOpen }: Props & { layer: HostLayer }) {
+function Layer({ layer, state, today, onEdit, onOpen, onOpenMethod }: Props & { layer: HostLayer }) {
   const snap = usePlugins();
   const done = () => closeLayer(layer.key, { status: 'closed', value: null });
   useEffect(() => {
@@ -57,6 +59,10 @@ function Layer({ layer, state, today, onEdit, onOpen }: Props & { layer: HostLay
         onOpen={(other) => {
           done();
           onOpen(other);
+        }}
+        onOpenMethod={(id) => {
+          done();
+          onOpenMethod(id);
         }}
         onClose={done}
       />

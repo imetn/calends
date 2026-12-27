@@ -41,7 +41,7 @@ test('a single charge can use another card without changing the rest of the plan
 
 test('changing the plan method moves every charge in that plan and drops overrides that now match', () => {
   let s = savePayment(base, today, { date: '2026-02-05', amount: 10, methodId: 'card-b' }, { date: '2026-02-05', index: 0 });
-  s = setPhaseMethod(s, s.start, 'card-b');
+  s = setPhaseMethod(s, s.start, 'card-b', today);
   assert.equal(s.methodId, 'card-b');
   assert.equal(s.payments!.find((p) => p.date === '2026-02-05')!.methodId, undefined);
   assert.ok(methods(s).every((m) => m === 'card-b'));
@@ -49,7 +49,7 @@ test('changing the plan method moves every charge in that plan and drops overrid
 
 test('with several plans only the chosen plan changes', () => {
   const two = switchPlan(base, '2026-03-05', { price: 12, currency: 'USD', cycle: base.cycle, methodId: 'card-a' });
-  const s = setPhaseMethod(two, '2026-01-05', undefined);
+  const s = setPhaseMethod(two, '2026-01-05', undefined, today);
   assert.equal(s.phases![0].methodId, undefined);
   assert.equal(s.phases![1].methodId, 'card-a');
 });
@@ -111,7 +111,7 @@ test('#62 counts a subscription once, checks simultaneous and upcoming phases in
     ],
   );
   assert.equal(insights(st, today).find((i) => i.id === 'nomethod')?.subs?.length, 1);
-  const assigned = setPhaseMethod(two, base.start, 'card-a', { preserveOverrides: true });
+  const assigned = setPhaseMethod(two, base.start, 'card-a', today, { preserveOverrides: true });
   assert.deepEqual(
     missing(assigned).map((p) => p.start),
     ['2026-04-01'],
@@ -197,7 +197,7 @@ test('#62 invalid method references are unassigned without rewriting old receipt
   assert.equal(fileMethod({ kind: 'sub' }, sub, today, st.methods), 'none');
   assert.equal(fileMethod({ kind: 'charge', date: base.start }, sub, today, st.methods), 'card-a');
   assert.equal(sub.methodId, 'removed');
-  const updated = setPhaseMethod(sub, sub.start, 'card-a', { preserveOverrides: true });
+  const updated = setPhaseMethod(sub, sub.start, 'card-a', today, { preserveOverrides: true });
   assert.deepEqual(updated.payments, sub.payments);
   assert.equal(updated.methodId, 'card-a');
 });
@@ -213,7 +213,7 @@ test('#62 assigning a new phase validates the earlier stop against its paused pa
     rows.map((r) => [r.sub.id, ...r.phases.map((p) => p.start)]),
     [[addon.id, '2026-04-01']],
   );
-  const assigned = setPhaseMethod(resumed, '2026-04-01', 'card-a', { preserveOverrides: true, subs });
+  const assigned = setPhaseMethod(resumed, '2026-04-01', 'card-a', today, { preserveOverrides: true, subs });
   assert.deepEqual(assigned.phases?.[0], resumed.phases?.[0]);
   assert.equal(assigned.phases?.[1].methodId, 'card-a');
   assert.deepEqual(missingMethods({ ...methodLedger(), subscriptions: [parent, assigned] }, today), []);
@@ -227,7 +227,7 @@ test('#62 preview warns about a future phase prepaid more than one cycle early w
   assert.equal(missing(paid)[0]?.date, '2026-07-01');
   assert.equal(hasMethodHistory(phase, today), true);
   assert.equal(hasMethodHistory(phase, '2026-04-09'), false);
-  const assigned = setPhaseMethod(paid, stage, 'card-a', { preserveOverrides: true });
+  const assigned = setPhaseMethod(paid, stage, 'card-a', today, { preserveOverrides: true });
   const ledger = methodLedger();
   const card = { ...ledger.methods[0], balance: 100, balanceAsOf: '2026-04-01' };
   const balance = (s: Subscription) => runwayFor(card, { ...ledger, methods: [card], subscriptions: [s] }, today)?.current;
@@ -266,7 +266,7 @@ test('separate settlement history matches the cash that moves between wallets on
   ];
   for (const [name, payments, amount] of fixtures) {
     const s = { ...subscription, payments };
-    const moved = setPhaseMethod(s, from, 'card-b', { preserveOverrides: true });
+    const moved = setPhaseMethod(s, from, 'card-b', today, { preserveOverrides: true });
     assert.equal(balance(s), 100 - amount, name);
     assert.equal(balance(moved), 100, name);
     assert.equal(hasMethodHistory(s, today), amount > 0, name);

@@ -28,7 +28,9 @@ export function PeriodBar({ sub, today, split = false, titleOverride }: { sub: S
   const st = effectiveStatus(sub, today);
   const next = detailForecast(sub, today).charges[0];
   const md = manualDue(sub, today);
-  if (!next && !md) return null;
+  // 到期不续：没有下一笔，画到服务的最后一天
+  const last = !next && !md ? sub.end : undefined;
+  if (!next && !md && !last) return null;
   const renewal = renewalDates(sub, addDays(today, 1));
   const bonus = sub.bonus && sub.bonus.from <= today && today <= sub.bonus.until ? sub.bonus : undefined;
   const bp = billingPeriod(sub, today);
@@ -38,7 +40,7 @@ export function PeriodBar({ sub, today, split = false, titleOverride }: { sub: S
   const from = bonus ? bonus.from : renewed ? renewed.from : bp.from > today ? today : bp.from;
   const title = titleOverride ?? t(split && kind === 'paid' ? 'detail.period.sub' : `detail.period.${kind}`);
   if (!next) {
-    const end = bonus ? addDays(bonus.until, 1) : renewed ? renewed.until : md!.date;
+    const end = last ? addDays(last, 1) : bonus ? addDays(bonus.until, 1) : renewed ? renewed.until : md!.date;
     return <Bar kind={kind} title={title} from={from} end={end} today={today} short={split} />;
   }
   // 仅当下一笔是当前阶段的提前扣款时，服务期右端才延到服务边界；试用转正或明天才开始的新阶段不拉长本期进度条

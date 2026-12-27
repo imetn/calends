@@ -122,7 +122,8 @@ function pdfjsAssets(): Plugin {
 }
 
 /** 只有登录后的应用用到、公开页不加载的样式 */
-const APP_STYLES = /\/app\/src\/(heroui|styles|views\/(detail|people-list|mobile-app-showcase|public-page-editor|public-subs)|components\/person-avatar)\.css$/;
+const APP_STYLES =
+  /\/app\/src\/(heroui|styles|views\/(detail|people-list|mobile-app-showcase|public-page-editor|public-subs|wallet)|components\/person-avatar)\.css$/;
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 

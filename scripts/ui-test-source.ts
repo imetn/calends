@@ -6,6 +6,7 @@ const groups: Record<string, string[]> = {
   'app/src/components/ScopeReport.tsx': ['app/src/components/ScopeReport.tsx', 'app/src/components/ScopeLifecycleReport.tsx'],
   'app/src/views/Detail.tsx': [
     'app/src/views/detail/shared.tsx',
+    'app/src/views/detail/lead.ts',
     'app/src/views/detail/Kpis.tsx',
     'app/src/views/Detail.tsx',
     'app/src/views/detail/Ledgers.tsx',

@@ -233,6 +233,9 @@ test('text that fits one line on the page cannot wrap or gain an ellipsis when t
   meta.childNodes = [text('10月28日 ', line(0)), inline(line(1)), text(' 到期不续', line(0))];
   const wrapped = root.appendChild(new Element());
   wrapped.childNodes = [text('一段在页面上本来就折成两行的说明', line(0), line(20))];
+  // 行距 1.3 时上下两行的字形框会叠上一像素，仍然是两行
+  const tight = root.appendChild(new Element());
+  tight.childNodes = [text('美区 App Store (someone)', line(0, 19), line(18, 19))];
   // 先放一个高图标，再放折成两行的文字：两行都与图标重叠，但文字本身不是一行
   const iconFirst = root.appendChild(new Element());
   iconFirst.childNodes = [inline(line(0, 40)), text('Long label that wraps', line(2), line(22))];
@@ -257,6 +260,7 @@ test('text that fits one line on the page cannot wrap or gain an ellipsis when t
   harness().holdLines(root);
   assert.equal(meta.style.whiteSpace, 'nowrap');
   assert.equal(wrapped.style.whiteSpace, undefined);
+  assert.equal(tight.style.whiteSpace, undefined, 'overlapping glyph boxes of two tight lines are still two lines');
   assert.equal(iconFirst.style.whiteSpace, undefined, 'a tall leading icon does not make wrapped text count as one line');
   assert.equal(spill.style.whiteSpace, undefined);
   assert.equal(mixed.style.whiteSpace, 'nowrap');

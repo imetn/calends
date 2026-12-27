@@ -21,7 +21,7 @@ import { Icon } from '../../components/icons.tsx';
 import { CircleStop, Eye, EyeOff, Plus } from '../../components/ui-icons.tsx';
 import { createPortal } from 'react-dom';
 import { StopPanel } from '../../components/StopPanel.tsx';
-import { Act } from '../Detail.tsx';
+import { Act } from '../../components/Act.tsx';
 import { useReceiptFiles } from '../detail/FilesCard.tsx';
 import { contactText } from '../../components/Contact.tsx';
 import { getState, saveSub } from '../../store.ts';

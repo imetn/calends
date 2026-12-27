@@ -1,20 +1,69 @@
-import { useState } from 'react';
-import { Eye, EyeOff } from '../../components/ui-icons.tsx';
+import { useState, type ReactNode } from 'react';
+import { CircleAlert, CircleCheck, Eye, EyeOff } from '../../components/ui-icons.tsx';
+import { copyParts } from '../../components/copy.tsx';
+import { Icon } from '../../components/icons.tsx';
+import { Amount } from '../../components/inputs.tsx';
 import { IconButton } from '../../components/ui.tsx';
-import { currentPhase, effectiveStatus, memberAboard, phaseSubs } from '../../../../shared/billing.ts';
+import { RouteLine } from '../../components/AccountStop.tsx';
+import {
+  activePhases,
+  currentPhase,
+  currentPrice,
+  effectiveStatus,
+  isStopped,
+  memberAboard,
+  nextCharge,
+  phaseSubs,
+  priceAt,
+  routeBalanceHealth,
+  runwaysFor,
+  convert,
+  type Charge,
+} from '../../../../shared/billing.ts';
 import { bundleSource, followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
-import { cnDateFull } from '../../../../shared/format.ts';
-import type { AppState, ShareMember, Subscription } from '../../../../shared/types.ts';
+import { chargeSteps } from '../../../../shared/charge-steps.ts';
+import { cnDateAuto, cnDateFull, money } from '../../../../shared/format.ts';
+import { formatTotal } from '../../../../shared/fx-total.ts';
+import { methodLabel, paymentRouteAt, paymentRoutePoints, routeStops } from '../../../../shared/payment-chain.ts';
+import type { AppState, PaymentMethod, ShareMember, Subscription } from '../../../../shared/types.ts';
 import { CarMembers } from '../carpool/Members.tsx';
 import { carRule } from '../../../../shared/carpool.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { detailHistoryEnd } from '../detail-data.ts';
 import { filesAt } from '../../../../shared/files.ts';
 import { collectNow, contractNow, PeriodBar, PeriodPair, periodLive } from './Periods.tsx';
-import { Note, Panel, Prop } from '../../components/DetailKit.tsx';
+import { Hero, Lead, Note, Panel, Row } from '../../components/DetailKit.tsx';
+import { ChargeStack } from './ChargeStack.tsx';
+import { leadFact, nextUp } from './lead.ts';
 
-/** 详情：本期进度（我发起的合租另并排收费周期）、订阅期间、试用截止与付给谁；账号只在编辑里，备注放在详情最下面 */
-export function Summary({ sub, state, today }: { sub: Subscription; state: AppState; today: string }) {
+/**
+ * 首屏：左边是这一笔从哪张卡付，右边是下次扣款、本期进度（我发起的合租另并排收费周期）、余额够不够和能做的事。
+ * 账号只在编辑里，备注放在详情最下面
+ */
+export function Summary({
+  sub,
+  state,
+  today,
+  history,
+  actions,
+  onRoute,
+  onOpenMethod,
+  onTopup,
+}: {
+  sub: Subscription;
+  state: AppState;
+  today: string;
+  /** 已付的各笔（见 Detail） */
+  history: Charge[];
+  /** 带文字的操作按钮 */
+  actions?: ReactNode;
+  /** 选择支付方式；只读、已停止时不给 */
+  onRoute?: () => void;
+  /** 打开链路上的一个账户 */
+  onOpenMethod?: (id: string) => void;
+  /** 余额不足时一键充值 */
+  onTopup?: (m: PaymentMethod, current: number) => void;
+}) {
   const st = effectiveStatus(sub, today);
   const cur = currentPhase(sub, today);
   const lifetime = sub.cycle.unit === 'lifetime' && phaseSubs(sub).length === 1;
@@ -27,8 +76,139 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
   // 免费跟随主订阅的权益本身没有扣款期，本期进度直接展示主订阅当前周期
   const barSub = freeFollow && parentInfo && periodLive(parentInfo.parent, today) ? parentInfo.parent : sub;
   const barTitle = barSub !== sub ? t('detail.bundle.parentPeriod') : undefined;
+  // 几段同时在付时，卡和余额按下一笔所在的那段算，和右边写的是同一笔
+  const next = freeFollow ? undefined : nextUp(sub, today);
+  const paying = (next && activePhases(sub, today).find((p) => p.start === next.sub.start)) || cur;
+  const route = paymentRouteAt(paying, today);
+  /** 按扣款顺序：商家先找的排第一 */
+  const stops = routeStops(state.methods, route);
+  const hasBalanceStop = stops.some((s) => (s.pocket ?? s.method).balance != null);
+  const runways = hasBalanceStop ? runwaysFor(state, today) : undefined;
+  const stopped = isStopped(st);
+  const due = !stopped && !lifetime ? nextCharge(paying, today) : undefined;
+  // 首期优惠或调价可能赶在下一笔之前生效，按那天的价格算
+  const duePrice = due ? priceAt(paying, due) : currentPrice(sub, today);
+  const steps = chargeSteps(
+    state.methods,
+    stops,
+    runways ?? new Map(),
+    { subId: sub.id, due: freeFollow ? undefined : due, price: duePrice, currency: paying.currency },
+    today,
+    state.fx,
+  );
+  const methodById = (id?: string) => (id ? state.methods.find((x) => x.id === id) : undefined);
+
+  // 找这条链路里最值得提示的一条余额状态（按扣款顺序追踪多级余额连续溢流至最终实际扣款方）
+  const health = (() => {
+    if (!runways || stopped || lifetime || freeFollow) return undefined;
+    const pick = routeBalanceHealth(
+      runways,
+      stops.map((s) => (s.pocket ?? s.method).id),
+      sub.id,
+      due,
+      duePrice,
+      today,
+    );
+    if (!pick) return undefined;
+    const { runway: r, status } = pick;
+    const target = r.method;
+    const nameOf = (m: PaymentMethod) => methodLabel(state.methods, m).replace('•••• ', '••••\u00a0');
+    const inStops = stops.some((s) => (s.pocket ?? s.method).id === target.id);
+    // 链路上出现 2 个以上带余额的账户或目标在链路外时点名具体账户，避免不知在说哪一站
+    const qualify = !inStops || stops.filter((s) => runways.has((s.pocket ?? s.method).id)).length > 1;
+    const prefix = (text: string) => (qualify ? t('detail.pay.qualified', { name: nameOf(target), text }) : text);
+    const base = {
+      target,
+      current: r.current,
+      tone: 'warn' as 'ok' | 'warn' | 'bad',
+      text: '',
+      sub: undefined as string | undefined,
+      canTopup: false,
+    };
+    if (status.kind === 'short' && due) {
+      const whole = convert(duePrice, paying.currency, target.currency, state.fx);
+      const asked = steps.find((x) => (x.stop.pocket ?? x.stop.method).id === target.id)?.amount ?? whole;
+      // 前面的账户已付掉一部分时，只说轮到这里的那部分
+      const vars = {
+        date: cnDateAuto(due, today),
+        amount: asked < whole - 0.005 ? money(asked, target.currency, { compact: true }) : money(duePrice, paying.currency),
+      };
+      // 现在的余额够付这一笔：要么那之前余额先到期，要么被中间别的扣款用掉。说清楚，不写成「余额 $640 不够 $200」
+      const enough = r.current >= asked - 0.005;
+      const lapses = enough && r.expiring && r.expiring.date < due ? r.expiring.date : undefined;
+      return {
+        ...base,
+        tone: 'bad' as const,
+        // 单余额链路里账户和余额已写在上面那一站，只说差在哪；多余额或链路外备用账户才点名
+        text:
+          enough && !lapses
+            ? prefix(t('detail.pay.shortByThen', vars))
+            : qualify && !lapses
+              ? t('detail.pay.shortAlert', { ...vars, name: nameOf(target), balance: formatTotal(r.partial.current, target.currency, { compact: true }) })
+              : prefix(t('detail.pay.shortNext', vars)),
+        sub: [
+          lapses ? `${t('wallet.editor.expires')} ${cnDateAuto(lapses, today)}` : '',
+          status.need > 0
+            ? t(status.hasOtherSoon ? 'detail.pay.needTotal' : 'wallet.flow.need', { amount: money(status.need, target.currency, { compact: true }) })
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        canTopup: true,
+      };
+    }
+    if (status.kind === 'spills' && due) {
+      const card = methodById(status.fallbackId);
+      if (!card) return undefined;
+      // 差额补足时两边各付一部分，不能写成整笔换了账户
+      const part = steps.find((x) => (x.stop.pocket ?? x.stop.method).id === target.id);
+      const text =
+        part?.role === 'pays' && part.amount != null
+          ? t('detail.pay.splitNext', { name: nameOf(target), amount: money(part.amount, part.currency, { compact: true }), card: nameOf(card) })
+          : prefix(t('detail.pay.spillsNext', { date: cnDateAuto(due, today), card: nameOf(card) }));
+      return { ...base, text };
+    }
+    if (status.kind === 'depletes') {
+      const card = methodById(status.fallbackId);
+      return card && { ...base, text: prefix(t('wallet.runway.depletesShort', { date: cnDateAuto(status.date, today), card: nameOf(card) })) };
+    }
+    if (status.kind === 'shortLater') return { ...base, text: prefix(t('wallet.card.periodsLeft', { count: r.coveredCharges })), canTopup: true };
+    if (status.kind !== 'ok') return undefined;
+    const card = methodById(status.fallbackId);
+    return {
+      ...base,
+      tone: 'ok' as const,
+      text: prefix(t('detail.pay.coversNext')),
+      sub: card ? t('wallet.pocket.fallbackHint', { card: nameOf(card) }) : undefined,
+    };
+  })();
+
+  const lead = leadFact(sub, state, today, history);
+  const showPay = !freeFollow && (stops.length > 0 || !!onRoute);
+
   return (
-    <Panel className="dt-about">
+    <Hero
+      className="sub"
+      card={
+        showPay &&
+        (stops.length > 0 ? (
+          <ChargeStack steps={steps} runways={runways} onOpenMethod={onOpenMethod} />
+        ) : (
+          <button type="button" className="dt-noc" data-snapshot-hide onClick={onRoute}>
+            <Icon name="plus" size={18} />
+            {t('detail.pay.setMethod')}
+          </button>
+        ))
+      }
+    >
+      <Lead
+        label={lead.label}
+        value={lead.value}
+        tone={lead.tone}
+        amount={typeof lead.amount === 'object' ? <Amount value={lead.amount.value} ccy={lead.amount.currency} /> : lead.amount}
+        alt={lead.alt}
+        notes={lead.notes}
+      />
       {collect || contract ? (
         <PeriodPair
           sub={sub}
@@ -40,23 +220,61 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
       ) : (
         live && <PeriodBar sub={barSub} today={today} titleOverride={barTitle} />
       )}
-      <dl className="dt-about-grid">
-        {/* 计费中只画当前这一期；买断、未开始、已结束、暂停写订阅期间（买断的开始日就是那一笔扣款，不再重复） */}
+      <dl className="dt-kvs">
+        {/* 计费中只画当前这一期；未开始、已结束、暂停写订阅期间（买断的开始日就是那一笔扣款，不再重复） */}
         {!lifetime && !live && (
-          <Prop className="dt-period-text" k={t('detail.field.period')}>
+          <Row k={t('detail.field.period')}>
             {/* 还没开始：有停止日写到停止日，没有就只写开始日，不写「至今」 */}
             {st === 'upcoming'
               ? sub.end
                 ? `${cnDateFull(sub.start)} – ${cnDateFull(sub.end)}`
                 : cnDateFull(sub.start)
               : `${cnDateFull(sub.start)} – ${end.unknown ? t('detail.field.endedUnknown') : end.date ? cnDateFull(end.date) : t('detail.field.present')}`}
-          </Prop>
+          </Row>
         )}
-        {/* 试用中顶部已写试用结束后的首次扣款，这里不再单列试用截止 */}
-        {sub.trialEnd && st !== 'trial' && <Prop k={t('detail.field.trialEnd')}>{cnDateFull(sub.trialEnd)}</Prop>}
-        {/* 加入别人的合租只有「付给谁」一项，放在详情里，不单独成卡 */}
-        {sub.share?.role === 'member' && <Prop k={t('detail.share.payTo')}>{sub.share.ownerName ?? t('detail.share.host')}</Prop>}
+        {/* 试用中上面已写试用截止或结束后的首次扣款，这里不再单列 */}
+        {sub.trialEnd && st !== 'trial' && <Row k={t('detail.field.trialEnd')}>{cnDateFull(sub.trialEnd)}</Row>}
+        {sub.share?.role === 'member' && <Row k={t('detail.share.payTo')}>{sub.share.ownerName ?? t('detail.share.host')}</Row>}
       </dl>
+      {health && (
+        <div className={`dt-pay-health ${health.tone}`}>
+          {health.tone === 'ok' ? <CircleCheck size={15} /> : <CircleAlert size={15} />}
+          <span className="dt-pay-health-text">
+            <span>{health.text}</span>
+            {health.sub && <small>{copyParts(health.sub)}</small>}
+          </span>
+          {health.canTopup && onTopup && (
+            <button type="button" className="dt-pay-topup" data-snapshot-hide onClick={() => onTopup(health.target, health.current)}>
+              {t('wallet.sheet.goTopup')}
+            </button>
+          )}
+        </div>
+      )}
+      {actions && (
+        <div className="dt-do" data-snapshot-hide>
+          {actions}
+        </div>
+      )}
+    </Hero>
+  );
+}
+
+/** 换过支付方式时，每次从哪天起、当时怎么付；最近一次在最上面 */
+export function RouteHistory({ sub, state, today }: { sub: Subscription; state: AppState; today: string }) {
+  const cur = currentPhase(sub, today);
+  if (isFreeBundlePhase(cur) && followsParent(cur)) return null;
+  if (!cur.paymentHistory || cur.paymentHistory.length < 2) return null;
+  return (
+    <Panel title={t('detail.field.routeHistory')}>
+      <ol className="dt-pay-hist">
+        {[...paymentRoutePoints(cur)].reverse().map((p, i) => (
+          <li key={p.from} className={`dt-route-from ${i ? '' : 'now'}`}>
+            <time dateTime={p.from}>{cnDateFull(p.from)}</time>
+            <RouteLine methods={state.methods} route={p} />
+            {!i && <small>{t('detail.pay.current')}</small>}
+          </li>
+        ))}
+      </ol>
     </Panel>
   );
 }

@@ -32,6 +32,8 @@ import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated, chargeValue
 import { FALLBACK_FX, addMonths, phaseSubs, diffDays } from './billing.ts';
 import { DEFAULT_SETTINGS } from './types.ts';
 import * as billing from './billing.ts';
+import * as paymentChain from './payment-chain.ts';
+import { chargeSteps } from './charge-steps.ts';
 import * as bundle from './bundle.ts';
 import * as perks from './perks.ts';
 import { colorFor, isCustomColor } from './people.ts';
@@ -40,13 +42,13 @@ import type { AppState, Subscription } from './types.ts';
 
 const read = (file: string) => readUiSource(new URL(file, import.meta.url));
 function load(file: string, name: string, source: string, deps: Record<string, unknown>) {
-  const result = transformSync(file, source.replace(/export function /g, 'function '), {
+  const result = transformSync(file, source.replace(/^export (?=(?:function|interface|type) )/gm, ''), {
     lang: 'tsx',
     jsx: { runtime: 'classic' },
     reactCompiler: false,
   });
   assert.equal(result.fatal, false);
-  deps = { ...fxTotals, ...fileStubs, ...deps };
+  deps = { ...fxTotals, ...paymentChain, chargeSteps, ...fileStubs, ...deps };
   return new Function(...Object.keys(deps), `${result.code}; return ${name};`)(...Object.values(deps));
 }
 const text = (html: string) => html.replace(/<[^>]*>/g, '');
@@ -237,6 +239,7 @@ test('Detail charge rows and annual totals show expenses/refunds consistently, i
     currencyTotals,
     ChargeMethods: () => null,
     chargeMethodIds: () => [],
+    chargeRoutes: () => [],
     copyParts: (v: unknown) => v,
     addMonths,
   });
@@ -369,6 +372,7 @@ test('Detail charge history groups every year when one year has multiple rows, a
     currencyTotals,
     ChargeMethods: () => React.createElement('i', { 'data-pay': '' }),
     chargeMethodIds: () => [],
+    chargeRoutes: () => [],
     copyParts: (v: unknown) => v,
   });
   const sub = {
@@ -634,8 +638,15 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     RegionTag: empty,
     subRegion: (s: { region?: string }) => s.region,
   };
+  const part = (name: string, extra: Record<string, unknown> = {}) =>
+    load(file, name, extractUiFunction(new URL(file, import.meta.url), name), { ...deps, cnDateAuto, toBase: (_s: AppState, n: number) => n, ...extra });
+  const heldTime = part('heldTime');
+  const nextUp = part('nextUp');
+  const leadFact = part('leadFact', { heldTime, nextUp });
   const Kpis = load(file, 'Kpis', extractUiFunction(new URL(file, import.meta.url), 'Kpis'), {
     ...deps,
+    heldTime,
+    leadFact,
     cnDateAuto,
     copyParts: (v: unknown) => v,
     MetricCards: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
@@ -646,6 +657,13 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
   const Summary = load(file, 'Summary', extractUiFunction(new URL(file, import.meta.url), 'Summary'), {
     ...deps,
     cnDateAuto,
+    nextUp,
+    leadFact,
+    Hero: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
+    Lead: ({ label, value, amount, notes }: Record<string, React.ReactNode>) => React.createElement('div', null, label, value, amount, notes),
+    Row: ({ k, children }: { k: React.ReactNode; children: React.ReactNode }) => React.createElement('div', null, k, children),
+    Amount: ({ value, ccy }: { value: number; ccy: string }) => flow(value, ccy),
+    ChargeStack: empty,
     Note: empty,
     collectNow: () => undefined,
     contractNow: () => undefined,
@@ -660,6 +678,7 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     currencyTotals,
     ChargeMethods: empty,
     chargeMethodIds: () => [],
+    chargeRoutes: () => [],
     wholeCurrencies,
     wholeOpts,
     YearLedger: yearLedger({ useState: React.useState, t: deps.t }),
@@ -667,6 +686,8 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
   const Detail = load(file, 'Detail', extractUiFunction(new URL(file, import.meta.url), 'Detail'), {
     ...deps,
     Summary,
+    RouteHistory: empty,
+    TopupHost: empty,
     NoteBlock: empty,
     PluginSectionSlot: empty,
     Kpis,
@@ -703,20 +724,19 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     const header = html.split('class="dt-meta"')[1].split('</header>')[0];
     assert.ok(text(header).includes('€99.00'));
     assert.ok(text(header).includes('≈ ¥766.18'));
-    // 下次扣款在指标里，摘要只放支付方式、日期等，不重复
-    const summary = text(renderToStaticMarkup(React.createElement(Summary, props)));
-    assert.ok(!summary.includes('detail.ev.next'));
-    assert.ok(!summary.includes('€99.00'));
-    // 下次扣款的日期、金额与倒计时在顶部第一格；买断与已结束的没有下一笔
+    // 下次扣款的日期、金额与倒计时是首屏最大的字，下面的指标不重复；买断与已结束的没有下一笔
     const history = billing.chargesBetween(sub, sub.start, props.today, props.today);
+    const summary = text(renderToStaticMarkup(React.createElement(Summary, { ...props, history })));
     const cells = text(renderToStaticMarkup(React.createElement(Kpis, { ...props, history })));
+    assert.ok(!cells.includes('detail.ev.next'));
     if (unit === 'lifetime' || end) {
-      assert.ok(!cells.includes('detail.ev.next'));
+      assert.ok(!summary.includes('detail.ev.next'));
     } else {
       const charge = detailForecast(sub, props.today).charges[0];
-      assert.ok(cells.includes('detail.ev.next'));
-      assert.ok(cells.includes(cnDateAuto(charge.date, props.today)));
-      assert.ok(cells.includes(relDays(diffDays(props.today, charge.date))));
+      assert.ok(summary.includes('detail.ev.next'));
+      assert.ok(summary.includes('−€99.00'));
+      assert.ok(summary.includes(cnDateAuto(charge.date, props.today)));
+      assert.ok(summary.includes(relDays(diffDays(props.today, charge.date))));
     }
     // 一份扣款记录；单列，没有侧栏
     assert.equal((html.match(/class="dt-charges[ "]/g) ?? []).length, 1);
@@ -740,18 +760,19 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
   };
   const undatedState = { settings: DEFAULT_SETTINGS, fx: FALLBACK_FX, methods: [], subscriptions: [undated] };
   const undatedProps = { sub: undated, state: undatedState, today: '2026-10-22' };
-  const undatedSummary = text(renderToStaticMarkup(React.createElement(Summary, undatedProps)));
+  const undatedHistory = billing.chargesBetween(undated, undated.start, undatedProps.today, undatedProps.today);
+  const undatedSummary = text(renderToStaticMarkup(React.createElement(Summary, { ...undatedProps, history: undatedHistory })));
   assert.ok(undatedSummary.includes('detail.field.endedUnknown'));
   assert.ok(!undatedSummary.includes('detail.field.present'));
   const undatedCells = text(
     renderToStaticMarkup(
       React.createElement(Kpis, {
         ...undatedProps,
-        history: billing.chargesBetween(undated, undated.start, undatedProps.today, undatedProps.today),
+        history: undatedHistory,
       }),
     ),
   );
-  assert.ok(undatedCells.includes('detail.field.endedUnknown'));
+  assert.ok(!undatedCells.includes('detail.field.endedUnknown'));
   assert.ok(!undatedCells.includes('detail.period.since'));
   assert.ok(!undatedCells.includes('detail.kpi.perDay'));
   // Fictional annual plans: ordinary renewals plus commissions recorded as negative charges.
@@ -1054,6 +1075,7 @@ test('Charges table retains original foreign currency and marks estimated FX cos
     currencyTotals,
     ChargeMethods: () => null,
     chargeMethodIds: () => [],
+    chargeRoutes: () => [],
     copyParts: (v: unknown) => v,
     addMonths,
   });
