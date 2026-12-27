@@ -41,6 +41,7 @@ import {
   type GanttZoom,
 } from '../../../shared/gantt.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
+import { paymentRouteAt } from '../../../shared/payment-chain.ts';
 import { IconButton } from '../components/ui.tsx';
 import { FlagImg, SubIcon } from '../components/marks.tsx';
 import { Icon } from '../components/icons.tsx';
@@ -51,7 +52,7 @@ import { usePref } from '../prefs.ts';
 type ColorBy = 'method' | 'region';
 const isColorBy = (v: string): v is ColorBy => v === 'method' || v === 'region';
 
-const colorKey = (v: Subscription, by: ColorBy) => (by === 'method' ? (v.methodId ?? 'none') : (v.region ?? '—'));
+const colorKey = (v: Subscription, by: ColorBy, today: string) => (by === 'method' ? (paymentRouteAt(v, today).methodId ?? 'none') : (v.region ?? '—'));
 
 const PALETTE = ['var(--c1)', 'var(--c4)', 'var(--c5)', 'var(--c3)', 'var(--c6)', 'var(--c7)', 'var(--c2)', 'var(--c8)', 'var(--c10)', 'var(--c9)'];
 
@@ -457,10 +458,10 @@ export function Gantt({
   const visible = (l: number, width: number) => ({ l: Math.max(l, 0), r: Math.min(l + width, w) });
 
   // 颜色：按支付方式或地区，固定顺序分配
-  const keyOf = (v: Subscription) => colorKey(v, colorBy);
-  const keys = useMemo(() => [...new Set(rows.flatMap((r) => r.segs.map((g) => colorKey(g.v, colorBy))))], [rows, colorBy]);
+  const keyOf = (v: Subscription) => colorKey(v, colorBy, today);
+  const keys = useMemo(() => [...new Set(rows.flatMap((r) => r.segs.map((g) => colorKey(g.v, colorBy, today))))], [rows, colorBy, today]);
   const color = (v: Subscription) => PALETTE[keys.indexOf(keyOf(v)) % PALETTE.length];
-  const legend = ganttLegendMarks(rows, start, end, today, { readonly: !!state.readonly, compact, keyOf: (v) => colorKey(v, colorBy) });
+  const legend = ganttLegendMarks(rows, start, end, today, { readonly: !!state.readonly, compact, keyOf: (v) => colorKey(v, colorBy, today) });
   const legendShown = legend.unused || legend.terminate || legend.planned || legend.free || legend.gap || legend.colors.size > 0;
   const labelOf = (key: string) =>
     colorBy === 'method' ? (state.methods.find((m) => m.id === key)?.name ?? t('list.unassigned')) : key === '—' ? t('list.gantt.noRegion') : key;

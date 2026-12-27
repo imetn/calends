@@ -449,3 +449,24 @@ test('付费的关联订阅沿用主订阅整条支付路径；create_subscripti
   assert.equal(await make('n1', { method: 'S' }), 'S>W>A');
   assert.equal(await make('n2', { method: 'S', funding_method: null }), 'S');
 });
+
+test('预约换卡后，换卡前那笔的提醒、日历和导出仍写现在这张卡', () => {
+  const methods = [card('A'), card('B')];
+  const planned = changePaymentRoute(sub({ remindDays: 5 }), '2026-05-01', { methodId: 'B' }, TODAY);
+  assert.equal(planned.methodId, 'B');
+  const st = ledger(methods, [planned]);
+  const text = JSON.stringify(buildDaily(st, TODAY));
+  assert.ok(text.includes('卡 A') && !text.includes('卡 B'), text);
+  assert.ok(exportSubscriptionsCsv(st, TODAY).includes('卡 A'));
+  assert.ok(!exportSubscriptionsCsv(st, TODAY).includes('卡 B'));
+  const after = JSON.stringify(buildDaily(st, '2026-05-10'));
+  assert.ok(after.includes('卡 B') && !after.includes('卡 A'), after);
+
+  setLocale('zh-CN', [flatten('server', JSON.parse(readFileSync(new URL('./locales/zh-CN/server.json', import.meta.url), 'utf8')))]);
+  // 日历按真实日期生成：手动续订的到期日在换卡之前
+  const real = todayIn('UTC');
+  const manual = sub({ start: addDays(real, -20), renewal: 'manual', nextDue: addDays(real, 5) });
+  const ics = buildIcs(ledger(methods, [changePaymentRoute(manual, addDays(real, 10), { methodId: 'B' }, real)]), 'https://example.test');
+  const event = ics.split('BEGIN:VEVENT').find((x) => x.includes('-manual-'))!;
+  assert.ok(event.includes('卡 A') && !event.includes('卡 B'), event);
+});

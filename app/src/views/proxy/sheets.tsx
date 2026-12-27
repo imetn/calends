@@ -2,7 +2,7 @@ import { formatTotal, scaleTotal, totalNote } from '../../../../shared/fx-total.
 import { copyParts } from '../../components/copy.tsx';
 import { PersonAvatar, personFor } from '../../components/PersonAvatar.tsx';
 import { useRef, useState } from 'react';
-import { cycleLabel, effectiveStatus, nextCharge, todayIn, isStopped, uid } from '../../../../shared/billing.ts';
+import { currentPhase, cycleLabel, effectiveStatus, nextCharge, todayIn, isStopped, uid } from '../../../../shared/billing.ts';
 import { filesForReceipt } from '../../../../shared/files.ts';
 import { flow, cnDate, cnDateFull, currencyDecimals, money } from '../../../../shared/format.ts';
 import { toBaseOrNaN } from '../../../../shared/fx.ts';
@@ -29,6 +29,7 @@ import { run } from '../../toast.ts';
 import { CurrencySelect } from '../../components/Picker.tsx';
 import { proxyAhead, proxyLedger, proxyTotals } from '../../../../shared/proxy.ts';
 import { t } from '../../../../shared/i18n.ts';
+import { paymentRouteAt } from '../../../../shared/payment-chain.ts';
 import { CopyImageButton } from '../../components/CopyImageButton.tsx';
 import { summarySnapshot } from '../carpool-snapshot.ts';
 import type { Row } from './common.tsx';
@@ -52,7 +53,7 @@ export function LedgerSheet({ state, s, onClose, onOpen }: { state: AppState; s:
   const st = effectiveStatus(live, today);
   const stopped = isStopped(st);
   const next = nextCharge(live, today);
-  const method = state.methods.find((m) => m.id === live.methodId);
+  const method = state.methods.find((m) => m.id === paymentRouteAt(currentPhase(live, today), today).methodId);
   const { done, open, diff, lastIn, partial } = proxyTotals(list);
   // 表格的行：预收的期（还没扣款）在前，然后是已扣款的期，都按日期从新到旧
   const all = [...ahead, ...list];

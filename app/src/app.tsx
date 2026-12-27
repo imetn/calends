@@ -43,6 +43,7 @@ import { setSubscriptionOpener } from './plugins/navigate.ts';
 import { fly } from './components/fly.ts';
 import { flyName, leave, standing, visit, type Stop } from './trail.ts';
 import { monthEnd } from '../../shared/metrics.ts';
+import { paymentRouteAt } from '../../shared/payment-chain.ts';
 import { useTextSearch } from './use-search.ts';
 import { installTitleTips } from './components/title-tips.ts';
 
@@ -382,7 +383,7 @@ function Palette({
   const [i, setI] = useState(0);
   const lower = q.trim().toLowerCase();
   const haystack = (s: Subscription) => {
-    const m = state.methods.find((x) => x.id === s.methodId)?.name ?? '';
+    const m = state.methods.find((x) => x.id === paymentRouteAt(currentPhase(s, d), d).methodId)?.name ?? '';
     const parent = bundleSource(s, state.subscriptions, d)?.parent.name ?? '';
     const perks = (s.perks ?? [])
       .flatMap((p) => [p.name, p.note])

@@ -33,6 +33,7 @@ import { t } from '../shared/i18n.ts';
 import { channelsOf, type AppState, type PaymentMethod, type Subscription } from '../shared/types.ts';
 import type { Env } from './env.ts';
 import { proxyLedger } from '../shared/proxy.ts';
+import { paymentRouteAt } from '../shared/payment-chain.ts';
 import { sendTo } from './channels.ts';
 import { pluginChannels } from './plugins/webhook.ts';
 
@@ -170,7 +171,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
       const d = diffDays(today, md.date);
       // 手动续订：按 remindDays 提前提醒（提前 > 1 天时前一天再提醒一次）+ 到期当天提醒一次；逾期后不反复轰炸
       if (d === remind || (remind > 1 && d === 1) || d === 0) {
-        const method = state.methods.find((m) => m.id === cur.methodId);
+        const method = state.methods.find((m) => m.id === paymentRouteAt(cur, md.date).methodId);
         const price = priceAt(cur, md.date);
         const conv = cur.currency !== base ? `≈ ${money(convert(price, cur.currency, base, fx), base)}` : undefined;
         const manualTag = t('notify.renew.manualTag');
@@ -197,11 +198,13 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
       if (n) {
         const d = diffDays(today, n);
         if (d === remind || (remind > 1 && d === 1)) {
-          const method = state.methods.find((m) => m.id === s.methodId);
+          // 顶层支付方式是最后排定的那张，这笔可能还从换卡前的卡扣：按这笔扣款自己的取
+          const charge = chargesBetween(s, n, n, today).find((c) => !c.kind && !c.paidOn);
+          const methodId = charge ? chargeMethodId(charge) : paymentRouteAt(currentPhase(s, n), n).methodId;
+          const method = state.methods.find((m) => m.id === methodId);
           // 后付费账单按所用那一期计价
           // 分开记时按这期还没缴的部分
-          const price =
-            postpaid || isSeparate(cur) ? (chargesBetween(s, n, n, today).find((c) => !c.kind && !c.paidOn)?.amount ?? priceAt(s, n)) : priceAt(s, n);
+          const price = postpaid || isSeparate(cur) ? (charge?.amount ?? priceAt(s, n)) : priceAt(s, n);
           const conv = s.currency !== base ? `≈ ${money(convert(price, s.currency, base, fx), base)}` : undefined;
           const introEnds = !(s.intro && s.intro.until > n) && !!s.intro && diffDays(s.intro.until, n) < 40;
           renew.push({

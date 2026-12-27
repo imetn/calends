@@ -163,14 +163,17 @@ test('公开页不下发合同期', () => {
 test('CSV 导出导入保留合同期，认不出的合同期在预览里拦下', async () => {
   const { exportSubscriptionsCsv } = await import('./csv.ts');
   const { readImportCsv, prepareImport } = await import('./import-ledger.ts');
-  const csv = exportSubscriptionsCsv({
-    subscriptions: [
-      insurance(),
-      insurance({ id: 'b', name: 'Once', contract: { start: '2026-03-01', term: { unit: 'month', every: 6 }, renew: 'none' } }),
-      insurance({ id: 'c', name: 'Plain', contract: undefined }),
-    ],
-    methods: [],
-  });
+  const csv = exportSubscriptionsCsv(
+    {
+      subscriptions: [
+        insurance(),
+        insurance({ id: 'b', name: 'Once', contract: { start: '2026-03-01', term: { unit: 'month', every: 6 }, renew: 'none' } }),
+        insurance({ id: 'c', name: 'Plain', contract: undefined }),
+      ],
+      methods: [],
+    },
+    '2026-11-19',
+  );
   assert.match(csv.split('\n')[0], /Contract Start,Contract Term,Contract Renews,Contract Notice Days$/);
   const result = prepareImport(readImportCsv(csv, [], '2026-11-19'), [], '2026-11-19');
   assert.deepEqual(result.issues, []);

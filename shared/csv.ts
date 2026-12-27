@@ -1,6 +1,7 @@
 import type { AppState, Contract, Cycle, MethodKind, PaymentMethod, Subscription } from './types.ts';
 import { isManual, manualDueOf, phaseSubs, uid } from './billing.ts';
 import { t } from './i18n.ts';
+import { paymentRouteAt } from './payment-chain.ts';
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -66,8 +67,8 @@ export function exportCycle(c: Cycle): string {
   return c.every === 1 ? { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }[c.unit] : `Every ${c.every} ${c.unit}s`;
 }
 
-/** 本站导出的 CSV：Subscriptions 应用的列，加上续订方式、到期日与合同期；顶层字段即最后一段 */
-export function exportSubscriptionsCsv(state: Pick<AppState, 'subscriptions' | 'methods'>): string {
+/** 本站导出的 CSV：Subscriptions 应用的列，加上续订方式、到期日与合同期；顶层字段即最后一段，支付账户取这一段今天生效的 */
+export function exportSubscriptionsCsv(state: Pick<AppState, 'subscriptions' | 'methods'>, today: string): string {
   const head = ['Name', 'Currency', 'Price', 'Category', 'Cycle', 'Starts', 'Ends', 'Tags', 'Payment Account', 'URL', 'Notes', 'Renewal', 'Next Due'];
   const contractHead = ['Contract Start', 'Contract Term', 'Contract Renews', 'Contract Notice Days'];
   const rows = state.subscriptions.map((x) => {
@@ -82,7 +83,7 @@ export function exportSubscriptionsCsv(state: Pick<AppState, 'subscriptions' | '
       x.start,
       x.end ?? '',
       x.tags.join(' '),
-      state.methods.find((m) => m.id === x.methodId)?.name ?? '',
+      state.methods.find((m) => m.id === paymentRouteAt(last, today).methodId)?.name ?? '',
       x.url ?? '',
       x.notes ?? '',
       x.renewal === 'manual' ? 'Manual' : '',

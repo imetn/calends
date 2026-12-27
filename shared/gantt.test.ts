@@ -8,6 +8,7 @@ import * as bundle from './bundle.ts';
 import * as format from './format.ts';
 import * as gantt from './gantt.ts';
 import { TRANSLATED_LOCALES, flatten, intlLocale, setLocale, t } from './i18n.ts';
+import { paymentRouteAt } from './payment-chain.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -213,6 +214,7 @@ function mount(rawZoom?: string, width = 214, today = '2026-10-21') {
     Seg: 'Seg',
     SubIcon: 'SubIcon',
     TailName: 'TailName',
+    paymentRouteAt,
     useWidth: () => [null, width],
     useSnapshotRender: () => {},
     perLabel: () => 'mo',

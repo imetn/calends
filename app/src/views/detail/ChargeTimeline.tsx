@@ -33,6 +33,7 @@ import { ChargeBars, type ChartLane } from '../DetailChart.tsx';
 import { detailForecast, detailHistoryEnd } from '../detail-data.ts';
 import { Panel } from '../../components/DetailKit.tsx';
 import { meterDecimals, meterRows, meterView } from '../../../../shared/meters.ts';
+import { paymentRouteAt } from '../../../../shared/payment-chain.ts';
 import { ChargeTip, chargeOpen, chargeUsage } from './ChargeTip.tsx';
 import { LANE_COLORS } from './shared.tsx';
 import { Region } from './shared.tsx';
@@ -237,13 +238,14 @@ export function Timeline({
   const readings = meter && sub.cycle.unit !== 'lifetime' ? meterRows(usageSub, meter, today) : undefined;
   const lanesSrc = phaseSubs(sub);
   const laneIdx = phaseLanes(lanesSrc);
-  const methodIds = [...new Set(lanesSrc.map((v) => v.methodId ?? ''))];
+  const methodIdOf = (v: Subscription) => paymentRouteAt(v, today).methodId;
+  const methodIds = [...new Set(lanesSrc.map((v) => methodIdOf(v) ?? ''))];
   const lanes: ChartLane[] = lanesSrc.map((v, i) => ({
     key: v.start,
     from: v.start,
     to: [detailHistoryEnd(v, today).date ?? v.end ?? to, live ? to : anchor].sort()[0],
     lane: laneIdx[i],
-    color: LANE_COLORS[methodIds.indexOf(v.methodId ?? '') % LANE_COLORS.length],
+    color: LANE_COLORS[methodIds.indexOf(methodIdOf(v) ?? '') % LANE_COLORS.length],
     label: (
       <>
         {v.region && <Region cc={v.region} />}
@@ -256,7 +258,7 @@ export function Timeline({
         {money(v.price, v.currency)}
       </>
     ),
-    aside: methodOf(state, v.methodId)?.name,
+    aside: methodOf(state, methodIdOf(v))?.name,
   }));
   const chartTotal = (list: Charge[]) =>
     ccy === base ? chargesTotal(state, list, ccy) : sumTotals(list.map((c) => amountTotal(c.amount, c.currency, c.amount)));

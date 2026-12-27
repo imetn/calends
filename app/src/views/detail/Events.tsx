@@ -215,7 +215,7 @@ export function Events({ sub, state, today }: { sub: Subscription; state: AppSta
       }
     >
       {trend ? (
-        <PriceTrend sub={sub} state={state} series={series} events={evs} />
+        <PriceTrend sub={sub} state={state} today={today} series={series} events={evs} />
       ) : (
         <EventList shown={shown} more={evs.length - shown.length} onMore={() => setAll(true)} />
       )}
@@ -249,11 +249,12 @@ function EventList({ shown, more, onMore }: { shown: Ev[]; more: number; onMore:
 }
 
 /** 走势视图：标价台阶加方案轨道；悬停一级时写它从哪天起、怎么来的（开始、切换方案或调价），说明与列表里同一条一致 */
-function PriceTrend({ sub, state, series, events }: { sub: Subscription; state: AppState; series: PriceSeries; events: Ev[] }) {
+function PriceTrend({ sub, state, today, series, events }: { sub: Subscription; state: AppState; today: string; series: PriceSeries; events: Ev[] }) {
   const { steps, currency, perMonth } = series;
   const vs = phaseSubs(sub).filter((v) => steps.some((s) => s.phase === v.start));
   const laneIdx = phaseLanes(vs);
-  const methodIds = [...new Set(vs.map((v) => v.methodId ?? ''))];
+  const methodIdOf = (v: Subscription) => paymentRouteAt(v, today).methodId;
+  const methodIds = [...new Set(vs.map((v) => methodIdOf(v) ?? ''))];
   const lanes: ChartLane[] = vs.map((v, i) => {
     const own = steps.filter((s) => s.phase === v.start);
     // 轨道写这段画到的最后一级标价，与折线末端一致；v.price 可能是今天之后才生效的调价
@@ -263,7 +264,7 @@ function PriceTrend({ sub, state, series, events }: { sub: Subscription; state: 
       from: own[0].from,
       to: own[own.length - 1].to,
       lane: laneIdx[i],
-      color: LANE_COLORS[methodIds.indexOf(v.methodId ?? '') % LANE_COLORS.length],
+      color: LANE_COLORS[methodIds.indexOf(methodIdOf(v) ?? '') % LANE_COLORS.length],
       label: (
         <>
           {v.region && <Region cc={v.region} />}
@@ -276,7 +277,7 @@ function PriceTrend({ sub, state, series, events }: { sub: Subscription; state: 
           {price}
         </>
       ),
-      aside: methodOf(state, v.methodId)?.name,
+      aside: methodOf(state, methodIdOf(v))?.name,
     };
   });
   const fmt = (v: number) => (perMonth ? t('detail.kpi.perMonthValue', { amount: money(v, currency) }) : money(v, currency));

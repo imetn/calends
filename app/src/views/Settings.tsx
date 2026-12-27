@@ -299,7 +299,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
     input.click();
   };
 
-  const exportCsv = () => download(`subscriptions-${today}.csv`, exportSubscriptionsCsv(state), 'text/csv');
+  const exportCsv = () => download(`subscriptions-${today}.csv`, exportSubscriptionsCsv(state, today), 'text/csv');
 
   const hour = (h: number) => `${String(h).padStart(2, '0')}:00`;
   return (

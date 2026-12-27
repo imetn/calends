@@ -5,6 +5,7 @@ import { cnDateFull, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { pricePoints } from '../../../shared/phases.ts';
+import { paymentRouteAt } from '../../../shared/payment-chain.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { PayBadge } from './marks.tsx';
 
@@ -53,6 +54,8 @@ export function History({
     const hist = pricePoints(v);
     const showPrices = hist.length > 1 || !!onPrice;
     const raw = sub.phases?.find((p) => p.start === v.start);
+    // 已排定、还没生效的换卡不算这一段现在的支付方式
+    const route = paymentRouteAt(v, today);
     const isLast = i === vs.length - 1;
     items.push(
       <li
@@ -104,7 +107,7 @@ export function History({
             </span>
           )}
           {isPostpaid(v) && <span className="badge">{t('detail.billing.postpaid')}</span>}
-          {method(v.methodId) && <PayBadge m={method(v.methodId)} via={method(v.viaMethodId)} funding={method(v.fundingMethodId)} />}
+          {method(route.methodId) && <PayBadge m={method(route.methodId)} via={method(route.viaMethodId)} funding={method(route.fundingMethodId)} />}
           {parallel > 0 && <span className="badge blue h-par">{t('editor.overlap.parallel', { count: parallel })}</span>}
         </div>
         {showPrices && (

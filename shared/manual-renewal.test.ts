@@ -331,7 +331,7 @@ test('Wallos import and Calends CSV preserve manual renewal natively without pau
 
   // Calends CSV round-trip preserves both Renewal and Next Due (even for older start dates)
   const oldManual = manualSub({ name: 'Old Manual', start: '2024-03-01', nextDue: '2026-08-01' });
-  const csv = exportSubscriptionsCsv({ subscriptions: [active, oldManual], methods: [] });
+  const csv = exportSubscriptionsCsv({ subscriptions: [active, oldManual], methods: [] }, '2026-10-01');
   assert.match(csv.split('\n')[0], /,Renewal,Next Due,/);
   const parsed = prepareImport(readImportCsv(csv, [], '2026-06-15'), [], '2026-06-15');
   assert.equal(parsed.subscriptions[0].renewal, 'manual');
@@ -845,6 +845,6 @@ test('Opus audit regressions: auto<->manual transitions, cycle edits, backfill d
 
   // Round-2 P2-7: CSV export does NOT emit stale nextDue for auto-renew subscriptions
   const autoWithStale = manualSub({ renewal: undefined, start: '2025-01-01', nextDue: '2025-02-01' });
-  const csvAuto = exportSubscriptionsCsv({ subscriptions: [autoWithStale], methods: [] });
+  const csvAuto = exportSubscriptionsCsv({ subscriptions: [autoWithStale], methods: [] }, '2026-10-01');
   assert.doesNotMatch(csvAuto, /2025-02-01/);
 });

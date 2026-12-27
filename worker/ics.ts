@@ -17,6 +17,7 @@ import { contractEvents } from '../shared/contract.ts';
 import { cnDateFull, money } from '../shared/format.ts';
 import { t } from '../shared/i18n.ts';
 import type { AppState, Subscription } from '../shared/types.ts';
+import { paymentRouteAt } from '../shared/payment-chain.ts';
 
 function icsText(s: string): string {
   // 换行（含单独的 CR）一律写成 \n：裸 CR 会被日历客户端当成行结束，把后面的文字解析成新的属性
@@ -132,7 +133,7 @@ export function buildIcs(state: AppState, siteUrl: string): string {
     if (md && md.date >= from && md.date <= to) {
       const cur = currentPhase(s, today);
       const d = md.date.replace(/-/g, '');
-      const method = state.methods.find((m) => m.id === cur.methodId);
+      const method = state.methods.find((m) => m.id === paymentRouteAt(cur, md.date).methodId);
       const price = priceAt(cur, md.date);
       lines.push(
         'BEGIN:VEVENT',

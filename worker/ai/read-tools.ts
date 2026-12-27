@@ -420,7 +420,7 @@ export const get_subscription: Tool = {
         renewal: v.renewal ?? null,
         ...(isManual(v) ? { manual_due: manualDueOf(v) ?? null } : {}),
         region: v.region ?? null,
-        method: st.methods.find((m) => m.id === v.methodId)?.name ?? null,
+        method: st.methods.find((m) => m.id === paymentRouteAt(v, today).methodId)?.name ?? null,
         price_history: v.priceHistory ?? null,
         planned: !!v.planned,
         ...(v.bundle?.parentId
