@@ -120,7 +120,16 @@
     "renewal": "Yenileme",
     "originalDue": "Önceki tarih",
     "alignedDue": "Başlangıca göre",
-    "manualDue": "Mevcut bitiş tarihi"
+    "manualDue": "Mevcut bitiş tarihi",
+    "source": "Tahsil edilen yer",
+    "sourceOwn": "Hesap bakiyesi",
+    "sourceNone": "Belirtilmedi",
+    "sourceVia": "{name} üzerinden",
+    "via": "Aracı",
+    "routeWhen": "Geçerlilik",
+    "routeSince": "Bir tarihten itibaren",
+    "routeFix": "Kaydı düzelt",
+    "routeHint": "Önceki ödemeler eski ödeme yönteminde kalır."
   },
   "share": {
     "none": "Yalnızca ben",

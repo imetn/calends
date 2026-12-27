@@ -115,7 +115,16 @@
     "renewal": "Perpanjangan",
     "originalDue": "Tanggal awal",
     "alignedDue": "Dari tanggal mulai",
-    "manualDue": "Tanggal berakhir saat ini"
+    "manualDue": "Tanggal berakhir saat ini",
+    "source": "Dibayar dari",
+    "sourceOwn": "Saldo akun",
+    "sourceNone": "Belum ditentukan",
+    "sourceVia": "Melalui {name}",
+    "via": "Melalui",
+    "routeWhen": "Berlaku",
+    "routeSince": "Mulai tanggal",
+    "routeFix": "Koreksi catatan",
+    "routeHint": "Tagihan sebelumnya tetap di metode pembayaran lama."
   },
   "share": {
     "none": "Hanya saya",

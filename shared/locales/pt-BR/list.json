@@ -142,7 +142,8 @@
     "prepaid": "Saldo na loja",
     "phone": "Crédito de celular",
     "crypto": "Cartão cripto",
-    "other": "Outro"
+    "other": "Outro",
+    "applepay": "Apple Pay"
   },
   "network": {
     "unionpay": "UnionPay"

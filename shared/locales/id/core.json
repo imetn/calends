@@ -153,7 +153,8 @@
     "prepaid": "Saldo toko",
     "phone": "Pulsa",
     "crypto": "Kartu kripto",
-    "other": "Lainnya"
+    "other": "Lainnya",
+    "applepay": "Apple Pay"
   },
   "publicMethod": "{kind}\n{region}",
   "channel": {

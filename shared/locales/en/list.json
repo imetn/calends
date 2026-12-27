@@ -142,7 +142,8 @@
     "prepaid": "Store balance",
     "phone": "Phone credit",
     "crypto": "Crypto card",
-    "other": "Other"
+    "other": "Other",
+    "applepay": "Apple Pay"
   },
   "network": {
     "unionpay": "UnionPay"

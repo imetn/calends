@@ -115,7 +115,16 @@
     "renewal": "Gia hạn",
     "originalDue": "Ngày cũ",
     "alignedDue": "Theo ngày bắt đầu",
-    "manualDue": "Ngày hết hạn hiện tại"
+    "manualDue": "Ngày hết hạn hiện tại",
+    "source": "Trừ tiền từ",
+    "sourceOwn": "Số dư tài khoản",
+    "sourceNone": "Chưa chọn",
+    "sourceVia": "Qua {name}",
+    "via": "Qua",
+    "routeWhen": "Có hiệu lực",
+    "routeSince": "Từ một ngày",
+    "routeFix": "Sửa bản ghi",
+    "routeHint": "Các khoản trừ trước đó vẫn thuộc phương thức cũ."
   },
   "share": {
     "none": "Chỉ mình tôi",

@@ -162,7 +162,8 @@
     "prepaid": "Store-Guthaben",
     "phone": "Mobilfunkguthaben",
     "crypto": "Kryptokarte",
-    "other": "Sonstiges"
+    "other": "Sonstiges",
+    "applepay": "Apple Pay"
   },
   "publicMethod": "{kind}\n{region}",
   "channel": {

@@ -31,7 +31,13 @@
       "one": "{count} prélèvement",
       "other": "{count} prélèvements"
     },
-    "projFoot": "Les prélèvements suivants ne seront pas couverts. Rechargez {amount} pour couvrir une année complète."
+    "depletes": "Le solde suffit jusqu’à {name} le {date} ({rel}) ; ensuite, prélèvement sur {card}.",
+    "depletesShort": "Sur {card} dès le {date}",
+    "splitNote": "{covered} sur le solde",
+    "spillToNote": "Solde épuisé ; {amount} sur {card}",
+    "skipsWhole": "{name} du {date} ({rel}) dépasse le solde : la totalité est prélevée sur {card} et le solde reste intact.",
+    "viaTag": "Via {name}",
+    "skipsWholeShort": "{name} le {date} passe sur {card}"
   },
   "card": {
     "cashback": "{pct} % remboursés",
@@ -48,7 +54,8 @@
     },
     "low": "Insuffisant",
     "enough": "Suffisant",
-    "noBalance": "Aucun solde défini"
+    "noBalance": "Aucun solde défini",
+    "from": "Prélevé sur {name}"
   },
   "sheet": {
     "topup": "Recharger / ajuster le solde",
@@ -58,9 +65,14 @@
     "site": "Site web",
     "projection": "Prélèvements à venir",
     "forfeit": "Perdu à l’expiration",
-    "linked": "Abonnements associés\n{count}",
-    "none": "Aucun",
-    "notes": "Notes"
+    "notes": "Notes",
+    "monthlyThrough": "Volume mensuel",
+    "yearlyEst": "Est. annuelle",
+    "chain": "Chaîne de paiement",
+    "bindSource": "Lier une source",
+    "runway": "Autonomie",
+    "pocketBalance": "Solde du portefeuille",
+    "others": "Autres abonnements associés\n{count}"
   },
   "topup": {
     "toastAdd": "Recharge enregistrée",
@@ -130,7 +142,16 @@
       "other": "{count} jours avant"
     },
     "lowAlertAria": "Alerte de solde",
-    "notes": "Notes"
+    "notes": "Notes",
+    "sourceFoot": "Repris pour tout nouvel abonnement payé ainsi. Chaque abonnement peut utiliser une autre source.",
+    "shortfallMode": "Si le solde est insuffisant",
+    "shortfallSplit": "Différence seule",
+    "shortfallWhole": "Montant total",
+    "shortfallFoot": "« Différence seule » épuise d’abord le solde, puis prélève le reste sur la source de paiement. « Montant total » laisse le solde intact et prélève tout sur la source de paiement.",
+    "syncSubs": {
+      "one": "Changer aussi {count} abonnement qui l’utilise",
+      "other": "Changer aussi {count} abonnements qui l’utilisent"
+    }
   },
   "logo": {
     "uploaded": "Importée",
@@ -144,7 +165,10 @@
   },
   "delete": {
     "title": "Supprimer « {name} »",
-    "usedBy": { "one": "{count} abonnement utilise ce moyen de paiement.", "other": "{count} abonnements utilisent ce moyen de paiement." },
+    "usedBy": {
+      "one": "{count} abonnement utilise ce moyen de paiement.",
+      "other": "{count} abonnements utilisent ce moyen de paiement."
+    },
     "usedInHistory": {
       "one": "{count} autre abonnement l’a utilisé dans son historique.",
       "other": "{count} autres abonnements l’ont utilisé dans leur historique."
@@ -152,6 +176,102 @@
     "isDefault": "C’est le moyen de paiement par défaut des nouveaux abonnements.",
     "moveTo": "Déplacer les références vers",
     "clear": "Vider (aucun moyen de paiement)",
-    "clearHint": "Les formules qui l’utilisent n’auront plus de moyen de paiement ; les prélèvements enregistrés dessus suivront leur formule. Les paiements répartis qui l’incluent ne seront plus répartis."
+    "clearHint": "Les formules qui l’utilisent n’auront plus de moyen de paiement ; les prélèvements enregistrés dessus suivront leur formule. Les paiements répartis qui l’incluent ne seront plus répartis.",
+    "usedAsFunding": {
+      "one": "{count} abonnement est prélevé dessus via un autre moyen de paiement.",
+      "other": "{count} abonnements sont prélevés dessus via d’autres moyens de paiement."
+    },
+    "usedAsDefaultFunding": {
+      "one": "{count} moyen de paiement est normalement prélevé dessus.",
+      "other": "{count} moyens de paiement sont normalement prélevés dessus."
+    }
+  },
+  "layer": {
+    "label": "Niveau",
+    "fund": "Comptes de fonds",
+    "fundNote": "Là où se trouve l’argent",
+    "wallet": "Portefeuilles de paiement",
+    "walletNote": "Solde propre ou compte de fonds lié",
+    "store": "Comptes de boutique",
+    "storeNote": "Solde propre, portefeuille ou compte de fonds lié",
+    "add": "Ajouter : {layer}",
+    "unbound": "Aucune source liée",
+    "boundBy": "Comptes qui y sont liés"
+  },
+  "flow": {
+    "accounts": {
+      "one": "{count} compte payeur",
+      "many": "{count} comptes payeurs",
+      "other": "{count} comptes payeurs"
+    },
+    "share": "{pct} % du total",
+    "subs": "Abonnements",
+    "idle": "Pas encore utilisé",
+    "low": {
+      "one": "{count} solde bientôt insuffisant",
+      "many": "{count} soldes bientôt insuffisants",
+      "other": "{count} soldes bientôt insuffisants"
+    },
+    "need": "{amount} à ajouter sous 30 jours",
+    "short": "Insuffisant dès le {date}"
+  },
+  "rebind": {
+    "title": "Changer la source de paiement",
+    "target": "Prélever sur",
+    "updateDefault": "Utiliser désormais cette source pour {name}",
+    "updateChannels": {
+      "one": "Modifier aussi {count} moyen de paiement normalement prélevé dessus",
+      "other": "Modifier aussi {count} moyens de paiement normalement prélevés dessus"
+    },
+    "subs": "Abonnements à changer\n{count}",
+    "none": "Aucun abonnement actif ne l’utilise",
+    "submit": {
+      "one": "Changer {count} abonnement",
+      "other": "Changer {count} abonnements"
+    },
+    "saved": {
+      "one": "{count} abonnement changé",
+      "other": "{count} abonnements changés"
+    }
+  },
+  "pocket": {
+    "group": "Soldes de ce portefeuille",
+    "parent": "Portefeuille",
+    "standalone": "Hors portefeuille",
+    "role": "Type",
+    "fallback": "Si insuffisant, prélever sur",
+    "fallbackHint": "Si insuffisant, sur {card}",
+    "emptyHint": "Ajoutez ici les soldes suivis séparément, comme WeChat Balance et Mini Fund. Ajoutez les cartes bancaires liées comme cartes distinctes, puis choisissez-les comme source de paiement.",
+    "addCustom": "Autre solde",
+    "titleNew": "Ajouter un solde à {parent}",
+    "roleStored": "Solde disponible",
+    "roleCredit": "Ligne de crédit",
+    "preset": {
+      "wechatCash": "Solde WeChat",
+      "wechatMiniFund": "Mini Fund",
+      "wechatFenfu": "Fenfu",
+      "alipayBalance": "Solde Alipay",
+      "alipayYuebao": "Yu'e Bao",
+      "alipayHuabei": "Huabei",
+      "paypalBalance": "Solde PayPal",
+      "paypalCredit": "PayPal Credit"
+    }
+  },
+  "sort": "Réorganiser",
+  "stack": {
+    "pays": "Paie depuis ce compte",
+    "passes": "Ne fait que transiter",
+    "usual": "Source habituelle",
+    "backup": "Secours",
+    "whenShort": "Si besoin",
+    "origin": "L’argent part d’ici. Aucune autre source avant.",
+    "direct": "Débit direct",
+    "none": "Aucun abonnement n’est encore débité ici",
+    "more": "{count} de plus"
+  },
+  "view": {
+    "one": "Une carte",
+    "all": "Vue d’ensemble",
+    "idle": "Aucun abonnement"
   }
 }

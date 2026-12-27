@@ -142,7 +142,8 @@
     "prepaid": "Solde boutique",
     "phone": "Crédit téléphonique",
     "crypto": "Carte crypto",
-    "other": "Autre"
+    "other": "Autre",
+    "applepay": "Apple Pay"
   },
   "network": {
     "unionpay": "UnionPay"
