@@ -138,6 +138,7 @@ test('示例插件都能通过清单校验、预览与安装，且资源与源�
     'fx-provider-adapter',
     'monthly-budget-card',
     'nord-theme',
+    'outbox-report',
     'resource-ledger',
   ]);
   const env = await freshEnv('examples');
@@ -154,7 +155,7 @@ test('示例插件都能通过清单校验、预览与安装，且资源与源�
     const p = await installBundle(env, bundle);
     assert.equal(p.id, bundle.manifest.id);
     for (const f of readdirSync(new URL(`${n}/`, root))) {
-      if (!/\.(md|json|js|mjs|html|svg)$/.test(f)) continue;
+      if (!/\.(md|json|js|mjs|mts|html|svg)$/.test(f)) continue;
       assert.doesNotMatch(readFileSync(new URL(`${n}/${f}`, root), 'utf8'), /\u00b7|\u2728/u, `${n}/${f} has no middle dot or sparkles`);
     }
   }

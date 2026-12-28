@@ -1,0 +1,20 @@
+{
+  "manifest": {
+    "id": "outbox-report",
+    "name": "Charge review days",
+    "version": "1.0.0",
+    "api": "^1.0",
+    "tier": 3,
+    "description": "Send a charge snapshot to your own receiver when the ledger changes.",
+    "capabilities": {
+      "contexts": ["cron"],
+      "data": ["subscriptions:charges"],
+      "egress": ["https://reports.example.com"]
+    },
+    "contributes": {
+      "remote": {
+        "outbox": { "endpoint": "https://reports.example.com/outbox", "events": ["ledger.changed"] }
+      }
+    }
+  }
+}

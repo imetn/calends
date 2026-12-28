@@ -16,6 +16,8 @@ Plugins never change the core ledger directly. They read masked projections, kee
 
 Pick the lowest tier that works. Tier 1 cannot read data, write anything or run code. Tier 2 reads only what its `capabilities.data` grants and cannot reach the network. Tier 3 talks to your server and every endpoint host must be listed in `capabilities.egress`.
 
+For `remote.outbox`, [replay a lost reply](../examples/plugins/outbox-report/README.md) and check that a second delivery queues no extra report.
+
 ### Five minute starter (a Tier 2 page)
 
 A page is a **surface**: `main.js` describes it with host nodes and Calends draws it with its own components. Plugin code has no DOM, HTML or CSS.

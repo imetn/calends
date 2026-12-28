@@ -16,6 +16,8 @@
 
 能用低档就别用高档。Tier 1 不能读数据、不能写入、不能运行代码。Tier 2 只能读到 `capabilities.data` 授权的内容，且不能联网。Tier 3 与你的服务器通信，每个端点的主机都必须列在 `capabilities.egress` 里。
 
+使用 `remote.outbox` 时，可以[模拟响应丢失](../examples/plugins/outbox-report/README.md)，验证重复投递不会多生成一份报表。
+
 ### 五分钟上手（Tier 2 页面）
 
 页面是一种**界面（surface）**：`main.js` 用宿主节点描述它，由 Calends 用自己的组件画出来。插件代码没有 DOM、HTML 和 CSS。
