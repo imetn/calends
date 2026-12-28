@@ -987,3 +987,39 @@ test('@calends/plugin-sdk：运行时导出可用，词表、令牌与 SemVer �
   assert.equal(await sdk.verifyCalendsSignature('other-secret', headers, body, now), false);
   assert.equal(await sdk.verifyCalendsSignature('fictional-secret', headers, body, now + 301_000), false);
 });
+
+test('plugin FX HTTP retries only the local write after a concurrent ledger edit', async (t) => {
+  const { registerHooks } = await import('node:module');
+  const hook = registerHooks({
+    load(url, ctx, next) {
+      if (url.endsWith('.json')) return { format: 'module', source: 'export default ' + readFileSync(new URL(url), 'utf8'), shortCircuit: true };
+      return next(url, ctx);
+    },
+  });
+  const { default: worker } = await import('../worker/index.ts');
+  hook.deregister();
+  const env = { ...(await freshEnv('fx-retry')), DEV_BYPASS_AUTH: '1' };
+  await putKv(env, 'fx', { base: 'USD', date: '2026-06-01', rates: { USD: 1, EUR: 0.92 } });
+  const p = await installRemote(env, { fxProvider: { endpoint: 'https://remote.example.com/rates' } });
+  mockRemote(() => jsonRes({ base: 'USD', rates: { EUR: 0.93 } }));
+  const batch = env.DB.batch.bind(env.DB);
+  let attempts = 0;
+  t.mock.method(env.DB, 'batch', async (stmts) => {
+    if (stmts.some((s) => s.sql.startsWith('INSERT INTO fx_daily')) && ++attempts === 1) await upsert(env, 'subscriptions', 'concurrent', sub('concurrent'));
+    return batch(stmts);
+  });
+  const res = await worker.fetch(
+    new Request('https://example.test/api/plugins/' + p.id + '/fx/sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ date: '2026-06-02' }),
+    }),
+    env,
+  );
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal((await res.json()).stored, true);
+  assert.equal(attempts, 2);
+  assert.equal(calls.length, 1);
+  assert.equal((await loadState(env)).subscriptions[0].id, 'concurrent');
+  assert.equal(await env.DB.prepare("SELECT source FROM fx_daily WHERE date='2026-06-02'").first('source'), 'plugin:' + p.id);
+});

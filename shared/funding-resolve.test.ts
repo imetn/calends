@@ -224,3 +224,92 @@ test('four installments allocate small positive funding and settlement without a
     );
   }
 });
+
+test('zero settlement, failed cash and zero owner share never require a conversion', async () => {
+  const m = { ...st.methods[0], balance: 50, balanceAsOf: '2025-12-31' };
+  for (const p of [
+    { date, amount: 10, settled: { amount: 0, currency: 'ZZZ' } },
+    { date, amount: 10, kind: 'failed' as const },
+    { date, amount: 0 },
+  ]) {
+    const s = { ...sub, price: 0, currency: 'ZZZ', payments: [p] };
+    const state = { ...st, subscriptions: [s], methods: [m] };
+    const r = runwayFor(m, state, today)!;
+    assert.equal(r.current, 50);
+    assert.equal(r.incomplete, false);
+    assert.equal(r.partial.current.incomplete, false);
+    for (const group_by of ['method', 'category']) {
+      const stats = await spending_stats.run({ group_by, scope: 'gross', period: 'custom', from: date, to: date }, {
+        store: { loadState: async () => state },
+        today,
+      } as never);
+      assert.equal(stats.total, 0);
+      assert.equal(stats.incomplete, false);
+      assert.deepEqual(stats.fx_missing, []);
+      assert.deepEqual(stats.unconverted ?? {}, {});
+    }
+  }
+  const s = { ...sub, currency: 'ZZZ', share: { role: 'owner', members: [{ share: 500 }] } } as Subscription;
+  const state = { ...st, subscriptions: [s] };
+  const mine = resolveChargeFunding(state, { ...charge, sub: s, currency: 'ZZZ' }, { ...gross, scope: 'mine' });
+  assert.deepEqual(mine[0].total, { value: 0, incomplete: false, known: false, unconverted: {} });
+  for (const group_by of ['method', 'category']) {
+    const stats = await spending_stats.run({ group_by, scope: 'mine', period: 'custom', from: date, to: date }, {
+      store: { loadState: async () => state },
+      today,
+    } as never);
+    assert.equal(stats.total, 0);
+    assert.equal(stats.incomplete, false);
+    assert.deepEqual(stats.fx_missing, []);
+  }
+  const split = resolveChargeFunding(
+    st,
+    {
+      ...charge,
+      currency: 'ZZZ',
+      funding: [
+        { methodId: 'store', amount: 500 },
+        { methodId: 'card', amount: 0 },
+      ],
+    },
+    gross,
+  );
+  assert.equal(split[1].total.incomplete, false);
+  assert.deepEqual(split[1].total.unconverted, {});
+  assert.deepEqual(split[0].total.unconverted, { ZZZ: 500 });
+});
+
+test('period and funding margins both balance in cents, including tied half cents', () => {
+  for (const [price, columns] of [
+    [10, [999, 1001]],
+    [0.03, [1, 3, 2, 3]],
+    [0.05, [1, 1, 1, 17]],
+    [0.07, [6, 11, 2, 9, 7]],
+  ] as const) {
+    const total = columns.reduce((n, v) => n + v, 0);
+    const s: Subscription = {
+      ...sub,
+      price,
+      settlement: 'separate',
+      payments: [{ date, amount: total / 100, funding: columns.map((n, i) => ({ amount: n / 100, methodId: 'm' + i })) }],
+    };
+    const cs = chargesBetween(s, date, '2026-05-31', '2026-05-31').filter((c) => c.funding);
+    const rows = cs.map((c) => c.funding!.map((f) => Math.round(f.amount * 100)));
+    if (price === 10)
+      assert.deepEqual(rows, [
+        [499, 501],
+        [500, 500],
+      ]);
+    for (const row of rows) {
+      assert.ok(row.every((n) => n >= 0));
+      assert.equal(
+        row.reduce((a, b) => a + b, 0),
+        Math.round(price * 100),
+      );
+    }
+    assert.deepEqual(
+      columns.map((_, k) => rows.reduce((sum, row) => sum + row[k], 0)),
+      columns,
+    );
+  }
+});

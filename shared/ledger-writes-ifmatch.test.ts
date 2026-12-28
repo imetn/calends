@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
-import { FALLBACK_FX } from './billing.ts';
+import { FALLBACK_FX, runwayFor, liveExpiry } from './billing.ts';
+import { transformSync } from 'oxc-transform-react';
+import { extractUiFunction } from '../scripts/ui-test-source.ts';
+import * as React from 'react';
 
 registerHooks({
   resolve(specifier, ctx, next) {
@@ -13,7 +16,7 @@ registerHooks({
     return next(specifier, ctx);
   },
 });
-const { createLedgerWrites } = await import('../app/src/ledger-writes.ts');
+const { createLedgerWrites, withoutTopUp, methodEditConflict } = await import('../app/src/ledger-writes.ts');
 
 const SUB = (extra: Partial<Subscription> = {}): Subscription =>
   ({ id: 's1', name: 'Fictional Svc', price: 10, currency: 'USD', cycle: { unit: 'month' }, start: '2026-01-05', status: 'active', ...extra }) as Subscription;
@@ -31,6 +34,7 @@ function harness(initial: Subscription[]) {
     sent.push({ path, method: init.method, ifMatch: h?.['if-match'] ? JSON.parse(h['if-match']) : undefined, body });
     if (hold) await new Promise<void>((r) => gates.push(r));
     if (path.startsWith('/api/subscriptions/')) return { ...body, updatedAt: `S${++stamp}` };
+    if (path.startsWith('/api/methods/') && init.method === 'PUT') return body;
     return { ...state.settings, ...body };
   };
   const write = async (local: (s: AppState) => AppState, req: () => Promise<unknown>, apply?: (s: AppState, r: unknown) => AppState) => {
@@ -233,4 +237,109 @@ test('wallet sheet sends frozen command expectations and keeps ordinary method e
       ['PATCH', '/api/methods/a', { order: 1 }],
     ],
   );
+});
+
+// Invoke the actual sheet handlers, retaining the same hook state when a new snapshot arrives.
+function walletSheet(h: ReturnType<typeof harness>, m: AppState['methods'][number], today: string) {
+  const source = extractUiFunction(new URL('../app/src/views/Wallet.tsx', import.meta.url), 'TopupSheet');
+  const { code } = transformSync('Wallet.tsx', source, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
+  const values: unknown[] = [];
+  let cursor = 0;
+  const deps = {
+    React,
+    getState: () => h.state,
+    saveMethod: h.w.saveMethod,
+    withoutTopUp,
+    runwayFor,
+    liveExpiry,
+    run: (fn: () => Promise<void>) => fn(),
+    t: String,
+    money: String,
+    flow: String,
+    cnDateFull: String,
+    copyParts: String,
+    toBaseAt: () => 1,
+    calibrationNote: () => undefined,
+    useState(initial: unknown) {
+      const i = cursor++;
+      if (!(i in values)) values[i] = initial;
+      return [
+        values[i],
+        (value: unknown) => {
+          values[i] = value;
+        },
+      ];
+    },
+    ...Object.fromEntries(
+      'Sheet Seg Group Cell MoneyInput CurrencyTag DatePicker CurrencySelect NoteInput IconButton Icon'.split(' ').map((name) => [name, name]),
+    ),
+  };
+  const render = new Function(...Object.keys(deps), code + ';return TopupSheet;')(...Object.values(deps));
+  return () => {
+    cursor = 0;
+    const sheet = render({ m, today, current: m.balance, onClose() {} });
+    const nodes: React.ReactElement[] = [];
+    function walk(node: React.ReactNode) {
+      if (!React.isValidElement(node)) return;
+      nodes.push(node);
+      React.Children.forEach(node.props.children, walk);
+    }
+    walk(sheet);
+    walk(sheet.props.foot);
+    return nodes;
+  };
+}
+
+test('wallet command binds both hashes to the preview even after a sync refresh', async () => {
+  const { balanceAnchorHash, balanceBasisHash, contentHash } = await import('./sync-check.ts');
+  const date = '2026-01-06';
+  const m = { id: 'a', kind: 'prepaid', name: 'Original', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
+  const h = harness([SUB({ methodId: m.id, cycle: { unit: 'month', every: 1 } })]);
+  const opening = { ...m, balance: 80 };
+  h.state = { ...h.state, methods: [opening] };
+  const render = walletSheet(h, opening, date);
+  render()
+    .find((node) => node.props.autoFocus)!
+    .props.onChange({ target: { value: '20' } });
+  const preview = { ...m, balanceExpires: '2026-05-05' };
+  const basisState = { ...h.state, methods: [preview] };
+  h.state = basisState;
+  const nodes = render();
+  assert.equal(nodes.find((node) => node.props.label === 'wallet.topup.estimate')!.props.children, '90');
+  const latest = { ...m, name: 'Other device', balance: 50 };
+  h.state = { ...basisState, methods: [latest], subscriptions: [] };
+  assert.notEqual(await balanceBasisHash(basisState, m.id, date), await balanceBasisHash(h.state, m.id, date));
+  await nodes.find((node) => node.props.children === 'wallet.topup.save')!.props.onClick();
+  assert.equal(h.state.methods[0].balance, 110);
+  assert.equal(h.sent[0].body.args.balanceExpires, preview.balanceExpires);
+  assert.deepEqual(h.sent[0].body.expect, { anchorHash: await balanceAnchorHash(preview), basisHash: await balanceBasisHash(basisState, m.id, date) });
+  h.state = { ...h.state, methods: [latest] };
+  assert.equal(methodEditConflict(m, { ...m, name: 'Local' }, latest), true);
+  assert.equal(methodEditConflict(m, { ...m, name: latest.name }, latest), false);
+  assert.equal(methodEditConflict(m, { ...m, notes: 'Added' }, latest), false);
+  await h.w.saveMethod({ ...m, name: 'Local' }, undefined, { base: m });
+  assert.equal(h.sent[1].ifMatch, await contentHash(m));
+  await h.w.saveMethod(m, undefined, { base: null });
+  assert.equal(h.sent[2].ifMatch, '-');
+});
+
+test('two removals from one open sheet preserve concurrent changes and consume one occurrence at a time', async () => {
+  const { contentHash } = await import('./sync-check.ts');
+  const h = harness([]);
+  const [a, b, c] = [1, 2, 3].map((amount) => ({ date: '2026-01-01', amount }));
+  const m = { id: 'w', kind: 'prepaid', currency: 'USD', name: 'Renamed', balance: 80, topUps: structuredClone([a, b, c]) } as const;
+  const opening = { ...m, name: 'Opened', topUps: [a, b] };
+  h.state = { ...h.state, methods: [opening] };
+  const remove = walletSheet(h, opening, a.date)().filter((node) => node.props['aria-label'] === 'wallet.topup.removeAria');
+  assert.equal(remove.length, 2);
+  h.state = { ...h.state, methods: [m] };
+  for (const button of remove) {
+    const latest = h.state.methods[0];
+    await button.props.onClick();
+    assert.equal(h.sent.at(-1)!.ifMatch, await contentHash(latest));
+  }
+  assert.deepEqual(h.state.methods[0], { ...m, topUps: [c] });
+  assert.throws(() => withoutTopUp(h.state.methods[0], a));
+  assert.throws(() => withoutTopUp(undefined, b));
+  assert.deepEqual(withoutTopUp({ ...m, topUps: [a, a] }, a).topUps, [a]);
 });

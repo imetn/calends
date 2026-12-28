@@ -1,5 +1,5 @@
 import { chargeSources, liveExpiry, myShareFactor, runwayFor, type Charge } from './billing.ts';
-import { chargeTotal, scaleTotal, type FxTotal } from './fx-total.ts';
+import { chargeTotal, emptyTotal, scaleTotal, type FxTotal } from './fx-total.ts';
 import type { AppState, PaymentMethod } from './types.ts';
 
 export type FundingEvidence = 'recorded' | 'inferred' | 'projected';
@@ -28,12 +28,13 @@ export function resolveChargeFunding(
   return pieces.flatMap((part) => {
     const sources = chargeSources({ ...part, sub: charge.sub });
     const recorded = part.paidOn || part.funding?.length || part.methodId || part.settled || charge.sub.payments?.some((p) => p.date === part.date);
-    const total = scaleTotal(chargeTotal(state, part, currency), factor);
+    const total = factor === 0 || charge.kind === 'failed' ? emptyTotal() : scaleTotal(chargeTotal(state, part, currency), factor);
+    const lastFunded = sources.findLastIndex((x) => x.share !== 0);
     let allocated = 0;
     let allocatedSettled = 0;
     const allocatedUnconverted: Record<string, number> = {};
     return sources.map(({ methodId, share }, index): FundingAllocation => {
-      const last = index === sources.length - 1;
+      const last = index === lastFunded;
       const split = scaleTotal(total, share);
       if (last) {
         split.value = total.value - allocated;

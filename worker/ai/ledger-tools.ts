@@ -1,3 +1,5 @@
+import { liftMethodCascade } from '../../shared/ledger-kernel.ts';
+import { SERVER_CAPABILITIES } from '../../shared/sync-check.ts';
 import { validateAvatar, personSummary } from '../../shared/avatar.ts';
 // Non-secret ledger editing, shared by external MCP and the confirmed in-app assistant.
 import type { AppState, PaymentMethod, Person, Proxy, TopUp } from '../../shared/types.ts';
@@ -67,10 +69,12 @@ export const paymentMethodTool: Tool = {
     if (act === 'delete') {
       const into = a.migrate_to ? methodRef(st, a.migrate_to) : undefined;
       const result = deleteMethodData(st, id, into);
+      const subscriptions = liftMethodCascade(st, id, result.subscriptions, { view: 'ledger.v1', capabilities: SERVER_CAPABILITIES });
+      if (!subscriptions) throw new Error('lossy_write');
       return save(
         ctx,
         st,
-        { settings: result.settings, subscriptions: result.subscriptions, methods: [] },
+        { settings: result.settings, subscriptions, methods: [] },
         [id],
         { before: old, after: null, references: result.references, removed_top_ups: old?.topUps ?? [], migrate_to: into ?? null },
         a.dry_run,

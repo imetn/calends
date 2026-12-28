@@ -56,6 +56,7 @@ export function rateOn(h: FxHistory | undefined, ccy: string, date: string): { r
 
 /** 按 date 当天汇率换算；缺历史数据时回落到当前汇率 */
 export function convertOn(amount: number, from: string, to: string, date: string, h: FxHistory | undefined, current: FxTable): number {
+  if (amount === 0) return 0;
   if (from === to) return amount;
   const a = rateOn(h, from, date)?.rate ?? current.rates[from];
   const b = rateOn(h, to, date)?.rate ?? current.rates[to];
@@ -101,6 +102,7 @@ type ChargeLike = {
 
 /** 一笔扣款的本位币金额：已发生的按扣款当天汇率（记了卡上实扣时按实扣），预测的按当前汇率；缺汇率为 NaN */
 export function chargeBaseOrNaN(state: AppState, c: ChargeLike, to = state.settings.baseCurrency): number {
+  if (c.kind === 'failed') return 0;
   if (c.valuationParts?.length) return c.valuationParts.reduce((total, part) => total + chargeBaseOrNaN(state, part, to), 0);
   // 分开记的账单按实际缴费那天的汇率（paidOn），不按账单日
   const day = c.paidOn ?? c.date;

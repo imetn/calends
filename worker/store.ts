@@ -9,8 +9,8 @@ import type { Prefs } from '../shared/prefs.ts';
 import type { Env } from './env.ts';
 import { filesEnabled, listFilesStmt, orphanFilesStmt, restoreFilesStmts, rowsToFiles, type FileRow } from './files.ts';
 import { keepSet, putFxDayStmt, slimFxHistory } from './fx.ts';
-import { evaluateCreditReconciliation, type KernelReceiptRecord } from '../shared/ledger-kernel.ts';
-import { CLEAR_CHECKPOINTS } from './sync-mode.ts';
+import { evaluateCreditReconciliation, legacyCredit, verifyCredit, type KernelReceiptRecord } from '../shared/ledger-kernel.ts';
+import { CLEAR_CHECKPOINTS, syncEnabled } from './sync-mode.ts';
 import { WriteConflict, currentGuard, guardStmts, isConflictError } from './write-guard.ts';
 
 const revSql = "SELECT CAST(value AS INTEGER) AS rev FROM kv WHERE key = 'rev'";
@@ -474,10 +474,19 @@ async function commitEdit(
   prefix: D1PreparedStatement[] = [],
 ): Promise<Revision> {
   const commit = (rev?: number, maintenance: D1PreparedStatement[] = []) => mutate(env, [...prefix, ...ledgerWriteStmts(env, w), ...maintenance], rev, extra);
-  const probe = await env.DB.prepare(`SELECT (${revSql}) AS rev, EXISTS(SELECT 1 ${activeCheckpoints}) AS active`).first<{ rev: number; active: number }>();
+  const probe = await env.DB.prepare(
+    `SELECT (${revSql}) AS rev, EXISTS(SELECT 1 ${activeCheckpoints}) AS active,
+    (SELECT value FROM sync_meta WHERE key='mode') AS mode`,
+  ).first<{ rev: number; active: number; mode: string }>();
   if (probe?.rev == null) throw new Error('Missing ledger revision');
-  if (!probe.active) return commit(expectedRev ?? (currentGuard() ? undefined : probe.rev));
-  const [receipts, ...snapshot] = await env.DB.batch([env.DB.prepare(`SELECT * ${activeCheckpoints}`), ...ledgerReadStmts(env).slice(0, 4)]);
+  const methodWrites = w.upserts.filter((u) => u.table === 'methods');
+  if (!probe.active && !(methodWrites.length && syncEnabled(probe.mode))) return commit(expectedRev ?? (currentGuard() ? undefined : probe.rev));
+  const [meta, receipts, ...snapshot] = await env.DB.batch([
+    env.DB.prepare("SELECT key,value FROM sync_meta WHERE key IN ('generation','mode')"),
+    env.DB.prepare(`SELECT * ${activeCheckpoints}`),
+    ...ledgerReadStmts(env).slice(0, 4),
+  ]);
+  const { generation, mode } = Object.fromEntries((meta.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
   const rows = ledgerRows(snapshot);
   const before = deriveState(rows);
   const after = editedState(rows, w);
@@ -501,15 +510,58 @@ async function commitEdit(
     group.set(r.command_id, r);
     groups.set(id, group);
   }
+  if (syncEnabled(mode)) for (const u of methodWrites) if (!groups.has(u.id)) groups.set(u.id, new Map());
   // A broken chain must not discard another wallet's valid checkpoints.
   for (const [id, group] of groups) {
     const records = [...group.values()];
-    const result = await evaluateCreditReconciliation(before, after, group, records[0].generation);
-    if (result.ok && !result.updatedReceipts.length && !result.clearedReceiptIds.length) continue;
+    const old = before.methods.find((m) => m.id === id);
+    const next = after.methods.find((m) => m.id === id);
+    let credit: KernelReceiptRecord | undefined;
+    let prior = before;
+    if (old && next?.balanceAsOf) {
+      const amount = verifyCredit(old, next, before, next.balanceAsOf);
+      if (amount !== undefined && Number.isFinite(amount) && amount > 0) {
+        const extension = await legacyCredit(before, group, generation, old, next, next.balanceAsOf, amount, new Date().toISOString());
+        if (extension.ok && extension.receipt && !extension.clearedReceiptIds.length) {
+          // Direct writes have no replay id. A later calibration may make the same payload valid again.
+          credit = { ...extension.receipt, command_id: 'legacy:' + crypto.randomUUID(), op_name: 'legacy_top_up' };
+          group.set(credit.command_id, credit);
+          for (const row of extension.updatedReceipts) group.set(row.command_id, row);
+          // A merge can also change the cash basis in this transaction.
+          prior = { ...before, methods: before.methods.map((m) => (m.id === id ? next : m)) };
+        }
+      }
+    }
+    if (!group.size) continue;
+    const result = await evaluateCreditReconciliation(prior, after, group, generation);
+    if (!credit && result.ok && !result.updatedReceipts.length && !result.clearedReceiptIds.length) continue;
     for (const row of records) guards.push(checkpointGuardStmt(env, row.command_id, row));
     if (!result.ok || result.clearedReceiptIds.length) {
       updates.push(clearMethodCheckpointsStmt(env, id));
       continue;
+    }
+    if (credit) {
+      guards.push(
+        env.DB.prepare("INSERT INTO write_cas(ok) SELECT 0 WHERE (SELECT value FROM sync_meta WHERE key='generation') IS NOT ?1").bind(generation),
+        checkpointGuardStmt(env, credit.command_id),
+      );
+      updates.push(
+        env.DB.prepare('INSERT INTO ledger_command_receipts(command_id,op_name,payload_hash,generation,checkpoint_json,applied_at) VALUES(?,?,?,?,?,?)').bind(
+          credit.command_id,
+          credit.op_name,
+          credit.payload_hash,
+          generation,
+          credit.checkpoint_json,
+          credit.applied_at,
+        ),
+      );
+      for (const row of records) {
+        const updated = group.get(row.command_id)!;
+        if (updated !== row)
+          updates.push(
+            env.DB.prepare('UPDATE ledger_command_receipts SET checkpoint_json=?1 WHERE command_id=?2').bind(updated.checkpoint_json, row.command_id),
+          );
+      }
     }
     for (const method of result.updatedMethods) {
       repriced = true;

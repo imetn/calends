@@ -26,7 +26,7 @@ import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
 import { loadState, rotateGenerationStmts } from './store.ts';
-import { effectiveTarget, expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
+import { deleteTargets, expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { forgetHostedSync, syncEnabled } from './sync-mode.ts';
 
@@ -122,6 +122,10 @@ const isStr = (v: unknown, max = 200): v is string => typeof v === 'string' && v
 
 /** 整请求校验（sync-design 3.5）：格式错误 400，协议或操作版本不认识 426，超量 413 */
 export function parseSyncRequest(body: unknown): SyncRequest {
+  return preflight(body).req;
+}
+
+function preflight(body: unknown) {
   const b = body as Record<string, unknown>;
   if (!b || typeof b !== 'object' || Array.isArray(b)) throw new SyncHttpError(400, 'invalid_request');
   if (!isInt(b.protocol, 1)) throw new SyncHttpError(400, 'invalid_request');
@@ -158,7 +162,7 @@ export function parseSyncRequest(body: unknown): SyncRequest {
     throw new SyncHttpError(400, 'invalid_atomic');
   }
   if (expanded.length > MAX_MUTATIONS) throw new SyncHttpError(413, 'too_many_mutations');
-  return {
+  const req: SyncRequest = {
     client,
     view: b.view as string | undefined,
     protocol: b.protocol,
@@ -171,6 +175,7 @@ export function parseSyncRequest(body: unknown): SyncRequest {
     ackedMid,
     mutations: muts as SyncRequest['mutations'],
   };
+  return { req, expanded };
 }
 
 const rejectionsStmt = (env: Env, installId: string, after: number) =>
@@ -181,6 +186,10 @@ const rejectionsStmt = (env: Env, installId: string, after: number) =>
 
 /** 第 2、3 步：读一致快照、判定资格、在内存行上执行。不写库 */
 export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPrincipal): Promise<Prepared> {
+  return prepareValidated(env, preflight(req), principal);
+}
+
+async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof preflight>, principal?: SyncPrincipal): Promise<Prepared> {
   const needLedger = req.mutations.length > 0 || SCHEMA_FIELDS.length > 0;
   const reads = [
     env.DB.prepare('SELECT key, value FROM sync_meta'),
@@ -234,13 +243,6 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
     const exec = new SyncExec(env, store, projection, gen);
     const batchInitialLast = last;
     const deletes = new Map<number, SyncOp[]>();
-    // Hosted callers can also invoke runSync directly. Keep malformed groups out of the whole transaction.
-    let expanded;
-    try {
-      expanded = expandSyncMutations(req.mutations);
-    } catch {
-      return { kind: 'error', status: 400, code: 'invalid_atomic' };
-    }
     for (const { mid, op } of expanded) {
       if (mid <= last || !isMethodDelete(op)) continue;
       const targets = deletes.get(mid) ?? [];
@@ -266,13 +268,10 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
           break;
         }
         // A rejected group cancels every deletion, including unexecuted children and groups aborted on a later pass.
-        const targets = deletes.get(m.mid)?.map((op) => {
-          const key = effectiveTarget(parseOpName(op.name)!.base, op, store);
-          return key?.startsWith('method/') ? key.slice(7) : '*';
-        });
+        const targets = () => (deletes.get(m.mid) ?? []).flatMap((op) => deleteTargets(op, store));
         const abort = abortedMids.get(m.mid);
         if (abort) {
-          if (targets) failedMethodDeletes.push({ deleteMid: m.mid, targets, code: abort.code });
+          if (deletes.has(m.mid)) failedMethodDeletes.push({ deleteMid: m.mid, targets: targets(), code: abort.code });
           fresh.push({ mid: m.mid, code: abort.code, detail: encodeRejectReason('cascade_aborted', 'method/' + abort.methodId) });
           if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: false, code: abort.code });
           last = m.mid;
@@ -284,7 +283,7 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
         if (!r.ok) {
           store.rollback(sp);
           fresh.push({ mid: m.mid, code: r.code, detail: r.detail });
-          if (targets) failedMethodDeletes.push({ deleteMid: m.mid, targets, code: r.code });
+          if (deletes.has(m.mid)) failedMethodDeletes.push({ deleteMid: m.mid, targets: r.failedDeleteTargets ?? targets(), code: r.code });
         } else {
           if (r.rotate) rotate = true;
           if (batchStart) {
@@ -307,7 +306,7 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
         if (abortedMids.has(mid)) continue;
         for (const failure of failedMethodDeletes) {
           if (mid >= failure.deleteMid) continue;
-          const methodId = ids.find((id) => failure.targets.includes('*') || failure.targets.includes(id));
+          const methodId = ids.find((id) => failure.targets.includes(id));
           if (!methodId) continue;
           abortedMids.set(mid, { code: failure.code, methodId });
           added = true;
@@ -461,11 +460,19 @@ const RETRIES = 3;
 
 /** POST /sync：prepare + commit，快照变了重算，最多 3 次，仍冲突 503 */
 export async function runSync(env: Env, req: SyncRequest, opts: SyncOptions = {}): Promise<{ status: number; body: Record<string, unknown> }> {
+  let validated;
+  try {
+    validated = preflight(req);
+  } catch (e) {
+    if (e instanceof SyncHttpError) return { status: e.status, body: { error: e.code, code: e.code } };
+    throw e;
+  }
+  req = validated.req;
   // 表结构迁移按库只做一次；一次性数据迁移（与 GET /api/state 同一路径）先落库，迁移写入正常涨序号（sync-design 5.4）
   await ensureMigrated(env);
   if (req.mutations.length) await loadState(env);
   for (let i = 0; i < RETRIES; i++) {
-    const p = await prepareSync(env, req, opts.principal);
+    const p = await prepareValidated(env, validated, opts.principal);
     if (p.kind === 'error') return { status: p.status, body: { error: p.code, code: p.code, ...(p.view ? { view: p.view } : {}) } };
     if (p.kind === 'mismatch') return { status: 200, body: { reqId: req.reqId, ledgerMismatch: true, ledgerId: p.ledgerId } };
     await opts.beforeCommit?.();

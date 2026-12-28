@@ -94,8 +94,16 @@ import type { Revision } from './store.ts';
 import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
 import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
-import { contentHash, parseCapabilities, parseRejectReason, SERVER_CAPABILITIES } from '../shared/sync-check.ts';
-import { ledgerHasUnsupportedFields, liftMergeWrite, inspectLedgerRequirements, checkWholeLedgerCapability } from '../shared/sync-projection.ts';
+import { liftMethodCascade } from '../shared/ledger-kernel.ts';
+import { unboundMethodsBetween, contentHash, parseCapabilities, parseRejectReason, SERVER_CAPABILITIES } from '../shared/sync-check.ts';
+import {
+  hasUnsupportedFields,
+  liftWrite,
+  ledgerHasUnsupportedFields,
+  liftMergeWrite,
+  inspectLedgerRequirements,
+  checkWholeLedgerCapability,
+} from '../shared/sync-projection.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { privateSettingsArg, SyncExec, type SyncOp } from './sync-ops.ts';
 import { syncEnabled } from './sync-mode.ts';
@@ -442,7 +450,9 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/rev' && method === 'GET') return json({ rev: await getRev(env) });
   if (path === '/api/state' && method === 'GET') return json(await loadState(env));
   if (method !== 'GET' && !dev && !sameOrigin(req)) return bad('forbidden', 403);
-  if (method === 'GET' || UNGUARDED.has(path)) return routes(req, env, path);
+  // The provider call must run once. saveFxChanges retries only the local write.
+  const pluginFx = method === 'POST' && /^\/api\/plugins\/[^/]+\/fx\/sync$/.test(path);
+  if (method === 'GET' || UNGUARDED.has(path) || pluginFx) return routes(req, env, path);
   // 读改写守卫（write-guard.ts）：别处抢先写入时整段重读重算一次，仍冲突返回 409
   const spare = req.clone() as Request;
   try {
@@ -476,6 +486,9 @@ async function withEntityConflict(fn: () => Promise<Response>): Promise<Response
     throw e;
   }
 }
+
+const webProjection = { view: 'ledger.v1', capabilities: SERVER_CAPABILITIES } as const;
+const lossy = () => json({ error: 'ledger_requires_newer_client', code: 'invalid', reason: 'lossy_write' }, 400);
 
 async function routes(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
@@ -698,15 +711,14 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       for (const raw of records) {
         const shapeError = perkError(raw) ?? resaleError(raw);
         if (shapeError) return bad(shapeError);
-        const prepared = prepareSubWrite(
-          workingSubs.find((s) => s.id === raw.id),
-          raw,
-          today,
-          { subscriptions: workingSubs, methods, fx },
-        );
+        const previous = workingSubs.find((s) => s.id === raw.id);
+        const prepared = prepareSubWrite(previous, raw, today, { subscriptions: workingSubs, methods, fx });
         if (prepared.error !== undefined) return bad(prepared.error);
-        preparedList.push(prepared.sub);
-        workingSubs = [...workingSubs.filter((s) => s.id !== raw.id), prepared.sub];
+        const lifted = liftWrite('sub/' + raw.id, previous, prepared.sub, webProjection);
+        if (!lifted.ok) return lossy();
+        const sub = lifted.doc as Subscription;
+        preparedList.push(sub);
+        workingSubs = [...workingSubs.filter((s) => s.id !== raw.id), sub];
       }
       const error = meterLinkError(subscriptions, workingSubs) ?? bundleLinkError(subscriptions, workingSubs);
       if (error) return bad(error);
@@ -745,7 +757,9 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         const today = todayIn((await getSettings(env)).timezone);
         const prepared = prepareSubWrite(previous, raw, today, { subscriptions, methods: await loadMethods(env), fx: await getFx(env) });
         if (prepared.error !== undefined) return bad(prepared.error);
-        const sub = prepared.sub;
+        const lifted = liftWrite('sub/' + raw.id, previous, prepared.sub, webProjection);
+        if (!lifted.ok) return lossy();
+        const sub = lifted.doc as Subscription;
         const extra = await pluginEntityStmts(env, sub.id, pluginEntities);
         if (extra instanceof Response) return extra;
         return withEntityConflict(async () => {
@@ -875,8 +889,10 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         const pm = patch ? applyFields(prev!, body) : (body as unknown as PaymentMethod);
         const error = methodError(await getFx(env), prev, pm);
         if (error) return bad(error);
-        const rev = await upsert(env, 'methods', id, pm, expectedRev);
-        return json(pm, 200, rev);
+        const lifted = liftWrite('method/' + id, prev, pm, webProjection);
+        if (!lifted.ok) return lossy();
+        const rev = await upsert(env, 'methods', id, lifted.doc, expectedRev);
+        return json(lifted.doc, 200, rev);
       });
     }
     // 删卡：与 MCP update_payment_method action=delete 同一套引用处理（订阅、阶段、单笔、拆分来源、默认支付方式）。
@@ -895,7 +911,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         } catch {
           return bad(t('server.invalidMethod'));
         }
-        const subscriptions = r.subscriptions;
+        const subscriptions = liftMethodCascade(st, targetId, r.subscriptions, webProjection);
+        if (!subscriptions) return lossy();
         const rev = await saveLedgerEdit(env, { settings: r.settings, subscriptions }, [targetId], [], expectedRev);
         return json({ ok: true, settings: r.settings, subscriptions }, 200, rev);
       });
@@ -1051,8 +1068,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         mergedMethods = [...methods];
       if (hasExplicitClient && mode === 'replace' && (ledgerHasUnsupportedFields(current, ctx) || ledgerHasUnsupportedFields(incoming, ctx)))
         return incompatible();
-      if (hasExplicitClient && mode === 'merge') {
-        const lossy = () => json({ error: 'ledger_requires_newer_client', code: 'invalid', reason: 'lossy_write' }, 400);
+      if (mode === 'merge') {
+        const lift = hasExplicitClient ? liftMergeWrite : liftWrite;
         const add = { methods: [] as PaymentMethod[], subscriptions: [] as Subscription[] };
         for (const [i, pm] of methods.entries()) {
           const old = existingMethods.find((m) => m.id === pm.id);
@@ -1060,7 +1077,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
             add.methods.push(pm);
             continue;
           }
-          const lifted = liftMergeWrite('method/' + pm.id, old, pm, ctx);
+          const lifted = lift('method/' + pm.id, old, pm, ctx);
           if (!lifted.ok) return lossy();
           mergedMethods[i] = lifted.doc as PaymentMethod;
         }
@@ -1070,11 +1087,23 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
             add.subscriptions.push(sub);
             continue;
           }
-          const lifted = liftMergeWrite('sub/' + sub.id, old, sub, ctx);
+          const lifted = lift('sub/' + sub.id, old, sub, ctx);
           if (!lifted.ok) return lossy();
           mergedSubs[i] = lifted.doc as Subscription;
+          if (hasExplicitClient && !client.protocol.includes('method.delete.v1')) {
+            for (const id of unboundMethodsBetween(old, mergedSubs[i])) {
+              if (
+                hasUnsupportedFields(
+                  'method/' + id,
+                  existingMethods.find((m) => m.id === id),
+                  ctx,
+                )
+              )
+                return lossy();
+            }
+          }
         }
-        if (ledgerHasUnsupportedFields(add, ctx)) return incompatible();
+        if (hasExplicitClient && ledgerHasUnsupportedFields(add, ctx)) return incompatible();
       }
       const imported = new Set(subs.map((s) => s.id));
       const afterSubs = [...(mode === 'merge' ? before.filter((s) => !imported.has(s.id)) : []), ...mergedSubs];

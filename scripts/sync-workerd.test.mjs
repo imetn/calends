@@ -529,3 +529,17 @@ test('D1 shares wallet receipts across HTTP and sync and rolls back atomic child
   const receipts = await db.prepare("SELECT command_id FROM ledger_command_receipts WHERE command_id LIKE 'workerd-%'").all();
   assert.deepEqual(receipts.results, [{ command_id: 'workerd-top' }]);
 });
+
+test('D1 upgrades the draft receipt table before pruning can use rowid', async () => {
+  const db = await mfA.getD1Database('DB2');
+  const schema = readFileSync(join(root, 'worker/migrations/0016_command_receipts.sql'), 'utf8').trim().replace(/;$/, ' WITHOUT ROWID');
+  await db.prepare(schema).run();
+  await db.prepare("INSERT INTO ledger_command_receipts VALUES ('fixture','top_up@1','hash','gen','{}','2026-01-01')").run();
+  const migrated = await call(mfA, '/__probe/migrate?db=2');
+  assert.equal(migrated.status, 200, JSON.stringify(migrated.body));
+  assert.deepEqual(await db.prepare('SELECT rowid AS seq,command_id,checkpoint_json FROM ledger_command_receipts').first(), {
+    seq: 1,
+    command_id: 'fixture',
+    checkpoint_json: '{}',
+  });
+});

@@ -1,3 +1,4 @@
+import { methodEditConflict, withoutTopUp } from '../ledger-writes.ts';
 import { missingMethods } from '../../../shared/payment-methods.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { formatTotal, sumTotals, totalNote } from '../../../shared/fx-total.ts';
@@ -552,30 +553,37 @@ const dueTodayOf = (m: PaymentMethod, balance: number, state: AppState, today: s
 
 function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current: number; today: string; onClose: () => void }) {
   const state = getState();
-  const [mode, setMode] = useState<'add' | 'set'>(m.balance == null || !Number.isFinite(current) ? 'set' : 'add');
+  const live = state.methods.find((x) => x.id === m.id) ?? m;
+  const liveCurrent = runwayFor(live, state, today)?.current ?? current;
+  // Render the card labels and estimate from the same snapshot as the command.
+  m = live;
+  current = liveCurrent;
+  const [mode, setMode] = useState<'add' | 'set'>(live.balance == null || !Number.isFinite(liveCurrent) ? 'set' : 'add');
   const [val, setVal] = useState('');
   const [date, setDate] = useState(today);
   const [cost, setCost] = useState('');
   const [costCcy, setCostCcy] = useState(state.settings.baseCurrency);
   const [note, setNote] = useState('');
-  const [expires, setExpires] = useState(liveExpiry(m, today));
+  // Follow the preview until the user explicitly edits or clears the expiry.
+  const [expiryEdit, setExpires] = useState<string | undefined | null>(null);
+  const expires = expiryEdit === null ? liveExpiry(live, today) : expiryEdit;
   const n = Number(val);
-  const next = mode === 'add' ? current + (n || 0) : n || 0;
-  const tops = (m.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
+  const next = mode === 'add' ? liveCurrent + (n || 0) : n || 0;
+  const tops = (live.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
   const saved = Math.round(next * 100) / 100;
   // 汇率缺失时 next 是 NaN，不能预览也不能保存（存下去就成了空余额）
   const balanceNote =
     val && Number.isFinite(saved)
       ? calibrationNote(
-          runwayFor({ ...m, balance: saved, balanceAsOf: today, balanceExpires: expires }, state, today),
-          m,
+          runwayFor({ ...live, balance: saved, balanceAsOf: today, balanceExpires: expires }, state, today),
+          live,
           today,
-          mode === 'set' ? dueTodayOf(m, saved, state, today) : undefined,
+          mode === 'set' ? dueTodayOf(live, saved, state, today) : undefined,
         )
       : undefined;
   // 实际成本折算：每 1 单位账户币种花了多少（成本币种），对比当天市价
   const rateOf = (tp: TopUp) => (tp.cost != null && tp.amount ? tp.cost / tp.amount : undefined);
-  const market = (tp: TopUp) => toBaseAt(state, 1, m.currency, tp.date, tp.costCurrency ?? state.settings.baseCurrency);
+  const market = (tp: TopUp) => toBaseAt(state, 1, live.currency, tp.date, tp.costCurrency ?? state.settings.baseCurrency);
   const save = () =>
     run(
       async () => {
@@ -583,12 +591,16 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
           mode === 'add' && n > 0
             ? { date, amount: n, cost: cost === '' ? undefined : Number(cost), costCurrency: cost === '' ? undefined : costCcy, note: note.trim() || undefined }
             : undefined;
-        await saveMethod(m, { balance: saved, date: today, expires, top });
+        await saveMethod(live, { balance: saved, date: today, expires, top, basisState: state });
         onClose();
       },
       mode === 'add' ? t('wallet.topup.toastAdd') : t('wallet.topup.toastSet'),
     );
-  const removeTop = (tp: TopUp) => run(() => saveMethod({ ...m, topUps: (m.topUps ?? []).filter((x) => x !== tp) }), t('wallet.topup.removed'));
+  const removeTop = (tp: TopUp) =>
+    run(async () => {
+      const latest = getState().methods.find((x) => x.id === m.id);
+      await saveMethod(withoutTopUp(latest, tp), undefined, { base: latest });
+    }, t('wallet.topup.removed'));
   return (
     <Sheet
       narrow
@@ -826,15 +838,10 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
             onClick={() =>
               run(async () => {
                 const edited = { ...f, name: f.name.trim() };
-                await saveMethod(
-                  isNew
-                    ? edited
-                    : mergeEdits(
-                        m,
-                        edited,
-                        getState().methods.find((x) => x.id === m.id),
-                      ),
-                );
+                const latest = getState().methods.find((x) => x.id === m.id);
+                const conflict = !isNew && latest && methodEditConflict(m, edited, latest);
+                const next = isNew || conflict ? edited : mergeEdits(m, edited, latest);
+                await saveMethod(next, undefined, { base: isNew ? null : conflict ? m : latest });
                 onClose();
               }, t('wallet.editor.saved'))
             }

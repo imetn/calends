@@ -1616,7 +1616,49 @@ function paymentCharge(s: Subscription, p: Payment, date: string, amount: number
   };
 }
 
-/** 每笔缴费分到各期（及余额）的那几份，卡上实扣与各资金来源按金额比例分，最后一份拿零头，合计与原笔一致 */
+// Allocate each period from the remaining column budgets. Floor exact quotas,
+// then award the spare cents by remainder, preferring the larger source on ties.
+function fundingShares(p: Payment, list: { amount: number }[]) {
+  const sources = p.funding;
+  if (!sources?.length) return;
+  if (list.length === 1) return [sources];
+  const sign = Math.sign(p.amount);
+  const units = (v: number) => Math.round(v * 100) * sign;
+  const remaining = sources.map((f) => units(f.amount));
+  const rows = list.map((x) => units(x.amount));
+  let total = remaining.reduce((a, b) => a + b, 0);
+  // Legacy fractions below one cent can make the rounded margins incompatible.
+  if (![...rows, ...remaining, total].every((x) => Number.isSafeInteger(x) && x >= 0) || rows.reduce((a, b) => a + b, 0) !== total) {
+    let paid = 0;
+    const used = sources.map(() => 0);
+    return list.map((x, i) => {
+      paid = cents(paid + x.amount);
+      return sources.map((f, k) => {
+        const next = i === list.length - 1 ? f.amount : cents((f.amount * paid) / p.amount);
+        const amount = cents(next - used[k]);
+        used[k] = next;
+        return { ...f, amount };
+      });
+    });
+  }
+  return rows.map((row) => {
+    const divisor = BigInt(total || 1);
+    const quotas = remaining.map((n, k) => {
+      const product = BigInt(n) * BigInt(row);
+      return { k, amount: Number(product / divisor), remainder: Number(product % divisor) };
+    });
+    const spare = row - quotas.reduce((sum, q) => sum + q.amount, 0);
+    const ranked = [...quotas].sort((a, b) => b.remainder - a.remainder || remaining[b.k] - remaining[a.k]);
+    for (let i = 0; i < spare; i++) ranked[i].amount++;
+    total -= row;
+    return quotas.map(({ k, amount }) => {
+      remaining[k] -= amount;
+      return { ...sources[k], amount: amount ? (sign * amount) / 100 : 0 };
+    });
+  });
+}
+
+/** 卡上实扣按累计比例分，资金来源还须同时满足每期与每个来源的金额。 */
 function paymentShares({ bills, credit, pending }: Settlement): Map<object, Partial<Charge>> {
   const parts = new Map<Payment, Array<{ key: object; amount: number }>>();
   const add = (p: Payment, key: object, amount: number) => {
@@ -1631,7 +1673,7 @@ function paymentShares({ bills, credit, pending }: Settlement): Map<object, Part
   for (const [p, list] of parts) {
     let settledDone = 0;
     let amountDone = 0;
-    const fundingDone = (p.funding ?? []).map(() => 0);
+    const funding = fundingShares(p, list);
     list.forEach((x, i) => {
       const last = i === list.length - 1;
       amountDone = cents(amountDone + x.amount);
@@ -1643,13 +1685,7 @@ function paymentShares({ bills, credit, pending }: Settlement): Map<object, Part
         settledDone = next;
         share.settled = { amount, currency: p.settled.currency };
       }
-      if (p.funding?.length)
-        share.funding = p.funding.map((f, k) => {
-          const next = last ? f.amount : cents(f.amount * cumRatio);
-          const amount = cents(next - fundingDone[k]);
-          fundingDone[k] = next;
-          return { ...f, amount };
-        });
+      if (funding) share.funding = funding[i];
       out.set(x.key, share);
     });
   }
@@ -2752,6 +2788,7 @@ export const FALLBACK_FX: FxTable = {
 };
 
 export function convert(amount: number, from: string, to: string, fx: FxTable): number {
+  if (amount === 0) return 0;
   if (from === to) return amount;
   const a = fx.rates[from] ?? FALLBACK_FX.rates[from];
   const b = fx.rates[to] ?? FALLBACK_FX.rates[to];
@@ -2973,7 +3010,7 @@ export function walletCashRows(method: PaymentMethod, state: AppState, today: st
   const charges = phases
     .flatMap((s) => cashChargesBetween(s, addDays(asOf, 1), horizon, today))
     .map((c) => ({ c, share: share(c) }))
-    .filter((x) => x.share > 0)
+    .filter((x) => x.share > 0 && x.c.kind !== 'failed')
     .sort((a, b) => a.c.date.localeCompare(b.c.date));
   // 代付各期记过的卡上实扣
   const proxyCharges = new Map(
@@ -3023,7 +3060,7 @@ export function runwayFor(method: PaymentMethod, state: AppState, today: string,
   for (const { c, share } of charges) {
     if (expires && c.date > expires) expire();
     const entry = !c.kind ? proxyCharges.get(c.sub.id)?.get(c.date) : undefined;
-    const settled = c.kind === 'failed' ? undefined : entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : c.settled;
+    const settled = entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : c.settled;
     const amt = chargeBaseOrNaN(state, { ...c, settled }, method.currency) * share;
     // 缺汇率的扣款照样扣：余额从这里起不可知（NaN），而不是假装没扣
     if (!Number.isFinite(amt)) incomplete = true;

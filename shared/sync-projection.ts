@@ -149,8 +149,12 @@ function baseline(key: string, ctx: ProjectionContext) {
     V1_BASELINE_FIELDS[entity].includes(field) || policy.some((d) => d.collection === path && d.field === field);
   const childPath = (path: string | undefined, field: string) => (path ? path + '.' + field : field);
 
+  function unsupportedValues(doc: Doc) {
+    return doc.values !== undefined && (!record(doc.values) || Object.values(doc.values).some((v) => typeof v !== 'number' || !Number.isFinite(v)));
+  }
   function unknown(doc: Doc, entity: Entity = root, path?: string, includeHidden = false): boolean {
     return (
+      (entity === 'Reading' && unsupportedValues(doc)) ||
       Object.keys(doc).some((k) => !known(entity, path, k) || (includeHidden && !visible(path, k))) ||
       Object.entries({ ...collections[entity], ...subObjects[entity] }).some(([k, child]) =>
         children(doc, k).some((row) => unknown(row, child, childPath(path, k), includeHidden)),
@@ -172,6 +176,7 @@ function baseline(key: string, ctx: ProjectionContext) {
 
   // Match within the same parent. Never move a protected value between phases or members.
   function preserve(old: Doc, next: Doc, entity: Entity = root, path?: string): boolean {
+    if (entity === 'Reading' && unsupportedValues(old) && canonicalJson(old.values) !== canonicalJson(next.values)) return false;
     for (const k of Object.keys(old)) {
       if (!known(entity, path, k) || !visible(path, k)) Object.defineProperty(next, k, { value: old[k], enumerable: true, writable: true, configurable: true });
     }

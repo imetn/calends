@@ -223,3 +223,14 @@ test('same-day proxy charge overrides only normal cash, preserving the refund an
   assert.equal(basis.charges.find((r) => r.kind === 'refund').proxy, undefined);
   assert.equal(basis.charges.find((r) => !r.kind).proxy.amount, 12);
 });
+
+test('verified legacy credits count duplicate slips once and require the original cash basis', async () => {
+  const { verifyCredit } = await import('./ledger-kernel.ts');
+  const slip = { date, amount: 20 };
+  const old = { ...wallet, topUps: [slip] };
+  const next = { ...old, balance: 110, balanceAsOf: date, topUps: [slip, { ...slip }] };
+  assert.equal(verifyCredit(old, next, state, date), 20);
+  assert.ok(Number.isNaN(verifyCredit(old, next, { ...state, subscriptions: [] }, date)));
+  assert.equal(verifyCredit(old, { ...next, topUps: [] }, state, date), undefined);
+  assert.ok(Number.isNaN(verifyCredit(old, { ...next, currency: 'EUR' }, state, date)));
+});

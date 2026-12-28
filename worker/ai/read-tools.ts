@@ -564,10 +564,8 @@ export const spending_stats: Tool = {
       if (ids && !ids.has(c.sub.id)) continue;
       const sub = st.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub;
       // 缺汇率为 NaN：标为不完整而不是算进 0
-      const v =
-        c.kind === 'failed' || (c.amount === 0 && (!c.settled || c.settled.amount === 0))
-          ? 0
-          : chargeBaseOrNaN(st, c, out) * (scope === 'mine' ? myShareFactor(c.sub, c.date) : 1);
+      const factor = scope === 'mine' ? myShareFactor(c.sub, c.date) : 1;
+      const v = factor === 0 ? 0 : chargeBaseOrNaN(st, c, out) * factor;
       const ccy = chargeCcy(c);
       if (by === 'method') {
         for (const x of resolveChargeFunding(st, c, { currency: out, scope: scope === 'mine' ? 'mine' : 'gross' })) {
@@ -587,7 +585,7 @@ export const spending_stats: Tool = {
           sub,
           st.methods.find((y) => y.id === chargeMethodId(c)),
         );
-        add(key, label, v, ccy, (c.settled && !c.projected ? c.settled.amount : c.amount) * (scope === 'mine' ? myShareFactor(c.sub, c.date) : 1));
+        add(key, label, v, ccy, (c.settled && !c.projected ? c.settled.amount : c.amount) * factor);
       }
       total += v;
     }

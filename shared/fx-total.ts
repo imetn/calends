@@ -29,9 +29,11 @@ export function sumTotals(rows: readonly FxTotal[]): FxTotal {
   return out;
 }
 export function scaleTotal(total: FxTotal, factor: number): FxTotal {
+  if (factor === 0) return emptyTotal();
   return { ...total, value: total.value * factor, unconverted: Object.fromEntries(Object.entries(total.unconverted).map(([c, v]) => [c, v * factor])) };
 }
 export function convertedTotal(state: AppState, amount: number, currency: string, date?: string, to = state.settings.baseCurrency): FxTotal {
+  if (amount === 0) return emptyTotal();
   return amountTotal(amount, currency, toBaseOrNaN(state, amount, currency, date, to));
 }
 type Cash = {
@@ -47,6 +49,7 @@ export function chargeTotal(state: AppState, c: Cash, to = state.settings.baseCu
   if (c.kind === 'failed') return emptyTotal();
   if (c.valuationParts?.length) return sumTotals(c.valuationParts.map((part) => chargeTotal(state, part, to)));
   const original = c.settled && !c.projected ? c.settled : c;
+  if (original.amount === 0) return emptyTotal();
   return amountTotal(original.amount, original.currency, chargeBaseOrNaN(state, c, to));
 }
 export const chargesTotal = (state: AppState, rows: readonly Cash[], to = state.settings.baseCurrency) => sumTotals(rows.map((c) => chargeTotal(state, c, to)));

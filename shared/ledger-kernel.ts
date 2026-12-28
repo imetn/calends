@@ -82,6 +82,36 @@ export function creditedBalance(cur: PaymentMethod, st: AppState, date: string, 
   return current == null ? NaN : round(current + amount);
 }
 
+export function verifyCredit(old: PaymentMethod, next: PaymentMethod, st: AppState, date: string): number | undefined {
+  if (!day(date) || old.balance == null || (old.balance === next.balance && old.balanceAsOf === next.balanceAsOf)) return;
+  // Compare occurrences in the same projection. A changed history item cannot also explain net growth.
+  const remaining = new Map<string, number>();
+  for (const row of old.topUps ?? []) {
+    const key = canonicalJson(row);
+    remaining.set(key, (remaining.get(key) ?? 0) + 1);
+  }
+  const added = (next.topUps ?? []).filter((row) => {
+    const key = canonicalJson(row);
+    const count = remaining.get(key);
+    if (!count) return true;
+    if (count === 1) remaining.delete(key);
+    else remaining.set(key, count - 1);
+    return false;
+  });
+  if (remaining.size) return (next.topUps?.length ?? 0) > (old.topUps?.length ?? 0) ? NaN : undefined;
+  if (!added.length) return;
+  if (
+    next.currency !== old.currency ||
+    next.balanceAsOf !== date ||
+    (old.balanceAsOf && old.balanceAsOf > date) ||
+    !Number.isFinite(next.balance) ||
+    added.some((x) => !x || !Number.isFinite(x.amount) || x.amount <= 0 || !day(x.date) || x.date > date)
+  )
+    return NaN;
+  const amount = added.reduce((sum, x) => sum + x.amount, 0);
+  return Math.abs(creditedBalance(old, st, date, amount) - next.balance!) <= 0.005 ? amount : NaN;
+}
+
 function validTop(t: TopUp) {
   return (
     t &&

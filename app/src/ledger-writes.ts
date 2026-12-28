@@ -1,4 +1,4 @@
-import { balanceAnchorHash, balanceBasisHash, contentHash } from '../../shared/sync-check.ts';
+import { balanceAnchorHash, balanceBasisHash, canonicalJson, contentHash } from '../../shared/sync-check.ts';
 import { uid } from '../../shared/billing.ts';
 import type { TopUp, AppState, PaymentMethod, Person, Settings, Subscription } from '../../shared/types.ts';
 import { mergePeople, syncPerson } from '../../shared/people.ts';
@@ -8,6 +8,28 @@ import { renameInSubs, type Category } from '../../shared/categories.ts';
 import { t } from '../../shared/i18n.ts';
 import { orphanFiles } from '../../shared/files.ts';
 import { writePref } from './prefs.ts';
+
+export function withoutTopUp(latest: PaymentMethod | undefined, tp: TopUp) {
+  if (!latest) throw new Error(t('ui.error.deletedElsewhere'));
+  const nextTops = [...(latest.topUps ?? [])];
+  let index = nextTops.indexOf(tp);
+  if (index < 0) index = nextTops.findIndex((x) => canonicalJson(x) === canonicalJson(tp));
+  if (index < 0) throw new Error(t('mcp.error.staleRecord'));
+  nextTops.splice(index, 1);
+  return { ...latest, topUps: nextTops };
+}
+
+export function methodEditConflict(m: PaymentMethod, edited: PaymentMethod, latest: PaymentMethod) {
+  const keys = new Set([...Object.keys(m), ...Object.keys(edited)] as (keyof PaymentMethod)[]);
+  for (const k of keys) {
+    const original = canonicalJson(m[k]);
+    const draft = canonicalJson(edited[k]);
+    if (original === draft) continue;
+    const current = canonicalJson(latest[k]);
+    if (original !== current && draft !== current) return true;
+  }
+  return false;
+}
 
 export function createLedgerWrites(
   core: Pick<typeof import('./store.ts'), 'api' | 'getState' | 'syncFx' | 'write' | 'patchState' | 'replaceSyncedState' | 'isLedger' | 'upsertById'>,
@@ -141,9 +163,9 @@ export function createLedgerWrites(
     );
   }
 
-  type BalanceEdit = { balance: number; date: string; expires?: string; top?: TopUp };
+  type BalanceEdit = { balance: number; date: string; expires?: string; top?: TopUp; basisState?: AppState };
   function balanceCommand(m: PaymentMethod, edit: BalanceEdit, path: string, args: Record<string, unknown>) {
-    const state = getState();
+    const state = edit.basisState ?? getState();
     const commandId = crypto.randomUUID?.() ?? uid() + uid();
     const local = {
       ...m,
@@ -165,9 +187,9 @@ export function createLedgerWrites(
   const topUpMethod = (m: PaymentMethod, edit: BalanceEdit) =>
     balanceCommand(m, edit, 'top-up', { mode: m.balance == null ? 'initialize' : 'credit', topUp: edit.top });
   const calibrateMethod = (m: PaymentMethod, edit: BalanceEdit) => balanceCommand(m, edit, 'calibrate', { balance: edit.balance, balanceAsOf: edit.date });
-  function saveMethod(m: PaymentMethod, edit?: BalanceEdit) {
+  function saveMethod(m: PaymentMethod, edit?: BalanceEdit, opts?: { base?: PaymentMethod | null }) {
     if (edit) return edit.top ? topUpMethod(m, edit) : calibrateMethod(m, edit);
-    const prev = getState().methods.find((x) => x.id === m.id);
+    const prev = opts && 'base' in opts ? opts.base : getState().methods.find((x) => x.id === m.id);
     return write(
       (s) => ({ ...s, methods: upsertById(s.methods, m) }),
       async () => {

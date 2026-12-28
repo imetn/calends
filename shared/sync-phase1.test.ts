@@ -1000,7 +1000,6 @@ for (const [label, ops, mid] of [
     ],
     2,
   ],
-  ['unresolved method', [unbind(), { name: 'update_payment_method@1', args: { action: 'delete', method: 'missing' } }], 1],
   ['subscription deletion', [{ name: 'delete_subscription@1', args: { subscription: 'Fee' } }, staleDelete], 1],
   [
     'modern delete',
@@ -1541,4 +1540,257 @@ test('FX source rollback and insert-only conflicts keep the winning day and its 
   assert.deepEqual(await f.push(latePayment), []);
   assert.equal((await f.method()).balance, 85);
   assert.deepEqual(await counts(f.env), { total: 1, chains: 1 });
+});
+
+test('direct MCP top-up continues the current chain, including the first credit on a sync ledger', async () => {
+  const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
+  for (const first of [true, false]) {
+    const f = await fixture(wallet, [sub]);
+    if (first) assert.deepEqual(await f.push(await f.top()), []);
+    await paymentMethodTool.run({ method: 'w', top_up: { date, amount: 20 } }, mcpCtx(f.env));
+    assert.equal((await f.method()).balance, first ? 130 : 110);
+    const row = await f.env.DB.prepare("SELECT checkpoint_json FROM ledger_command_receipts WHERE op_name='legacy_top_up'").first('checkpoint_json');
+    assert.equal(JSON.parse(row).parent, first ? 'credit' : undefined);
+    assert.deepEqual(await f.push(latePayment), []);
+    assert.equal((await f.method()).balance, first ? 105 : 85);
+    assert.equal((await counts(f.env)).chains, first ? 2 : 1);
+  }
+});
+
+test('intent targets agree with resolved method, subscription and key-value records', async () => {
+  const f = await fixture(wallet, [sub, unrelated]);
+  await upsert(f.env, 'methods', 'n', other);
+  const initial = await f.state();
+  for (const op of [
+    { name: 'update_payment_method@1', target: 'method/n', args: { method: 'w', top_up: { date, amount: 20 } } },
+    { name: 'update_payment_method@1', target: 'method/n', args: { method: 'Wall', name: 'Edited' } },
+    { ...latePayment, target: 'sub/other' },
+    { name: 'update_settings@1', target: 'kv/people', args: { set: { notifyHour: 6 } } },
+    { name: 'save_category@1', target: 'kv/people', args: { name: 'Home', action: 'rename', new_name: 'Other' } },
+    { name: 'save_person@1', target: 'kv/settings', args: { person: 'p', set: { name: 'Other' } } },
+  ]) {
+    assert.equal((await f.push(op))[0]?.code, 'invalid', op.name);
+    assert.deepEqual(await f.state(), initial);
+  }
+  assert.deepEqual(await f.push({ name: 'update_payment_method@1', target, args: { method: 'Wall', top_up: { date, amount: 20 } } }), []);
+  assert.equal((await f.method()).balance, 110);
+});
+
+const namedDelete = (method: string) => ({ name: 'update_payment_method@1', args: { action: 'delete', method, migrate_to: 'missing' } });
+test('a missing or ambiguous delete target cannot roll back unrelated unbindings', async () => {
+  for (const name of ['missing', 'Wallet']) {
+    const f = await fixture(wallet, [sub]);
+    if (name === 'Wallet') await upsert(f.env, 'methods', 'n', { ...other, name });
+    const rejected = await batch(f, [unbind(), namedDelete(name)]);
+    assert.deepEqual(
+      rejected.map((r) => r.mid),
+      [2],
+    );
+    assert.equal((await f.state()).subscriptions[0].methodId, undefined);
+  }
+});
+
+test('atomic failures track renamed, executed and pending deletes at the correct savepoint', async () => {
+  const renamed = [
+    { name: 'patch@1', target: 'method/n', fields: { name: { from: 'Other', to: 'Extra' } } },
+    { name: 'patch@1', target, fields: { name: { from: 'Wallet', to: 'Other' } } },
+  ];
+  for (const [children, index] of [
+    [[...renamed, namedDelete('Other')], 2],
+    [[staleDelete, namedDelete('missing')], 0],
+    [[...renamed, { name: 'delete@1', target, clear: true }, namedDelete('missing')], 3],
+    [[...renamed, namedDelete('missing'), namedDelete('Other')], 2],
+  ] as const) {
+    const f = await fixture(wallet, [sub, { ...sub, id: 'b', methodId: 'n' }]);
+    await upsert(f.env, 'methods', 'n', other);
+    const failures = await batch(f, [unbind(), unbind('b', 'n'), atomic([...children])]);
+    assert.deepEqual(
+      failures.map((r) => [r.mid, r.reason]),
+      [
+        [1, 'cascade_aborted'],
+        [3, 'atomic_child_failed'],
+      ],
+    );
+    assert.equal(failures[0].detail, target);
+    assert.equal(failures[1].failedIndex, index);
+    const st = await f.state();
+    assert.deepEqual(
+      st.subscriptions.map((s) => s.methodId),
+      ['w', undefined],
+    );
+    assert.deepEqual(st.methods.map((m) => m.name).sort(), ['Other', 'Wallet']);
+  }
+});
+
+test('Web and MCP cannot collapse another protected funding source when deleting a co-payer', async () => {
+  const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
+  const f = await legacyLedger();
+  const before = await f.state();
+  const api = await webApi(f.env);
+  for (const query of ['clear=1', 'into=m']) {
+    const res = await api('DELETE', 'methods/n?' + query);
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).reason, 'lossy_write');
+  }
+  await assert.rejects(paymentMethodTool.run({ action: 'delete', method: 'n', migrate_to: 'm' }, mcpCtx(f.env)), /lossy_write/);
+  assert.deepEqual(await f.state(), before);
+});
+
+test('PUT, batch and clientless merge lift nested unknown fields and reject lost identities', async () => {
+  const top = { date, amount: 1 };
+  const method = { ...wallet, topUps: [top] };
+  const simple = { ...sub, transfers: [{ kind: 'buy' as const, date, amount: 2, currency: 'USD' }], perks: [{ id: 'p', name: 'Benefit' }] };
+  const rich = { ...simple, transfers: [{ ...simple.transfers[0], futureX: 42 }], perks: [{ ...simple.perks[0], futureY: 43 }] };
+  const f = await fixture({ ...method, topUps: [{ ...top, futureId: 'keep' }] }, [rich]);
+  const api = await webApi(f.env);
+  for (const [verb, path, data] of [
+    ['PUT', 'methods/w', { ...method, name: 'Card' }],
+    ['PUT', 'subscriptions/s', { ...simple, name: 'Edited' }],
+    ['POST', 'subscriptions/batch', { subscriptions: [{ ...simple, name: 'Batch' }] }],
+    ['POST', 'import', { mode: 'merge', subscriptions: [simple], methods: [method] }],
+  ] as const) {
+    const res = await api(verb, path, data);
+    assert.equal(res.status, 200, await res.clone().text());
+    const st = await f.state();
+    assert.equal(st.methods[0].topUps![0].futureId, 'keep');
+    assert.deepEqual(st.subscriptions[0].transfers, rich.transfers);
+    assert.deepEqual(st.subscriptions[0].perks, rich.perks);
+  }
+  for (const [verb, path, data] of [
+    ['PUT', 'methods/w', wallet],
+    ['PUT', 'subscriptions/s', sub],
+    ['POST', 'subscriptions/batch', { subscriptions: [sub] }],
+  ] as const) {
+    const res = await api(verb, path, data);
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).reason, 'lossy_write');
+  }
+});
+
+test('cleaning perks, nested cycles and resales retains own extension properties safely', async () => {
+  const { cleanPerks, cleanResales } = await import('./perks.ts');
+  const ext = JSON.parse('{"future":2,"__proto__":{"unsafe":true}}');
+  const cycle = { unit: 'month', every: 1, ...ext };
+  const perk = { id: 'p', name: ' Benefit ', cycle, ...ext };
+  const resale = { id: 'r', item: ' Sale ', amount: 3, date, currency: 'usd', ...ext };
+  const p = cleanPerks([perk])![0];
+  const r = cleanResales([resale])![0];
+  assert.equal(p.name, 'Benefit');
+  assert.equal(r.currency, 'USD');
+  for (const value of [p, p.cycle!, r]) {
+    assert.equal(Object.getPrototypeOf(value), Object.prototype);
+    assert.equal(Object.hasOwn(value, '__proto__'), true);
+    assert.equal(value.future, 2);
+  }
+});
+
+test('reading values require finite numeric meter values and guard their identity', () => {
+  const reading = (values: unknown) => ({ ...sub, readings: [{ id: 'r', date, values }] });
+  assert.equal(hasUnsupportedFields('sub/s', reading({ a: 0 }), ctx), false);
+  for (const values of [null, [], { a: { future: 1 } }, { a: '1' }, { a: NaN }, { a: Infinity }]) {
+    assert.equal(hasUnsupportedFields('sub/s', reading(values), ctx), true);
+    assert.equal(liftWrite('sub/s', reading(values), reading({ a: 1 }), ctx).ok, false);
+  }
+});
+
+test('explicit legacy merge cannot drop default or implicit payment references to a protected card', async () => {
+  const protectedSub = { ...sub, payments: [{ date: sub.start, amount: 10 }] };
+  const f = await fixture({ ...wallet, future: true }, [protectedSub]);
+  const api = await webApi(f.env);
+  for (const next of [
+    { ...protectedSub, methodId: undefined },
+    { ...protectedSub, payments: [] },
+  ]) {
+    const res = await api('POST', 'import', { mode: 'merge', client: {}, subscriptions: [next] });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).reason, 'lossy_write');
+    assert.deepEqual((await f.state()).subscriptions, [protectedSub]);
+  }
+});
+
+test('hosted and HTTP preflight reject the whole request before touching storage', async () => {
+  const noop = { name: 'noop@1' };
+  const sparse = [noop];
+  sparse.length = 2;
+  const ops = (n: number) => Array.from({ length: n }, () => noop);
+  const mutations = (...seq: SyncOp[]) => seq.map((op, i) => ({ mid: i + 1, op: { at, ...op } }));
+  const req = parseSyncRequest({ ...base, ledgerId: 'ledger', drEpoch: 'epoch' });
+  const { prepareSync } = await import('../worker/sync.ts');
+  const env = {
+    get DB() {
+      throw new Error('preflight accessed the ledger');
+    },
+  } as Env;
+  for (const [patch, status, code] of [
+    [{ protocol: 2 }, 426, 'server_too_old'],
+    [{ mutations: mutations(...ops(301)) }, 413, 'too_many_mutations'],
+    [{ mutations: mutations(unbind(), atomic(ops(300))) }, 413, 'too_many_mutations'],
+    [{ mutations: mutations(unbind(), { name: 'import_ledger@1' }) }, 400, 'invalid_request'],
+    [{ mutations: mutations(unbind(), { name: 'patch@2' }) }, 426, 'op_version'],
+    [{ mutations: mutations(unbind(), atomic(sparse)) }, 400, 'invalid_atomic'],
+    [{ mutations: [...mutations(noop), ...mutations(noop)] }, 400, 'invalid_request'],
+    [{ client: { protocol: 'bad' } }, 400, 'invalid_capabilities'],
+    ...[{ installId: '' }, { ledgerId: 2 }, { drEpoch: {} }, { ackedMid: -1 }, { view: [] }, { cookie: { gen: 'v', seq: -1 } }].map(
+      (p) => [p, 400, 'invalid_request'] as const,
+    ),
+  ] as const) {
+    const input = { ...req, ...patch };
+    assert.throws(() => parseSyncRequest(input), { status, code });
+    await assert.rejects(prepareSync(env, input), { status, code });
+    assert.deepEqual(await runSync(env, input), { status, body: { code, error: code } });
+  }
+});
+
+test('draft 0016 without rowid rebuilds in timestamp order and survives token revocation', async () => {
+  const env = { DB: openD1(':memory:') } as Env;
+  await ensureMigrated(env);
+  const { item } = await createSyncToken(env, 'Draft');
+  const schema = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE name='ledger_command_receipts'").first('sql');
+  await env.DB.batch([
+    env.DB.prepare('DROP TABLE ledger_command_receipts'),
+    env.DB.prepare(schema + ' WITHOUT ROWID'),
+    ...Array.from({ length: 202 }, (_, i) =>
+      env.DB.prepare('INSERT INTO ledger_command_receipts VALUES (?,?,?,?,?,?)').bind(
+        'id-' + (300 - i),
+        'top_up@1',
+        'h' + i,
+        'gen',
+        '{"methodId":"w"}',
+        new Date(1000 * i).toISOString(),
+      ),
+    ),
+  ]);
+  const rows = () => env.DB.prepare('SELECT * FROM ledger_command_receipts ORDER BY applied_at').all();
+  const original = await rows();
+  const cold = { DB: { ...env.DB } } as Env;
+  await ensureMigrated(cold);
+  assert.deepEqual((await cold.DB.prepare('SELECT * FROM ledger_command_receipts ORDER BY rowid').all()).results, original.results);
+  await revokeSyncToken(cold, item.id);
+  assert.deepEqual(
+    (await rows()).results,
+    original.results.slice(2).map((r) => ({ ...r, checkpoint_json: null })),
+  );
+});
+
+test('MCP credit retries a receipt-only calibration race without duplicating the slip', async (t) => {
+  const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
+  const { withWriteGuard } = await import('../worker/write-guard.ts');
+  const f = await fixture(wallet, [sub]);
+  assert.deepEqual(await f.push(await f.top()), []);
+  const batch = f.env.DB.batch.bind(f.env.DB);
+  let attempts = 0;
+  t.mock.method(f.env.DB, 'batch', async (stmts: { sql: string }[]) => {
+    if (stmts.some((s) => s.sql.startsWith('INSERT INTO ledger_command_receipts')) && ++attempts === 1) {
+      await f.env.DB.prepare("UPDATE ledger_command_receipts SET checkpoint_json=NULL WHERE command_id='credit'").run();
+    }
+    return batch(stmts);
+  });
+  await withWriteGuard(f.env, () => paymentMethodTool.run({ method: 'w', top_up: { date, amount: 20 } }, mcpCtx(f.env)));
+  assert.equal(attempts, 2);
+  assert.equal((await f.method()).topUps?.length, 2);
+  assert.deepEqual(await counts(f.env), { total: 2, chains: 1 });
+  const point = await f.env.DB.prepare("SELECT checkpoint_json FROM ledger_command_receipts WHERE op_name='legacy_top_up'").first('checkpoint_json');
+  assert.equal(JSON.parse(point).parent, undefined);
+  assert.deepEqual(await f.push(latePayment), []);
+  assert.equal((await f.method()).balance, 130);
 });
