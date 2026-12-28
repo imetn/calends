@@ -147,3 +147,80 @@ test('three-way split funding with missing FX conserves exact unconverted total'
   const rows = resolveChargeFunding(st, c, gross);
   assert.deepEqual(sumTotals(rows.map((r) => r.total)), chargeTotal(st, c));
 });
+
+test('three even shares conserve a missing settlement through method statistics', async () => {
+  const settled = { amount: 0.01, currency: 'ZZZ' };
+  const payment = { date, amount: 3, settled, funding: ['a', 'b', 'c'].map((methodId) => ({ methodId, amount: 1 })) };
+  const s = { ...sub, price: 3, payments: [payment] };
+  const state = { ...st, subscriptions: [s], methods: payment.funding.map((f) => ({ ...st.methods[0], id: f.methodId })) };
+  const rows = resolveChargeFunding(state, { ...charge, ...payment, sub: s }, gross);
+  assert.equal(rows.length, 3);
+  assert.equal(
+    rows.reduce((v, r) => v + r.settled!.amount, 0),
+    settled.amount,
+  );
+  assert.deepEqual(sumTotals(rows.map((r) => r.total)).unconverted, { ZZZ: 0.01 });
+  const result = await spending_stats.run({ group_by: 'method', scope: 'gross', period: 'custom', from: date, to: date }, {
+    store: { loadState: async () => state },
+    today,
+  } as never);
+  assert.deepEqual(result.groups.map((g) => g.key).sort(), ['a', 'b', 'c']);
+  assert.equal(result.total, null);
+  assert.deepEqual(result.fx_missing, ['ZZZ']);
+  assert.deepEqual(result.unconverted, { ZZZ: 0.01 });
+});
+
+test('missing FX on failed or zero cash does not invalidate method or category totals', async () => {
+  for (const p of [
+    { date, amount: 10, kind: 'failed' as const },
+    { date, amount: 0 },
+  ]) {
+    const s = { ...sub, currency: 'ZZZ', price: 0, payments: [p] };
+    for (const group_by of ['method', 'category']) {
+      const result = await spending_stats.run({ group_by, scope: 'gross', period: 'custom', from: date, to: date }, {
+        store: { loadState: async () => ({ ...st, subscriptions: [s] }) },
+        today,
+      } as never);
+      assert.equal(result.groups.length, 1);
+      assert.equal(result.groups[0].total, 0);
+      assert.equal(result.total, 0);
+      assert.equal(result.incomplete, false);
+      assert.deepEqual(result.fx_missing, []);
+    }
+  }
+});
+
+test('four installments allocate small positive funding and settlement without a negative tail', () => {
+  const s: Subscription = {
+    ...sub,
+    price: 10,
+    settlement: 'separate',
+    payments: [
+      {
+        date,
+        amount: 40,
+        settled: { currency: 'USD', amount: 0.02 },
+        funding: [
+          { methodId: 'store', amount: 0.02 },
+          { methodId: 'card', amount: 39.98 },
+        ],
+      },
+    ],
+  };
+  const cs = chargesBetween(s, date, '2026-04-30', '2026-04-30');
+  assert.equal(cs.length, 4);
+  for (const [amounts, total] of [
+    [cs.map((c) => c.settled!.amount), 2],
+    [cs.map((c) => c.funding![0].amount), 2],
+    [cs.map((c) => c.funding![1].amount), 3998],
+  ] as const) {
+    assert.ok(
+      amounts.every((v) => v >= 0),
+      JSON.stringify(amounts),
+    );
+    assert.equal(
+      amounts.reduce((sum, v) => sum + Math.round(v * 100), 0),
+      total,
+    );
+  }
+});

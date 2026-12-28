@@ -165,7 +165,7 @@ export const MIGRATIONS: Array<{ name: string; statements: string[] }> = [
   {
     "name": "0016_command_receipts.sql",
     "statements": [
-      "CREATE TABLE IF NOT EXISTS ledger_command_receipts (\n  command_id TEXT PRIMARY KEY,\n  op_name TEXT NOT NULL,\n  payload_hash TEXT NOT NULL,\n  generation TEXT NOT NULL,\n  checkpoint_json TEXT,\n  applied_at TEXT NOT NULL\n) WITHOUT ROWID;\n"
+      "CREATE TABLE IF NOT EXISTS ledger_command_receipts (\n  command_id TEXT PRIMARY KEY NOT NULL,\n  op_name TEXT NOT NULL,\n  payload_hash TEXT NOT NULL,\n  generation TEXT NOT NULL,\n  checkpoint_json TEXT,\n  applied_at TEXT NOT NULL\n);\n"
     ]
   }
 ];

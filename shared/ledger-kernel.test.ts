@@ -10,7 +10,7 @@ import {
   evaluateCreditReconciliation,
   type KernelReceiptRecord,
 } from './ledger-kernel.ts';
-import { SERVER_CAPABILITIES, balanceAnchorHash, balanceBasisHash, contentHash, methodReferencesHash } from './sync-check.ts';
+import { SERVER_CAPABILITIES, balanceBasis, balanceAnchorHash, balanceBasisHash, contentHash, methodReferencesHash } from './sync-check.ts';
 import { DEFAULT_SETTINGS, type AppState, type PaymentMethod, type Subscription } from './types.ts';
 
 const now = '2026-03-10T12:34:56.789Z';
@@ -182,4 +182,44 @@ test('delete verifies all fingerprints, clears the old chain and reprices the mi
   );
   assert.equal(denied.ok, false);
   assert.match(denied.detail, /lossy_write/);
+});
+
+test('external calibration retires unmatched links but matching forked anchors still conflict', async () => {
+  const first = await run(state, await top(state));
+  const receipts = receiptMap(first.receipt!);
+  const calibrated = { ...state, methods: [{ ...first.patch.methods![0], balance: 77 }] };
+  const cleared = await evaluateCreditReconciliation(calibrated, calibrated, receipts, generation);
+  assert.equal(cleared.ok, true);
+  assert.deepEqual(cleared.clearedReceiptIds, ['first']);
+  const st = { ...state, ...first.patch };
+  const fork = { ...first.receipt!, command_id: 'fork' };
+  const broken = await evaluateCreditReconciliation(st, st, receiptMap(first.receipt!, fork), generation);
+  assert.equal(broken.ok, false);
+  assert.equal(broken.code, 'expect_failed');
+});
+
+test('history-only credits respect protected fields that depend on top-up history', async () => {
+  const st = { ...state, methods: [{ ...wallet, fees: 5 }] };
+  const ctx = { ...projection, policy: [{ kind: 'method', field: 'fees', capability: 'fees.v2', dependsOn: ['topUps'] }] as const };
+  const result = await evaluateMethodCommand(st, receiptMap(), generation, ctx, await top(st, 'history'), date, now);
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /lossy_write/);
+});
+
+test('same-day proxy charge overrides only normal cash, preserving the refund and basis', async () => {
+  const s: Subscription = {
+    ...sub,
+    proxy: { forName: 'Fixture', charged: [{ charge: sub.start, amount: 12, currency: 'USD' }] },
+    payments: [
+      { date: sub.start, amount: 10 },
+      { date: sub.start, amount: -2, kind: 'refund' },
+    ],
+  };
+  const st = { ...state, subscriptions: [s] };
+  assert.equal(creditedBalance(wallet, st, date, 0), 90);
+  const credit = await run(st, await top(st));
+  assert.equal(credit.patch.methods![0].balance, 110);
+  const basis = balanceBasis(st, 'w', date);
+  assert.equal(basis.charges.find((r) => r.kind === 'refund').proxy, undefined);
+  assert.equal(basis.charges.find((r) => !r.kind).proxy.amount, 12);
 });

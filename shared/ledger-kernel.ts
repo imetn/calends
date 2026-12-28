@@ -9,10 +9,11 @@ import {
   methodReferencesHash,
   SERVER_CAPABILITIES,
   splitKey,
+  unboundMethodsBetween,
   type RejectCode,
 } from './sync-check.ts';
-import { liftWrite, projectDoc, projectedHash, type ProjectionContext } from './sync-projection.ts';
-import type { AppState, PaymentMethod, TopUp } from './types.ts';
+import { hasUnsupportedFields, liftWrite, projectDoc, projectedHash, type ProjectionContext } from './sync-projection.ts';
+import type { AppState, PaymentMethod, Subscription, TopUp } from './types.ts';
 
 export const LEDGER_KERNEL_ABI = 1;
 export const REQUIRED_STORAGE_FEATURES: readonly string[] = Object.freeze([]);
@@ -152,7 +153,11 @@ export async function evaluateCreditReconciliation(before: AppState, after: AppS
     const head = currentTip(links, current);
     // A missing predecessor can hide the entire interval of a late payment.
     // Validate the chain before accepting even an apparently unchanged basis.
-    if (!head) return conflict();
+    if (!head) {
+      if (links.some((l) => sameCalibration(l.point.nextAnchor, current))) return conflict();
+      clearedReceiptIds.push(...links.map((l) => l.receipt.command_id));
+      continue;
+    }
     const chain: Link[] = [];
     const byId = new Map(links.map((x) => [x.receipt.command_id, x]));
     let link: Link | undefined = head;
@@ -214,6 +219,25 @@ export async function prepareCommandReceipt(
   return { ok: true, receipt: { command_id: id, op_name: op.name, generation, payload_hash, checkpoint_json: null, applied_at: nowIso } };
 }
 
+// Clearing a split can also remove another card's share. Lift every changed subscription before committing any of them.
+export function liftMethodCascade(st: AppState, targetId: string, changed: Subscription[], ctx: ProjectionContext): Subscription[] | undefined {
+  const subs = new Map(st.subscriptions.map((s) => [s.id, s]));
+  const methods = new Map(st.methods.map((m) => [m.id, m]));
+  const result: Subscription[] = [];
+  for (const next of changed) {
+    const before = subs.get(next.id);
+    const key = 'sub/' + next.id;
+    const lifted = liftWrite(key, before, projectDoc(key, next, ctx), ctx);
+    if (!lifted.ok) return;
+    const sub = lifted.doc as Subscription;
+    for (const id of unboundMethodsBetween(before, sub)) {
+      if (id !== targetId && hasUnsupportedFields('method/' + id, methods.get(id), ctx)) return;
+    }
+    result.push(sub);
+  }
+  return result;
+}
+
 export async function evaluateMethodCommand(
   st: AppState,
   receipts: Receipts,
@@ -230,13 +254,13 @@ export async function evaluateMethodCommand(
   if (!receipt) return { ok: true, patch: {}, deletedMethods: [], clearedReceiptIds: [], updatedReceipts: [] };
   const a = op.args ?? {};
   const clearedReceiptIds: string[] = [];
-  const save = (method: PaymentMethod, checkpoint?: BalanceCheckpoint, updatedReceipts: KernelReceiptRecord[] = []): KernelCommandResult => ({
+  const save = (method: PaymentMethod): KernelCommandResult => ({
     ok: true,
     patch: { methods: [method] },
     deletedMethods: [],
     clearedReceiptIds,
-    updatedReceipts,
-    receipt: checkpoint ? { ...receipt, checkpoint_json: JSON.stringify(checkpoint) } : receipt,
+    updatedReceipts: [],
+    receipt,
   });
   const target = typeof op.target === 'string' ? splitKey(op.target) : undefined;
   if (target?.kind !== 'method' || !day(date)) return invalid('invalid_target');
@@ -256,7 +280,9 @@ export async function evaluateMethodCommand(
     }
     if (action.type === 'delete' && methodReferences(st, cur.id).length) return invalid('method_in_use');
     const result = deleteMethodData(st, cur.id, action.type === 'clear' ? null : action.type === 'migrate' ? action.into : undefined);
-    const changed = new Map(result.subscriptions.map((s) => [s.id, s]));
+    const subscriptions = liftMethodCascade(st, cur.id, result.subscriptions, ctx);
+    if (!subscriptions) return invalid('lossy_write');
+    const changed = new Map(subscriptions.map((s) => [s.id, s]));
     const after = {
       ...st,
       settings: result.settings,
@@ -269,7 +295,7 @@ export async function evaluateMethodCommand(
       ok: true,
       receipt,
       deletedMethods: [cur.id],
-      patch: { settings: result.settings, subscriptions: result.subscriptions, methods: reconciled.updatedMethods },
+      patch: { settings: result.settings, subscriptions, methods: reconciled.updatedMethods },
       clearedReceiptIds: reconciled.clearedReceiptIds,
       updatedReceipts: reconciled.updatedReceipts,
     };
@@ -301,7 +327,10 @@ export async function evaluateMethodCommand(
       }
     }
     next.topUps = [...(cur.topUps ?? []), top];
-    if (a.mode === 'history') return save(next);
+    if (a.mode === 'history') {
+      if (!liftWrite(op.target!, cur, projectDoc(op.target!, next, ctx), ctx).ok) return invalid('lossy_write');
+      return save(next);
+    }
     if (a.mode !== 'credit' && a.mode !== 'initialize') return invalid('invalid_mode');
     if ((cur.balance == null) !== (a.mode === 'initialize') || (cur.balanceAsOf && cur.balanceAsOf > date)) return conflict();
     next.balance = a.mode === 'initialize' ? round(top.amount) : creditedBalance(cur, st, date, top.amount);
@@ -313,25 +342,65 @@ export async function evaluateMethodCommand(
   if (!liftWrite(op.target!, cur, projectDoc(op.target!, next, ctx), ctx).ok) {
     return invalid('lossy_write');
   }
-  const head = op.name === 'top_up@1' ? currentTip(links, cur) : undefined;
-  if (op.name === 'top_up@1' && links.length && !head) {
-    // Only conflict when cur still matches a checkpoint anchor yet the tip chain is broken/ambiguous;
-    // a newer explicit calibration supersedes the old chain.
-    if (links.some((l) => sameCalibration(l.point.nextAnchor, cur))) return conflict();
-    clearedReceiptIds.push(...links.map((l) => l.receipt.command_id));
-  }
   if (op.name === 'calibrate_balance@1') return save(next);
-  return save(
-    next,
-    {
-      methodId: cur.id,
-      previousAnchor: anchor(cur),
-      effectiveDate: date,
-      basisHash,
-      amount: (a.topUp as TopUp).amount,
-      nextAnchor: anchor(next),
-      parent: head?.receipt.command_id,
-    },
-    refreshExpiry(head, cur),
-  );
+  return creditResult(links, cur, next, receipt, basisHash, date, (a.topUp as TopUp).amount);
+}
+
+function creditResult(
+  links: Link[],
+  cur: PaymentMethod,
+  next: PaymentMethod,
+  receipt: KernelReceiptRecord,
+  basisHash: string,
+  date: string,
+  amount: number,
+): KernelCommandResult {
+  const head = currentTip(links, cur);
+  if (!head && links.some((l) => sameCalibration(l.point.nextAnchor, cur))) return conflict();
+  const point: BalanceCheckpoint = {
+    methodId: cur.id,
+    previousAnchor: anchor(cur),
+    effectiveDate: date,
+    basisHash,
+    amount,
+    nextAnchor: anchor(next),
+    parent: head?.receipt.command_id,
+  };
+  return {
+    ok: true,
+    patch: { methods: [next] },
+    deletedMethods: [],
+    receipt: { ...receipt, checkpoint_json: JSON.stringify(point) },
+    updatedReceipts: refreshExpiry(head, cur),
+    clearedReceiptIds: head ? [] : links.map((l) => l.receipt.command_id),
+  };
+}
+
+// A verified v1 credit has no client command id. Derive its identity from the replayable snapshot.
+export async function legacyCredit(
+  st: AppState,
+  receipts: Receipts,
+  generation: string,
+  cur: PaymentMethod,
+  next: PaymentMethod,
+  date: string,
+  amount: number,
+  now: string,
+): Promise<KernelCommandResult> {
+  const groups = checkpoints(receipts, generation);
+  if (!groups) return conflict();
+  const basisHash = await balanceBasisHash(st, cur.id, date);
+  const payload_hash = await contentHash({
+    generation,
+    targetKey: 'method/' + cur.id,
+    prevAnchor: anchor(cur),
+    nextAnchor: anchor(next),
+    amount,
+    date,
+    basisHash,
+    size: receipts.size,
+  });
+  const receipt = { command_id: 'legacy:' + payload_hash, op_name: 'top_up@1', generation, payload_hash, checkpoint_json: null, applied_at: now };
+  if (receipts.has(receipt.command_id)) return conflict();
+  return creditResult(groups.get(cur.id) ?? [], cur, next, receipt, basisHash, date, amount);
 }

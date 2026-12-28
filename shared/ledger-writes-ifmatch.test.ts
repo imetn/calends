@@ -21,14 +21,14 @@ const SUB = (extra: Partial<Subscription> = {}): Subscription =>
 /** 模拟 store：乐观写本地，请求成功后按 apply 换上服务器结果；api 记下每次请求 */
 function harness(initial: Subscription[]) {
   let state: AppState = { subscriptions: initial, methods: [], settings: { ...DEFAULT_SETTINGS }, fx: FALLBACK_FX };
-  const sent: Array<{ path: string; ifMatch?: string; body: Record<string, unknown> }> = [];
+  const sent: Array<{ path: string; method?: string; ifMatch?: string; body: Record<string, unknown> }> = [];
   let stamp = 0;
   const gates: Array<() => void> = [];
   let hold = false;
   const api = async (path: string, init: RequestInit) => {
     const body = (init.body ? JSON.parse(String(init.body)) : {}) as Record<string, unknown>;
     const h = init.headers as Record<string, string> | undefined;
-    sent.push({ path, ifMatch: h?.['if-match'] ? JSON.parse(h['if-match']) : undefined, body });
+    sent.push({ path, method: init.method, ifMatch: h?.['if-match'] ? JSON.parse(h['if-match']) : undefined, body });
     if (hold) await new Promise<void>((r) => gates.push(r));
     if (path.startsWith('/api/subscriptions/')) return { ...body, updatedAt: `S${++stamp}` };
     return { ...state.settings, ...body };
@@ -217,6 +217,20 @@ test('wallet sheet sends frozen command expectations and keeps ordinary method e
   await h.w.saveMethod(h.state.methods[0], { date, balance: 12 });
   assert.equal(h.sent[1].path, '/api/methods/a/calibrate');
   assert.notEqual(h.sent[1].body.args.commandId, first.args.commandId);
+  const { contentHash } = await import('./sync-check.ts');
+  const tag = await contentHash(h.state.methods[0]);
   await h.w.saveMethod({ ...h.state.methods[0], name: 'New' });
+  assert.equal(h.sent[2].ifMatch, tag);
+  assert.equal(h.sent[2].method, 'PUT');
   assert.equal(h.sent[2].path, '/api/methods/a');
+  await h.w.saveMethod({ ...wallet, id: 'b' });
+  assert.equal(h.sent[3].ifMatch, '-');
+  await h.w.reorderMethods(['b', 'a']);
+  assert.deepEqual(
+    h.sent.slice(4).map(({ method, path, body }) => [method, path, body]),
+    [
+      ['PATCH', '/api/methods/b', { order: 0 }],
+      ['PATCH', '/api/methods/a', { order: 1 }],
+    ],
+  );
 });

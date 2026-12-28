@@ -1,4 +1,4 @@
-import type { AppState, PaymentMethod } from './types.ts';
+import type { AppState, PaymentMethod, Subscription } from './types.ts';
 import { walletCashRows } from './billing.ts';
 import { sha256Bytes } from './sha256.ts';
 import { rateOn } from './fx.ts';
@@ -188,6 +188,56 @@ const ordered = <T>(items: T[]) =>
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
     .map((x) => x.item);
 
+// Count references, not array positions. A new or reordered payment must not
+// conceal a missing occurrence on another date, in another phase or of another amount.
+function methodHistory(sub: Subscription) {
+  type Counts = Map<string, number>;
+  const byMethod = new Map<string, { defaults: Counts; payments: Counts; funding: Counts }>();
+  function refs(id: string) {
+    let entry = byMethod.get(id);
+    if (!entry) {
+      entry = { defaults: new Map(), payments: new Map(), funding: new Map() };
+      byMethod.set(id, entry);
+    }
+    return entry;
+  }
+  function add(counts: Counts, key: string) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const part of [sub, ...(sub.phases ?? [])]) {
+    const phase = part === sub ? '' : part.start;
+    if (part.methodId) add(refs(part.methodId).defaults, phase);
+    for (const payment of part.payments ?? []) {
+      const row = [phase, payment.date, payment.serviceDate, payment.kind, payment.amount];
+      const methodId = payment.funding?.length ? undefined : (payment.methodId ?? part.methodId);
+      if (methodId) add(refs(methodId).payments, canonicalJson(row));
+      for (const f of payment.funding ?? []) add(refs(f.methodId).funding, canonicalJson([...row, f.amount]));
+    }
+  }
+  return byMethod;
+}
+
+const lostRef = (old: Map<string, number>, current?: Map<string, number>) => [...old].some(([key, count]) => (current?.get(key) ?? 0) < count);
+
+export function unboundMethodsBetween(
+  beforeSub: Subscription | undefined,
+  afterSub: Subscription | undefined,
+  beforeDefault?: unknown,
+  afterDefault?: unknown,
+): string[] {
+  const lost = new Set<string>();
+  if (beforeSub && !afterSub) for (const id of methodHistory(beforeSub).keys()) lost.add(id);
+  if (beforeSub && afterSub) {
+    const next = methodHistory(afterSub);
+    for (const [id, old] of methodHistory(beforeSub)) {
+      const current = next.get(id);
+      if (lostRef(old.funding, current?.funding) || lostRef(old.payments, current?.payments) || lostRef(old.defaults, current?.defaults)) lost.add(id);
+    }
+  }
+  if (typeof beforeDefault === 'string' && beforeDefault && afterDefault !== beforeDefault) lost.add(beforeDefault);
+  return [...lost];
+}
+
 export function methodReferencesBasis(st: AppState, methodId: string) {
   const refs: unknown[] = [];
   for (const sub of st.subscriptions) {
@@ -195,7 +245,7 @@ export function methodReferencesBasis(st: AppState, methodId: string) {
       const ref = { sub: sub.id, phase: phase === sub ? null : phase.start };
       if (phase.methodId === methodId) refs.push(ref);
       for (const p of phase.payments ?? []) {
-        if (p.methodId === methodId || p.funding?.some((f) => f.methodId === methodId))
+        if (p.funding?.length ? p.funding.some((f) => f.methodId === methodId) : (p.methodId ?? phase.methodId) === methodId)
           refs.push({
             ...ref,
             date: p.date,
@@ -226,7 +276,7 @@ export function balanceBasis(st: AppState, methodId: string, throughDay: string)
     for (const { c, share } of charges) {
       if (c.date > throughDay) break;
       const entry = proxyCharges.get(c.sub.id)?.get(c.date);
-      const proxy = c.kind !== 'failed' && entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : undefined;
+      const proxy = !c.kind && entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : undefined;
       const from = (proxy ?? c.settled)?.currency ?? c.currency;
       const date = c.paidOn ?? c.date;
       const rate = (currency: string) =>

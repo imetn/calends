@@ -1,4 +1,4 @@
-import { balanceAnchorHash, balanceBasisHash } from '../../shared/sync-check.ts';
+import { balanceAnchorHash, balanceBasisHash, contentHash } from '../../shared/sync-check.ts';
 import { uid } from '../../shared/billing.ts';
 import type { TopUp, AppState, PaymentMethod, Person, Settings, Subscription } from '../../shared/types.ts';
 import { mergePeople, syncPerson } from '../../shared/people.ts';
@@ -137,7 +137,7 @@ export function createLedgerWrites(
     // 全部重写，避免本地数据过期时出现重复的序号；部分失败时整体回滚并强制同步，以服务端为准
     return write(
       (s) => ({ ...s, methods: next }),
-      () => Promise.all(next.map((m) => api(`/api/methods/${m.id}`, { method: 'PUT', body: JSON.stringify(m) }))),
+      () => Promise.all(next.map((m) => api(`/api/methods/${m.id}`, { method: 'PATCH', body: JSON.stringify({ order: m.order }) }))),
     );
   }
 
@@ -167,9 +167,13 @@ export function createLedgerWrites(
   const calibrateMethod = (m: PaymentMethod, edit: BalanceEdit) => balanceCommand(m, edit, 'calibrate', { balance: edit.balance, balanceAsOf: edit.date });
   function saveMethod(m: PaymentMethod, edit?: BalanceEdit) {
     if (edit) return edit.top ? topUpMethod(m, edit) : calibrateMethod(m, edit);
+    const prev = getState().methods.find((x) => x.id === m.id);
     return write(
       (s) => ({ ...s, methods: upsertById(s.methods, m) }),
-      () => api<PaymentMethod>(`/api/methods/${m.id}`, { method: 'PUT', body: JSON.stringify(m) }),
+      async () => {
+        const ifMatch = prev ? await contentHash(prev) : '-';
+        return api<PaymentMethod>(`/api/methods/${m.id}`, { method: 'PUT', headers: { 'if-match': JSON.stringify(ifMatch) }, body: JSON.stringify(m) });
+      },
       (s, saved) => (saved?.id === m.id && s.methods.find((x) => x.id === m.id) === m ? { ...s, methods: upsertById(s.methods, saved) } : s),
     );
   }

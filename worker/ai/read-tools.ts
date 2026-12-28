@@ -548,9 +548,9 @@ export const spending_stats: Tool = {
     const groups = new Map<string, { key: string; label: string; total: number; count: number; missing: boolean; partial: FxTotal }>();
     const fxMissing = new Set<string>();
     let total = 0;
-    const add = (key: string, label: string, v: number, ccy: string, original: number) => {
+    const add = (key: string, label: string, v: number, ccy: string, original: number, fxTotal?: FxTotal) => {
       const g = groups.get(key) ?? { key, label, total: 0, count: 0, missing: false, partial: emptyTotal() };
-      g.partial = sumTotals([g.partial, amountTotal(original, ccy, v)]);
+      g.partial = sumTotals([g.partial, fxTotal ?? amountTotal(original, ccy, v)]);
       if (Number.isFinite(v)) g.total += v;
       else {
         g.missing = true;
@@ -564,7 +564,10 @@ export const spending_stats: Tool = {
       if (ids && !ids.has(c.sub.id)) continue;
       const sub = st.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub;
       // 缺汇率为 NaN：标为不完整而不是算进 0
-      const v = chargeBaseOrNaN(st, c, out) * (scope === 'mine' ? myShareFactor(c.sub, c.date) : 1);
+      const v =
+        c.kind === 'failed' || (c.amount === 0 && (!c.settled || c.settled.amount === 0))
+          ? 0
+          : chargeBaseOrNaN(st, c, out) * (scope === 'mine' ? myShareFactor(c.sub, c.date) : 1);
       const ccy = chargeCcy(c);
       if (by === 'method') {
         for (const x of resolveChargeFunding(st, c, { currency: out, scope: scope === 'mine' ? 'mine' : 'gross' })) {
@@ -575,7 +578,7 @@ export const spending_stats: Tool = {
             st.methods.find((y) => y.id === x.methodId),
           );
           const original = x.settled ?? x;
-          add(key, label, x.total.incomplete ? NaN : x.total.value, original.currency, original.amount);
+          add(key, label, x.total.incomplete ? NaN : x.total.value, original.currency, original.amount, x.total);
         }
       } else {
         const [key, label] = groupOf(

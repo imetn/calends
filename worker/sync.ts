@@ -5,6 +5,7 @@
 import pkg from '../package.json' with { type: 'json' };
 import type { LiveCapability } from '../shared/live-protocol.ts';
 import {
+  unboundMethodsBetween,
   MAX_MUTATIONS,
   MIN_CLIENT_PROTOCOL,
   PAGE_BYTES,
@@ -25,16 +26,7 @@ import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
 import { loadState, rotateGenerationStmts } from './store.ts';
-import {
-  effectiveTarget,
-  expandSyncMutations,
-  legacyDeleteMethodTarget,
-  OP_VERSIONS,
-  parseOpName,
-  SyncExec,
-  unboundMethodsBetween,
-  type SyncOp,
-} from './sync-ops.ts';
+import { effectiveTarget, expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { forgetHostedSync, syncEnabled } from './sync-mode.ts';
 
@@ -240,10 +232,17 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
   const executed: Array<{ tid: unknown; ok: boolean; code?: RejectCode }> = [];
   if (store) {
     const exec = new SyncExec(env, store, projection, gen);
-    const hasLegacyMethodDelete =
-      !capabilities.protocol.includes('method.delete.v1') && req.mutations.some((m) => m.mid > last && !!legacyDeleteMethodTarget(m.op, store));
     const batchInitialLast = last;
-    const batchStart = hasLegacyMethodDelete ? store.savepoint() : undefined;
+    const deletes = new Map<number, { op: SyncOp; index: number }[]>();
+    for (const m of req.mutations) {
+      if (m.mid <= last) continue;
+      const attempted = expandSyncMutations([m])
+        .map(({ op }, index) => ({ op, index }))
+        .filter(({ op }) => isMethodDelete(op));
+      if (attempted.length) deletes.set(m.mid, attempted);
+    }
+    const batchStart = deletes.size ? store.savepoint() : undefined;
+    const defaultMethod = () => (store.rawKv('settings') as { defaultMethodId?: string } | undefined)?.defaultMethodId;
     const abortedMids = new Map<number, { code: RejectCode; methodId: string }>();
     while (true) {
       if (batchStart !== undefined && abortedMids.size) store.rollback(batchStart);
@@ -253,7 +252,7 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
       fresh.length = 0;
       executed.length = 0;
       const unboundByMid = new Map<number, string[]>();
-      const failedMethodDeletes = new Map<string, RejectCode>();
+      const failedMethodDeletes: { deleteMid: number; targets: string[]; code: RejectCode }[] = [];
       for (const m of req.mutations) {
         if (m.mid <= last) continue;
         if (m.mid > last + 1) {
@@ -267,37 +266,47 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
           last = m.mid;
           continue;
         }
-        const parsed = hasLegacyMethodDelete ? parseOpName(m.op.name) : undefined;
-        const opTarget = parsed ? effectiveTarget(parsed.base, m.op) : undefined;
-        const delMethodId = hasLegacyMethodDelete ? legacyDeleteMethodTarget(m.op, store) : undefined;
-        const beforeSub = opTarget?.startsWith('sub/') ? (store.raw('subscriptions', opTarget.slice(4)) as Subscription | undefined) : undefined;
-        const beforeDefault = opTarget === 'kv/settings' ? (store.rawKv('settings') as Record<string, unknown> | undefined)?.defaultMethodId : undefined;
         const sp = store.savepoint();
+        const beforeDefault = batchStart && defaultMethod();
+        const attemptedDeletes = (deletes.get(m.mid) ?? []).map(({ op, index }) => {
+          const key = effectiveTarget(parseOpName(op.name)!.base, op, store);
+          return { index, id: key?.startsWith('method/') ? key.slice(7) : '*' };
+        });
         const r = await exec.run(m.op);
         if (!r.ok) {
           store.rollback(sp);
           fresh.push({ mid: m.mid, code: r.code, detail: r.detail });
-          if (delMethodId) failedMethodDeletes.set(delMethodId, r.code);
+          if (attemptedDeletes.length) {
+            const failed = attemptedDeletes.find((d) => d.index === r.failedIndex);
+            failedMethodDeletes.push({ deleteMid: m.mid, targets: failed ? [failed.id] : attemptedDeletes.map((d) => d.id), code: r.code });
+          }
         } else {
           if (r.rotate) rotate = true;
-          if (hasLegacyMethodDelete && (beforeSub || beforeDefault !== undefined)) {
-            const afterSub = opTarget?.startsWith('sub/') ? (store.raw('subscriptions', opTarget.slice(4)) as Subscription | undefined) : undefined;
-            const afterDefault = opTarget === 'kv/settings' ? (store.rawKv('settings') as Record<string, unknown> | undefined)?.defaultMethodId : undefined;
-            const unbound = unboundMethodsBetween(beforeSub, afterSub, beforeDefault, afterDefault);
-            if (unbound.length) unboundByMid.set(m.mid, unbound);
+          if (batchStart) {
+            const lost = new Set(unboundMethodsBetween(undefined, undefined, beforeDefault, defaultMethod()));
+            // The savepoint includes every subscription, even those removed by an atomic child.
+            for (const [id, raw] of sp.subscriptions) {
+              if (!store.subscriptionChanged(id, raw)) continue;
+              const after = store.raw('subscriptions', id) as Subscription | undefined;
+              for (const methodId of unboundMethodsBetween(JSON.parse(raw), after)) lost.add(methodId);
+            }
+            if (lost.size) unboundByMid.set(m.mid, [...lost]);
           }
         }
         if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: r.ok, ...(r.ok ? {} : { code: r.code }) });
         last = m.mid; // 语义失败也推进
       }
-      if (!failedMethodDeletes.size) break;
+      if (!failedMethodDeletes.length) break;
       let added = false;
       for (const [mid, ids] of unboundByMid) {
         if (abortedMids.has(mid)) continue;
-        const failedId = ids.find((id) => failedMethodDeletes.has(id));
-        if (failedId) {
-          abortedMids.set(mid, { code: failedMethodDeletes.get(failedId)!, methodId: failedId });
+        for (const failure of failedMethodDeletes) {
+          if (mid >= failure.deleteMid) continue;
+          const methodId = ids.find((id) => failure.targets.includes('*') || failure.targets.includes(id));
+          if (!methodId) continue;
+          abortedMids.set(mid, { code: failure.code, methodId });
           added = true;
+          break;
         }
       }
       if (!added) break;

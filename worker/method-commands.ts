@@ -6,7 +6,7 @@ import type { BatchStore } from './sync-store.ts';
 
 export { creditedBalance } from '../shared/ledger-kernel.ts';
 
-function applyReceipts(store: BatchStore, changes: { clearedReceiptIds: string[]; updatedReceipts: KernelReceiptRecord[] }) {
+export function applyReceipts(store: BatchStore, changes: { clearedReceiptIds: string[]; updatedReceipts: KernelReceiptRecord[] }) {
   for (const id of changes.clearedReceiptIds) store.putReceipt({ ...store.receipts.get(id)!, checkpoint_json: null });
   for (const receipt of changes.updatedReceipts) store.putReceipt(receipt);
 }

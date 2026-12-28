@@ -354,8 +354,9 @@ async function legacyDb(seed: (db: { exec: (sql: string) => void }) => void) {
   for (const m of MIGRATIONS.filter((m) => m.name < '0012')) {
     await env.DB.batch(m.statements.map((s) => env.DB.prepare(s)));
     if (m.name === '0009_sync.sql') {
-      // 旧版 0009 的触发器与补登（不含 mode：旧库没有这个键）
-      for (const s of enableSql('tokens').filter((s) => !s.includes("'mode'"))) await env.DB.batch([env.DB.prepare(s)]);
+      // 旧版 0009 的触发器与补登，当时没有 mode 和命令回执表
+      for (const s of enableSql('tokens').filter((s) => !s.includes("'mode'") && !s.includes('ledger_command_receipts')))
+        await env.DB.batch([env.DB.prepare(s)]);
     }
     await env.DB.prepare('INSERT INTO d1_migrations (name) VALUES (?1)').bind(m.name).run();
   }

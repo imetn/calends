@@ -116,12 +116,16 @@ BEGIN
 END;`,
 ];
 
+export const CLEAR_CHECKPOINTS = 'UPDATE ledger_command_receipts SET checkpoint_json = NULL WHERE checkpoint_json IS NOT NULL';
+export const TRIM_RECEIPTS =
+  'DELETE FROM ledger_command_receipts WHERE rowid NOT IN (SELECT rowid FROM ledger_command_receipts ORDER BY applied_at DESC, rowid DESC LIMIT 200)';
 const ROTATE = "UPDATE sync_meta SET value = lower(hex(randomblob(8))) WHERE key = 'generation'";
 const setMode = (mode: SyncMode) => `INSERT INTO sync_meta (key, value) VALUES ('mode', '${mode}') ON CONFLICT(key) DO UPDATE SET value = excluded.value`;
 
 /** 启用的主体（不含核对）：换代际、按当前账本逐个编号补登、head = 对象数、装触发器、记下 mode */
 export const enableSql = (mode: Exclude<SyncMode, 'off'>): string[] => [
   ROTATE,
+  CLEAR_CHECKPOINTS,
   'DELETE FROM sync_objects',
   `INSERT INTO sync_objects (kind, id, seq, deleted)
 SELECT kind, id, ROW_NUMBER() OVER (ORDER BY ord, id), 0 FROM (
@@ -141,6 +145,8 @@ export const disableSql = (): string[] => [
   'DELETE FROM sync_objects',
   'UPDATE sync_head SET seq = 0',
   ROTATE,
+  CLEAR_CHECKPOINTS,
+  TRIM_RECEIPTS,
   setMode('off'),
 ];
 

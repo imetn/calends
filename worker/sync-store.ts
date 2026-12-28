@@ -5,8 +5,17 @@ import type { KernelReceiptRecord as CommandReceipt } from '../shared/ledger-ker
 import type { AppState } from '../shared/types.ts';
 import type { LedgerStore } from './ai/tool-kit.ts';
 import type { Env } from './env.ts';
+import { TRIM_RECEIPTS } from './sync-mode.ts';
 import { orphanFilesStmt } from './files.ts';
-import { clearCreditCheckpointsStmt, deriveState, ledgerEditWrites, ledgerWriteStmts, type LedgerRows, type LedgerWrites } from './store.ts';
+import {
+  checkpointGuardStmt,
+  clearCreditCheckpointsStmt,
+  deriveState,
+  ledgerEditWrites,
+  ledgerWriteStmts,
+  type LedgerRows,
+  type LedgerWrites,
+} from './store.ts';
 
 export type { CommandReceipt };
 
@@ -106,6 +115,9 @@ export class BatchStore implements LedgerStore {
     const d = this.rows[table].get(id);
     return d === undefined ? undefined : JSON.parse(d);
   }
+  subscriptionChanged(id: string, previous: string): boolean {
+    return this.rows.subscriptions.get(id) !== previous;
+  }
   rawKv(key: string): unknown {
     const v = this.rows.kv.get(key);
     return v === undefined ? undefined : JSON.parse(v);
@@ -119,7 +131,7 @@ export class BatchStore implements LedgerStore {
     return copy(this.rows);
   }
   rollback(sp: Rows): void {
-    this.rows = sp;
+    this.rows = copy(sp);
   }
 
   /** 与读入时相比的净变化，生成提交语句（触发器据此推进同步序号；同值写入不涨） */
@@ -148,9 +160,14 @@ export class BatchStore implements LedgerStore {
     const gone = w.deletes.filter((d) => d.table === 'subscriptions').map((d) => d.id);
     const orphan = gone.length ? [orphanFilesStmt(env, { ids: gone })] : [];
     const receipts: D1PreparedStatement[] = [];
+    const parents = new Set<string>();
     for (const [id, row] of this.rows.receipts) {
       const prev = this.initial.receipts.get(id);
       if (prev === row) continue;
+      if (!dormant && row.checkpoint_json) {
+        const { parent } = JSON.parse(row.checkpoint_json);
+        if (parent) parents.add(parent);
+      }
       // A receipt-only command can race without advancing the ledger revision.
       receipts.push(
         env.DB.prepare(
@@ -168,13 +185,11 @@ export class BatchStore implements LedgerStore {
     if (dormant && receipts.length) {
       // A previous server version or a now-disconnected device may have left payloads behind.
       if ([...this.initial.receipts.values()].some((r) => r.checkpoint_json !== null)) receipts.push(clearCreditCheckpointsStmt(env));
-      receipts.push(
-        env.DB.prepare(
-          'DELETE FROM ledger_command_receipts WHERE command_id NOT IN (SELECT command_id FROM ledger_command_receipts ORDER BY applied_at DESC, command_id DESC LIMIT 200)',
-        ),
-      );
+      receipts.push(env.DB.prepare(TRIM_RECEIPTS));
     }
-    return [...receipts, ...orphan, ...ledgerWriteStmts(env, w), ...fx];
+    // Validate against the original snapshot before rewriting any parent in this batch.
+    const guards = [...parents].map((id) => checkpointGuardStmt(env, id, this.initial.receipts.get(id)));
+    return [...guards, ...receipts, ...orphan, ...ledgerWriteStmts(env, w), ...fx];
   }
 
   changed(): boolean {

@@ -9,6 +9,8 @@ import type { Prefs } from '../shared/prefs.ts';
 import type { Env } from './env.ts';
 import { filesEnabled, listFilesStmt, orphanFilesStmt, restoreFilesStmts, rowsToFiles, type FileRow } from './files.ts';
 import { keepSet, putFxDayStmt, slimFxHistory } from './fx.ts';
+import { evaluateCreditReconciliation, type KernelReceiptRecord } from '../shared/ledger-kernel.ts';
+import { CLEAR_CHECKPOINTS } from './sync-mode.ts';
 import { WriteConflict, currentGuard, guardStmts, isConflictError } from './write-guard.ts';
 
 const revSql = "SELECT CAST(value AS INTEGER) AS rev FROM kv WHERE key = 'rev'";
@@ -23,6 +25,8 @@ export async function getRev(env: Env): Promise<number> {
 export interface Revision {
   from: number;
   rev: number;
+  /** The server also repriced wallets absent from the response. Request a snapshot. */
+  refresh?: boolean;
 }
 
 /** Raised when a guarded write loses a race against a concurrent ledger commit. */
@@ -106,20 +110,13 @@ export async function getPeople(env: Env): Promise<Person[]> {
   return (await getKv<Person[]>(env, 'people')) ?? [];
 }
 
-const putPeopleStmt = (env: Env, people: Person[]): D1PreparedStatement =>
-  env.DB.prepare(
-    "INSERT INTO kv (key, value, updated_at) VALUES ('people', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-  ).bind(JSON.stringify(people));
-
 /**
  * 把名册和改动过的订阅一起写入：一个 batch 即一个事务，不会只写进一半。
  * D1 不限制一次 batch 的语句数（整个 batch 只算一次查询），单条语句、单行各有 100 KB / 2 MB 的上限。
  */
 export async function writePeople(env: Env, people: Person[] | undefined, subs: Subscription[], expectedRev?: number): Promise<Revision | undefined> {
-  if (people) validatePeopleAvatars(people);
-  const now = new Date().toISOString();
-  const stmts = [...(people ? [putPeopleStmt(env, people)] : []), ...subs.map((s) => upsertStmt(env, 'subscriptions', s.id, stamp(s, now)))];
-  return stmts.length ? mutate(env, stmts, expectedRev) : undefined;
+  if (!people && !subs.length) return;
+  return saveLedgerEdit(env, { people, subscriptions: subs }, [], [], expectedRev);
 }
 
 /**
@@ -237,15 +234,26 @@ function upsertStmt(env: Env, table: Table, id: string, data: unknown): D1Prepar
 
 export async function upsert(env: Env, table: Table, id: string, data: unknown, expectedRev?: number, extraStmts?: D1PreparedStatement[]): Promise<Revision> {
   if (table === 'subscriptions') stamp(data as Subscription, new Date().toISOString());
-  return mutate(env, [upsertStmt(env, table, id, data)], expectedRev, extraStmts);
+  return commitEdit(env, { upserts: [{ table, id, data: JSON.stringify(data) }], deletes: [], kv: [] }, expectedRev, extraStmts);
 }
 
 export async function remove(env: Env, table: Table, id: string): Promise<Revision> {
-  return mutate(env, [env.DB.prepare(`DELETE FROM ${table} WHERE id = ?1`).bind(id)]);
+  return commitEdit(env, { upserts: [], deletes: [{ table, id }], kv: [] });
 }
 
-export const clearCreditCheckpointsStmt = (env: Env) =>
-  env.DB.prepare('UPDATE ledger_command_receipts SET checkpoint_json = NULL WHERE checkpoint_json IS NOT NULL');
+export const clearCreditCheckpointsStmt = (env: Env) => env.DB.prepare(CLEAR_CHECKPOINTS);
+
+export const clearMethodCheckpointsStmt = (env: Env, methodId: string) =>
+  env.DB.prepare(
+    "UPDATE ledger_command_receipts SET checkpoint_json = NULL WHERE checkpoint_json IS NOT NULL AND json_valid(checkpoint_json) AND json_extract(checkpoint_json, '$.methodId') = ?1",
+  ).bind(methodId);
+
+export const checkpointGuardStmt = (env: Env, id: string, prev?: KernelReceiptRecord) =>
+  env.DB.prepare(
+    `INSERT INTO write_cas(ok) SELECT 0 WHERE NOT (
+    (SELECT generation FROM ledger_command_receipts WHERE command_id=?1) IS ?2 AND
+    (SELECT checkpoint_json FROM ledger_command_receipts WHERE command_id=?1) IS ?3)`,
+  ).bind(id, prev?.generation ?? null, prev?.checkpoint_json ?? null);
 
 /**
  * 整本替换（恢复备份、替换导入、App 用设备账本恢复服务器）在同一事务里换随机代际：已连接的 App 下次整份重拉。
@@ -258,15 +266,27 @@ export const rotateGenerationStmts = (env: Env): D1PreparedStatement[] => [
 ];
 
 export async function replaceAll(env: Env, subs: Subscription[], methods: PaymentMethod[], mode: 'merge' | 'replace', expectedRev?: number): Promise<Revision> {
-  const stmts: D1PreparedStatement[] = [];
-  if (mode === 'replace') {
-    stmts.push(
-      orphanFilesStmt(env, { keep: subs.map((s) => s.id) }),
-      env.DB.prepare('DELETE FROM subscriptions'),
-      env.DB.prepare('DELETE FROM methods'),
-      ...rotateGenerationStmts(env),
+  if (mode === 'merge') {
+    // Imports keep the supplied timestamps.
+    return commitEdit(
+      env,
+      {
+        upserts: [
+          ...methods.map((m) => ({ table: 'methods' as const, id: m.id, data: JSON.stringify(m) })),
+          ...subs.map((s) => ({ table: 'subscriptions' as const, id: s.id, data: JSON.stringify(s) })),
+        ],
+        deletes: [],
+        kv: [],
+      },
+      expectedRev,
     );
   }
+  const stmts = [
+    orphanFilesStmt(env, { keep: subs.map((s) => s.id) }),
+    env.DB.prepare('DELETE FROM subscriptions'),
+    env.DB.prepare('DELETE FROM methods'),
+    ...rotateGenerationStmts(env),
+  ];
   for (const m of methods) stmts.push(upsertStmt(env, 'methods', m.id, m));
   for (const s of subs) stmts.push(upsertStmt(env, 'subscriptions', s.id, s));
   return mutate(env, stmts, expectedRev);
@@ -381,6 +401,80 @@ export function ledgerWriteStmts(env: Env, w: LedgerWrites): D1PreparedStatement
   ];
 }
 
+const activeCheckpoints = "FROM ledger_command_receipts WHERE checkpoint_json IS NOT NULL AND generation=(SELECT value FROM sync_meta WHERE key='generation')";
+
+// Derive both states from the same raw rows, including historical FX that the edit may bring into scope.
+function editedState(rows: LedgerRows, w: LedgerWrites) {
+  const tableRows = (table: Table) => {
+    const data = new Map(rows[table].map((raw) => [JSON.parse(raw).id as string, raw]));
+    for (const u of w.upserts) if (u.table === table) data.set(u.id, u.data);
+    for (const d of w.deletes) if (d.table === table) data.delete(d.id);
+    return [...data.values()];
+  };
+  const kv = { ...rows.kv };
+  for (const k of w.kv) kv[k.key] = k.value;
+  return deriveState({ ...rows, subscriptions: tableRows('subscriptions'), methods: tableRows('methods'), kv });
+}
+
+// Web and MCP writes only. Sync already reconciles inside its per-operation savepoints.
+async function commitEdit(
+  env: Env,
+  w: LedgerWrites,
+  expectedRev?: number,
+  extra?: D1PreparedStatement[],
+  prefix: D1PreparedStatement[] = [],
+): Promise<Revision> {
+  const commit = (rev?: number, maintenance: D1PreparedStatement[] = []) => mutate(env, [...prefix, ...ledgerWriteStmts(env, w), ...maintenance], rev, extra);
+  const probe = await env.DB.prepare(`SELECT (${revSql}) AS rev, EXISTS(SELECT 1 ${activeCheckpoints}) AS active`).first<{ rev: number; active: number }>();
+  if (probe?.rev == null) throw new Error('Missing ledger revision');
+  if (!probe.active) return commit(expectedRev ?? (currentGuard() ? undefined : probe.rev));
+  const [receipts, ...snapshot] = await env.DB.batch([env.DB.prepare(`SELECT * ${activeCheckpoints}`), ...ledgerReadStmts(env).slice(0, 4)]);
+  const rows = ledgerRows(snapshot);
+  const before = deriveState(rows);
+  const after = editedState(rows, w);
+  let repriced = false;
+  const guards: D1PreparedStatement[] = [];
+  const updates: D1PreparedStatement[] = [];
+  const groups = new Map<string, Map<string, KernelReceiptRecord>>();
+  for (const r of receipts.results as KernelReceiptRecord[]) {
+    let id: unknown;
+    try {
+      id = JSON.parse(r.checkpoint_json!)?.methodId;
+    } catch {
+      /* Retire unreadable metadata by receipt id. */
+    }
+    if (typeof id !== 'string' || !id) {
+      guards.push(checkpointGuardStmt(env, r.command_id, r));
+      updates.push(env.DB.prepare('UPDATE ledger_command_receipts SET checkpoint_json=NULL WHERE command_id=?1').bind(r.command_id));
+      continue;
+    }
+    const group = groups.get(id) ?? new Map<string, KernelReceiptRecord>();
+    group.set(r.command_id, r);
+    groups.set(id, group);
+  }
+  // A broken chain must not discard another wallet's valid checkpoints.
+  for (const [id, group] of groups) {
+    const records = [...group.values()];
+    const result = await evaluateCreditReconciliation(before, after, group, records[0].generation);
+    if (result.ok && !result.updatedReceipts.length && !result.clearedReceiptIds.length) continue;
+    for (const row of records) guards.push(checkpointGuardStmt(env, row.command_id, row));
+    if (!result.ok || result.clearedReceiptIds.length) {
+      updates.push(clearMethodCheckpointsStmt(env, id));
+      continue;
+    }
+    for (const method of result.updatedMethods) {
+      repriced = true;
+      const entry = w.upserts.findLast((u) => u.table === 'methods' && u.id === id);
+      if (entry) entry.data = JSON.stringify(method);
+      else w.upserts.push({ table: 'methods', id, data: JSON.stringify(method) });
+    }
+    for (const row of result.updatedReceipts)
+      updates.push(env.DB.prepare('UPDATE ledger_command_receipts SET checkpoint_json=?1 WHERE command_id=?2').bind(row.checkpoint_json, row.command_id));
+  }
+  const revision = await commit(expectedRev ?? before.rev, [...guards, ...updates]);
+  return repriced ? { ...revision, refresh: true } : revision;
+}
+
 /** Atomic multi-entity tool write: never leave a migration or settings/prefs edit half-applied. */
 export async function saveLedgerEdit(
   env: Env,
@@ -392,5 +486,5 @@ export async function saveLedgerEdit(
 ): Promise<Revision> {
   // 删除订阅：文件保留，转为未关联并记下来源（须在删除之前）
   const orphan = deletedSubscriptions.length ? [orphanFilesStmt(env, { ids: deletedSubscriptions })] : [];
-  return mutate(env, [...orphan, ...ledgerWriteStmts(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions))], expectedRev, extraStmts);
+  return commitEdit(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions), expectedRev, extraStmts, orphan);
 }

@@ -1630,20 +1630,24 @@ function paymentShares({ bills, credit, pending }: Settlement): Map<object, Part
   const out = new Map<object, Partial<Charge>>();
   for (const [p, list] of parts) {
     let settledDone = 0;
+    let amountDone = 0;
     const fundingDone = (p.funding ?? []).map(() => 0);
     list.forEach((x, i) => {
       const last = i === list.length - 1;
-      const ratio = p.amount ? x.amount / p.amount : 1;
+      amountDone = cents(amountDone + x.amount);
+      const cumRatio = p.amount ? amountDone / p.amount : 1;
       const share: Partial<Charge> = {};
       if (p.settled) {
-        const amount = last ? cents(p.settled.amount - settledDone) : cents(p.settled.amount * ratio);
-        settledDone = cents(settledDone + amount);
+        const next = last ? p.settled.amount : cents(p.settled.amount * cumRatio);
+        const amount = cents(next - settledDone);
+        settledDone = next;
         share.settled = { amount, currency: p.settled.currency };
       }
       if (p.funding?.length)
         share.funding = p.funding.map((f, k) => {
-          const amount = last ? cents(f.amount - fundingDone[k]) : cents(f.amount * ratio);
-          fundingDone[k] = cents(fundingDone[k] + amount);
+          const next = last ? f.amount : cents(f.amount * cumRatio);
+          const amount = cents(next - fundingDone[k]);
+          fundingDone[k] = next;
           return { ...f, amount };
         });
       out.set(x.key, share);
@@ -3018,7 +3022,7 @@ export function runwayFor(method: PaymentMethod, state: AppState, today: string,
   };
   for (const { c, share } of charges) {
     if (expires && c.date > expires) expire();
-    const entry = proxyCharges.get(c.sub.id)?.get(c.date);
+    const entry = !c.kind ? proxyCharges.get(c.sub.id)?.get(c.date) : undefined;
     const settled = c.kind === 'failed' ? undefined : entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : c.settled;
     const amt = chargeBaseOrNaN(state, { ...c, settled }, method.currency) * share;
     // 缺汇率的扣款照样扣：余额从这里起不可知（NaN），而不是假装没扣
