@@ -39,6 +39,8 @@ export interface ToolCtx {
   today?: string;
   /** 批量执行（同步）：读写走同一份内存快照，整批最后一次提交；不传直接读写库 */
   store?: LedgerStore;
+  /** SyncExec applies its client projection after dispatch. Preview stores still need liftWrite here. */
+  managedProjection?: boolean;
   /** 助手同一轮里先出的插件记录草稿：键为「插件/集合」，值按记录 ID；与 overlay 配套 */
   pluginRecords?: Map<string, Map<string, Record<string, unknown>>>;
   /** 本次请求额外可见的插件元工具（worker/plugins/mcp.ts）；连接信息里的工具清单据此列出 */
@@ -379,6 +381,7 @@ export async function persist(
 
 export interface LedgerWrite extends Pick<Partial<AppState>, 'subscriptions' | 'methods' | 'settings' | 'people' | 'prefs'> {
   creditedMethods?: string[];
+  calibratedMethods?: string[];
   deletedMethods?: string[];
   deletedSubscriptions?: string[];
 }
@@ -439,7 +442,7 @@ function reviewLedger(st: AppState, w: LedgerWrite, tagPatch: boolean) {
 const mcpProjection = { view: 'ledger.v1', capabilities: SERVER_CAPABILITIES } as const;
 
 export async function writeLedger<TPreview extends object>(ctx: ToolCtx, st: AppState, w: LedgerWrite, preview: TPreview, dry: unknown) {
-  if (!ctx.store) {
+  if (!ctx.managedProjection) {
     const protect = <T extends Subscription | PaymentMethod>(prefix: string, stored: T[], removed: string[] = [], writes?: T[]) => {
       if (!removed.length && !writes?.length) return writes;
       const previous = new Map(stored.map((row) => [row.id, row]));
@@ -460,7 +463,7 @@ export async function writeLedger<TPreview extends object>(ctx: ToolCtx, st: App
     w.methods = protect('method/', st.methods, w.deletedMethods, w.methods);
   }
   if (ctx.review) await ctx.review(reviewLedger(st, w, ctx.reviewTagPatch === true));
-  const { subscriptions, methods, creditedMethods, deletedMethods = [], deletedSubscriptions = [], ...rest } = w;
+  const { subscriptions, methods, creditedMethods, calibratedMethods, deletedMethods = [], deletedSubscriptions = [], ...rest } = w;
   if (dry) {
     ctx.draftState = {
       ...ctx.draftState,
@@ -477,7 +480,7 @@ export async function writeLedger<TPreview extends object>(ctx: ToolCtx, st: App
   // （同步批量执行的内存快照由整批守卫提交，不再单独核对 rev）
   const patch = { ...rest, subscriptions: subscriptions?.map((s) => ({ ...s })), methods };
   if (ctx.store) await ctx.store.saveLedgerEdit(patch, deletedMethods, deletedSubscriptions);
-  else await saveLedgerEdit(ctx.env, patch, deletedMethods, deletedSubscriptions, st.rev, undefined, creditedMethods);
+  else await saveLedgerEdit(ctx.env, patch, deletedMethods, deletedSubscriptions, st.rev, undefined, creditedMethods, calibratedMethods);
   return { ok: true, ...preview };
 }
 

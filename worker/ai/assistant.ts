@@ -711,7 +711,7 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
       methodId?: string;
       date?: string;
       bundle?: { parentId: string; follow?: boolean };
-      perks?: unknown[];
+      perks?: Array<{ id: string; icon?: string }>;
       phases?: Array<{
         start: string;
         currency?: string;
@@ -763,8 +763,13 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
         bundle: pinBundle({ parentId: p.subscription.bundle.parent_id, ...(p.subscription.bundle.follow === false ? { follow: false } : {}) }),
       };
     }
-    if (set.perks != null && Array.isArray(p.after?.perks)) {
-      clean.set = { ...(clean.set as Record<string, unknown>), perks: p.after.perks };
+    const perks = p.after?.perks;
+    if (Array.isArray(set.perks) && Array.isArray(perks)) {
+      // Pin generated values on the validated input. Stored extensions cannot be submitted as tool arguments.
+      clean.set = {
+        ...(clean.set as Record<string, unknown>),
+        perks: set.perks.map((item, i) => ({ ...item, id: perks[i].id, ...(perks[i].icon ? { icon: perks[i].icon } : {}) })),
+      };
     }
   }
   if (name === 'change_plan') {

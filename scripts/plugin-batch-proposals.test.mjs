@@ -26,6 +26,7 @@ import {
   confirmProposal,
   createProposal,
   diffSubscription,
+  previewBatch,
 } from '../worker/plugins/proposals.ts';
 import { relinkFile, storeBundledReceiptFile, storeFile, uploadBundledReceipt } from '../worker/files.ts';
 import { todayIn } from '../shared/billing.ts';
@@ -114,6 +115,81 @@ test('动作白名单：在原有四个之外只加 set_share 与 save_share_mem
     ['create_subscription', 'update_subscription', 'record_payment', 'record_receivable', 'set_share', 'save_share_member'],
   );
   assert.equal(MAX_PROPOSAL_STEPS, 8);
+});
+
+test('plugin proposals and tool previews retain subscription extensions through confirmation', async () => {
+  const env = await batchEnv('extensions');
+  const cycle = { unit: 'month', every: 1 };
+  const perk = { id: 'bonus', name: 'Fictional bonus', cycle };
+  const payment = { date: '2026-01-01', amount: 12, futurePayment: 4 };
+  const rich = sub('sa', {
+    futureSub: 1,
+    perks: [{ ...perk, futurePerk: 2, cycle: { ...cycle, futureCycle: 3 } }],
+    payments: [payment],
+    share: { role: 'owner', seats: 2, members: [], futureShare: 5 },
+  });
+  await upsert(env, 'subscriptions', 'sa', rich);
+  const current = async () => (await loadState(env, false)).subscriptions.find((s) => s.id === 'sa');
+  const check = (s) => {
+    assert.equal(s.futureSub, 1);
+    assert.equal(s.perks[0].futurePerk, 2);
+    assert.equal(s.perks[0].cycle.futureCycle, 3);
+    assert.deepEqual(
+      s.payments.find((p) => p.date === payment.date),
+      payment,
+    );
+    assert.equal(s.share.futureShare, 5);
+  };
+  for (const action of [
+    step('update_subscription', { subscription: 'sa', set: { perk_patch: { id: perk.id, used: true } } }),
+    step('update_subscription', { subscription: 'sa', set: { perks: [{ ...perk, note: 'Revised' }] } }),
+    step('record_payment', { subscription: 'sa', date: '2026-02-01', amount: 12 }),
+    ownerShare('sa'),
+  ]) {
+    const before = await current();
+    const preview = await previewBatch(env, [action], await loadState(env, false), { explain: true });
+    check(preview.changed[0]);
+    if (action.args.set?.perks) assert.deepEqual(preview.steps[0].args.set.perks, action.args.set.perks);
+    const proposal = await createProposal(env, PLUGIN, action);
+    assert.deepEqual(await current(), before);
+    await confirmProposal(env, proposal.proposalId);
+    const saved = await current();
+    check(saved);
+    assert.notDeepEqual(saved, before);
+    if (action.args.set?.perk_patch) assert.equal(saved.perks[0].used, true);
+  }
+  const saved = await current();
+  assert.equal(saved.perks[0].note, 'Revised');
+  assert.equal(saved.payments.length, 2);
+  assert.equal(saved.share.seats, 3);
+});
+
+test('plugin proposals refuse lossy perk and contract removal before issuing a ticket', async () => {
+  const env = await batchEnv('lossy');
+  const rich = sub('sa', {
+    perks: [{ id: 'bonus', name: 'Fictional bonus', futurePerk: 1 }],
+    contract: { start: '2026-01-01', term: { unit: 'year', every: 1 }, futureContract: 2 },
+  });
+  await upsert(env, 'subscriptions', 'sa', rich);
+  const before = await loadState(env, false);
+  for (const set of [{ perk_patch: { id: 'bonus', remove: true } }, { perks: [] }, { contract: null }]) {
+    const action = step('update_subscription', { subscription: 'sa', set });
+    await assert.rejects(previewBatch(env, [action], before, { explain: true }), /lossy_write/);
+    await rejects(createProposal(env, PLUGIN, action), 400, 'invalid_proposal');
+    assert.deepEqual(await loadState(env, false), before);
+  }
+});
+
+test('confirmation rechecks contract removal against extensions added after preview', async () => {
+  const env = await batchEnv('recheck');
+  const contract = { start: '2026-01-01', term: { unit: 'year', every: 1 } };
+  await upsert(env, 'subscriptions', 'sa', sub('sa', { contract }));
+  const action = step('update_subscription', { subscription: 'sa', set: { contract: null } });
+  const proposal = await createProposal(env, PLUGIN, action);
+  // Keep updatedAt unchanged so confirmation reaches the fresh projection check.
+  await env.DB.prepare("UPDATE subscriptions SET data=json_set(data, '$.contract.futureContract', 2) WHERE id='sa'").run();
+  await rejects(confirmProposal(env, proposal.proposalId), 400, 'invalid_proposal');
+  assert.deepEqual((await loadState(env, false)).subscriptions.find((s) => s.id === 'sa').contract, { ...contract, futureContract: 2 });
 });
 
 test('set_share：只放行 owner，不许停掉合租、改成参与者或清空起始日与收款基准', async () => {

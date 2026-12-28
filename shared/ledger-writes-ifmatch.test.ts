@@ -292,6 +292,39 @@ function walletSheet(h: ReturnType<typeof harness>, m: AppState['methods'][numbe
   };
 }
 
+for (const scenario of ['clear', 'missing FX', 'clear negative', 'restore']) {
+  test('live wallet draft after ' + scenario, async () => {
+    const m = { id: 'w', name: 'Wallet', kind: 'prepaid', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
+    const empty = { ...m, balance: undefined, balanceAsOf: undefined };
+    const h = harness([]);
+    h.state = { ...h.state, methods: [m] };
+    const render = walletSheet(h, m, '2026-01-06');
+    const mode = (nodes: React.ReactElement[]) => nodes.find((node) => node.type === 'Seg')!.props.value;
+    const amount = (nodes: React.ReactElement[]) => nodes.find((node) => node.props.autoFocus)!.props;
+    assert.equal(mode(render()), 'add');
+    if (scenario === 'restore') {
+      h.state = { ...h.state, methods: [empty] };
+      assert.equal(mode(render()), 'set');
+    }
+    const value = scenario === 'clear negative' ? '-1' : '20';
+    amount(render()).onChange({ target: { value } });
+    assert.equal(amount(render()).value, value);
+    const missing = scenario === 'missing FX';
+    h.state = missing
+      ? { ...h.state, subscriptions: [SUB({ currency: 'ZZZ', methodId: m.id, cycle: { unit: 'month', every: 1 } })] }
+      : { ...h.state, methods: [scenario === 'restore' ? m : empty] };
+    // Check the first render as well as the state kept for the following render.
+    for (const nodes of [render(), render()]) {
+      assert.equal(mode(nodes), missing ? 'add' : 'set');
+      assert.equal(amount(nodes).value, missing ? value : '');
+      const save = nodes.find((node) => node.props.children === 'wallet.topup.save')!;
+      assert.equal(save.props.disabled, true);
+      await save.props.onClick();
+      assert.deepEqual(h.sent, []);
+    }
+  });
+}
+
 test('an open top-up sheet switches to calibration after a remote balance clear', async () => {
   const m = { id: 'w', name: 'Wallet', kind: 'prepaid', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
   for (const value of ['20', '0']) {

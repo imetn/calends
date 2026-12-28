@@ -85,6 +85,7 @@ export const paymentMethodTool: Tool = {
     let next = applyFields(old ?? { id }, set) as PaymentMethod;
     if (typeof a.name === 'string') next.name = a.name;
     if (typeof a.region === 'string') next.region = a.region || undefined;
+    const explicitBalance = !creating && (a.balance !== undefined || 'balance' in set);
     if (a.balance !== undefined) next.balance = Number(a.balance);
     if (a.balance !== undefined || 'balance' in set)
       next.balanceAsOf = next.balance == null ? undefined : typeof set.balanceAsOf === 'string' ? set.balanceAsOf : today;
@@ -110,6 +111,7 @@ export const paymentMethodTool: Tool = {
         const top = applyFields({ date: today }, raw) as TopUp;
         next.topUps = [...tops, top];
         if (autoCredit) {
+          if (next.currency !== old!.currency) throw new Error(t('mcp.error.invalidInput', { field: 'set.currency' }));
           if (!validDay(top.date) || top.date > today || (old.balanceAsOf && old.balanceAsOf > today))
             throw new Error(t('mcp.error.invalidInput', { field: 'top_up.date' }));
           // A missing FX estimate must never silently become the saved balance.
@@ -121,11 +123,11 @@ export const paymentMethodTool: Tool = {
       }
       for (const top of next.topUps ?? []) if (top.costCurrency) validateCurrency(st, top.costCurrency);
     }
-    if (!creating && JSON.stringify(old) === JSON.stringify(next)) throw new Error(t('mcp.error.noFields'));
+    if (!creating && !explicitBalance && JSON.stringify(old) === JSON.stringify(next)) throw new Error(t('mcp.error.noFields'));
     return save(
       ctx,
       st,
-      { methods: [next], creditedMethods: autoCredit ? [id] : [] },
+      { methods: [next], creditedMethods: autoCredit ? [id] : [], calibratedMethods: explicitBalance ? [id] : [] },
       [],
       {
         before: old ?? null,

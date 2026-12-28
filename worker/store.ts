@@ -404,7 +404,7 @@ export function ledgerWriteStmts(env: Env, w: LedgerWrites): D1PreparedStatement
 
 const activeCheckpoints = "FROM ledger_command_receipts WHERE checkpoint_json IS NOT NULL AND generation=(SELECT value FROM sync_meta WHERE key='generation')";
 
-type LocalWrites = LedgerWrites & { fxDaily?: Map<string, string | null>; creditedMethods?: string[] };
+type LocalWrites = LedgerWrites & { fxDaily?: Map<string, string | null>; creditedMethods?: string[]; calibratedMethods?: string[] };
 type FxDay = { date: string; rates: Record<string, number>; source: string };
 type FxChange = { fill: FxDay; current?: FxTable } | { replace: FxDay[] } | { removeSource: string };
 
@@ -514,6 +514,12 @@ async function commitEdit(
   // A broken chain must not discard another wallet's valid checkpoints.
   for (const [id, group] of groups) {
     const records = [...group.values()];
+    // A confirmed calibration supersedes the chain even when its anchor is unchanged.
+    if (w.calibratedMethods?.includes(id)) {
+      for (const row of records) guards.push(checkpointGuardStmt(env, row.command_id, row));
+      updates.push(clearMethodCheckpointsStmt(env, id));
+      continue;
+    }
     const old = before.methods.find((m) => m.id === id);
     const next = after.methods.find((m) => m.id === id);
     let credit: KernelReceiptRecord | undefined;
@@ -585,8 +591,15 @@ export async function saveLedgerEdit(
   expectedRev?: number,
   extraStmts?: D1PreparedStatement[],
   creditedMethods?: string[],
+  calibratedMethods?: string[],
 ): Promise<Revision> {
   // 删除订阅：文件保留，转为未关联并记下来源（须在删除之前）
   const orphan = deletedSubscriptions.length ? [orphanFilesStmt(env, { ids: deletedSubscriptions })] : [];
-  return commitEdit(env, { ...ledgerEditWrites(patch, deletedMethods, deletedSubscriptions), creditedMethods }, expectedRev, extraStmts, orphan);
+  return commitEdit(
+    env,
+    { ...ledgerEditWrites(patch, deletedMethods, deletedSubscriptions), creditedMethods, calibratedMethods },
+    expectedRev,
+    extraStmts,
+    orphan,
+  );
 }

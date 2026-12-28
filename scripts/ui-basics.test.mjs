@@ -1893,7 +1893,8 @@ test('导入边界提示只在扣款记录为空时出现一次，指标卡不�
 
 test('汇率缺失时充值不能保存估算出来的空余额；校准日不能选未来', () => {
   const wallet = readFileSync(new URL('../app/src/views/Wallet.tsx', import.meta.url), 'utf8');
-  assert.match(wallet, /disabled=\{!val \|\| !Number\.isFinite\(n\) \|\| \(effectiveMode === 'add' && n <= 0\) \|\| !Number\.isFinite\(next\)\}/);
+  assert.match(wallet, /const canSave = !!draft && Number\.isFinite\(n\) && \(effectiveMode !== 'add' \|\| n > 0\) && Number\.isFinite\(next\)/);
+  assert.match(wallet, /disabled=\{!canSave\}\s+onClick=\{save\}/);
   assert.match(wallet, /<DatePicker\s+value=\{f\.balanceAsOf\}\s+max=\{day\}/);
   assert.match(wallet, /up\(\{ \.\.\.editedBalance\(m, n, day, pickedAsOf\), \.\.\.\(n == null \? \{ balanceExpires: undefined \} : \{\}\) \}\)/);
 });

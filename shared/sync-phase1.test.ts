@@ -1557,6 +1557,73 @@ test('direct MCP top-up continues the current chain, including the first credit 
   }
 });
 
+for (const entry of ['MCP balance', 'MCP set.balance', 'sync balance', 'sync set.balance', 'replace slips', 'Web calibrate']) {
+  test('same-value balance retires every checkpoint via ' + entry, async () => {
+    const { TOOLS } = await import('../worker/ai/mcp-tools.ts');
+    const f = await fixture(wallet, [sub]);
+    assert.deepEqual(await f.push(await f.top()), []);
+    assert.deepEqual(await f.push(await f.top('second')), []);
+    const old = await f.method();
+    assert.equal(old.balance, 130);
+    assert.equal(old.balanceAsOf, date);
+    assert.deepEqual(await counts(f.env), { total: 2, chains: 2 });
+    const args = { method: 'w', ...(entry.endsWith('set.balance') ? { set: { balance: 130 } } : { balance: 130 }) };
+    if (entry.startsWith('MCP')) {
+      const tool = TOOLS.find((x) => x.name === 'update_payment_method')!;
+      await tool.run({ ...args, dry_run: true }, mcpCtx(f.env));
+      assert.equal((await counts(f.env)).chains, 2);
+      await tool.run(args, mcpCtx(f.env));
+    } else if (entry.startsWith('sync')) {
+      assert.deepEqual(await f.push({ name: 'update_payment_method@1', target, args, expect: { balance: 130, balanceAsOf: date } }), []);
+    } else if (entry === 'replace slips') {
+      const doc = { ...old, topUps: [...old.topUps!, { date, amount: 8 }] };
+      assert.deepEqual(await f.push({ name: 'replace@1', target, expect: { hash: await contentHash(old) }, doc }), []);
+      assert.deepEqual((await f.method()).topUps, doc.topUps);
+    } else {
+      const post = await webWallet(f.env);
+      const result = await post('calibrate', {
+        at,
+        expect: (await f.top()).expect,
+        args: { commandId: 'manual', balance: 130, balanceAsOf: date, currency: 'USD' },
+      });
+      assert.equal(result.status, 200);
+    }
+    assert.deepEqual(await counts(f.env), { total: entry === 'Web calibrate' ? 3 : 2, chains: 0 });
+    assert.deepEqual(await f.push(latePayment), []);
+    assert.equal((await f.method()).balance, 130);
+  });
+}
+
+test('an aborted atomic calibration keeps the chain for the next historical payment', async () => {
+  const f = await fixture(wallet, [sub]);
+  assert.deepEqual(await f.push(await f.top()), []);
+  const reset = { name: 'update_payment_method@1', target, args: { method: 'w', balance: 110 }, expect: { balance: 110, balanceAsOf: date } };
+  const [failure] = await f.push(atomic([reset, staleDelete]));
+  assert.equal(failure.failedIndex, 1);
+  assert.deepEqual(await counts(f.env), { total: 1, chains: 1 });
+  assert.deepEqual(await f.push(latePayment), []);
+  assert.equal((await f.method()).balance, 85);
+});
+
+test('currency change with automatic credit is rejected in previews, saves and sync', async () => {
+  const { TOOLS } = await import('../worker/ai/mcp-tools.ts');
+  const tool = TOOLS.find((x) => x.name === 'update_payment_method')!;
+  const { withLocaleScope, applyLocale } = await import('../worker/i18n.ts');
+  const f = await fixture();
+  assert.deepEqual(await f.push(await f.top()), []);
+  const before = await f.method();
+  const args = { method: 'w', set: { currency: 'EUR' }, top_up: { date, amount: 20 } };
+  await withLocaleScope(async () => {
+    applyLocale('en');
+    for (const dry_run of [true, false]) await assert.rejects(tool.run({ ...args, dry_run }, mcpCtx(f.env)), /set\.currency/);
+    const [failure] = await f.push({ name: 'update_payment_method@1', target, args, expect: { currency: 'USD' } });
+    assert.equal(failure.code, 'invalid');
+    assert.match(failure.detail, /set\.currency/);
+  });
+  assert.deepEqual(await f.method(), before);
+  assert.deepEqual(await counts(f.env), { total: 1, chains: 1 });
+});
+
 test('matching credit arithmetic never turns an explicit balance into an automatic credit', async () => {
   const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
   for (const entry of ['balance', 'set', 'PUT', 'merge']) {
@@ -1600,6 +1667,34 @@ test('direct MCP refuses future automatic credits and invalid amounts without ch
   });
   assert.deepEqual(await f.method(), before);
   assert.deepEqual((await receipts()).results, initial);
+});
+
+test('method creation replay compares the top-level balance first and rejects nonfinite amounts', async () => {
+  const f = await fixture();
+  const set = { name: wallet.name, kind: wallet.kind, currency: wallet.currency, balance: 100, balanceAsOf: wallet.balanceAsOf };
+  const replay = (balance: unknown, nested = 100) =>
+    f.push({
+      name: 'update_payment_method@1',
+      target,
+      args: { action: 'create', id: 'w', balance, set: { ...set, balance: nested } },
+    });
+  assert.equal((await replay(999))[0]?.code, 'id_conflict');
+  assert.deepEqual(await replay(100, 999), []);
+  assert.equal((await replay('not-a-number'))[0]?.code, 'invalid');
+  assert.deepEqual(await f.method(), wallet);
+});
+
+test('subscription creation replay resolves a method name to its saved id', async () => {
+  const f = await fixture();
+  const args = { id: 's', name: sub.name, price: sub.price, currency: sub.currency, cycle: sub.cycle, start: sub.start, method: 'Wallet' };
+  const op = { name: 'create_subscription@1', target: 'sub/s', args };
+  assert.deepEqual(await f.push(op), []);
+  assert.deepEqual(await f.push(op), []);
+  assert.equal((await f.push({ ...op, args: { ...args, method: 'Missing' } }))[0]?.code, 'id_conflict');
+  assert.deepEqual(
+    (await f.state()).subscriptions.map((s) => s.methodId),
+    ['w'],
+  );
 });
 
 test('create intents validate the target before replay and bind omitted ids', async () => {
@@ -1694,6 +1789,40 @@ test('atomic failures track renamed, executed and pending deletes at the correct
   }
 });
 
+for (const nested of [false, true]) {
+  test('outer CAS retry pins a named delete ' + (nested ? 'in an atomic group' : 'directly'), async () => {
+    const f = await fixture();
+    const n = { ...other, name: 'Temp' };
+    const p = { ...wallet, id: 'p', name: 'Third', topUps: [{ date, amount: 47 }] };
+    await upsert(f.env, 'methods', n.id, n);
+    await upsert(f.env, 'methods', p.id, p);
+    const remove = { name: 'update_payment_method@1', args: { action: 'delete', method: 'Temp' } };
+    let attempts = 0;
+    const failures = await f.push(nested ? atomic([{ name: 'noop@1' }, remove]) : remove, {
+      beforeCommit: async () => {
+        if (++attempts !== 1) return;
+        await upsert(f.env, 'methods', n.id, { ...n, name: 'Third' });
+        await upsert(f.env, 'methods', p.id, { ...p, name: 'Temp' });
+      },
+    });
+    assert.equal(attempts, 2);
+    assert.equal(failures.length, 1);
+    const [failure] = failures;
+    assert.equal(failure.code, 'expect_failed');
+    assert.equal(failure.reason, nested ? 'atomic_child_failed' : 'target_changed');
+    assert.equal(failure.detail, nested ? 'atomic[1]:[target_changed] method/n' : 'method/n');
+    const { methods } = await f.state();
+    assert.deepEqual(
+      methods.find((m) => m.id === 'p'),
+      { ...p, name: 'Temp' },
+    );
+    assert.deepEqual(
+      methods.find((m) => m.id === 'n'),
+      { ...n, name: 'Third' },
+    );
+  });
+}
+
 test('a retry cannot redirect a named delete after another atomic rename rolls back', async () => {
   const p = { ...wallet, id: 'p', name: 'Temp', topUps: [{ date, amount: 47 }] };
   const remove = { name: 'update_payment_method@1', args: { action: 'delete', method: 'Temp' } };
@@ -1751,7 +1880,7 @@ test('a failed rename and credit cannot hide a pending atomic delete from cascad
     );
     assert.equal(rejected[0].detail, 'method/m1');
     assert.equal(rejected[1].failedIndex, 0);
-    if ('set' in invalid) assert.equal(rejected[1].code, 'expect_failed');
+    assert.equal(rejected[1].code, 'invalid');
     const st = await f.state();
     assert.equal(st.subscriptions[0].methodId, 'm1');
     assert.deepEqual(st.methods, [{ ...wallet, id: 'm1' }]);
@@ -1910,12 +2039,15 @@ test('transfer cleaning retains distinct extension fields on identical visible r
   assert.equal(Object.getPrototypeOf(cleaned![0]), Object.prototype);
 });
 
-test('add_readings retains existing and incoming unknown reading fields', async () => {
-  const { add_readings } = await import('../worker/ai/subscription-tools.ts');
+test('validated add_readings preserves stored extensions and rejects new unknown properties', async () => {
+  const { TOOLS } = await import('../worker/ai/mcp-tools.ts');
+  const add_readings = TOOLS.find((x) => x.name === 'add_readings')!;
   const meter = { id: 'm', name: 'Meter', unit: 'kWh' };
   const reading = { id: 'r', date: sub.start, values: { m: 3 }, futureReading: 1 };
   const f = await fixture(wallet, [{ ...sub, meters: [meter], readings: [reading] }]);
-  const next = { id: 'next', date, values: { m: 5 }, futureReading: 2 };
+  const next = { id: 'next', date, values: { m: 5 } };
+  await assert.rejects(add_readings.run({ subscription: 's', readings: [{ ...next, futureReading: 2 }] }, mcpCtx(f.env)), { code: 'invalid_input' });
+  assert.deepEqual((await f.state()).subscriptions[0].readings, [reading]);
   await add_readings.run({ subscription: 's', readings: [{ date: sub.start, values: { m: 4 } }, next] }, mcpCtx(f.env));
   assert.deepEqual((await f.state()).subscriptions[0].readings, [{ ...reading, values: { m: 4 } }, next]);
 });

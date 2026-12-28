@@ -352,7 +352,7 @@ export class SyncExec {
   }
 
   private ctx(today: string): ToolCtx {
-    return { env: this.env, access: { client: 'mcp', scope: 'write' }, store: this.store, today };
+    return { env: this.env, access: { client: 'mcp', scope: 'write' }, store: this.store, managedProjection: true, today };
   }
 
   private async tool(name: string, args: Record<string, unknown>, today: string): Promise<OpResult> {
@@ -475,12 +475,12 @@ export class SyncExec {
         op.doc != null &&
         targetKey?.startsWith('method/') &&
         (!protocol.includes('method.topUp.v1') || !protocol.includes('method.calibration.v1'));
-      const appending =
+      const explicitBalance =
         base === 'update_payment_method' &&
-        a?.top_up &&
-        (a.top_up_action ?? 'add') === 'add' &&
-        a.balance === undefined &&
-        !Object.hasOwn(a.set ?? {}, 'balance');
+        a &&
+        a.action !== 'create' &&
+        (a.balance !== undefined || (a.set && typeof a.set === 'object' && 'balance' in a.set));
+      const appending = base === 'update_payment_method' && a?.top_up && (a.top_up_action ?? 'add') === 'add' && !explicitBalance;
       const before =
         legacyReplace ||
         appending ||
@@ -517,10 +517,10 @@ export class SyncExec {
           });
         }
       }
-      if ((appending || r.credit !== undefined) && before && original && targetKey?.startsWith('method/')) {
+      if (before && original && targetKey?.startsWith('method/')) {
         const old = original as PaymentMethod;
         const next = this.canonical(targetKey) as PaymentMethod | undefined;
-        if (next) {
+        if (next && (appending || r.credit !== undefined)) {
           const amount =
             r.credit ?? verifyCredit(projectDoc(targetKey, old, this.projection) as PaymentMethod, this.current(targetKey) as PaymentMethod, before, today!);
           if (amount !== undefined) {
@@ -530,6 +530,19 @@ export class SyncExec {
             applyReceipts(this.store, result);
             this.store.putReceipt(result.receipt!);
             return OK;
+          }
+        }
+        // A verified legacy credit already returned above. A manual correction ends the old chain.
+        if (next && (explicitBalance || (base === 'replace' && (old.balance !== next.balance || norm(old.topUps) !== norm(next.topUps))))) {
+          for (const receipt of this.store.receipts.values()) {
+            if (receipt.generation !== this.generation || !receipt.checkpoint_json) continue;
+            let methodId: unknown;
+            try {
+              methodId = JSON.parse(receipt.checkpoint_json)?.methodId;
+            } catch {
+              return staleCredit();
+            }
+            if (methodId === old.id) this.store.putReceipt({ ...receipt, checkpoint_json: null });
           }
         }
       }
@@ -591,18 +604,27 @@ export class SyncExec {
     }
 
     // 同 id 新建（sync-design 1.3）：未提供的键不比较；明确给 null 的按「没有」比较
-    const given = (o: Record<string, unknown>, k: string) => (k in o ? (o[k] ?? null) : undefined);
     if (name === 'create_subscription' && typeof a.id === 'string') {
       const cur = this.store.raw('subscriptions', a.id) as Subscription | undefined;
       if (cur) {
         const cyc = a.cycle as { unit?: string; every?: number } | undefined;
+        let methodId: string | null | undefined;
+        if ('method' in a) {
+          const st = await this.store.loadState();
+          try {
+            methodId = methodRef(st, a.method) ?? null;
+          } catch {
+            // A stored id can still match after its card has been removed.
+            methodId = String(a.method);
+          }
+        }
         return sameOrConflict(cur as unknown as Record<string, unknown>, {
           name: a.name,
           price: a.price,
           currency: a.currency,
           cycle: cyc ? { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) } : undefined,
           start: a.start ?? today,
-          methodId: given(a, 'method'),
+          methodId,
         });
       }
     }
@@ -610,7 +632,9 @@ export class SyncExec {
       const cur = this.store.raw('methods', a.id) as Record<string, unknown> | undefined;
       if (cur) {
         const set = (a.set ?? {}) as Record<string, unknown>;
-        const balance = given(set, 'balance');
+        const rawBal = a.balance !== undefined ? a.balance : 'balance' in set ? set.balance : undefined;
+        const balance = rawBal === undefined ? undefined : rawBal === null ? null : Number(rawBal);
+        if (balance != null && !Number.isFinite(balance)) return reject('invalid', 'balance');
         return sameOrConflict(cur, {
           name: set.name,
           kind: set.kind,

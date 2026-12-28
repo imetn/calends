@@ -225,6 +225,13 @@ test('four installments allocate small positive funding and settlement without a
   }
 });
 
+test('large owner shares ignore floating point residue but retain a one-cent shortfall', () => {
+  const s = { ...sub, price: 10000000.06, share: { role: 'owner', members: [{ share: 5000000.01 }, { share: 5000000.05 }] } } as Subscription;
+  assert.equal(myShareFactor(s, date), 0);
+  s.share!.members[1].share = 5000000.04;
+  assert.equal(Math.round(myShareFactor(s, date) * s.price * 100), 1);
+});
+
 test('a fully covered 9.99 charge has zero owner cost even without FX', async () => {
   const s = { ...sub, price: 9.99, currency: 'ZZZ', share: { role: 'owner', members: [{ share: 4.1 }, { share: 5.89 }] } } as Subscription;
   const ctx = { store: { loadState: async () => ({ ...st, subscriptions: [s] }) }, today } as never;

@@ -554,11 +554,13 @@ const dueTodayOf = (m: PaymentMethod, balance: number, state: AppState, today: s
 function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current: number; today: string; onClose: () => void }) {
   const state = useStore().state!;
   const live = state.methods.find((x) => x.id === m.id) ?? m;
-  const liveCurrent = live.balance == null ? NaN : (runwayFor(live, state, today)?.current ?? NaN);
+  const hasBalance = live.balance != null;
+  const liveCurrent = hasBalance ? (runwayFor(live, state, today)?.current ?? NaN) : NaN;
   // Render the card labels and estimate from the same snapshot as the command.
   m = live;
   current = liveCurrent;
-  const [mode, setMode] = useState<'add' | 'set'>(live.balance == null || !Number.isFinite(liveCurrent) ? 'set' : 'add');
+  const [mode, setMode] = useState<'add' | 'set'>(hasBalance ? 'add' : 'set');
+  const [baseHasBalance, setBaseHasBalance] = useState(hasBalance);
   const [val, setVal] = useState('');
   const [date, setDate] = useState(today);
   const [cost, setCost] = useState('');
@@ -567,13 +569,20 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   // Follow the preview until the user explicitly edits or clears the expiry.
   const [expiryEdit, setExpires] = useState<string | undefined | null>(null);
   const expires = expiryEdit === null ? liveExpiry(live, today) : expiryEdit;
-  const n = Number(val);
-  const effectiveMode = live.balance == null || !Number.isFinite(liveCurrent) ? 'set' : mode;
+  // Never reinterpret an amount entered before a remote balance clear or initialization.
+  const draft = baseHasBalance !== hasBalance ? '' : val;
+  if (baseHasBalance !== hasBalance) {
+    setBaseHasBalance(hasBalance);
+    setVal('');
+    if (!hasBalance) setMode('set');
+  }
+  const n = Number(draft);
+  const effectiveMode = hasBalance ? mode : 'set';
   const next = effectiveMode === 'add' ? liveCurrent + (n || 0) : n || 0;
   const tops = (live.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
   const saved = Math.round(next * 100) / 100;
   const balanceNote =
-    val && Number.isFinite(saved)
+    draft && Number.isFinite(saved)
       ? calibrationNote(
           runwayFor({ ...live, balance: saved, balanceAsOf: today, balanceExpires: expires }, state, today),
           live,
@@ -584,8 +593,9 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   // 实际成本折算：每 1 单位账户币种花了多少（成本币种），对比当天市价
   const rateOf = (tp: TopUp) => (tp.cost != null && tp.amount ? tp.cost / tp.amount : undefined);
   const market = (tp: TopUp) => toBaseAt(state, 1, live.currency, tp.date, tp.costCurrency ?? state.settings.baseCurrency);
+  const canSave = !!draft && Number.isFinite(n) && (effectiveMode !== 'add' || n > 0) && Number.isFinite(next);
   const save = () => {
-    if (effectiveMode === 'add' && !(n > 0)) return;
+    if (!canSave) return;
     return run(
       async () => {
         const top: TopUp | undefined =
@@ -614,11 +624,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
           <button className="btn" onClick={onClose}>
             {t('wallet.topup.cancel')}
           </button>
-          <button
-            className="btn primary"
-            disabled={!val || !Number.isFinite(n) || (effectiveMode === 'add' && n <= 0) || !Number.isFinite(next)}
-            onClick={save}
-          >
+          <button className="btn primary" disabled={!canSave} onClick={save}>
             {t('wallet.topup.save')}
           </button>
         </>
@@ -640,7 +646,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
                 ccy={m.currency}
                 className="num"
                 autoFocus
-                value={val}
+                value={draft}
                 onChange={(e) => setVal((e.target as HTMLInputElement).value)}
                 placeholder="0.00"
               />

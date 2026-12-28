@@ -185,11 +185,16 @@ const rejectionsStmt = (env: Env, installId: string, after: number) =>
   );
 
 /** 第 2、3 步：读一致快照、判定资格、在内存行上执行。不写库 */
-export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPrincipal): Promise<Prepared> {
-  return prepareValidated(env, preflight(req), principal);
+export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPrincipal, pinnedDeletes = new Map<string, string | null>()): Promise<Prepared> {
+  return prepareValidated(env, preflight(req), principal, pinnedDeletes);
 }
 
-async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof preflight>, principal?: SyncPrincipal): Promise<Prepared> {
+async function prepareValidated(
+  env: Env,
+  { req, expanded }: ReturnType<typeof preflight>,
+  principal: SyncPrincipal | undefined,
+  pinnedDeletes: Map<string, string | null>,
+): Promise<Prepared> {
   const needLedger = req.mutations.length > 0 || SCHEMA_FIELDS.length > 0;
   const reads = [
     env.DB.prepare('SELECT key, value FROM sync_meta'),
@@ -240,7 +245,6 @@ async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof p
   const fresh: Rejection[] = [];
   const executed: Array<{ tid: unknown; ok: boolean; code?: RejectCode }> = [];
   if (store) {
-    const pinnedDeletes = new Map<string, string | null>();
     const exec = new SyncExec(env, store, projection, gen, pinnedDeletes);
     const batchInitialLast = last;
     const deletes = new Set(expanded.filter(({ mid, op }) => mid > last && isMethodDelete(op)).map(({ mid }) => mid));
@@ -476,8 +480,10 @@ export async function runSync(env: Env, req: SyncRequest, opts: SyncOptions = {}
   // 表结构迁移按库只做一次；一次性数据迁移（与 GET /api/state 同一路径）先落库，迁移写入正常涨序号（sync-design 5.4）
   await ensureMigrated(env);
   if (req.mutations.length) await loadState(env);
+  // Re-reading the ledger must not redirect a named delete to a different wallet.
+  const pinnedDeletes = new Map<string, string | null>();
   for (let i = 0; i < RETRIES; i++) {
-    const p = await prepareValidated(env, validated, opts.principal);
+    const p = await prepareValidated(env, validated, opts.principal, pinnedDeletes);
     if (p.kind === 'error') return { status: p.status, body: { error: p.code, code: p.code, ...(p.view ? { view: p.view } : {}) } };
     if (p.kind === 'mismatch') return { status: 200, body: { reqId: req.reqId, ledgerMismatch: true, ledgerId: p.ledgerId } };
     await opts.beforeCommit?.();
