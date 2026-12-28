@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { parsers } from 'prettier/plugins/typescript';
 import { openD1 } from '../docker/d1.mjs';
 import type { Env } from '../worker/env.ts';
 import { sha256 } from '../worker/auth.ts';
@@ -17,13 +18,16 @@ import {
   computeViewId,
   contentHash,
   EMPTY_CAPABILITIES,
+  MIN_CLIENT_PROTOCOL,
   SERVER_CAPABILITIES,
   methodReferencesHash,
   parseCapabilities,
   supportsFeature,
 } from './sync-check.ts';
 import {
-  V1_BASELINE_FIELDS,
+  BASELINE_FIELDS,
+  BASELINE_PROTOCOL,
+  SCHEMA_FIELDS,
   hasUnsupportedFields,
   checkWholeLedgerCapability,
   inspectLedgerRequirements,
@@ -634,10 +638,72 @@ test('Build 291 offline credit conflicts with a concurrent historical payment on
   assert.deepEqual(await f.saved(), concurrent);
 });
 
+test('the field dictionary matches the minimum client protocol', () => {
+  assert.equal(BASELINE_PROTOCOL, MIN_CLIENT_PROTOCOL);
+});
+
+test('every persisted field in shared/types.ts belongs to the baseline or its exact schema path', async () => {
+  const source = readFileSync(new URL('./types.ts', import.meta.url), 'utf8');
+  const ast = await parsers.typescript.parse(source, {});
+  const interfaces = new Map();
+  for (const statement of ast.body) {
+    const node = statement.declaration ?? statement;
+    if (node.type === 'TSInterfaceDeclaration') interfaces.set(node.id.name, node);
+  }
+  function members(name) {
+    const node = interfaces.get(name);
+    assert.ok(node, 'Missing interface ' + name);
+    return [...node.extends.flatMap((base) => members(base.expression.name)), ...node.body.body];
+  }
+
+  // Inline types share registry names across subscriptions, phases and bundle snapshots.
+  const inline = {
+    settled: 'Settled',
+    periodDues: 'PeriodDue',
+    link: 'MeterLink',
+    intro: 'Intro',
+    bonus: 'Bonus',
+    spans: 'PauseSpan',
+    pauses: 'PauseSpan',
+    trial: 'Bonus',
+    ended: 'ParentEnd',
+    cycles: 'CycleSpan',
+  };
+  function* objects(type, field) {
+    if (type.type === 'TSArrayType') yield* objects(type.elementType, field);
+    else if (type.type === 'TSUnionType') {
+      for (const variant of type.types) yield* objects(variant, field);
+    } else if (type.type === 'TSTypeLiteral') {
+      assert.ok(inline[field], 'Unmapped inline type for ' + field);
+      yield [inline[field], type.members];
+    } else if (type.type === 'TSTypeReference') {
+      const name = type.typeName.name;
+      if (name === 'Array') yield* objects(type.typeArguments.params[0], field);
+      else if (interfaces.has(name)) yield [name, members(name)];
+    }
+  }
+
+  const visited = new Set<string>();
+  function check(kind: 'method' | 'sub', entity: keyof typeof BASELINE_FIELDS, properties, collection?: string) {
+    visited.add(entity);
+    for (const property of properties) {
+      assert.equal(property.type, 'TSPropertySignature', entity);
+      const field = property.key.name ?? property.key.value;
+      const path = collection ? collection + '.' + field : field;
+      const registered = SCHEMA_FIELDS.some((d) => d.kind === kind && d.collection === collection && d.field === field);
+      assert.ok(BASELINE_FIELDS[entity].includes(field) || registered, 'Unregistered field ' + kind + '/' + path + ' (' + entity + ')');
+      for (const [child, nested] of objects(property.typeAnnotation.typeAnnotation, field)) check(kind, child, nested, path);
+    }
+  }
+  check('method', 'PaymentMethod', members('PaymentMethod'));
+  check('sub', 'Subscription', members('Subscription'));
+  assert.deepEqual(visited, new Set(Object.keys(BASELINE_FIELDS)));
+});
+
 test('Build 291 baseline protects unknown keys across projections but never enum values', async () => {
   for (const [kind, fields] of Object.entries(known291)) {
-    assert.deepEqual(V1_BASELINE_FIELDS[kind].toSorted(), fields.split(' ').sort());
-    assert.ok(Object.isFrozen(V1_BASELINE_FIELDS[kind]));
+    assert.deepEqual(BASELINE_FIELDS[kind].toSorted(), fields.split(' ').sort());
+    assert.ok(Object.isFrozen(BASELINE_FIELDS[kind]));
   }
   const key = 'method/m';
   const withFee = { ...card291, fees: { fixed: 2 } };
@@ -1020,10 +1086,48 @@ for (const [label, ops, mid] of [
     if (label === 'renamed method') assert.equal((await f.method()).name, 'Renamed');
   });
 }
-test('later unbinding survives a failed deletion, and a sequence gap still stops execution', async () => {
+test('Builds 260-263 roll back settings and subscription replacements after a stale card deletion', async () => {
+  const service = { ...sub, methodId: 'm' };
+  const { methodId: _methodId, ...unbound } = service;
+  const settings = { defaultMethodId: 'm' };
+  const f = await fixture(card291, [service, unrelated]);
+  await putKv(f.env, 'settings', settings);
+  const failures = await batch(
+    f,
+    [
+      { ...staleDelete, target: 'method/m' },
+      { name: 'replace@1', target: 'kv/settings', expect: { hash: await contentHash(settings) }, doc: {} },
+      { name: 'replace@1', target: 'sub/s', expect: { hash: await contentHash(service) }, doc: unbound },
+      patchOther,
+    ],
+    EMPTY_CAPABILITIES,
+  );
+  assert.deepEqual(
+    failures.map(({ mid, code, reason }) => [mid, code, reason]),
+    [
+      [1, 'expect_failed', undefined],
+      [2, 'expect_failed', 'cascade_aborted'],
+      [3, 'expect_failed', 'cascade_aborted'],
+    ],
+  );
+  assert.deepEqual(
+    failures.slice(1).map((r) => r.detail),
+    ['method/m', 'method/m'],
+  );
+  const st = await f.state();
+  assert.deepEqual(st.methods, [card291]);
+  assert.equal(st.settings.defaultMethodId, 'm');
+  assert.deepEqual(
+    st.subscriptions.find((s) => s.id === 's'),
+    service,
+  );
+  assert.equal(st.subscriptions.find((s) => s.id === 'other')?.name, 'Edited');
+});
+
+test('later unbinding survives a failed deletion with method.delete.v1, and a sequence gap still stops execution', async () => {
   const f = await fixture(wallet, [sub]);
   assert.deepEqual(
-    (await batch(f, [staleDelete, unbind()])).map((r) => r.mid),
+    (await batch(f, [staleDelete, unbind()], SERVER_CAPABILITIES)).map((r) => r.mid),
     [1],
   );
   assert.equal((await f.state()).subscriptions[0].methodId, undefined);

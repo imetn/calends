@@ -9,9 +9,11 @@ import {
 } from './sync-check.ts';
 import type { AppState } from './types.ts';
 
-// The wire vocabulary of 1.106.0 (Build 291). Extend SCHEMA_FIELDS, never this snapshot.
+// Field dictionary for the minimum supported protocol (currently 1.106.0, Build 291).
+// Register new fields in SCHEMA_FIELDS. Fold mature fields into this baseline only when raising MIN_CLIENT_PROTOCOL.
+export const BASELINE_PROTOCOL = 1;
 const frozen = (fields: string) => Object.freeze(fields.split(' '));
-export const V1_BASELINE_FIELDS = Object.freeze({
+export const BASELINE_FIELDS = Object.freeze({
   PaymentMethod: frozen(
     'id name kind currency balance balanceAsOf balanceExpires last4 color region notes lowRunwayDays cashback brand logo logoWide order bank network phone url topUps',
   ),
@@ -56,11 +58,11 @@ export const V1_BASELINE_FIELDS = Object.freeze({
   MeterLink: frozen('subId meterId'),
   Reading: frozen('id date values note base'),
 });
-type Entity = keyof typeof V1_BASELINE_FIELDS;
+type Entity = keyof typeof BASELINE_FIELDS;
 
 export function retainExtensions<T extends object>(entity: Entity, input: object, cleaned: T): T {
   for (const [key, value] of Object.entries(input)) {
-    if (!V1_BASELINE_FIELDS[entity].includes(key)) Object.defineProperty(cleaned, key, { value, enumerable: true, writable: true, configurable: true });
+    if (!BASELINE_FIELDS[entity].includes(key)) Object.defineProperty(cleaned, key, { value, enumerable: true, writable: true, configurable: true });
   }
   return cleaned;
 }
@@ -154,7 +156,7 @@ function baseline(key: string, ctx: ProjectionContext) {
   const gated = hidden(key, ctx);
   const visible = (path: string | undefined, field: string) => !gated.some((d) => d.collection === path && d.field === field);
   const known = (entity: Entity, path: string | undefined, field: string) =>
-    V1_BASELINE_FIELDS[entity].includes(field) || policy.some((d) => d.collection === path && d.field === field);
+    BASELINE_FIELDS[entity].includes(field) || policy.some((d) => d.collection === path && d.field === field);
   const childPath = (path: string | undefined, field: string) => (path ? path + '.' + field : field);
 
   function unsupportedValues(doc: Doc) {
@@ -203,7 +205,7 @@ function baseline(key: string, ctx: ProjectionContext) {
       const unmatched = new Set(rows);
       // Payment.methodId is optional attribution. Only a FundingPart is identified by its card.
       const identity = ['id', 'charge', 'from', 'start', 'methodId', 'date'].find(
-        (field) => (field !== 'methodId' || child === 'FundingPart') && V1_BASELINE_FIELDS[child].includes(field) && visible(nested, field),
+        (field) => (field !== 'methodId' || child === 'FundingPart') && BASELINE_FIELDS[child].includes(field) && visible(nested, field),
       );
       const fingerprints = [canonicalJson, (r: Doc) => canonicalJson(visibleKeys(r, child, nested)), (r: Doc) => (identity ? r[identity] : undefined)];
       for (const fingerprint of fingerprints) {

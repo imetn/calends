@@ -246,6 +246,8 @@ async function prepareValidated(
   const executed: Array<{ tid: unknown; ok: boolean; code?: RejectCode }> = [];
   if (store) {
     const exec = new SyncExec(env, store, projection, gen, pinnedDeletes);
+    // Builds 260-263 sent the deletion first. Other legacy builds sent the unbindings first.
+    const legacyOrder = !projection.capabilities.protocol.includes('method.delete.v1');
     const batchInitialLast = last;
     const deletes = new Set(expanded.filter(({ mid, op }) => mid > last && isMethodDelete(op)).map(({ mid }) => mid));
     const batchStart = deletes.size ? store.savepoint() : undefined;
@@ -315,7 +317,7 @@ async function prepareValidated(
       for (const [mid, ids] of unboundByMid) {
         if (abortedMids.has(mid)) continue;
         for (const failure of failedMethodDeletes) {
-          if (mid >= failure.deleteMid) continue;
+          if (legacyOrder ? mid === failure.deleteMid : mid >= failure.deleteMid) continue;
           const methodId = ids.find((id) => failure.targets.includes(id));
           if (!methodId) continue;
           abortedMids.set(mid, { code: failure.code, methodId });
