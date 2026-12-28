@@ -594,19 +594,21 @@ test('Build 291 edits and future enum keep history, even with an unregistered fi
     );
   }
 });
-test('Build 291 can append payments or switch only the future method, including with no explicit historical method', async () => {
+test('Build 291 can append payments to a protected card, while moving its methodId is rejected conservatively', async () => {
   const extra = { date: '2026-12-26', amount: 4, methodId: 'm' };
   for (const payments of [[split291], [{ date: split291.date, amount: 5 }], []]) {
     const service = { ...service291, payments };
-    for (const doc of [
-      { ...service, payments: [extra, ...payments] },
-      { ...service, methodId: 'n' },
-    ]) {
-      const f = await legacyLedger(futureCard, service);
-      assert.deepEqual(await f.replace(doc), []);
-      assert.deepEqual((await f.saved()).payments, doc.payments);
-      assert.equal((await f.saved()).methodId, doc.methodId);
-    }
+    const f = await legacyLedger(futureCard, service);
+    const appended = { ...service, payments: [extra, ...payments] };
+    assert.deepEqual(await f.replace(appended), []);
+    assert.deepEqual((await f.saved()).payments, appended.payments);
+    assert.equal((await f.saved()).methodId, 'm');
+
+    const g = await legacyLedger(futureCard, service);
+    const [err] = await g.replace({ ...service, methodId: 'n' });
+    assert.equal(err?.code, 'invalid');
+    assert.equal(err?.reason, 'lossy_write');
+    assert.deepEqual(await g.saved(), service);
   }
 });
 test('Build 291 cannot hide lost split funding behind a duplicate or a new payment', async () => {
@@ -732,9 +734,112 @@ test('registered hidden fields protect legacy cascades, while explicit support, 
     } else assert.deepEqual(result, { ok: true });
   }
   await putKv(f.env, 'settings', { defaultMethodId: 'm' });
-  assert.deepEqual(await f.push({ name: 'patch@1', target: 'kv/settings', fields: { defaultMethodId: { from: 'm', to: 'n' } } }), []);
-  assert.equal((await f.state()).settings.defaultMethodId, 'n');
+  const [settingsErr] = await f.push({ name: 'patch@1', target: 'kv/settings', fields: { defaultMethodId: { from: 'm', to: 'n' } } });
+  assert.equal(settingsErr?.code, 'invalid');
+  assert.equal(settingsErr?.reason, 'lossy_write');
+  assert.equal((await f.state()).settings.defaultMethodId, 'm');
   assert.deepEqual(await f.saved(), service291);
+});
+
+test('inferred-payment sub and defaultMethodId on a protected card reject unbind across legacy ops', async () => {
+  const inferred = { ...service291, payments: undefined };
+  const f = await legacyLedger(futureCard, inferred);
+  await putKv(f.env, 'settings', { defaultMethodId: 'm', baseCurrency: 'USD' });
+
+  for (const op of [
+    { name: 'replace@1', target: 'sub/s', expect: { hash: await contentHash(inferred) }, doc: { ...inferred, methodId: 'n' } },
+    { name: 'patch@1', target: 'sub/s', fields: { methodId: { from: 'm', to: 'n' } } },
+    { name: 'patch@1', target: 'sub/s', fields: { methodId: { from: 'm', to: null } } },
+    { name: 'update_subscription@1', target: 'sub/s', expect: { methodId: 'm' }, args: { subscription: 's', set: { method: 'n' } } },
+    { name: 'update_settings@1', target: 'kv/settings', expect: { defaultMethodId: 'm' }, args: { set: { defaultMethodId: 'n' } } },
+    { name: 'patch@1', target: 'kv/settings', fields: { defaultMethodId: { from: 'm', to: null } } },
+    {
+      name: 'replace@1',
+      target: 'kv/settings',
+      expect: { hash: await contentHash({ defaultMethodId: 'm', baseCurrency: 'USD' }) },
+      doc: { baseCurrency: 'USD' },
+    },
+  ] as SyncOp[]) {
+    const [err] = await f.push(op);
+    assert.equal(err?.code, 'invalid', op.name);
+    assert.equal(err?.reason, 'lossy_write', op.name);
+  }
+  assert.equal((await f.saved()).methodId, 'm');
+  assert.equal((await f.state()).settings.defaultMethodId, 'm');
+
+  // Unrelated edits and new payments still work.
+  assert.deepEqual(await f.push({ name: 'patch@1', target: 'sub/s', fields: { name: { from: inferred.name, to: 'Renamed' } } }), []);
+  assert.deepEqual(await f.push({ name: 'patch@1', target: 'kv/settings', fields: { baseCurrency: { from: 'USD', to: 'EUR' } } }), []);
+  assert.deepEqual(await f.push({ name: 'record_payment@1', target: 'sub/s', args: { subscription: 's', date: '2026-12-26', amount: 5 } }), []);
+  assert.equal((await f.saved()).name, 'Renamed');
+  assert.equal((await f.state()).settings.baseCurrency, 'EUR');
+  assert.equal((await f.saved()).payments?.length, 1);
+
+  // Ordinary unprotected card can still unbind defaultMethodId and inferred sub.
+  const g = await legacyLedger(card291, inferred);
+  await putKv(g.env, 'settings', { defaultMethodId: 'm' });
+  assert.deepEqual(await g.push({ name: 'patch@1', target: 'sub/s', fields: { methodId: { from: 'm', to: 'n' } } }), []);
+  assert.deepEqual(await g.push({ name: 'patch@1', target: 'kv/settings', fields: { defaultMethodId: { from: 'm', to: null } } }), []);
+  assert.equal((await g.saved()).methodId, 'n');
+  assert.equal((await g.state()).settings.defaultMethodId, undefined);
+});
+
+test('same-batch legacy failed method delete rolls back earlier unbinds and keeps unrelated writes', async () => {
+  const otherSub: Subscription = { ...service291, id: 'other', name: 'Other', methodId: 'n', payments: undefined };
+  const f = await legacyLedger(card291, service291);
+  await upsert(f.env, 'subscriptions', 'other', otherSub);
+  await putKv(f.env, 'settings', { defaultMethodId: 'm' });
+  const req = parseSyncRequest({
+    ...base,
+    ledgerId: f.ledgerId,
+    drEpoch: f.drEpoch,
+    mutations: [
+      {
+        mid: 1,
+        op: {
+          name: 'replace@1',
+          at: day291,
+          target: 'sub/s',
+          expect: { hash: await contentHash(service291) },
+          doc: { ...service291, methodId: undefined, payments: [{ date: split291.date, amount: 5 }] },
+        },
+      },
+      {
+        mid: 2,
+        op: { name: 'patch@1', at: day291, target: 'kv/settings', fields: { defaultMethodId: { from: 'm', to: null } } },
+      },
+      {
+        mid: 3,
+        op: { name: 'patch@1', at: day291, target: 'sub/other', fields: { name: { from: 'Other', to: 'Other renamed' } } },
+      },
+      {
+        mid: 4,
+        op: { name: 'replace@1', at: day291, target: 'method/m', expect: { hash: 'stale-hash' }, doc: null },
+      },
+    ],
+  });
+  const res = await runSync(f.env, req);
+  assert.equal(res.status, 200);
+  const rejections = res.body.rejections as Array<{ mid: number; code: string; reason?: string; detail: string }>;
+  assert.equal(rejections.length, 3);
+  assert.deepEqual(
+    rejections.map((r) => [r.mid, r.code, r.reason]),
+    [
+      [1, 'expect_failed', 'cascade_aborted'],
+      [2, 'expect_failed', 'cascade_aborted'],
+      [4, 'expect_failed', undefined],
+    ],
+  );
+  assert.equal(rejections[0].detail, 'method/m');
+  assert.equal(rejections[1].detail, 'method/m');
+  const st = await f.state();
+  assert.deepEqual(
+    st.subscriptions.find((s) => s.id === 's'),
+    service291,
+  );
+  assert.equal(st.settings.defaultMethodId, 'm');
+  assert.equal(st.subscriptions.find((s) => s.id === 'other')?.name, 'Other renamed');
+  assert.ok(st.methods.some((m) => m.id === 'm'));
 });
 
 async function dormantLedger() {

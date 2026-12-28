@@ -281,11 +281,36 @@ const SUB_TARGET_INTENTS = new Set([
   'set_proxy',
 ]);
 
-function effectiveTarget(base: string, op: SyncOp): string | undefined {
+export function effectiveTarget(base: string, op: SyncOp): string | undefined {
   if (op.target) return op.target;
   const a = op.args;
+  if (base === 'update_settings') return 'kv/settings';
   if (base === 'update_payment_method' && typeof a?.method === 'string') return `method/${a.method}`;
   if (SUB_TARGET_INTENTS.has(base) && typeof a?.subscription === 'string') return `sub/${a.subscription}`;
+  return undefined;
+}
+
+export function legacyDeleteMethodTarget(op: SyncOp, store: BatchStore): string | undefined {
+  const parsed = parseOpName(op.name);
+  if (!parsed) return undefined;
+  if ((parsed.base === 'replace' && op.doc === null) || parsed.base === 'delete') {
+    const k = op.target ? splitKey(op.target) : undefined;
+    return k?.kind === 'method' ? k.id : undefined;
+  }
+  if (parsed.base === 'update_payment_method' && op.args?.action === 'delete') {
+    const k = op.target ? splitKey(op.target) : undefined;
+    if (k?.kind === 'method') return k.id;
+    const raw = typeof op.args.method === 'string' ? op.args.method.trim() : '';
+    if (!raw) return undefined;
+    if (store.raw('methods', raw) !== undefined) return raw;
+    const methods = store
+      .ids('methods')
+      .map((id) => store.raw('methods', id) as PaymentMethod | undefined)
+      .filter((m): m is PaymentMethod => !!m);
+    const exact = methods.filter((m) => m.name === raw);
+    const matches = exact.length ? exact : methods.filter((m) => m.name.toLowerCase().includes(raw.toLowerCase()));
+    return matches.length === 1 ? matches[0].id : undefined;
+  }
   return undefined;
 }
 
@@ -318,6 +343,26 @@ function methodHistory(sub: Subscription) {
     }
   }
   return byMethod;
+}
+
+const lostRef = (old: Map<string, number>, current?: Map<string, number>) => [...old].some(([key, count]) => (current?.get(key) ?? 0) < count);
+
+export function unboundMethodsBetween(
+  beforeSub: Subscription | undefined,
+  afterSub: Subscription | undefined,
+  beforeDefault?: unknown,
+  afterDefault?: unknown,
+): string[] {
+  const lost = new Set<string>();
+  if (beforeSub && afterSub) {
+    const next = methodHistory(afterSub);
+    for (const [id, old] of methodHistory(beforeSub)) {
+      const current = next.get(id);
+      if (lostRef(old.funding, current?.funding) || lostRef(old.payments, current?.payments) || lostRef(old.defaults, current?.defaults)) lost.add(id);
+    }
+  }
+  if (typeof beforeDefault === 'string' && beforeDefault && afterDefault !== beforeDefault) lost.add(beforeDefault);
+  return [...lost];
 }
 
 export class SyncExec {
@@ -369,11 +414,7 @@ export class SyncExec {
 
   private protectedCascade(before: Subscription, after: Subscription): OpResult | undefined {
     if (this.projection.capabilities.protocol.includes('method.delete.v1')) return;
-    const next = methodHistory(after);
-    const lost = (old: Map<string, number>, current?: Map<string, number>) => [...old].some(([key, count]) => (current?.get(key) ?? 0) < count);
-    for (const [id, old] of methodHistory(before)) {
-      const current = next.get(id);
-      if (!lost(old.funding, current?.funding) && !(lost(old.defaults, current?.defaults) && lost(old.payments, current?.payments))) continue;
+    for (const id of unboundMethodsBetween(before, after)) {
       const key = 'method/' + id;
       if (hasUnsupportedFields(key, this.canonical(key), this.projection))
         return reject('invalid', encodeRejectReason('lossy_write', 'Protected method reference'));
@@ -427,8 +468,19 @@ export class SyncExec {
           : undefined;
       const targetKey = effectiveTarget(base, op);
       const original = targetKey && (targetKey.startsWith('method/') || targetKey.startsWith('sub/')) ? this.canonical(targetKey) : undefined;
+      const prevDefaultMethod =
+        targetKey === 'kv/settings' && typeof this.settings().defaultMethodId === 'string' && this.settings().defaultMethodId
+          ? (this.settings().defaultMethodId as string)
+          : undefined;
       const r = await this.dispatch(base, op, today!);
       if (!r.ok) return r;
+      if (
+        prevDefaultMethod &&
+        !this.projection.capabilities.protocol.includes('method.delete.v1') &&
+        this.settings().defaultMethodId !== prevDefaultMethod &&
+        hasUnsupportedFields('method/' + prevDefaultMethod, this.canonical('method/' + prevDefaultMethod), this.projection)
+      )
+        return reject('invalid', encodeRejectReason('lossy_write', 'Protected method reference'));
       if (original && targetKey) {
         const lifted = liftWrite(targetKey, original, this.current(targetKey) ?? null, this.projection);
         if (!lifted.ok) return lossy();

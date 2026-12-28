@@ -11,6 +11,7 @@ import {
   SYNC_PROTOCOL,
   parseCapabilities,
   computeViewId,
+  encodeRejectReason,
   EMPTY_CAPABILITIES,
   SERVER_CAPABILITIES,
   parseRejectReason,
@@ -18,12 +19,22 @@ import {
   type SyncViewId,
   type RejectCode,
 } from '../shared/sync-check.ts';
+import type { Subscription } from '../shared/types.ts';
 import { SCHEMA_FIELDS, inspectLedgerRequirements, projectDoc, type ProjectionContext } from '../shared/sync-projection.ts';
 import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
 import { loadState, rotateGenerationStmts } from './store.ts';
-import { expandSyncMutations, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
+import {
+  effectiveTarget,
+  expandSyncMutations,
+  legacyDeleteMethodTarget,
+  OP_VERSIONS,
+  parseOpName,
+  SyncExec,
+  unboundMethodsBetween,
+  type SyncOp,
+} from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { forgetHostedSync, syncEnabled } from './sync-mode.ts';
 
@@ -229,20 +240,67 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
   const executed: Array<{ tid: unknown; ok: boolean; code?: RejectCode }> = [];
   if (store) {
     const exec = new SyncExec(env, store, projection, gen);
-    for (const m of req.mutations) {
-      if (m.mid <= last) continue;
-      if (m.mid > last + 1) {
-        expected = last + 1; // 编号缺口：本批其余不执行
-        break;
+    const hasLegacyMethodDelete =
+      !capabilities.protocol.includes('method.delete.v1') && req.mutations.some((m) => m.mid > last && !!legacyDeleteMethodTarget(m.op, store));
+    const batchInitialLast = last;
+    const batchStart = hasLegacyMethodDelete ? store.savepoint() : undefined;
+    const abortedMids = new Map<number, { code: RejectCode; methodId: string }>();
+    while (true) {
+      if (batchStart !== undefined && abortedMids.size) store.rollback(batchStart);
+      last = batchInitialLast;
+      expected = null;
+      rotate = false;
+      fresh.length = 0;
+      executed.length = 0;
+      const unboundByMid = new Map<number, string[]>();
+      const failedMethodDeletes = new Map<string, RejectCode>();
+      for (const m of req.mutations) {
+        if (m.mid <= last) continue;
+        if (m.mid > last + 1) {
+          expected = last + 1; // 编号缺口：本批其余不执行
+          break;
+        }
+        const abort = abortedMids.get(m.mid);
+        if (abort) {
+          fresh.push({ mid: m.mid, code: abort.code, detail: encodeRejectReason('cascade_aborted', 'method/' + abort.methodId) });
+          if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: false, code: abort.code });
+          last = m.mid;
+          continue;
+        }
+        const parsed = hasLegacyMethodDelete ? parseOpName(m.op.name) : undefined;
+        const opTarget = parsed ? effectiveTarget(parsed.base, m.op) : undefined;
+        const delMethodId = hasLegacyMethodDelete ? legacyDeleteMethodTarget(m.op, store) : undefined;
+        const beforeSub = opTarget?.startsWith('sub/') ? (store.raw('subscriptions', opTarget.slice(4)) as Subscription | undefined) : undefined;
+        const beforeDefault = opTarget === 'kv/settings' ? (store.rawKv('settings') as Record<string, unknown> | undefined)?.defaultMethodId : undefined;
+        const sp = store.savepoint();
+        const r = await exec.run(m.op);
+        if (!r.ok) {
+          store.rollback(sp);
+          fresh.push({ mid: m.mid, code: r.code, detail: r.detail });
+          if (delMethodId) failedMethodDeletes.set(delMethodId, r.code);
+        } else {
+          if (r.rotate) rotate = true;
+          if (hasLegacyMethodDelete && (beforeSub || beforeDefault !== undefined)) {
+            const afterSub = opTarget?.startsWith('sub/') ? (store.raw('subscriptions', opTarget.slice(4)) as Subscription | undefined) : undefined;
+            const afterDefault = opTarget === 'kv/settings' ? (store.rawKv('settings') as Record<string, unknown> | undefined)?.defaultMethodId : undefined;
+            const unbound = unboundMethodsBetween(beforeSub, afterSub, beforeDefault, afterDefault);
+            if (unbound.length) unboundByMid.set(m.mid, unbound);
+          }
+        }
+        if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: r.ok, ...(r.ok ? {} : { code: r.code }) });
+        last = m.mid; // 语义失败也推进
       }
-      const sp = store.savepoint();
-      const r = await exec.run(m.op);
-      if (!r.ok) {
-        store.rollback(sp);
-        fresh.push({ mid: m.mid, code: r.code, detail: r.detail });
-      } else if (r.rotate) rotate = true;
-      if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: r.ok, ...(r.ok ? {} : { code: r.code }) });
-      last = m.mid; // 语义失败也推进
+      if (!failedMethodDeletes.size) break;
+      let added = false;
+      for (const [mid, ids] of unboundByMid) {
+        if (abortedMids.has(mid)) continue;
+        const failedId = ids.find((id) => failedMethodDeletes.has(id));
+        if (failedId) {
+          abortedMids.set(mid, { code: failedMethodDeletes.get(failedId)!, methodId: failedId });
+          added = true;
+        }
+      }
+      if (!added) break;
     }
   }
   const rev = store ? store.initialRev() : results[4].results.length ? Number((results[4].results[0] as { value: string }).value) : null;
