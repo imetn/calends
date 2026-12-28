@@ -252,6 +252,7 @@ async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof p
     const batchStart = deletes.size ? store.savepoint() : undefined;
     const defaultMethod = () => (store.rawKv('settings') as { defaultMethodId?: string } | undefined)?.defaultMethodId;
     const abortedMids = new Map<number, { code: RejectCode; methodId: string }>();
+    const deletedByMid = new Map<number, string[]>();
     while (true) {
       if (batchStart !== undefined && abortedMids.size) store.rollback(batchStart);
       last = batchInitialLast;
@@ -271,7 +272,9 @@ async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof p
         const targets = () => (deletes.get(m.mid) ?? []).flatMap((op) => deleteTargets(op, store));
         const abort = abortedMids.get(m.mid);
         if (abort) {
-          if (deletes.has(m.mid)) failedMethodDeletes.push({ deleteMid: m.mid, targets: targets(), code: abort.code });
+          // A rolled-back rename can make the same name resolve to an unrelated card.
+          const deleted = deletedByMid.get(m.mid)?.filter((id) => store.raw('methods', id));
+          if (deleted?.length) failedMethodDeletes.push({ deleteMid: m.mid, targets: deleted, code: abort.code });
           fresh.push({ mid: m.mid, code: abort.code, detail: encodeRejectReason('cascade_aborted', 'method/' + abort.methodId) });
           if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: false, code: abort.code });
           last = m.mid;
@@ -294,7 +297,16 @@ async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof p
               const after = store.raw('subscriptions', id) as Subscription | undefined;
               for (const methodId of unboundMethodsBetween(JSON.parse(raw), after)) lost.add(methodId);
             }
-            if (lost.size) unboundByMid.set(m.mid, [...lost]);
+            if (lost.size) {
+              unboundByMid.set(m.mid, [...lost]);
+              if (deletes.has(m.mid)) {
+                const remaining = new Set(store.ids('methods'));
+                deletedByMid.set(
+                  m.mid,
+                  [...sp.methods.keys()].filter((id) => !remaining.has(id)),
+                );
+              }
+            }
           }
         }
         if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: r.ok, ...(r.ok ? {} : { code: r.code }) });

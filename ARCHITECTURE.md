@@ -286,9 +286,9 @@ Only external sources (offline backups and foreign CSV) set `estimateFrom`; Cale
 
 The [ledger kernel](shared/ledger-kernel.ts) evaluates wallet commands and credit reconciliation without I/O or a clock. Its inputs include the ledger, receipts, generation, projection and explicit dates. A result describes all changes or a rejection. [CI](scripts/plugin-boundary.test.mjs) checks production TypeScript under `shared/` for imports from the app, Worker, Docker, scripts or Node builtins.
 
-[Sync preflight](worker/sync.ts) validates the entire request, including expanded atomic groups, before hosted or HTTP execution. An intent's supplied target must agree with its resolved record. A failed group tracks existing deletion targets against the in-memory names before rollback. Only earlier unbindings of those cards are cancelled.
+[Sync preflight](worker/sync.ts) validates the entire request, including capability array entries and expanded atomic groups, before hosted or HTTP execution. An intent's supplied target must agree with its resolved record. A failed group tracks existing deletion targets against the in-memory names before rollback. If a successful group is cancelled on a later pass, the server uses the IDs it actually deleted and checks which of those cards still exist. Only earlier unbindings of those cards are cancelled.
 
-Web saves and merge imports lift edits through the same projection as sync. Web and MCP card deletion also check the changed subscriptions for protected co-payers. [Direct writes](worker/store.ts) extend verified credit chains in the ledger transaction, including MCP top-ups. When sync is active the first verified credit starts a chain. The plugin FX endpoint calls the provider once and retries only the local transaction.
+Web saves and merge imports lift edits through the same projection as sync. Web and MCP check the card itself for unsupported fields and the changed subscriptions for protected co-payers before deleting a card. [Direct writes](worker/store.ts) extend verified credit chains in the ledger transaction, including MCP top-ups. When sync is active the first verified credit starts a chain. The plugin FX endpoint calls the provider once and retries only the local transaction.
 
 Compatibility evolves at three levels.
 

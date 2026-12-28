@@ -1622,6 +1622,65 @@ test('atomic failures track renamed, executed and pending deletes at the correct
   }
 });
 
+for (const reused of [false, true]) {
+  test('cancelled atomic rename keeps the deleted id when the name ' + (reused ? 'belongs to a different card' : 'disappears'), async () => {
+    const f = await fixture(wallet, [sub, { ...sub, id: 'b', methodId: 'n' }, { ...sub, id: 'c', methodId: 'p' }]);
+    await upsert(f.env, 'methods', 'n', other);
+    await upsert(f.env, 'methods', 'p', { ...other, id: 'p', name: reused ? 'Temp' : 'Third' });
+    const rename = (id: string, from: string, to: string) => ({ name: 'patch@1', target: 'method/' + id, fields: { name: { from, to } } });
+    const group = atomic([
+      unbind(),
+      ...(reused ? [rename('p', 'Temp', 'Third')] : []),
+      { name: 'update_payment_method@1', target: 'method/n', args: { method: 'n', name: 'Temp' }, expect: { name: 'Other' } },
+      { name: 'update_payment_method@1', args: { action: 'delete', method: 'Temp' } },
+    ]);
+    const rejected = await batch(f, [unbind('b', 'n'), unbind('c', 'p'), group, staleDelete]);
+    assert.deepEqual(
+      rejected.map((r) => r.mid),
+      [1, 3, 4],
+    );
+    assert.deepEqual(
+      rejected.slice(0, 2).map((r) => [r.reason, r.detail]),
+      [
+        ['cascade_aborted', 'method/n'],
+        ['cascade_aborted', target],
+      ],
+    );
+    const st = await f.state();
+    assert.deepEqual(Object.fromEntries(st.subscriptions.map((s) => [s.id, s.methodId])), { s: 'w', b: 'n', c: undefined });
+    assert.deepEqual(Object.fromEntries(st.methods.map((m) => [m.id, m.name])), { w: 'Wallet', n: 'Other', p: reused ? 'Temp' : 'Third' });
+    assert.deepEqual(await counts(f.env), { total: 0, chains: 0 });
+  });
+}
+
+for (const via of ['Web', 'MCP']) {
+  test(via + ' refuses to delete a card with unknown fields on the card or its top-ups', async () => {
+    const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
+    for (const method of [
+      { ...wallet, futureFlag: true },
+      { ...wallet, topUps: [{ date, amount: 5, futureTag: 1 }] },
+    ]) {
+      for (const referenced of [false, true]) {
+        const f = await fixture(method, referenced ? [sub] : []);
+        await upsert(f.env, 'methods', 'n', other);
+        const before = await f.state();
+        if (via === 'Web') {
+          const api = await webApi(f.env);
+          for (const query of referenced ? ['?clear=1', '?into=n'] : ['']) {
+            const res = await api('DELETE', 'methods/w' + query);
+            assert.equal(res.status, 400);
+            assert.equal((await res.json()).reason, 'lossy_write');
+          }
+        } else {
+          const args = { action: 'delete', method: 'w', ...(referenced ? { migrate_to: 'n' } : {}) };
+          await assert.rejects(paymentMethodTool.run(args, mcpCtx(f.env)), /lossy_write/);
+        }
+        assert.deepEqual(await f.state(), before);
+      }
+    }
+  });
+}
+
 test('Web and MCP cannot collapse another protected funding source when deleting a co-payer', async () => {
   const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
   const f = await legacyLedger();
@@ -1710,6 +1769,8 @@ test('explicit legacy merge cannot drop default or implicit payment references t
 
 test('hosted and HTTP preflight reject the whole request before touching storage', async () => {
   const noop = { name: 'noop@1' };
+  const sparseCaps: string[] = [];
+  sparseCaps[1] = 'method.delete.v1';
   const sparse = [noop];
   sparse.length = 2;
   const ops = (n: number) => Array.from({ length: n }, () => noop);
@@ -1730,6 +1791,7 @@ test('hosted and HTTP preflight reject the whole request before touching storage
     [{ mutations: mutations(unbind(), atomic(sparse)) }, 400, 'invalid_atomic'],
     [{ mutations: [...mutations(noop), ...mutations(noop)] }, 400, 'invalid_request'],
     [{ client: { protocol: 'bad' } }, 400, 'invalid_capabilities'],
+    [{ client: { protocol: sparseCaps } }, 400, 'invalid_capabilities'],
     ...[{ installId: '' }, { ledgerId: 2 }, { drEpoch: {} }, { ackedMid: -1 }, { view: [] }, { cookie: { gen: 'v', seq: -1 } }].map(
       (p) => [p, 400, 'invalid_request'] as const,
     ),

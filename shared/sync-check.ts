@@ -154,9 +154,13 @@ export function parseCapabilities(raw: unknown): LedgerCapabilities {
   if (typeof raw !== 'object' || Array.isArray(raw)) return invalid();
   const result = { ...EMPTY_CAPABILITIES };
   for (const [key, list] of Object.entries(raw)) {
-    if (!Object.hasOwn(result, key) || !Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim()) || new Set(list).size !== list.length)
-      return invalid();
-    result[key as keyof LedgerCapabilities] = [...list];
+    if (!Object.hasOwn(result, key) || !Array.isArray(list)) return invalid();
+    const values = new Set<string>();
+    for (const item of list) {
+      if (typeof item !== 'string' || !item.trim() || values.has(item)) return invalid();
+      values.add(item);
+    }
+    result[key as keyof LedgerCapabilities] = [...values];
   }
   return result;
 }

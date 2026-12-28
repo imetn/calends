@@ -251,8 +251,9 @@ export async function prepareCommandReceipt(
 
 // Clearing a split can also remove another card's share. Lift every changed subscription before committing any of them.
 export function liftMethodCascade(st: AppState, targetId: string, changed: Subscription[], ctx: ProjectionContext): Subscription[] | undefined {
-  const subs = new Map(st.subscriptions.map((s) => [s.id, s]));
   const methods = new Map(st.methods.map((m) => [m.id, m]));
+  if (!liftWrite('method/' + targetId, methods.get(targetId), null, ctx).ok) return;
+  const subs = new Map(st.subscriptions.map((s) => [s.id, s]));
   const result: Subscription[] = [];
   for (const next of changed) {
     const before = subs.get(next.id);
