@@ -39,7 +39,7 @@ import { Sheet } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
 import { MethodMark, NetworkMark, SubIcon } from '../components/marks.tsx';
 import { bankOf, brandOf, domainOf, KIND_BG, KIND_LABEL, liveSubs, methodName, NETWORKS } from '../derive.ts';
-import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, today } from '../store.ts';
+import { deleteMethod, getState, mergeEdits, reorderMethods, saveMethod, today, useStore } from '../store.ts';
 import { run } from '../toast.ts';
 import { compressLogo } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
@@ -552,9 +552,9 @@ const dueTodayOf = (m: PaymentMethod, balance: number, state: AppState, today: s
   runwayFor({ ...m, balance, balanceAsOf: addDays(today, -1) }, state, today)?.dueToday;
 
 function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current: number; today: string; onClose: () => void }) {
-  const state = getState();
+  const state = useStore().state!;
   const live = state.methods.find((x) => x.id === m.id) ?? m;
-  const liveCurrent = runwayFor(live, state, today)?.current ?? current;
+  const liveCurrent = live.balance == null ? NaN : (runwayFor(live, state, today)?.current ?? NaN);
   // Render the card labels and estimate from the same snapshot as the command.
   m = live;
   current = liveCurrent;
@@ -568,34 +568,36 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   const [expiryEdit, setExpires] = useState<string | undefined | null>(null);
   const expires = expiryEdit === null ? liveExpiry(live, today) : expiryEdit;
   const n = Number(val);
-  const next = mode === 'add' ? liveCurrent + (n || 0) : n || 0;
+  const effectiveMode = live.balance == null || !Number.isFinite(liveCurrent) ? 'set' : mode;
+  const next = effectiveMode === 'add' ? liveCurrent + (n || 0) : n || 0;
   const tops = (live.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
   const saved = Math.round(next * 100) / 100;
-  // 汇率缺失时 next 是 NaN，不能预览也不能保存（存下去就成了空余额）
   const balanceNote =
     val && Number.isFinite(saved)
       ? calibrationNote(
           runwayFor({ ...live, balance: saved, balanceAsOf: today, balanceExpires: expires }, state, today),
           live,
           today,
-          mode === 'set' ? dueTodayOf(live, saved, state, today) : undefined,
+          effectiveMode === 'set' ? dueTodayOf(live, saved, state, today) : undefined,
         )
       : undefined;
   // 实际成本折算：每 1 单位账户币种花了多少（成本币种），对比当天市价
   const rateOf = (tp: TopUp) => (tp.cost != null && tp.amount ? tp.cost / tp.amount : undefined);
   const market = (tp: TopUp) => toBaseAt(state, 1, live.currency, tp.date, tp.costCurrency ?? state.settings.baseCurrency);
-  const save = () =>
-    run(
+  const save = () => {
+    if (effectiveMode === 'add' && !(n > 0)) return;
+    return run(
       async () => {
         const top: TopUp | undefined =
-          mode === 'add' && n > 0
+          effectiveMode === 'add'
             ? { date, amount: n, cost: cost === '' ? undefined : Number(cost), costCurrency: cost === '' ? undefined : costCcy, note: note.trim() || undefined }
             : undefined;
         await saveMethod(live, { balance: saved, date: today, expires, top, basisState: state });
         onClose();
       },
-      mode === 'add' ? t('wallet.topup.toastAdd') : t('wallet.topup.toastSet'),
+      effectiveMode === 'add' ? t('wallet.topup.toastAdd') : t('wallet.topup.toastSet'),
     );
+  };
   const removeTop = (tp: TopUp) =>
     run(async () => {
       const latest = getState().methods.find((x) => x.id === m.id);
@@ -612,7 +614,11 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
           <button className="btn" onClick={onClose}>
             {t('wallet.topup.cancel')}
           </button>
-          <button className="btn primary" disabled={!val || !Number.isFinite(n) || !Number.isFinite(next)} onClick={save}>
+          <button
+            className="btn primary"
+            disabled={!val || !Number.isFinite(n) || (effectiveMode === 'add' && n <= 0) || !Number.isFinite(next)}
+            onClick={save}
+          >
             {t('wallet.topup.save')}
           </button>
         </>
@@ -620,7 +626,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
     >
       <div className="stack">
         <Seg
-          value={mode}
+          value={effectiveMode}
           onChange={setMode}
           options={[
             ['add', t('wallet.topup.modeAdd')],
@@ -628,7 +634,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
           ]}
         />
         <Group foot={balanceNote}>
-          <Cell label={mode === 'add' ? t('wallet.topup.amount') : t('wallet.topup.actual')}>
+          <Cell label={effectiveMode === 'add' ? t('wallet.topup.amount') : t('wallet.topup.actual')}>
             <span className="contact-field">
               <MoneyInput
                 ccy={m.currency}
@@ -649,7 +655,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
             <DatePicker value={expires} onChange={setExpires} clearable />
           </Cell>
         </Group>
-        {mode === 'add' && (
+        {effectiveMode === 'add' && (
           <Group title={t('wallet.topup.optional')}>
             <Cell label={t('wallet.topup.date')}>
               <DatePicker value={date} onChange={(v) => setDate(v ?? today)} />

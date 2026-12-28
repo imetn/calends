@@ -26,7 +26,7 @@ import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
 import { loadState, rotateGenerationStmts } from './store.ts';
-import { deleteTargets, expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
+import { expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { forgetHostedSync, syncEnabled } from './sync-mode.ts';
 
@@ -240,15 +240,10 @@ async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof p
   const fresh: Rejection[] = [];
   const executed: Array<{ tid: unknown; ok: boolean; code?: RejectCode }> = [];
   if (store) {
-    const exec = new SyncExec(env, store, projection, gen);
+    const pinnedDeletes = new Map<string, string | null>();
+    const exec = new SyncExec(env, store, projection, gen, pinnedDeletes);
     const batchInitialLast = last;
-    const deletes = new Map<number, SyncOp[]>();
-    for (const { mid, op } of expanded) {
-      if (mid <= last || !isMethodDelete(op)) continue;
-      const targets = deletes.get(mid) ?? [];
-      targets.push(op);
-      deletes.set(mid, targets);
-    }
+    const deletes = new Set(expanded.filter(({ mid, op }) => mid > last && isMethodDelete(op)).map(({ mid }) => mid));
     const batchStart = deletes.size ? store.savepoint() : undefined;
     const defaultMethod = () => (store.rawKv('settings') as { defaultMethodId?: string } | undefined)?.defaultMethodId;
     const abortedMids = new Map<number, { code: RejectCode; methodId: string }>();
@@ -268,8 +263,6 @@ async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof p
           expected = last + 1; // 编号缺口：本批其余不执行
           break;
         }
-        // A rejected group cancels every deletion, including unexecuted children and groups aborted on a later pass.
-        const targets = () => (deletes.get(m.mid) ?? []).flatMap((op) => deleteTargets(op, store));
         const abort = abortedMids.get(m.mid);
         if (abort) {
           // A rolled-back rename can make the same name resolve to an unrelated card.
@@ -282,11 +275,11 @@ async function prepareValidated(env: Env, { req, expanded }: ReturnType<typeof p
         }
         const sp = store.savepoint();
         const beforeDefault = batchStart && defaultMethod();
-        const r = await exec.run(m.op);
+        const r = await exec.run(m.op, m.mid);
         if (!r.ok) {
           store.rollback(sp);
           fresh.push({ mid: m.mid, code: r.code, detail: r.detail });
-          if (deletes.has(m.mid)) failedMethodDeletes.push({ deleteMid: m.mid, targets: r.failedDeleteTargets ?? targets(), code: r.code });
+          if (r.failedDeleteTargets?.length) failedMethodDeletes.push({ deleteMid: m.mid, targets: r.failedDeleteTargets, code: r.code });
         } else {
           if (r.rotate) rotate = true;
           if (batchStart) {

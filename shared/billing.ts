@@ -2834,7 +2834,8 @@ export function myShareFactor(s: Subscription, day: string): number {
   const sh = s.share;
   if (!sh || sh.role !== 'owner' || s.price <= 0) return 1;
   const others = sh.members.reduce((t, m) => t + (m.exempt || !memberAboard(m, day) ? 0 : (memberFeePoint(m, day)?.share ?? m.share) || 0), 0);
-  return Math.max(0, (s.price - others) / s.price);
+  const rem = s.price - others;
+  return rem <= 1e-9 ? 0 : rem / s.price;
 }
 
 /**

@@ -404,7 +404,7 @@ export function ledgerWriteStmts(env: Env, w: LedgerWrites): D1PreparedStatement
 
 const activeCheckpoints = "FROM ledger_command_receipts WHERE checkpoint_json IS NOT NULL AND generation=(SELECT value FROM sync_meta WHERE key='generation')";
 
-type LocalWrites = LedgerWrites & { fxDaily?: Map<string, string | null> };
+type LocalWrites = LedgerWrites & { fxDaily?: Map<string, string | null>; creditedMethods?: string[] };
 type FxDay = { date: string; rates: Record<string, number>; source: string };
 type FxChange = { fill: FxDay; current?: FxTable } | { replace: FxDay[] } | { removeSource: string };
 
@@ -479,8 +479,8 @@ async function commitEdit(
     (SELECT value FROM sync_meta WHERE key='mode') AS mode`,
   ).first<{ rev: number; active: number; mode: string }>();
   if (probe?.rev == null) throw new Error('Missing ledger revision');
-  const methodWrites = w.upserts.filter((u) => u.table === 'methods');
-  if (!probe.active && !(methodWrites.length && syncEnabled(probe.mode))) return commit(expectedRev ?? (currentGuard() ? undefined : probe.rev));
+  const creditedMethods = w.creditedMethods ?? [];
+  if (!probe.active && !(creditedMethods.length && syncEnabled(probe.mode))) return commit(expectedRev ?? (currentGuard() ? undefined : probe.rev));
   const [meta, receipts, ...snapshot] = await env.DB.batch([
     env.DB.prepare("SELECT key,value FROM sync_meta WHERE key IN ('generation','mode')"),
     env.DB.prepare(`SELECT * ${activeCheckpoints}`),
@@ -510,7 +510,7 @@ async function commitEdit(
     group.set(r.command_id, r);
     groups.set(id, group);
   }
-  if (syncEnabled(mode)) for (const u of methodWrites) if (!groups.has(u.id)) groups.set(u.id, new Map());
+  if (syncEnabled(mode)) for (const id of creditedMethods) if (!groups.has(id)) groups.set(id, new Map());
   // A broken chain must not discard another wallet's valid checkpoints.
   for (const [id, group] of groups) {
     const records = [...group.values()];
@@ -518,7 +518,7 @@ async function commitEdit(
     const next = after.methods.find((m) => m.id === id);
     let credit: KernelReceiptRecord | undefined;
     let prior = before;
-    if (old && next?.balanceAsOf) {
+    if (creditedMethods.includes(id) && old && next?.balanceAsOf) {
       const amount = verifyCredit(old, next, before, next.balanceAsOf);
       if (amount !== undefined && Number.isFinite(amount) && amount > 0) {
         const extension = await legacyCredit(before, group, generation, old, next, next.balanceAsOf, amount, new Date().toISOString());
@@ -527,7 +527,7 @@ async function commitEdit(
           credit = { ...extension.receipt, command_id: 'legacy:' + crypto.randomUUID(), op_name: 'legacy_top_up' };
           group.set(credit.command_id, credit);
           for (const row of extension.updatedReceipts) group.set(row.command_id, row);
-          // A merge can also change the cash basis in this transaction.
+          // Reconcile the new credit against any cash changes in the same transaction.
           prior = { ...before, methods: before.methods.map((m) => (m.id === id ? next : m)) };
         }
       }
@@ -584,8 +584,9 @@ export async function saveLedgerEdit(
   deletedSubscriptions: string[] = [],
   expectedRev?: number,
   extraStmts?: D1PreparedStatement[],
+  creditedMethods?: string[],
 ): Promise<Revision> {
   // 删除订阅：文件保留，转为未关联并记下来源（须在删除之前）
   const orphan = deletedSubscriptions.length ? [orphanFilesStmt(env, { ids: deletedSubscriptions })] : [];
-  return commitEdit(env, ledgerEditWrites(patch, deletedMethods, deletedSubscriptions), expectedRev, extraStmts, orphan);
+  return commitEdit(env, { ...ledgerEditWrites(patch, deletedMethods, deletedSubscriptions), creditedMethods }, expectedRev, extraStmts, orphan);
 }

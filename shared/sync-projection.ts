@@ -57,6 +57,14 @@ export const V1_BASELINE_FIELDS = Object.freeze({
   Reading: frozen('id date values note base'),
 });
 type Entity = keyof typeof V1_BASELINE_FIELDS;
+
+export function retainExtensions<T extends object>(entity: Entity, input: object, cleaned: T): T {
+  for (const [key, value] of Object.entries(input)) {
+    if (!V1_BASELINE_FIELDS[entity].includes(key)) Object.defineProperty(cleaned, key, { value, enumerable: true, writable: true, configurable: true });
+  }
+  return cleaned;
+}
+
 type Nested = Partial<Record<Entity, Record<string, Entity>>>;
 const phaseRows = { payments: 'Payment', priceHistory: 'PricePoint', renewalHistory: 'RenewalRule' } as const;
 const phaseObjects = {

@@ -348,7 +348,7 @@ test('concurrent fourth binding prevents deletion and migrate verifies destinati
   assert.ok((await f.state()).subscriptions.every((s) => s.methodId === 'd'));
   assert.equal((await f.push({ ...op, args: { ...op.args, commandId: 'never' } }))[0].code, 'target_deleted');
 });
-const atomic = (ops: SyncOp[]) => ({ name: 'atomic@1', at, args: { commandId: 'tx', ops } });
+const atomic = (ops: SyncOp[], commandId = 'tx') => ({ name: 'atomic@1', at, args: { commandId, ops } });
 test('atomic rejects malformed children and counts expanded operations', () => {
   const noop = { name: 'noop@1' };
   const imp = { name: 'import_ledger@1', at, objects: [] };
@@ -1557,6 +1557,78 @@ test('direct MCP top-up continues the current chain, including the first credit 
   }
 });
 
+test('matching credit arithmetic never turns an explicit balance into an automatic credit', async () => {
+  const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
+  for (const entry of ['balance', 'set', 'PUT', 'merge']) {
+    const f = await fixture(wallet, [sub]);
+    assert.deepEqual(await f.push(await f.top()), []);
+    const top = { date, amount: 20 };
+    if (entry === 'balance' || entry === 'set') {
+      await paymentMethodTool.run({ method: 'w', top_up: top, ...(entry === 'balance' ? { balance: 130 } : { set: { balance: 130 } }) }, mcpCtx(f.env));
+    } else {
+      const api = await webApi(f.env);
+      const old = await f.method();
+      const edited = { ...old, balance: 130, topUps: [...old.topUps!, top] };
+      const res = entry === 'PUT' ? await api('PUT', 'methods/w', edited) : await api('POST', 'import', { mode: 'merge', methods: [edited] });
+      assert.equal(res.status, 200, await res.clone().text());
+    }
+    assert.deepEqual(await counts(f.env), { total: 1, chains: 0 }, entry);
+    assert.deepEqual(await f.push(latePayment), []);
+    assert.equal((await f.method()).balance, 130, entry);
+    assert.equal((await f.method()).topUps?.length, 2);
+  }
+});
+
+test('direct MCP refuses future automatic credits and invalid amounts without changing the checkpoint', async () => {
+  const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
+  const f = await fixture(wallet, [sub]);
+  assert.deepEqual(await f.push(await f.top()), []);
+  const before = await f.method();
+  assert.equal(before.balance, 110);
+  const receipts = () => f.env.DB.prepare('SELECT * FROM ledger_command_receipts').all();
+  const initial = (await receipts()).results;
+  const { withLocaleScope, applyLocale } = await import('../worker/i18n.ts');
+  await withLocaleScope(async () => {
+    applyLocale('en');
+    for (const dry_run of [true, false]) {
+      const credit = (amount: number, day = date, today = date) =>
+        paymentMethodTool.run({ method: 'w', top_up: { amount, date: day }, dry_run }, { ...mcpCtx(f.env), today });
+      await assert.rejects(credit(20, '2026-03-11'), /top_up.date/);
+      await assert.rejects(credit(20, '2026-03-09', '2026-03-09'), /top_up.date/);
+      for (const amount of [0, -1, NaN, Infinity]) await assert.rejects(credit(amount), /top_up.amount/);
+    }
+  });
+  assert.deepEqual(await f.method(), before);
+  assert.deepEqual((await receipts()).results, initial);
+});
+
+test('create intents validate the target before replay and bind omitted ids', async () => {
+  const f = await fixture(wallet, [sub]);
+  const createSub = { name: 'create_subscription@1', target: 'sub/x', args: { name: 'New', price: 5, currency: 'USD', cycle: sub.cycle, start: date } };
+  const createCard = {
+    name: 'update_payment_method@1',
+    target: 'method/new',
+    args: { action: 'create', set: { name: 'New', kind: 'credit', currency: 'USD' } },
+  };
+  const wrong = [
+    { ...createSub, target: 'sub/s', args: { ...createSub.args, id: 'x' } },
+    { ...createCard, target, args: { ...createCard.args, id: 'new' } },
+    { ...createSub, target: 'method/x' },
+    { ...createCard, target: 'sub/new' },
+    { name: 'save_person@1', target: 'kv/settings', args: { action: 'create', id: 'p', set: { name: 'Person' } } },
+    { name: 'save_category@1', target: 'kv/people', args: { action: 'create', set: { name: 'Custom' } } },
+  ];
+  for (const replay of [false, true]) {
+    const before = await f.state();
+    for (const op of wrong) assert.equal((await f.push(op))[0]?.code, 'invalid', op.name);
+    assert.deepEqual(await f.state(), before);
+    for (const op of [createSub, createCard]) assert.deepEqual(await f.push(op), [], String(replay));
+    const st = await f.state();
+    assert.equal(st.subscriptions.find((s) => s.id === 'x')?.name, 'New');
+    assert.equal(st.methods.find((m) => m.id === 'new')?.name, 'New');
+  }
+});
+
 test('intent targets agree with resolved method, subscription and key-value records', async () => {
   const f = await fixture(wallet, [sub, unrelated]);
   await upsert(f.env, 'methods', 'n', other);
@@ -1619,6 +1691,70 @@ test('atomic failures track renamed, executed and pending deletes at the correct
       ['w', undefined],
     );
     assert.deepEqual(st.methods.map((m) => m.name).sort(), ['Other', 'Wallet']);
+  }
+});
+
+test('a retry cannot redirect a named delete after another atomic rename rolls back', async () => {
+  const p = { ...wallet, id: 'p', name: 'Temp', topUps: [{ date, amount: 47 }] };
+  const remove = { name: 'update_payment_method@1', args: { action: 'delete', method: 'Temp' } };
+  const rename = (id: string, from: string, to: string) => ({ name: 'patch@1', target: 'method/' + id, fields: { name: { from, to } } });
+  for (const variant of ['direct', 'nested', 'pending', 'unresolved']) {
+    const nested = variant === 'nested' || variant === 'pending';
+    const f = await fixture(wallet, [sub, { ...sub, id: 'b', methodId: 'n' }, { ...sub, id: 'c', methodId: 'p' }]);
+    await upsert(f.env, 'methods', 'n', other);
+    await upsert(f.env, 'methods', 'p', p);
+    const pinned = variant !== 'unresolved';
+    const group = atomic([unbind(), rename('p', 'Temp', 'Third'), ...(pinned ? [rename('n', 'Other', 'Temp')] : [])]);
+    // The pending delete is first reached only after the failed unbinding has been rolled back.
+    const first = variant === 'pending' ? { name: 'patch@1', target: 'sub/s', fields: { methodId: { from: 'w', to: 'p' } } } : { name: 'noop@1' };
+    const deletion = nested ? atomic([first, remove], 'del') : remove;
+    const rejected = await batch(f, [unbind('b', 'n'), unbind('c', 'p'), group, deletion, staleDelete]);
+    assert.deepEqual(
+      rejected.map((r) => r.mid),
+      pinned ? [1, 3, 4, 5] : [3, 4, 5],
+      variant,
+    );
+    if (pinned) assert.equal(rejected[0].detail, 'method/n');
+    const failure = rejected.find((r) => r.mid === 4)!;
+    assert.equal(failure.code, 'expect_failed');
+    assert.equal(failure.reason, nested ? 'atomic_child_failed' : 'target_changed');
+    assert.equal(failure.detail, nested ? 'atomic[1]:[target_changed] method/n' : pinned ? 'method/n' : '');
+    const st = await f.state();
+    assert.deepEqual(Object.fromEntries(st.subscriptions.map((s) => [s.id, s.methodId])), { s: 'w', b: pinned ? 'n' : undefined, c: undefined });
+    assert.deepEqual(
+      st.methods.find((m) => m.id === 'p'),
+      p,
+    );
+    assert.deepEqual(
+      st.methods.find((m) => m.id === 'n'),
+      other,
+    );
+  }
+});
+
+test('a failed rename and credit cannot hide a pending atomic delete from cascade rollback', async () => {
+  for (const invalid of [{ top_up: { date: '2026-03-11', amount: 20 } }, { top_up: { date, amount: 20 }, set: { currency: 'EUR' } }]) {
+    const f = await fixture({ ...wallet, id: 'm1' }, [{ ...sub, methodId: 'm1' }]);
+    const edit = {
+      name: 'update_payment_method@1',
+      target: 'method/m1',
+      args: { method: 'm1', name: 'Renamed', ...invalid },
+      expect: { name: 'Wallet', currency: 'USD' },
+    };
+    const rejected = await batch(f, [unbind('s', 'm1'), atomic([edit, namedDelete('Wallet')])]);
+    assert.deepEqual(
+      rejected.map((r) => [r.mid, r.reason]),
+      [
+        [1, 'cascade_aborted'],
+        [2, 'atomic_child_failed'],
+      ],
+    );
+    assert.equal(rejected[0].detail, 'method/m1');
+    assert.equal(rejected[1].failedIndex, 0);
+    if ('set' in invalid) assert.equal(rejected[1].code, 'expect_failed');
+    const st = await f.state();
+    assert.equal(st.subscriptions[0].methodId, 'm1');
+    assert.deepEqual(st.methods, [{ ...wallet, id: 'm1' }]);
   }
 });
 
@@ -1724,6 +1860,64 @@ test('PUT, batch and clientless merge lift nested unknown fields and reject lost
     assert.equal(res.status, 400);
     assert.equal((await res.json()).reason, 'lossy_write');
   }
+});
+
+test('direct MCP and assistant previews preserve omitted perk, cycle and resale fields on save', async () => {
+  const { save_subscription } = await import('../worker/ai/subscription-tools.ts');
+  const perk = { id: 'p', name: 'Benefit', cycle: sub.cycle };
+  const resale = { id: 'r', item: 'Sale', amount: 3, date, currency: 'USD' };
+  const rich = { ...sub, perks: [{ ...perk, futurePerk: 1, cycle: { ...sub.cycle, futureCycle: 2 } }], resales: [{ ...resale, futureResale: 3 }] };
+  const f = await fixture(wallet, [rich]);
+  const subscription = { ...sub, notes: 'Edit', perks: [perk], resales: [resale] };
+  const check = (s: Subscription) => {
+    assert.deepEqual(s.perks, rich.perks);
+    assert.deepEqual(s.resales, rich.resales);
+    assert.equal(s.notes, 'Edit');
+  };
+  const overlay = new Map();
+  const preview = await save_subscription.run({ subscription, dry_run: true }, { ...mcpCtx(f.env), access: { client: 'assistant', scope: 'write' }, overlay });
+  check(preview.after);
+  assert.ok(preview.changes.every((change) => !change.path.includes('future')));
+  check(overlay.get('s'));
+  assert.equal((await f.state()).subscriptions[0].notes, undefined);
+  await save_subscription.run({ subscription }, mcpCtx(f.env));
+  check((await f.state()).subscriptions[0]);
+});
+
+test('subscription deletion refuses unknown fields before preview, review or persistence', async () => {
+  const { delete_subscription } = await import('../worker/ai/subscription-tools.ts');
+  const rich = { ...sub, future: { protected: true } };
+  const f = await fixture(wallet, [rich]);
+  const before = await f.state();
+  for (const dry_run of [true, false]) {
+    await assert.rejects(
+      delete_subscription.run({ subscription: 's', dry_run }, { ...mcpCtx(f.env), review: async () => assert.fail('unexpected review') }),
+      /lossy_write/,
+    );
+  }
+  const res = await (await webApi(f.env))('DELETE', 'subscriptions/s');
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).reason, 'lossy_write');
+  assert.deepEqual(await f.state(), before);
+});
+
+test('transfer cleaning retains distinct extension fields on identical visible rows', async () => {
+  const { cleanTransfers } = await import('./transfers.ts');
+  const ext = JSON.parse('{"__proto__":{"unsafe":true}}');
+  const rows = [1, 2].map((future) => ({ kind: 'buy', date, amount: 5, currency: 'USD', future, ...ext }));
+  const cleaned = cleanTransfers(rows);
+  assert.deepEqual(cleaned, rows);
+  assert.equal(Object.getPrototypeOf(cleaned![0]), Object.prototype);
+});
+
+test('add_readings retains existing and incoming unknown reading fields', async () => {
+  const { add_readings } = await import('../worker/ai/subscription-tools.ts');
+  const meter = { id: 'm', name: 'Meter', unit: 'kWh' };
+  const reading = { id: 'r', date: sub.start, values: { m: 3 }, futureReading: 1 };
+  const f = await fixture(wallet, [{ ...sub, meters: [meter], readings: [reading] }]);
+  const next = { id: 'next', date, values: { m: 5 }, futureReading: 2 };
+  await add_readings.run({ subscription: 's', readings: [{ date: sub.start, values: { m: 4 } }, next] }, mcpCtx(f.env));
+  assert.deepEqual((await f.state()).subscriptions[0].readings, [{ ...reading, values: { m: 4 } }, next]);
 });
 
 test('cleaning perks, nested cycles and resales retains own extension properties safely', async () => {

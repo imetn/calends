@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chargesBetween, runwayFor, type Charge } from './billing.ts';
+import { chargesBetween, myShareFactor, runwayFor, type Charge } from './billing.ts';
 import { chargeTotal, sumTotals } from './fx-total.ts';
 import { bookBalance, resolveChargeFunding } from './funding-resolve.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
-import { spending_stats } from '../worker/ai/read-tools.ts';
+import { list_charges, spending_stats } from '../worker/ai/read-tools.ts';
 const date = '2026-01-01';
 const today = '2026-02-20';
 const sub: Subscription = {
@@ -223,6 +223,29 @@ test('four installments allocate small positive funding and settlement without a
       total,
     );
   }
+});
+
+test('a fully covered 9.99 charge has zero owner cost even without FX', async () => {
+  const s = { ...sub, price: 9.99, currency: 'ZZZ', share: { role: 'owner', members: [{ share: 4.1 }, { share: 5.89 }] } } as Subscription;
+  const ctx = { store: { loadState: async () => ({ ...st, subscriptions: [s] }) }, today } as never;
+  const range = { scope: 'mine', period: 'custom', from: date, to: date };
+  assert.equal(myShareFactor(s, date), 0);
+  for (const group_by of ['method', 'category']) {
+    const stats = await spending_stats.run({ ...range, group_by }, ctx);
+    assert.equal(stats.total, 0);
+    assert.equal(stats.incomplete, false);
+    assert.deepEqual(stats.fx_missing, []);
+  }
+  const list = await list_charges.run(range, ctx);
+  assert.equal(list.count, 1);
+  assert.equal(list.items[0].my_amount, 0);
+  assert.equal(list.my_total, 0);
+  assert.equal(list.incomplete, false);
+  assert.deepEqual(list.fx_missing, []);
+  const gross = await list_charges.run({ ...range, scope: 'gross' }, ctx);
+  assert.equal(gross.total, null);
+  assert.equal(gross.incomplete, true);
+  assert.deepEqual(gross.fx_missing, ['ZZZ']);
 });
 
 test('zero settlement, failed cash and zero owner share never require a conversion', async () => {

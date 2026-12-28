@@ -331,12 +331,13 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
 export function chargeRow(st: AppState, c: Charge, out?: string) {
   const sub = st.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub;
   const v = chargeBaseOrNaN(st, c, out ?? st.settings.baseCurrency);
+  const factor = myShareFactor(c.sub, c.date);
   return {
     date: c.date,
     subscription_id: c.sub.id,
     name: sub.name,
     amount: { amount: round(c.amount), currency: c.currency, converted: fin(v), convertedCurrency: out ?? st.settings.baseCurrency },
-    my_amount: fin(v * myShareFactor(c.sub, c.date)),
+    my_amount: factor === 0 ? 0 : fin(v * factor),
     ...(Number.isFinite(v) ? {} : { fx_missing: true }),
     projected: c.projected,
     // 账单与缴费分开记：这期账单实际哪天缴的；没缴清的部分标 due / overdue

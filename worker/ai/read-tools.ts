@@ -504,7 +504,8 @@ export const list_charges: Tool = {
     const items = charges.map((c) => chargeRow(st, c, out));
     // 有一笔折算不了，合计就是 null 并标出缺哪些币种，不把它当 0 加进去
     const sum = (k: 'converted' | 'my') => fin(items.reduce((t, i) => t + ((k === 'my' ? i.my_amount : i.amount.converted) ?? NaN), 0));
-    const missing = [...new Set(charges.filter((c) => !Number.isFinite(chargeBaseOrNaN(st, c, out ?? st.settings.baseCurrency))).map(chargeCcy))].sort();
+    // A fully covered charge needs FX for its gross amount only.
+    const missing = [...new Set(charges.filter((_, i) => (scope === 'mine' ? items[i].my_amount : items[i].amount.converted) === null).map(chargeCcy))].sort();
     return {
       from,
       to,

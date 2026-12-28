@@ -336,12 +336,15 @@ export class SyncExec {
   private readonly store: BatchStore;
   private readonly projection: ProjectionContext;
   private readonly generation: string;
+  private readonly pinnedDeletes: Map<string, string | null>;
   constructor(
     env: Env,
     store: BatchStore,
     projection: ProjectionContext = { view: 'ledger.v1', capabilities: EMPTY_CAPABILITIES },
     generation = store.generation,
+    pinnedDeletes = new Map<string, string | null>(),
   ) {
+    this.pinnedDeletes = pinnedDeletes;
     this.projection = { ...projection, policy: projection.policy ?? SCHEMA_FIELDS };
     this.generation = generation;
     this.env = env;
@@ -387,11 +390,24 @@ export class SyncExec {
     }
   }
 
-  /** 执行一个操作；调用方负责保存点与回滚 */
-  async run(op: SyncOp): Promise<OpResult> {
-    const targets = isMethodDelete(op) ? deleteTargets(op, this.store) : undefined;
-    const result = await this.execute(op);
-    if (!result.ok && targets) result.failedDeleteTargets = targets;
+  // A retry can undo an earlier rename. Even a previously unresolved name must stay pinned.
+  private pinDelete(op: SyncOp, mid: number | undefined, childIdx: number) {
+    if (!isMethodDelete(op)) return;
+    const resolved = deleteTargets(op, this.store)[0] ?? null;
+    if (mid === undefined) return { id: resolved, changed: false };
+    const slot = `${mid}:${childIdx}`;
+    if (!this.pinnedDeletes.has(slot)) this.pinnedDeletes.set(slot, resolved);
+    const id = this.pinnedDeletes.get(slot) ?? null;
+    return { id, changed: id !== resolved };
+  }
+
+  /** 执行一个操作，调用方负责保存点与回滚 */
+  async run(op: SyncOp, mid?: number, childIdx = 0, groupDeletes?: Set<string>): Promise<OpResult> {
+    const deletion = this.pinDelete(op, mid, childIdx);
+    const id = deletion?.id;
+    if (id) groupDeletes?.add(id);
+    const result = deletion?.changed ? reject('expect_failed', encodeRejectReason('target_changed', id ? 'method/' + id : '')) : await this.execute(op, mid);
+    if (!result.ok && deletion) result.failedDeleteTargets = id ? [id] : [];
     if (!result.ok && this.projection.policy?.some((d) => !this.projection.capabilities.schema.includes(d.capability) && result.detail.includes(d.field))) {
       return {
         ...result,
@@ -402,7 +418,7 @@ export class SyncExec {
     return result;
   }
 
-  private async execute(op: SyncOp): Promise<OpResult> {
+  private async execute(op: SyncOp, mid?: number): Promise<OpResult> {
     const parsed = parseOpName(op.name);
     if (!parsed) return reject('invalid', 'op_version');
     const { base } = parsed;
@@ -410,33 +426,43 @@ export class SyncExec {
     if (!today && base !== 'noop' && base !== 'fx_fill') return reject('invalid', 'at.date');
     try {
       if (base === 'atomic') {
-        let children;
+        let children: ReturnType<typeof expandSyncMutations>;
         try {
           children = expandSyncMutations([{ mid: 1, op }]);
         } catch {
           return reject('invalid', 'invalid_atomic');
         }
         const sp = this.store.savepoint();
+        const groupDeletes = new Set<string>();
+        const pinPending = (start: number) => {
+          for (const [offset, child] of children.slice(start).entries()) {
+            const id = this.pinDelete(child.op, mid, start + offset)?.id;
+            if (id) groupDeletes.add(id);
+          }
+        };
         const result = await executeCommand(this.store, this.generation, this.projection, op, today!, async () => {
-          const executedDeletes = new Set<string>();
           for (const [idx, child] of children.entries()) {
-            const targets = deleteTargets(child.op, this.store);
-            const r = await this.run(child.op);
+            const childSp = this.store.savepoint();
+            const r = await this.run(child.op, mid, idx, groupDeletes);
             if (!r.ok) {
-              const pending = children.slice(idx + 1).flatMap(({ op }) => deleteTargets(op, this.store));
+              this.store.rollback(childSp);
+              pinPending(idx + 1);
               return {
                 ok: false,
                 code: r.code,
                 detail: encodeRejectReason('atomic_child_failed', 'atomic[' + idx + ']:' + r.detail),
                 failedIndex: idx,
-                failedDeleteTargets: [...new Set([...executedDeletes, ...(r.failedDeleteTargets ?? []), ...pending])],
               };
             }
-            for (const id of targets) executedDeletes.add(id);
           }
           return OK;
         });
-        if (!result.ok) this.store.rollback(sp);
+        if (!result.ok) {
+          // Receipt validation can reject a group before its first child.
+          if (result.failedIndex === undefined) pinPending(0);
+          result.failedDeleteTargets = [...groupDeletes];
+          this.store.rollback(sp);
+        }
         return result;
       }
       if (['top_up', 'calibrate_balance', 'delete_method'].includes(base))
@@ -552,6 +578,18 @@ export class SyncExec {
     }
     if (name === 'record_payment') a.allow_duplicate = true;
 
+    const creating = name === 'create_subscription' || (['update_payment_method', 'save_person', 'save_category'].includes(name) && a.action === 'create');
+    const target = typeof op.target === 'string' ? splitKey(op.target) : undefined;
+    if (creating && op.target !== undefined) {
+      if (name === 'save_person' || name === 'save_category') {
+        if (op.target !== (name === 'save_person' ? 'kv/people' : 'kv/settings')) return reject('invalid', name + ': target');
+      } else {
+        const kind = name === 'create_subscription' ? 'sub' : 'method';
+        if (target?.kind !== kind || (a.id !== undefined && a.id !== target.id)) return reject('invalid', name + ': target');
+        a.id = target.id;
+      }
+    }
+
     // 同 id 新建（sync-design 1.3）：未提供的键不比较；明确给 null 的按「没有」比较
     const given = (o: Record<string, unknown>, k: string) => (k in o ? (o[k] ?? null) : undefined);
     if (name === 'create_subscription' && typeof a.id === 'string') {
@@ -590,7 +628,6 @@ export class SyncExec {
     // 目标已删：删除类视为达成，其余 target_deleted
     const deleting =
       name === 'delete_subscription' || (name === 'update_payment_method' && a.action === 'delete') || (name === 'save_person' && a.action === 'delete');
-    const creating = name === 'create_subscription' || ((name === 'update_payment_method' || name === 'save_person') && a.action === 'create');
     if (!creating && op.target !== undefined) {
       const ref = { ...op, target: undefined };
       // Missing ids still follow the usual deleted-target rules. A name must resolve to the same id as the guard.
@@ -600,7 +637,6 @@ export class SyncExec {
           : (effectiveTarget(name, ref, this.store) ?? effectiveTarget(name, ref));
       if (resolved !== op.target) return reject('invalid', name + ': target');
     }
-    const target = op.target ? splitKey(op.target) : undefined;
     // 修改类意图缺定位或期望 → invalid，不按无保护写入执行（先于目标查找：缺保护本身就是错误请求）
     const guard = this.requiredGuard(name, a, op, target?.kind);
     if (guard) return guard;

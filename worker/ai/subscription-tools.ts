@@ -1,3 +1,4 @@
+import { retainExtensions } from '../../shared/sync-projection.ts';
 import {
   preserveRenewalHistory,
   setSettlement,
@@ -488,13 +489,12 @@ export const save_subscription: Tool = {
     const after = prepared.sub;
     const afterSt: AppState = { ...st, subscriptions: [...st.subscriptions.filter((x) => x.id !== after.id), after] };
     const { updatedAt: _b, ...stored } = previous ?? ({} as Subscription);
-    const changes = fieldChanges(previous ? stored : {}, after);
-    return persist(ctx, st, today, after, a.dry_run, [previous ? 'replaced' : 'created'], category.creation, {
-      changes: changes.slice(0, 300),
-      ...(changes.length > 300 ? { changes_truncated: changes.length - 300 } : {}),
+    const result = await persist(ctx, st, today, after, a.dry_run, [previous ? 'replaced' : 'created'], category.creation, {
       computed: { before: previous ? computedOf(st, previous, today) : null, after: computedOf(afterSt, after, today) },
       ...(service ? { service_match: service.match } : {}),
     });
+    const changes = fieldChanges(previous ? stored : {}, result.after);
+    return { ...result, changes: changes.slice(0, 300), ...(changes.length > 300 ? { changes_truncated: changes.length - 300 } : {}) };
   },
 };
 
@@ -1639,7 +1639,8 @@ export const add_readings: Tool = {
         values,
         ...(note ? { note } : {}),
       };
-      if (at >= 0) list[at] = item;
+      retainExtensions('Reading', input, item);
+      if (at >= 0) list[at] = retainExtensions('Reading', list[at], item);
       else list.push(item);
     });
     list = list.filter((r) => Object.keys(r.values).length > 0);

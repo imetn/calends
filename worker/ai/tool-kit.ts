@@ -1,3 +1,5 @@
+import { SERVER_CAPABILITIES } from '../../shared/sync-check.ts';
+import { liftWrite } from '../../shared/sync-projection.ts';
 import { canonical } from '../../shared/assistant-result.ts';
 import type { PluginSnapshot } from '../plugins/discovery.ts';
 import { personSummary } from '../../shared/avatar.ts';
@@ -376,6 +378,7 @@ export async function persist(
 }
 
 export interface LedgerWrite extends Pick<Partial<AppState>, 'subscriptions' | 'methods' | 'settings' | 'people' | 'prefs'> {
+  creditedMethods?: string[];
   deletedMethods?: string[];
   deletedSubscriptions?: string[];
 }
@@ -433,9 +436,31 @@ function reviewLedger(st: AppState, w: LedgerWrite, tagPatch: boolean) {
   return changes;
 }
 
-export async function writeLedger(ctx: ToolCtx, st: AppState, w: LedgerWrite, preview: object, dry: unknown) {
+const mcpProjection = { view: 'ledger.v1', capabilities: SERVER_CAPABILITIES } as const;
+
+export async function writeLedger<TPreview extends object>(ctx: ToolCtx, st: AppState, w: LedgerWrite, preview: TPreview, dry: unknown) {
+  if (!ctx.store) {
+    const protect = <T extends Subscription | PaymentMethod>(prefix: string, stored: T[], removed: string[] = [], writes?: T[]) => {
+      if (!removed.length && !writes?.length) return writes;
+      const previous = new Map(stored.map((row) => [row.id, row]));
+      for (const id of removed) {
+        const prev = previous.get(id);
+        if (prev && !liftWrite(prefix + id, prev, null, mcpProjection).ok) throw new Error('lossy_write');
+      }
+      return writes?.map((next) => {
+        const prev = previous.get(next.id);
+        if (!prev) return next;
+        const lifted = liftWrite(prefix + next.id, prev, next, mcpProjection);
+        if (!lifted.ok) throw new Error('lossy_write');
+        if ('after' in preview && preview.after === next) preview = { ...preview, after: lifted.doc };
+        return lifted.doc as T;
+      });
+    };
+    w.subscriptions = protect('sub/', st.subscriptions, w.deletedSubscriptions, w.subscriptions);
+    w.methods = protect('method/', st.methods, w.deletedMethods, w.methods);
+  }
   if (ctx.review) await ctx.review(reviewLedger(st, w, ctx.reviewTagPatch === true));
-  const { subscriptions, methods, deletedMethods = [], deletedSubscriptions = [], ...rest } = w;
+  const { subscriptions, methods, creditedMethods, deletedMethods = [], deletedSubscriptions = [], ...rest } = w;
   if (dry) {
     ctx.draftState = {
       ...ctx.draftState,
@@ -452,7 +477,7 @@ export async function writeLedger(ctx: ToolCtx, st: AppState, w: LedgerWrite, pr
   // （同步批量执行的内存快照由整批守卫提交，不再单独核对 rev）
   const patch = { ...rest, subscriptions: subscriptions?.map((s) => ({ ...s })), methods };
   if (ctx.store) await ctx.store.saveLedgerEdit(patch, deletedMethods, deletedSubscriptions);
-  else await saveLedgerEdit(ctx.env, patch, deletedMethods, deletedSubscriptions, st.rev);
+  else await saveLedgerEdit(ctx.env, patch, deletedMethods, deletedSubscriptions, st.rev, undefined, creditedMethods);
   return { ok: true, ...preview };
 }
 

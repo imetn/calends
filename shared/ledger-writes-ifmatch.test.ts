@@ -248,6 +248,7 @@ function walletSheet(h: ReturnType<typeof harness>, m: AppState['methods'][numbe
   const deps = {
     React,
     getState: () => h.state,
+    useStore: () => ({ state: h.state }),
     saveMethod: h.w.saveMethod,
     withoutTopUp,
     runwayFor,
@@ -260,6 +261,7 @@ function walletSheet(h: ReturnType<typeof harness>, m: AppState['methods'][numbe
     copyParts: String,
     toBaseAt: () => 1,
     calibrationNote: () => undefined,
+    dueTodayOf: () => undefined,
     useState(initial: unknown) {
       const i = cursor++;
       if (!(i in values)) values[i] = initial;
@@ -289,6 +291,44 @@ function walletSheet(h: ReturnType<typeof harness>, m: AppState['methods'][numbe
     return nodes;
   };
 }
+
+test('an open top-up sheet switches to calibration after a remote balance clear', async () => {
+  const m = { id: 'w', name: 'Wallet', kind: 'prepaid', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
+  for (const value of ['20', '0']) {
+    const h = harness([]);
+    h.state = { ...h.state, methods: [m] };
+    const render = walletSheet(h, m, '2026-01-06');
+    const input = () => render().find((node) => node.props.autoFocus)!;
+    assert.equal(render().find((node) => node.type === 'Seg')!.props.value, 'add');
+    h.state = { ...h.state, methods: [{ ...m, balance: undefined, balanceAsOf: undefined }] };
+    input().props.onChange({ target: { value } });
+    const nodes = render();
+    assert.equal(nodes.find((node) => node.type === 'Seg')!.props.value, 'set');
+    const save = nodes.find((node) => node.props.children === 'wallet.topup.save')!;
+    assert.equal(save.props.disabled, false);
+    await save.props.onClick();
+    assert.equal(h.sent[0].path, '/api/methods/w/calibrate');
+    assert.equal(h.sent[0].body.args.balance, Number(value));
+    assert.equal(h.state.methods[0].balance, Number(value));
+    assert.equal(h.state.methods[0].topUps, undefined);
+  }
+});
+
+test('nonpositive top-ups cannot submit a calibration even if the handler is called directly', async () => {
+  const h = harness([]);
+  const m = { id: 'w', name: 'Wallet', kind: 'prepaid', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
+  h.state = { ...h.state, methods: [m] };
+  const render = walletSheet(h, m, '2026-01-06');
+  for (const value of ['0', '-1']) {
+    render()
+      .find((node) => node.props.autoFocus)!
+      .props.onChange({ target: { value } });
+    const save = render().find((node) => node.props.children === 'wallet.topup.save')!;
+    assert.equal(save.props.disabled, true);
+    await save.props.onClick();
+    assert.deepEqual(h.sent, []);
+  }
+});
 
 test('wallet command binds both hashes to the preview even after a sync refresh', async () => {
   const { balanceAnchorHash, balanceBasisHash, contentHash } = await import('./sync-check.ts');

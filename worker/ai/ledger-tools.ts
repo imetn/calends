@@ -5,7 +5,7 @@ import { validateAvatar, personSummary } from '../../shared/avatar.ts';
 import type { AppState, PaymentMethod, Person, Proxy, TopUp } from '../../shared/types.ts';
 import { PERSON_COLORS } from '../../shared/types.ts';
 import { creditedBalance } from '../method-commands.ts';
-import { uid } from '../../shared/billing.ts';
+import { uid, validDay } from '../../shared/billing.ts';
 import { t } from '../../shared/i18n.ts';
 import { objectSchema as obj, textSchema as text, drySchema as dry, nullable } from '../../shared/tool-schema.ts';
 import {
@@ -26,12 +26,12 @@ import {
 } from '../../shared/ledger-edit.ts';
 import { PERSON_COLOR_PATTERN, personColor, personLink } from '../../shared/people.ts';
 import { installedForAi } from '../plugins/discovery.ts';
-import { state, findSub, findPerson, methodRef, commit, writeLedger, type Tool, type ToolCtx } from './tool-kit.ts';
+import { state, findSub, findPerson, methodRef, commit, writeLedger, type LedgerWrite, type Tool, type ToolCtx } from './tool-kit.ts';
 
 const action = (values: string[]) => ({ type: 'string', enum: values });
 const body = (value: unknown) => (value ?? {}) as Record<string, unknown>;
 /** 账本工具的写入：交给 mcp-tools 的唯一写入出口 writeLedger */
-const save = (ctx: ToolCtx, st: AppState, patch: Partial<AppState>, deletes: string[], preview: object, dryRun: unknown) =>
+const save = (ctx: ToolCtx, st: AppState, patch: LedgerWrite, deletes: string[], preview: object, dryRun: unknown) =>
   writeLedger(ctx, st, { ...patch, deletedMethods: deletes }, preview, dryRun);
 
 export const paymentMethodTool: Tool = {
@@ -91,6 +91,7 @@ export const paymentMethodTool: Tool = {
     if (next.balance == null) delete next.balanceExpires;
     validateMethod(st, next);
     const topAction = a.top_up_action ?? 'add';
+    const autoCredit = topAction === 'add' && !!a.top_up && a.balance === undefined && !('balance' in set) && old?.balance != null;
     if (a.top_up || topAction !== 'add') {
       const raw = { ...body(a.top_up) };
       if ('cost_currency' in raw) {
@@ -104,10 +105,13 @@ export const paymentMethodTool: Tool = {
         const replacement = topAction === 'delete' ? undefined : (applyFields(tops[index] ?? {}, raw) as TopUp);
         next.topUps = editRecord(tops, index, replacement, a.expected_top_up as TopUp | undefined);
       } else {
-        if (typeof raw.amount !== 'number') throw new Error(t('mcp.error.invalidInput', { field: 'top_up.amount' }));
+        if (typeof raw.amount !== 'number' || !Number.isFinite(raw.amount) || raw.amount <= 0)
+          throw new Error(t('mcp.error.invalidInput', { field: 'top_up.amount' }));
         const top = applyFields({ date: today }, raw) as TopUp;
         next.topUps = [...tops, top];
-        if (a.balance === undefined && !('balance' in set) && old?.balance != null) {
+        if (autoCredit) {
+          if (!validDay(top.date) || top.date > today || (old.balanceAsOf && old.balanceAsOf > today))
+            throw new Error(t('mcp.error.invalidInput', { field: 'top_up.date' }));
           // A missing FX estimate must never silently become the saved balance.
           const current = creditedBalance(old, st, today, top.amount);
           if (!Number.isFinite(current)) throw new Error(t('mcp.error.invalidInput', { field: 'current_balance' }));
@@ -121,7 +125,7 @@ export const paymentMethodTool: Tool = {
     return save(
       ctx,
       st,
-      { methods: [next] },
+      { methods: [next], creditedMethods: autoCredit ? [id] : [] },
       [],
       {
         before: old ?? null,

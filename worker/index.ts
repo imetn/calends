@@ -772,6 +772,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       const targetId = m[1];
       return withRevRetry(async () => {
         const { rev: expectedRev, subscriptions } = await loadSubsWithRev(env);
+        const target = subscriptions.find((x) => x.id === targetId);
+        if (target && !liftWrite('sub/' + targetId, target, null, webProjection).ok) return lossy();
         const remaining = subscriptions.filter((x) => x.id !== targetId);
         const linkError = meterLinkError(subscriptions, remaining) ?? bundleLinkError(subscriptions, remaining);
         if (linkError) return bad(linkError);

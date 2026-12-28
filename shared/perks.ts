@@ -1,4 +1,4 @@
-import { V1_BASELINE_FIELDS } from './sync-projection.ts';
+import { retainExtensions } from './sync-projection.ts';
 // 附带权益（Perk）与转卖回血（Resale）：纯领域规则、状态判定、归属解析、校验与两阶段关联子卡构造。
 // 浏览器与 Worker 共用，不依赖任何宿主 API。
 import { amountTotal, type FxTotal } from './fx-total.ts';
@@ -235,13 +235,6 @@ export function newResaleRefError(previous: Subscription | undefined, next: Subs
     if (r.perkId && !oldPerkIds.has(r.perkId) && !curPerkIds.has(r.perkId)) return t('core.subError.resale');
   }
   return undefined;
-}
-
-function retainExtensions<T extends object>(entity: 'Perk' | 'Cycle' | 'Resale', input: T, cleaned: T): T {
-  for (const [key, value] of Object.entries(input)) {
-    if (!V1_BASELINE_FIELDS[entity].includes(key)) Object.defineProperty(cleaned, key, { value, enumerable: true, writable: true, configurable: true });
-  }
-  return cleaned;
 }
 
 /** 写入归一化：去掉空备注与空数组 */

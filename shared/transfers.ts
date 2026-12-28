@@ -1,3 +1,4 @@
+import { retainExtensions } from './sync-projection.ts';
 import { amountTotal, chargesTotal, scaleTotal, sumTotals, type FxTotal } from './fx-total.ts';
 import { DAYS_PER_MONTH } from './billing.ts';
 // 转让收付：二手买入时付给原主的钱、卖出时收到的钱。都是实际现金，不推算剩余服务价值。
@@ -189,12 +190,14 @@ export function transferError(s: Pick<Subscription, 'transfers'>): string | unde
 
 /** 写入入口共用：去掉空备注、空列表 */
 export function cleanTransfers(list: Transfer[] | undefined): Transfer[] | undefined {
-  const out = (list ?? []).map(({ kind, date, amount, currency, note }) => ({
-    kind,
-    date,
-    amount,
-    currency: currency.toUpperCase(),
-    ...(note?.trim() ? { note: note.trim() } : {}),
-  }));
+  const out = (list ?? []).map((row) =>
+    retainExtensions('Transfer', row, {
+      kind: row.kind,
+      date: row.date,
+      amount: row.amount,
+      currency: row.currency.toUpperCase(),
+      ...(row.note?.trim() ? { note: row.note.trim() } : {}),
+    }),
+  );
   return out.length ? out : undefined;
 }
