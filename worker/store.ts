@@ -93,7 +93,9 @@ function putKvStmt(env: Env, key: string, value: unknown): D1PreparedStatement {
 }
 
 export async function putKv(env: Env, key: string, value: unknown): Promise<Revision | undefined> {
-  if (['settings', 'people', 'prefs', 'fx'].includes(key)) return mutate(env, [putKvStmt(env, key, value)]);
+  if (key === 'settings' || key === 'people') return saveLedgerEdit(env, { [key]: value });
+  if (key === 'fx') return commitEdit(env, { upserts: [], deletes: [], kv: [{ key, value: JSON.stringify(value) }] });
+  if (key === 'prefs') return mutate(env, [putKvStmt(env, key, value)]);
   await putKvStmt(env, key, value).run();
 }
 
@@ -353,15 +355,14 @@ export async function restoreLedger(
 
 /** 设置和改动的订阅在同一个 batch 里写入（D1 batch 是一个事务）：分类改名时不会只改了一半 */
 export async function saveSettingsWithSubs(env: Env, settings: Settings, subs: Subscription[], expectedRev?: number): Promise<Revision> {
-  const now = new Date().toISOString();
-  return mutate(env, [putKvStmt(env, 'settings', settings), ...subs.map((s) => upsertStmt(env, 'subscriptions', s.id, stamp(s, now)))], expectedRev);
+  return saveLedgerEdit(env, { settings, subscriptions: subs }, [], [], expectedRev);
 }
 
 /** 一次工具写入落到库里的样子：每条记录写成的 JSON 文本与删除的 id（同步批量执行在内存里应用同一份结果） */
 export interface LedgerWrites {
   upserts: Array<{ table: Table; id: string; data: string }>;
   deletes: Array<{ table: Table; id: string }>;
-  kv: Array<{ key: 'settings' | 'people' | 'prefs'; value: string }>;
+  kv: Array<{ key: 'settings' | 'people' | 'prefs' | 'fx'; value: string }>;
 }
 
 export function ledgerEditWrites(
@@ -403,8 +404,47 @@ export function ledgerWriteStmts(env: Env, w: LedgerWrites): D1PreparedStatement
 
 const activeCheckpoints = "FROM ledger_command_receipts WHERE checkpoint_json IS NOT NULL AND generation=(SELECT value FROM sync_meta WHERE key='generation')";
 
+type LocalWrites = LedgerWrites & { fxDaily?: Map<string, string | null> };
+type FxDay = { date: string; rates: Record<string, number>; source: string };
+type FxChange = { fill: FxDay; current?: FxTable } | { replace: FxDay[] } | { removeSource: string };
+
+/** Retry only the local transaction. Network calls and rate validation have already finished. */
+export async function saveFxChanges(env: Env, change: FxChange): Promise<number> {
+  for (let attempt = 0; ; attempt++) {
+    const expectedRev = currentGuard()?.expected ?? (await getRev(env));
+    const fxDaily = new Map<string, string | null>();
+    const writes: LocalWrites = { upserts: [], deletes: [], kv: [], fxDaily };
+    const stmts: D1PreparedStatement[] = [];
+    if ('removeSource' in change) {
+      const rows = await env.DB.prepare('SELECT date FROM fx_daily WHERE source = ?1').bind(change.removeSource).all<{ date: string }>();
+      for (const { date } of rows.results) fxDaily.set(date, null);
+      if (fxDaily.size) stmts.push(env.DB.prepare('DELETE FROM fx_daily WHERE source = ?1').bind(change.removeSource));
+    } else if ('fill' in change) {
+      const { date, rates, source } = change.fill;
+      if (change.current) writes.kv.push({ key: 'fx', value: JSON.stringify(change.current) });
+      if (!(await env.DB.prepare('SELECT 1 FROM fx_daily WHERE date = ?1').bind(date).first())) {
+        const data = JSON.stringify(rates);
+        fxDaily.set(date, data);
+        stmts.push(env.DB.prepare('INSERT INTO fx_daily (date, rates, source) VALUES (?1, ?2, ?3) ON CONFLICT(date) DO NOTHING').bind(date, data, source));
+      }
+    } else {
+      for (const { date, rates, source } of change.replace) {
+        fxDaily.set(date, JSON.stringify(rates));
+        stmts.push(putFxDayStmt(env, date, rates, source));
+      }
+    }
+    if (!stmts.length && !writes.kv.length) return 0;
+    try {
+      await commitEdit(env, writes, expectedRev, undefined, stmts);
+      return fxDaily.size;
+    } catch (e) {
+      if (!(e instanceof RevConflictError) || currentGuard() || attempt >= 2) throw e;
+    }
+  }
+}
+
 // Derive both states from the same raw rows, including historical FX that the edit may bring into scope.
-function editedState(rows: LedgerRows, w: LedgerWrites) {
+function editedState(rows: LedgerRows, w: LocalWrites) {
   const tableRows = (table: Table) => {
     const data = new Map(rows[table].map((raw) => [JSON.parse(raw).id as string, raw]));
     for (const u of w.upserts) if (u.table === table) data.set(u.id, u.data);
@@ -413,13 +453,22 @@ function editedState(rows: LedgerRows, w: LedgerWrites) {
   };
   const kv = { ...rows.kv };
   for (const k of w.kv) kv[k.key] = k.value;
-  return deriveState({ ...rows, subscriptions: tableRows('subscriptions'), methods: tableRows('methods'), kv });
+  let fxDaily = rows.fxDaily;
+  if (w.fxDaily?.size) {
+    const days = new Map(fxDaily.map(({ date, rates }) => [date, rates]));
+    for (const [date, rates] of w.fxDaily) {
+      if (rates === null) days.delete(date);
+      else days.set(date, rates);
+    }
+    fxDaily = Array.from(days, ([date, rates]) => ({ date, rates }));
+  }
+  return deriveState({ ...rows, subscriptions: tableRows('subscriptions'), methods: tableRows('methods'), kv, fxDaily });
 }
 
-// Web and MCP writes only. Sync already reconciles inside its per-operation savepoints.
+// Sync uses its own per-operation savepoints. All other edits reconcile here.
 async function commitEdit(
   env: Env,
-  w: LedgerWrites,
+  w: LocalWrites,
   expectedRev?: number,
   extra?: D1PreparedStatement[],
   prefix: D1PreparedStatement[] = [],

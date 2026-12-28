@@ -4,7 +4,7 @@ import { CURRENCIES } from '../shared/format.ts';
 import type { AppState, FxHistory, FxTable } from '../shared/types.ts';
 import type { Env } from './env.ts';
 import { HISTORY_FX_ADAPTERS, LIVE_FX_ADAPTERS } from './integrations/fx.ts';
-import { getSettings, putKv } from './store.ts';
+import { getSettings, saveFxChanges } from './store.ts';
 
 /** 账本里任何金额字段用到的币种（订阅、分段、实扣、成员、代付、账户、合租收款币种等），按字段名收集，新增字段不会漏 */
 function usedCodes(v: unknown, out: Set<string>, key = ''): void {
@@ -106,32 +106,29 @@ export async function backfill(env: Env, state: AppState, batch = 24) {
   for (let i = 0; i < todo.length; i += 6) {
     const chunk = todo.slice(i, i + 6);
     const got = await Promise.all(chunk.map((d) => fetchDay(d, keep).then((r) => [d, r] as const)));
-    const stmts = [];
+    const days = [];
     for (const [d, r] of got) {
       if (!r) {
         failed.push(d);
         continue;
       }
-      stmts.push(putFxDayStmt(env, d, r.rates, r.source));
-      filled++;
+      days.push({ date: d, ...r });
     }
-    if (stmts.length) await env.DB.batch(stmts);
+    if (days.length) filled += await saveFxChanges(env, { replace: days });
   }
   return { filled, failed, remaining: st.missing.length - filled - failed.length, needed: st.needed };
 }
 
-/** cron：把当天的实时汇率也记进历史 */
+const todayRates = (fx: FxTable, tz: string) => ({ date: todayIn(tz), rates: fx.rates, source: LIVE_FX_ADAPTERS[0].source });
+
 export async function recordToday(env: Env, fx: FxTable, tz: string): Promise<void> {
-  await env.DB.prepare('INSERT INTO fx_daily (date, rates, source) VALUES (?1, ?2, ?3) ON CONFLICT(date) DO NOTHING')
-    .bind(todayIn(tz), JSON.stringify(fx.rates), LIVE_FX_ADAPTERS[0].source)
-    .run();
+  await saveFxChanges(env, { fill: todayRates(fx, tz) });
 }
 
 /** 刷新当前汇率表，并把当天的汇率记进历史；接口出错时抛错，原表不变 */
 export async function refreshFx(env: Env): Promise<FxTable> {
   const rates = await LIVE_FX_ADAPTERS[0].fetchLatest();
   const fx: FxTable = { base: 'USD', rates, fetchedAt: new Date().toISOString() };
-  await putKv(env, 'fx', fx);
-  await recordToday(env, fx, (await getSettings(env)).timezone);
+  await saveFxChanges(env, { current: fx, fill: todayRates(fx, (await getSettings(env)).timezone) });
   return fx;
 }

@@ -95,7 +95,7 @@ import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
 import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
 import { contentHash, parseCapabilities, parseRejectReason, SERVER_CAPABILITIES } from '../shared/sync-check.ts';
-import { ledgerHasUnsupportedFields, liftWrite, inspectLedgerRequirements, checkWholeLedgerCapability } from '../shared/sync-projection.ts';
+import { ledgerHasUnsupportedFields, liftMergeWrite, inspectLedgerRequirements, checkWholeLedgerCapability } from '../shared/sync-projection.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { privateSettingsArg, SyncExec, type SyncOp } from './sync-ops.ts';
 import { syncEnabled } from './sync-mode.ts';
@@ -1060,7 +1060,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
             add.methods.push(pm);
             continue;
           }
-          const lifted = liftWrite('method/' + pm.id, old, pm, ctx);
+          const lifted = liftMergeWrite('method/' + pm.id, old, pm, ctx);
           if (!lifted.ok) return lossy();
           mergedMethods[i] = lifted.doc as PaymentMethod;
         }
@@ -1070,7 +1070,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
             add.subscriptions.push(sub);
             continue;
           }
-          const lifted = liftWrite('sub/' + sub.id, old, sub, ctx);
+          const lifted = liftMergeWrite('sub/' + sub.id, old, sub, ctx);
           if (!lifted.ok) return lossy();
           mergedSubs[i] = lifted.doc as Subscription;
         }
@@ -1110,6 +1110,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       const fx = await refreshFx(env);
       return json(fx, 200, await getRev(env));
     } catch (e) {
+      if (e instanceof WriteConflict || e instanceof RevConflictError) throw e;
       return bad(e instanceof Error ? e.message : t('server.refreshFailed'), 502);
     }
   }

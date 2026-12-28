@@ -954,7 +954,7 @@ async function batch(f: Awaited<ReturnType<typeof fixture>>, ops: SyncOp[], clie
     parseSyncRequest({ ...base, ledgerId: f.ledgerId, drEpoch: f.drEpoch, client, mutations: ops.map((op, i) => ({ mid: i + 1, op: { at, ...op } })) }),
   );
   assert.equal(res.status, 200);
-  return res.body.rejections as { mid: number; reason?: string; code: string; detail: string }[];
+  return res.body.rejections as { mid: number; reason?: string; code: string; detail: string; failedIndex?: number }[];
 }
 const unbind = (id = 's', from = 'w') => ({ name: 'patch@1', target: 'sub/' + id, fields: { methodId: { from, to: null } } });
 const staleDelete = { name: 'replace@1', target, expect: { hash: 'stale' }, doc: null };
@@ -1387,4 +1387,158 @@ test('a projected slip identity cannot bypass legacy credit checks after reorder
   assert.equal(result.code, 'expect_failed');
   assert.match(result.detail, /balance_basis_changed/);
   assert.equal(store.changed(), false);
+});
+
+test('atomic preflight returns the same 400 for direct runSync and leaves the prefix uncommitted', async () => {
+  const f = await fixture(wallet, [sub]);
+  const req = parseSyncRequest({ ...base, ledgerId: f.ledgerId, drEpoch: f.drEpoch, mutations: [{ mid: 1, op: { at, ...unbind() } }] });
+  for (const mid of [2, 3]) {
+    const mutations = [...req.mutations, { mid, op: atomic([]) }];
+    assert.throws(() => parseSyncRequest({ ...req, mutations }), { status: 400, code: 'invalid_atomic' });
+    assert.deepEqual(await runSync(f.env, { ...req, mutations }), { status: 400, body: { error: 'invalid_atomic', code: 'invalid_atomic' } });
+    assert.equal((await f.state()).subscriptions[0].methodId, 'w');
+  }
+  assert.deepEqual(await f.push(unbind()), []);
+});
+
+test('a failed atomic group protects every deletion target, including unexecuted children', async () => {
+  const f = await fixture(wallet, [sub, { ...sub, id: 'b', methodId: 'n' }, unrelated]);
+  await upsert(f.env, 'methods', 'n', other);
+  const deletes = ['w', 'n'].map((id) => ({
+    name: 'delete_method@1',
+    target: 'method/' + id,
+    args: { commandId: 'remove-' + id, action: { type: 'clear' } },
+    expect: { methodHash: 'stale' },
+  }));
+  const rejected = await batch(f, [unbind(), unbind('b', 'n'), patchOther, atomic(deletes)], SERVER_CAPABILITIES);
+  assert.deepEqual(
+    rejected.map((r) => [r.mid, r.reason]),
+    [
+      [1, 'cascade_aborted'],
+      [2, 'cascade_aborted'],
+      [4, 'atomic_child_failed'],
+    ],
+  );
+  assert.equal(rejected[1].detail, 'method/n');
+  assert.equal(rejected[2].failedIndex, 0);
+  const st = await f.state();
+  assert.equal(st.methods.length, 2);
+  assert.deepEqual(
+    st.subscriptions.map((s) => s.methodId),
+    ['w', 'n', undefined],
+  );
+  assert.equal(st.subscriptions[2].name, 'Edited');
+});
+
+test('a card unbound inside a cancelled atomic group also cancels earlier edits for the other deleted card', async () => {
+  const f = await fixture(wallet, [sub, { ...sub, id: 'b', methodId: 'n' }]);
+  await upsert(f.env, 'methods', 'n', other);
+  const rejected = await batch(f, [unbind('b', 'n'), atomic([unbind(), { name: 'delete@1', target: 'method/n' }]), staleDelete]);
+  assert.deepEqual(
+    rejected.map((r) => r.mid),
+    [1, 2, 3],
+  );
+  assert.equal(rejected[0].detail, 'method/n');
+  assert.deepEqual(
+    (await f.state()).subscriptions.map((s) => s.methodId),
+    ['w', 'n'],
+  );
+});
+
+test('explicit merge rejects new or modified unknown fields on existing rows but accepts an unchanged echo', async () => {
+  const perk = { id: 'p', name: 'Initial', futureY: 7 };
+  const old = { ...sub, perks: [perk] };
+  const f = await fixture(wallet, [old]);
+  const api = await webApi(f.env);
+  const merge = (body: object) => api('POST', 'import', { mode: 'merge', client: SERVER_CAPABILITIES, ...body });
+  for (const payload of [
+    { methods: [{ ...wallet, fundingMethodId: 'n' }] },
+    { subscriptions: [{ ...old, transfers: [{ kind: 'buy', date, amount: 1, currency: 'USD', futureX: 9 }] }] },
+    { subscriptions: [{ ...old, perks: [{ ...perk, futureY: 8 }] }] },
+    { subscriptions: [{ ...old, perks: [{ ...perk, futureZ: 8 }] }] },
+  ]) {
+    const res = await merge(payload);
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).reason, 'lossy_write');
+    assert.deepEqual(await f.method(), wallet);
+    assert.deepEqual((await f.state()).subscriptions, [old]);
+  }
+  const changed = { ...old, perks: [{ ...perk, name: 'Renamed' }] };
+  assert.equal((await merge({ subscriptions: [changed] })).status, 200);
+  assert.deepEqual((await f.state()).subscriptions, [changed]);
+});
+
+test('Web retains a repricable checkpoint after a timezone change', async () => {
+  const f = await fixture(wallet, [sub]);
+  assert.deepEqual(await f.push(await f.top()), []);
+  const api = await webApi(f.env);
+  assert.equal((await api('PUT', 'settings', { timezone: 'Asia/Singapore' })).status, 200);
+  assert.equal((await f.state()).settings.timezone, 'Asia/Singapore');
+  assert.deepEqual(await f.push(latePayment), []);
+  assert.equal((await f.method()).balance, 85);
+  assert.deepEqual(await counts(f.env), { total: 1, chains: 1 });
+});
+
+const rates = (EUR: number) => ({ USD: 1, EUR, CNY: 7, GBP: 0.8 });
+const fxAt = (n: number) => ({ base: 'USD', rates: rates(n), fetchedAt: date + 'T00:00:00Z' }) as const;
+async function fxWallet() {
+  const f = await fixture(wallet, [{ ...sub, currency: 'EUR' }]);
+  await putKv(f.env, 'fx', fxAt(1));
+  assert.deepEqual(await f.push(await f.top()), []);
+  assert.equal((await f.method()).balance, 110);
+  return f;
+}
+for (const via of ['kv', 'refresh', 'backfill']) {
+  test('FX fallback updates the checkpoint and wallet via ' + via, async (t) => {
+    const f = await fxWallet();
+    if (via === 'kv') await putKv(f.env, 'fx', fxAt(2));
+    else {
+      const api = await webApi(f.env);
+      t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', rates: rates(2), usd: rates(2) }));
+      const res = await api('POST', 'fx/' + via);
+      assert.equal(res.status, 200, await res.clone().text());
+      if (via === 'backfill') assert.ok((await res.json()).filled > 0);
+    }
+    assert.equal((await f.method()).balance, 115);
+    assert.deepEqual(await f.push(latePayment), []);
+    assert.equal((await f.method()).balance, 102.5);
+    assert.deepEqual(await counts(f.env), { total: 1, chains: 1 });
+  });
+}
+
+test('refresh commits live FX with daily FX, repriced wallets and receipts or rolls everything back', async (t) => {
+  const f = await fxWallet();
+  const before = await f.state();
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', rates: rates(2) }));
+  const { refreshFx } = await import('../worker/fx.ts');
+  await f.env.DB.prepare("CREATE TRIGGER fail_fx BEFORE INSERT ON fx_daily BEGIN SELECT RAISE(ABORT, 'fixture_fx_error'); END").run();
+  await assert.rejects(refreshFx(f.env), /fixture_fx_error/);
+  assert.deepEqual(await f.state(), before);
+  assert.deepEqual(await f.push(latePayment), []);
+  assert.equal((await f.method()).balance, 85);
+});
+
+test('FX source rollback and insert-only conflicts keep the winning day and its balance', async (t) => {
+  const f = await fxWallet();
+  const { saveFxChanges } = await import('../worker/store.ts');
+  const { rollbackPluginFx, pluginFxSource } = await import('../worker/plugins/remote.ts');
+  const fill = { date: sub.start, rates: rates(2), source: pluginFxSource('fictional') };
+  const original = f.env.DB.batch.bind(f.env.DB);
+  let raced = false;
+  t.mock.method(f.env.DB, 'batch', async (stmts: { sql: string }[]) => {
+    if (!raced && stmts.some((s) => s.sql.startsWith('INSERT INTO fx_daily'))) {
+      raced = true;
+      assert.equal(await saveFxChanges(f.env, { fill }), 1);
+    }
+    return original(stmts);
+  });
+  assert.equal(await saveFxChanges(f.env, { fill: { ...fill, source: 'other', rates: rates(4) } }), 0);
+  assert.equal(raced, true);
+  assert.equal((await f.method()).balance, 115);
+  assert.equal(await rollbackPluginFx(f.env, 'other'), 0);
+  assert.equal(await rollbackPluginFx(f.env, 'fictional'), 1);
+  assert.equal((await f.method()).balance, 110);
+  assert.deepEqual(await f.push(latePayment), []);
+  assert.equal((await f.method()).balance, 85);
+  assert.deepEqual(await counts(f.env), { total: 1, chains: 1 });
 });

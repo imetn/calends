@@ -233,13 +233,19 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
   if (store) {
     const exec = new SyncExec(env, store, projection, gen);
     const batchInitialLast = last;
-    const deletes = new Map<number, { op: SyncOp; index: number }[]>();
-    for (const m of req.mutations) {
-      if (m.mid <= last) continue;
-      const attempted = expandSyncMutations([m])
-        .map(({ op }, index) => ({ op, index }))
-        .filter(({ op }) => isMethodDelete(op));
-      if (attempted.length) deletes.set(m.mid, attempted);
+    const deletes = new Map<number, SyncOp[]>();
+    // Hosted callers can also invoke runSync directly. Keep malformed groups out of the whole transaction.
+    let expanded;
+    try {
+      expanded = expandSyncMutations(req.mutations);
+    } catch {
+      return { kind: 'error', status: 400, code: 'invalid_atomic' };
+    }
+    for (const { mid, op } of expanded) {
+      if (mid <= last || !isMethodDelete(op)) continue;
+      const targets = deletes.get(mid) ?? [];
+      targets.push(op);
+      deletes.set(mid, targets);
     }
     const batchStart = deletes.size ? store.savepoint() : undefined;
     const defaultMethod = () => (store.rawKv('settings') as { defaultMethodId?: string } | undefined)?.defaultMethodId;
@@ -259,8 +265,14 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
           expected = last + 1; // 编号缺口：本批其余不执行
           break;
         }
+        // A rejected group cancels every deletion, including unexecuted children and groups aborted on a later pass.
+        const targets = deletes.get(m.mid)?.map((op) => {
+          const key = effectiveTarget(parseOpName(op.name)!.base, op, store);
+          return key?.startsWith('method/') ? key.slice(7) : '*';
+        });
         const abort = abortedMids.get(m.mid);
         if (abort) {
+          if (targets) failedMethodDeletes.push({ deleteMid: m.mid, targets, code: abort.code });
           fresh.push({ mid: m.mid, code: abort.code, detail: encodeRejectReason('cascade_aborted', 'method/' + abort.methodId) });
           if (!m.op.name.startsWith('noop@')) executed.push({ tid: m.op.tid, ok: false, code: abort.code });
           last = m.mid;
@@ -268,18 +280,11 @@ export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPr
         }
         const sp = store.savepoint();
         const beforeDefault = batchStart && defaultMethod();
-        const attemptedDeletes = (deletes.get(m.mid) ?? []).map(({ op, index }) => {
-          const key = effectiveTarget(parseOpName(op.name)!.base, op, store);
-          return { index, id: key?.startsWith('method/') ? key.slice(7) : '*' };
-        });
         const r = await exec.run(m.op);
         if (!r.ok) {
           store.rollback(sp);
           fresh.push({ mid: m.mid, code: r.code, detail: r.detail });
-          if (attemptedDeletes.length) {
-            const failed = attemptedDeletes.find((d) => d.index === r.failedIndex);
-            failedMethodDeletes.push({ deleteMid: m.mid, targets: failed ? [failed.id] : attemptedDeletes.map((d) => d.id), code: r.code });
-          }
+          if (targets) failedMethodDeletes.push({ deleteMid: m.mid, targets, code: r.code });
         } else {
           if (r.rotate) rotate = true;
           if (batchStart) {

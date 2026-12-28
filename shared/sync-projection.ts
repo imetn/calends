@@ -272,6 +272,15 @@ export function liftWrite(key: string, canonical: unknown, incoming: unknown, ct
   return { ok: true, doc: copy };
 }
 
+/** A merge may echo unregistered fields. Lifting back onto the original must leave those values and their owners unchanged. */
+export function liftMergeWrite(key: string, canonical: unknown, incoming: unknown, ctx: ProjectionContext): LiftResult {
+  if (hasUnsupportedFields(key, incoming, ctx)) {
+    const echo = liftWrite(key, incoming, canonical, ctx);
+    if (!echo.ok || canonicalJson(echo.doc) !== canonicalJson(canonical)) return loss;
+  }
+  return liftWrite(key, canonical, incoming, ctx);
+}
+
 export function inspectLedgerRequirements(state: Pick<AppState, 'methods' | 'subscriptions'>, policy = SCHEMA_FIELDS): LedgerRequirements {
   const active = policy.filter((d) => (d.kind === 'method' ? state.methods : state.subscriptions).some((doc) => present(doc as unknown as Doc, d)));
   const activeSchema = [...new Set(active.map((d) => d.capability))].sort();

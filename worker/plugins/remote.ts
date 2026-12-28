@@ -13,7 +13,7 @@ import { HttpError } from '../http.ts';
 import type { BackupStore } from '../integrations/backup.ts';
 import { toMarkdown, toText } from '../integrations/channels.ts';
 import type { Digest } from '../notify.ts';
-import { getFx, getSettings } from '../store.ts';
+import { getFx, getSettings, saveFxChanges } from '../store.ts';
 import { assertNotRevoked } from './github.ts';
 import { canonicalJson, listPlugins, readSecrets, type InstalledPlugin } from './store.ts';
 import type { PluginChannel } from './webhook.ts';
@@ -177,16 +177,13 @@ export async function fetchPluginFxRates(env: Env, pluginId: string, date?: stri
   const { rates, accepted, rejected } = screenFxRates(reply.rates, (await getFx(env)).rates);
   if (!accepted.length) return { date: day, stored: false, accepted, rejected };
   rates.USD = 1;
-  const res = await env.DB.prepare('INSERT INTO fx_daily (date, rates, source) VALUES (?1, ?2, ?3) ON CONFLICT(date) DO NOTHING')
-    .bind(day, JSON.stringify(rates), pluginFxSource(pluginId))
-    .run();
-  return { date: day, stored: !!res.meta?.changes, accepted, rejected };
+  const stored = await saveFxChanges(env, { fill: { date: day, rates, source: pluginFxSource(pluginId) } });
+  return { date: day, stored: stored > 0, accepted, rejected };
 }
 
 /** 撤回某个插件写入的全部历史汇率；之后由内置汇率源按需补抓 */
 export async function rollbackPluginFx(env: Env, pluginId: string): Promise<number> {
-  const res = await env.DB.prepare('DELETE FROM fx_daily WHERE source = ?1').bind(pluginFxSource(pluginId)).run();
-  return Number(res.meta?.changes ?? 0);
+  return saveFxChanges(env, { removeSource: pluginFxSource(pluginId) });
 }
 
 // ---------- notify.channel ----------
