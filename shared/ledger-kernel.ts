@@ -1,0 +1,337 @@
+import { runwayFor, validDay } from './billing.ts';
+import { deleteMethodData, methodReferences, validateCurrency } from './ledger-edit.ts';
+import {
+  balanceAnchorHash,
+  balanceBasisHash,
+  canonicalJson,
+  contentHash,
+  encodeRejectReason,
+  methodReferencesHash,
+  SERVER_CAPABILITIES,
+  splitKey,
+  type RejectCode,
+} from './sync-check.ts';
+import { liftWrite, projectDoc, projectedHash, type ProjectionContext } from './sync-projection.ts';
+import type { AppState, PaymentMethod, TopUp } from './types.ts';
+
+export const LEDGER_KERNEL_ABI = 1;
+export const REQUIRED_STORAGE_FEATURES: readonly string[] = Object.freeze([]);
+export function describeLedgerKernel() {
+  return { abi: LEDGER_KERNEL_ABI, capabilities: SERVER_CAPABILITIES, requiredStorageFeatures: REQUIRED_STORAGE_FEATURES };
+}
+
+export interface KernelReceiptRecord {
+  command_id: string;
+  op_name: string;
+  payload_hash: string;
+  generation: string;
+  checkpoint_json: string | null;
+  applied_at: string;
+}
+type Receipts = ReadonlyMap<string, KernelReceiptRecord>;
+interface Command {
+  name: string;
+  target?: string;
+  args?: Record<string, unknown>;
+  expect?: Record<string, unknown> | null;
+}
+type Failure = { ok: false; code: RejectCode; detail: string };
+interface ReceiptChanges {
+  updatedReceipts: KernelReceiptRecord[];
+  clearedReceiptIds: string[];
+}
+export type KernelCommandResult =
+  | Failure
+  | (ReceiptChanges & {
+      ok: true;
+      patch: Partial<AppState>;
+      deletedMethods: string[];
+      /** Absent on an idempotent replay. */
+      receipt?: KernelReceiptRecord;
+    });
+type Reconciliation =
+  | Failure
+  | (ReceiptChanges & {
+      ok: true;
+      /** Available only for a single affected wallet. Hosts apply the full list, including split payments. */
+      updatedMethod?: PaymentMethod;
+      updatedMethods: PaymentMethod[];
+    });
+
+export type BalanceAnchor = Pick<PaymentMethod, 'currency' | 'balance' | 'balanceAsOf' | 'balanceExpires'>;
+function anchor({ currency, balance, balanceAsOf, balanceExpires }: PaymentMethod): BalanceAnchor {
+  return { currency, balance, balanceAsOf, balanceExpires };
+}
+export interface BalanceCheckpoint {
+  methodId: string;
+  previousAnchor: BalanceAnchor;
+  effectiveDate: string;
+  basisHash: string;
+  amount: number;
+  nextAnchor: BalanceAnchor;
+  parent?: string;
+}
+const invalid = (reason: string): Failure => ({ ok: false, code: 'invalid', detail: encodeRejectReason(reason) });
+const conflict = (reason = 'balance_basis_changed'): Failure => ({ ok: false, code: 'expect_failed', detail: encodeRejectReason(reason) });
+const day = (x: unknown): x is string => typeof x === 'string' && validDay(x);
+const round = (x: number) => Math.round(x * 100) / 100;
+
+export function creditedBalance(cur: PaymentMethod, st: AppState, date: string, amount: number) {
+  const current = runwayFor(cur, st, date)?.current;
+  return current == null ? NaN : round(current + amount);
+}
+
+function validTop(t: TopUp) {
+  return (
+    t &&
+    typeof t === 'object' &&
+    Object.keys(t).every((k) => ['date', 'amount', 'cost', 'costCurrency', 'note'].includes(k)) &&
+    day(t.date) &&
+    Number.isFinite(t.amount) &&
+    t.amount > 0 &&
+    (t.cost == null || (Number.isFinite(t.cost) && t.cost >= 0)) &&
+    (t.costCurrency == null || typeof t.costCurrency === 'string') &&
+    (t.note == null || typeof t.note === 'string')
+  );
+}
+
+type Link = { receipt: KernelReceiptRecord; point: BalanceCheckpoint };
+function checkpoints(receipts: Receipts, gen: string) {
+  const groups = new Map<string, Link[]>();
+  for (const receipt of receipts.values()) {
+    if (receipt.generation !== gen || !receipt.checkpoint_json) continue;
+    let point: BalanceCheckpoint;
+    try {
+      point = JSON.parse(receipt.checkpoint_json);
+    } catch {
+      return;
+    }
+    if (!point?.methodId || !point.previousAnchor || !point.nextAnchor || !day(point.effectiveDate) || !Number.isFinite(point.amount)) return;
+    const group = groups.get(point.methodId) ?? [];
+    group.push({ receipt, point });
+    groups.set(point.methodId, group);
+  }
+  return groups;
+}
+function tips(links: Link[]) {
+  const parents = new Set(links.map((l) => l.point.parent));
+  return links.filter((l) => !parents.has(l.receipt.command_id));
+}
+function sameCalibration(a: BalanceAnchor, b: BalanceAnchor) {
+  return a.currency === b.currency && a.balance === b.balance && a.balanceAsOf === b.balanceAsOf;
+}
+// Expiry edits affect only the open interval. The preceding interval retains its original expiry.
+function currentTip(links: Link[], current: PaymentMethod) {
+  const heads = tips(links);
+  if (heads.length !== 1 || !sameCalibration(heads[0].point.nextAnchor, current)) return;
+  return heads[0];
+}
+function refreshExpiry(head: Link | undefined, current: PaymentMethod): KernelReceiptRecord[] {
+  if (!head || head.point.nextAnchor.balanceExpires === current.balanceExpires) return [];
+  return [{ ...head.receipt, checkpoint_json: JSON.stringify({ ...head.point, nextAnchor: anchor(current) }) }];
+}
+function withAnchor(st: AppState, method: PaymentMethod, a: BalanceAnchor) {
+  const m = { ...method, balance: undefined, balanceAsOf: undefined, balanceExpires: undefined, ...a };
+  return { ...st, methods: st.methods.map((x) => (x.id === m.id ? m : x)) };
+}
+
+/** Reprice only a verifiable chain. The slip can be edited or removed independently. */
+export async function evaluateCreditReconciliation(before: AppState, after: AppState, receipts: Receipts, generation: string): Promise<Reconciliation> {
+  const groups = checkpoints(receipts, generation);
+  if (!groups) return conflict();
+  const updatedMethods: PaymentMethod[] = [];
+  const updatedReceipts: KernelReceiptRecord[] = [];
+  const clearedReceiptIds: string[] = [];
+  for (const [id, links] of groups) {
+    const old = before.methods.find((x) => x.id === id);
+    const current = after.methods.find((x) => x.id === id);
+    if (!old || !current || !sameCalibration(old, current)) {
+      clearedReceiptIds.push(...links.map((l) => l.receipt.command_id));
+      continue;
+    }
+    const head = currentTip(links, current);
+    // A missing predecessor can hide the entire interval of a late payment.
+    // Validate the chain before accepting even an apparently unchanged basis.
+    if (!head) return conflict();
+    const chain: Link[] = [];
+    const byId = new Map(links.map((x) => [x.receipt.command_id, x]));
+    let link: Link | undefined = head;
+    while (link) {
+      if (chain.length >= links.length) return conflict();
+      chain.push(link);
+      if (!link.point.parent) break;
+      const parent = byId.get(link.point.parent);
+      if (!parent || canonicalJson(parent.point.nextAnchor) !== canonicalJson(link.point.previousAnchor)) return conflict();
+      link = parent;
+    }
+    if (chain.length !== links.length) return conflict();
+    const changed = await Promise.all(
+      links.map(async ({ point: p }) => {
+        const prior = await balanceBasisHash(withAnchor(before, old, p.previousAnchor), id, p.effectiveDate);
+        const next = await balanceBasisHash(withAnchor(after, current, p.previousAnchor), id, p.effectiveDate);
+        return { prior, next };
+      }),
+    );
+    if (changed.every((x) => x.prior === x.next)) {
+      updatedReceipts.push(...refreshExpiry(head, current));
+      continue;
+    }
+    if (changed.some((x, i) => x.prior !== links[i].point.basisHash)) return conflict();
+    let previousAnchor = chain.at(-1)!.point.previousAnchor;
+    for (const { receipt, point } of chain.reverse()) {
+      const snapshot = withAnchor(after, current, previousAnchor);
+      const prior = snapshot.methods.find((x) => x.id === id)!;
+      const balance = prior.balance == null ? round(point.amount) : creditedBalance(prior, snapshot, point.effectiveDate, point.amount);
+      if (!Number.isFinite(balance)) return conflict();
+      const nextAnchor = { ...(receipt === head.receipt ? anchor(current) : point.nextAnchor), balance };
+      const basisHash = await balanceBasisHash(snapshot, id, point.effectiveDate);
+      updatedReceipts.push({ ...receipt, checkpoint_json: JSON.stringify({ ...point, previousAnchor, nextAnchor, basisHash }) });
+      previousAnchor = nextAnchor;
+    }
+    updatedMethods.push({ ...current, balance: previousAnchor.balance });
+  }
+  return { ok: true, ...(updatedMethods.length === 1 ? { updatedMethod: updatedMethods[0] } : {}), updatedMethods, updatedReceipts, clearedReceiptIds };
+}
+
+/** Atomic groups use the same replay gate before the host evaluates their children. */
+export async function prepareCommandReceipt(
+  receipts: Receipts,
+  generation: string,
+  op: Command,
+  date: string,
+  nowIso: string,
+): Promise<Failure | { ok: true; receipt?: KernelReceiptRecord }> {
+  const a = op.args ?? {};
+  const id = a.commandId;
+  if (typeof id !== 'string' || !id.trim() || id.length > 200) return invalid('invalid_command');
+  const payload_hash = await contentHash({ name: op.name, target: op.target, date, args: a, expect: op.expect });
+  const receipt = receipts.get(id);
+  if (receipt) {
+    if (receipt.generation !== generation) return conflict('generation_changed');
+    if (receipt.payload_hash !== payload_hash) return { ok: false, code: 'id_conflict', detail: encodeRejectReason('command_payload_mismatch') };
+    return { ok: true };
+  }
+  return { ok: true, receipt: { command_id: id, op_name: op.name, generation, payload_hash, checkpoint_json: null, applied_at: nowIso } };
+}
+
+export async function evaluateMethodCommand(
+  st: AppState,
+  receipts: Receipts,
+  generation: string,
+  ctx: ProjectionContext,
+  op: Command,
+  date: string,
+  nowIso: string,
+): Promise<KernelCommandResult> {
+  if (!['top_up@1', 'calibrate_balance@1', 'delete_method@1'].includes(op.name)) return invalid('invalid_command');
+  const prepared = await prepareCommandReceipt(receipts, generation, op, date, nowIso);
+  if (!prepared.ok) return prepared;
+  const { receipt } = prepared;
+  if (!receipt) return { ok: true, patch: {}, deletedMethods: [], clearedReceiptIds: [], updatedReceipts: [] };
+  const a = op.args ?? {};
+  const clearedReceiptIds: string[] = [];
+  const save = (method: PaymentMethod, checkpoint?: BalanceCheckpoint, updatedReceipts: KernelReceiptRecord[] = []): KernelCommandResult => ({
+    ok: true,
+    patch: { methods: [method] },
+    deletedMethods: [],
+    clearedReceiptIds,
+    updatedReceipts,
+    receipt: checkpoint ? { ...receipt, checkpoint_json: JSON.stringify(checkpoint) } : receipt,
+  });
+  const target = typeof op.target === 'string' ? splitKey(op.target) : undefined;
+  if (target?.kind !== 'method' || !day(date)) return invalid('invalid_target');
+  const cur = st.methods.find((x) => x.id === target.id);
+  if (!cur) return { ok: false, code: 'target_deleted', detail: op.target! };
+  const expect = (op.expect ?? {}) as Record<string, unknown>;
+  if (op.name === 'delete_method@1') {
+    const action = a.action as { type?: string; into?: string };
+    if (!action || !['delete', 'clear', 'migrate'].includes(action.type ?? '')) return invalid('invalid_action');
+    if (expect.methodHash !== (await projectedHash(op.target!, cur, ctx))) return conflict('method_changed');
+    if (expect.referencesHash !== (await methodReferencesHash(st, cur.id))) return conflict('references_changed');
+    if (!liftWrite(op.target!, cur, null, ctx).ok) return invalid('lossy_write');
+    if (action.type === 'migrate') {
+      const dest = st.methods.find((x) => x.id === action.into);
+      if (!dest || dest.id === cur.id) return invalid('invalid_destination');
+      if (expect.destinationHash !== (await projectedHash('method/' + dest.id, dest, ctx))) return conflict('destination_changed');
+    }
+    if (action.type === 'delete' && methodReferences(st, cur.id).length) return invalid('method_in_use');
+    const result = deleteMethodData(st, cur.id, action.type === 'clear' ? null : action.type === 'migrate' ? action.into : undefined);
+    const changed = new Map(result.subscriptions.map((s) => [s.id, s]));
+    const after = {
+      ...st,
+      settings: result.settings,
+      methods: st.methods.filter((m) => m.id !== cur.id),
+      subscriptions: st.subscriptions.map((s) => changed.get(s.id) ?? s),
+    };
+    const reconciled = await evaluateCreditReconciliation(st, after, receipts, generation);
+    if (!reconciled.ok) return reconciled;
+    return {
+      ok: true,
+      receipt,
+      deletedMethods: [cur.id],
+      patch: { settings: result.settings, subscriptions: result.subscriptions, methods: reconciled.updatedMethods },
+      clearedReceiptIds: reconciled.clearedReceiptIds,
+      updatedReceipts: reconciled.updatedReceipts,
+    };
+  }
+  const groups = checkpoints(receipts, generation);
+  if (!groups) return conflict();
+  const links = groups.get(cur.id) ?? [];
+  if (a.currency !== cur.currency) return conflict('currency_changed');
+  if (expect.anchorHash !== (await balanceAnchorHash(cur))) return conflict('balance_anchor_changed');
+  const basisHash = await balanceBasisHash(st, cur.id, date);
+  if (expect.basisHash !== basisHash) return conflict();
+  if (a.balanceExpires != null && !day(a.balanceExpires)) return invalid('invalid_expiry');
+  const next = { ...cur };
+  if (op.name === 'calibrate_balance@1') {
+    if (!(a.balance === null && a.balanceAsOf === null) && !(typeof a.balance === 'number' && Number.isFinite(a.balance) && day(a.balanceAsOf)))
+      return invalid('invalid_balance');
+    next.balance = (a.balance as number | null) ?? undefined;
+    next.balanceAsOf = (a.balanceAsOf as string | null) ?? undefined;
+    clearedReceiptIds.push(...links.map((l) => l.receipt.command_id));
+  } else {
+    const top = a.topUp as TopUp;
+    if (!validTop(top)) return invalid('invalid_top_up');
+    if (top.date > date) return invalid('future_top_up');
+    if (top.costCurrency) {
+      try {
+        validateCurrency(st, top.costCurrency);
+      } catch {
+        return invalid('invalid_currency');
+      }
+    }
+    next.topUps = [...(cur.topUps ?? []), top];
+    if (a.mode === 'history') return save(next);
+    if (a.mode !== 'credit' && a.mode !== 'initialize') return invalid('invalid_mode');
+    if ((cur.balance == null) !== (a.mode === 'initialize') || (cur.balanceAsOf && cur.balanceAsOf > date)) return conflict();
+    next.balance = a.mode === 'initialize' ? round(top.amount) : creditedBalance(cur, st, date, top.amount);
+    if (!Number.isFinite(next.balance)) return invalid('balance_unknown');
+    next.balanceAsOf = date;
+  }
+  if (next.balance == null) delete next.balanceExpires;
+  else if ('balanceExpires' in a) next.balanceExpires = (a.balanceExpires as string | null) ?? undefined;
+  if (!liftWrite(op.target!, cur, projectDoc(op.target!, next, ctx), ctx).ok) {
+    return invalid('lossy_write');
+  }
+  const head = op.name === 'top_up@1' ? currentTip(links, cur) : undefined;
+  if (op.name === 'top_up@1' && links.length && !head) {
+    // Only conflict when cur still matches a checkpoint anchor yet the tip chain is broken/ambiguous;
+    // a newer explicit calibration supersedes the old chain.
+    if (links.some((l) => sameCalibration(l.point.nextAnchor, cur))) return conflict();
+    clearedReceiptIds.push(...links.map((l) => l.receipt.command_id));
+  }
+  if (op.name === 'calibrate_balance@1') return save(next);
+  return save(
+    next,
+    {
+      methodId: cur.id,
+      previousAnchor: anchor(cur),
+      effectiveDate: date,
+      basisHash,
+      amount: (a.topUp as TopUp).amount,
+      nextAnchor: anchor(next),
+      parent: head?.receipt.command_id,
+    },
+    refreshExpiry(head, cur),
+  );
+}

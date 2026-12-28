@@ -22,7 +22,7 @@ import { SCHEMA_FIELDS, inspectLedgerRequirements, projectDoc, type ProjectionCo
 import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
-import { loadState, rotateGenerationStmt } from './store.ts';
+import { loadState, rotateGenerationStmts } from './store.ts';
 import { expandSyncMutations, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { forgetHostedSync, syncEnabled } from './sync-mode.ts';
@@ -306,7 +306,7 @@ export async function commitSync(env: Env, req: SyncRequest, p: Prepared, opts: 
           r.detail,
         ),
       );
-    if (p.rotate) stmts.push(rotateGenerationStmt(env));
+    if (p.rotate) stmts.push(...rotateGenerationStmts(env));
   } else return true;
   if (!stmts.length) return true;
   stmts.push(env.DB.prepare('DELETE FROM sync_cas'));
@@ -503,7 +503,7 @@ export async function syncHandler(req: Request, env: Env, path: string, identity
 export async function disasterRecovery(env: Env): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('UPDATE sync_clients SET gone = 1 WHERE gone = 0'),
-    rotateGenerationStmt(env),
+    ...rotateGenerationStmts(env),
     env.DB.prepare("UPDATE sync_meta SET value = lower(hex(randomblob(8))) WHERE key = 'drEpoch'"),
   ]);
   // 恢复的库 mode 可能不是 hosted 了：清掉 enableHostedSync 的记忆，下一次 enableSync 重新核对并启用

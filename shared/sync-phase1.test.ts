@@ -6,9 +6,10 @@ import { openD1 } from '../docker/d1.mjs';
 import type { Env } from '../worker/env.ts';
 import { sha256 } from '../worker/auth.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
-import { createSyncToken } from '../worker/sync-auth.ts';
+import { createSyncToken, revokeSyncToken } from '../worker/sync-auth.ts';
 import { BatchStore, batchReadStmts } from '../worker/sync-store.ts';
 import { loadState, putKv, replaceAll, upsert } from '../worker/store.ts';
+import { exportSubscriptionsCsv } from './csv.ts';
 import { runwayFor } from './billing.ts';
 import {
   balanceAnchorHash,
@@ -21,7 +22,15 @@ import {
   parseCapabilities,
   supportsFeature,
 } from './sync-check.ts';
-import { checkWholeLedgerCapability, inspectLedgerRequirements, liftWrite, projectDoc, projectedHash } from './sync-projection.ts';
+import {
+  V1_BASELINE_FIELDS,
+  hasUnsupportedFields,
+  checkWholeLedgerCapability,
+  inspectLedgerRequirements,
+  liftWrite,
+  projectDoc,
+  projectedHash,
+} from './sync-projection.ts';
 import type { SyncOp } from '../worker/sync-ops.ts';
 import type { PaymentMethod, Subscription } from './types.ts';
 
@@ -32,7 +41,8 @@ const hook = registerHooks({
   },
 });
 const { default: worker } = await import('../worker/index.ts');
-const { hello, parseSyncRequest, runSync } = await import('../worker/sync.ts');
+const { exportAll, restoreAll } = await import('../worker/backup.ts');
+const { disasterRecovery, hello, parseSyncRequest, runSync } = await import('../worker/sync.ts');
 const { SyncExec } = await import('../worker/sync-ops.ts');
 hook.deregister();
 
@@ -90,6 +100,10 @@ async function fixture(m = wallet, subs: Subscription[] = []) {
 // Frozen v1.106.0 known fields, independent of the live TypeScript types.
 const known291 = {
   TopUp: 'date amount cost costCurrency note',
+  Payment: 'currency date amount note kind settled methodId funding serviceDate periods',
+  FundingPart: 'methodId amount',
+  Phase:
+    'start billingStart end stop price currency cycle billing methodId region priceHistory intro bonus payments nextDue note planned bundle included bundleAvail contract renewal chargeLeadDays cancelLeadDays renewalHistory renewalOffsetDays',
   PaymentMethod:
     'id name kind currency balance balanceAsOf balanceExpires last4 color region notes lowRunwayDays cashback brand logo logoWide order bank network phone url topUps',
   Subscription:
@@ -359,25 +373,30 @@ test('atomic rolls back first credit and all receipts, retaining failedIndex on 
   assert.deepEqual(await f.push(atomic([top])), []);
   assert.equal((await f.method()).balance, 120);
 });
-test('session-only web wallet commands share receipts with sync and reject stale writes', async () => {
-  const f = await fixture();
-  await f.env.DB.prepare('INSERT INTO sessions(token_hash, expires_at) VALUES (?,?)')
+async function webWallet(env: Env) {
+  await env.DB.prepare('INSERT INTO sessions(token_hash, expires_at) VALUES (?,?)')
     .bind(await sha256('fictional'), Date.now() + 60000)
     .run();
-  const post = (path: string, body: SyncOp, auth = true) =>
+  return (path: string, body: SyncOp, auth = true) =>
     worker.fetch(
       new Request('https://example.test/api/methods/w/' + path, {
         method: 'POST',
         headers: { origin: 'https://example.test', 'content-type': 'application/json', cookie: auth ? 'sid=fictional' : '' },
         body: JSON.stringify(body),
       }),
-      f.env,
+      env,
     );
+}
+
+test('session-only web wallet commands share receipts with sync and reject stale writes', async () => {
+  const f = await fixture();
+  const post = await webWallet(f.env);
   const op = await f.top();
   for (const path of ['top-up', 'calibrate']) assert.equal((await post(path, op, false)).status, 401);
   const res = await post('top-up', op);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).balance, 120);
+  assert.ok(await f.env.DB.prepare('SELECT checkpoint_json FROM ledger_command_receipts WHERE command_id=?').bind(op.args.commandId).first('checkpoint_json'));
   assert.deepEqual(await f.push(op), []);
   assert.equal((await post('top-up', { ...op, args: { ...op.args, commandId: 'stale' } })).status, 409);
   const calibration = { at, expect: (await f.top()).expect, args: { commandId: 'manual', currency: 'USD', balance: 8, balanceAsOf: date } };
@@ -483,4 +502,343 @@ test('intents omitting op.target cannot delete objects with hidden financial fie
   assert.match(r2.detail, /lossy_write/);
   store.rollback(sp2);
   assert.ok(store.raw('subscriptions', 's'));
+});
+
+const other: PaymentMethod = { id: 'n', name: 'Other', kind: 'credit', currency: 'USD' };
+const card291 = { id: 'm', name: 'Fictional wallet', kind: 'prepaid', currency: 'USD', balance: 20, balanceAsOf: '2026-12-20' } as const;
+const futureCard = { ...card291, fundingMethodId: 'n' };
+const split291 = {
+  date: '2026-12-15',
+  amount: 5,
+  funding: [
+    { methodId: 'm', amount: 3 },
+    { methodId: 'n', amount: 2 },
+  ],
+};
+const service291 = {
+  id: 's',
+  name: 'Fictional service',
+  price: 5,
+  currency: 'USD',
+  start: '2026-11-01',
+  status: 'active',
+  cycle: { unit: 'month', every: 1 },
+  methodId: 'm',
+  payments: [split291],
+} as Subscription;
+const day291 = { date: '2026-12-27' };
+
+async function legacyLedger(card: object = futureCard, service = service291) {
+  const f = await fixture(card as PaymentMethod, [service]);
+  await upsert(f.env, 'methods', 'n', other);
+  const replace = async (doc: Subscription) => f.push({ name: 'replace@1', at: day291, target: 'sub/s', expect: { hash: await contentHash(service) }, doc });
+  const saved = async () => (await f.state()).subscriptions[0];
+  return { ...f, replace, saved };
+}
+
+for (const into of [undefined, 'n']) {
+  const action = into ? 'migrate' : 'delete';
+  const removal = into ? { into } : { clear: true };
+  const collapsed = { date: split291.date, amount: 5, methodId: into };
+  const cascade = { ...service291, methodId: into, payments: [collapsed] };
+  test('Build 291 ' + action + ' cannot strip split funding before a locally blocked card deletion', async () => {
+    const f = await legacyLedger();
+    const [failure] = await f.replace(cascade);
+    assert.equal(failure?.reason, 'lossy_write');
+    assert.equal(failure.code, 'invalid');
+    assert.doesNotMatch(failure.detail, /fundingMethodId/);
+    assert.deepEqual(await f.saved(), service291);
+    assert.equal((await f.push({ name: 'delete@1', target: 'method/m', ...removal }))[0].reason, 'lossy_write');
+    assert.deepEqual(
+      (await f.state()).methods.find((m) => m.id === 'm'),
+      futureCard,
+    );
+    assert.deepEqual(await f.saved(), service291);
+  });
+  test('Build 291 ' + action + ' protects explicit payment methods and phase histories', async () => {
+    const payment = { date: split291.date, amount: 5, methodId: 'm' };
+    const service = { ...service291, payments: [payment] };
+    const f = await legacyLedger(futureCard, service);
+    assert.equal((await f.replace(cascade))[0]?.reason, 'lossy_write');
+    assert.deepEqual(await f.saved(), service);
+    const phase = { start: service.start, price: 5, currency: 'USD', cycle: service.cycle, methodId: 'm' };
+    for (const history of [payment, split291]) {
+      const phased = { ...service, payments: [], methodId: 'n', phases: [{ ...phase, payments: [history] }] };
+      const g = await legacyLedger(futureCard, phased);
+      const next = { ...phased, phases: [{ ...phase, methodId: into, payments: [collapsed] }] };
+      assert.equal((await g.replace(next))[0]?.reason, 'lossy_write');
+      assert.deepEqual(await g.saved(), phased);
+    }
+  });
+  test('Build 291 ' + action + ' still works for an ordinary card and a future enum', async () => {
+    for (const card of [card291, { ...card291, kind: 'future-wallet' }]) {
+      const f = await legacyLedger(card);
+      assert.deepEqual(await f.replace(cascade), []);
+      assert.deepEqual(await f.push({ name: 'delete@1', target: 'method/m', ...removal }), []);
+      assert.ok(!(await f.state()).methods.some((m) => m.id === 'm'));
+      assert.equal((await f.saved()).methodId, into);
+      assert.equal((await f.saved()).payments![0].methodId, into);
+    }
+  });
+}
+
+test('Build 291 edits and future enum keep history, even with an unregistered field on the wallet', async () => {
+  for (const card of [futureCard, { ...futureCard, kind: 'future-wallet' }, { ...card291, kind: 'future-wallet' }]) {
+    const f = await legacyLedger(card);
+    assert.deepEqual(await f.replace({ ...service291, price: 8 }), []);
+    assert.equal((await f.saved()).price, 8);
+    assert.deepEqual((await f.saved()).payments, [split291]);
+    assert.deepEqual(
+      (await f.state()).methods.find((m) => m.id === 'm'),
+      card,
+    );
+  }
+});
+test('Build 291 can append payments or switch only the future method, including with no explicit historical method', async () => {
+  const extra = { date: '2026-12-26', amount: 4, methodId: 'm' };
+  for (const payments of [[split291], [{ date: split291.date, amount: 5 }], []]) {
+    const service = { ...service291, payments };
+    for (const doc of [
+      { ...service, payments: [extra, ...payments] },
+      { ...service, methodId: 'n' },
+    ]) {
+      const f = await legacyLedger(futureCard, service);
+      assert.deepEqual(await f.replace(doc), []);
+      assert.deepEqual((await f.saved()).payments, doc.payments);
+      assert.equal((await f.saved()).methodId, doc.methodId);
+    }
+  }
+});
+test('Build 291 cannot hide lost split funding behind a duplicate or a new payment', async () => {
+  const service = { ...service291, payments: [split291, split291] };
+  const f = await legacyLedger(futureCard, service);
+  const payments = [split291, { date: split291.date, amount: 5 }, { ...split291, date: '2026-12-26' }];
+  assert.equal((await f.replace({ ...service, payments }))[0]?.reason, 'lossy_write');
+  assert.deepEqual(await f.saved(), service);
+});
+
+test('Build 291 offline credit conflicts with a concurrent historical payment on the protected card', async () => {
+  const f = await legacyLedger();
+  const concurrent = { ...service291, payments: [split291, { date: '2026-12-26', amount: 4, methodId: 'm' }] };
+  await upsert(f.env, 'subscriptions', 's', concurrent);
+  const doc = { ...card291, balance: 30, balanceAsOf: day291.date, topUps: [{ date: day291.date, amount: 10 }] };
+  const [failure] = await f.push({ name: 'replace@1', target: 'method/m', at: day291, expect: { hash: await contentHash(futureCard) }, doc });
+  assert.equal(failure.code, 'expect_failed');
+  assert.equal(failure.reason, 'balance_basis_changed');
+  assert.deepEqual(
+    (await f.state()).methods.find((m) => m.id === 'm'),
+    futureCard,
+  );
+  assert.deepEqual(await f.saved(), concurrent);
+});
+
+test('Build 291 baseline protects unknown keys across projections but never enum values', async () => {
+  for (const [kind, fields] of Object.entries(known291)) {
+    assert.deepEqual(V1_BASELINE_FIELDS[kind].toSorted(), fields.split(' ').sort());
+    assert.ok(Object.isFrozen(V1_BASELINE_FIELDS[kind]));
+  }
+  const key = 'method/m';
+  const withFee = { ...card291, fees: { fixed: 2 } };
+  assert.equal(hasUnsupportedFields(key, withFee, ctx), true);
+  assert.equal(hasUnsupportedFields(key, withFee, { ...ctx, capabilities: { ...SERVER_CAPABILITIES, schema: ['fee.v2'] } }), false);
+  for (const capabilities of [EMPTY_CAPABILITIES, SERVER_CAPABILITIES, { ...SERVER_CAPABILITIES, schema: ['unregistered'] }]) {
+    const projection = { ...ctx, capabilities };
+    assert.equal(hasUnsupportedFields(key, futureCard, projection), true);
+    assert.equal(hasUnsupportedFields(key, { ...card291, kind: 'future-wallet' }, projection), false);
+    const edit = { ...read291('PaymentMethod', futureCard), color: 'red' };
+    assert.deepEqual(liftWrite(key, futureCard, edit, projection), { ok: true, doc: { ...futureCard, color: 'red' } });
+    assert.deepEqual(liftWrite(key, futureCard, null, projection), {
+      ok: false,
+      code: 'invalid',
+      reason: 'lossy_write',
+      detail: 'Edit would discard protected data',
+    });
+  }
+  const f = await legacyLedger();
+  assert.deepEqual(await f.push({ name: 'replace@1', target: key, expect: { hash: await contentHash(futureCard) }, doc: { ...card291, name: 'Renamed' } }), []);
+  assert.deepEqual(
+    (await f.state()).methods.find((m) => m.id === 'm'),
+    { ...futureCard, name: 'Renamed' },
+  );
+  const [failure] = await f.push({ name: 'update_payment_method@1', args: { action: 'delete', method: 'm', migrate_to: 'n' } });
+  assert.equal(failure.reason, 'lossy_write');
+  assert.deepEqual(await f.saved(), service291);
+});
+
+test('legacy delete intent resolves a card name before modifying any references', async () => {
+  const f = await legacyLedger();
+  const store = new BatchStore(await f.env.DB.batch(batchReadStmts(f.env)));
+  const exec = new SyncExec(f.env, store);
+  const args = { action: 'delete', method: futureCard.name, migrate_to: 'n' };
+  const result = await exec.run({ name: 'update_payment_method@1', at: day291, args });
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /lossy_write/);
+  assert.equal(store.changed(), false);
+});
+
+test('nested unregistered data follows the matching top-up, phase, payment and funding source', () => {
+  const slip = { date, amount: 5 };
+  const canonical = {
+    ...wallet,
+    topUps: [
+      { ...slip, extra: 'one' },
+      { ...slip, amount: 9, extra: 'two' },
+    ],
+  };
+  assert.equal(hasUnsupportedFields(target, canonical, ctx), true);
+  assert.deepEqual(liftWrite(target, canonical, { ...wallet, topUps: [{ ...slip, amount: 9 }, slip] }, ctx), {
+    ok: true,
+    doc: { ...wallet, topUps: canonical.topUps.toReversed() },
+  });
+  assert.equal(liftWrite(target, canonical, { ...wallet, topUps: [] }, ctx).ok, false);
+  const ambiguous = {
+    ...wallet,
+    topUps: [
+      { ...slip, extra: 'a' },
+      { ...slip, extra: 'b' },
+    ],
+  };
+  assert.equal(liftWrite(target, ambiguous, { ...wallet, topUps: [slip] }, ctx).ok, false);
+  const phase = { start: service291.start, price: 5, currency: 'USD', cycle: service291.cycle };
+  const history = { ...split291, futurePayment: 2, funding: [{ ...split291.funding[0], futureShare: 3 }, split291.funding[1]] };
+  const original = { ...service291, phases: [{ ...phase, futurePhase: 1, payments: [history] }] };
+  const key = 'sub/s';
+  const edited = { ...service291, name: 'Edited', phases: [{ ...phase, payments: [{ ...split291, note: 'ok', funding: split291.funding.toReversed() }] }] };
+  assert.equal(hasUnsupportedFields(key, original, ctx), true);
+  const result = liftWrite(key, original, edited, ctx);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.doc.phases, [{ ...phase, futurePhase: 1, payments: [{ ...history, note: 'ok', funding: history.funding.toReversed() }] }]);
+  assert.equal(liftWrite(key, original, service291, ctx).ok, false);
+  assert.equal(liftWrite(key, original, null, ctx).ok, false);
+});
+
+test('registered hidden fields protect legacy cascades, while explicit support, atomic-capable clients and settings edits remain independent', async () => {
+  const f = await legacyLedger({ ...card291, fees: { fixed: 2 } });
+  const key = 'sub/s';
+  const op = {
+    name: 'replace@1',
+    target: key,
+    at: day291,
+    expect: { hash: await contentHash(service291) },
+    doc: { ...service291, methodId: 'n', payments: [{ date: split291.date, amount: 5, methodId: 'n' }] },
+  };
+  for (const capabilities of [EMPTY_CAPABILITIES, { ...EMPTY_CAPABILITIES, schema: ['fee.v2'] }, SERVER_CAPABILITIES]) {
+    const store = new BatchStore(await f.env.DB.batch(batchReadStmts(f.env)));
+    const result = await new SyncExec(f.env, store, { ...ctx, capabilities }).run(op);
+    if (capabilities === EMPTY_CAPABILITIES) {
+      assert.equal(result.ok, false);
+      assert.match(result.detail, /lossy_write/);
+      assert.equal(store.changed(), false);
+    } else assert.deepEqual(result, { ok: true });
+  }
+  await putKv(f.env, 'settings', { defaultMethodId: 'm' });
+  assert.deepEqual(await f.push({ name: 'patch@1', target: 'kv/settings', fields: { defaultMethodId: { from: 'm', to: 'n' } } }), []);
+  assert.equal((await f.state()).settings.defaultMethodId, 'n');
+  assert.deepEqual(await f.saved(), service291);
+});
+
+async function dormantLedger() {
+  const env = { DB: openD1(':memory:') } as Env;
+  await ensureMigrated(env);
+  await replaceAll(env, [sub], [wallet], 'replace');
+  const post = await webWallet(env);
+  const command = async (commandId: string, through = date) => {
+    const st = await loadState(env, false);
+    return {
+      name: 'top_up@1',
+      at: { date: through },
+      args: { commandId, currency: 'USD', mode: 'credit', topUp: { amount: 20, date } },
+      expect: { anchorHash: await balanceAnchorHash(st.methods[0]), basisHash: await balanceBasisHash(st, 'w', through) },
+    };
+  };
+  return { env, post, command };
+}
+const counts = (env: Env) => env.DB.prepare('SELECT count(*) AS total, count(checkpoint_json) AS chains FROM ledger_command_receipts').first();
+test('dormant Web wallet retains 200 receipts, retries once and checks both tab fingerprints', async () => {
+  const { env, post, command } = await dormantLedger();
+  const first = await command('first');
+  assert.equal((await post('top-up', first)).status, 200);
+  assert.deepEqual(await counts(env), { total: 1, chains: 0 });
+  const calibration = { at, expect: (await command('manual')).expect, args: { commandId: 'manual', currency: 'USD', balance: 7, balanceAsOf: date } };
+  // Fill the window with real calibrations, including repeated identical anchors.
+  for (let i = 0; i < 200; i++) {
+    const op = i === 0 ? calibration : { ...calibration, expect: (await command('next')).expect, args: { ...calibration.args, commandId: 'manual-' + i } };
+    assert.equal((await post('calibrate', op)).status, 200);
+    if (!i) assert.equal((await post('calibrate', op)).status, 200);
+  }
+  assert.deepEqual(await counts(env), { total: 200, chains: 0 });
+  assert.equal(await env.DB.prepare("SELECT command_id FROM ledger_command_receipts WHERE command_id='first'").first(), null);
+  const latest = await command('latest');
+  const stale = await command('stale');
+  for (let i = 0; i < 2; i++) {
+    const res = await post('top-up', latest);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).balance, 27);
+  }
+  assert.deepEqual(await counts(env), { total: 200, chains: 0 });
+  assert.equal((await loadState(env, false)).methods[0].topUps!.length, 2);
+  const conflict = await post('top-up', stale);
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).reason, 'balance_anchor_changed');
+  const late = await command('late', '2026-03-15');
+  await upsert(env, 'subscriptions', 's', { ...sub, start: '2026-03-11' });
+  const invalid = await post('top-up', late);
+  assert.equal(invalid.status, 409);
+  assert.equal((await invalid.json()).reason, 'balance_basis_changed');
+  assert.equal(await env.DB.prepare('SELECT count(*) AS n FROM sync_objects').first('n'), 0);
+  const { item } = await createSyncToken(env, 'Fixture');
+  assert.equal((await post('top-up', await command('active'))).status, 200);
+  assert.deepEqual(await counts(env), { total: 201, chains: 1 });
+  await revokeSyncToken(env, item.id);
+  assert.equal((await post('top-up', await command('dormant-again'))).status, 200);
+  assert.deepEqual(await counts(env), { total: 200, chains: 0 });
+});
+
+test('backup restore, replace import, sync import and disaster recovery retire payloads but retain receipt identities', async () => {
+  for (const action of ['restore', 'replace', 'sync', 'recovery']) {
+    const f = await fixture();
+    const op = await f.top();
+    assert.deepEqual(await f.push(op), []);
+    assert.deepEqual(await counts(f.env), { total: 1, chains: 1 });
+    const st = await f.state();
+    const backup = await exportAll(f.env);
+    if (action === 'restore') await restoreAll(f.env, backup);
+    if (action === 'replace') await replaceAll(f.env, [], st.methods, 'replace');
+    if (action === 'sync') assert.deepEqual(await f.push({ name: 'import_ledger@1', objects: [[target, st.methods[0]]] }), []);
+    if (action === 'recovery') await disasterRecovery(f.env);
+    assert.deepEqual(await counts(f.env), { total: 1, chains: 0 }, action);
+    const post = await webWallet(f.env);
+    const response = await post('top-up', op);
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).reason, 'generation_changed');
+  }
+});
+test('wallet bookkeeping stays out of backups, CSV, private state, public responses and settings', async () => {
+  const { env, post, command } = await dormantLedger();
+  await putKv(env, 'settings', { publicView: true });
+  const get = async (path: string) => {
+    const r = await worker.fetch(new Request('https://example.test/api/' + path, { headers: path === 'state' ? { cookie: 'sid=fictional' } : {} }), env);
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  const settings = async () => [(await exportAll(env)).settings, (await get('state')).settings, (await get('public')).settings];
+  const before = await settings();
+  for (const enabled of [false, true]) {
+    if (enabled) await createSyncToken(env, 'Fixture');
+    assert.equal((await post('top-up', await command('private-command-' + enabled))).status, 200);
+    const state = await get('state');
+    const backup = await exportAll(env);
+    const publicState = await get('public');
+    const csv = exportSubscriptionsCsv(state);
+    assert.equal(backup.version, 4);
+    assert.equal(publicState.readonly, true);
+    assert.match(csv, /Fee/);
+    assert.deepEqual([backup.settings, state.settings, publicState.settings], before);
+    for (const output of [backup, state, publicState, csv]) {
+      assert.doesNotMatch(
+        JSON.stringify(output),
+        /ledger_command_receipts|checkpoint_json|payload_hash|command_?id|private-command-|sync_meta|ledgerId|drEpoch|tenantId|customerId|revenuecat|entitlement|commercial|cloudAccountId/i,
+      );
+    }
+  }
 });

@@ -1,22 +1,17 @@
 // 同步的批量执行接缝：整批只读一次库，所有操作在同一份内存行快照上执行，最后由同步处理器一次提交。
 // 每次读账本都用 deriveState 从当前行重新推导，与逐个调用（每次 loadState(env, false) 读库）同一口径；
 // 每次写入经 ledgerEditWrites 得到与 saveLedgerEdit 完全相同的 JSON 文本，再写进内存行。
+import type { KernelReceiptRecord as CommandReceipt } from '../shared/ledger-kernel.ts';
 import type { AppState } from '../shared/types.ts';
 import type { LedgerStore } from './ai/tool-kit.ts';
 import type { Env } from './env.ts';
 import { orphanFilesStmt } from './files.ts';
-import { deriveState, ledgerEditWrites, ledgerWriteStmts, type LedgerRows, type LedgerWrites } from './store.ts';
+import { clearCreditCheckpointsStmt, deriveState, ledgerEditWrites, ledgerWriteStmts, type LedgerRows, type LedgerWrites } from './store.ts';
+
+export type { CommandReceipt };
 
 type FxRow = { rates: string; source: string };
 
-export interface CommandReceipt {
-  command_id: string;
-  op_name: string;
-  payload_hash: string;
-  generation: string;
-  checkpoint_json: string | null;
-  applied_at: string;
-}
 interface Rows {
   receipts: Map<string, CommandReceipt>;
   subscriptions: Map<string, string>;
@@ -128,7 +123,7 @@ export class BatchStore implements LedgerStore {
   }
 
   /** 与读入时相比的净变化，生成提交语句（触发器据此推进同步序号；同值写入不涨） */
-  commitStmts(env: Env): D1PreparedStatement[] {
+  commitStmts(env: Env, { dormant = false } = {}): D1PreparedStatement[] {
     const w: LedgerWrites = { upserts: [], deletes: [], kv: [] };
     for (const table of ['subscriptions', 'methods'] as const) {
       for (const id of this.initial[table].keys()) if (!this.rows[table].has(id)) w.deletes.push({ table, id });
@@ -166,7 +161,17 @@ export class BatchStore implements LedgerStore {
         ).bind(row.generation, id, prev?.payload_hash ?? null, prev?.checkpoint_json ?? null),
         env.DB.prepare(
           'INSERT OR REPLACE INTO ledger_command_receipts(command_id,op_name,payload_hash,generation,checkpoint_json,applied_at) VALUES(?,?,?,?,?,?)',
-        ).bind(id, row.op_name, row.payload_hash, row.generation, row.checkpoint_json, row.applied_at),
+        ).bind(id, row.op_name, row.payload_hash, row.generation, dormant ? null : row.checkpoint_json, row.applied_at),
+      );
+    }
+    // Receipt CAS above checks the generation, which also rotates on enable/disable.
+    if (dormant && receipts.length) {
+      // A previous server version or a now-disconnected device may have left payloads behind.
+      if ([...this.initial.receipts.values()].some((r) => r.checkpoint_json !== null)) receipts.push(clearCreditCheckpointsStmt(env));
+      receipts.push(
+        env.DB.prepare(
+          'DELETE FROM ledger_command_receipts WHERE command_id NOT IN (SELECT command_id FROM ledger_command_receipts ORDER BY applied_at DESC, command_id DESC LIMIT 200)',
+        ),
       );
     }
     return [...receipts, ...orphan, ...ledgerWriteStmts(env, w), ...fx];

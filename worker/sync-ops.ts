@@ -6,6 +6,7 @@ import {
   SCHEMA_FIELDS,
   checkWholeLedgerCapability,
   inspectLedgerRequirements,
+  hasUnsupportedFields,
   liftWrite,
   projectDoc,
   projectedHash,
@@ -29,7 +30,7 @@ import {
   type RejectCode,
 } from '../shared/sync-check.ts';
 import { TOOLS } from './ai/mcp-tools.ts';
-import type { Tool, ToolCtx } from './ai/tool-kit.ts';
+import { findSub, methodRef, type Tool, type ToolCtx } from './ai/tool-kit.ts';
 import type { Env } from './env.ts';
 import { ledgerEditWrites, type LedgerWrites } from './store.ts';
 import type { BatchStore } from './sync-store.ts';
@@ -291,6 +292,34 @@ function effectiveTarget(base: string, op: SyncOp): string | undefined {
 /** 文档去掉服务器盖的时间戳后再比较（两端各自盖） */
 const withoutStamp = (d: unknown) => (d && typeof d === 'object' && !Array.isArray(d) ? { ...(d as Record<string, unknown>), updatedAt: undefined } : d);
 
+// Count references, not array positions. A new or reordered payment must not
+// conceal a missing occurrence on another date, in another phase or of another amount.
+function methodHistory(sub: Subscription) {
+  type Counts = Map<string, number>;
+  const byMethod = new Map<string, { defaults: Counts; payments: Counts; funding: Counts }>();
+  function refs(id: string) {
+    let entry = byMethod.get(id);
+    if (!entry) {
+      entry = { defaults: new Map(), payments: new Map(), funding: new Map() };
+      byMethod.set(id, entry);
+    }
+    return entry;
+  }
+  function add(counts: Counts, key: string) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const part of [sub, ...(sub.phases ?? [])]) {
+    const phase = part === sub ? '' : part.start;
+    if (part.methodId) add(refs(part.methodId).defaults, phase);
+    for (const payment of part.payments ?? []) {
+      const row = [phase, payment.date, payment.serviceDate, payment.kind, payment.amount];
+      if (payment.methodId) add(refs(payment.methodId).payments, canonicalJson(row));
+      for (const f of payment.funding ?? []) add(refs(f.methodId).funding, canonicalJson([...row, f.amount]));
+    }
+  }
+  return byMethod;
+}
+
 export class SyncExec {
   private readonly env: Env;
   private readonly store: BatchStore;
@@ -336,6 +365,19 @@ export class SyncExec {
     if (k.kind === 'method') return this.store.raw('methods', k.id);
     if (k.kind === 'kv') return k.id === 'settings' ? this.store.rawKv('settings') : this.store.rawKv('people');
     return undefined;
+  }
+
+  private protectedCascade(before: Subscription, after: Subscription): OpResult | undefined {
+    if (this.projection.capabilities.protocol.includes('method.delete.v1')) return;
+    const next = methodHistory(after);
+    const lost = (old: Map<string, number>, current?: Map<string, number>) => [...old].some(([key, count]) => (current?.get(key) ?? 0) < count);
+    for (const [id, old] of methodHistory(before)) {
+      const current = next.get(id);
+      if (!lost(old.funding, current?.funding) && !(lost(old.defaults, current?.defaults) && lost(old.payments, current?.payments))) continue;
+      const key = 'method/' + id;
+      if (hasUnsupportedFields(key, this.canonical(key), this.projection))
+        return reject('invalid', encodeRejectReason('lossy_write', 'Protected method reference'));
+    }
   }
 
   /** 执行一个操作；调用方负责保存点与回滚 */
@@ -384,13 +426,17 @@ export class SyncExec {
           ? await this.store.loadState()
           : undefined;
       const targetKey = effectiveTarget(base, op);
-      const original = targetKey && this.projection.policy?.length ? this.canonical(targetKey) : undefined;
+      const original = targetKey && (targetKey.startsWith('method/') || targetKey.startsWith('sub/')) ? this.canonical(targetKey) : undefined;
       const r = await this.dispatch(base, op, today!);
       if (!r.ok) return r;
       if (original && targetKey) {
         const lifted = liftWrite(targetKey, original, this.current(targetKey) ?? null, this.projection);
         if (!lifted.ok) return lossy();
         const k = splitKey(targetKey)!;
+        if (k.kind === 'sub' && lifted.doc && base !== 'replace') {
+          const blocked = this.protectedCascade(original as Subscription, lifted.doc as Subscription);
+          if (blocked) return blocked;
+        }
         if (lifted.doc && (k.kind === 'method' || k.kind === 'sub') && norm(lifted.doc) !== norm(this.canonical(targetKey))) {
           this.store.apply({
             upserts: [{ table: k.kind === 'method' ? 'methods' : 'subscriptions', id: k.id, data: JSON.stringify(lifted.doc) }],
@@ -491,6 +537,14 @@ export class SyncExec {
     if (!creating && target && (target.kind === 'sub' || target.kind === 'method')) {
       doc = this.current(op.target!) as Record<string, unknown> | undefined;
       if (!doc) return deleting ? OK : reject('target_deleted', op.target);
+    }
+    // Delete intents can name a record without a target. Check the actual tool
+    // target before the tool can change any subscription or default method.
+    if (deleting && name !== 'save_person') {
+      const st = await this.store.loadState();
+      const key = name === 'delete_subscription' ? 'sub/' + findSub(st, a.subscription, { exact: true }).id : 'method/' + methodRef(st, a.method);
+      if (op.target && op.target !== key) return reject('invalid', name + ': target');
+      if (!liftWrite(key, this.canonical(key), null, this.projection).ok) return lossy();
     }
     if (name === 'save_person' && !creating) {
       const id = String(a.person ?? '');
@@ -805,6 +859,10 @@ export class SyncExec {
       return cur === undefined ? OK : this.remove({ ...op, name: 'delete@1' }, op.at!.date!);
     }
     if (cur !== undefined && norm(cur) === norm(projectDoc(op.target!, lifted.doc, this.projection))) return OK;
+    if (k.kind === 'sub' && cur) {
+      const blocked = this.protectedCascade(this.canonical(op.target!) as Subscription, lifted.doc as Subscription);
+      if (blocked) return blocked;
+    }
     const protocol = this.projection.capabilities.protocol;
     if (k.kind === 'method' && cur && (!protocol.includes('method.topUp.v1') || !protocol.includes('method.calibration.v1'))) {
       const old = cur as PaymentMethod;

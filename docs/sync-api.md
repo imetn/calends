@@ -40,6 +40,14 @@ After a 401 or 410, the owner generates a new code on the web page. Issuing a to
 
 Returns `{ protocol, minClientProtocol, ops, engine, capabilities }`. Only authenticated, enabled ledgers also return `ledger` (activeSchema, requiresRead, requiresCompute, requiresWrite) and `view`. The server advertises `balance.book.v1`, `funding.resolve.v1` and the projection, wallet and atomic protocols in [SERVER_CAPABILITIES](../shared/sync-check.ts). `ops` maps each operation name to its supported version range. With a valid token the response also includes `counts: { sub, method, people }` and `ledgerId`, which the app uses on first connection to decide how to merge, and `syncEnabled`. Hello answers 200 even while sync is dormant; only `POST /sync` answers 409 `sync_disabled`, and `syncEnabled: false` lets the app say so before it syncs. When the server can push change notices and sync is enabled, the authenticated hello also carries `live: { v: 1, transport, path }` (see [Live updates](#live-updates)); without it the app polls.
 
+## Protected references
+
+The [kernel and host compatibility levels](../ARCHITECTURE.md#app-sync) are separate from the wire protocol. A compatible kernel update can reuse the installed host. While an older host waits for a binary update, the server still serves its v1 projection and rejects unsafe writes. A future v2 must run alongside v1.
+
+[The frozen Build 291 baseline](../shared/sync-projection.ts) covers method, top-up, subscription, phase, payment and funding keys. Registered fields follow their schema capability and deletion policy. Unregistered keys remain in v1 reads and hashes. The server carries them forward on compatible edits and refuses whole-object deletion or ambiguous nested matches, even for clients advertising `projection.v1`. A new enum value on a known key alone imposes no restriction.
+
+A client without `method.delete.v1` can send a subscription replacement before its local card deletion fails. For each still-present card with unsupported fields, the server rejects a subscription write with `invalid / lossy_write` if a historical split loses a share, or if both a subscription or phase default and an explicit payment reference to the card disappear. Matching counts occurrences by phase start (or subscription), payment date, service date, kind, amount and, for splits, share amount. Reordering, adding a payment, editing a name or price, changing only the renewal card and changing `kv/settings.defaultMethodId` remain possible. This conservative rule can also reject intentional historical corrections. Clients should use `delete_method@1` for a single guarded migration or removal.
+
 ## `POST /api/sync/v1/sync`
 
 Optional `client` carries schema, compute, protocol and presentation arrays of unique capability strings. Missing axes are empty. Malformed declarations return 400 `invalid_capabilities`. Optional `view` identifies the schema projection used for local hashes and the pull cursor. The baseline is `ledger.v1`. A changed compute or presentation capability alone cannot change it. Normal replies include `view` and `ledger`. On 409 `{ error: "projection_changed", code: "projection_changed", view }`, discard the old baseline and partial pages, pull with the new view and a null cookie, then rebase pending edits. Never combine pages from different views.
@@ -101,7 +109,7 @@ Every operation name ends in a version, currently `@1` for all of them. Each ope
 
 ### Wallet commands and atomic groups
 
-Use a stable, ledger-wide `args.commandId` per command. Repeating the same payload in the same generation succeeds even under another mutation ID or after removing a slip. A changed payload returns `id_conflict / command_payload_mismatch`. A receipt from another generation returns `expect_failed / generation_changed`. Receipts stay on the server. Use [the shared hash functions](../shared/sync-check.ts) on the frozen state.
+Use a stable, ledger-wide `args.commandId` per command. Repeating the same payload in the same generation succeeds even under another mutation ID or after removing a slip. A changed payload returns `id_conflict / command_payload_mismatch`. A receipt from another generation returns `expect_failed / generation_changed`. Receipts stay on the server and follow the [retention policy](#dormant-until-enabled). Use [the shared hash functions](../shared/sync-check.ts) on the frozen state.
 
 - `top_up@1` targets `method/<id>`. Send `args: { commandId, currency, mode, topUp, balanceExpires? }` and `expect: { anchorHash, basisHash }` through `at.date`. The slip retains date, amount and optional cost, costCurrency and note. Dates after the operation day are invalid. History appends only. Initialize requires an unset balance. Credit adds to the finite book balance after expiry, refunds and debts. Initialize and credit round to cents and advance the anchor. Omit expiry to preserve it or send null to clear it.
 - `calibrate_balance@1` uses the same target and expectations with `args: { commandId, currency, balance, balanceAsOf, balanceExpires? }`. Clear both balance fields with null. Calibration retires derived checkpoints. The session-authenticated wallet routes `POST /api/methods/:id/top-up` and `POST /api/methods/:id/calibrate` accept `{ at, args, expect }` and return the saved method.
@@ -147,11 +155,13 @@ A test walks the whole whitelist, so every new sync intent must be classified he
 
 Only the synced settings fields in `SYNC_SETTINGS` (currency, categories, week start, time zone, reminder defaults, display name and similar) leave the server, and only those can be patched. Notification credentials, public-page and navigation preferences, and language stay on each side.
 
-A page holds at most 2 MiB of objects, counted in UTF-8 bytes (`PAGE_BYTES`); a single larger object gets a page of its own. The cookie's `gen` is the server's data generation. Restoring a backup, a replace-mode import, `import_ledger` and disaster recovery all rotate the generation, and the next pull then returns `full: true`.
+A page holds at most 2 MiB of objects, counted in UTF-8 bytes (`PAGE_BYTES`); a single larger object gets a page of its own. The cookie's `gen` is the server's data generation. Restoring a backup, a replace-mode import, `import_ledger` and disaster recovery all rotate the generation, and the next pull then returns `full: true`. The same transaction clears checkpoint payloads and keeps command identities for `generation_changed`.
 
 ## Dormant until enabled
 
-Sync starts dormant. Migrations only create empty tables, and `sync_meta.mode` is `off`. No triggers are installed on ledger tables, so business writes create no `sync_objects` rows and cost nothing extra. `POST /sync` answers 409 `sync_disabled` instead of returning partial data; `GET /hello` still answers 200, with `syncEnabled: false` when authenticated. With no devices, the owner can move the Calends App entry below Data, before anonymous usage statistics and sign-out. The deployment can hide the invitation with [`CALENDS_APP_PROMO=false`](self-hosting.md) without changing sync mode.
+Sync starts dormant. Migrations only create empty tables, and `sync_meta.mode` is `off`. No triggers are installed on ledger tables, so business writes create no `sync_objects` rows. `POST /sync` answers 409 `sync_disabled` instead of returning partial data; `GET /hello` still answers 200, with `syncEnabled: false` when authenticated. With no devices, the owner can move the Calends App entry below Data, before anonymous usage statistics and sign-out. The deployment can hide the invitation with [`CALENDS_APP_PROMO=false`](self-hosting.md) without changing sync mode.
+
+Web top-ups and calibrations read the mode with the ledger snapshot. In dormant mode the write transaction stores no checkpoint and keeps only the latest 200 command receipts, ordered by `applied_at` then `command_id` descending. Retries deduplicate within that window. Anchor and cash-basis checks still protect concurrent tabs. Enabled sync retains all receipts and credit chains for offline replay. Neither mode adds settings or includes receipts in backups, CSV, private state or public responses.
 
 Enabling runs in one atomic batch ([worker/sync-mode.ts](../worker/sync-mode.ts) `enableSql`): it rotates the data generation, clears `sync_objects`, backfills one row per current object (subscriptions, methods, `kv/settings`, `kv/people`, dated FX) with consecutive sequence numbers, sets `sync_head` to the last one, installs the 12 change-tracking triggers and sets the mode. The first pull after that is a complete download, and later writes advance the sequence through the triggers as before.
 
@@ -206,6 +216,7 @@ Stop traffic and scheduled jobs first. This procedure only applies to physical d
 
 ```sql
 UPDATE sync_clients SET gone = 1 WHERE gone = 0;
+UPDATE ledger_command_receipts SET checkpoint_json = NULL WHERE checkpoint_json IS NOT NULL;
 UPDATE sync_meta SET value = lower(hex(randomblob(8))) WHERE key IN ('generation', 'drEpoch');
 ```
 

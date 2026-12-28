@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parsers } from 'prettier/plugins/typescript';
 import { capture } from './channel-egress-cases.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,6 +48,31 @@ const tsIn = (dir) =>
   readdirSync(join(root, dir))
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.d.ts'))
     .map((f) => join(dir, f));
+
+// Parse TypeScript before erasure so type-only, side-effect and dynamic imports
+// and re-exports are checked even in nested shared directories.
+test('shared production TypeScript stays independent of host code and Node builtins', async () => {
+  const files = sourcesUnder('shared').filter((f) => !f.endsWith('.test.ts'));
+  assert.ok(files.includes('shared/ledger-kernel.ts'));
+  for (const file of files) {
+    function check(node) {
+      if (!node || typeof node !== 'object') return;
+      const source = node.source ?? (node.type === 'TSExternalModuleReference' ? node.expression : node.callee?.name === 'require' ? node.arguments[0] : null);
+      const spec = source?.value ?? (source?.type === 'TemplateLiteral' && !source.expressions.length ? source.quasis[0].value.cooked : undefined);
+      if (node.type === 'ImportExpression' || node.callee?.name === 'require') assert.equal(typeof spec, 'string', file + ': unresolvable import');
+      if (typeof spec === 'string') {
+        const dep = spec.startsWith('.') || spec.startsWith('/') ? relative(root, resolve(root, dirname(file), spec)) : spec;
+        assert.ok(!isBuiltin(spec) && !spec.startsWith('node:') && !/^(?:@|worker|app|docker|scripts|\.\.)(?:\/|$)/.test(dep), file + ' -> ' + spec);
+        if (file === 'shared/ledger-kernel.ts') assert.ok(dep.startsWith('shared/'), file + ' -> ' + spec);
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) value.forEach(check);
+        else if (value?.type) check(value);
+      }
+    }
+    check(await parsers.typescript.parse(read(file), {}));
+  }
+});
 
 test('依赖方向：shared 与 worker/store.ts 不导入集成适配器或插件层', () => {
   const files = [...tsIn('shared'), 'worker/store.ts'];

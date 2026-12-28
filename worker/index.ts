@@ -88,6 +88,7 @@ import { parseCapabilities, parseRejectReason, SERVER_CAPABILITIES } from '../sh
 import { inspectLedgerRequirements, checkWholeLedgerCapability } from '../shared/sync-projection.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { privateSettingsArg, SyncExec, type SyncOp } from './sync-ops.ts';
+import { syncEnabled } from './sync-mode.ts';
 import { syncHandler } from './sync.ts';
 import { dockerLiveHub, type LiveNotifyOptions } from './live.ts';
 import type { LiveCapability, LiveHead } from '../shared/live-protocol.ts';
@@ -798,7 +799,9 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     if (!body?.args || !body.expect) return bad(t('server.invalidMethod'));
     const target = 'method/' + command[1];
     return withRevRetry(async () => {
-      const store = new BatchStore(await env.DB.batch(batchReadStmts(env)));
+      const [mode, ...rows] = await env.DB.batch([env.DB.prepare("SELECT value FROM sync_meta WHERE key='mode'"), ...batchReadStmts(env)]);
+      const dormant = !syncEnabled((mode.results[0] as { value: string } | undefined)?.value);
+      const store = new BatchStore(rows);
       const exec = new SyncExec(env, store, { view: 'ledger.v1', capabilities: SERVER_CAPABILITIES });
       const result = await exec.run({
         name: command[2] === 'top-up' ? 'top_up@1' : 'calibrate_balance@1',
@@ -812,7 +815,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         const invalid = result.code === 'invalid';
         return json({ error: t(invalid ? 'server.invalidMethod' : 'server.conflict'), code: result.code, reason }, invalid ? 400 : 409);
       }
-      const rev = await mutate(env, store.commitStmts(env), store.initialRev() ?? undefined);
+      const rev = await mutate(env, store.commitStmts(env, { dormant }), store.initialRev() ?? undefined);
       return json(exec.current(target) ?? null, 200, rev);
     });
   }

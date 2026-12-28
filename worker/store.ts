@@ -244,12 +244,18 @@ export async function remove(env: Env, table: Table, id: string): Promise<Revisi
   return mutate(env, [env.DB.prepare(`DELETE FROM ${table} WHERE id = ?1`).bind(id)]);
 }
 
+export const clearCreditCheckpointsStmt = (env: Env) =>
+  env.DB.prepare('UPDATE ledger_command_receipts SET checkpoint_json = NULL WHERE checkpoint_json IS NOT NULL');
+
 /**
  * 整本替换（恢复备份、替换导入、App 用设备账本恢复服务器）在同一事务里换随机代际：已连接的 App 下次整份重拉。
  * 只换代际，不动 ledgerId、drEpoch、sync_clients、sync_rejections：设备的执行编号不丢，旧请求不会重复执行。
  */
-export const rotateGenerationStmt = (env: Env): D1PreparedStatement =>
-  env.DB.prepare("UPDATE sync_meta SET value = lower(hex(randomblob(8))) WHERE key = 'generation'");
+// Keep command identities for generation_changed, but never replay a prior ledger's balance chain.
+export const rotateGenerationStmts = (env: Env): D1PreparedStatement[] => [
+  env.DB.prepare("UPDATE sync_meta SET value = lower(hex(randomblob(8))) WHERE key = 'generation'"),
+  clearCreditCheckpointsStmt(env),
+];
 
 export async function replaceAll(env: Env, subs: Subscription[], methods: PaymentMethod[], mode: 'merge' | 'replace', expectedRev?: number): Promise<Revision> {
   const stmts: D1PreparedStatement[] = [];
@@ -258,7 +264,7 @@ export async function replaceAll(env: Env, subs: Subscription[], methods: Paymen
       orphanFilesStmt(env, { keep: subs.map((s) => s.id) }),
       env.DB.prepare('DELETE FROM subscriptions'),
       env.DB.prepare('DELETE FROM methods'),
-      rotateGenerationStmt(env),
+      ...rotateGenerationStmts(env),
     );
   }
   for (const m of methods) stmts.push(upsertStmt(env, 'methods', m.id, m));
@@ -318,7 +324,7 @@ export async function restoreLedger(
       ...(b.fx ? [putKvStmt(env, 'fx', b.fx)] : []),
       ...b.fxDaily.map((d) => putFxDayStmt(env, d.date, d.rates, d.source)),
       ...(b.files ? restoreFilesStmts(env, b.files) : []),
-      rotateGenerationStmt(env),
+      ...rotateGenerationStmts(env),
     ],
     undefined,
     extraStmts,
