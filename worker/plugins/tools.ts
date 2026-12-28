@@ -159,9 +159,11 @@ function mergePinnedPerks(pinnedPerks: unknown, incomingPerks: unknown) {
   return incomingPerks.map((incoming, i) => {
     const pinned = pinnedPerks[i];
     if (!isObj(incoming) || !isObj(pinned)) return incoming;
+    // perksInput generates an ID for both omitted and blank strings. An empty icon is explicit.
+    const generatedId = incoming.id === undefined || (typeof incoming.id === 'string' && !incoming.id.trim());
     return {
       ...incoming,
-      ...(incoming.id === undefined && typeof pinned.id === 'string' ? { id: pinned.id } : {}),
+      ...(generatedId && typeof pinned.id === 'string' ? { id: pinned.id } : {}),
       ...(incoming.icon === undefined && typeof pinned.icon === 'string' ? { icon: pinned.icon } : {}),
     };
   });

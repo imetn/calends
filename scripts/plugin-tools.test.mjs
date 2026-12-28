@@ -1042,7 +1042,7 @@ const thirdParty = async (env, x) => {
 for (const action of ['update_subscription', 'create_subscription']) {
   test('run_plugin_tool retains preview perk ids and icons for ' + action, async () => {
     const { env } = await setup();
-    const perks = [{ name: 'Netflix' }, { name: 'Spotify', icon: '', id: 'provided' }];
+    const perks = [{ name: 'Netflix' }, { name: 'Spotify', icon: '', id: 'provided' }, { name: 'Extra seats', id: '' }, { name: 'Extra credits', id: '   ' }];
     const args =
       action === 'update_subscription'
         ? { subscription: 'sa', set: { perks } }
@@ -1054,15 +1054,19 @@ for (const action of ['update_subscription', 'create_subscription']) {
     assert.deepEqual((await loadState(env, false)).subscriptions, before);
     const payload = await env.DB.prepare('SELECT payload FROM plugin_proposals WHERE id = ?').bind(pv.plan).first('payload');
     const frozen = JSON.parse(payload).pins.ledger[0].args;
-    const [generated, explicit] = (frozen.set ?? frozen).perks;
+    const [generated, explicit, empty, whitespace] = (frozen.set ?? frozen).perks;
     assert.ok(generated.id && generated.icon);
     assert.equal(explicit.id, 'provided');
+    assert.ok(empty.id.trim() && whitespace.id.trim());
+    assert.notEqual(empty.id, whitespace.id);
     const result = await ok(env, { tool, plan: pv.plan, dry_run: false }, OTHER);
     assert.equal(result.saved, true);
     const saved = (await loadState(env, false)).subscriptions.find((s) => s.id === pv.steps[0].summary.subscriptionId);
     assert.deepEqual(saved.perks, [
       { name: 'Netflix', id: generated.id, icon: generated.icon },
       { name: 'Spotify', id: 'provided' },
+      { name: 'Extra seats', id: empty.id },
+      { name: 'Extra credits', id: whitespace.id },
     ]);
   });
 }

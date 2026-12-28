@@ -1738,6 +1738,31 @@ test('method create replay validates amounts before comparing frozen fields', as
   assert.deepEqual(await f.method(), wallet);
 });
 
+test('method creation and replay both reject an invalid effective name or currency', async () => {
+  const f = await fixture();
+  const set = { name: wallet.name, kind: wallet.kind, currency: wallet.currency };
+  for (const fields of [{ set, name: '' }, { set, name: '   ' }, { set: { ...set, name: '   ' } }, { set: { ...set, currency: 'ZZZ' } }]) {
+    for (const key of ['method/new', target]) {
+      const [failure] = await f.push({ name: 'update_payment_method@1', target: key, args: { action: 'create', ...fields } });
+      assert.equal(failure?.code, 'invalid', JSON.stringify({ key, fields }));
+    }
+  }
+  assert.deepEqual((await f.state()).methods, [wallet]);
+});
+
+test('method create replay treats empty regions as cleared without changing stored data', async () => {
+  const f = await fixture();
+  const set = { name: 'Blank region', kind: 'credit', currency: 'USD', region: '' };
+  const op = { name: 'update_payment_method@1', target: 'method/new', args: { action: 'create', set } };
+  assert.deepEqual(await f.push(op), []);
+  const before = await f.state();
+  assert.equal(before.methods.find((m) => m.id === 'new')?.region, '');
+  assert.deepEqual(await f.push(op), []);
+  assert.deepEqual(await f.push({ ...op, args: { ...op.args, region: '' } }), []);
+  assert.equal((await f.push({ ...op, args: { ...op.args, region: 'US' } }))[0]?.code, 'id_conflict');
+  assert.deepEqual((await f.state()).methods, before.methods);
+});
+
 test('method create replay uses the same name and region overrides as creation', async () => {
   const f = await fixture();
   const set = { name: 'Internal', kind: 'credit', currency: 'USD', region: 'US' };

@@ -673,13 +673,14 @@ export class SyncExec {
       const cur = this.store.raw('methods', a.id) as Record<string, unknown> | undefined;
       if (cur) {
         validateToolInput(INTENT_TOOLS.get(name)!.inputSchema as Schema, { ...a, dry_run: undefined });
-        const set = (a.set ?? {}) as Record<string, unknown>;
+        const set = (a.set ?? {}) as Partial<PaymentMethod>;
         if (!set.name || !set.kind || !set.currency) return reject('invalid', 'set.name/kind/currency');
-        const balance = a.balance !== undefined ? (a.balance as number) : 'balance' in set ? ((set.balance as number | null | undefined) ?? null) : undefined;
-        return sameOrConflict(cur, {
-          name: typeof a.name === 'string' ? a.name : set.name,
-          kind: set.kind,
-          currency: set.currency,
+        const fields = { name: typeof a.name === 'string' ? a.name : set.name, kind: set.kind, currency: set.currency };
+        validateMethod(await this.store.loadState(), { id: a.id, ...fields });
+        const balance = a.balance !== undefined ? (a.balance as number) : 'balance' in set ? (set.balance ?? null) : undefined;
+        // A nested empty region can be stored literally. Compare both forms as cleared without rewriting the card.
+        return sameOrConflict(cur.region === '' ? { ...cur, region: null } : cur, {
+          ...fields,
           region: typeof a.region === 'string' ? a.region || null : 'region' in set ? set.region || null : undefined,
           balance,
           balanceAsOf: balance === undefined ? undefined : balance === null ? null : typeof set.balanceAsOf === 'string' ? set.balanceAsOf : today,
