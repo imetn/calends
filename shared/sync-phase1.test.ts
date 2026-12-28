@@ -8,7 +8,7 @@ import { sha256 } from '../worker/auth.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
 import { createSyncToken, revokeSyncToken } from '../worker/sync-auth.ts';
 import { BatchStore, batchReadStmts } from '../worker/sync-store.ts';
-import { loadState, putKv, replaceAll, upsert } from '../worker/store.ts';
+import { loadState, putKv, remove as removeRow, replaceAll, upsert } from '../worker/store.ts';
 import { exportSubscriptionsCsv } from './csv.ts';
 import { runwayFor } from './billing.ts';
 import {
@@ -1557,7 +1557,7 @@ test('direct MCP top-up continues the current chain, including the first credit 
   }
 });
 
-for (const entry of ['MCP balance', 'MCP set.balance', 'sync balance', 'sync set.balance', 'replace slips', 'Web calibrate']) {
+for (const entry of ['MCP balance', 'MCP set.balance', 'sync balance', 'sync set.balance', 'sync calibrate_balance@1', 'Web calibrate']) {
   test('same-value balance retires every checkpoint via ' + entry, async () => {
     const { TOOLS } = await import('../worker/ai/mcp-tools.ts');
     const f = await fixture(wallet, [sub]);
@@ -1573,24 +1573,64 @@ for (const entry of ['MCP balance', 'MCP set.balance', 'sync balance', 'sync set
       await tool.run({ ...args, dry_run: true }, mcpCtx(f.env));
       assert.equal((await counts(f.env)).chains, 2);
       await tool.run(args, mcpCtx(f.env));
-    } else if (entry.startsWith('sync')) {
-      assert.deepEqual(await f.push({ name: 'update_payment_method@1', target, args, expect: { balance: 130, balanceAsOf: date } }), []);
-    } else if (entry === 'replace slips') {
-      const doc = { ...old, topUps: [...old.topUps!, { date, amount: 8 }] };
-      assert.deepEqual(await f.push({ name: 'replace@1', target, expect: { hash: await contentHash(old) }, doc }), []);
-      assert.deepEqual((await f.method()).topUps, doc.topUps);
+    } else if (entry === 'sync calibrate_balance@1' || entry === 'Web calibrate') {
+      const calibration = { at, expect: (await f.top()).expect, args: { commandId: 'manual', balance: 130, balanceAsOf: date, currency: 'USD' } };
+      if (entry === 'Web calibrate') {
+        const post = await webWallet(f.env);
+        assert.equal((await post('calibrate', calibration)).status, 200);
+      } else {
+        assert.deepEqual(await f.push({ name: 'calibrate_balance@1', target, ...calibration }), []);
+      }
     } else {
-      const post = await webWallet(f.env);
-      const result = await post('calibrate', {
-        at,
-        expect: (await f.top()).expect,
-        args: { commandId: 'manual', balance: 130, balanceAsOf: date, currency: 'USD' },
-      });
-      assert.equal(result.status, 200);
+      assert.deepEqual(await f.push({ name: 'update_payment_method@1', target, args, expect: { balance: 130, balanceAsOf: date } }), []);
     }
-    assert.deepEqual(await counts(f.env), { total: entry === 'Web calibrate' ? 3 : 2, chains: 0 });
+    assert.deepEqual(await counts(f.env), { total: entry.includes('calibrate') ? 3 : 2, chains: 0 });
     assert.deepEqual(await f.push(latePayment), []);
     assert.equal((await f.method()).balance, 130);
+  });
+}
+
+async function twoCredits() {
+  const f = await fixture(wallet, [sub]);
+  const first = await f.top();
+  assert.deepEqual(await f.push({ ...first, args: { ...first.args, topUp: { ...first.args.topUp, note: 'first' } } }), []);
+  assert.deepEqual(await f.push(await f.top('second')), []);
+  assert.equal((await f.method()).balance, 130);
+  assert.equal((await counts(f.env)).chains, 2);
+  return f;
+}
+
+for (const edit of ['reorder', 'note', 'cost', 'remove', 'append']) {
+  test('replace preserves checkpoints for history-only edits: ' + edit, async () => {
+    const f = await twoCredits();
+    const old = await f.method();
+    const [a, b] = old.topUps!;
+    const topUps =
+      edit === 'reorder'
+        ? [b, a]
+        : edit === 'remove'
+          ? [b]
+          : edit === 'append'
+            ? [a, b, { date: sub.start, amount: 8 }]
+            : [{ ...a, ...(edit === 'note' ? { note: 'updated' } : { cost: 18, costCurrency: 'USD' }) }, b];
+    const doc = { ...old, topUps };
+    assert.deepEqual(await f.push({ name: 'replace@1', target, expect: { hash: await contentHash(old) }, doc }), []);
+    assert.deepEqual(await f.method(), doc);
+    assert.equal((await counts(f.env)).chains, 2);
+    assert.deepEqual(await f.push(latePayment), []);
+    assert.equal((await f.method()).balance, 105);
+    assert.deepEqual((await f.method()).topUps, topUps);
+  });
+}
+
+for (const change of [{ balance: 125 }, { balanceAsOf: '2026-03-09' }, { currency: 'EUR' }]) {
+  test('replace retires checkpoints on changed ' + Object.keys(change)[0], async () => {
+    const f = await twoCredits();
+    const old = await f.method();
+    const doc = { ...old, ...change };
+    assert.deepEqual(await f.push({ name: 'replace@1', target, expect: { hash: await contentHash(old) }, doc }), []);
+    assert.deepEqual(await f.method(), doc);
+    assert.equal((await counts(f.env)).chains, 0);
   });
 }
 
@@ -1682,6 +1722,34 @@ test('method creation replay compares the top-level balance first and rejects no
   assert.deepEqual(await replay(100, 999), []);
   assert.equal((await replay('not-a-number'))[0]?.code, 'invalid');
   assert.deepEqual(await f.method(), wallet);
+});
+
+test('method create replay validates amounts before comparing frozen fields', async () => {
+  const f = await fixture();
+  const set = { name: wallet.name, kind: wallet.kind, currency: wallet.currency, balanceAsOf: wallet.balanceAsOf };
+  for (const fields of [
+    { set: { ...set, balance: '100' } },
+    ...['', false, [], null].map((balance) => ({ set, balance })),
+    { set: { kind: wallet.kind, currency: wallet.currency } },
+  ]) {
+    const [failure] = await f.push({ name: 'update_payment_method@1', target, args: { action: 'create', ...fields } });
+    assert.equal(failure?.code, 'invalid', JSON.stringify(fields));
+  }
+  assert.deepEqual(await f.method(), wallet);
+});
+
+test('method create replay uses the same name and region overrides as creation', async () => {
+  const f = await fixture();
+  const set = { name: 'Internal', kind: 'credit', currency: 'USD', region: 'US' };
+  const args = { action: 'create', name: 'Display', region: 'GB', set };
+  const op = { name: 'update_payment_method@1', target: 'method/new', args };
+  assert.deepEqual(await f.push(op), []);
+  assert.deepEqual(await f.push(op), []);
+  const current = (await f.state()).methods.find((x) => x.id === 'new')!;
+  assert.equal(current.name, 'Display');
+  assert.equal(current.region, 'GB');
+  for (const override of [{ name: 'Changed' }, { region: 'US' }, { region: '' }])
+    assert.equal((await f.push({ ...op, args: { ...args, ...override } }))[0]?.code, 'id_conflict');
 });
 
 test('subscription creation replay resolves a method name to its saved id', async () => {
@@ -1786,6 +1854,183 @@ test('atomic failures track renamed, executed and pending deletes at the correct
       ['w', undefined],
     );
     assert.deepEqual(st.methods.map((m) => m.name).sort(), ['Other', 'Wallet']);
+  }
+});
+
+const thirdWallet = { ...wallet, id: 'p', name: 'Third Wallet', topUps: [{ date, amount: 47 }] };
+const deleteIntent = (method: string, migrate_to?: string) => ({ name: 'update_payment_method@1', args: { action: 'delete', method, migrate_to } });
+
+for (const nested of [false, true]) {
+  const label = nested ? 'atomic' : 'direct';
+  test('blank method and migration references cannot delete a wallet: ' + label, async () => {
+    const f = await fixture();
+    await upsert(f.env, 'methods', 'p', thirdWallet);
+    const before = (await f.state()).methods;
+    for (const [i, op] of [deleteIntent(' '), deleteIntent('w', ' '), deleteIntent('w', '   ')].entries()) {
+      const [failure] = await f.push(nested ? atomic([op], 'blank-' + i) : op);
+      assert.equal(failure?.code, 'invalid');
+      if (nested) assert.equal(failure.reason, 'atomic_child_failed');
+      assert.deepEqual((await f.state()).methods, before);
+    }
+  });
+
+  test('outer CAS retry pins migration destination: ' + label, async () => {
+    const f = await fixture(wallet, [sub]);
+    const n = { ...other, name: 'Reserve' };
+    await upsert(f.env, 'methods', 'n', n);
+    await upsert(f.env, 'methods', 'p', thirdWallet);
+    const op = deleteIntent('w', 'Reserve');
+    let attempts = 0;
+    const [failure] = await f.push(nested ? atomic([op]) : op, {
+      beforeCommit: async () => {
+        if (++attempts !== 1) return;
+        await upsert(f.env, 'methods', 'n', { ...n, name: thirdWallet.name });
+        await upsert(f.env, 'methods', 'p', { ...thirdWallet, name: n.name });
+      },
+    });
+    assert.equal(attempts, 2);
+    assert.equal(failure?.code, 'expect_failed');
+    assert.equal(failure.reason, nested ? 'atomic_child_failed' : 'target_changed');
+    assert.equal(failure.detail, nested ? 'atomic[0]:[target_changed] method/n' : 'method/n');
+    const st = await f.state();
+    assert.equal(st.subscriptions[0].methodId, 'w');
+    assert.deepEqual(Object.fromEntries(st.methods.map((m) => [m.id, m])), {
+      w: wallet,
+      n: { ...n, name: thirdWallet.name },
+      p: { ...thirdWallet, name: n.name },
+    });
+  });
+}
+
+test('method references trim ids and names before substring matching', async () => {
+  const f = await fixture(wallet, [sub]);
+  await upsert(f.env, 'methods', 'n', other);
+  await upsert(f.env, 'methods', 'p', thirdWallet);
+  assert.deepEqual(await f.push({ name: 'update_payment_method@1', target, args: { method: ' w ', region: 'GB' }, expect: { region: null } }), []);
+  assert.equal((await f.method()).region, 'GB');
+  assert.deepEqual(await f.push({ ...deleteIntent(' Wallet ', ' n '), target }), []);
+  const st = await f.state();
+  assert.equal(st.subscriptions[0].methodId, 'n');
+  assert.equal(await f.method(), undefined);
+  assert.deepEqual(
+    st.methods.find((m) => m.id === 'p'),
+    thirdWallet,
+  );
+});
+
+test('a padded id matching two cards cannot select a wallet by display order', async () => {
+  const { TOOLS } = await import('../worker/ai/mcp-tools.ts');
+  const tool = TOOLS.find((x) => x.name === 'update_payment_method')!;
+  const f = await fixture(wallet, [sub]);
+  const padded = { ...thirdWallet, id: ' w ', order: 0 };
+  await upsert(f.env, 'methods', padded.id, padded);
+  const before = await f.state();
+  const op = deleteIntent(padded.id);
+  await assert.rejects(tool.run(op.args, mcpCtx(f.env)));
+  const failures = await batch(f, [unbind(), op]);
+  assert.deepEqual(
+    failures.map((x) => [x.mid, x.code]),
+    [[2, 'invalid']],
+  );
+  const after = await f.state();
+  assert.equal(after.subscriptions[0].methodId, undefined);
+  assert.deepEqual(after.methods, before.methods);
+});
+
+async function raceDelete(f: Awaited<ReturnType<typeof fixture>>, ops: SyncOp[], concurrent?: SyncOp) {
+  const ledger = { ...base, ledgerId: f.ledgerId, drEpoch: f.drEpoch };
+  const req = parseSyncRequest({ ...ledger, mutations: ops.map((op, i) => ({ mid: i + 1, op: { at, ...op } })) });
+  const peer = { ...ledger, installId: 'peer' };
+  if (concurrent) assert.equal((await runSync(f.env, parseSyncRequest({ ...peer, register: true }))).status, 200);
+  let attempts = 0;
+  const res = await runSync(f.env, req, {
+    beforeCommit: async () => {
+      if (++attempts !== 1) return;
+      if (!concurrent) {
+        await removeRow(f.env, 'methods', 'w');
+        return;
+      }
+      const committed = await runSync(f.env, parseSyncRequest({ ...peer, mutations: [{ mid: 1, op: { at, ...concurrent } }] }));
+      assert.equal(committed.status, 200);
+      assert.deepEqual(committed.body.rejections, []);
+    },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(attempts, 2);
+  assert.equal(await f.method(), undefined);
+  return res.body.rejections;
+}
+
+for (const same of [true, false]) {
+  test('outer CAS concurrent delete_method with ' + (same ? 'the same command' : 'another command'), async () => {
+    const f = await fixture();
+    const expect = { methodHash: await contentHash(wallet), referencesHash: await methodReferencesHash(await f.state(), 'w') };
+    const command = (commandId: string) => ({ name: 'delete_method@1', target, args: { commandId, action: { type: 'delete' } }, expect });
+    const failures = await raceDelete(f, [command('first')], command(same ? 'first' : 'second'));
+    if (same) assert.deepEqual(failures, []);
+    else
+      assert.deepEqual(
+        failures.map((r) => r.code),
+        ['target_deleted'],
+      );
+    assert.equal((await counts(f.env)).total, 1);
+  });
+}
+
+test('outer CAS concurrent deletion preserves idempotency and replace expectations', async () => {
+  for (const op of [
+    { name: 'delete@1', target },
+    { ...deleteIntent('w'), target },
+    { ...deleteIntent('Wallet'), target },
+  ])
+    assert.deepEqual(await raceDelete(await fixture(), [op]), []);
+  const [failure] = await raceDelete(await fixture(), [{ ...staleDelete, expect: { hash: await contentHash(wallet) } }]);
+  assert.equal(failure.code, 'expect_failed');
+  assert.equal(failure.detail, 'replace method/w');
+});
+
+test('a failed migration cancels earlier unbindings when rollback restores the source wallet', async () => {
+  for (const op of [{ name: 'delete@1', target: 'method/n', into: 'w' }, deleteIntent('Other', 'Wallet')]) {
+    const f = await fixture(wallet, [
+      { ...sub, methodId: 'n' },
+      { ...sub, id: 'b', methodId: 'n', currency: 'ZZZ' },
+    ]);
+    await upsert(f.env, 'methods', 'n', other);
+    // Moving b onto the credited wallet fails when reconciliation needs its missing exchange rate.
+    const failures = await batch(f, [await f.top(), unbind('s', 'n'), op]);
+    assert.deepEqual(
+      failures.map((r) => [r.mid, r.reason]),
+      [
+        [2, 'cascade_aborted'],
+        [3, 'balance_basis_changed'],
+      ],
+    );
+    const state = await f.state();
+    assert.deepEqual(
+      state.subscriptions.map((s) => s.methodId),
+      ['n', 'n'],
+    );
+    assert.deepEqual(
+      state.methods.find((m) => m.id === 'n'),
+      other,
+    );
+    assert.equal((await f.method()).balance, 120);
+  }
+});
+
+test('outer CAS concurrent deletion must not cancel the remaining unbinding', async () => {
+  const del = { name: 'delete@1', target };
+  const fail = { name: 'patch@1', target: 'sub/missing', fields: { name: { from: 'Old', to: 'New' } } };
+  for (const nested of [false, true]) {
+    const f = await fixture(wallet, [sub]);
+    const failures = await raceDelete(f, [unbind(), nested ? atomic([del, fail]) : del]);
+    if (nested)
+      assert.deepEqual(
+        failures.map((r) => [r.mid, r.reason]),
+        [[2, 'atomic_child_failed']],
+      );
+    else assert.deepEqual(failures, []);
+    assert.equal((await f.state()).subscriptions[0].methodId, undefined);
   }
 });
 

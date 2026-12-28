@@ -153,6 +153,33 @@ interface Outcome {
 const recordKey = (pluginId: string, collection: string) => `${pluginId}/${collection}`;
 const freshId = (prefix: string) => prefix + [...crypto.getRandomValues(new Uint8Array(12))].map((x) => (x % 36).toString(36)).join('');
 
+// Reuse only generated perk fields. Explicit input, including an empty icon, wins.
+function mergePinnedPerks(pinnedPerks: unknown, incomingPerks: unknown) {
+  if (!Array.isArray(pinnedPerks) || !Array.isArray(incomingPerks) || pinnedPerks.length !== incomingPerks.length) return incomingPerks;
+  return incomingPerks.map((incoming, i) => {
+    const pinned = pinnedPerks[i];
+    if (!isObj(incoming) || !isObj(pinned)) return incoming;
+    return {
+      ...incoming,
+      ...(incoming.id === undefined && typeof pinned.id === 'string' ? { id: pinned.id } : {}),
+      ...(incoming.icon === undefined && typeof pinned.icon === 'string' ? { icon: pinned.icon } : {}),
+    };
+  });
+}
+
+function mergePinnedArgs(pinned: Obj | undefined, clean: Obj): Obj {
+  const args = { ...pinned, ...clean };
+  if (isObj(pinned?.set) && isObj(clean.set)) {
+    args.set = {
+      ...pinned.set,
+      ...clean.set,
+      ...(clean.set.perks !== undefined ? { perks: mergePinnedPerks(pinned.set.perks, clean.set.perks) } : {}),
+    };
+  }
+  if (clean.perks !== undefined) args.perks = mergePinnedPerks(pinned?.perks, clean.perks);
+  return args;
+}
+
 async function execute(ctx: ToolCtx, plugin: InstalledPlugin, tool: PluginToolDecl, input: Obj, st: AppState, today: string, pins?: Pins): Promise<Outcome> {
   const { env } = ctx;
   // 与插件界面拿到的是同一份投影：代付与只在代付里的人不在里面，没授予的数据也不在
@@ -194,7 +221,7 @@ async function execute(ctx: ToolCtx, plugin: InstalledPlugin, tool: PluginToolDe
       const clean = cleanArgs(x.action, x.args);
       // 套上预览时冻住的参数；步骤若已不同，最后的哈希对不上，照样作废
       const pin = pins?.ledger[actions.length];
-      actions.push({ action: x.action, args: { ...pin?.args, ...clean } });
+      actions.push({ action: x.action, args: mergePinnedArgs(pin?.args, clean) });
     }
     if (actions.length > TOOL_MAX_LEDGER_STEPS) fail(`one operation may change at most ${TOOL_MAX_LEDGER_STEPS} ledger items`);
     const from = actions.length - more.length;

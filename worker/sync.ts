@@ -26,7 +26,7 @@ import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
 import { loadState, rotateGenerationStmts } from './store.ts';
-import { expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type SyncOp } from './sync-ops.ts';
+import { expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type PinnedDelete, type SyncOp } from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
 import { forgetHostedSync, syncEnabled } from './sync-mode.ts';
 
@@ -185,7 +185,7 @@ const rejectionsStmt = (env: Env, installId: string, after: number) =>
   );
 
 /** 第 2、3 步：读一致快照、判定资格、在内存行上执行。不写库 */
-export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPrincipal, pinnedDeletes = new Map<string, string | null>()): Promise<Prepared> {
+export async function prepareSync(env: Env, req: SyncRequest, principal?: SyncPrincipal, pinnedDeletes = new Map<string, PinnedDelete>()): Promise<Prepared> {
   return prepareValidated(env, preflight(req), principal, pinnedDeletes);
 }
 
@@ -193,7 +193,7 @@ async function prepareValidated(
   env: Env,
   { req, expanded }: ReturnType<typeof preflight>,
   principal: SyncPrincipal | undefined,
-  pinnedDeletes: Map<string, string | null>,
+  pinnedDeletes: Map<string, PinnedDelete>,
 ): Promise<Prepared> {
   const needLedger = req.mutations.length > 0 || SCHEMA_FIELDS.length > 0;
   const reads = [
@@ -283,7 +283,8 @@ async function prepareValidated(
         if (!r.ok) {
           store.rollback(sp);
           fresh.push({ mid: m.mid, code: r.code, detail: r.detail });
-          if (r.failedDeleteTargets?.length) failedMethodDeletes.push({ deleteMid: m.mid, targets: r.failedDeleteTargets, code: r.code });
+          const targets = r.failedDeleteTargets?.filter((id) => store.raw('methods', id) !== undefined);
+          if (targets?.length) failedMethodDeletes.push({ deleteMid: m.mid, targets, code: r.code });
         } else {
           if (r.rotate) rotate = true;
           if (batchStart) {
@@ -481,7 +482,7 @@ export async function runSync(env: Env, req: SyncRequest, opts: SyncOptions = {}
   await ensureMigrated(env);
   if (req.mutations.length) await loadState(env);
   // Re-reading the ledger must not redirect a named delete to a different wallet.
-  const pinnedDeletes = new Map<string, string | null>();
+  const pinnedDeletes = new Map<string, PinnedDelete>();
   for (let i = 0; i < RETRIES; i++) {
     const p = await prepareValidated(env, validated, opts.principal, pinnedDeletes);
     if (p.kind === 'error') return { status: p.status, body: { error: p.code, code: p.code, ...(p.view ? { view: p.view } : {}) } };

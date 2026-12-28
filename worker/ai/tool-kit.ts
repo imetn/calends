@@ -543,16 +543,24 @@ export function serviceFill(
   return { ...fill, match: { status: 'matched', service: serviceDisplayName(hit, t), applied: fill } };
 }
 
+export function matchingMethods(methods: PaymentMethod[], raw: string) {
+  const q = raw.trim();
+  if (!q) return [];
+  // The store and the displayed wallet can enumerate cards in different orders.
+  const byId = methods.filter((x) => x.id === raw || x.id === q);
+  if (byId.length) return byId;
+  const exact = methods.filter((x) => x.name === raw || x.name === q);
+  return exact.length ? exact : methods.filter((x) => typeof x.name === 'string' && x.name.toLowerCase().includes(q.toLowerCase()));
+}
+
 export const methodRef = (st: AppState, v: unknown) => {
-  const q = str(v);
-  if (!q) return undefined;
-  const byId = st.methods.find((x) => x.id === q);
-  if (byId) return byId.id;
-  const exact = st.methods.filter((x) => x.name === q);
-  const matches = exact.length ? exact : st.methods.filter((x) => x.name.toLowerCase().includes(q.toLowerCase()));
+  if (v == null || v === '') return undefined;
+  const raw = String(v);
+  const q = raw.trim();
+  if (!q) throw new Error(t('mcp.error.noMethod', { q: raw, list: candidates(st.methods) }));
+  const matches = matchingMethods(st.methods, raw);
   if (matches.length !== 1) throw new Error(t('mcp.error.noMethod', { q, list: candidates(matches.length ? matches : st.methods) }));
-  const m = matches[0];
-  return m.id;
+  return matches[0].id;
 };
 
 export const fundingOf = (st: AppState, v: unknown, sign: number): Payment['funding'] => {

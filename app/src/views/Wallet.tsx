@@ -560,7 +560,8 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   m = live;
   current = liveCurrent;
   const [mode, setMode] = useState<'add' | 'set'>(hasBalance ? 'add' : 'set');
-  const [baseHasBalance, setBaseHasBalance] = useState(hasBalance);
+  const currentBasis = `${hasBalance}:${live.currency}`;
+  const [draftBasis, setDraftBasis] = useState(currentBasis);
   const [val, setVal] = useState('');
   const [date, setDate] = useState(today);
   const [cost, setCost] = useState('');
@@ -569,14 +570,15 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   // Follow the preview until the user explicitly edits or clears the expiry.
   const [expiryEdit, setExpires] = useState<string | undefined | null>(null);
   const expires = expiryEdit === null ? liveExpiry(live, today) : expiryEdit;
-  // Never reinterpret an amount entered before a remote balance clear or initialization.
-  const draft = baseHasBalance !== hasBalance ? '' : val;
-  if (baseHasBalance !== hasBalance) {
-    setBaseHasBalance(hasBalance);
+  // A draft belongs to the original currency and balance mode.
+  const rawDraft = draftBasis !== currentBasis ? '' : val;
+  if (draftBasis !== currentBasis) {
+    setDraftBasis(currentBasis);
     setVal('');
     if (!hasBalance) setMode('set');
   }
-  const n = Number(draft);
+  const draft = rawDraft.trim();
+  const n = draft ? Number(draft) : NaN;
   const effectiveMode = hasBalance ? mode : 'set';
   const next = effectiveMode === 'add' ? liveCurrent + (n || 0) : n || 0;
   const tops = (live.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));

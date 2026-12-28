@@ -229,7 +229,15 @@ test('large owner shares ignore floating point residue but retain a one-cent sho
   const s = { ...sub, price: 10000000.06, share: { role: 'owner', members: [{ share: 5000000.01 }, { share: 5000000.05 }] } } as Subscription;
   assert.equal(myShareFactor(s, date), 0);
   s.share!.members[1].share = 5000000.04;
+  assert.ok(myShareFactor(s, date) > 0);
   assert.equal(Math.round(myShareFactor(s, date) * s.price * 100), 1);
+  s.price = 20000000000.06;
+  s.share!.members[0].share = 10000000000.01;
+  s.share!.members[1].share = 10000000000.04;
+  assert.ok(myShareFactor(s, date) > 0);
+  assert.equal(Math.round(myShareFactor(s, date) * s.price * 100), 1);
+  s.share!.members[0].share = 10000000000.02;
+  assert.equal(myShareFactor(s, date), 0);
 });
 
 test('a fully covered 9.99 charge has zero owner cost even without FX', async () => {

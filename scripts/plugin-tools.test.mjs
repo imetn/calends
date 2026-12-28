@@ -1039,6 +1039,34 @@ const thirdParty = async (env, x) => {
   await setPluginConfig(env, OTHER, { grants: { mcpToolsEnabled: true } });
 };
 
+for (const action of ['update_subscription', 'create_subscription']) {
+  test('run_plugin_tool retains preview perk ids and icons for ' + action, async () => {
+    const { env } = await setup();
+    const perks = [{ name: 'Netflix' }, { name: 'Spotify', icon: '', id: 'provided' }];
+    const args =
+      action === 'update_subscription'
+        ? { subscription: 'sa', set: { perks } }
+        : { name: 'Fictional plan', price: 10, currency: 'USD', cycle: { unit: 'month', every: 1 }, start: today, perks };
+    const tool = 'add-perks';
+    await thirdParty(env, { id: tool, input: { type: 'object', additionalProperties: false, properties: {} }, steps: [{ use: 'ledger', action, args }] });
+    const before = (await loadState(env, false)).subscriptions;
+    const pv = await ok(env, { tool, dry_run: true }, OTHER);
+    assert.deepEqual((await loadState(env, false)).subscriptions, before);
+    const payload = await env.DB.prepare('SELECT payload FROM plugin_proposals WHERE id = ?').bind(pv.plan).first('payload');
+    const frozen = JSON.parse(payload).pins.ledger[0].args;
+    const [generated, explicit] = (frozen.set ?? frozen).perks;
+    assert.ok(generated.id && generated.icon);
+    assert.equal(explicit.id, 'provided');
+    const result = await ok(env, { tool, plan: pv.plan, dry_run: false }, OTHER);
+    assert.equal(result.saved, true);
+    const saved = (await loadState(env, false)).subscriptions.find((s) => s.id === pv.steps[0].summary.subscriptionId);
+    assert.deepEqual(saved.perks, [
+      { name: 'Netflix', id: generated.id, icon: generated.icon },
+      { name: 'Spotify', id: 'provided' },
+    ]);
+  });
+}
+
 test('第三方直接用 join、sum：金额同样按币种核对，重复的订阅拒绝', async () => {
   const { env } = await setup();
   const at = (subscriptionId) => ({ subscriptionId, amount: { $: 'input.amount' } });

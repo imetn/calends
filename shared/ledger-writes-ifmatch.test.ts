@@ -149,7 +149,7 @@ test('R3 收口 P1：编辑器无冲突（别处改备注、本地改价格）�
   assert.equal(h2.sent[0].ifMatch, 'V2');
 });
 
-test('R3 收口 P1 端到端：编辑器调用链 mergeEditorSave → saveSub → 真实 Worker；同字段冲突 409 且同步备注保留，无冲突 200', async () => {
+async function workerApi() {
   const hook = registerHooks({
     load(url, ctx, next) {
       if (url.endsWith('.json')) return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')}`, shortCircuit: true };
@@ -171,6 +171,11 @@ test('R3 收口 P1 端到端：编辑器调用链 mergeEditorSave → saveSub �
     if (!r.ok) throw Object.assign(new Error(body.error), { status: r.status });
     return body;
   };
+  return fetchJson;
+}
+
+test('R3 收口 P1 端到端：编辑器调用链 mergeEditorSave → saveSub → 真实 Worker；同字段冲突 409 且同步备注保留，无冲突 200', async () => {
+  const fetchJson = await workerApi();
   const base = SUB({ cycle: { unit: 'month', every: 1 }, notes: 'base' });
   const opened = (await fetchJson('/api/subscriptions/s1', { method: 'PUT', body: JSON.stringify(base) })) as Subscription;
   // 别处（同步）改了备注，版本前进（隔开几毫秒，保证时间戳不同）
@@ -324,6 +329,59 @@ for (const scenario of ['clear', 'missing FX', 'clear negative', 'restore']) {
     }
   });
 }
+
+for (const mode of ['add', 'set']) {
+  test('live wallet currency change clears the ' + mode + ' draft before save', async () => {
+    const m = { id: 'w', name: 'Wallet', kind: 'prepaid', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
+    const h = harness([]);
+    h.state = { ...h.state, methods: [m] };
+    const render = walletSheet(h, m, '2026-01-06');
+    render()
+      .find((node) => node.type === 'Seg')!
+      .props.onChange(mode);
+    render()
+      .find((node) => node.props.autoFocus)!
+      .props.onChange({ target: { value: '20' } });
+    const save = (nodes: React.ReactElement[]) => nodes.find((node) => node.props.children === 'wallet.topup.save')!.props;
+    assert.equal(save(render()).disabled, false);
+    h.state = { ...h.state, methods: [{ ...m, currency: 'EUR' }] };
+    for (const nodes of [render(), render()]) {
+      const amount = nodes.find((node) => node.props.autoFocus)!.props;
+      assert.equal(amount.ccy, 'EUR');
+      assert.equal(amount.value, '');
+      assert.equal(nodes.find((node) => node.type === 'Seg')!.props.value, mode);
+      assert.equal(save(nodes).disabled, true);
+      await save(nodes).onClick();
+      assert.deepEqual(h.sent, []);
+    }
+  });
+}
+
+test('wallet calibration blocks whitespace and saves an explicit zero through the Worker', async () => {
+  const api = await workerApi();
+  const m = { id: 'w', name: 'Wallet', kind: 'prepaid', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
+  await api('/api/methods/w', { method: 'PUT', body: JSON.stringify(m) });
+  const h = harness([]);
+  h.state = await api('/api/state');
+  const render = walletSheet(h, m, '2026-01-06');
+  render()
+    .find((node) => node.type === 'Seg')!
+    .props.onChange('set');
+  for (const value of ['   ', '0']) {
+    render()
+      .find((node) => node.props.autoFocus)!
+      .props.onChange({ target: { value } });
+    const save = render().find((node) => node.props.children === 'wallet.topup.save')!.props;
+    assert.equal(save.disabled, value !== '0');
+    await save.onClick();
+    if (value !== '0') assert.deepEqual(h.sent, []);
+  }
+  assert.equal(h.sent.length, 1);
+  const [{ path, method, body }] = h.sent;
+  assert.equal(path, '/api/methods/w/calibrate');
+  await api(path, { method, body: JSON.stringify(body) });
+  assert.equal((await api('/api/state')).methods.find((x: { id: string }) => x.id === 'w').balance, 0);
+});
 
 test('an open top-up sheet switches to calibration after a remote balance clear', async () => {
   const m = { id: 'w', name: 'Wallet', kind: 'prepaid', currency: 'USD', balance: 100, balanceAsOf: '2026-01-01' } as const;
