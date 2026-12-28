@@ -446,7 +446,7 @@ export function List({
                   </div>
                   <div className="sc-meta">
                     <CatChip cat={s.category} />
-                    <PayBadge m={m} />
+                    <PayBadge methods={state.methods} m={m} />
                   </div>
                   <div className="sc-price-row">
                     <div className="sc-price">
@@ -551,7 +551,7 @@ export function List({
                       <CatChip cat={s.category} />
                     </span>
                     <span className="lt-pay">
-                      <PayBadge m={m} />
+                      <PayBadge methods={state.methods} m={m} />
                     </span>
                     <span className="lt-amt">
                       {freeBundle ? (

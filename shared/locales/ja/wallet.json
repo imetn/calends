@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "予備の支払い方法",
+    "fee": "手数料",
+    "percent": "料率",
+    "fixed": "固定手数料",
+    "foreign": "外貨のみ",
+    "points": "ポイント",
+    "unit": "単位",
+    "bound": "連携アカウント",
+    "indirect": "経由するサブスク",
+    "switch": "{date} から {name} で支払い。切替前の残高 {amount}",
+    "estimate": "引き落とし見込み"
+  },
   "title": "ウォレット",
   "sub": {
     "other": "{count}件の支払い方法"

@@ -12,6 +12,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   activePhases,
+  projectedMonthlyDrain,
+  fallbackTarget,
+  subscriptionsViaMethod,
+  fromPoints,
+  toPoints,
   addDays,
   currentPhase,
   currentPrice,
@@ -27,7 +32,7 @@ import {
   isStopped,
 } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
-import { flow, cnDate, cnDateAuto, cnDateFull, money, relDays } from '../../../shared/format.ts';
+import { formatMethodAmount, flow, cnDate, cnDateAuto, cnDateFull, money, relDays } from '../../../shared/format.ts';
 import { toBaseAt } from '../../../shared/fx.ts';
 import { intlLocale } from '../../../shared/i18n.ts';
 import { BALANCE_KINDS, type AppState, type CardNetwork, type MethodKind, type PaymentMethod, type Subscription, type TopUp } from '../../../shared/types.ts';
@@ -59,10 +64,11 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
   // 大字 / 小字金额跟随显示货币设置
   const pair = useMoneyPair(state);
   const m = r.method;
-  const daysLeft = r.runsOutOn ? diffDays(today, r.runsOutOn) : Infinity;
-  const pct = r.incomplete || r.monthlyDrain <= 0 ? 0 : Math.min(100, (Math.min(daysLeft, 365) / 365) * 100);
+  const until = r.runsOutOn ?? r.fallbackSwitch?.date;
+  const daysLeft = until ? diffDays(today, until) : Infinity;
+  const pct = r.incomplete || (r.monthlyDrain <= 0 && !r.fallbackSwitch) ? 0 : Math.min(100, (Math.min(daysLeft, 365) / 365) * 100);
   const tone = daysLeft <= 7 ? 'out' : daysLeft <= (m.lowRunwayDays ?? 30) ? 'low' : '';
-  const bal = pair(r.current, m.currency, { plain: true });
+  const bal = m.points ? { main: formatMethodAmount(r.current, m), alt: money(r.current, m.currency) } : pair(r.current, m.currency, { plain: true });
   const body = (
     <div className="runway">
       <div className="rw-top">
@@ -100,6 +106,12 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
         {/* 缺汇率时月消耗、余额推演算不出：说明不完整，不说「够用」 */}
         {r.incomplete ? (
           totalNote(r.partial.topUp12m)
+        ) : r.fallbackSwitch && !r.shortfall ? (
+          t('wallet.chain.switch', {
+            date: cnDateAuto(r.fallbackSwitch.date, today),
+            name: fallbackTarget(m, state.methods)?.name ?? '',
+            amount: formatMethodAmount(r.fallbackSwitch.beforeSwitch, m),
+          })
         ) : r.monthlyDrain <= 0 && !r.shortfall ? (
           t('wallet.runway.noSubs')
         ) : r.shortfall && r.coveredCharges === 0 ? (
@@ -164,10 +176,8 @@ function cardHint(m: PaymentMethod, r: Runway | undefined): string {
 function SortableCard({ m, onOpen, children }: { m: PaymentMethod; onOpen: () => void; children: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: m.id });
   return (
-    <button
-      ref={setNodeRef as (el: HTMLButtonElement | null) => void}
-      {...(attributes as unknown as Record<string, unknown>)}
-      {...(listeners as Record<string, unknown>)}
+    <div
+      ref={setNodeRef}
       className={`paycard ${faceClass(m)} ${isDragging ? 'lifted' : ''}`}
       // 拖动排序使用独立的 translate 属性
       style={
@@ -177,7 +187,6 @@ function SortableCard({ m, onOpen, children }: { m: PaymentMethod; onOpen: () =>
           '--sort-t': transition ? transition.replace('transform', 'translate') : 'translate 0s',
         } as Record<string, string>
       }
-      onClick={onOpen}
       onMouseMove={(e) => {
         // 光泽跟着鼠标走，卡片朝鼠标方向轻微倾斜（最多 4°），像拿在手里转一下
         if (isDragging) return;
@@ -196,8 +205,9 @@ function SortableCard({ m, onOpen, children }: { m: PaymentMethod; onOpen: () =>
         el.style.setProperty('--ry', '0deg');
       }}
     >
+      <button type="button" className="pc-open" aria-label={m.name} {...attributes} {...listeners} onClick={onOpen} />
       {children}
-    </button>
+    </div>
   );
 }
 
@@ -207,6 +217,8 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
   const [open, setOpen] = useState<string | null>(null);
   const ro = !!state.readonly;
   const live = liveSubs(state, today);
+  const runways = useMemo(() => new Map(state.methods.map((m) => [m.id, runwayFor(m, state, today)])), [state, today]);
+  const visibleRunways = [...runways.values()].filter((r): r is Runway => !!r && (!!r.fallbackSwitch || !!r.shortfall || r.monthlyDrain > 0 || r.incomplete));
   const unassigned = useMemo(() => missingMethods(state, today), [state, today]);
   const sharedCount = state.subscriptions.filter((s) => s.share).length;
   const opened = state.methods.find((m) => m.id === open);
@@ -255,28 +267,53 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
             <SortableContext items={state.methods.map((m) => m.id)} strategy={rectSortingStrategy} disabled={ro}>
               <div className={`wallet-grid ${dragging ? 'dragging' : ''}`}>
                 {state.methods.map((m) => {
+                  const fallback = fallbackTarget(m, state.methods);
                   const liveHere = live.filter((s) => paysWith(s, m, today));
-                  const r = runwayFor(m, state, today);
+                  const bound = state.methods.filter((x) => x.fallbackMethodId === m.id);
+                  const indirect = bound.length ? live.filter((s) => !liveHere.includes(s) && bound.some((x) => paysWith(s, x, today))).length : 0;
+                  const directLabel = t('wallet.card.subs', { count: liveHere.length });
+                  const subsLabel = indirect ? (liveHere.length ? directLabel + ' + ' + indirect : t('wallet.chain.indirect') + ' ' + indirect) : directLabel;
+                  const r = runways.get(m.id);
                   // 卡面角上写着卡的币种，没设余额的卡每月支出也按卡的币种写，与设了余额的卡一致
-                  const monthly = sumTotals(liveHere.map((s) => monthlyTotal(state, s, today, m.id, false, m.currency)));
+                  const monthly =
+                    r?.partial.monthlyDrain ??
+                    projectedMonthlyDrain(m, state, today) ??
+                    sumTotals(liveHere.map((s) => monthlyTotal(state, s, today, m.id, false, m.currency)));
                   return (
                     <SortableCard key={m.id} m={m} onOpen={() => setOpen(m.id)}>
                       <CardFace
                         m={m}
                         // 设了余额的账户主数字是余额，右下是每月扣多少、还能扣几期；没有余额的卡主数字是每月支出
-                        label={r ? t('wallet.card.balance') : t('wallet.card.monthlySpend')}
-                        value={r ? <FxAmount plain total={r.partial.current} ccy={m.currency} /> : <FxAmount total={monthly} direction={-1} ccy={m.currency} />}
+                        label={r ? (m.points ? money(r.current, m.currency) : t('wallet.card.balance')) : t('wallet.card.monthlySpend')}
+                        value={
+                          r ? (
+                            m.points && !r.partial.current.incomplete ? (
+                              <span className="pc-points">{formatMethodAmount(r.current, m)}</span>
+                            ) : (
+                              <FxAmount plain total={r.partial.current} ccy={m.currency} />
+                            )
+                          ) : (
+                            <FxAmount total={monthly} direction={-1} ccy={m.currency} />
+                          )
+                        }
                         right={
                           r && r.monthlyDrain > 0
                             ? t('wallet.runway.drain', { amount: formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }) })
-                            : t('wallet.card.subs', { count: liveHere.length })
+                            : subsLabel
                         }
                         rightSub={
-                          !r && monthly.incomplete
-                            ? totalNote(monthly)
-                            : r && r.monthlyDrain > 0
-                              ? t('wallet.card.subs', { count: liveHere.length })
-                              : cardHint(m, r)
+                          fallback ? (
+                            <button type="button" className="pc-fallback" onClick={() => setOpen(fallback.id)} title={fallback.name}>
+                              {'-> '}
+                              {fallback.name}
+                            </button>
+                          ) : !r && monthly.incomplete ? (
+                            totalNote(monthly)
+                          ) : r && r.monthlyDrain > 0 ? (
+                            subsLabel
+                          ) : (
+                            cardHint(m, r)
+                          )
                         }
                       />
                     </SortableCard>
@@ -295,19 +332,13 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
         )}
 
         {/* 只列有关联计费订阅的余额；空着的账户（比如还没用上的美国区）不占位置 */}
-        {state.methods.some((m) => {
-          const drain = runwayFor(m, state, today)?.monthlyDrain ?? 0;
-          return drain > 0 || !Number.isFinite(drain);
-        }) && (
+        {visibleRunways.length > 0 && (
           <Group title={t('wallet.runwayGroup')}>
-            {state.methods
-              .map((m) => runwayFor(m, state, today))
-              .filter((r): r is NonNullable<typeof r> => r != null && (r.monthlyDrain > 0 || !Number.isFinite(r.monthlyDrain)))
-              .map((r) => (
-                <div key={r.method.id} className="cell" style={{ display: 'block', padding: '14px 16px' }}>
-                  <RunwayCard r={r} today={today} state={state} flat detailsOnly />
-                </div>
-              ))}
+            {visibleRunways.map((r) => (
+              <div key={r.method.id} className="cell" style={{ display: 'block', padding: '14px 16px' }}>
+                <RunwayCard r={r} today={today} state={state} flat detailsOnly />
+              </div>
+            ))}
           </Group>
         )}
 
@@ -357,7 +388,9 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
 
       {opened && (
         <MethodSheet
+          key={opened.id}
           m={opened}
+          onMethod={setOpen}
           state={state}
           today={today}
           onClose={() => setOpen(null)}
@@ -377,6 +410,7 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
 
 function MethodSheet({
   m,
+  onMethod,
   state,
   today,
   onClose,
@@ -389,10 +423,14 @@ function MethodSheet({
   today: string;
   onClose: () => void;
   onEdit: () => void;
+  onMethod: (id: string) => void;
   onTopup: (current: number) => void;
   onOpen: (s: Subscription) => void;
 }) {
   const r = runwayFor(m, state, today);
+  const fallback = fallbackTarget(m, state.methods);
+  const bound = state.methods.filter((x) => x.fallbackMethodId === m.id);
+  const indirect = subscriptionsViaMethod(state, m.id, today);
   // 关联订阅：还在用的（含买断）在前，已退订、被停用的排到后面；同组内保持原有顺序
   const stopped = (s: Subscription) => isStopped(effectiveStatus(bundleView(s, state.subscriptions), today));
   const subs = state.subscriptions.filter((s) => s.methodId === m.id).sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
@@ -432,6 +470,42 @@ function MethodSheet({
           <div className="card">
             <RunwayCard r={r} today={today} state={state} flat />
           </div>
+        )}
+        {fallback && (
+          <Group>
+            <Cell label={t('wallet.chain.fallback')} onClick={() => onMethod(fallback.id)}>
+              <MethodMark m={fallback} size={20} />
+              {'-> '}
+              {fallback.name}
+            </Cell>
+          </Group>
+        )}
+        {bound.length > 0 && (
+          <Group title={t('wallet.chain.bound')}>
+            {bound.map((x) => (
+              <Cell key={x.id} label={x.name} onClick={() => onMethod(x.id)}>
+                <MethodMark m={x} size={22} />
+              </Cell>
+            ))}
+          </Group>
+        )}
+        {indirect.length > 0 && (
+          <Group title={t('wallet.chain.indirect')}>
+            {indirect.map((s) => (
+              <Cell
+                key={s.id}
+                label={
+                  <span className="row">
+                    <SubIcon sub={s} size={24} />
+                    {s.name}
+                  </span>
+                }
+                onClick={() => onOpen(s)}
+              >
+                {bound.find((x) => paysWith(s, x, today))?.name}
+              </Cell>
+            ))}
+          </Group>
         )}
         {r && liveExpiry(m, today) && (
           <Group>
@@ -560,7 +634,9 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   m = live;
   current = liveCurrent;
   const [mode, setMode] = useState<'add' | 'set'>(hasBalance ? 'add' : 'set');
-  const currentBasis = `${hasBalance}:${live.currency}`;
+  const [unit, setUnit] = useState<'fiat' | 'points'>(live.points ? 'points' : 'fiat');
+  const points = unit === 'points' ? live.points : undefined;
+  const currentBasis = JSON.stringify([hasBalance, live.currency, live.points]);
   const [draftBasis, setDraftBasis] = useState(currentBasis);
   const [val, setVal] = useState('');
   const [date, setDate] = useState(today);
@@ -578,11 +654,11 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
     if (!hasBalance) setMode('set');
   }
   const draft = rawDraft.trim();
-  const n = draft ? Number(draft) : NaN;
+  const n = draft ? (points ? fromPoints(Number(draft), points) : Number(draft)) : NaN;
   const effectiveMode = hasBalance ? mode : 'set';
   const next = effectiveMode === 'add' ? liveCurrent + (n || 0) : n || 0;
   const tops = (live.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
-  const saved = Math.round(next * 100) / 100;
+  const saved = live.points ? next : Math.round(next * 100) / 100;
   const balanceNote =
     draft && Number.isFinite(saved)
       ? calibrationNote(
@@ -641,23 +717,52 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
             ['set', t('wallet.topup.modeSet')],
           ]}
         />
+        {m.points && (
+          <Seg
+            value={unit}
+            onChange={(v) => {
+              if (v === unit) return;
+              setVal(Number.isFinite(n) ? String(v === 'points' ? toPoints(n, m.points!) : n) : '');
+              setUnit(v);
+            }}
+            options={[
+              ['points', m.points.unit],
+              ['fiat', m.currency],
+            ]}
+          />
+        )}
         <Group foot={balanceNote}>
           <Cell label={effectiveMode === 'add' ? t('wallet.topup.amount') : t('wallet.topup.actual')}>
             <span className="contact-field">
-              <MoneyInput
-                ccy={m.currency}
-                className="num"
-                autoFocus
-                value={draft}
-                onChange={(e) => setVal((e.target as HTMLInputElement).value)}
-                placeholder="0.00"
-              />
-              <CurrencyTag code={m.currency} />
+              {points ? (
+                <input
+                  className="num"
+                  aria-label={points.unit}
+                  inputMode="decimal"
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => setVal(e.target.value)}
+                  placeholder="0"
+                />
+              ) : (
+                <MoneyInput
+                  ccy={m.currency}
+                  className="num"
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => setVal((e.target as HTMLInputElement).value)}
+                  placeholder="0.00"
+                />
+              )}
+              {points ? <span>{points.unit}</span> : <CurrencyTag code={m.currency} />}
             </span>
           </Cell>
           <Cell label={t('wallet.topup.estimate')}>{money(current, m.currency)}</Cell>
           <Cell label={t('wallet.topup.after')}>
-            <b style={{ color: 'var(--label)' }}>{money(next, m.currency)}</b>
+            <b style={{ color: 'var(--label)' }}>
+              {formatMethodAmount(saved, m)}
+              {m.points && <small> / {money(saved, m.currency)}</small>}
+            </b>
           </Cell>
           <Cell label={t('wallet.editor.expires')}>
             <DatePicker value={expires} onChange={setExpires} clearable />
@@ -732,7 +837,8 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
 
 /** 删除一张仍被引用的卡：引用迁到另一张卡，或清空（与 MCP 删卡同一套处理，见 deleteMethodData） */
 function MethodDeleteSheet({ m, state, onClose, onDeleted }: { m: PaymentMethod; state: AppState; onClose: () => void; onDeleted: () => void }) {
-  const others = state.methods.filter((x) => x.id !== m.id);
+  const bound = state.methods.filter((x) => x.fallbackMethodId === m.id);
+  const others = state.methods.filter((x) => x.id !== m.id && (!bound.length || !x.fallbackMethodId || (bound.length === 1 && x.id === bound[0].id)));
   const refs = methodReferences(state, m.id);
   // 与卡片「关联订阅」同一口径：当前方案用它的；只在历史阶段或单笔扣款里用过的另算
   const all = new Set(refs.flatMap((r) => ('subscription' in r ? [r.subscription] : [])));
@@ -745,6 +851,7 @@ function MethodDeleteSheet({ m, state, onClose, onDeleted }: { m: PaymentMethod;
     subs ? t('wallet.delete.usedBy', { count: subs }) : '',
     past ? t('wallet.delete.usedInHistory', { count: past }) : '',
     isDefault ? t('wallet.delete.isDefault') : '',
+    bound.length ? [t('wallet.chain.bound'), bound.map((x) => x.name).join(', ')].join(' / ') : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -809,6 +916,8 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
   const [logoBusy, setLogoBusy] = useState(false);
   const up = (p: Partial<PaymentMethod>) => setF((prev) => ({ ...prev, ...p }));
   const balanceKind = BALANCE_KINDS.includes(f.kind);
+  const targets = state.methods.filter((x) => x.id !== m.id && !x.fallbackMethodId);
+  const patchFee = (p: PaymentMethod['fee']) => up({ fee: { ...f.fee, ...p } });
   const day = today();
   const recalibrated = f.balanceAsOf === day && (f.balance !== m.balance || m.balanceAsOf !== day);
   const balanceFoot =
@@ -848,7 +957,12 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           </button>
           <button
             className="btn primary"
-            disabled={!f.name.trim() || logoBusy}
+            disabled={
+              !f.name.trim() ||
+              logoBusy ||
+              !!(f.points && (!f.points.unit.trim() || !(f.points.rate > 0))) ||
+              !!(f.fee && ((f.fee.fixed ?? 0) < 0 || (f.fee.percent ?? 0) < 0 || (f.fee.percent ?? 0) > 100))
+            }
             onClick={() =>
               run(async () => {
                 const edited = { ...f, name: f.name.trim() };
@@ -969,6 +1083,58 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           <Cell label={t('wallet.editor.cashback')}>
             <NumInput className="num" value={f.cashback} placeholder={t('wallet.editor.cashbackPh')} onValue={(n) => up({ cashback: n || undefined })} />
           </Cell>
+        </Group>
+        <Group>
+          {targets.length > 0 && !state.methods.some((x) => x.fallbackMethodId === m.id) && (
+            <Cell label={t('wallet.chain.fallback')}>
+              <Picker
+                ariaLabel={t('wallet.chain.fallback')}
+                value={f.fallbackMethodId ?? ''}
+                onChange={(id) => up({ fallbackMethodId: id || undefined })}
+                options={[
+                  { value: '', label: t('wallet.sheet.none') },
+                  ...targets.map((x) => ({ value: x.id, label: x.name, hint: x.last4 ?? x.currency, icon: <MethodMark m={x} size={20} /> })),
+                ]}
+              />
+            </Cell>
+          )}
+          <Cell label={t('wallet.chain.fee')}>
+            <Toggle checked={!!f.fee} label={t('wallet.chain.fee')} onChange={(v) => up({ fee: v ? {} : undefined })} />
+          </Cell>
+          {f.fee && (
+            <>
+              <Cell label={t('wallet.chain.percent')}>
+                <span className="contact-field">
+                  <NumInput className="num" value={f.fee.percent} onValue={(percent) => patchFee({ percent })} placeholder="0" />%
+                </span>
+              </Cell>
+              <Cell label={t('wallet.chain.fixed')}>
+                <span className="contact-field">
+                  <NumInput className="num" ccy={f.fee.currency ?? f.currency} value={f.fee.fixed} onValue={(fixed) => patchFee({ fixed })} placeholder="0" />
+                  <CurrencySelect value={f.fee.currency ?? f.currency} onChange={(currency) => patchFee({ currency })} />
+                </span>
+              </Cell>
+              <Cell label={t('wallet.chain.foreign')}>
+                <Toggle checked={!!f.fee.foreignOnly} label={t('wallet.chain.foreign')} onChange={(foreignOnly) => patchFee({ foreignOnly })} />
+              </Cell>
+            </>
+          )}
+          <Cell label={t('wallet.chain.points')}>
+            <Toggle checked={!!f.points} label={t('wallet.chain.points')} onChange={(v) => up({ points: v ? { unit: '', rate: 1 } : undefined })} />
+          </Cell>
+          {f.points && (
+            <>
+              <Cell label={t('wallet.chain.unit')}>
+                <input maxLength={16} value={f.points.unit} onChange={(e) => up({ points: { ...f.points!, unit: val(e) } })} />
+              </Cell>
+              <Cell label={'1 ' + f.currency + ' ='}>
+                <span className="contact-field">
+                  <NumInput className="num" value={f.points.rate || undefined} onValue={(rate) => up({ points: { ...f.points!, rate: rate ?? 0 } })} />
+                  {f.points.unit}
+                </span>
+              </Cell>
+            </>
+          )}
         </Group>
         {balanceKind && (
           <Group title={t('wallet.editor.balanceGroup')} foot={balanceFoot}>

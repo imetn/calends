@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
-import { FALLBACK_FX, runwayFor, liveExpiry } from './billing.ts';
+import { formatMethodAmount } from './format.ts';
+import { FALLBACK_FX, runwayFor, liveExpiry, toPoints, fromPoints } from './billing.ts';
 import { transformSync } from 'oxc-transform-react';
 import { extractUiFunction } from '../scripts/ui-test-source.ts';
 import * as React from 'react';
@@ -258,6 +259,9 @@ function walletSheet(h: ReturnType<typeof harness>, m: AppState['methods'][numbe
     withoutTopUp,
     runwayFor,
     liveExpiry,
+    formatMethodAmount,
+    toPoints,
+    fromPoints,
     run: (fn: () => Promise<void>) => fn(),
     t: String,
     money: String,
@@ -473,4 +477,38 @@ test('two removals from one open sheet preserve concurrent changes and consume o
   assert.throws(() => withoutTopUp(h.state.methods[0], a));
   assert.throws(() => withoutTopUp(undefined, b));
   assert.deepEqual(withoutTopUp({ ...m, topUps: [a, a] }, a).topUps, [a]);
+});
+
+test('points input round-trips through wallet controls and Worker in fiat, stale ratios discard drafts', async () => {
+  const api = await workerApi();
+  const m = { id: 'pt', kind: 'prepaid', name: 'Wallet', currency: 'USD', points: { unit: 'pt', rate: 100 }, balance: 10, balanceAsOf: '2026-01-01' } as const;
+  await api('/api/methods/pt', { method: 'PUT', body: JSON.stringify(m) });
+  for (const mode of ['add', 'set']) {
+    const h = harness([]);
+    h.state = await api('/api/state');
+    const render = walletSheet(h, m, '2026-01-06');
+    const field = () => render().find((x) => x.props.autoFocus)!.props;
+    const seg = (i: number) => render().filter((x) => x.type === 'Seg')[i].props;
+    seg(0).onChange(mode);
+    field().onChange({ target: { value: '5000' } });
+    seg(1).onChange('fiat');
+    assert.equal(field().value, '50');
+    seg(1).onChange('points');
+    assert.equal(field().value, '5000');
+    if (mode === 'add')
+      render()
+        .find((x) => x.type === 'MoneyInput')!
+        .props.onChange({ target: { value: '45' } });
+    await render()
+      .find((x) => x.props.children === 'wallet.topup.save')!
+      .props.onClick();
+    const [{ path, method, body }] = h.sent;
+    await api(path, { method, body: JSON.stringify(body) });
+    const saved = (await api('/api/state')).methods.find((x) => x.id === m.id);
+    assert.equal(saved.balance, mode === 'add' ? 60 : 50);
+    assert.equal(saved.topUps[0].amount, 50);
+    assert.equal(saved.topUps[0].cost, 45);
+    h.state = { ...h.state, methods: [{ ...m, points: { ...m.points, rate: 20 } }] };
+    assert.equal(field().value, '');
+  }
 });

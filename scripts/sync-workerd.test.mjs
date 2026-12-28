@@ -543,3 +543,60 @@ test('D1 upgrades the draft receipt table before pruning can use rowid', async (
     checkpoint_json: '{}',
   });
 });
+
+test('wallet channels via HTTP: previews leave actual payment fields alone, migration updates the channel', async () => {
+  await resetLedger(mfB);
+  const token = await mcpToken(mfB);
+  const tool = async (name, args) => {
+    const r = await call(mfB, '/mcp', { method: 'POST', token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } });
+    assert.equal(r.status, 200);
+    assert.ok(r.body.result?.structuredContent, JSON.stringify(r.body));
+    return r.body.result.structuredContent;
+  };
+  const update = (args) => tool('update_payment_method', args);
+  const create = (id, set) => update({ action: 'create', id, set: { name: id, kind: 'prepaid', currency: 'USD', ...set } });
+  await create('base', { fee: { fixed: 0.5, percent: 2 }, balance: 10 });
+  await create('channel', { points: { unit: 'pt', rate: 100 }, balance: 5 });
+  await update({ method: 'channel', fallback_method: 'base' });
+  const date = today();
+  await tool('create_subscription', {
+    id: 'svc',
+    name: 'Fictional plan',
+    price: 12,
+    currency: 'USD',
+    cycle: { unit: 'month' },
+    start: date,
+    method: 'channel',
+    force: true,
+  });
+  const list = async () => (await tool('list_payment_methods', {})).items;
+  const items = await list();
+  const m = items.find((x) => x.id === 'channel');
+  assert.equal(m.fallback_method_id, 'base');
+  assert.equal(m.points_balance, 500);
+  assert.equal(m.runway.fallback_switch.method_id, 'base');
+  const b = items.find((x) => x.id === 'base');
+  assert.equal(b.bound_methods[0].id, 'channel');
+  assert.equal(b.indirect_subscriptions[0].id, 'svc');
+  const record = { subscription: 'svc', date, amount: 12 };
+  const preview = await tool('record_payment', { ...record, dry_run: true });
+  assert.deepEqual(preview.suggested_funding, [
+    { method: 'channel', amount: 5 },
+    { method: 'base', amount: 7 },
+  ]);
+  assert.equal(preview.estimated_settled.amount, 7.64);
+  const payments = async () => (await call(mfB, '/api/state')).body.subscriptions[0].payments ?? [];
+  assert.deepEqual(await payments(), []);
+  const result = await tool('record_payment', record);
+  assert.deepEqual(result.estimated_settled, preview.estimated_settled);
+  const [saved] = await payments();
+  assert.equal(saved.amount, 12);
+  assert.ok(!saved.settled && !saved.funding);
+  await create('new', {});
+  await update({ action: 'delete', method: 'base', migrate_to: 'new' });
+  assert.equal((await list()).find((x) => x.id === 'channel').fallback_method_id, 'new');
+  const removed = await call(mfB, '/api/methods/new?clear=1', { method: 'DELETE' });
+  assert.equal(removed.status, 200);
+  assert.equal((await list()).find((x) => x.id === 'channel').fallback_method_id, null);
+  await update({ method: 'channel', fallback_method: '', set: { fee: { fixed: 1 } } });
+});

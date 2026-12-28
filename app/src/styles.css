@@ -1385,6 +1385,48 @@ div.cell:not(:has(input, textarea, select, button, .toggle, .seg, .stepper, .ico
   gap: 10px;
   font-size: clamp(11px, 4.2cqw, 12.5px);
 }
+.paycard .pc-open,
+.pc-fallback {
+  border: 0;
+  padding: 0;
+}
+.paycard .pc-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  cursor: inherit;
+}
+.pc-open:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.pc-fallback {
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pc-foot > :first-child:has(.pc-points) {
+  min-width: 0;
+  max-width: 62%;
+}
+.pc-points {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .pc-foot .o {
   opacity: 0.85;
 }

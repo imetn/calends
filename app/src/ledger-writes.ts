@@ -205,14 +205,23 @@ export function createLedgerWrites(
    * into 为另一张卡的 id 时迁过去，null 清空引用；有引用时必须二选一，否则服务端拒绝。
    */
   async function deleteMethod(id: string, into?: string | null) {
+    let migrated: PaymentMethod[] = [];
     const query = into ? `?into=${encodeURIComponent(into)}` : into === null ? '?clear=1' : '';
     await write(
       (s) => {
         const d = deleteMethodData(s, id, into);
-        return withSubs({ ...s, methods: s.methods.filter((x) => x.id !== id), settings: d.settings }, d.subscriptions);
+        migrated = d.methods;
+        return withSubs(
+          { ...s, methods: s.methods.filter((x) => x.id !== id).map((m) => d.methods.find((x) => x.id === m.id) ?? m), settings: d.settings },
+          d.subscriptions,
+        );
       },
-      () => api<{ subscriptions: Subscription[] }>(`/api/methods/${id}${query}`, { method: 'DELETE' }),
-      (s, r) => withSubs(s, r.subscriptions),
+      () => api<{ subscriptions: Subscription[]; methods: PaymentMethod[] }>(`/api/methods/${id}${query}`, { method: 'DELETE' }),
+      (s, r) =>
+        withSubs(
+          { ...s, methods: s.methods.map((m) => (migrated.includes(m) || m.fallbackMethodId === id ? (r.methods?.find((x) => x.id === m.id) ?? m) : m)) },
+          r.subscriptions,
+        ),
     );
   }
 

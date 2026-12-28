@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "예비 결제 수단",
+    "fee": "수수료",
+    "percent": "수수료율",
+    "fixed": "고정 수수료",
+    "foreign": "외화만",
+    "points": "포인트",
+    "unit": "단위",
+    "bound": "연결된 계정",
+    "indirect": "간접 구독",
+    "switch": "{date}부터 {name} 결제, 전환 전 잔액 {amount}",
+    "estimate": "예상 결제액"
+  },
   "title": "지갑",
   "sub": {
     "other": "결제 수단 {count}개"

@@ -1,7 +1,7 @@
 // App 同步协议的操作集（docs/sync-api.md「操作」）：在 BatchStore 的内存快照上执行一个操作。
 // 意图操作直接调现有 MCP 写工具（同一校验与账务口径）；同 id 新建、期望值、补丁原值、按内容定位这些同步专有的前置检查在本层做，
 // 不改工具行为，MCP 与网页不受影响。返回 ok 或拒绝码；非业务异常（引擎缺陷）按 invalid / engine_error 拒绝并告警。
-import { verifyCredit, legacyCredit, liftMethodCascade } from '../shared/ledger-kernel.ts';
+import { verifyCredit, legacyCredit, hiddenFallbackReference, liftMethodCascade } from '../shared/ledger-kernel.ts';
 import { applyReceipts, executeCommand, reconcileCredits } from './method-commands.ts';
 import {
   SCHEMA_FIELDS,
@@ -165,6 +165,7 @@ export function requiredExpect(name: string, a: Record<string, unknown>): string
     case 'update_payment_method': {
       if (action === 'create' || action === 'delete') return undefined;
       const keys = set.filter((k) => k !== 'balance' && k !== 'balanceAsOf');
+      if ('fallback_method' in a) keys.push('fallbackMethodId');
       if (typeof a.name === 'string') keys.push('name');
       if (typeof a.region === 'string') keys.push('region');
       if (a.balance !== undefined || set.includes('balance') || set.includes('balanceAsOf')) keys.push('balance', 'balanceAsOf');
@@ -200,7 +201,22 @@ export const OP_VERSIONS: Record<string, [number, number]> = Object.fromEntries(
  */
 const NULLABLE = {
   sub: ['icon', 'url', 'manageUrl', 'methodId', 'region', 'remindDays', 'account', 'notes', 'expires', 'trialEnd', 'chargeLeadDays', 'cancelLeadDays'],
-  method: ['color', 'region', 'notes', 'lowRunwayDays', 'brand', 'logo', 'bank', 'network', 'phone', 'url', 'balanceExpires'],
+  method: [
+    'color',
+    'region',
+    'notes',
+    'lowRunwayDays',
+    'brand',
+    'logo',
+    'bank',
+    'network',
+    'phone',
+    'url',
+    'balanceExpires',
+    'fallbackMethodId',
+    'fee',
+    'points',
+  ],
 } as const;
 
 /** 没有存值时的等效值：续费提前天数缺省即 0（billing.ts 的 ?? 0），补丁比较与清空都按它 */
@@ -511,6 +527,10 @@ export class SyncExec {
       const targetKey = effectiveTarget(base, op, this.store);
       const protocol = this.projection.capabilities.protocol;
       const a = op.args;
+      if (base === 'update_payment_method' || (base === 'patch' && targetKey?.startsWith('method/'))) {
+        const fields = base === 'patch' ? op.fields : { ...(a?.set as object), ...('fallback_method' in (a ?? {}) ? { fallbackMethodId: true } : {}) };
+        if (!liftWrite('method/', undefined, fields, this.projection).ok) return lossy();
+      }
       const legacyReplace =
         base === 'replace' &&
         op.doc != null &&
@@ -676,11 +696,18 @@ export class SyncExec {
         const set = (a.set ?? {}) as Partial<PaymentMethod>;
         if (!set.name || !set.kind || !set.currency) return reject('invalid', 'set.name/kind/currency');
         const fields = { name: typeof a.name === 'string' ? a.name : set.name, kind: set.kind, currency: set.currency };
-        validateMethod(await this.store.loadState(), { id: a.id, ...fields });
+        const st = await this.store.loadState();
+        const proposed = { ...set, id: a.id, ...fields };
+        if ('fallback_method' in a) proposed.fallbackMethodId = methodRef(st, a.fallback_method);
+        for (const field of ['fee', 'points', 'fallbackMethodId'] as const) if (proposed[field] === null) delete proposed[field];
+        validateMethod(st, proposed);
         const balance = a.balance !== undefined ? (a.balance as number) : 'balance' in set ? (set.balance ?? null) : undefined;
         // A nested empty region can be stored literally. Compare both forms as cleared without rewriting the card.
         return sameOrConflict(cur.region === '' ? { ...cur, region: null } : cur, {
           ...fields,
+          fallbackMethodId: 'fallback_method' in a || 'fallbackMethodId' in set ? (proposed.fallbackMethodId ?? null) : undefined,
+          points: 'points' in set ? (proposed.points ?? null) : undefined,
+          fee: 'fee' in set ? (proposed.fee ?? null) : undefined,
           region: typeof a.region === 'string' ? a.region || null : 'region' in set ? set.region || null : undefined,
           balance,
           balanceAsOf: balance === undefined ? undefined : balance === null ? null : typeof set.balanceAsOf === 'string' ? set.balanceAsOf : today,
@@ -1028,10 +1055,11 @@ export class SyncExec {
   }
 
   private async deleteCard(st: AppState, id: string, into?: string | null): Promise<OpResult> {
+    if (hiddenFallbackReference(st, id, this.projection)) return lossy();
     const result = deleteMethodData(st, id, into);
     const subscriptions = liftMethodCascade(st, id, result.subscriptions, this.projection);
     if (!subscriptions) return lossy();
-    await this.store.saveLedgerEdit({ settings: result.settings, subscriptions }, [id]);
+    await this.store.saveLedgerEdit({ settings: result.settings, subscriptions, methods: result.methods }, [id]);
     return OK;
   }
 
@@ -1124,6 +1152,8 @@ export class SyncExec {
       ledgerHasUnsupportedFields({ subscriptions: subs, methods }, this.projection)
     )
       return reject('invalid', encodeRejectReason('ledger_requires_newer_client'));
+    if (new Set(methods.map((m) => m.id)).size !== methods.length) return reject('invalid', 'duplicate method');
+    for (const m of methods) if (m.fee !== undefined || m.points !== undefined || m.fallbackMethodId !== undefined) validateMethod({ ...st, methods }, m);
     // 设备副本一条订阅都没有、服务器却有：多半是设备读取失败或误操作，拒绝整本替换，不让服务器账本被清空
     if (!subs.length && this.store.ids('subscriptions').length) return reject('invalid', 'import_ledger: device copy has no subscriptions');
     const priv = Object.fromEntries(Object.entries(this.settings()).filter(([f]) => !isSyncedSetting(f)));

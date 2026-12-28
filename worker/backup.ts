@@ -1,3 +1,4 @@
+import { validateMethodOptions } from '../shared/ledger-edit.ts';
 import { validatePeopleAvatars } from '../shared/avatar.ts';
 // 完整备份与恢复：导出的文件导入到一个全新的部署后，账本与原来完全一致。
 // 包含：订阅、支付方式、人的名册、全部设置（含通知渠道、日历订阅令牌、分类表）、当前汇率、历史汇率。
@@ -139,6 +140,11 @@ export async function restoreAll(
   pluginsRestored?: number;
   pluginsMissingAssets?: number;
 }> {
+  if (b.methods.some((m) => m.fallbackMethodId !== undefined || m.fee !== undefined || m.points !== undefined)) {
+    if (new Set(b.methods.map((m) => m.id)).size !== b.methods.length) throw new Error(t('server.invalidMethod'));
+    const fx = b.fx?.rates ? b.fx : await getFx(env);
+    for (const m of b.methods) validateMethodOptions({ methods: b.methods, fx }, m);
+  }
   const files = backupFileRows(b.files, b.subscriptions);
   // 插件段：整体替换已装插件与插件数据；旧备份（v4）没有插件段时清空全部插件数据，恢复后与备份一致。
   // 从没装过插件的库恢复不带插件的备份时不建插件表；恢复期间恰好有首次安装时重新准备一次

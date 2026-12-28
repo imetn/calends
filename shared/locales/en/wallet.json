@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Fallback method",
+    "fee": "Fee",
+    "percent": "Percentage",
+    "fixed": "Fixed fee",
+    "foreign": "Foreign currencies only",
+    "points": "Points",
+    "unit": "Unit",
+    "bound": "Linked accounts",
+    "indirect": "Indirect subscriptions",
+    "switch": "{date} -> {name} with {amount} left",
+    "estimate": "Estimated charge"
+  },
   "title": "Wallet",
   "sub": { "one": "{count} payment method", "other": "{count} payment methods" },
   "subDrag": { "one": "{count} payment method\nDrag cards to reorder", "other": "{count} payment methods\nDrag cards to reorder" },

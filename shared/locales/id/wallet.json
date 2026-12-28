@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Pembayaran cadangan",
+    "fee": "Biaya",
+    "percent": "Persentase",
+    "fixed": "Biaya tetap",
+    "foreign": "Hanya mata uang asing",
+    "points": "Poin",
+    "unit": "Satuan",
+    "bound": "Akun tertaut",
+    "indirect": "Langganan tidak langsung",
+    "switch": "Mulai {date} dibayar melalui {name} dengan sisa saldo {amount}",
+    "estimate": "Estimasi tagihan"
+  },
   "title": "Dompet",
   "sub": { "other": "{count} metode pembayaran" },
   "subDrag": { "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan" },

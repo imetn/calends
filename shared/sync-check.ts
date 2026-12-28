@@ -80,6 +80,9 @@ export const PATCH_FIELDS = {
     phone: 'phone',
     url: 'url',
     balanceExpires: 'balanceExpires',
+    fallbackMethodId: 'fallbackMethodId',
+    fee: 'fee',
+    points: 'points',
   },
 } as const satisfies Record<string, Record<string, string>>;
 
@@ -140,7 +143,7 @@ export interface FeatureRequirement {
 }
 export const EMPTY_CAPABILITIES: LedgerCapabilities = { schema: [], compute: [], protocol: [], presentation: [] };
 export const SERVER_CAPABILITIES: LedgerCapabilities = {
-  schema: [],
+  schema: ['method.fallback.v1', 'method.fee.v1', 'method.points.v1'],
   compute: ['balance.book.v1', 'funding.resolve.v1'],
   protocol: ['projection.v1', 'method.topUp.v1', 'method.calibration.v1', 'method.delete.v1', 'tx.atomic.v1'],
   presentation: [],
@@ -243,7 +246,7 @@ export function unboundMethodsBetween(
 }
 
 export function methodReferencesBasis(st: AppState, methodId: string) {
-  const refs: unknown[] = [];
+  const refs: unknown[] = st.methods.filter((m) => m.fallbackMethodId === methodId).map((m) => ({ via: m.id }));
   for (const sub of st.subscriptions) {
     for (const phase of [sub, ...(sub.phases ?? [])]) {
       const ref = { sub: sub.id, phase: phase === sub ? null : phase.start };
@@ -276,12 +279,12 @@ export function balanceBasis(st: AppState, methodId: string, throughDay: string)
   const method = st.methods.find((m) => m.id === methodId);
   const rows: unknown[] = [];
   if (method && method.balance != null) {
-    const { charges, proxyCharges } = walletCashRows(method, st, throughDay);
-    for (const { c, share } of charges) {
+    const { charges } = walletCashRows(method, st, throughDay);
+    for (const { c, share, partial } of charges) {
       if (c.date > throughDay) break;
-      const entry = proxyCharges.get(c.sub.id)?.get(c.date);
+      const entry = c.sub.proxy?.charged?.find((x) => x.charge === c.date);
       const proxy = !c.kind && entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : undefined;
-      const from = (proxy ?? c.settled)?.currency ?? c.currency;
+      const from = (c.settled ?? proxy)?.currency ?? c.currency;
       const date = c.paidOn ?? c.date;
       const rate = (currency: string) =>
         rateOn(c.projected ? undefined : st.fxHistory, currency, date) ?? { rate: st.fx.rates[currency] ?? null, date: st.fx.fetchedAt?.slice(0, 10) ?? null };
@@ -294,13 +297,21 @@ export function balanceBasis(st: AppState, methodId: string, throughDay: string)
         amount: c.amount,
         currency: c.currency,
         share,
+        ...(method.fee || method.fallbackMethodId || (c.sub.methodId !== method.id && !c.methodId && !c.funding) ? { via: c.sub.methodId, cost: partial } : {}),
         settled: c.settled,
         proxy,
         fx: from === method.currency ? null : [rate(from), rate(method.currency)],
       });
     }
   }
-  return { methodId, anchor: anchor(method), timezone: st.settings.timezone, throughDay, charges: ordered(rows) };
+  return {
+    methodId,
+    anchor: anchor(method),
+    ...(method?.fee || method?.fallbackMethodId ? { fee: method.fee, fallbackMethodId: method.fallbackMethodId } : {}),
+    timezone: st.settings.timezone,
+    throughDay,
+    charges: ordered(rows),
+  };
 }
 export const balanceBasisHash = (st: AppState, id: string, throughDay: string) => contentHash(balanceBasis(st, id, throughDay));
 

@@ -58,11 +58,16 @@ export const BASELINE_FIELDS = Object.freeze({
   MeterLink: frozen('subId meterId'),
   Reading: frozen('id date values note base'),
 });
-type Entity = keyof typeof BASELINE_FIELDS;
+export const SCHEMA_OBJECTS = Object.freeze({
+  MethodFee: frozen('percent fixed currency foreignOnly'),
+  MethodPoints: frozen('unit rate'),
+});
+const fieldsByEntity = { ...BASELINE_FIELDS, ...SCHEMA_OBJECTS };
+type Entity = keyof typeof fieldsByEntity;
 
 export function retainExtensions<T extends object>(entity: Entity, input: object, cleaned: T): T {
   for (const [key, value] of Object.entries(input)) {
-    if (!BASELINE_FIELDS[entity].includes(key)) Object.defineProperty(cleaned, key, { value, enumerable: true, writable: true, configurable: true });
+    if (!fieldsByEntity[entity].includes(key)) Object.defineProperty(cleaned, key, { value, enumerable: true, writable: true, configurable: true });
   }
   return cleaned;
 }
@@ -99,6 +104,7 @@ const collections: Nested = {
 };
 // Reading.values is a dynamic map of meter ids to numbers.
 const subObjects: Nested = {
+  PaymentMethod: { fee: 'MethodFee', points: 'MethodPoints' },
   Subscription: { ...phaseObjects, share: 'Share', proxy: 'Proxy' },
   Phase: phaseObjects,
   Payment: { settled: 'Settled' },
@@ -121,7 +127,11 @@ export interface FieldDescriptor {
   readonly financial?: boolean;
   readonly compute?: readonly string[];
 }
-export const SCHEMA_FIELDS: readonly FieldDescriptor[] = [];
+export const SCHEMA_FIELDS: readonly FieldDescriptor[] = [
+  { kind: 'method', capability: 'method.fallback.v1', field: 'fallbackMethodId', financial: true },
+  { kind: 'method', capability: 'method.fee.v1', field: 'fee', financial: true },
+  { kind: 'method', capability: 'method.points.v1', field: 'points', financial: true, dependsOn: ['currency'] },
+];
 export interface ProjectionContext {
   readonly view: SyncViewId;
   readonly capabilities: LedgerCapabilities;
@@ -156,7 +166,7 @@ function baseline(key: string, ctx: ProjectionContext) {
   const gated = hidden(key, ctx);
   const visible = (path: string | undefined, field: string) => !gated.some((d) => d.collection === path && d.field === field);
   const known = (entity: Entity, path: string | undefined, field: string) =>
-    BASELINE_FIELDS[entity].includes(field) || policy.some((d) => d.collection === path && d.field === field);
+    fieldsByEntity[entity].includes(field) || policy.some((d) => d.collection === path && d.field === field);
   const childPath = (path: string | undefined, field: string) => (path ? path + '.' + field : field);
 
   function unsupportedValues(doc: Doc) {
@@ -192,6 +202,7 @@ function baseline(key: string, ctx: ProjectionContext) {
     }
     for (const [k, child] of Object.entries(subObjects[entity] ?? {})) {
       const nested = childPath(path, k);
+      if (!visible(path, k)) continue;
       const from = old[k],
         to = next[k];
       if (record(from) && unknown(from, child, nested, true) && (!record(to) || !preserve(from, to, child, nested))) return false;
@@ -205,7 +216,7 @@ function baseline(key: string, ctx: ProjectionContext) {
       const unmatched = new Set(rows);
       // Payment.methodId is optional attribution. Only a FundingPart is identified by its card.
       const identity = ['id', 'charge', 'from', 'start', 'methodId', 'date'].find(
-        (field) => (field !== 'methodId' || child === 'FundingPart') && BASELINE_FIELDS[child].includes(field) && visible(nested, field),
+        (field) => (field !== 'methodId' || child === 'FundingPart') && fieldsByEntity[child].includes(field) && visible(nested, field),
       );
       const fingerprints = [canonicalJson, (r: Doc) => canonicalJson(visibleKeys(r, child, nested)), (r: Doc) => (identity ? r[identity] : undefined)];
       for (const fingerprint of fingerprints) {

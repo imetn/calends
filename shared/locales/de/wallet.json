@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Ersatzmethode",
+    "fee": "Gebühr",
+    "percent": "Prozentsatz",
+    "fixed": "Festbetrag",
+    "foreign": "Nur Fremdwährungen",
+    "points": "Punkte",
+    "unit": "Einheit",
+    "bound": "Verknüpfte Konten",
+    "indirect": "Indirekte Abos",
+    "switch": "Ab {date} zahlt {name}. Restguthaben {amount}",
+    "estimate": "Geschätzte Abbuchung"
+  },
   "title": "Wallet",
   "sub": {
     "one": "{count} Zahlungsmethode",

@@ -1,3 +1,4 @@
+import { paymentEstimate } from '../../shared/funding-resolve.ts';
 import { retainExtensions } from '../../shared/sync-projection.ts';
 import {
   preserveRenewalHistory,
@@ -1182,7 +1183,7 @@ export const set_status: Tool = {
 export const record_payment: Tool = {
   name: 'record_payment',
   description:
-    "Record or replace an actual charge (replace={date,index}, same-day zero-based index; phase selects overlapping history), refund (positive amount — stored negative; total refunds cannot exceed the current period paid amount), adjustment or failed charge for a subscription, in the subscription’s currency. For active manual-renewal subscriptions, use change_plan with action=renew to record a renewal and extend its expiry date (use kind refund/adjust/failed here for non-renewal entries). Optional currency must equal the selected phase currency for every kind (charge, refund, adjust, failed); a different card currency belongs in settled. settled = what the card was actually charged in another currency (e.g. TRY subscription billed in USD). method = payment method (id or name) used for this one charge when it differs from the phase’s method; null clears it; omitted keeps a replaced charge’s own method. funding = one order paid from several sources (amounts in the subscription currency summing to amount, e.g. 178.80 = PayPal 168.05 + Balance 10.75); wallet balances are reduced by each part. funding and method are exclusive; null clears a split; omitted keeps a replaced charge’s split. periods = bill dates this charge settles, only for subscriptions with settlement 'separate' (one payment may settle several bills, a bill may take several payments); omitted pays the oldest unpaid bills first; null clears; omitted keeps a replaced charge’s periods. When the user pays several bills late in one payment, or pays future bills ahead, on a subscription without settlement 'separate', first switch it with update_subscription set.settlement='separate' (settledBefore = the first unpaid bill), then record the payment with periods; do not delete or rewrite inferred charges to fake the timing. Rejects same-day same-amount duplicates unless allow_duplicate. For a new payment amount is required. For replace send only fields to change. Omitted date, amount, kind, note and settled stay unchanged. Set note or settled to null to clear.",
+    "Record or replace an actual charge (replace={date,index}, same-day zero-based index; phase selects overlapping history), refund (positive amount — stored negative; total refunds cannot exceed the current period paid amount), adjustment or failed charge for a subscription, in the subscription’s currency. For active manual-renewal subscriptions, use change_plan with action=renew to record a renewal and extend its expiry date (use kind refund/adjust/failed here for non-renewal entries). Optional currency must equal the selected phase currency for every kind (charge, refund, adjust, failed); a different card currency belongs in settled. settled = what the card was actually charged in another currency (e.g. TRY subscription billed in USD). method = payment method (id or name) used for this one charge when it differs from the phase’s method; null clears it; omitted keeps a replaced charge’s own method. funding = one order paid from several sources (amounts in the subscription currency summing to amount, e.g. 178.80 = card 168.05 + balance 10.75); wallet balances are reduced by each part. funding and method are exclusive; null clears a split; omitted keeps a replaced charge’s split. periods = bill dates this charge settles, only for subscriptions with settlement 'separate' (one payment may settle several bills, a bill may take several payments); omitted pays the oldest unpaid bills first; null clears; omitted keeps a replaced charge’s periods. When the user pays several bills late in one payment, or pays future bills ahead, on a subscription without settlement 'separate', first switch it with update_subscription set.settlement='separate' (settledBefore = the first unpaid bill), then record the payment with periods; do not delete or rewrite inferred charges to fake the timing. Rejects same-day same-amount duplicates unless allow_duplicate. For a new payment amount is required. For replace send only fields to change. Omitted date, amount, kind, note and settled stay unchanged. Set note or settled to null to clear. estimated_settled and suggested_funding are previews only. A split estimate refers to the fallback card portion.",
   write: true,
   inputSchema: obj(
     {
@@ -1270,7 +1271,20 @@ export const record_payment: Tool = {
       ...(a.funding != null ? { methodId: undefined } : {}),
       ...(a.periods !== undefined ? { periods: a.periods === null ? undefined : (a.periods as unknown[]).map((x, i) => date(x, `periods[${i}]`)) } : {}),
     };
+    const methodId = ('methodId' in pay ? pay.methodId : previous?.methodId) ?? targetPhase?.methodId;
+    const method = st.methods.find((x) => x.id === methodId);
+    const split = 'funding' in pay ? pay.funding : previous?.funding;
+    const preview =
+      method &&
+      (a.dry_run || method.fee || method.fallbackMethodId) &&
+      !pay.settled &&
+      !split?.length &&
+      kind !== 'failed' &&
+      !s.proxy?.charged?.some((x) => x.charge === d && x.amount != null)
+        ? paymentEstimate(st, method, amount, pay.currency ?? targetPhase?.currency ?? s.currency, d, today, s.id)
+        : {};
     return {
+      ...preview,
       ...(await commit(ctx, st, today, savePayment(s, today, pay, replace, phase, st.subscriptions), a.dry_run, ['payment'])),
       payment: { ...pay, currency: pay.currency ?? targetPhase?.currency },
     };

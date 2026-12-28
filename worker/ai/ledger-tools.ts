@@ -39,12 +39,13 @@ export const paymentMethodTool: Tool = {
   write: true,
   destructive: true,
   description:
-    'Create (action=create), update (default), or delete (action=delete) a payment method/wallet. set uses PaymentMethod fields: name, kind, currency, balance/balanceAsOf, balanceExpires (day the whole balance expires; later balance is forfeited; null clears), logo, notes, card details, order, etc. Create requires name/kind/currency in set. Delete blocks ALL subscription/phase/default-method references unless migrate_to names an existing target; returns references and lost top-up history. top_up appends and recalibrates current balance; top_up_action=update|delete with zero-based top_up_index edits stored history only, preserving the calibrated balance unless balance/set.balance is explicitly supplied. Read stored records and indices with list_payment_methods. Currency edits relabel the wallet, never convert historical amounts. Preview first.',
+    'Create (action=create), update (default), or delete (action=delete) a payment method/wallet. set uses PaymentMethod fields: name, kind, currency, balance/balanceAsOf, balanceExpires (day the whole balance expires; later balance is forfeited; null clears), logo, notes, card details, order, etc. Create requires name/kind/currency in set. Use fallback_method (id or name, null or empty to clear) or set.fallbackMethodId for one fallback hop. set.fee predicts percent and fixed charges in fee.currency (default wallet currency), optionally foreignOnly. set.points.rate is units per fiat unit. Balance and credits always use fiat. Delete blocks ALL channel/subscription/phase/default-method references unless migrate_to names an existing target; returns references and lost top-up history. top_up appends and recalibrates current balance; top_up_action=update|delete with zero-based top_up_index edits stored history only, preserving the calibrated balance unless balance/set.balance is explicitly supplied. Read stored records and indices with list_payment_methods. Currency edits relabel the wallet, never convert historical amounts. Preview first.',
   inputSchema: obj({
     action: action(['create', 'update', 'delete']),
     id: { ...text, description: 'Stable new id when confirming a create draft.' },
     method: text,
     migrate_to: text,
+    fallback_method: nullable(text),
     set: METHOD_FIELDS,
     balance: { type: 'number' },
     name: text,
@@ -74,7 +75,7 @@ export const paymentMethodTool: Tool = {
       return save(
         ctx,
         st,
-        { settings: result.settings, subscriptions, methods: [] },
+        { settings: result.settings, subscriptions, methods: result.methods },
         [id],
         { before: old, after: null, references: result.references, removed_top_ups: old?.topUps ?? [], migrate_to: into ?? null },
         a.dry_run,
@@ -83,6 +84,11 @@ export const paymentMethodTool: Tool = {
     const set = body(a.set);
     if (creating && (!set.name || !set.kind || !set.currency)) throw new Error(t('mcp.error.invalidInput', { field: 'set.name/kind/currency' }));
     let next = applyFields(old ?? { id }, set) as PaymentMethod;
+    if ('fallback_method' in a) {
+      if ('fallbackMethodId' in set) throw new Error(t('mcp.error.invalidInput', { field: 'fallback_method' }));
+      if (a.fallback_method == null || a.fallback_method === '') delete next.fallbackMethodId;
+      else next.fallbackMethodId = methodRef(st, a.fallback_method);
+    }
     if (typeof a.name === 'string') next.name = a.name;
     if (typeof a.region === 'string') next.region = a.region || undefined;
     const explicitBalance = !creating && (a.balance !== undefined || 'balance' in set);

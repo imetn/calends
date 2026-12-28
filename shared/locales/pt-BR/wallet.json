@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Pagamento alternativo",
+    "fee": "Taxa",
+    "percent": "Percentual",
+    "fixed": "Taxa fixa",
+    "foreign": "Só moedas estrangeiras",
+    "points": "Pontos",
+    "unit": "Unidade",
+    "bound": "Contas vinculadas",
+    "indirect": "Assinaturas indiretas",
+    "switch": "A partir de {date}, cobrança em {name}. Saldo anterior de {amount}",
+    "estimate": "Cobrança estimada"
+  },
   "title": "Carteira",
   "sub": { "one": "{count} forma de pagamento", "other": "{count} formas de pagamento" },
   "subDrag": {

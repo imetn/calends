@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Paiement de secours",
+    "fee": "Frais",
+    "percent": "Pourcentage",
+    "fixed": "Frais fixes",
+    "foreign": "Devises étrangères uniquement",
+    "points": "Points",
+    "unit": "Unité",
+    "bound": "Comptes liés",
+    "indirect": "Abonnements indirects",
+    "switch": "Dès le {date}, paiement via {name}. Solde avant bascule de {amount}",
+    "estimate": "Débit estimé"
+  },
   "title": "Portefeuille",
   "sub": {
     "one": "{count} moyen de paiement",

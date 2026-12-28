@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Yedek ödeme yöntemi",
+    "fee": "Komisyon",
+    "percent": "Yüzde",
+    "fixed": "Sabit ücret",
+    "foreign": "Yalnızca döviz",
+    "points": "Puan",
+    "unit": "Birim",
+    "bound": "Bağlı hesaplar",
+    "indirect": "Dolaylı abonelikler",
+    "switch": "{date} itibarıyla ödeme {name} üzerinden. Önceki bakiye {amount}",
+    "estimate": "Tahmini ödeme"
+  },
   "title": "Cüzdan",
   "sub": { "one": "{count} ödeme yöntemi", "other": "{count} ödeme yöntemi" },
   "subDrag": { "one": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin", "other": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin" },

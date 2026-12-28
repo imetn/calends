@@ -6,6 +6,9 @@ import { searchServices, serviceDisplayName } from '../../shared/service-catalog
 import { SERVICES, serviceCategory } from './tool-kit.ts';
 import {
   chargeMethodId,
+  walletWaterfall,
+  toPoints,
+  subscriptionsViaMethod,
   activePhases,
   addMonths,
   cashChargesBetween,
@@ -560,6 +563,7 @@ export const spending_stats: Tool = {
       g.count++;
       groups.set(key, g);
     };
+    const waterfall = by === 'method' ? walletWaterfall(st, today, to) : undefined;
     for (const c of chargesIn(st, from, to, today, scope)) {
       if (a.include_projected === false && c.projected) continue;
       if (ids && !ids.has(c.sub.id)) continue;
@@ -569,13 +573,14 @@ export const spending_stats: Tool = {
       const v = factor === 0 ? 0 : chargeBaseOrNaN(st, c, out) * factor;
       const ccy = chargeCcy(c);
       if (by === 'method') {
-        for (const x of resolveChargeFunding(st, c, { currency: out, scope: scope === 'mine' ? 'mine' : 'gross' })) {
+        for (const x of resolveChargeFunding(st, c, { waterfall, currency: out, scope: scope === 'mine' ? 'mine' : 'gross' })) {
           const [key, label] = groupOf(
             by,
             c,
             sub,
             st.methods.find((y) => y.id === x.methodId),
           );
+          total += x.total.incomplete ? NaN : x.total.value;
           const original = x.settled ?? x;
           add(key, label, x.total.incomplete ? NaN : x.total.value, original.currency, original.amount, x.total);
         }
@@ -588,7 +593,7 @@ export const spending_stats: Tool = {
         );
         add(key, label, v, ccy, (c.settled && !c.projected ? c.settled.amount : c.amount) * factor);
       }
-      total += v;
+      if (by !== 'method') total += v;
     }
     let transferTotal = 0;
     if (a.include_transfers === true && scope !== 'proxy') {
@@ -690,7 +695,7 @@ export const get_trends: Tool = {
 export const list_payment_methods: Tool = {
   name: 'list_payment_methods',
   description:
-    'Payment methods (bank cards, App Store region balances, crypto cards, prepaid balances…) with current estimated balance, monthly drain, runway (how long the balance lasts, first shortfall) and a top-up suggestion.',
+    'Payment methods with current fiat and points balances, fee rules, fallback switch, bound channels, indirect subscriptions, monthly drain, first shortfall and a top-up suggestion.',
   inputSchema: obj({ topup_months: { type: 'integer', default: 6 } }),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
@@ -707,6 +712,12 @@ export const list_payment_methods: Tool = {
           kind: m.kind,
           currency: m.currency,
           region: m.region ?? null,
+          fallback_method_id: m.fallbackMethodId ?? null,
+          bound_methods: st.methods.filter((x) => x.fallbackMethodId === m.id).map(({ id, name }) => ({ id, name })),
+          indirect_subscriptions: subscriptionsViaMethod(st, m.id, today).map(({ id, name }) => ({ id, name })),
+          fee: m.fee ?? null,
+          points: m.points ?? null,
+          points_balance: m.points && r ? fin(toPoints(r.current, m.points)) : null,
           balance: r ? fin(r.current) : (m.balance ?? null),
           balance_as_of: m.balanceAsOf ?? null,
           balance_expires: m.balanceExpires ?? null,
@@ -724,6 +735,14 @@ export const list_payment_methods: Tool = {
                 monthly_drain: fin(r.monthlyDrain),
                 // 余额估算或月耗用到了折算不了的扣款：数字为 null，不当成 0
                 incomplete: !Number.isFinite(r.current) || !Number.isFinite(r.monthlyDrain) || ('incomplete' in r && !!r.incomplete),
+                fallback_switch: r.fallbackSwitch
+                  ? {
+                      method_id: r.fallbackSwitch.methodId,
+                      date: r.fallbackSwitch.date,
+                      before_switch: fin(r.fallbackSwitch.beforeSwitch),
+                      name: r.fallbackSwitch.charge.sub.name,
+                    }
+                  : null,
                 covered_charges: r.coveredCharges,
                 runs_out_on: r.runsOutOn ?? null,
                 shortfall: r.shortfall ? { date: r.shortfall.date, name: r.shortfall.sub.name, amount: fin(r.shortfall.amount) } : null,

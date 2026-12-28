@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "備用付款方式",
+    "fee": "手續費",
+    "percent": "費率",
+    "fixed": "固定費用",
+    "foreign": "僅限外幣",
+    "points": "虛擬點數",
+    "unit": "單位",
+    "bound": "關聯帳戶",
+    "indirect": "間接訂閱",
+    "switch": "{date} 起改由 {name} 付款，切換前餘額 {amount}",
+    "estimate": "預估扣款"
+  },
   "title": "錢包",
   "sub": "{count} 種付款方式",
   "subDrag": "{count} 種付款方式\n拖曳卡片調整順序",

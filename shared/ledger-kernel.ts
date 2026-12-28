@@ -75,11 +75,11 @@ export interface BalanceCheckpoint {
 const invalid = (reason: string): Failure => ({ ok: false, code: 'invalid', detail: encodeRejectReason(reason) });
 const conflict = (reason = 'balance_basis_changed'): Failure => ({ ok: false, code: 'expect_failed', detail: encodeRejectReason(reason) });
 const day = (x: unknown): x is string => typeof x === 'string' && validDay(x);
-const round = (x: number) => Math.round(x * 100) / 100;
+const creditAmount = (m: PaymentMethod, x: number) => (m.points ? x : Math.round(x * 100) / 100);
 
 export function creditedBalance(cur: PaymentMethod, st: AppState, date: string, amount: number) {
   const current = runwayFor(cur, st, date)?.current;
-  return current == null ? NaN : round(current + amount);
+  return current == null ? NaN : creditAmount(cur, current + amount);
 }
 
 export function verifyCredit(old: PaymentMethod, next: PaymentMethod, st: AppState, date: string): number | undefined {
@@ -216,7 +216,7 @@ export async function evaluateCreditReconciliation(before: AppState, after: AppS
     for (const { receipt, point } of chain.reverse()) {
       const snapshot = withAnchor(after, current, previousAnchor);
       const prior = snapshot.methods.find((x) => x.id === id)!;
-      const balance = prior.balance == null ? round(point.amount) : creditedBalance(prior, snapshot, point.effectiveDate, point.amount);
+      const balance = prior.balance == null ? creditAmount(prior, point.amount) : creditedBalance(prior, snapshot, point.effectiveDate, point.amount);
       if (!Number.isFinite(balance)) return conflict();
       const nextAnchor = { ...(receipt === head.receipt ? anchor(current) : point.nextAnchor), balance };
       const basisHash = await balanceBasisHash(snapshot, id, point.effectiveDate);
@@ -249,10 +249,14 @@ export async function prepareCommandReceipt(
   return { ok: true, receipt: { command_id: id, op_name: op.name, generation, payload_hash, checkpoint_json: null, applied_at: nowIso } };
 }
 
+export function hiddenFallbackReference(st: AppState, id: string, ctx: ProjectionContext) {
+  return !ctx.capabilities.schema.includes('method.fallback.v1') && st.methods.some((m) => m.fallbackMethodId === id);
+}
+
 // Clearing a split can also remove another card's share. Lift every changed subscription before committing any of them.
 export function liftMethodCascade(st: AppState, targetId: string, changed: Subscription[], ctx: ProjectionContext): Subscription[] | undefined {
   const methods = new Map(st.methods.map((m) => [m.id, m]));
-  if (!liftWrite('method/' + targetId, methods.get(targetId), null, ctx).ok) return;
+  if (hiddenFallbackReference(st, targetId, ctx) || !liftWrite('method/' + targetId, methods.get(targetId), null, ctx).ok) return;
   const subs = new Map(st.subscriptions.map((s) => [s.id, s]));
   const result: Subscription[] = [];
   for (const next of changed) {
@@ -301,6 +305,7 @@ export async function evaluateMethodCommand(
   if (op.name === 'delete_method@1') {
     const action = a.action as { type?: string; into?: string };
     if (!action || !['delete', 'clear', 'migrate'].includes(action.type ?? '')) return invalid('invalid_action');
+    if (hiddenFallbackReference(st, cur.id, ctx)) return invalid('lossy_write');
     if (expect.methodHash !== (await projectedHash(op.target!, cur, ctx))) return conflict('method_changed');
     if (expect.referencesHash !== (await methodReferencesHash(st, cur.id))) return conflict('references_changed');
     if (!liftWrite(op.target!, cur, null, ctx).ok) return invalid('lossy_write');
@@ -310,14 +315,19 @@ export async function evaluateMethodCommand(
       if (expect.destinationHash !== (await projectedHash('method/' + dest.id, dest, ctx))) return conflict('destination_changed');
     }
     if (action.type === 'delete' && methodReferences(st, cur.id).length) return invalid('method_in_use');
-    const result = deleteMethodData(st, cur.id, action.type === 'clear' ? null : action.type === 'migrate' ? action.into : undefined);
+    let result: ReturnType<typeof deleteMethodData>;
+    try {
+      result = deleteMethodData(st, cur.id, action.type === 'clear' ? null : action.type === 'migrate' ? action.into : undefined);
+    } catch {
+      return invalid('invalid_destination');
+    }
     const subscriptions = liftMethodCascade(st, cur.id, result.subscriptions, ctx);
     if (!subscriptions) return invalid('lossy_write');
     const changed = new Map(subscriptions.map((s) => [s.id, s]));
     const after = {
       ...st,
       settings: result.settings,
-      methods: st.methods.filter((m) => m.id !== cur.id),
+      methods: st.methods.filter((m) => m.id !== cur.id).map((m) => result.methods.find((x) => x.id === m.id) ?? m),
       subscriptions: st.subscriptions.map((s) => changed.get(s.id) ?? s),
     };
     const reconciled = await evaluateCreditReconciliation(st, after, receipts, generation);
@@ -326,7 +336,11 @@ export async function evaluateMethodCommand(
       ok: true,
       receipt,
       deletedMethods: [cur.id],
-      patch: { settings: result.settings, subscriptions, methods: reconciled.updatedMethods },
+      patch: {
+        settings: result.settings,
+        subscriptions,
+        methods: [...new Map([...result.methods, ...reconciled.updatedMethods].map((m) => [m.id, m])).values()],
+      },
       clearedReceiptIds: reconciled.clearedReceiptIds,
       updatedReceipts: reconciled.updatedReceipts,
     };
@@ -364,7 +378,7 @@ export async function evaluateMethodCommand(
     }
     if (a.mode !== 'credit' && a.mode !== 'initialize') return invalid('invalid_mode');
     if ((cur.balance == null) !== (a.mode === 'initialize') || (cur.balanceAsOf && cur.balanceAsOf > date)) return conflict();
-    next.balance = a.mode === 'initialize' ? round(top.amount) : creditedBalance(cur, st, date, top.amount);
+    next.balance = a.mode === 'initialize' ? creditAmount(cur, top.amount) : creditedBalance(cur, st, date, top.amount);
     if (!Number.isFinite(next.balance)) return invalid('balance_unknown');
     next.balanceAsOf = date;
   }

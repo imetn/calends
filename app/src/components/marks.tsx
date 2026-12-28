@@ -110,11 +110,11 @@ export function PerkIcon({ perk, size = 28, proxied }: { perk: Pick<Perk, 'name'
  * 支付方式胶囊：只讲「用什么付」。商店账户显示产品名（App Store、Google Play），用户起的账户名放在提示里；
  * 地区是订阅自己的属性，由 RegionTag 单独显示，这里不加国旗角标。
  */
-export function PayBadge({ m }: { m?: PaymentMethod }) {
+export function PayBadge({ m, methods }: { m?: PaymentMethod; methods?: PaymentMethod[] }) {
   if (!m) return <span className="pay none">{t('ui.method.none')}</span>;
   const store = m.kind === 'appstore' || m.kind === 'googleplay';
   return (
-    <span className="pay" title={m.name}>
+    <span className="pay" title={[m.name, methods?.find((x) => x.id === m.fallbackMethodId)?.name].filter(Boolean).join(' -> ')}>
       <MethodMark m={m} size={16} flag={false} />
       <span className="pay-name">{store ? t(`core.methodKind.${m.kind}`) : m.name}</span>
     </span>

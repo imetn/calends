@@ -28,6 +28,7 @@ import {
   BASELINE_FIELDS,
   BASELINE_PROTOCOL,
   SCHEMA_FIELDS,
+  SCHEMA_OBJECTS,
   hasUnsupportedFields,
   checkWholeLedgerCapability,
   inspectLedgerRequirements,
@@ -683,21 +684,22 @@ test('every persisted field in shared/types.ts belongs to the baseline or its ex
     }
   }
 
+  const dictionary = { ...BASELINE_FIELDS, ...SCHEMA_OBJECTS };
   const visited = new Set<string>();
-  function check(kind: 'method' | 'sub', entity: keyof typeof BASELINE_FIELDS, properties, collection?: string) {
+  function check(kind: 'method' | 'sub', entity: keyof typeof dictionary, properties, collection?: string) {
     visited.add(entity);
     for (const property of properties) {
       assert.equal(property.type, 'TSPropertySignature', entity);
       const field = property.key.name ?? property.key.value;
       const path = collection ? collection + '.' + field : field;
       const registered = SCHEMA_FIELDS.some((d) => d.kind === kind && d.collection === collection && d.field === field);
-      assert.ok(BASELINE_FIELDS[entity].includes(field) || registered, 'Unregistered field ' + kind + '/' + path + ' (' + entity + ')');
+      assert.ok(dictionary[entity].includes(field) || registered, 'Unregistered field ' + kind + '/' + path + ' (' + entity + ')');
       for (const [child, nested] of objects(property.typeAnnotation.typeAnnotation, field)) check(kind, child, nested, path);
     }
   }
   check('method', 'PaymentMethod', members('PaymentMethod'));
   check('sub', 'Subscription', members('Subscription'));
-  assert.deepEqual(visited, new Set(Object.keys(BASELINE_FIELDS)));
+  assert.deepEqual(visited, new Set(Object.keys(dictionary)));
 });
 
 test('Build 291 baseline protects unknown keys across projections but never enum values', async () => {
@@ -2555,4 +2557,120 @@ test('MCP credit retries a receipt-only calibration race without duplicating the
   assert.equal(JSON.parse(point).parent, undefined);
   assert.deepEqual(await f.push(latePayment), []);
   assert.equal((await f.method()).balance, 130);
+});
+
+const channel = { ...wallet, id: 'via', name: 'Channel', fallbackMethodId: 'w', points: { unit: 'pt', rate: 100 }, fee: { fixed: 0.25 } };
+const destination = { ...wallet, id: 'dest', name: 'Destination' };
+async function chainFixture() {
+  const f = await fixture();
+  for (const m of [channel, destination]) await upsert(f.env, 'methods', m.id, m);
+  return f;
+}
+test('baseline clients read fiat, rename losslessly and cannot clear or migrate an invisible fallback target', async () => {
+  const f = await chainFixture();
+  const key = 'method/via';
+  const visible = read291('PaymentMethod', channel);
+  const pull = await runSync(f.env, parseSyncRequest({ ...base, ledgerId: f.ledgerId, drEpoch: f.drEpoch, client: EMPTY_CAPABILITIES }));
+  assert.deepEqual(pull.body.objects.find(([id]) => id === key)[1], visible);
+  assert.deepEqual(await f.push({ name: 'replace@1', target: key, expect: { hash: await contentHash(visible) }, doc: { ...visible, name: 'Edited' } }), []);
+  const stored = async () => (await f.state()).methods.find((m) => m.id === 'via');
+  assert.deepEqual(await stored(), { ...channel, name: 'Edited' });
+  const old = await f.state();
+  const expect = { methodHash: await contentHash(wallet), referencesHash: await methodReferencesHash(old, 'w') };
+  for (const op of [
+    { name: 'delete@1', target, clear: true },
+    { name: 'delete@1', target, into: 'dest' },
+    { name: 'replace@1', target, expect: { hash: expect.methodHash }, doc: null },
+    { name: 'update_payment_method@1', args: { action: 'delete', method: 'w', migrate_to: 'dest' } },
+    { name: 'delete_method@1', target, expect, args: { commandId: 'old', action: { type: 'clear' } } },
+    { name: 'patch@1', target: key, fields: { points: { from: null, to: { rate: 1, unit: 'p' } } } },
+    { name: 'update_payment_method@1', target: key, args: { method: 'via', fallback_method: null }, expect: { fallbackMethodId: null } },
+    { name: 'replace@1', target: key, expect: { hash: await contentHash({ ...visible, name: 'Edited' }) }, doc: { ...visible, currency: 'EUR' } },
+  ]) {
+    const failure = (await f.push(op))[0];
+    assert.equal(failure?.reason, 'lossy_write', JSON.stringify({ op, failure }));
+    assert.deepEqual((await f.state()).methods, old.methods);
+  }
+});
+test('modern delete entry points persist channel migrations and clear, atomic failures undo both changes', async () => {
+  const { paymentMethodTool } = await import('../worker/ai/ledger-tools.ts');
+  for (const via of ['web', 'mcp', 'delete', 'intent', 'kernel', 'rollback', 'clear']) {
+    const f = await chainFixture();
+    const before = await f.state();
+    const migrate = {
+      name: 'delete_method@1',
+      target,
+      expect: {
+        methodHash: await contentHash(wallet),
+        referencesHash: await methodReferencesHash(before, 'w'),
+        destinationHash: await contentHash(destination),
+      },
+      args: { commandId: 'move', action: { type: via === 'clear' ? 'clear' : 'migrate', into: 'dest' } },
+    };
+    const args = { action: 'delete', method: 'w', migrate_to: 'dest' };
+    if (via === 'web') {
+      const api = await webApi(f.env);
+      assert.equal((await api('DELETE', 'methods/w')).status, 409);
+      assert.equal((await api('DELETE', 'methods/w?into=dest')).status, 200);
+    } else if (via === 'mcp') await paymentMethodTool.run(args, mcpCtx(f.env));
+    else if (via === 'rollback') {
+      const r = await batch(
+        f,
+        [atomic([migrate, { name: 'patch@1', target: 'method/missing', fields: { name: { from: 'x', to: 'y' } } }])],
+        SERVER_CAPABILITIES,
+      );
+      assert.equal(r[0].failedIndex, 1);
+      assert.deepEqual((await f.state()).methods, before.methods);
+      assert.equal(await f.env.DB.prepare('SELECT count(*) AS n FROM ledger_command_receipts').first('n'), 0);
+      continue;
+    } else {
+      const op = via === 'delete' ? { name: 'delete@1', target, into: 'dest' } : via === 'intent' ? { name: 'update_payment_method@1', args } : migrate;
+      assert.deepEqual(await batch(f, [op], SERVER_CAPABILITIES), [], via);
+    }
+    const methods = (await f.state()).methods;
+    assert.equal(
+      methods.some((m) => m.id === 'w'),
+      false,
+      via,
+    );
+    const changed = methods.find((m) => m.id === 'via')!;
+    assert.equal(changed.fallbackMethodId, via === 'clear' ? undefined : 'dest', via);
+    assert.deepEqual(changed.points, channel.points);
+  }
+});
+test('modern patch and guarded intent edit the three fields while web validates the complete graph', async () => {
+  const f = await fixture();
+  await upsert(f.env, 'methods', 'dest', destination);
+  const fee = { fixed: 0.5, percent: 2 };
+  const points = { unit: 'pt', rate: 100 };
+  assert.deepEqual(
+    await batch(
+      f,
+      [
+        { name: 'patch@1', target, fields: { points: { from: null, to: points }, fee: { from: null, to: fee } } },
+        { name: 'update_payment_method@1', target, args: { method: 'w', fallback_method: 'Destination' }, expect: { fallbackMethodId: null } },
+      ],
+      SERVER_CAPABILITIES,
+    ),
+    [],
+  );
+  assert.deepEqual(await f.method(), { ...wallet, points, fee, fallbackMethodId: 'dest' });
+  const api = await webApi(f.env);
+  assert.equal((await api('PATCH', 'methods/dest', { fallbackMethodId: 'w' })).status, 400);
+  assert.equal((await api('PATCH', 'methods/w', { points: null, fee: null, fallbackMethodId: null })).status, 200);
+  assert.deepEqual(await f.method(), wallet);
+  const newer = { ...channel, id: 'new', fallbackMethodId: 'last' };
+  const last = { ...destination, id: 'last' };
+  assert.equal((await api('POST', 'import', { mode: 'merge', methods: [newer, last], client: SERVER_CAPABILITIES })).status, 200);
+  assert.equal((await api('PUT', 'methods/last', { ...last, fallbackMethodId: 'dest' })).status, 400);
+});
+
+test('backup recovery validates channels against the incoming batch before replacing any rows', async () => {
+  const f = await fixture();
+  const original = await exportAll(f.env);
+  await assert.rejects(restoreAll(f.env, { ...original, methods: [channel, { ...wallet, fallbackMethodId: channel.id }] }));
+  await assert.rejects(restoreAll(f.env, { ...original, methods: [channel] }));
+  assert.deepEqual((await f.state()).methods, [wallet]);
+  await restoreAll(f.env, { ...original, methods: [channel, wallet] });
+  assert.equal((await f.state()).methods.find((m) => m.id === channel.id)?.fallbackMethodId, wallet.id);
 });

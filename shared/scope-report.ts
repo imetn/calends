@@ -1,3 +1,4 @@
+import { resolveChargeFunding } from './funding-resolve.ts';
 import { amountTotal, chargeTotal, convertedTotal, dueTotal, emptyTotal, scaleTotal, sumTotals, totalRatio, type FxTotal } from './fx-total.ts';
 import { contributionTotal, mrrTotal } from './metrics.ts';
 import { memberCashFlows, memberFlowValue } from './carpool.ts';
@@ -14,7 +15,7 @@ import {
   phaseSubs,
   totals,
   type Charge,
-  chargeSources,
+  walletWaterfall,
 } from './billing.ts';
 import { diffDays, effectiveStatus, isManual, isStopped, lastCharge, latestDay, servedTime, undatedStop } from './billing.ts';
 import { chargeValue, toBaseOrNaN } from './fx.ts';
@@ -202,6 +203,16 @@ function charges(state: AppState, from: string, to: string, today: string, withO
     .sort((a, b) => a.date.localeCompare(b.date) || a.sub.id.localeCompare(b.sub.id));
 }
 
+function methodBreakdown(state: AppState, today: string, through = today) {
+  const waterfall = walletWaterfall(state, today, through);
+  return (r: ChargeRow) =>
+    resolveChargeFunding(state, r.original, { currency: state.settings.baseCurrency, scope: 'mine', waterfall }).map((x) => ({
+      key: x.methodId ?? '',
+      amount: x.total.value,
+      partial: x.total,
+    }));
+}
+
 /** Ranked composition: at most six rows, with the tail sharing one explicit Other row. */
 export function compactComposition(rows: readonly CompositionRow[]): CompositionRow[] {
   if (rows.length <= 6) return [...rows];
@@ -364,6 +375,7 @@ export function scopeReport(state: AppState, subs: readonly Subscription[], toda
   const byId = new Map(full.subscriptions.map((s) => [s.id, s]));
   const resolvedSubs = subs.filter((s) => !s.proxy).map((s) => byId.get(s.id) ?? bundleView(s, full.subscriptions));
   const scoped = { ...full, subscriptions: resolvedSubs };
+  const byMethod = methodBreakdown(full, today);
   const first = earliestLedgerDay(scoped.subscriptions, today);
   const rows = charges(scoped, first, today, today);
   const resales = resaleRows(scoped, first, today, today);
@@ -409,12 +421,12 @@ export function scopeReport(state: AppState, subs: readonly Subscription[], toda
       .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     omitted: Math.max(0, scoped.subscriptions.length - 12),
     spending: rows.flatMap((r) =>
-      chargeSources(r.original).map((source) => ({
+      byMethod(r).map((source) => ({
         sub: r.sub,
-        methodId: source.methodId,
+        methodId: source.key || undefined,
         region: r.original.sub.region ?? '',
         category: r.original.sub.category,
-        total: scaleTotal(r.partial!, source.share),
+        total: source.partial,
       })),
     ),
   };
@@ -427,7 +439,7 @@ function legacyScopeReport(state: AppState, subs: readonly Subscription[], today
   const yearEnd = `${today.slice(0, 4)}-12-31`;
   const mrr = mrrOn(scoped, today);
   // 没有任何持续计费（全是买断，或都已停止）时，月成本恒为 0，改看累计花了多少
-  if (mrr === 0 && scoped.subscriptions.length) return totalReport(scoped, today, yearStart);
+  if (mrr === 0 && scoped.subscriptions.length) return totalReport(scoped, today, yearStart, state);
   const blocks: Block[] = [
     {
       type: 'headline',
@@ -482,7 +494,8 @@ function legacyScopeReport(state: AppState, subs: readonly Subscription[], today
 }
 
 /** 累计视角：从第一笔到今天按我的份额、扣除退款与转卖收入的实际支出（不含二手转让以保持既有选区契约）。 */
-function totalReport(scoped: AppState, today: string, yearStart: string): ScopeReport {
+function totalReport(scoped: AppState, today: string, yearStart: string, full: AppState): ScopeReport {
+  const byMethod = methodBreakdown(full, today);
   const first = earliestLedgerDay(scoped.subscriptions, today);
   const rows = charges(scoped, first, today, today);
   const resales = resaleRows(scoped, first, today, today);
@@ -515,10 +528,8 @@ function totalReport(scoped: AppState, today: string, yearStart: string): ScopeR
   const cash = selectionCash(scoped, today);
   if (cash.some((r) => r.cash !== 0)) blocks.push({ type: 'trend', mode: 'scope', rows: cash });
   const methodRows = resales.length
-    ? spendPieces(allRows).map((p) => ({ key: p.methodId, amount: p.amount, partial: p.partial }))
-    : rows.flatMap((r) =>
-        chargeSources(r.original).map((x) => ({ key: x.methodId ?? '', amount: r.amount * x.share, partial: scaleTotal(r.partial!, x.share) })),
-      );
+    ? spendPieces(allRows, byMethod).map((p) => ({ key: p.methodId, amount: p.amount, partial: p.partial }))
+    : rows.flatMap((r) => byMethod(r));
   addComposition(blocks, composition(spent.map((r) => ({ key: r.sub.category, amount: r.amount, partial: r.partial }))), composition(methodRows), true);
   if (spent.length > 1) blocks.push({ type: 'top', mode: 'total', rows: spent.sort(byAmount).slice(0, 10) });
   blocks.push(
@@ -542,6 +553,7 @@ export function monthReport(state: AppState, month: string, today: string): Scop
   const from = `${month}-01`;
   const to = monthEnd(month);
   const rows = charges(scoped, from, to, today, true);
+  const byMethod = methodBreakdown(full, today, to);
   // 转让收付只进现金合计与月度走势，不进笔数、构成、排行和即将扣款
   const cashOf = (m: string, list = charges(scoped, `${m}-01`, monthEnd(m), today, true)) => cashRows(scoped, `${m}-01`, monthEnd(m), today, list);
   const cash = cashOf(month, rows);
@@ -592,11 +604,7 @@ export function monthReport(state: AppState, month: string, today: string): Scop
   addComposition(
     blocks,
     composition(debits.map((r) => ({ key: r.sub.category, amount: r.amount, partial: r.partial }))),
-    composition(
-      debits.flatMap((r) =>
-        chargeSources(r.original).map((x) => ({ key: x.methodId ?? '', amount: r.amount * x.share, partial: scaleTotal(r.partial!, x.share) })),
-      ),
-    ),
+    composition(debits.flatMap((r) => byMethod(r))),
     false,
   );
   if (debits.length) blocks.push({ type: 'top', mode: 'month', rows: [...debits].sort(byAmount).slice(0, 5) });
@@ -823,7 +831,7 @@ export function allOutlook(state: AppState, today: string): AllOutlook {
     months,
     years,
     bySub: rankBySub(rows),
-    pieces: spendPieces(rows),
+    pieces: spendPieces(rows, methodBreakdown(full, today)),
   };
 }
 
@@ -831,10 +839,10 @@ export function allOutlook(state: AppState, today: string): AllOutlook {
 export function spendPiecesBetween(state: AppState, from: string, to: string, today: string, owed = true): SpendPiece[] {
   const full = resolveState(state);
   const scoped = { ...full, subscriptions: full.subscriptions.filter((s) => !s.proxy) };
-  return spendPieces(cashRows(scoped, from, to, today, charges(scoped, from, to, today, owed)));
+  return spendPieces(cashRows(scoped, from, to, today, charges(scoped, from, to, today, owed)), methodBreakdown(full, today, to));
 }
 
-function spendPieces(rows: CashRow[]): SpendPiece[] {
+function spendPieces(rows: CashRow[], byMethod: ReturnType<typeof methodBreakdown>): SpendPiece[] {
   // 1. 先按 (sub, method, currency, region) 聚合有符号扣款，让同卡同币种的原路退款先在本块内部抵消
   const chargeBuckets = new Map<string, SpendPiece>();
   const keyOf = (p: { sub: Subscription; methodId: string; currency: string; region: string }) => `${p.sub.id}|${p.methodId}|${p.currency}|${p.region}`;
@@ -848,14 +856,14 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
   const charged = rows.filter((r): r is ChargeRow => 'original' in r);
   for (const r of charged) {
     trackSub(r.sub);
-    for (const src of chargeSources(r.original)) {
-      const methodId = src.methodId ?? '';
+    for (const src of byMethod(r)) {
+      const methodId = src.key;
       const currency = r.original.currency;
       const region = r.original.sub.region || '';
       const k = keyOf({ sub: r.sub, methodId, currency, region });
       const e = chargeBuckets.get(k) ?? { sub: r.sub, methodId, currency, region, amount: 0, partial: emptyTotal() };
-      e.amount += r.amount * src.share;
-      e.partial = sumTotals([e.partial, scaleTotal(rowTotal([r]), src.share)]);
+      e.amount += src.amount;
+      e.partial = sumTotals([e.partial, src.partial]);
       chargeBuckets.set(k, e);
     }
   }

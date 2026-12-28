@@ -476,7 +476,22 @@ export type MethodKind =
 
 export type CardNetwork = 'visa' | 'mastercard' | 'unionpay' | 'jcb' | 'american-express' | 'discover' | 'diners' | 'maestro';
 
+export interface MethodFee {
+  percent?: number;
+  fixed?: number;
+  currency?: string;
+  foreignOnly?: boolean;
+}
+export interface MethodPoints {
+  unit: string;
+  rate: number;
+}
+
 export interface PaymentMethod {
+  fallbackMethodId?: string;
+  fee?: MethodFee;
+  /** Display units per unit of wallet currency. Balance and credits stay in fiat. */
+  points?: MethodPoints;
   id: string;
   name: string;
   kind: MethodKind;

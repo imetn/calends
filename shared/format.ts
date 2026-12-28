@@ -1,5 +1,5 @@
-import { DAYS_PER_MONTH } from './billing.ts';
-import { LIFETIME_BILL_MONTHS } from './types.ts';
+import { DAYS_PER_MONTH, toPoints } from './billing.ts';
+import { LIFETIME_BILL_MONTHS, type PaymentMethod } from './types.ts';
 import { intlLocale, t } from './i18n.ts';
 import { dateFormat, numberFormat, relativeFormat } from './intl.ts';
 import type { DateOrder } from './date-input.ts';
@@ -144,6 +144,11 @@ export function moneyTick(n: number, ccy: string): string {
   const v = abs / tier;
   const s = numberFormat(intlLocale(), { maximumFractionDigits: v >= 10 ? 0 : 1 }).format(v);
   return `${n < 0 ? '−' : ''}${symbol(ccy)}${s}${tier === 1e9 ? 'B' : tier === 1e6 ? 'M' : 'k'}`;
+}
+
+export function formatMethodAmount(amount: number, method: PaymentMethod): string {
+  if (!method.points || !Number.isFinite(amount)) return money(amount, method.currency);
+  return numberFormat(intlLocale(), { maximumFractionDigits: 8 }).format(toPoints(amount, method.points)) + ' ' + method.points.unit;
 }
 
 /** 带币种符号的金额；compact 去掉多余小数。数字分组跟随当前语言 */

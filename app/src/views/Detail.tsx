@@ -145,6 +145,8 @@ export function Detail({
   const st = effectiveStatus(view, today);
   // 显示今天生效的那一段（换区前仍是旧区的价格与支付方式），未来的变更单独列出
   const cur = currentPhase(view, today);
+  const channel = state.methods.find((x) => x.id === cur.methodId);
+  const fallback = state.methods.find((x) => x.id === channel?.fallbackMethodId);
   const freeBundle = isFreeBundlePhase(cur);
   const parentInfo = bundleSource(sub, state.subscriptions, today);
   const parentMissing = !!cur.bundle?.parentId && !parentInfo;
@@ -321,6 +323,13 @@ export function Detail({
               </>
             )}
             {parentMissing && <span className="dt-badge warn">{t('detail.bundle.parentMissing')}</span>}
+            {channel && fallback && (
+              <span className="dt-badge">
+                {channel.name}
+                {' -> '}
+                {fallback.name}
+              </span>
+            )}
             <RegionTag
               cc={subRegion(
                 cur,

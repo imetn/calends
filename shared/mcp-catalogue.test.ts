@@ -15,6 +15,8 @@ setLocale('en', [messages]);
 
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
+  list_payment_methods: '34e74c9613fd807a6a6c1300a4066cc1b7ea44af4b74044433f1f8d540298f9b',
+  update_payment_method: '29709ae2d621cc8a4d46bbff8a6df94b34c8365a810da9f32f3865a1b019253a',
   update_settings: 'c134fe676e7c930f4555bc3d4f80208b9bec8e8731d15ff1e0ecedf5832f753d',
   record_transfer: '4f909ebf5baab0dc134e215ef278f9b419ba4827980fe912fb18af4c9191f654',
   save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',
@@ -25,7 +27,7 @@ const updatedHashes: Record<string, string> = {
   save_subscription: '4f332e2bdbe25f9e73f47d6b6d58fae91680016ff91450abed0b39ff6812e3a7',
   update_subscription: 'ea1240d675962bfcec717c9fddd49f8337916f3ab324e127a8947939a2eade1d',
   change_plan: '390d10ad2f925a2531f29ad9a739fa0d48ca90c36b5bc9d29c53b3af84a536d8',
-  record_payment: 'e3e5aaa454f7d675798fb9dc74d42185d9addf0f024f1bc56bc5edfa149c69cf',
+  record_payment: '2b8b231f7f85f361f5cbdc021f7c250007ded4ff4d26bcc6057b21722228aed0',
   spending_stats: '6237a3f461b17fc8a9010920d15769e53059017def5072a521d1764cce09ea27',
   get_insights: 'dd7078afff21208623104beafa2fe7b5c84bad31f7fc1bcc00fd34c41e72f993',
   record_resale: 'a4e9e42866b0ade30be16a3fd34a2c85a4f30c51e45bee030d12de9ac8eaca82',

@@ -7,6 +7,7 @@ import {
   type Cycle,
   type FxTable,
   type PaymentMethod,
+  type MethodPoints,
   type Subscription,
   type Payment,
   type ShareMember,
@@ -17,7 +18,7 @@ import {
 } from './types.ts';
 import { dateFormat } from './intl.ts';
 import { t } from './i18n.ts';
-import { chargeBaseOrNaN, convertOn } from './fx.ts';
+import { toBaseOrNaN, convertOn } from './fx.ts';
 import { isSettled, settle, type Period } from './receivables.ts';
 import { transferError } from './transfers.ts';
 import { meterError } from './meters.ts';
@@ -2963,6 +2964,7 @@ export interface Runway {
   monthlyDrain: number;
   /** 余额首次不足以支付的那笔扣款；今天这笔不够时就是今天；current 始终扣到今天，充值和校准都以它为准 */
   shortfall?: Charge;
+  fallbackSwitch?: { methodId: string; date: string; beforeSwitch: number; charge: Charge };
   /** 扣那一笔之前还剩多少 */
   beforeShortfall?: number;
   /** 校准之后到今天已经扣掉的金额（账户币种） */
@@ -3000,32 +3002,188 @@ export function liveExpiry(m: Pick<PaymentMethod, 'balance' | 'balanceAsOf' | 'b
   return m.balanceExpires >= asOf ? m.balanceExpires : undefined;
 }
 
+export function fallbackTarget(m: PaymentMethod, methods: PaymentMethod[]) {
+  if (!m.fallbackMethodId || m.fallbackMethodId === m.id) return;
+  return methods.find((x) => x.id === m.fallbackMethodId && !x.fallbackMethodId);
+}
+
+export function subscriptionsViaMethod(state: AppState, cardId: string, today?: string) {
+  const channels = new Set(state.methods.filter((m) => fallbackTarget(m, state.methods)?.id === cardId).map((m) => m.id));
+  return state.subscriptions.filter((s) =>
+    (today ? [currentPhase(s, today), ...activePhases(s, today)] : phaseSubs(s)).some((p) => p.methodId && channels.has(p.methodId)),
+  );
+}
+
+export const toPoints = (amount: number, points: MethodPoints) => amount * points.rate;
+export const fromPoints = (amount: number, points: MethodPoints) => amount / points.rate;
+
+function feeTerms(state: AppState, m: PaymentMethod, currency: string, day?: string) {
+  const fee = m.fee;
+  if (!fee || (fee.foreignOnly && currency === m.currency)) return { fixed: 0, rate: 0 };
+  return { fixed: toBaseOrNaN(state, fee.fixed ?? 0, fee.currency ?? m.currency, day, m.currency), rate: (fee.percent ?? 0) / 100 };
+}
+
+export function estimateFeeAdded(state: AppState, m: PaymentMethod, amount: number, currency: string, day?: string) {
+  if (amount <= 0) return 0;
+  const { fixed, rate } = feeTerms(state, m, currency, day);
+  return fixed + (rate ? toBaseOrNaN(state, amount, currency, day, m.currency) * rate : 0);
+}
+
+export function estimateMethodSettlement(state: AppState, m: PaymentMethod, amount: number, currency: string, day?: string) {
+  return toBaseOrNaN(state, amount, currency, day, m.currency) + estimateFeeAdded(state, m, amount, currency, day);
+}
+
+export function recordedCharge(c: Charge) {
+  return !!(
+    c.paidOn ||
+    c.methodId ||
+    c.funding?.length ||
+    c.settled ||
+    c.kind ||
+    (!c.unpaid && c.sub.payments?.some((p) => p.date === c.date && !p.kind && p.amount === c.amount))
+  );
+}
+
+export function withProxySettlement(c: Charge) {
+  const entry = !c.kind && !c.settled && c.sub.proxy?.charged?.find((x) => x.charge === c.date);
+  return entry && entry.amount != null ? { ...c, settled: { amount: entry.amount, currency: entry.currency ?? c.currency } } : c;
+}
+
+export function sourceTotal(state: AppState, c: Charge, m: PaymentMethod | undefined, share: number, currency: string): FxTotal {
+  if (share === 0 || c.kind === 'failed') return amountTotal(0, currency, 0);
+  if (!Number.isFinite(share)) return amountTotal(NaN, currency, NaN);
+  const principal = scaleTotal(chargeTotal(state, c.settled ? { ...c, projected: false } : c, currency), share);
+  if (!m?.fee || c.amount <= 0 || c.settled || c.kind === 'refund' || (!c.projected && recordedCharge(c))) return principal;
+  const day = c.projected ? undefined : c.date;
+  const fee = estimateFeeAdded(state, m, c.amount * share, c.currency, day);
+  return fee === 0 ? principal : sumTotals([principal, convertedTotal(state, fee, m.currency, day, currency)]);
+}
+
+// Solve for the share of principal the wallet can cover after its own fees.
+export function walletShare(state: AppState, m: PaymentMethod, available: number, amount: number, currency: string, day?: string) {
+  if (available <= 0) return 0;
+  if (amount <= 0) return 1;
+  const { fixed, rate } = feeTerms(state, m, currency, day);
+  if (available <= fixed) return 0;
+  const variable = toBaseOrNaN(state, amount, currency, day, m.currency) * (1 + rate);
+  return available + 1e-9 >= variable + fixed ? 1 : (available - fixed) / variable;
+}
+
+type Shares = ReturnType<typeof chargeSources>;
+const chargeKey = (c: Charge) => JSON.stringify([c.sub.id, c.sub.start, c.date, c.serviceDate, c.currency, c.amount]);
+const anchorDay = (m: PaymentMethod, today: string) => (m.balanceAsOf && m.balanceAsOf < today ? m.balanceAsOf : today);
+
+// Only a channel's direct cash can consume its balance. Build the split once in
+// cash order, independently of report filters and the destination's calibration.
+export function walletWaterfall(
+  state: AppState,
+  today: string,
+  through: string,
+  phases = resolveState(state).subscriptions.flatMap(phaseSubs),
+  forMethod?: string,
+  previewSubscriptionId?: string,
+) {
+  let available: number | undefined;
+  const splits = new Map<string, Shares>();
+  const allocate = (m: PaymentMethod, target: PaymentMethod, share: number) =>
+    [
+      { methodId: m.id, share },
+      { methodId: target.id, share: 1 - share },
+    ].filter((x) => x.share !== 0);
+  const switches = new Map<string, NonNullable<Runway['fallbackSwitch']>>();
+  const channels = new Map<string, PaymentMethod>();
+  for (const m of state.methods) {
+    const target = fallbackTarget(m, state.methods);
+    if (!target || (forMethod && m.id !== forMethod && target.id !== forMethod)) continue;
+    channels.set(m.id, target);
+    if (m.balance == null) continue;
+    if (forMethod === m.id) available = m.balance;
+    const from = addDays(anchorDay(m, today), 1);
+    if (from > through) continue;
+    const expiry = liveExpiry(m, today);
+    let balance = m.balance;
+    const cash = phases
+      .filter((s) => s.methodId === m.id || s.payments?.some((p) => p.methodId === m.id || p.funding?.some((x) => x.methodId === m.id)))
+      .flatMap((s) => cashChargesBetween(s, from, through, today))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    let expired = false;
+    for (const row of cash) {
+      // A preview substitutes for this scheduled draw. Include other payments made on the same day.
+      if (previewSubscriptionId && row.sub.id === previewSubscriptionId && row.date === through && !row.kind) continue;
+      const c = withProxySettlement(row);
+      if (!expired && expiry && c.date > expiry) {
+        balance = Math.min(0, balance);
+        expired = true;
+      }
+      let share = chargeSources(c).find((x) => x.methodId === m.id)?.share;
+      if (!share || c.kind === 'failed') continue;
+      if (!recordedCharge(c) && c.amount > 0) {
+        share = walletShare(state, m, balance, c.amount, c.currency, c.projected ? undefined : c.date);
+        splits.set(chargeKey(c), allocate(m, target, share));
+        if (share !== 1 && Number.isFinite(share) && !switches.has(m.id))
+          switches.set(m.id, { methodId: target.id, date: c.date, beforeSwitch: balance, charge: c });
+      }
+      const cost = sourceTotal(state, c, m, share, m.currency);
+      balance = cost.incomplete ? NaN : balance - cost.value;
+      if (Math.abs(balance) < 1e-9) balance = 0;
+    }
+    if (forMethod === m.id) available = balance;
+  }
+  const sources = (c: Charge): Shares => {
+    const id = c.sub.methodId;
+    const target = id && channels.get(id);
+    if (!target || recordedCharge(c) || c.amount <= 0) return chargeSources(c);
+    const m = state.methods.find((m) => m.id === id)!;
+    if (m.balance == null) return [{ methodId: target.id, share: 1 }];
+    const split = splits.get(chargeKey(c));
+    if (split || !c.projected) return split ?? chargeSources(c);
+    // A standalone preview may not be part of the ledger schedule.
+    const expiry = liveExpiry(m, today);
+    return allocate(m, target, walletShare(state, m, expiry && c.date > expiry ? 0 : m.balance, c.amount, c.currency));
+  };
+  return { sources, switches, available };
+}
+
 /** Exact cash inputs used by runway and the sync balance fingerprint. */
 export function walletCashRows(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36) {
   state = resolveState(state);
   const phases = state.subscriptions.flatMap(phaseSubs);
-  // 校准日写成未来时按今天算，否则这段时间的扣款会被跳过
-  const asOf = method.balanceAsOf && method.balanceAsOf < today ? method.balanceAsOf : today;
+  const asOf = anchorDay(method, today);
   const horizon = addMonths(today, Math.max(12, horizonMonths));
-  // 余额按每笔实际的来源扣：单笔记的支付方式优先，拆分付款按份额；预测的扣款没有单笔记录，仍归阶段的支付方式
-  const share = (c: Charge) => chargeSources(c).reduce((a, x) => a + (x.methodId === method.id ? x.share : 0), 0);
-  // 余额按实际扣款日走：分开记的合并缴只扣一次（见 cashChargesBetween）
+  const { sources, switches } = walletWaterfall(
+    { ...state, methods: state.methods.map((m) => (m.id === method.id ? method : m)) },
+    today,
+    horizon,
+    phases,
+    method.id,
+  );
   const charges = phases
     .flatMap((s) => cashChargesBetween(s, addDays(asOf, 1), horizon, today))
-    .map((c) => ({ c, share: share(c) }))
-    .filter((x) => x.share > 0 && x.c.kind !== 'failed')
+    .filter((c) => c.kind !== 'failed')
+    .flatMap((row) => {
+      const c = withProxySettlement(row);
+      const share = sources(c).find((x) => x.methodId === method.id)?.share;
+      if (share === undefined || share === 0) return [];
+      const partial = sourceTotal(state, c, method, share, method.currency);
+      return [{ c: row, share, partial }];
+    })
     .sort((a, b) => a.c.date.localeCompare(b.c.date));
-  // 代付各期记过的卡上实扣
-  const proxyCharges = new Map(
-    state.subscriptions.filter((s) => s.proxy?.charged?.length).map((s) => [s.id, new Map(s.proxy!.charged!.map((c) => [c.charge, c]))]),
-  );
-  return { charges, horizon, proxyCharges, phases };
+  return { charges, horizon, phases, fallbackSwitch: switches.get(method.id) };
+}
+
+// For routed or fee-bearing cards, average the next year's actual projected
+// draws: converting a monthly equivalent would apply fixed fees at the wrong frequency.
+export function projectedMonthlyDrain(method: PaymentMethod, state: AppState, today: string, rows?: ReturnType<typeof walletCashRows>['charges']) {
+  if (!method.fee && !method.fallbackMethodId && !state.methods.some((m) => m.fallbackMethodId === method.id)) return;
+  const year = addMonths(today, 12);
+  const charges = rows ?? walletCashRows(method, state, today, 12).charges;
+  return scaleTotal(sumTotals(charges.filter(({ c }) => c.date > today && c.date <= year).map((x) => x.partial)), 1 / 12);
 }
 
 export function runwayFor(method: PaymentMethod, state: AppState, today: string, horizonMonths = 36): Runway | undefined {
   if (method.balance == null) return undefined;
-  const { charges, horizon, proxyCharges, phases } = walletCashRows(method, state, today, horizonMonths);
-  // 按阶段展开：换区前后可能用不同的支付方式。月消耗仍按阶段的支付方式
+  const { charges, horizon, fallbackSwitch, phases } = walletCashRows(method, state, today, horizonMonths);
+  // 按阶段展开：换区前后可能用不同的支付方式。
   const subs = phases.filter((s) => s.methodId === method.id);
   let bal = method.balance;
   const forecast: Runway['forecast'] = [];
@@ -3060,14 +3218,10 @@ export function runwayFor(method: PaymentMethod, state: AppState, today: string,
       yearPartial = balancePartial;
     }
   };
-  for (const { c, share } of charges) {
+  for (const { c, partial } of charges) {
     if (expires && c.date > expires) expire();
-    const entry = !c.kind ? proxyCharges.get(c.sub.id)?.get(c.date) : undefined;
-    const settled = entry?.amount != null ? { amount: entry.amount, currency: entry.currency ?? c.currency } : c.settled;
-    const amt = chargeBaseOrNaN(state, { ...c, settled }, method.currency) * share;
-    // 缺汇率的扣款照样扣：余额从这里起不可知（NaN），而不是假装没扣
+    const amt = partial.incomplete ? NaN : partial.value;
     if (!Number.isFinite(amt)) incomplete = true;
-    const partial = scaleTotal(chargeTotal(state, { ...c, settled }, method.currency), share);
     balancePartial = sumTotals([balancePartial, scaleTotal(partial, -1)]);
     if (c.date === today && !c.kind && amt !== 0) dueToday.push({ ...c, amountInMethod: amt });
     // 退款、失败记录不会让余额不够；过去的扣款已经发生，只有今天和之后才谈得上付不付得起
@@ -3079,13 +3233,15 @@ export function runwayFor(method: PaymentMethod, state: AppState, today: string,
       if (!shortfall) spentSince += amt;
       currentPartial = balancePartial;
       bal -= amt;
+      if (Math.abs(bal) < 1e-9) bal = 0;
       current = bal;
       yearBal = bal;
       yearPartial = balancePartial;
       continue;
     }
     bal -= amt;
-    if (!shortfall && Number.isFinite(bal)) covered++;
+    if (Math.abs(bal) < 1e-9) bal = 0;
+    if (!shortfall && (!fallbackSwitch || c.date < fallbackSwitch.date) && Number.isFinite(bal)) covered++;
     forecast.push({ ...c, balanceAfter: bal, amountInMethod: amt, partial, balancePartial });
     if (c.date <= yearOut) {
       yearBal = bal;
@@ -3098,15 +3254,19 @@ export function runwayFor(method: PaymentMethod, state: AppState, today: string,
     const st = effectiveStatus(s, today);
     if (st === 'active' || st === 'ending') monthlyDrain += convert(monthlyGross(s, today), s.currency, method.currency, state.fx);
   }
+  const projected = projectedMonthlyDrain(method, state, today, charges);
+  if (projected) monthlyDrain = projected.incomplete ? NaN : projected.value;
   if (!Number.isFinite(monthlyDrain)) incomplete = true;
   return {
     partial: {
       current: currentPartial,
-      monthlyDrain: sumTotals(
-        subs
-          .filter((s) => ['active', 'ending'].includes(effectiveStatus(s, today)))
-          .map((s) => amountTotal(monthlyGross(s, today), s.currency, convert(monthlyGross(s, today), s.currency, method.currency, state.fx))),
-      ),
+      monthlyDrain:
+        projected ??
+        sumTotals(
+          subs
+            .filter((s) => ['active', 'ending'].includes(effectiveStatus(s, today)))
+            .map((s) => amountTotal(monthlyGross(s, today), s.currency, convert(monthlyGross(s, today), s.currency, method.currency, state.fx))),
+        ),
       // 撑满 12 个月要补的 = 12 个月后的余额缺口；余额到期作废也算在里面
       topUp12m: scaleTotal(yearPartial, -1),
     },
@@ -3120,6 +3280,7 @@ export function runwayFor(method: PaymentMethod, state: AppState, today: string,
     dueToday,
     coveredCharges: covered,
     runsOutOn: shortfall?.date,
+    ...(fallbackSwitch ? { fallbackSwitch } : {}),
     topUp12m: Number.isFinite(yearBal) ? Math.max(0, -yearBal) : NaN,
     forecast,
     upcoming: forecast.slice(0, 60),

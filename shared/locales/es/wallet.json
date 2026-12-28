@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Método de respaldo",
+    "fee": "Comisión",
+    "percent": "Porcentaje",
+    "fixed": "Importe fijo",
+    "foreign": "Solo divisas extranjeras",
+    "points": "Puntos",
+    "unit": "Unidad",
+    "bound": "Cuentas vinculadas",
+    "indirect": "Suscripciones indirectas",
+    "switch": "Desde el {date} se cobra a {name}. Saldo previo de {amount}",
+    "estimate": "Cargo estimado"
+  },
   "title": "Cartera",
   "sub": { "one": "{count} método de pago", "other": "{count} métodos de pago" },
   "subDrag": {

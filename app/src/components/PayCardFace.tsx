@@ -23,7 +23,7 @@ const isSim = (m: PaymentMethod) => m.kind === 'phone';
 export const faceClass = (m: PaymentMethod) => (isSim(m) ? 'sim' : brandOf(m) === 'appstore' ? 'apple' : m.kind === 'googleplay' ? 'light' : '');
 
 /** 卡面：品牌标旋转放大做水印并渐隐，角上放清晰的小 logo；手机话费做成 SIM 卡 */
-export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMethod; label: string; value: ReactNode; right: string; rightSub: string }) {
+export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMethod; label: string; value: ReactNode; right: string; rightSub: ReactNode }) {
   const brand = brandOf(m);
   if (isSim(m)) {
     // 三切 SIM 卡托（单位 mm）：Mini 25×15 → Micro 15×12 → Nano 12.3×8.8，倒角都在右上；

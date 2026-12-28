@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "Thanh toán dự phòng",
+    "fee": "Phí",
+    "percent": "Tỷ lệ",
+    "fixed": "Phí cố định",
+    "foreign": "Chỉ ngoại tệ",
+    "points": "Điểm",
+    "unit": "Đơn vị",
+    "bound": "Tài khoản liên kết",
+    "indirect": "Đăng ký gián tiếp",
+    "switch": "Từ {date} thanh toán qua {name}, số dư trước khi chuyển là {amount}",
+    "estimate": "Khoản trừ dự kiến"
+  },
   "title": "Ví",
   "sub": { "other": "{count} phương thức thanh toán" },
   "subDrag": { "other": "{count} phương thức thanh toán\nKéo thẻ để sắp xếp" },

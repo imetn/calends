@@ -1,4 +1,17 @@
 {
+  "chain": {
+    "fallback": "兜底支付方式",
+    "fee": "手续费",
+    "percent": "费率",
+    "fixed": "固定费用",
+    "foreign": "仅外币",
+    "points": "虚拟点数",
+    "unit": "单位",
+    "bound": "关联通道",
+    "indirect": "间接订阅",
+    "switch": "{date} 起转由 {name} 支付，切换前剩 {amount}",
+    "estimate": "预估实扣"
+  },
   "title": "钱包",
   "sub": "{count} 种支付方式",
   "subDrag": "{count} 种支付方式\n拖动卡片调整顺序",

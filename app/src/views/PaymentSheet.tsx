@@ -1,3 +1,4 @@
+import { paymentEstimate } from '../../../shared/funding-resolve.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { useState } from 'react';
 import {
@@ -100,12 +101,24 @@ export function PaymentSheet({
   const left = Math.round((Number(amount) - splitSum) * unit) / unit;
   const amountValid = amount.trim() !== '' && Number(amount) >= 0;
   // 卡上换币种结算（USD 卡订日元套餐）：要填的是卡上扣了多少，订单金额是套餐价，只展示、点了才改（优惠、补差另说）
-  const cardCcy = getState().methods.find((m) => m.id === method)?.currency;
+  const paymentMethod = getState().methods.find((m) => m.id === method);
+  const cardCcy = paymentMethod?.currency;
+  const estimate =
+    kind === 'charge' &&
+    !settled &&
+    !split &&
+    paymentMethod &&
+    (paymentMethod.fee || paymentMethod.fallbackMethodId) &&
+    !sub.proxy?.charged?.some((x) => x.charge === date && x.amount != null)
+      ? paymentEstimate(getState(), paymentMethod, Number(amount), ccy, date, today, sub.id).estimated_settled
+      : undefined;
+  const estimateCard = estimate && getState().methods.find((m) => m.id === estimate.method_id);
   const showCard = !split && (kind === 'charge' || kind === 'refund');
   const cross = kind === 'charge' && !split && ((!!cardCcy && cardCcy !== ccy) || (!!existingPay?.settled && existingPay.settled.currency !== ccy));
   const [amountOpen, setAmountOpen] = useState(false);
   // 没填时用订单金额按当日汇率折出的卡币种金额做占位
   const cardGuess = (() => {
+    if (estimate && estimate.method_id === method && estimate.currency === settledCcy) return String(estimate.amount);
     const n = toBaseOrNaN(getState(), Number(amount), ccy, date, settledCcy);
     const unit = 10 ** currencyDecimals(settledCcy);
     return amountValid && Number.isFinite(n) ? String(Math.round(n * unit) / unit) : undefined;
@@ -413,20 +426,27 @@ export function PaymentSheet({
         {/* 金额按这一段的币种（写在标签里，跟方案走）；卡上用别的币种扣时先选实扣币种再填金额 */}
         {(() => {
           const card = (
-            <Cell label={t('proxy.table.charged')}>
-              <span className="contact-field">
-                <MoneyInput
-                  ccy={settledCcy}
-                  className="num"
-                  autoFocus={cross}
-                  aria-label={t('editor.payment.settledAmount')}
-                  placeholder={cardGuess ?? t('editor.field.optional')}
-                  value={settled}
-                  onChange={(e) => setSettled((e.target as HTMLInputElement).value)}
-                />
-                <CurrencySelect value={settledCcy} onChange={setSettledCcy} ariaLabel={t('editor.payment.settledCcy')} />
-              </span>
-            </Cell>
+            <>
+              <Cell label={t('proxy.table.charged')}>
+                <span className="contact-field">
+                  <MoneyInput
+                    ccy={settledCcy}
+                    className="num"
+                    autoFocus={cross}
+                    aria-label={t('editor.payment.settledAmount')}
+                    placeholder={cardGuess ?? t('editor.field.optional')}
+                    value={settled}
+                    onChange={(e) => setSettled((e.target as HTMLInputElement).value)}
+                  />
+                  <CurrencySelect value={settledCcy} onChange={setSettledCcy} ariaLabel={t('editor.payment.settledCcy')} />
+                </span>
+              </Cell>
+              {estimate && estimateCard?.fee && (!estimateCard.fee.foreignOnly || estimateCard.currency !== ccy) && (
+                <Cell label={t('wallet.chain.estimate')}>
+                  {estimateCard.name} / {money(estimate.amount, estimate.currency)}
+                </Cell>
+              )}
+            </>
           );
           // 订单币种跟着套餐期走，这里只标出来、不可选；改币种走改价
           const order = (
