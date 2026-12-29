@@ -21,8 +21,8 @@ import { PUBLIC_TITLE_MAX, validPublicAvatar, validPublicPage } from './public-l
 
 const START_PAGE_PATHS = ['overview', 'list', 'calendar', 'report', 'wallet', 'family', 'behalf', 'assistant', 'connect'];
 
-/** 只有商家余额、礼品卡与其他类型可启用虚拟点数计价；银行卡、商店账户、支付宝/微信、话费等不提供虚拟点数。 */
-export const POINTS_KINDS: readonly MethodKind[] = ['prepaid', 'giftcard', 'other'];
+/** 只有商家余额与礼品卡可启用虚拟点数计价；银行卡、商店账户、支付宝/微信、话费、其他等不提供虚拟点数。 */
+export const POINTS_KINDS: readonly MethodKind[] = ['prepaid', 'giftcard'];
 
 export const METHOD_FIELDS = objectSchema({
   name: textSchema,
@@ -42,8 +42,7 @@ export const METHOD_FIELDS = objectSchema({
   ),
   points: nullable({
     ...objectSchema({ unit: textSchema, rate: { type: 'number', minimum: 0 } }, ['unit', 'rate']),
-    description:
-      'Optional single-balance virtual points denomination ({unit, rate}, units per wallet currency). Allowed only for prepaid, giftcard, or other wallets.',
+    description: 'Optional single-balance virtual points denomination ({unit, rate}, units per wallet currency). Allowed only for prepaid or giftcard wallets.',
   }),
   balance: nullable({ type: 'number' }),
   balanceAsOf: nullable(daySchema),

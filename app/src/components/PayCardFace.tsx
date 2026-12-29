@@ -52,7 +52,8 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
         <div className="sim-name">
           {m.name}
           <small>
-            <FlagImg cc={methodRegion(m)} /> {copyParts(m.phone ? fmtPhone(m.phone) : `${KIND_LABEL[m.kind]}\n${m.currency}`)}
+            <FlagImg cc={methodRegion(m)} />{' '}
+            {copyParts(m.phone ? fmtPhone(m.phone) : `${m.points ? t('wallet.chain.points') : KIND_LABEL[m.kind]}\n${m.currency}`)}
           </small>
         </div>
         <div className="pc-foot">
@@ -111,7 +112,7 @@ export function CardFace({ m, label, value, right, rightSub }: { m: PaymentMetho
           <div style={{ minWidth: 0 }}>
             <div className="pc-name text-ellipsis">{m.name}</div>
             <div className="pc-kind">
-              {KIND_LABEL[m.kind]}
+              {m.points ? t('wallet.chain.points') : KIND_LABEL[m.kind]}
               {copyParts(m.network ? `\n${m.currency}` : '')}
               {copyParts(m.region ? `\n${m.region}` : '')}
               {copyParts(m.cashback ? `\n${t('wallet.card.cashback', { pct: m.cashback })}` : '')}

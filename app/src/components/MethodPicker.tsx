@@ -18,7 +18,7 @@ export function MethodPicker({ methods, value, onChange }: { methods: PaymentMet
   const [q, setQ] = useState('');
   const btn = useRef<HTMLButtonElement>(null);
   const cur = methods.find((m) => m.id === value);
-  const searchText = (m: PaymentMethod) => `${m.name} ${KIND_LABEL[m.kind]} ${m.currency}`;
+  const searchText = (m: PaymentMethod) => `${m.name} ${m.points ? t('wallet.chain.points') : KIND_LABEL[m.kind]} ${m.currency}`;
   const none = t('picker.method.none');
   const matches = useTextSearch([none, ...methods.map(searchText)], open);
   const shown = methods.filter((m) => matches(q, searchText(m)));
@@ -77,7 +77,7 @@ export function MethodPicker({ methods, value, onChange }: { methods: PaymentMet
                 <span className="mp-name">
                   {m.name}
                   <small>
-                    {KIND_LABEL[m.kind]} <span className="copy-gap" aria-hidden="true" /> {m.currency}
+                    {m.points ? t('wallet.chain.points') : KIND_LABEL[m.kind]} <span className="copy-gap" aria-hidden="true" /> {m.currency}
                   </small>
                 </span>
                 {m.id === value && <Icon name="check" />}

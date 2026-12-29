@@ -16,7 +16,7 @@ setLocale('en', [messages]);
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
   list_payment_methods: '55117a615980c35a2f6f77de34a29e4bfd7df779880046bbab4b00b032684e05',
-  update_payment_method: '4b2f6447f42504f6da73b0af4606fe4bee1331cd0b6d104628ca793b42336267',
+  update_payment_method: '0d1cf7ca0daa1db6c5a480f29d9657cec97a9f2896adb55a1a7405bfd3870dff',
   update_settings: 'c134fe676e7c930f4555bc3d4f80208b9bec8e8731d15ff1e0ecedf5832f753d',
   record_transfer: '4f909ebf5baab0dc134e215ef278f9b419ba4827980fe912fb18af4c9191f654',
   save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',
@@ -174,7 +174,7 @@ test('points wallets are restricted to POINTS_KINDS on MCP enable and expose poi
       },
     },
   };
-  for (const kind of ['appstore', 'credit', 'debit', 'alipay', 'wechat']) {
+  for (const kind of ['appstore', 'credit', 'debit', 'alipay', 'wechat', 'other']) {
     await assert.rejects(
       () =>
         update.run(
@@ -184,7 +184,7 @@ test('points wallets are restricted to POINTS_KINDS on MCP enable and expose poi
       /set\.points/,
     );
   }
-  for (const kind of ['prepaid', 'giftcard', 'other']) {
+  for (const kind of ['prepaid', 'giftcard']) {
     const id = kind === 'giftcard' ? 'gift' : `ok-${kind}`;
     await update.run(
       {
