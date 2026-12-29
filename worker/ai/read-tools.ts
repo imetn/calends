@@ -1,4 +1,4 @@
-import { resolveChargeFunding } from '../../shared/funding-resolve.ts';
+import { paymentEstimate, resolveChargeFunding } from '../../shared/funding-resolve.ts';
 import { amountTotal, chargesTotal, dueTotal, emptyTotal, sumTotals, type FxTotal } from '../../shared/fx-total.ts';
 import { FILE_EXT, fileBadgeKind, fileReceiptPerson, fileTitle, filesOf } from '../../shared/files.ts';
 import { partialOut } from './tool-views.ts';
@@ -26,7 +26,9 @@ import {
   memberLedger,
   monthlyPriceTotal,
   myShareFactor,
+  nextCharge,
   phaseSubs,
+  priceAt,
   runwayFor,
   stopSummary,
   totals,
@@ -359,9 +361,26 @@ export const get_subscription: Tool = {
     const to = addMonths(today, Number(a.months_forward ?? 6));
     const px = s.proxy;
     const collect = collectCcy(st);
+    const next = nextCharge(view, today);
+    const cur = currentPhase(view, today);
+    const nextRow = next
+      ? chargesBetween(view, next, next, today).find(
+          (c) => !c.kind && !c.paidOn && !(c.date === today && (c.sub.payments ?? []).some((p) => !p.kind && p.date === today)),
+        )
+      : undefined;
+    const nextPhase = next && !nextRow ? cur : undefined;
+    const nextMethodId = nextRow ? chargeMethodId(nextRow) : nextPhase?.methodId;
+    const nextMethod = nextMethodId ? st.methods.find((m) => m.id === nextMethodId) : undefined;
+    const nextAmount = nextRow ? nextRow.amount : nextPhase ? priceAt(nextPhase, next!) : NaN;
+    const nextCurrency = nextRow ? nextRow.currency : nextPhase?.currency;
+    const nextEstimate =
+      next && nextMethod && nextCurrency && Number.isFinite(nextAmount) && (nextMethod.fee || nextMethod.fallbackMethodId)
+        ? paymentEstimate(st, nextMethod, nextAmount, nextCurrency, next, today, s.id)
+        : undefined;
     return {
       ...row(st, s, today, out),
       record: s, // Complete editable history, stable receipt indices and original currencies.
+      ...(nextEstimate && (nextEstimate.estimated_settled || nextEstimate.suggested_funding) ? { next_charge_estimate: nextEstimate } : {}),
       notes: s.notes ?? null,
       // 文件中心里挂在这个订阅上的文件（只读元数据，不含内容）：kind 为 contract 时 date 是合同期开始日，charge 为扣款日，receipt 为合租/代付收款凭证，sub 为订阅资料
       files: filesOf(st.files ?? [], s.id).map((f) => {
@@ -423,6 +442,11 @@ export const get_subscription: Tool = {
         ...(isManual(v) ? { manual_due: manualDueOf(v) ?? null } : {}),
         region: v.region ?? null,
         method: st.methods.find((m) => m.id === v.methodId)?.name ?? null,
+        ...(() => {
+          const pm = st.methods.find((m) => m.id === v.methodId);
+          const fb = pm?.fallbackMethodId ? st.methods.find((m) => m.id === pm.fallbackMethodId) : undefined;
+          return fb ? { fallback_method: fb.name } : {};
+        })(),
         price_history: v.priceHistory ?? null,
         planned: !!v.planned,
         ...(v.bundle?.parentId

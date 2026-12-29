@@ -165,7 +165,7 @@ export function YearMethods({ ids, state, title }: { ids: string[]; state: AppSt
   return (
     <span className="dt-pay-list" title={title ?? (methods.length > 1 ? methods.map((m) => m?.name ?? t('ui.method.none')).join('\n') : undefined)}>
       {shown.map((m, i) => (
-        <PayBadge key={m?.id ?? `none-${i}`} m={m} />
+        <PayBadge key={m?.id ?? `none-${i}`} m={m} methods={state.methods} />
       ))}
       {more > 0 && <span className="dt-pay-more">+{more}</span>}
     </span>
@@ -177,7 +177,7 @@ export const chargeMethodIds = (cs: Charge[]) => [...new Set(cs.flatMap((c) => c
 
 /** 明细行的支付方式：一个来源是胶囊；拆分付款叠放各来源，悬停看每个来源付了多少 */
 export function ChargeMethods({ c, state }: { c: Charge; state: AppState }) {
-  if (!c.funding?.length) return <PayBadge m={state.methods.find((m) => m.id === chargeMethodId(c))} />;
+  if (!c.funding?.length) return <PayBadge m={state.methods.find((m) => m.id === chargeMethodId(c))} methods={state.methods} />;
   const title = c.funding
     .map((f) => `${state.methods.find((m) => m.id === f.methodId)?.name ?? t('ui.method.none')} ${money(Math.abs(f.amount), c.currency)}`)
     .join('\n');

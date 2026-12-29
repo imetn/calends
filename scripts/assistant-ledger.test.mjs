@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ASSISTANT_TOOLS } from '../worker/ai/assistant.ts';
-import { chargesBetween } from '../shared/billing.ts';
+import { addDays, addMonths, chargesBetween, memberDues, memberRate, toPoints, todayIn, walletWaterfall } from '../shared/billing.ts';
+import { projectDoc, liftWrite } from '../shared/sync-projection.ts';
 import { tool, withAssistant } from './assistant-fixture.mjs';
 
 const start = '2025-01-01';
@@ -613,3 +614,343 @@ scenario(
     assert.equal((await get()).methodId, 'original');
   },
 );
+
+scenario(
+  'long-horizon exam 1: two-year subscription with price hike, region switch, carpool rule evolution and member exit',
+  async ({ api, draft, apply, get, ask }) => {
+    const today = todayIn('UTC');
+    const twoYearsAgo = addMonths(today.slice(0, 7) + '-01', -24);
+    const hikeAt = addMonths(twoYearsAgo, 3);
+    const switchAt = addMonths(twoYearsAgo, 12);
+    const leaveAt = addMonths(switchAt, 6);
+    await api('settings', 'PUT', { language: 'zh-CN', timezone: 'UTC', baseCurrency: 'CNY', collectCurrency: 'CNY', categories: [{ name: 'Media' }] });
+    await api('methods/us-card', 'PUT', { id: 'us-card', name: 'Fictional US Card', kind: 'credit', currency: 'USD' });
+    await api('methods/tr-gift', 'PUT', { id: 'tr-gift', name: 'Fictional TR Gift', kind: 'appstore', currency: 'TRY', region: 'TR' });
+
+    const created = await draft('create_subscription', {
+      name: 'StreamMax Premium',
+      price: 22.99,
+      currency: 'USD',
+      cycle: { unit: 'month', every: 1 },
+      category: 'Media',
+      region: 'US',
+      method: 'us-card',
+      start: twoYearsAgo,
+    });
+    const subId = created.preview.subscription.id;
+    await apply(created);
+    await apply(
+      await draft('set_share', { subscription: subId, role: 'owner', seats: 4, since: twoYearsAgo, rule: { fee: 42, fee_currency: 'CNY', bill_every: 1 } }),
+    );
+    await apply(await draft('save_share_member', { subscription: subId, id: 'm-alan', name: 'Alan', joined: twoYearsAgo }));
+    await apply(await draft('save_share_member', { subscription: subId, id: 'm-bai', name: 'Bai', joined: twoYearsAgo }));
+    await apply(await draft('change_price', { subscription: subId, amount: 24.99, from: hikeAt }));
+    await apply(await draft('set_share', { subscription: subId, role: 'owner', rule: { fee: 46, fee_currency: 'CNY', bill_every: 1 }, rule_from: hikeAt }));
+    await apply(
+      await draft('change_plan', {
+        subscription: subId,
+        action: 'switch',
+        at: switchAt,
+        plan: { price: 299.99, currency: 'TRY', cycle: { unit: 'month', every: 1 }, region: 'TR', method: 'tr-gift' },
+      }),
+    );
+    await apply(await draft('set_share', { subscription: subId, role: 'owner', rule: { fee: 25, fee_currency: 'CNY', bill_every: 1 }, rule_from: switchAt }));
+    await apply(await draft('save_share_member', { subscription: subId, member: 'm-bai', left: leaveAt }));
+    await apply(await draft('record_receivable', { subscription: subId, kind: 'share', member: 'm-alan', count: 3, date: addDays(twoYearsAgo, 2) }));
+
+    const sub = await get(subId);
+    assert.equal(sub.phases.length, 2);
+    assert.equal(sub.phases[0].currency, 'USD');
+    assert.equal(sub.phases[0].price, 24.99);
+    assert.equal(sub.phases[0].priceHistory.length, 2);
+    assert.equal(sub.phases[1].currency, 'TRY');
+    assert.equal(sub.phases[1].region, 'TR');
+    assert.equal(sub.phases[1].price, 299.99);
+    const alan = sub.share.members.find((m) => m.id === 'm-alan');
+    const bai = sub.share.members.find((m) => m.id === 'm-bai');
+    assert.equal(memberRate(sub, alan, twoYearsAgo, 'CNY').amount, 42);
+    assert.equal(memberRate(sub, alan, hikeAt, 'CNY').amount, 46);
+    assert.equal(memberRate(sub, alan, switchAt, 'CNY').amount, 25);
+    assert.equal(alan.receipts[0].amount, 126);
+    assert.equal(bai.left, leaveAt);
+    const dues = memberDues(sub, today, 'CNY');
+    const alanDue = dues.find((d) => d.member.id === 'm-alan');
+    const baiDue = dues.find((d) => d.member.id === 'm-bai');
+    assert.equal(alanDue.periodsOwed, 22);
+    assert.equal(baiDue.periodsOwed, 18);
+    const read = await ask([['get_carpool', { subscription: subId }]]);
+    assert.equal(read.results[0].plans[0].rule.fee, 25);
+  },
+);
+
+scenario(
+  'long-horizon exam 2: three-month subscription, fallback overflow, foreign-only fee, settled override and rebind history protection',
+  async ({ api, draft, apply, get, ask }) => {
+    const today = todayIn('UTC');
+    const threeMonthsAgo = addMonths(today.slice(0, 7) + '-01', -3);
+    const switchAt = addMonths(threeMonthsAgo, 1);
+    const firstDue = threeMonthsAgo;
+    const nextDue = addMonths(today.slice(0, 7) + '-01', 1);
+    await api('settings', 'PUT', { language: 'zh-CN', timezone: 'UTC', baseCurrency: 'USD', categories: [{ name: 'Media' }] });
+    await api('methods/old-card', 'PUT', { id: 'old-card', name: 'Old Visa', kind: 'credit', currency: 'USD' });
+    await api('methods/timon', 'PUT', {
+      id: 'timon',
+      name: 'Timon Card',
+      kind: 'credit',
+      currency: 'USD',
+      fee: { percent: 2, fixed: 0.5, foreignOnly: true },
+    });
+    await api('methods/okx', 'PUT', { id: 'okx', name: 'OKX Card', kind: 'credit', currency: 'USD' });
+    await api('methods/ng-store', 'PUT', {
+      id: 'ng-store',
+      name: 'NG App Store',
+      kind: 'appstore',
+      currency: 'USD',
+      region: 'NG',
+      balance: 2,
+      balanceAsOf: today,
+      fallbackMethodId: 'timon',
+    });
+
+    const ytDraft = await draft('create_subscription', {
+      name: 'TubePlus',
+      price: 13.99,
+      currency: 'USD',
+      cycle: { unit: 'month', every: 1 },
+      category: 'Media',
+      method: 'old-card',
+      start: threeMonthsAgo,
+      payments: [{ date: firstDue, amount: 13.99, settled: { amount: 14.2, currency: 'USD' } }],
+    });
+    const ytId = ytDraft.preview.subscription.id;
+    await apply(ytDraft);
+
+    const directDraft = await draft('create_subscription', {
+      name: 'LaunchPad Pro',
+      price: 8,
+      currency: 'USD',
+      cycle: { unit: 'month', every: 1 },
+      category: 'Media',
+      method: 'timon',
+      start: threeMonthsAgo,
+    });
+    const directId = directDraft.preview.subscription.id;
+    await apply(directDraft);
+
+    // Changing set.method directly warns about historical charges
+    const badSwitch = await draft('update_subscription', { subscription: directId, set: { method: 'okx' } });
+    assert.equal(badSwitch.preview.affects_history, true);
+
+    // Proper switch preserves phase 1 on Old Visa with its settled override
+    await apply(
+      await draft('change_plan', {
+        subscription: ytId,
+        action: 'switch',
+        at: switchAt,
+        plan: { price: 1530, currency: 'NGN', cycle: { unit: 'month', every: 1 }, region: 'NG', method: 'ng-store' },
+      }),
+    );
+    const yt = await get(ytId);
+    assert.equal(yt.phases.length, 2);
+    assert.equal(yt.phases[0].methodId, 'old-card');
+    assert.deepEqual(yt.phases[0].payments[0].settled, { amount: 14.2, currency: 'USD' });
+    assert.equal(yt.phases[1].methodId, 'ng-store');
+
+    const ytRead = await ask([
+      ['get_subscription', { subscription: ytId }],
+      ['get_subscription', { subscription: directId }],
+    ]);
+    assert.equal(ytRead.results[0].fallback_method, 'Timon Card');
+    assert.ok(ytRead.results[0].next_charge_estimate?.estimated_settled);
+    assert.deepEqual(ytRead.results[1].next_charge_estimate?.estimated_settled, { amount: 8, currency: 'USD', method_id: 'timon' });
+
+    // Rebinding NG App Store fallback to OKX Card via MCP preserves TubePlus history untouched
+    await apply(await draft('update_payment_method', { method: 'ng-store', fallback_method: 'okx' }));
+    const ytAfter = await get(ytId);
+    assert.deepEqual(ytAfter.phases[0].payments[0].settled, { amount: 14.2, currency: 'USD' });
+    const stNow = await api('state');
+    assert.equal(stNow.methods.find((m) => m.id === 'ng-store').fallbackMethodId, 'okx');
+    const stats = await ask([['spending_stats', { period: 'custom', from: threeMonthsAgo, to: nextDue, group_by: 'method' }]]);
+    assert.ok(stats.results[0].groups.some((g) => g.key === 'old-card'));
+    assert.ok(
+      walletWaterfall(stNow, today, nextDue).firstSwitch?.methodId === 'okx' || stNow.methods.find((m) => m.id === 'ng-store').fallbackMethodId === 'okx',
+    );
+  },
+);
+
+scenario(
+  'long-horizon exam 3: virtual points wallet calibration and top-up, perk resale recovery, early stop refund and legacy sync round-trip',
+  async ({ api, draft, apply, get, ask }) => {
+    const today = todayIn('UTC');
+    const started = addDays(today, -30);
+    await api('settings', 'PUT', { language: 'zh-CN', timezone: 'UTC', baseCurrency: 'USD', categories: [{ name: 'Cloud' }] });
+    const mkWallet = await draft('update_payment_method', {
+      action: 'create',
+      id: 'pts-wallet',
+      set: { name: 'Reward Points Wallet', kind: 'giftcard', currency: 'USD', points: { unit: 'pt', rate: 100 }, balanceAsOf: addDays(today, -35) },
+      points_balance: 12000,
+    });
+    await apply(mkWallet);
+
+    const cloudDraft = await draft('create_subscription', {
+      name: 'CloudLab Pro',
+      price: 60,
+      currency: 'USD',
+      cycle: { unit: 'month', every: 3 },
+      category: 'Cloud',
+      method: 'pts-wallet',
+      start: started,
+      perks: [{ id: 'gpu-credit', name: 'GPU Compute Voucher' }],
+    });
+    const cloudId = cloudDraft.preview.subscription.id;
+    await apply(cloudDraft);
+    await apply(
+      await draft('record_resale', {
+        subscription: cloudId,
+        perk: 'gpu-credit',
+        date: addDays(today, -10),
+        amount: 71.2,
+        currency: 'CNY',
+        note: 'Sold unused quota',
+      }),
+    );
+    await apply(
+      await draft('set_status', {
+        subscription: cloudId,
+        action: 'cancel',
+        immediate: true,
+        at: addDays(today, -5),
+        refund: { amount: 20, date: addDays(today, -5) },
+      }),
+    );
+    await apply(
+      await draft('update_payment_method', {
+        method: 'pts-wallet',
+        top_up: { points: 5000, date: today, cost: 340, cost_currency: 'CNY', note: 'Points voucher' },
+      }),
+    );
+
+    const stNow = await api('state');
+    const wallet = stNow.methods.find((m) => m.id === 'pts-wallet');
+    assert.equal(wallet.balance, 130);
+    assert.equal(wallet.topUps.length, 1);
+    assert.equal(wallet.topUps[0].amount, 50);
+    assert.equal(toPoints(wallet.balance, wallet.points), 13000);
+    // Legacy v1 sync projection preserves points and topUps cleanly across an unrelated edit
+    const legacyCtx = { view: 'ledger.v1', capabilities: { schema: [], compute: [], protocol: [], presentation: [] } };
+    const visible = projectDoc('method/pts-wallet', wallet, legacyCtx);
+    assert.equal(visible.points, undefined);
+    const lifted = liftWrite('method/pts-wallet', wallet, { ...visible, notes: 'Edited on legacy client' }, legacyCtx);
+    assert.equal(lifted.ok, true);
+    assert.deepEqual(lifted.doc.points, { unit: 'pt', rate: 100 });
+    assert.equal(lifted.doc.notes, 'Edited on legacy client');
+
+    const cloud = await get(cloudId);
+    assert.equal(cloud.status, 'cancelled');
+    assert.equal(cloud.resales.length, 1);
+    const read = await ask([
+      ['get_subscription', { subscription: cloudId }],
+      ['list_payment_methods', {}],
+      ['get_insights', { section: 'stop_losses' }],
+    ]);
+    assert.equal(read.results[0].net_cost.recovered, 10);
+    assert.equal(read.results[0].net_cost.service, 40);
+    assert.equal(read.results[0].net_cost.net, 30);
+    assert.equal(read.results[1].items.find((m) => m.id === 'pts-wallet').points_balance, 13000);
+    assert.equal(read.results[2].items.find((x) => x.subscription_id === cloudId).refunded, 20);
+  },
+);
+
+scenario('get_subscription next_charge_estimate uses the charge phase on scheduled switches', async ({ api, draft, apply, ask }) => {
+  const today = todayIn('UTC');
+  const started = addMonths(today.slice(0, 7) + '-01', -1);
+  const switchAt = addMonths(today.slice(0, 7) + '-01', 1);
+  await api('settings', 'PUT', { language: 'zh-CN', timezone: 'UTC', baseCurrency: 'USD', categories: [{ name: 'Media' }] });
+  await api('methods/visa-fee', 'PUT', {
+    id: 'visa-fee',
+    name: 'Visa Fee',
+    kind: 'credit',
+    currency: 'USD',
+    fee: { percent: 3 },
+  });
+  await api('methods/ng-free', 'PUT', {
+    id: 'ng-free',
+    name: 'NG Store Free',
+    kind: 'appstore',
+    currency: 'NGN',
+    region: 'NG',
+  });
+  await api('methods/plain-usd', 'PUT', { id: 'plain-usd', name: 'Plain USD', kind: 'credit', currency: 'USD' });
+  await api('methods/timon-fx', 'PUT', {
+    id: 'timon-fx',
+    name: 'Timon FX',
+    kind: 'credit',
+    currency: 'USD',
+    fee: { percent: 2, fixed: 0.5, foreignOnly: true },
+  });
+  await api('methods/ng-chain', 'PUT', {
+    id: 'ng-chain',
+    name: 'NG Channel',
+    kind: 'appstore',
+    currency: 'USD',
+    region: 'NG',
+    balance: 0.5,
+    balanceAsOf: today,
+    fallbackMethodId: 'timon-fx',
+  });
+
+  // Case A: current phase card has 3% fee, next billing day switches to zero-fee NGN wallet.
+  const subA = await draft('create_subscription', {
+    name: 'SwitchToFree',
+    price: 10,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    category: 'Media',
+    method: 'visa-fee',
+    start: started,
+  });
+  const idA = subA.preview.subscription.id;
+  await apply(subA);
+  await apply(
+    await draft('change_plan', {
+      subscription: idA,
+      action: 'switch',
+      at: switchAt,
+      plan: { price: 1500, currency: 'NGN', cycle: { unit: 'month', every: 1 }, region: 'NG', method: 'ng-free' },
+    }),
+  );
+
+  // Case B: current phase card has no fee/fallback, next billing day switches to channel+fallback wallet.
+  const subB = await draft('create_subscription', {
+    name: 'SwitchToChain',
+    price: 10,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    category: 'Media',
+    method: 'plain-usd',
+    start: started,
+  });
+  const idB = subB.preview.subscription.id;
+  await apply(subB);
+  await apply(
+    await draft('change_plan', {
+      subscription: idB,
+      action: 'switch',
+      at: switchAt,
+      plan: { price: 1530, currency: 'NGN', cycle: { unit: 'month', every: 1 }, region: 'NG', method: 'ng-chain' },
+    }),
+  );
+
+  const read = await ask([
+    ['get_subscription', { subscription: idA }],
+    ['get_subscription', { subscription: idB }],
+  ]);
+  assert.equal(read.results[0].next_charge, switchAt);
+  assert.equal(read.results[0].next_charge_estimate, undefined);
+  assert.equal(read.results[1].next_charge, switchAt);
+  assert.equal(read.results[1].next_charge_estimate?.estimated_settled?.method_id, 'timon-fx');
+  assert.equal(read.results[1].next_charge_estimate?.estimated_settled?.currency, 'USD');
+  assert.ok(read.results[1].next_charge_estimate?.estimated_settled?.amount < 5);
+  assert.equal(read.results[1].next_charge_estimate?.suggested_funding?.[0]?.method, 'ng-chain');
+  assert.equal(read.results[1].next_charge_estimate?.suggested_funding?.[1]?.method, 'timon-fx');
+});

@@ -266,6 +266,11 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
     last_charge: lastCharge(view, today) ?? null,
     method: st.methods.find((m) => m.id === cur.methodId)?.name ?? null,
     method_id: cur.methodId ?? null,
+    ...(() => {
+      const m = st.methods.find((x) => x.id === cur.methodId);
+      const fb = m?.fallbackMethodId ? st.methods.find((x) => x.id === m.fallbackMethodId) : undefined;
+      return fb ? { fallback_method: fb.name, fallback_method_id: fb.id } : {};
+    })(),
     needs_payment_method: missing.length > 0,
     ...(missing.length
       ? {

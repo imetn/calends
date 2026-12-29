@@ -79,6 +79,8 @@ Use this skill whenever reading, creating, updating, or auditing subscriptions, 
 - Use \`update_subscription.set.remind_days\` for notification lead times, independently of charge dates and cancellation deadlines. Edit tags with \`tags_mode\` (add or remove) to keep unrelated labels.
 - For batch edits, reuse \`list_subscriptions\` compact results with exact filters and explicit status. Pass \`batch_match\` as \`match\` to \`batch_update_subscriptions\`. A tag matches one label in a list, including rows with other labels. For a payment change, disclose affected historical phases. Only after confirmation, echo the preview's \`history\` as \`confirm_history\`.
 - **Preserve history**: Never overwrite historical prices or plans with \`update_subscription\` when a real change happened on a date — use \`change_price\` or \`change_plan\`.
+- **Switching payment methods on existing subscriptions**: For a subscription that has already charged past periods, when the user wants to switch cards or store accounts starting from a date (today, next renewal, or a specific day), call \`change_plan(action="switch", at="...", plan={ price, currency, cycle, method, region? })\` so earlier charges remain on the old method. Use \`update_subscription(set={ method })\` only to correct a wrong method on the current phase.
+- **Wallet chains, fees & points**: \`update_payment_method\` configures one-hop \`fallback_method\`, predicted \`set.fee\` (\`percent\`, \`fixed\`, \`currency\`, \`foreignOnly\`), and \`set.points\` (\`unit\`, \`rate\`). Stored balances and top-ups are always fiat; for points wallets pass \`points_balance\` or \`top_up.points\` directly instead of converting mentally or writing points into fiat \`balance\`.
 - **Safe writes**: Preview non-trivial, batch, or destructive writes with \`dry_run: true\` first, verify the returned preview against the user's request, then execute with \`dry_run: false\`.
 
 ## 3. Spending & Financial Reports (Use Tool Totals)
@@ -135,7 +137,7 @@ const CARPOOL_FILES_REF_MD = `# Shared Plans (Carpools), Proxy Payments & Receip
 Load this reference when managing family/group sharing, recording member payments or proxy reimbursements, or uploading/linking receipt PDFs and screenshots.
 
 ## Shared Plans (Carpools)
-- \`set_share\`: enable or update sharing (\`seats\` includes the owner) and set the shared collection \`rule: { fee, bill_every, currency }\` and optional \`collect_from\`.
+- \`set_share\`: enable or update sharing (\`seats\` includes the owner) and set the shared collection \`rule: { fee, bill_every, fee_currency }\` and optional \`collect_from\`.
 - \`save_share_member\`: add or edit a member. New members follow the plan rule by default; pass \`follow_rule: false\` with custom \`fee\` / \`bill_every\` for exceptions.
   - Extra seats used by the owner themselves: add an \`exempt: true\` member (e.g. \`Self · Seat 2\`).
   - Fee changes default \`fee_from\` to \`today\` and preserve earlier history. Do not inherit the date of an earlier group rate change.
@@ -291,7 +293,18 @@ export function listPrompts(): McpPromptMeta[] {
 
 function liveContextBlock(ctx: ToolCtx, st: AppState, today: string): string {
   const cats = categoryList(st.settings, st.subscriptions).map((c) => c.name);
-  const methods = st.methods.map((m) => `${m.id} (${m.name}, ${m.kind}, ${m.currency}${m.region ? `, ${m.region}` : ''})`);
+  const nameOf = (id: string) => st.methods.find((x) => x.id === id)?.name ?? id;
+  const methods = st.methods.map((m) => {
+    const extras = [
+      m.region,
+      m.fallbackMethodId ? `fallback -> ${nameOf(m.fallbackMethodId)}` : '',
+      m.fee
+        ? `fee ${[m.fee.percent ? `${m.fee.percent}%` : '', m.fee.fixed ? `${m.fee.fixed} ${m.fee.currency ?? m.currency}` : ''].filter(Boolean).join('+')}${m.fee.foreignOnly ? ' foreignOnly' : ''}`
+        : '',
+      m.points ? `points 1 ${m.currency}=${m.points.rate} ${m.points.unit}` : '',
+    ].filter(Boolean);
+    return `${m.id} (${[m.name, m.kind, m.currency, ...extras].join(', ')})`;
+  });
   return [
     '## Current Ledger Snapshot',
     `- Today: ${today} (${st.settings.timezone})`,

@@ -177,7 +177,7 @@ export function ChargeTip({
       {usage != null && meter && row(t('detail.meters.head.usage'), withUnit(usage, meter.unit, decimals != null ? fixedQty(decimals) : qty))}
       {extra}
       {usage != null && !open && meter && usage > 0 && c.amount > 0 && row(t('detail.chart.average'), unitMoney(c.amount / usage, c.currency, meter.unit))}
-      {row(t('detail.chart.method'), <PayBadge m={methodOf(state, chargeMethodId(c))} />)}
+      {row(t('detail.chart.method'), <PayBadge m={methodOf(state, chargeMethodId(c))} methods={state.methods} />)}
       {note && <div className="cc-tip-f">{note}</div>}
     </>
   );

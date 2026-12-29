@@ -122,7 +122,15 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
   const proxy: Row[] = [];
   const balance: Row[] = [];
   const contracts: Row[] = [];
-  const headline: string[] = [];
+  const renewHead: string[] = [];
+  const trialHead: string[] = [];
+  const cancelHead: string[] = [];
+  const contractHead: string[] = [];
+  const balanceHead: string[] = [];
+  const carpoolDueHead: string[] = [];
+  const carpoolSoonHead: string[] = [];
+  const proxyHead: string[] = [];
+  const endingHead: string[] = [];
 
   for (const s of state.subscriptions) {
     const raw = rawById.get(s.id) ?? s;
@@ -145,7 +153,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         icon: iconOf(s),
         days: d,
       });
-      headline.push(t(end ? 'notify.contract.endHeadline' : 'notify.contract.headline', { name: s.name, when: relDays(d) }));
+      contractHead.push(t(end ? 'notify.contract.endHeadline' : 'notify.contract.headline', { name: s.name, when: relDays(d) }));
     }
     if (remind < 0) continue;
     if (st === 'trial' && raw.status === 'trial' && raw.trialEnd) {
@@ -159,7 +167,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
           icon: iconOf(s),
           days: d,
         });
-        headline.push(t('notify.trial.headline', { name: s.name, when: relDays(d) }));
+        trialHead.push(t('notify.trial.headline', { name: s.name, when: relDays(d) }));
       }
     }
     // 后付费停止、暂停后还有最后一张账单，同样提醒
@@ -184,7 +192,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
           days: d,
           detail: [cnDate(md.date, true), manualTag, method?.name].filter(Boolean).join(' · '),
         });
-        headline.push(
+        renewHead.push(
           t(d === 0 ? 'notify.renew.manualTodayHeadline' : 'notify.renew.manualHeadline', {
             name: s.name,
             when: relDays(d),
@@ -214,7 +222,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
             detail: [cnDate(n, true), method?.name].filter(Boolean).join(' · '),
             note: introEnds ? t('notify.renew.introEnds') : undefined,
           });
-          headline.push(
+          renewHead.push(
             t(postpaid ? 'notify.renew.billHeadline' : 'notify.renew.headline', { name: s.name, when: relDays(d), price: money(price, s.currency) }),
           );
         }
@@ -233,7 +241,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
             tone: 'warn',
             icon: iconOf(s),
           });
-          headline.push(t('core.renewal.cancelReminder', { date: cnDate(deadline, true) }));
+          cancelHead.push(t('core.renewal.cancelReminder', { date: cnDate(deadline, true) }));
         }
       }
     }
@@ -242,7 +250,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
       const d = diffDays(today, s.end);
       if (d === remind || (remind > 1 && d === 1)) {
         ending.push({ title: s.name, sub: t('notify.ending.sub', { when: relDays(d) }), amount: cnDate(s.end), tone: 'muted', icon: iconOf(s), days: d });
-        headline.push(t('notify.ending.headline', { name: s.name, when: relDays(d) }));
+        endingHead.push(t('notify.ending.headline', { name: s.name, when: relDays(d) }));
       }
     }
   }
@@ -271,7 +279,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         tone: d < 0 ? 'warn' : undefined,
         icon: iconOf(s),
       });
-      if (d <= 0) headline.push(t('notify.carpool.headline', { member: m.name, name: s.name }));
+      (d <= 0 ? carpoolDueHead : carpoolSoonHead).push(t('notify.carpool.headline', { member: m.name, name: s.name }));
     }
   }
 
@@ -294,7 +302,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         tone: d > 0 ? 'warn' : undefined,
         icon: iconOf(s),
       });
-      headline.push(t(d === 0 ? 'notify.proxy.headlineToday' : 'notify.proxy.headlineUnpaid', { name, sub: s.name }));
+      proxyHead.push(t(d === 0 ? 'notify.proxy.headlineToday' : 'notify.proxy.headlineUnpaid', { name, sub: s.name }));
     }
   }
 
@@ -311,7 +319,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         tone: 'warn',
         icon: methodIcon(m),
       });
-      headline.push(t('notify.balance.expiringHeadline', { name: m.name }));
+      balanceHead.push(t('notify.balance.expiringHeadline', { name: m.name }));
     }
     if (!r?.shortfall) continue;
     const d = diffDays(today, r.shortfall.date);
@@ -323,7 +331,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         tone: 'warn',
         icon: methodIcon(m),
       });
-      headline.push(t('notify.balance.headline', { name: m.name }));
+      balanceHead.push(t('notify.balance.headline', { name: m.name }));
     }
   }
 
@@ -338,10 +346,21 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
     { heading: t('notify.section.ending'), rows: ending },
   ].filter((x) => x.rows.length);
   if (!sections.length) return undefined;
-  const title =
-    headline.length === 1
-      ? t('notify.daily.title', { headline: headline[0] })
-      : t('notify.daily.titleMore', { headline: headline[0], count: headline.length, more: headline.length - 1 });
+  const headline = [
+    ...renewHead,
+    ...trialHead,
+    ...cancelHead,
+    ...contractHead,
+    ...balanceHead,
+    ...carpoolDueHead,
+    ...carpoolSoonHead,
+    ...proxyHead,
+    ...endingHead,
+  ];
+  const totalRows = sections.reduce((n, s) => n + s.rows.length, 0);
+  const lead = headline[0] || sections[0].rows[0]?.title || t('notify.email.kind.daily');
+  const count = Math.max(headline.length, totalRows);
+  const title = count <= 1 ? t('notify.daily.title', { headline: lead }) : t('notify.daily.titleMore', { headline: lead, count, more: count - 1 });
   const tot = totals(state, today);
   return {
     key: `daily:${today}`,

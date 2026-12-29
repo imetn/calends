@@ -535,7 +535,7 @@ const perkPatch = obj(
 export const update_subscription: Tool = {
   name: 'update_subscription',
   description:
-    'Change descriptive fields and settings of a subscription (name, category, tags, url, notes, icon, payment method, region, billing (prepaid / postpaid), renewal (manual / auto, null also restores automatic renewal), bills-and-payments settlement, reminder days, start, end date (no renewal after it), next due date, trial end). Only provided keys change. A start correction keeps the original billing anchor and future charge dates (preview next_charges) unless shift_billing=true. For price changes use change_price; for plan/region switches or manual renewals use change_plan. Call list_categories before assigning a category. Unknown names fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one.',
+    'Change descriptive fields and settings of a subscription (name, category, tags, url, notes, icon, payment method, region, billing (prepaid / postpaid), renewal (manual / auto, null also restores automatic renewal), bills-and-payments settlement, reminder days, start, end date (no renewal after it), next due date, trial end). Only provided keys change. A start correction keeps the original billing anchor and future charge dates (preview next_charges) unless shift_billing=true. Changing set.method reassigns the current phase’s unrecorded historical charges; to switch payment methods from a date while keeping earlier charges on the old method, use change_plan action=switch. For price changes use change_price; for plan/region switches or manual renewals use change_plan. Call list_categories before assigning a category. Unknown names fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one.',
   write: true,
   inputSchema: obj(
     {
@@ -670,8 +670,13 @@ export const update_subscription: Tool = {
       if (k in set) put(f, set[k] == null ? undefined : date(set[k], k), k);
     }
     if (!changed.length) throw new Error(t('mcp.error.noFields'));
+    const curPlan = currentPhase(base, today);
+    const bv = bundleView(base, st.subscriptions);
+    const curView = phaseSubs(bv).find((x) => x.start === curPlan.start) ?? currentPhase(bv, today);
+    const affectsHistory = 'method' in set && curPlan.methodId !== next.methodId && hasMethodHistory(curView, today);
     return {
       ...(await commit(ctx, st, today, syncPhase(preserveRenewalHistory(base, next, today), today), a.dry_run, changed, category?.creation)),
+      ...(affectsHistory ? { affects_history: true } : {}),
       ...outsidePayments(s, base),
     };
   },

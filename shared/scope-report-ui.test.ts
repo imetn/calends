@@ -4950,6 +4950,7 @@ test('AI payment confirmation cards display original foreign currency and actual
       ...assistantFields,
       catColor: () => '#888',
       SubIcon: 'SubIcon',
+      MethodMark: 'MethodMark',
       PayBadge: 'PayBadge',
       FileThumb: 'FileThumb',
       sizeLabel: () => '',
@@ -5173,4 +5174,155 @@ test('assistant summaryRows formats record_resale (add, cross-owner, delete) and
     [string, unknown]
   >;
   assert.ok(JSON.stringify(perksClear).includes('common.clear'));
+});
+
+test('assistant Proposal formats update_payment_method cleanly and warns on update_subscription history reassignment', () => {
+  const walletState: AppState = {
+    ...st,
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD' },
+    methods: [
+      { id: 'timon', name: 'Timon Card', kind: 'credit', currency: 'USD', last4: '4242', fee: { percent: 2, fixed: 0.5, foreignOnly: true } },
+      { id: 'ng-store', name: 'NG App Store', kind: 'appstore', currency: 'USD', region: 'NG', fallbackMethodId: 'timon', balance: 5 },
+      { id: 'pts', name: 'Reward Wallet', kind: 'giftcard', currency: 'USD', points: { unit: 'pt', rate: 100 }, balance: 50, balanceAsOf: '2026-10-01' },
+    ],
+  };
+  const assistant = harness(
+    '../app/src/views/Assistant.tsx',
+    'Proposal, summaryRows',
+    {},
+    {
+      Clock: 'Clock',
+      CircleX: 'CircleX',
+      Check: 'Check',
+      CircleAlert: 'CircleAlert',
+      Eye: 'Eye',
+      Loader2: 'Loader2',
+      Pencil: 'Pencil',
+      ReceiptText: 'ReceiptText',
+      storageKey: (s: string) => s,
+      ...assistantFields,
+      catColor: () => '#888',
+      SubIcon: 'SubIcon',
+      MethodMark: 'MethodMark',
+      PayBadge: 'PayBadge',
+      FileThumb: 'FileThumb',
+      sizeLabel: () => '',
+      FILE_EXT: {},
+    },
+  );
+  const setupRows = assistant.call(
+    'summaryRows',
+    'update_payment_method',
+    {
+      action: 'update',
+      method: 'ng-store',
+      fallback_method: 'timon',
+      points_balance: 5000,
+      set: {
+        fee: { percent: 2, fixed: 0.5, foreignOnly: true },
+        points: { unit: 'pt', rate: 100 },
+      },
+      top_up: { points: 2000, date: '2026-10-20', cost: 140, cost_currency: 'CNY', note: 'Gift code' },
+    },
+    walletState,
+    'USD',
+    {
+      before: walletState.methods[1],
+      after: {
+        ...walletState.methods[1],
+        points: { unit: 'pt', rate: 100 },
+        balance: 50,
+        topUps: [{ date: '2026-10-20', amount: 20, cost: 140, costCurrency: 'CNY', note: 'Gift code' }],
+      },
+    },
+  ) as Array<[string, unknown]>;
+  const setupText = JSON.stringify(setupRows);
+  assert.ok(setupText.includes('Timon Card'));
+  assert.ok(setupText.includes('2% + $0.50 (wallet.chain.foreign)'));
+  assert.ok(setupText.includes('1 USD = 100 pt'));
+  assert.ok(setupText.includes('5,000 pt ($50.00)'));
+  assert.ok(setupText.includes('2,000 pt (+$20.00)'));
+  assert.ok(setupText.includes('Gift code'));
+  assert.ok(!setupText.includes('fallbackMethodId'));
+  assert.ok(!setupText.includes('"foreignOnly"'));
+
+  const deleteRows = assistant.call('summaryRows', 'update_payment_method', { action: 'delete', method: 'ng-store', migrate_to: 'timon' }, walletState, 'USD', {
+    before: walletState.methods[1],
+    after: null,
+    migrate_to: 'timon',
+  }) as Array<[string, unknown]>;
+  const delText = JSON.stringify(deleteRows);
+  assert.ok(delText.includes('common.delete'));
+  assert.ok(delText.includes('Timon Card'));
+
+  const topUpRows = assistant.call(
+    'summaryRows',
+    'update_payment_method',
+    { method: 'pts', top_up: { points: 5000, date: '2026-10-22' } },
+    walletState,
+    'USD',
+    {
+      before: walletState.methods[2],
+      after: { ...walletState.methods[2], balance: 100, topUps: [{ date: '2026-10-22', amount: 50 }] },
+    },
+  ) as Array<[string, unknown]>;
+  assert.ok(JSON.stringify(topUpRows).includes('10,000 pt ($100.00)'));
+
+  const deleteTopUpRows = assistant.call(
+    'summaryRows',
+    'update_payment_method',
+    { method: 'pts', top_up_action: 'delete', top_up_index: 0 },
+    walletState,
+    'USD',
+    {
+      before: walletState.methods[2],
+      after: walletState.methods[2],
+    },
+  ) as Array<[string, unknown]>;
+  const deleteTopUpText = JSON.stringify(deleteTopUpRows);
+  assert.ok(deleteTopUpText.includes('assistant.f.effect'));
+  assert.ok(deleteTopUpText.includes('wallet.topup.removeAria #1'));
+  assert.ok(!deleteTopUpText.includes('wallet.topup.modeAdd'));
+
+  const warnCard = assistant.render('Proposal', {
+    disabled: false,
+    siblings: [],
+    part: {
+      kind: 'proposal' as const,
+      id: 'p-hist',
+      tool: 'update_subscription',
+      args: { subscription: 's1', set: { method: 'timon' } },
+      preview: { affects_history: true, subscription: { id: 's1', name: 'Old Sub', cycle: 'Monthly' } },
+      state: 'pending' as const,
+    },
+    state: walletState,
+    onApply() {},
+    onEdit() {},
+    onDismiss() {},
+    onOpen() {},
+  });
+  assert.ok(JSON.stringify(warnCard).includes('mcp.label.methodHistory'));
+
+  const methodCard = assistant.render('Proposal', {
+    disabled: false,
+    siblings: [],
+    part: {
+      kind: 'proposal' as const,
+      id: 'p-m',
+      tool: 'update_payment_method',
+      args: { method: 'ng-store', fallback_method: 'timon' },
+      preview: { before: walletState.methods[1], after: walletState.methods[1] },
+      state: 'pending' as const,
+    },
+    state: walletState,
+    onApply() {},
+    onEdit() {},
+    onDismiss() {},
+    onOpen() {},
+  });
+  const methodCardText = JSON.stringify(methodCard);
+  assert.ok(methodCardText.includes(walletState.methods[1].name));
+  assert.ok(methodCardText.includes('"MethodMark"'));
+  assert.ok(!/"children":"ng-store"/.test(methodCardText));
+  assert.ok(!methodCardText.includes(',"ng-store"'));
 });

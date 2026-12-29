@@ -757,7 +757,16 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
               {points ? <span>{points.unit}</span> : <CurrencyTag code={m.currency} />}
             </span>
           </Cell>
-          <Cell label={t('wallet.topup.estimate')}>{money(current, m.currency)}</Cell>
+          <Cell label={t('wallet.topup.estimate')}>
+            {m.points ? (
+              <>
+                {formatMethodAmount(current, m)}
+                <small> / {money(current, m.currency)}</small>
+              </>
+            ) : (
+              money(current, m.currency)
+            )}
+          </Cell>
           <Cell label={t('wallet.topup.after')}>
             <b style={{ color: 'var(--label)' }}>
               {formatMethodAmount(saved, m)}
@@ -799,7 +808,9 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
               return (
                 <div key={i} className="cell topup-row">
                   <span className="cell-l">
-                    <span className="green">{flow(tp.amount, m.currency)}</span>
+                    <span className="green">
+                      {m.points ? `${formatMethodAmount(tp.amount, m)} (${flow(tp.amount, m.currency)})` : flow(tp.amount, m.currency)}
+                    </span>
                     <small>
                       {cnDateFull(tp.date)}
                       {copyParts(
@@ -1139,13 +1150,16 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
         {balanceKind && (
           <Group title={t('wallet.editor.balanceGroup')} foot={balanceFoot}>
             <Cell label={t('wallet.editor.balance')}>
-              <NumInput
-                className="num"
-                ccy={f.currency}
-                value={f.balance}
-                placeholder={t('wallet.editor.optional')}
-                onValue={(n) => up({ ...editedBalance(m, n, day, pickedAsOf), ...(n == null ? { balanceExpires: undefined } : {}) })}
-              />
+              <span className="contact-field">
+                <NumInput
+                  className="num"
+                  ccy={f.currency}
+                  value={f.balance}
+                  placeholder={t('wallet.editor.optional')}
+                  onValue={(n) => up({ ...editedBalance(m, n, day, pickedAsOf), ...(n == null ? { balanceExpires: undefined } : {}) })}
+                />
+                <CurrencyTag code={f.currency} />
+              </span>
             </Cell>
             <Cell label={t('wallet.editor.asOf')}>
               <DatePicker

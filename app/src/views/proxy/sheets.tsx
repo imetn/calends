@@ -168,7 +168,7 @@ export function LedgerSheet({ state, s, onClose, onOpen }: { state: AppState; s:
                   )}
                 </Prop>
                 <Prop k={t('proxy.method')}>
-                  <PayBadge m={method} />
+                  <PayBadge m={method} methods={state.methods} />
                 </Prop>
                 <Prop k={stopped ? t('proxy.stoppedAt') : t('proxy.nextCharge')}>
                   {stopped ? (live.end ? cnDateFull(live.end) : '—') : next ? cnDateFull(next) : '—'}

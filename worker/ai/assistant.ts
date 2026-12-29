@@ -119,7 +119,18 @@ export async function systemPrompt(env: Env): Promise<string> {
   const today = todayIn(st.settings.timezone);
   const cats = categoryList(st.settings, st.subscriptions).map((c) => c.name);
   const tags = [...new Set(st.subscriptions.flatMap((s) => s.tags))].sort();
-  const methods = st.methods.map((m) => `${m.id}: ${m.name} (${m.kind}, ${m.currency}${m.region ? `, ${m.region}` : ''})`);
+  const nameOf = (id: string) => st.methods.find((x) => x.id === id)?.name ?? id;
+  const methods = st.methods.map((m) => {
+    const extras = [
+      m.region,
+      m.fallbackMethodId ? `fallback -> ${nameOf(m.fallbackMethodId)}` : '',
+      m.fee
+        ? `fee ${[m.fee.percent ? `${m.fee.percent}%` : '', m.fee.fixed ? `${m.fee.fixed} ${m.fee.currency ?? m.currency}` : ''].filter(Boolean).join('+')}${m.fee.foreignOnly ? ' foreignOnly' : ''}`
+        : '',
+      m.points ? `points 1 ${m.currency}=${m.points.rate} ${m.points.unit}` : '',
+    ].filter(Boolean);
+    return `${m.id}: ${m.name} (${[m.kind, m.currency, ...extras].join(', ')})`;
+  });
   return [
     `You are the assistant inside Calends, the user's personal subscription ledger. Reply in the user's interface language (${locale()}), briefly and warmly; use Markdown sparingly (short lists, **bold** for key numbers).`,
     `Today is ${today} (${st.settings.timezone}). Base currency: ${st.settings.baseCurrency}. Resolve dates before drafting. For a recent past payment or start with no year stated, use its most recent occurrence on or before ${today}, unless the user gives other context. Check the year of the start, payment and next due date together before calling a tool.`,
@@ -157,6 +168,8 @@ export async function systemPrompt(env: Env): Promise<string> {
     '- Manual renewal (手动续订): set renewal="manual" (with optional next_due) on create_subscription or update_subscription for subscriptions that do not auto-charge on expiry. To record a manual renewal and advance its expiry date — or to switch a due/overdue manual subscription back to auto-renewal — always call change_plan with action="renew", at="<pay date>", and optional renew={anchor ("due" default continues from previous expiry; "payDate" starts from at leaving a gap), periods, paid_amount, price (required if cycle or currency changes), currency, cycle, method, region, renewal ("manual"|"auto"), settled, note}; never call record_payment for normal manual renewals (use record_payment only for refund/adjust/failed or replacing an existing entry).',
     '- Omit the deprecated expires field: Calends derives service expiry automatically from cycle, payments, bonus and end, and setting expires can fabricate incorrect chargeLeadDays.',
     '- Prefer targeted tools (update_subscription, change_plan, record_payment, set_status) over save_subscription for routine updates. When using save_subscription on an existing subscription, copy untouched fields (especially icon, url, manageUrl, account, methodId, payments, share, proxy, meters, readings, perks, resales, transfers) verbatim from get_subscription.record without inventing or altering icon URLs unless the user asked. To clear erroneous renewalHistory or renewalOffsetDays on an existing record, explicitly pass null or [].',
+    '- Switching payment methods on existing subscriptions: for a subscription with past charges, when the user wants to switch to a different card or store account from a date (today, next billing, or a specific date), call change_plan with action="switch", at="<date>", plan={ price, currency, cycle, method, region? } so past charges remain on the old method. Call update_subscription set.method only when correcting a wrong method recorded for the current phase.',
+    '- Wallet fallback chains, card fees and points wallets: configure single-hop fallback_method, predicted set.fee ({percent, fixed, currency, foreignOnly}) and set.points ({unit, rate}) via update_payment_method. Stored balances and top-ups are always fiat; for points wallets, pass points_balance or top_up.points directly (converted deterministically via points.rate) and never put points into fiat balance or convert mentally.',
     '- Revising an unconfirmed draft from an earlier turn: nothing from earlier turns is saved unless the history contains "[note] The user confirmed ...". When revising a draft for an existing subscription, read get_subscription if you need the saved baseline, and carry over all still-intended unconfirmed changes from earlier drafts (such as recorded payments, settlements, phases or notes) into your replacement draft(s) so nothing is silently dropped; the UI automatically marks superseded earlier drafts.',
     '- Correcting when a subscription started (update_subscription set.start, or change_plan action=edit set.start for a phase) keeps the billing day and later charge dates, as in the app; pass shift_billing=true only when the user says the charge dates themselves were wrong.',
     '- Shared plans (合租/拼车): set_share to start or change sharing (seats include me) and to change the plan collection rule (rule: fee, bill_every; applies to members who follow it), save_share_member to add or edit a member (new members follow the rule by default; follow_rule=true/false switches between the rule and a custom fee per billing cycle, bill_every months), remove_share_member, record_receivable when a member paid me. A new member or proxy name without person links a same-name person from list_people or creates one (the card shows it); pass person when the user means a specific existing person. get_carpool answers questions about a carpool: seats free, yearly cost vs. income, profit, who owes what.',
@@ -702,8 +715,11 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
     created?: { id: string };
     subscription?: { id: string; bundle?: { parent_id: string; follow: boolean } };
     member?: { id: string; leave_refund?: unknown };
+    before?: { id?: string } | null;
+    migrate_to?: string | null;
     after?: {
       id?: string;
+      fallbackMethodId?: string;
       periods?: string[];
       amount?: number;
       currency?: string;
@@ -727,6 +743,14 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
     ...(b.follow === false ? { follow: false } : {}),
   });
   if (name === 'batch_update_subscriptions' && p.history) clean.confirm_history = p.history;
+  if (name === 'update_payment_method') {
+    if (clean.action !== 'create' && p.before?.id && typeof clean.method === 'string') clean.method = p.before.id;
+    if (clean.fallback_method && p.after?.fallbackMethodId && typeof clean.fallback_method === 'string') clean.fallback_method = p.after.fallbackMethodId;
+    if (clean.set && typeof clean.set === 'object' && (clean.set as Record<string, unknown>).fallbackMethodId && p.after?.fallbackMethodId) {
+      clean.set = { ...(clean.set as Record<string, unknown>), fallbackMethodId: p.after.fallbackMethodId };
+    }
+    if (clean.migrate_to && p.migrate_to && typeof clean.migrate_to === 'string') clean.migrate_to = p.migrate_to;
+  }
   if (p.subscription?.id && typeof clean.subscription === 'string') clean.subscription = p.subscription.id;
   if (p.member?.id && typeof clean.member === 'string') clean.member = p.member.id;
   if (name === 'record_resale' && p.resale_id && p.owner_subscription && p.resale) {
