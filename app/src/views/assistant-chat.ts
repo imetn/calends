@@ -301,9 +301,19 @@ export function stopChat(id: string): void {
   runs.get(id)?.ctrl.abort();
 }
 
+export function discardChat(id: string): void {
+  const r = runs.get(id);
+  if (r) {
+    runs.delete(id);
+    r.ctrl.abort();
+    notify();
+  }
+}
+
 export function stopAllChats(): void {
-  for (const r of runs.values()) r.ctrl.abort();
+  const active = [...runs.values()];
   runs.clear();
+  for (const r of active) r.ctrl.abort();
   activeChat = newChat();
   persist(activeChat);
   notify();
@@ -361,16 +371,21 @@ export async function runChatTurn({
       : { ...bot, status: 'error', error: { kind: ((err as { kind?: ErrorKind }).kind ?? 'network') as ErrorKind, message: (err as Error).message } };
     mutateChat(chatId, (c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? bot : x)) }));
   } finally {
-    const done = added as ApiMessage[] | null;
-    if (done) mutateChat(chatId, (c) => ({ ...c, history: appendTurn(c.history, history, done) }));
-    if (bot.status === 'streaming') {
-      const cut = interrupted(bot);
-      mutateChat(chatId, (c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? cut : x)) }));
+    const tracked = runs.get(chatId);
+    if (!tracked) {
+      notify();
+    } else {
+      const done = added as ApiMessage[] | null;
+      if (done) mutateChat(chatId, (c) => ({ ...c, history: appendTurn(c.history, history, done) }));
+      if (bot.status === 'streaming') {
+        const cut = interrupted(bot);
+        mutateChat(chatId, (c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? cut : x)) }));
+      }
+      const finalChat = runs.get(chatId)?.chat ?? (activeChat?.id === chatId ? activeChat : initial);
+      runs.delete(chatId);
+      if (activeChat?.id === chatId) persist(finalChat);
+      notify();
+      if (finalChat.turns.length) onSaveServer(finalChat);
     }
-    const finalChat = runs.get(chatId)?.chat ?? (activeChat?.id === chatId ? activeChat : initial);
-    runs.delete(chatId);
-    if (activeChat?.id === chatId) persist(finalChat);
-    notify();
-    if (finalChat.turns.length) onSaveServer(finalChat);
   }
 }

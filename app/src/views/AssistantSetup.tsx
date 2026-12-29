@@ -181,8 +181,9 @@ export function SetupSheet({
           <button
             type="button"
             className="btn danger"
-            onClick={async () =>
-              (await ask(() => t('assistant.clearChatsConfirm'))) &&
+            onClick={async () => {
+              if (!(await ask(() => t('assistant.clearChatsConfirm')))) return;
+              onClearChats();
               void api('/api/assistant/chats', { method: 'DELETE' }).then(() => {
                 try {
                   localStorage.removeItem(ASSISTANT_KEY);
@@ -191,8 +192,8 @@ export function SetupSheet({
                 }
                 onClearChats();
                 toast(t('assistant.clearChatsDone'));
-              })
-            }
+              });
+            }}
           >
             {t('assistant.clearChats')}
           </button>

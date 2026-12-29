@@ -47,6 +47,7 @@ import type { Part } from './assistant-chat.ts';
 import type { ChatTurn } from './assistant-chat.ts';
 import type { Saved } from './assistant-chat.ts';
 import {
+  discardChat,
   forServer,
   getActiveChat,
   getRunningChat,
@@ -370,7 +371,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
 
   const removeHistoryChat = (targetId: string) => {
     setPast((p) => p.filter((x) => x.id !== targetId));
-    stopChat(targetId);
+    discardChat(targetId);
     if (targetId === chat.id) selectChat(newChat());
     void api(`/api/assistant/chats/${targetId}`, { method: 'DELETE' }).catch(() => {});
   };

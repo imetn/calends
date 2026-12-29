@@ -289,7 +289,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
             up({
               methodId: id,
               ...pricePatch,
-              ...(nextPts ? { currency: nextPts.currency } : {}),
+              ...(isNew && nextPts ? { currency: nextPts.currency } : {}),
               ...(isNew && f.cancelLeadDays == null && target?.kind === 'appstore' ? { cancelLeadDays: 1 } : {}),
               ...(!f.region && target?.region ? { region: target.region } : {}),
             });

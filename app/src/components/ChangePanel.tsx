@@ -127,7 +127,7 @@ export function ChangePanel({
   const [payEdit, setPayEdit] = useState<Record<string, string>>({});
   const ended = !!f.end || f.status === 'cancelled' || f.status === 'terminated';
   const phases = phaseSubs(f).length;
-  const formPts = mode === 'price' ? pointsMethodOf(state.methods, f.methodId, f.currency) : pointsMethodOf(state.methods, methodId || undefined);
+  const formPts = mode === 'price' ? pointsMethodOf(state.methods, f.methodId, f.currency) : pointsMethodOf(state.methods, methodId || undefined, currency);
 
   const open = (m: Mode) => {
     if (pointError) return;

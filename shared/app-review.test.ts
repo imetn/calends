@@ -490,15 +490,16 @@ test('助手后台保活与多会话切换：流式请求在切会话后继续�
   assert.equal(chatMod.isChatRunning(first.id), false);
   assert.deepEqual(saved, [{ id: first.id, text: 'Part 1 Part 2' }]);
 
-  // 显式 stopChat 会中止正在运行的请求
+  // 显式 stopChat 会中止正在运行的请求，并保存已中止轮次
   let stopSignal!: AbortSignal;
+  const stoppedSaved: string[] = [];
   const third = chatMod.newChat();
   chatMod.selectChat(third);
   const stopTask = chatMod.runChatTurn({
     chat: third,
     text: 'Cancel me',
     images: [],
-    onSaveServer: () => {},
+    onSaveServer: (c) => stoppedSaved.push(c.id),
     transport: async (_body, signal) => {
       stopSignal = signal;
       await new Promise((_res, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
@@ -508,6 +509,47 @@ test('助手后台保活与多会话切换：流式请求在切会话后继续�
   await stopTask;
   assert.equal(stopSignal.aborted, true);
   assert.equal(chatMod.isChatRunning(third.id), false);
+  assert.deepEqual(stoppedSaved, [third.id]);
+
+  // 删除或清空正在流式生成的会话时，abort 后不得再触发 onSaveServer 回写
+  let discardSignal!: AbortSignal;
+  const ghostSaved: string[] = [];
+  const fourth = chatMod.newChat();
+  chatMod.selectChat(fourth);
+  const discardTask = chatMod.runChatTurn({
+    chat: fourth,
+    text: 'Delete me while streaming',
+    images: [],
+    onSaveServer: (c) => ghostSaved.push(c.id),
+    transport: async (_body, signal) => {
+      discardSignal = signal;
+      await new Promise((_res, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
+    },
+  });
+  chatMod.discardChat(fourth.id);
+  await discardTask;
+  assert.equal(discardSignal.aborted, true);
+  assert.equal(chatMod.isChatRunning(fourth.id), false);
+  assert.deepEqual(ghostSaved, []);
+
+  let clearSignal!: AbortSignal;
+  const fifth = chatMod.newChat();
+  chatMod.selectChat(fifth);
+  const clearTask = chatMod.runChatTurn({
+    chat: fifth,
+    text: 'Clear all while streaming',
+    images: [],
+    onSaveServer: (c) => ghostSaved.push(c.id),
+    transport: async (_body, signal) => {
+      clearSignal = signal;
+      await new Promise((_res, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
+    },
+  });
+  chatMod.stopAllChats();
+  await clearTask;
+  assert.equal(clearSignal.aborted, true);
+  assert.equal(chatMod.isChatRunning(fifth.id), false);
+  assert.deepEqual(ghostSaved, []);
 });
 
 test('BotMessage：多张草稿后跟长文总结时，全部确认条紧贴最后一张草稿而不是被长文推到最底', () => {
