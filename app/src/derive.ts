@@ -50,6 +50,9 @@ export const KIND_LABEL: Record<MethodKind, string> = {
   get credit() {
     return t('list.kind.credit');
   },
+  get crypto() {
+    return t('list.kind.crypto');
+  },
   get alipay() {
     return t('list.kind.alipay');
   },
@@ -73,9 +76,6 @@ export const KIND_LABEL: Record<MethodKind, string> = {
   },
   get phone() {
     return t('list.kind.phone');
-  },
-  get crypto() {
-    return t('list.kind.crypto');
   },
   get other() {
     return t('list.kind.other');

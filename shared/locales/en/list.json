@@ -141,7 +141,7 @@
     "giftcard": "Gift card",
     "prepaid": "Store balance",
     "phone": "Phone credit",
-    "crypto": "Crypto card",
+    "crypto": "Prepaid card",
     "other": "Other"
   },
   "network": {

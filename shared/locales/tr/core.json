@@ -161,7 +161,7 @@
     "giftcard": "Hediye kartı",
     "prepaid": "Mağaza bakiyesi",
     "phone": "Hat bakiyesi",
-    "crypto": "Kripto kart",
+    "crypto": "Ön ödemeli kart",
     "other": "Diğer"
   },
   "publicMethod": "{kind}\n{region}",

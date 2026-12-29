@@ -152,7 +152,7 @@
     "giftcard": "Kartu hadiah",
     "prepaid": "Saldo toko",
     "phone": "Pulsa",
-    "crypto": "Kartu kripto",
+    "crypto": "Kartu prabayar",
     "other": "Lainnya"
   },
   "publicMethod": "{kind}\n{region}",

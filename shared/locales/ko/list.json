@@ -133,7 +133,7 @@
     "giftcard": "기프트 카드",
     "prepaid": "스토어 잔액",
     "phone": "휴대폰 잔액",
-    "crypto": "암호화폐 카드",
+    "crypto": "선불카드",
     "other": "기타"
   },
   "network": {

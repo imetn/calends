@@ -141,7 +141,7 @@
     "giftcard": "Tarjeta regalo",
     "prepaid": "Saldo de tienda",
     "phone": "Saldo móvil",
-    "crypto": "Tarjeta cripto",
+    "crypto": "Tarjeta prepago",
     "other": "Otro"
   },
   "network": {

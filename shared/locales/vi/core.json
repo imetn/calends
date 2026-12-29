@@ -152,7 +152,7 @@
     "giftcard": "Thẻ quà tặng",
     "prepaid": "Số dư cửa hàng",
     "phone": "Tài khoản di động",
-    "crypto": "Thẻ tiền mã hóa",
+    "crypto": "Thẻ trả trước",
     "other": "Khác"
   },
   "publicMethod": "{kind}\n{region}",

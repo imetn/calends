@@ -29,6 +29,8 @@ export const METHOD_FIELDS = objectSchema({
   kind: {
     type: 'string',
     enum: ['debit', 'credit', 'alipay', 'wechat', 'paypal', 'appstore', 'googleplay', 'giftcard', 'prepaid', 'phone', 'crypto', 'other'],
+    description:
+      'Use "crypto" for prepaid bank-network cards (virtual prepaid Visa/Mastercard cards and crypto U-cards that carry a funded balance, network and last4), and "prepaid" for non-card store/merchant balances.',
   },
   currency: textSchema,
   fallbackMethodId: nullable(textSchema),

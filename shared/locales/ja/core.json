@@ -152,7 +152,7 @@
     "giftcard": "ギフトカード",
     "prepaid": "ストア残高",
     "phone": "携帯残高",
-    "crypto": "暗号資産カード",
+    "crypto": "プリペイドカード",
     "other": "その他"
   },
   "publicMethod": "{kind}\n{region}",

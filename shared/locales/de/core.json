@@ -161,7 +161,7 @@
     "giftcard": "Geschenkkarte",
     "prepaid": "Store-Guthaben",
     "phone": "Mobilfunkguthaben",
-    "crypto": "Kryptokarte",
+    "crypto": "Prepaid-Karte",
     "other": "Sonstiges"
   },
   "publicMethod": "{kind}\n{region}",

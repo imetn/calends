@@ -141,7 +141,7 @@
     "giftcard": "Geschenkkarte",
     "prepaid": "Store-Guthaben",
     "phone": "Handyguthaben",
-    "crypto": "Kryptokarte",
+    "crypto": "Prepaid-Karte",
     "other": "Sonstiges"
   },
   "network": {

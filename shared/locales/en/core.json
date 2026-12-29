@@ -161,7 +161,7 @@
     "giftcard": "Gift card",
     "prepaid": "Store balance",
     "phone": "Mobile credit",
-    "crypto": "Crypto card",
+    "crypto": "Prepaid card",
     "other": "Other"
   },
   "publicMethod": "{kind}\n{region}",

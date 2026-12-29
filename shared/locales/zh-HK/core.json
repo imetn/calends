@@ -134,7 +134,7 @@
     "giftcard": "禮品卡",
     "prepaid": "商家餘額",
     "phone": "手機話費",
-    "crypto": "加密卡",
+    "crypto": "預付卡",
     "other": "其他"
   },
   "publicMethod": "{kind}\n{region}",
