@@ -56,9 +56,7 @@
     },
     "low": "Tidak cukup",
     "enough": "Cukup",
-    "noBalance": "Saldo belum diatur",
-    "subsWithFallback": "{direct} ({indirect} cadangan)",
-    "subsFallbackOnly": "{count} langganan cadangan"
+    "noBalance": "Saldo belum diatur"
   },
   "sheet": {
     "topup": "Top up / sesuaikan saldo",

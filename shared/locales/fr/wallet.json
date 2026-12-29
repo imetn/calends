@@ -61,12 +61,7 @@
     },
     "low": "Insuffisant",
     "enough": "Suffisant",
-    "noBalance": "Aucun solde défini",
-    "subsWithFallback": "{direct} ({indirect} secours)",
-    "subsFallbackOnly": {
-      "one": "{count} abonnement de secours",
-      "other": "{count} abonnements de secours"
-    }
+    "noBalance": "Aucun solde défini"
   },
   "sheet": {
     "topup": "Recharger / ajuster le solde",

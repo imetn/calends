@@ -46,9 +46,7 @@
     "periodsLeft": "还能扣 {count} 期",
     "low": "余额不足",
     "enough": "余额充足",
-    "noBalance": "未设余额",
-    "subsWithFallback": "{direct}（兜底 {indirect}）",
-    "subsFallbackOnly": "兜底 {count} 个订阅"
+    "noBalance": "未设余额"
   },
   "sheet": {
     "topup": "充值 / 校准余额",

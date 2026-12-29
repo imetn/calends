@@ -269,14 +269,7 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
                 {state.methods.map((m) => {
                   const fallback = fallbackTarget(m, state.methods);
                   const liveHere = live.filter((s) => paysWith(s, m, today));
-                  const bound = state.methods.filter((x) => x.fallbackMethodId === m.id);
-                  const indirect = bound.length ? live.filter((s) => !liveHere.includes(s) && bound.some((x) => paysWith(s, x, today))).length : 0;
-                  const directLabel = t('wallet.card.subs', { count: liveHere.length });
-                  const subsLabel = indirect
-                    ? liveHere.length
-                      ? t('wallet.card.subsWithFallback', { direct: directLabel, indirect })
-                      : t('wallet.card.subsFallbackOnly', { count: indirect })
-                    : directLabel;
+                  const subsLabel = t('wallet.card.subs', { count: liveHere.length });
                   const r = runways.get(m.id);
                   // 卡面角上写着卡的币种，没设余额的卡每月支出也按卡的币种写，与设了余额的卡一致
                   const monthly =

@@ -56,9 +56,7 @@
     },
     "low": "不足",
     "enough": "十分",
-    "noBalance": "残高未設定",
-    "subsWithFallback": "{direct}（予備 {indirect}）",
-    "subsFallbackOnly": "予備 {count} 件"
+    "noBalance": "残高未設定"
   },
   "sheet": {
     "topup": "チャージ / 残高を調整",

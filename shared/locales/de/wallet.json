@@ -61,12 +61,7 @@
     },
     "low": "Reicht nicht",
     "enough": "Reicht",
-    "noBalance": "Kein Guthaben festgelegt",
-    "subsWithFallback": "{direct} ({indirect} Ersatz)",
-    "subsFallbackOnly": {
-      "one": "{count} Ersatz-Abo",
-      "other": "{count} Ersatz-Abos"
-    }
+    "noBalance": "Kein Guthaben festgelegt"
   },
   "sheet": {
     "topup": "Aufladen / Guthaben anpassen",

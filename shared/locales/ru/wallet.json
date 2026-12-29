@@ -71,9 +71,7 @@
     },
     "low": "Не хватает",
     "enough": "Хватает",
-    "noBalance": "Баланс не указан",
-    "subsWithFallback": "{direct} (резерв: {indirect})",
-    "subsFallbackOnly": "Резервных подписок: {count}"
+    "noBalance": "Баланс не указан"
   },
   "sheet": {
     "topup": "Пополнить / изменить баланс",

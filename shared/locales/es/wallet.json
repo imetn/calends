@@ -61,12 +61,7 @@
     },
     "low": "Insuficiente",
     "enough": "Suficiente",
-    "noBalance": "Sin saldo definido",
-    "subsWithFallback": "{direct} ({indirect} respaldo)",
-    "subsFallbackOnly": {
-      "one": "{count} suscripción de respaldo",
-      "other": "{count} suscripciones de respaldo"
-    }
+    "noBalance": "Sin saldo definido"
   },
   "sheet": {
     "topup": "Recargar / ajustar saldo",

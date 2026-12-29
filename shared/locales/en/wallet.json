@@ -61,12 +61,7 @@
     },
     "low": "Insufficient",
     "enough": "Sufficient",
-    "noBalance": "No balance set",
-    "subsWithFallback": "{direct} ({indirect} fallback)",
-    "subsFallbackOnly": {
-      "one": "{count} fallback subscription",
-      "other": "{count} fallback subscriptions"
-    }
+    "noBalance": "No balance set"
   },
   "sheet": {
     "topup": "Top up / adjust balance",

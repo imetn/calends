@@ -61,9 +61,7 @@
     },
     "low": "Yetersiz",
     "enough": "Yeterli",
-    "noBalance": "Bakiye belirtilmedi",
-    "subsWithFallback": "{direct} ({indirect} yedek)",
-    "subsFallbackOnly": "{count} yedek abonelik"
+    "noBalance": "Bakiye belirtilmedi"
   },
   "sheet": {
     "topup": "Yükle / bakiyeyi düzelt",

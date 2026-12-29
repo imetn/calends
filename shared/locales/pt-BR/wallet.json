@@ -61,12 +61,7 @@
     },
     "low": "Insuficiente",
     "enough": "Suficiente",
-    "noBalance": "Saldo não definido",
-    "subsWithFallback": "{direct} ({indirect} reserva)",
-    "subsFallbackOnly": {
-      "one": "{count} assinatura de reserva",
-      "other": "{count} assinaturas de reserva"
-    }
+    "noBalance": "Saldo não definido"
   },
   "sheet": {
     "topup": "Recarregar / ajustar saldo",

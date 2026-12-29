@@ -56,9 +56,7 @@
     },
     "low": "Không đủ",
     "enough": "Đủ",
-    "noBalance": "Chưa đặt số dư",
-    "subsWithFallback": "{direct} ({indirect} dự phòng)",
-    "subsFallbackOnly": "{count} gói dự phòng"
+    "noBalance": "Chưa đặt số dư"
   },
   "sheet": {
     "topup": "Nạp tiền / điều chỉnh số dư",
