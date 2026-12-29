@@ -16,7 +16,7 @@ setLocale('en', [messages]);
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
   list_payment_methods: '55117a615980c35a2f6f77de34a29e4bfd7df779880046bbab4b00b032684e05',
-  update_payment_method: 'ed0b37b65433590f6f502ee6459a2cc5b34e05f70f03b5756051e94d36716ee2',
+  update_payment_method: 'f851605d8f7bf9d0cc32fa6613813e747b4efcb60e4d90642ff599bdc0b4e4b4',
   update_settings: 'c134fe676e7c930f4555bc3d4f80208b9bec8e8731d15ff1e0ecedf5832f753d',
   record_transfer: '4f909ebf5baab0dc134e215ef278f9b419ba4827980fe912fb18af4c9191f654',
   save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',

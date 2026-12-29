@@ -32,14 +32,18 @@ export const METHOD_FIELDS = objectSchema({
     description:
       'Use "crypto" for prepaid bank-network cards (virtual prepaid Visa/Mastercard cards and crypto U-cards that carry a funded balance, network and last4), and "prepaid" for non-card store/merchant balances.',
   },
-  currency: textSchema,
+  currency: {
+    ...textSchema,
+    description:
+      'The card or wallet\'s own settlement/balance currency (ISO 4217, e.g. "USD" for a US-dollar card or U-card, independent of the ledger base currency).',
+  },
   fallbackMethodId: nullable(textSchema),
   fee: nullable(
     objectSchema({
-      percent: { type: 'number', minimum: 0, maximum: 100 },
-      fixed: { type: 'number', minimum: 0 },
+      percent: { type: 'number', minimum: 0, maximum: 100, description: 'Fee percentage points (e.g. 2.5 for 2.5%).' },
+      fixed: { type: 'number', minimum: 0, description: 'Fixed per-charge fee amount in fee.currency (defaults to the card currency).' },
       currency: textSchema,
-      foreignOnly: { type: 'boolean' },
+      foreignOnly: { type: 'boolean', description: 'True when charges in the card currency have no fee and only other currencies pay the fee.' },
     }),
   ),
   points: nullable({
