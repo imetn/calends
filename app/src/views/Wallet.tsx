@@ -272,7 +272,11 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
                   const bound = state.methods.filter((x) => x.fallbackMethodId === m.id);
                   const indirect = bound.length ? live.filter((s) => !liveHere.includes(s) && bound.some((x) => paysWith(s, x, today))).length : 0;
                   const directLabel = t('wallet.card.subs', { count: liveHere.length });
-                  const subsLabel = indirect ? (liveHere.length ? directLabel + ' + ' + indirect : t('wallet.chain.indirect') + ' ' + indirect) : directLabel;
+                  const subsLabel = indirect
+                    ? liveHere.length
+                      ? t('wallet.card.subsWithFallback', { direct: directLabel, indirect })
+                      : t('wallet.card.subsFallbackOnly', { count: indirect })
+                    : directLabel;
                   const r = runways.get(m.id);
                   // 卡面角上写着卡的币种，没设余额的卡每月支出也按卡的币种写，与设了余额的卡一致
                   const monthly =
@@ -643,6 +647,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   const [cost, setCost] = useState('');
   const [costCcy, setCostCcy] = useState(state.settings.baseCurrency);
   const [note, setNote] = useState('');
+  const [showMore, setShowMore] = useState(false);
   // Follow the preview until the user explicitly edits or clears the expiry.
   const [expiryEdit, setExpires] = useState<string | undefined | null>(null);
   const expires = expiryEdit === null ? liveExpiry(live, today) : expiryEdit;
@@ -659,6 +664,8 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   const next = effectiveMode === 'add' ? liveCurrent + (n || 0) : n || 0;
   const tops = (live.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
   const saved = live.points ? next : Math.round(next * 100) / 100;
+  const expiryOpen = Boolean(expires) || (effectiveMode === 'set' && showMore);
+  const moreOpen = showMore || cost !== '' || note !== '' || date !== today || expiryEdit !== null;
   const balanceNote =
     draft && Number.isFinite(saved)
       ? calibrationNote(
@@ -717,20 +724,6 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
             ['set', t('wallet.topup.modeSet')],
           ]}
         />
-        {m.points && (
-          <Seg
-            value={unit}
-            onChange={(v) => {
-              if (v === unit) return;
-              setVal(Number.isFinite(n) ? String(v === 'points' ? toPoints(n, m.points!) : n) : '');
-              setUnit(v);
-            }}
-            options={[
-              ['points', m.points.unit],
-              ['fiat', m.currency],
-            ]}
-          />
-        )}
         <Group foot={balanceNote}>
           <Cell label={effectiveMode === 'add' ? t('wallet.topup.amount') : t('wallet.topup.actual')}>
             <span className="contact-field">
@@ -754,51 +747,111 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
                   placeholder="0.00"
                 />
               )}
-              {points ? <span>{points.unit}</span> : <CurrencyTag code={m.currency} />}
+              {m.points ? (
+                <span className="unit-pill" role="group">
+                  <button
+                    type="button"
+                    data-unit="points"
+                    className={unit === 'points' ? 'on' : ''}
+                    onClick={() => {
+                      if (unit === 'points') return;
+                      setVal(Number.isFinite(n) ? String(toPoints(n, m.points!)) : '');
+                      setUnit('points');
+                    }}
+                  >
+                    {m.points.unit}
+                  </button>
+                  <button
+                    type="button"
+                    data-unit="fiat"
+                    className={unit === 'fiat' ? 'on' : ''}
+                    onClick={() => {
+                      if (unit === 'fiat') return;
+                      setVal(Number.isFinite(n) ? String(n) : '');
+                      setUnit('fiat');
+                    }}
+                  >
+                    {m.currency}
+                  </button>
+                </span>
+              ) : (
+                <CurrencyTag code={m.currency} />
+              )}
             </span>
           </Cell>
-          <Cell label={t('wallet.topup.estimate')}>
-            {m.points ? (
-              <>
-                {formatMethodAmount(current, m)}
-                <small> / {money(current, m.currency)}</small>
-              </>
-            ) : (
-              money(current, m.currency)
-            )}
-          </Cell>
-          <Cell label={t('wallet.topup.after')}>
-            <b style={{ color: 'var(--label)' }}>
-              {formatMethodAmount(saved, m)}
-              {m.points && <small> / {money(saved, m.currency)}</small>}
-            </b>
-          </Cell>
-          <Cell label={t('wallet.editor.expires')}>
-            <DatePicker value={expires} onChange={setExpires} clearable />
-          </Cell>
+          {hasBalance && (
+            <Cell label={t('wallet.topup.estimate')}>
+              {m.points ? (
+                <>
+                  {formatMethodAmount(current, m)}
+                  <small> / {money(current, m.currency)}</small>
+                </>
+              ) : (
+                money(current, m.currency)
+              )}
+            </Cell>
+          )}
+          {draft !== '' && Number.isFinite(saved) && (
+            <Cell label={t('wallet.topup.after')}>
+              <b style={{ color: 'var(--label)' }}>
+                {formatMethodAmount(saved, m)}
+                {m.points && <small> / {money(saved, m.currency)}</small>}
+              </b>
+            </Cell>
+          )}
+          {expiryOpen ? (
+            <Cell label={t('wallet.editor.expires')}>
+              <DatePicker value={expires} onChange={setExpires} clearable />
+            </Cell>
+          ) : (
+            effectiveMode === 'set' && (
+              <button type="button" className="cell topup-more" aria-expanded={false} onClick={() => setShowMore(true)}>
+                <span className="cell-l">{t('wallet.editor.expires')}</span>
+                <span className="cell-r muted icon-text">
+                  {t('wallet.editor.optional')}
+                  <Icon name="down" />
+                </span>
+              </button>
+            )
+          )}
         </Group>
-        {effectiveMode === 'add' && (
-          <Group title={t('wallet.topup.optional')}>
-            <Cell label={t('wallet.topup.date')}>
-              <DatePicker value={date} onChange={(v) => setDate(v ?? today)} />
-            </Cell>
-            <Cell label={t('wallet.topup.cost')}>
-              <span className="contact-field">
-                <MoneyInput
-                  ccy={costCcy}
-                  className="num"
-                  value={cost}
-                  placeholder={t('wallet.topup.costPh')}
-                  onChange={(e) => setCost((e.target as HTMLInputElement).value)}
-                />
-                <CurrencySelect value={costCcy} onChange={setCostCcy} ariaLabel={t('wallet.topup.costCcy')} />
-              </span>
-            </Cell>
-            <Cell label={t('wallet.topup.note')}>
-              <NoteInput value={note} placeholder={t('wallet.topup.notePh')} onValue={setNote} />
-            </Cell>
-          </Group>
-        )}
+        {effectiveMode === 'add' &&
+          (moreOpen ? (
+            <Group title={t('wallet.topup.optional')}>
+              <Cell label={t('wallet.topup.date')}>
+                <DatePicker value={date} onChange={(v) => setDate(v ?? today)} />
+              </Cell>
+              <Cell label={t('wallet.topup.cost')}>
+                <span className="contact-field">
+                  <MoneyInput
+                    ccy={costCcy}
+                    className="num"
+                    value={cost}
+                    placeholder={t('wallet.topup.costPh')}
+                    onChange={(e) => setCost((e.target as HTMLInputElement).value)}
+                  />
+                  <CurrencySelect value={costCcy} onChange={setCostCcy} ariaLabel={t('wallet.topup.costCcy')} />
+                </span>
+              </Cell>
+              <Cell label={t('wallet.topup.note')}>
+                <NoteInput value={note} placeholder={t('wallet.topup.notePh')} onValue={setNote} />
+              </Cell>
+              {!expiryOpen && (
+                <Cell label={t('wallet.editor.expires')}>
+                  <DatePicker value={expires} onChange={setExpires} clearable />
+                </Cell>
+              )}
+            </Group>
+          ) : (
+            <Group>
+              <button type="button" className="cell topup-more" aria-expanded={false} onClick={() => setShowMore(true)}>
+                <span className="cell-l">{t('wallet.topup.optional')}</span>
+                <span className="cell-r muted">
+                  <Icon name="down" />
+                </span>
+              </button>
+            </Group>
+          ))}
         {tops.length > 0 && (
           <Group title={t('wallet.topup.history', { count: tops.length })}>
             {tops.map((tp, i) => {
@@ -1095,58 +1148,6 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
             <NumInput className="num" value={f.cashback} placeholder={t('wallet.editor.cashbackPh')} onValue={(n) => up({ cashback: n || undefined })} />
           </Cell>
         </Group>
-        <Group>
-          {targets.length > 0 && !state.methods.some((x) => x.fallbackMethodId === m.id) && (
-            <Cell label={t('wallet.chain.fallback')}>
-              <Picker
-                ariaLabel={t('wallet.chain.fallback')}
-                value={f.fallbackMethodId ?? ''}
-                onChange={(id) => up({ fallbackMethodId: id || undefined })}
-                options={[
-                  { value: '', label: t('wallet.sheet.none') },
-                  ...targets.map((x) => ({ value: x.id, label: x.name, hint: x.last4 ?? x.currency, icon: <MethodMark m={x} size={20} /> })),
-                ]}
-              />
-            </Cell>
-          )}
-          <Cell label={t('wallet.chain.fee')}>
-            <Toggle checked={!!f.fee} label={t('wallet.chain.fee')} onChange={(v) => up({ fee: v ? {} : undefined })} />
-          </Cell>
-          {f.fee && (
-            <>
-              <Cell label={t('wallet.chain.percent')}>
-                <span className="contact-field">
-                  <NumInput className="num" value={f.fee.percent} onValue={(percent) => patchFee({ percent })} placeholder="0" />%
-                </span>
-              </Cell>
-              <Cell label={t('wallet.chain.fixed')}>
-                <span className="contact-field">
-                  <NumInput className="num" ccy={f.fee.currency ?? f.currency} value={f.fee.fixed} onValue={(fixed) => patchFee({ fixed })} placeholder="0" />
-                  <CurrencySelect value={f.fee.currency ?? f.currency} onChange={(currency) => patchFee({ currency })} />
-                </span>
-              </Cell>
-              <Cell label={t('wallet.chain.foreign')}>
-                <Toggle checked={!!f.fee.foreignOnly} label={t('wallet.chain.foreign')} onChange={(foreignOnly) => patchFee({ foreignOnly })} />
-              </Cell>
-            </>
-          )}
-          <Cell label={t('wallet.chain.points')}>
-            <Toggle checked={!!f.points} label={t('wallet.chain.points')} onChange={(v) => up({ points: v ? { unit: '', rate: 1 } : undefined })} />
-          </Cell>
-          {f.points && (
-            <>
-              <Cell label={t('wallet.chain.unit')}>
-                <input maxLength={16} value={f.points.unit} onChange={(e) => up({ points: { ...f.points!, unit: val(e) } })} />
-              </Cell>
-              <Cell label={'1 ' + f.currency + ' ='}>
-                <span className="contact-field">
-                  <NumInput className="num" value={f.points.rate || undefined} onValue={(rate) => up({ points: { ...f.points!, rate: rate ?? 0 } })} />
-                  {f.points.unit}
-                </span>
-              </Cell>
-            </>
-          )}
-        </Group>
         {balanceKind && (
           <Group title={t('wallet.editor.balanceGroup')} foot={balanceFoot}>
             <Cell label={t('wallet.editor.balance')}>
@@ -1186,6 +1187,62 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
             </Cell>
           </Group>
         )}
+        {targets.length > 0 && !state.methods.some((x) => x.fallbackMethodId === m.id) && (
+          <Group title={t('wallet.chain.fallback')}>
+            <Cell label={t('wallet.chain.fallback')}>
+              <Picker
+                ariaLabel={t('wallet.chain.fallback')}
+                value={f.fallbackMethodId ?? ''}
+                onChange={(id) => up({ fallbackMethodId: id || undefined })}
+                options={[
+                  { value: '', label: t('wallet.sheet.none') },
+                  ...targets.map((x) => ({ value: x.id, label: x.name, hint: x.last4 ?? x.currency, icon: <MethodMark m={x} size={20} /> })),
+                ]}
+              />
+            </Cell>
+          </Group>
+        )}
+        <Group title={t('wallet.chain.fee')}>
+          <Cell label={t('wallet.chain.fee')}>
+            <Toggle checked={!!f.fee} label={t('wallet.chain.fee')} onChange={(v) => up({ fee: v ? {} : undefined })} />
+          </Cell>
+          {f.fee && (
+            <>
+              <Cell label={t('wallet.chain.percent')}>
+                <span className="contact-field">
+                  <NumInput className="num" value={f.fee.percent} onValue={(percent) => patchFee({ percent })} placeholder="0" />%
+                </span>
+              </Cell>
+              <Cell label={t('wallet.chain.fixed')}>
+                <span className="contact-field">
+                  <NumInput className="num" ccy={f.fee.currency ?? f.currency} value={f.fee.fixed} onValue={(fixed) => patchFee({ fixed })} placeholder="0" />
+                  <CurrencySelect value={f.fee.currency ?? f.currency} onChange={(currency) => patchFee({ currency })} />
+                </span>
+              </Cell>
+              <Cell label={t('wallet.chain.foreign')}>
+                <Toggle checked={!!f.fee.foreignOnly} label={t('wallet.chain.foreign')} onChange={(foreignOnly) => patchFee({ foreignOnly })} />
+              </Cell>
+            </>
+          )}
+        </Group>
+        <Group title={t('wallet.chain.points')}>
+          <Cell label={t('wallet.chain.points')}>
+            <Toggle checked={!!f.points} label={t('wallet.chain.points')} onChange={(v) => up({ points: v ? { unit: '', rate: 1 } : undefined })} />
+          </Cell>
+          {f.points && (
+            <>
+              <Cell label={t('wallet.chain.unit')}>
+                <input maxLength={16} value={f.points.unit} onChange={(e) => up({ points: { ...f.points!, unit: val(e) } })} />
+              </Cell>
+              <Cell label={'1 ' + f.currency + ' ='}>
+                <span className="contact-field">
+                  <NumInput className="num" value={f.points.rate || undefined} onValue={(rate) => up({ points: { ...f.points!, rate: rate ?? 0 } })} />
+                  {f.points.unit}
+                </span>
+              </Cell>
+            </>
+          )}
+        </Group>
         <Group title={t('wallet.editor.notes')}>
           <div className="cell">
             <span className="cell-r">

@@ -23,7 +23,13 @@
   "unassigned": "待补支付方式\n{count}",
   "runway": {
     "drain": "每月约扣 {amount}",
-    "scale": { "today": "今天", "m3": "3 个月", "m6": "半年", "m9": "9 个月", "y1": "1 年" },
+    "scale": {
+      "today": "今天",
+      "m3": "3 个月",
+      "m6": "半年",
+      "m9": "9 个月",
+      "y1": "1 年"
+    },
     "noSubs": "没有关联的计费订阅。",
     "shortNow": "余额不够 {date}（{rel}）{name} 的 {amount}。撑满一年需再充 {topup}。",
     "shortLater": "还能扣 {periods}，在 {date}（{rel}）的 {name} 前用完。撑满一年需再充 {topup}。",
@@ -40,7 +46,9 @@
     "periodsLeft": "还能扣 {count} 期",
     "low": "余额不足",
     "enough": "余额充足",
-    "noBalance": "未设余额"
+    "noBalance": "未设余额",
+    "subsWithFallback": "{direct}（兜底 {indirect}）",
+    "subsFallbackOnly": "兜底 {count} 个订阅"
   },
   "sheet": {
     "topup": "充值 / 校准余额",

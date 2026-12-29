@@ -5427,7 +5427,7 @@ button.h-price-row:focus-visible {
   min-height: 56px;
   margin: 22px 0 0;
   color: var(--label);
-  overflow: visible;
+  overflow: hidden;
 }
 .stmt-spark path:first-child {
   opacity: 0.5;
@@ -6559,6 +6559,43 @@ button.h-price-row:focus-visible {
   gap: 8px;
   min-width: 0;
   width: 100%;
+}
+.unit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--fill-2);
+  flex-shrink: 0;
+}
+.unit-pill button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-1);
+  font-weight: 600;
+  color: var(--label-2);
+  cursor: pointer;
+}
+.unit-pill button.on {
+  background: var(--card);
+  color: var(--label);
+  box-shadow: 0 1px 2px var(--black-a3);
+}
+.topup-more {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--label-2);
+}
+.topup-more:hover {
+  background: var(--fill-2);
 }
 .contact-field input {
   flex: 1;

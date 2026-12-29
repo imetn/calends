@@ -312,5 +312,8 @@
     "pendingDues": "未回収額",
     "nextCollection": "次回回収",
     "settled": "精算済"
-  }
+  },
+  "history": "チャット履歴",
+  "historyEmpty": "履歴はありません",
+  "deleteChat": "この会話を削除"
 }

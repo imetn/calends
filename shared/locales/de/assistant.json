@@ -317,5 +317,8 @@
     "pendingDues": "Offene Beträge",
     "nextCollection": "Nächster Einzug",
     "settled": "Beglichen"
-  }
+  },
+  "history": "Verlauf",
+  "historyEmpty": "Noch keine Unterhaltungen",
+  "deleteChat": "Unterhaltung löschen"
 }

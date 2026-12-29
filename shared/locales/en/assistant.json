@@ -317,5 +317,8 @@
     "pendingDues": "Pending dues",
     "nextCollection": "Next collection",
     "settled": "Settled"
-  }
+  },
+  "history": "Chat history",
+  "historyEmpty": "No past chats",
+  "deleteChat": "Delete chat"
 }

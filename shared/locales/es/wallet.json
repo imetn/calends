@@ -13,7 +13,10 @@
     "estimate": "Cargo estimado"
   },
   "title": "Cartera",
-  "sub": { "one": "{count} método de pago", "other": "{count} métodos de pago" },
+  "sub": {
+    "one": "{count} método de pago",
+    "other": "{count} métodos de pago"
+  },
   "subDrag": {
     "one": "{count} método de pago\nArrastra las tarjetas para reordenarlas",
     "other": "{count} métodos de pago\nArrastra las tarjetas para reordenarlas"
@@ -26,24 +29,44 @@
   "unassigned": "Método de pago necesario\n{count}",
   "runway": {
     "drain": "Unos {amount}/mes",
-    "scale": { "today": "Hoy", "m3": "3 meses", "m6": "6 meses", "m9": "9 meses", "y1": "1 año" },
+    "scale": {
+      "today": "Hoy",
+      "m3": "3 meses",
+      "m6": "6 meses",
+      "m9": "9 meses",
+      "y1": "1 año"
+    },
     "noSubs": "No hay suscripciones con cobro vinculadas.",
     "shortNow": "No alcanza para los {amount} de {name} del {date} ({rel}). Recarga {topup} para cubrir un año completo.",
     "shortLater": "Cubre {periods} y después se agota antes de {name} el {date} ({rel}). Recarga {topup} para cubrir un año completo.",
     "ok": "Suficiente para los próximos 3 años, cubre {periods}.",
-    "periods": { "one": "{count} cobro", "other": "{count} cobros" },
+    "periods": {
+      "one": "{count} cobro",
+      "other": "{count} cobros"
+    },
     "projFoot": "Los cobros posteriores no estarán cubiertos. Recarga {amount} para cubrir un año completo."
   },
   "card": {
     "cashback": "{pct}% de reembolso",
     "balance": "Saldo",
     "monthlySpend": "Al mes",
-    "subs": { "one": "{count} suscripción", "other": "{count} suscripciones" },
+    "subs": {
+      "one": "{count} suscripción",
+      "other": "{count} suscripciones"
+    },
     "noCharges": "Sin cobros",
-    "periodsLeft": { "one": "Queda {count} cobro", "other": "Quedan {count} cobros" },
+    "periodsLeft": {
+      "one": "Queda {count} cobro",
+      "other": "Quedan {count} cobros"
+    },
     "low": "Insuficiente",
     "enough": "Suficiente",
-    "noBalance": "Sin saldo definido"
+    "noBalance": "Sin saldo definido",
+    "subsWithFallback": "{direct} ({indirect} respaldo)",
+    "subsFallbackOnly": {
+      "one": "{count} suscripción de respaldo",
+      "other": "{count} suscripciones de respaldo"
+    }
   },
   "sheet": {
     "topup": "Recargar / ajustar saldo",
@@ -120,7 +143,10 @@
     "nextCharge": "{name} ({amount}) del {date} también saldrá de este saldo y quedarán {after}. Si ya se cobró, regístralo primero.",
     "todayIncluded": "El cobro de hoy de {name} ({amount}) se considera incluido en este saldo. Si aún no se ha cobrado, actualízalo mañana.",
     "lowAlert": "Alerta de saldo bajo",
-    "lowAlertOpt": { "one": "{count} día antes", "other": "{count} días antes" },
+    "lowAlertOpt": {
+      "one": "{count} día antes",
+      "other": "{count} días antes"
+    },
     "lowAlertAria": "Alerta de saldo",
     "notes": "Notas"
   },
@@ -136,8 +162,14 @@
   },
   "delete": {
     "title": "Eliminar «{name}»",
-    "usedBy": { "one": "{count} suscripción usa este método de pago.", "other": "{count} suscripciones usan este método de pago." },
-    "usedInHistory": { "one": "{count} suscripción más lo usó en su historial.", "other": "{count} suscripciones más lo usaron en su historial." },
+    "usedBy": {
+      "one": "{count} suscripción usa este método de pago.",
+      "other": "{count} suscripciones usan este método de pago."
+    },
+    "usedInHistory": {
+      "one": "{count} suscripción más lo usó en su historial.",
+      "other": "{count} suscripciones más lo usaron en su historial."
+    },
     "isDefault": "Es el método de pago predeterminado para nuevas suscripciones.",
     "moveTo": "Mover referencias a",
     "clear": "Vaciar (sin método de pago)",

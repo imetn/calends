@@ -4,7 +4,7 @@ import { locale } from '../../../shared/i18n.ts';
 import type { ApiMessage, ErrorKind } from '../../../shared/deepseek.ts';
 import { dropOldImages } from '../../../shared/deepseek.ts';
 import { ASSISTANT_KEY } from '../store.ts';
-import { settleTurns } from './assistant-fields.ts';
+import { appendTurn, interrupted, settleTurns } from './assistant-fields.ts';
 import type { ProposalStep } from '../plugins/ProposalSheet.tsx';
 
 // ---------- 会话数据 ----------
@@ -247,4 +247,130 @@ export function supersedeTurns(turns: ChatTurn[], currentTurnId: string, newer: 
     });
     return changed ? { ...turn, parts } : turn;
   });
+}
+
+// ---------- 模块级运行时：切页或切会话时流式请求在后台继续完成 ----------
+let activeChat: Saved | null = null;
+const runs = new Map<string, { ctrl: AbortController; chat: Saved }>();
+const listeners = new Set<() => void>();
+const notify = () => {
+  for (const fn of listeners) fn();
+};
+
+export function getActiveChat(): Saved {
+  if (!activeChat) activeChat = load();
+  return activeChat;
+}
+
+export function getRunningChat(id: string): Saved | undefined {
+  return runs.get(id)?.chat;
+}
+
+export function isChatRunning(id: string): boolean {
+  return runs.has(id);
+}
+
+export function subscribeAssistant(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+export function mutateChat(id: string, fn: (c: Saved) => Saved): Saved {
+  const cur = (activeChat?.id === id ? activeChat : runs.get(id)?.chat) ?? getActiveChat();
+  const next = fn(cur);
+  if (activeChat?.id === id) {
+    activeChat = next;
+    persist(next);
+  }
+  const run = runs.get(id);
+  if (run) run.chat = next;
+  notify();
+  return next;
+}
+
+export function selectChat(next: Saved): void {
+  const live = runs.get(next.id)?.chat;
+  activeChat = live ?? next;
+  persist(activeChat);
+  notify();
+}
+
+export function stopChat(id: string): void {
+  runs.get(id)?.ctrl.abort();
+}
+
+export function stopAllChats(): void {
+  for (const r of runs.values()) r.ctrl.abort();
+  runs.clear();
+  activeChat = newChat();
+  persist(activeChat);
+  notify();
+}
+
+export async function runChatTurn({
+  chat,
+  text,
+  images,
+  history = chat.history,
+  base = chat.turns,
+  onSaveServer,
+  transport = stream,
+}: {
+  chat: Saved;
+  text: string;
+  images: string[];
+  history?: ApiMessage[];
+  base?: ChatTurn[];
+  onSaveServer: (c: Saved) => void;
+  transport?: typeof stream;
+}): Promise<void> {
+  if (runs.has(chat.id) || (!text.trim() && !images.length)) return;
+  const chatId = chat.id;
+  const user: ChatTurn = { id: rid(), role: 'user', text, images, at: history.length };
+  let bot: Extract<ChatTurn, { role: 'assistant' }> = { id: rid(), role: 'assistant', parts: [], status: 'streaming' };
+  const ctrl = new AbortController();
+  const initial: Saved = { ...chat, history, turns: [...base, user, bot] };
+  runs.set(chatId, { ctrl, chat: initial });
+  if (getActiveChat().id === chatId) {
+    activeChat = initial;
+    persist(initial);
+  }
+  notify();
+
+  let added: ApiMessage[] | null = null;
+  try {
+    const on = (e: ServerEvent) => {
+      bot = reduce(bot, e);
+      if (e.type === 'done') added = e.messages;
+      const addedProposal = e.type === 'proposal' ? bot.parts.at(-1) : undefined;
+      mutateChat(chatId, (c) => {
+        const nextTurns = c.turns.map((x) => (x.id === bot.id ? bot : x));
+        return {
+          ...c,
+          turns: addedProposal?.kind === 'proposal' ? supersedeTurns(nextTurns, bot.id, addedProposal) : nextTurns,
+        };
+      });
+    };
+    await transport({ history: dropOldImages(history, 0), text, images, sessionId: chatId }, ctrl.signal, on);
+  } catch (err) {
+    const aborted = ctrl.signal.aborted;
+    bot = aborted
+      ? { ...bot, status: 'stopped' }
+      : { ...bot, status: 'error', error: { kind: ((err as { kind?: ErrorKind }).kind ?? 'network') as ErrorKind, message: (err as Error).message } };
+    mutateChat(chatId, (c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? bot : x)) }));
+  } finally {
+    const done = added as ApiMessage[] | null;
+    if (done) mutateChat(chatId, (c) => ({ ...c, history: appendTurn(c.history, history, done) }));
+    if (bot.status === 'streaming') {
+      const cut = interrupted(bot);
+      mutateChat(chatId, (c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? cut : x)) }));
+    }
+    const finalChat = runs.get(chatId)?.chat ?? (activeChat?.id === chatId ? activeChat : initial);
+    runs.delete(chatId);
+    if (activeChat?.id === chatId) persist(finalChat);
+    notify();
+    if (finalChat.turns.length) onSaveServer(finalChat);
+  }
 }

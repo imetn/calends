@@ -61,7 +61,12 @@
     },
     "low": "Insuffisant",
     "enough": "Suffisant",
-    "noBalance": "Aucun solde défini"
+    "noBalance": "Aucun solde défini",
+    "subsWithFallback": "{direct} ({indirect} secours)",
+    "subsFallbackOnly": {
+      "one": "{count} abonnement de secours",
+      "other": "{count} abonnements de secours"
+    }
   },
   "sheet": {
     "topup": "Recharger / ajuster le solde",
@@ -157,7 +162,10 @@
   },
   "delete": {
     "title": "Supprimer « {name} »",
-    "usedBy": { "one": "{count} abonnement utilise ce moyen de paiement.", "other": "{count} abonnements utilisent ce moyen de paiement." },
+    "usedBy": {
+      "one": "{count} abonnement utilise ce moyen de paiement.",
+      "other": "{count} abonnements utilisent ce moyen de paiement."
+    },
     "usedInHistory": {
       "one": "{count} autre abonnement l’a utilisé dans son historique.",
       "other": "{count} autres abonnements l’ont utilisé dans leur historique."

@@ -3814,7 +3814,7 @@ test('phase2 rendered ledger sections and assistant summaries retain their froze
   };
   const output: Record<string, unknown> = {};
   const extra = {
-    ...Object.fromEntries(Object.entries(phase2Icons).filter(([key]) => key !== 'default' && /^[A-Za-z_$][\w$]*$/.test(key))),
+    ...Object.fromEntries(Object.entries(phase2Icons).filter(([key]) => key !== 'default' && key !== 'Map' && /^[A-Za-z_$][\w$]*$/.test(key))),
     ...assistantFields,
     storageKey: (s: string) => s,
     Sheet: 'Sheet',

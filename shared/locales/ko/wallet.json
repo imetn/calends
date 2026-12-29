@@ -56,7 +56,9 @@
     },
     "low": "부족",
     "enough": "충분",
-    "noBalance": "잔액 미설정"
+    "noBalance": "잔액 미설정",
+    "subsWithFallback": "{direct} (예비 {indirect})",
+    "subsFallbackOnly": "예비 구독 {count}개"
   },
   "sheet": {
     "topup": "충전 / 잔액 조정",

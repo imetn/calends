@@ -312,5 +312,8 @@
     "pendingDues": "미수금",
     "nextCollection": "다음 수금",
     "settled": "정산 완료"
-  }
+  },
+  "history": "대화 기록",
+  "historyEmpty": "대화 기록 없음",
+  "deleteChat": "대화 삭제"
 }

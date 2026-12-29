@@ -308,5 +308,8 @@
     "pendingDues": "待收金额",
     "nextCollection": "下次收款",
     "settled": "已结清"
-  }
+  },
+  "history": "历史对话",
+  "historyEmpty": "暂无历史对话",
+  "deleteChat": "删除这段对话"
 }

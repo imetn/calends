@@ -873,3 +873,7 @@ export async function saveChat(env: Env, id: string, body: unknown): Promise<voi
 export async function clearChats(env: Env): Promise<void> {
   await env.DB.prepare('DELETE FROM chats').run();
 }
+
+export async function deleteChat(env: Env, id: string): Promise<void> {
+  await env.DB.prepare('DELETE FROM chats WHERE id = ?1').bind(id).run();
+}

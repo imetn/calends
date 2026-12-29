@@ -558,11 +558,6 @@ export function PaymentSheet({
             <NoteInput value={note} placeholder={t('editor.field.optional')} onValue={setNote} />
           </Cell>
         </Group>
-        {phase.payments?.length || sub.payments?.length ? null : (
-          <small className="muted" style={{ padding: '0 4px' }}>
-            {t('editor.payment.freezeHint', { amount: money(phase.price, ccy) })}
-          </small>
-        )}
       </div>
     </Sheet>
   );

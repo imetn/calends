@@ -609,8 +609,11 @@
   color: var(--orange);
 }
 
-/* 一轮里有多张草稿：全部确认 */
+/* 一轮里有多张草稿：全部确认（紧跟最后一张草稿，吸底浮在输入框上方） */
 .as-applyall {
+  position: sticky;
+  bottom: 140px;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -618,9 +621,15 @@
   max-width: 460px;
   padding: 10px 12px 10px 16px;
   border-radius: var(--radius-lg);
-  background: var(--fill-2);
+  background: var(--card);
+  box-shadow:
+    0 4px 16px var(--black-a3),
+    inset 0 0 0 var(--hairline) var(--sep);
   font-size: var(--fs-2);
   color: var(--label-2);
+}
+:root:has(.dock:not(.hide)) .as-applyall {
+  bottom: calc(140px + var(--tab-h));
 }
 .as-applyall .btn {
   height: var(--ctl-h-md);
@@ -1003,37 +1012,55 @@
   margin-top: 6px;
 }
 
-/* 以前的对话：顶部一条带时间的分隔线；草稿卡片只读，按钮隐藏 */
-.as-past {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.as-past-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 8px 0;
-  font-size: var(--fs-1);
-  color: var(--label-3);
-}
-.as-past-head::before,
-.as-past-head::after {
-  content: '';
-  flex: 1;
-  border-top: var(--hairline) dashed var(--sep);
-}
-/* 当前对话：有历史时至少占满一屏（高度由脚本按顶栏与输入框算出）；空状态始终贴在上方，
-   不随历史记录加载完成后改为居中，避免进入页面时跳动 */
+/* 独立会话：主视图只展示当前对话，历史会话在列表弹窗里切换 */
 .as-session {
   display: flex;
   flex-direction: column;
   gap: 22px;
 }
-.as-past .as-card-foot .btn,
-.as-past .as-applyall,
-.as-past .as-actions {
-  display: none;
+.as-history-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+}
+.as-history-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--label);
+}
+.as-history-pick:hover {
+  background: var(--fill-2);
+}
+.as-history-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.as-history-title {
+  font-size: var(--fs-2);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-history-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-1);
+  color: var(--label-3);
 }
 .as-user-imgnote {
   display: inline-flex;

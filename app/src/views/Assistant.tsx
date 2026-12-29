@@ -32,29 +32,33 @@ import { FILE_MAX_BYTES, type FileMeta } from '../../../shared/files.ts';
 import { localTime } from '../../../shared/format.ts';
 import { confirmInOrder, duplicateCreation, type WriteVerification } from '../../../shared/assistant-result.ts';
 import { modelDisplayName, type AssistantConfigView, type ErrorKind, type ProviderId } from '../../../shared/ai-providers.ts';
-import type { ApiMessage } from '../../../shared/deepseek.ts';
-import { dropOldImages } from '../../../shared/deepseek.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { FileSheet } from '../components/FileSheet.tsx';
-import { IconButton, Toolbar } from '../components/ui.tsx';
+import { Sheet } from '../components/overlays.tsx';
+import { Group, IconButton, Toolbar } from '../components/ui.tsx';
 import { api, getState, refresh } from '../store.ts';
 import { copyText, toast } from '../toast.ts';
 import { draftKey, writeDraft } from './editor/draft.ts';
-import { appendTurn, followAfterScroll, headAlignDelta, interrupted, retryHistory, settleTurns } from './assistant-fields.ts';
+import { followAfterScroll, retryHistory, settleTurns } from './assistant-fields.ts';
 import { compressImage as compress, renderPdfToImages, setAssistantConfigured, takeHandoff, onDraftCreated, type HandoffReturn } from '../handoff.ts';
 import './assistant.css';
 import { Streamdown, type Components } from 'streamdown';
 import type { Part } from './assistant-chat.ts';
 import type { ChatTurn } from './assistant-chat.ts';
 import type { Saved } from './assistant-chat.ts';
-import { rid } from './assistant-chat.ts';
-import { newChat } from './assistant-chat.ts';
-import { forServer } from './assistant-chat.ts';
-import { load } from './assistant-chat.ts';
-import { persist } from './assistant-chat.ts';
-import type { ServerEvent } from './assistant-chat.ts';
-import { stream } from './assistant-chat.ts';
-import { reduce, supersedeTurns } from './assistant-chat.ts';
+import {
+  forServer,
+  getActiveChat,
+  getRunningChat,
+  isChatRunning,
+  mutateChat,
+  newChat,
+  runChatTurn,
+  selectChat,
+  stopAllChats,
+  stopChat,
+  subscribeAssistant,
+} from './assistant-chat.ts';
 import { Proposal } from './AssistantProposal.tsx';
 import { SetupSheet } from './AssistantSetup.tsx';
 import { ImageLightbox, ToolResultWidget } from './AssistantWidgets.tsx';
@@ -62,19 +66,30 @@ import { ImageLightbox, ToolResultWidget } from './AssistantWidgets.tsx';
 /** 对话分隔线上的时间：按设置时区，今年的不写年份 */
 export const fmtWhen = (iso: string, timeZone: string, today: string): string => localTime(iso, timeZone, { today });
 
+const saveServerChat = (c: Saved) => {
+  if (!c.turns.length) return;
+  void api(`/api/assistant/chats/${c.id}`, { method: 'PUT', body: JSON.stringify(forServer(c)) }).catch(() => {});
+};
+
+function chatTitle(c: Saved): string {
+  const firstUser = c.turns.find((x): x is Extract<ChatTurn, { role: 'user' }> => x.role === 'user');
+  if (!firstUser) return t('assistant.new');
+  const txt = firstUser.text.trim();
+  if (txt) return txt;
+  return t('assistant.imagesSent', { count: firstUser.imgs || firstUser.images.length || 1 });
+}
+
 // ---------- 页面 ----------
 export function Assistant({ state, today, onOpen, switcher }: { state: AppState; today: string; onOpen: (s: Subscription) => void; switcher?: ReactNode }) {
   const [cfg, setCfg] = useState<AssistantConfigView | null>(null);
   const [setup, setSetup] = useState(false);
-  const [chat, setChat] = useState<Saved>(load);
-  // 以前的对话（服务端）：显示在当前对话上面，往上翻就能看到；只读
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [chat, setChatState] = useState<Saved>(() => getActiveChat());
+  // 历史对话（服务端）：独立会话列表，只在弹窗中切换，不再拼接在当前对话上方
   const [past, setPast] = useState<Saved[]>([]);
-  // 历史记录加载完才显示欢迎语：加载前后滚动位置不同，提前显示会先出现在一处再跳到另一处
-  const [pastLoaded, setPastLoaded] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(() => isChatRunning(getActiveChat().id));
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(false);
-  const abort = useRef<AbortController | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [returnTo, setReturnTo] = useState<HandoffReturn | null>(null);
   const [previewFile, setPreviewFile] = useState<{ id: string; list: FileMeta[] } | null>(null);
@@ -85,7 +100,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     if (!target) return;
     setPreviewFile({ id, list: list?.length ? list : [target] });
   };
-  // 侧栏或底栏再点一次「助手」：回到最新对话，并重新对齐历史分割线
+  // 侧栏或底栏再点一次「助手」：回到当前对话底部
   const [jump, setJump] = useState(0);
   useEffect(
     () =>
@@ -93,6 +108,15 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         if (currentRoute() !== 'assistant') return;
         setAtBottom(true);
         setJump((n) => n + 1);
+      }),
+    [],
+  );
+  useEffect(
+    () =>
+      subscribeAssistant(() => {
+        const next = getActiveChat();
+        setChatState(next);
+        setBusy(isChatRunning(next.id));
       }),
     [],
   );
@@ -107,24 +131,18 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       () => setCfg(null),
     );
   }, []);
-  useEffect(() => persist(chat), [chat]);
-  // 离开助手页时中止进行中的回复，不在后台继续消耗
-  useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => {
-    void api<Saved[]>('/api/assistant/chats')
-      .then(
-        (list) => setPast(list.filter((c) => c.turns?.length).map((c) => ({ ...c, turns: settleTurns(c.turns) }))),
-        () => {},
-      )
-      .finally(() => setPastLoaded(true));
+    void api<Saved[]>('/api/assistant/chats').then(
+      (list) => setPast(list.filter((c) => c.turns?.length).map((c) => ({ ...c, turns: settleTurns(c.turns) }))),
+      () => {},
+    );
   }, []);
   // 每轮回复结束后存到服务端（流式过程中不存）；其他设备也能看到
   useEffect(() => {
     if (busy || !chat.turns.length) return;
-    const h = setTimeout(() => void api(`/api/assistant/chats/${chat.id}`, { method: 'PUT', body: JSON.stringify(forServer(chat)) }).catch(() => {}), 600);
+    const h = setTimeout(() => saveServerChat(chat), 600);
     return () => clearTimeout(h);
   }, [chat, busy]);
-  const shownPast = past.filter((c) => c.id !== chat.id);
   // 别处（新建订阅表单）带着文字、图片或返回信息跳过来：放进输入框；已在助手页时也响应交接路由事件
   useEffect(() => {
     const consume = () => {
@@ -137,21 +155,6 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     consume();
     return onRoute(consume);
   }, []);
-
-  // 有历史时，当前对话至少占满一屏（顶栏与输入框之间）：滚到底就是一段全新的对话，往上翻才看到历史
-  const [fill, setFill] = useState(0);
-  useLayoutEffect(() => {
-    const measure = () => {
-      // 顶栏只在吸顶时（窄屏）占可视高度；分割线留在可视区最上方
-      const tb = document.querySelector<HTMLElement>('.toolbar');
-      const bar = tb && getComputedStyle(tb).position === 'sticky' ? tb.getBoundingClientRect().height : 0;
-      const dock = document.querySelector('.as-composer')?.getBoundingClientRect().height ?? 0;
-      setFill(Math.max(0, window.innerHeight - bar - dock - 24));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [chat.id, !chat.turns.length, !!returnTo]);
 
   // 程序滚动落到的位置：滚动事件落在这里的不是用户操作，不会关掉跟随
   const autoY = useRef<number | null>(null);
@@ -168,26 +171,15 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     // 没动就不会有滚动事件，不留下标记
     autoY.current = window.scrollY !== before ? window.scrollY : null;
   };
-  // 新内容到来时贴着底部滚；用户往上翻了就不打扰，显示「回到底部」
+  // 独立会话视图：空会话回到顶部，有内容时直接贴底，不再经过旧历史滚动跳转
   useLayoutEffect(() => {
+    if (!chat.turns.length) {
+      if (window.scrollY > 0) autoScroll(0);
+      return;
+    }
     if (atBottom) autoScroll(document.documentElement.scrollHeight);
-  }, [chat, atBottom, fill, past, jump]);
-  // 布局完成后直接校正滚动位置，不把受滚动影响的坐标反写为高度。
-  // 浏览器缩放或滚动尚未完成时，反复 setFill 会形成同步更新循环。
+  }, [chat, atBottom, jump]);
   const session = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (!atBottom) return;
-    const frame = requestAnimationFrame(() => {
-      const el = session.current;
-      const head = el?.querySelector('.as-past-head');
-      if (!el || !head) return;
-      const tb = document.querySelector<HTMLElement>('.toolbar');
-      const top = tb && getComputedStyle(tb).position === 'sticky' ? tb.getBoundingClientRect().bottom : 0;
-      const d = headAlignDelta({ headTop: head.getBoundingClientRect().top, barBottom: top, sessionHeight: el.offsetHeight, fill });
-      if (d) autoScroll(window.scrollY + d);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [fill, past, chat.id, atBottom, jump, !!returnTo]);
   useEffect(() => {
     lastY.current = window.scrollY;
     const onScroll = () => {
@@ -211,51 +203,34 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     };
   }, []);
 
+  const rememberChat = (c: Saved) => {
+    if (!c.turns.length) return;
+    setPast((p) => [c, ...p.filter((x) => x.id !== c.id)]);
+    if (!isChatRunning(c.id)) saveServerChat(c);
+  };
+
+  const updateChat = (chatId: string, fn: (c: Saved) => Saved) => {
+    if (getActiveChat().id === chatId || isChatRunning(chatId)) {
+      const updated = mutateChat(chatId, fn);
+      if (getActiveChat().id !== chatId) {
+        setPast((p) => p.map((x) => (x.id === chatId ? updated : x)));
+      }
+      return;
+    }
+    setPast((p) =>
+      p.map((x) => {
+        if (x.id !== chatId) return x;
+        const updated = fn(x);
+        saveServerChat(updated);
+        return updated;
+      }),
+    );
+  };
+
   const send = async (text: string, images: string[], history = chat.history, base = chat.turns) => {
     if (busy || (!text.trim() && !images.length)) return;
-    const user: ChatTurn = { id: rid(), role: 'user', text, images, at: history.length };
-    let bot: Extract<ChatTurn, { role: 'assistant' }> = { id: rid(), role: 'assistant', parts: [], status: 'streaming' };
-    const chatId = chat.id;
-    setChat((c) => ({ ...c, history, turns: [...base, user, bot] }));
     setAtBottom(true);
-    setBusy(true);
-    const ctrl = new AbortController();
-    abort.current = ctrl;
-    let added: ApiMessage[] | null = null;
-    try {
-      const on = (e: ServerEvent) => {
-        bot = reduce(bot, e);
-        if (e.type === 'done') added = e.messages;
-        const addedProposal = e.type === 'proposal' ? bot.parts.at(-1) : undefined;
-        setChat((c) => {
-          const nextTurns = c.turns.map((x) => (x.id === bot.id ? bot : x));
-          return {
-            ...c,
-            turns: addedProposal?.kind === 'proposal' ? supersedeTurns(nextTurns, bot.id, addedProposal) : nextTurns,
-          };
-        });
-      };
-      // 服务端只看最新一条的图片；旧图不再上传，否则连纯文字提问也可能超出请求体上限
-      await stream({ history: dropOldImages(history, 0), text, images, sessionId: chat.id }, ctrl.signal, on);
-    } catch (err) {
-      const aborted = ctrl.signal.aborted;
-      bot = aborted
-        ? { ...bot, status: 'stopped' }
-        : { ...bot, status: 'error', error: { kind: ((err as { kind?: ErrorKind }).kind ?? 'network') as ErrorKind, message: (err as Error).message } };
-      setChat((c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? bot : x)) }));
-    } finally {
-      // 成功（或中途停止）才把这轮写进历史；出错的这轮不进历史，重试时原样再发
-      // 基于最新状态并入：流式期间确认草稿追加的备注要留在历史里，排在本轮消息之后
-      const done = added as ApiMessage[] | null;
-      if (done) setChat((c) => (c.id === chatId ? { ...c, history: appendTurn(c.history, history, done) } : c));
-      // 连接结束却没收到 done（服务端或网络中途断开）：记为中断，可以重试，不当作已完成
-      if (bot.status === 'streaming') {
-        const cut = interrupted(bot);
-        setChat((c) => ({ ...c, turns: c.turns.map((x) => (x.id === bot.id ? cut : x)) }));
-      }
-      setBusy(false);
-      abort.current = null;
-    }
+    await runChatTurn({ chat, text, images, history, base, onSaveServer: rememberChat });
   };
 
   /** 重试 / 重新生成：去掉最后一问一答，用原来的内容和当时的历史再发一次 */
@@ -266,8 +241,8 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     void send(u.text, u.images, retryHistory(chat.history, u.at), chat.turns.slice(0, i));
   };
 
-  const setPart = (turnId: string, partId: string, patch: Partial<Extract<Part, { kind: 'proposal' }>>) =>
-    setChat((c) => ({
+  const setPart = (chatId: string, turnId: string, partId: string, patch: Partial<Extract<Part, { kind: 'proposal' }>>) =>
+    updateChat(chatId, (c) => ({
       ...c,
       turns: c.turns.map((x) =>
         x.id === turnId && x.role === 'assistant'
@@ -281,8 +256,9 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     if (confirmingRef.current) return false;
     confirmingRef.current = true;
     setConfirming(true);
+    const chatId = chat.id;
     const retrying = p.state === 'error';
-    setPart(turnId, p.id, { state: 'applying', error: undefined });
+    setPart(chatId, turnId, p.id, { state: 'applying', error: undefined });
     try {
       // Legacy failed creates may already have committed. Read first and require review, never create them twice.
       if (retrying) {
@@ -290,7 +266,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         const id = p.tool === 'create_subscription' && typeof p.args.id === 'string' ? p.args.id : undefined;
         const existing = id ? getState().subscriptions.find((s) => s.id === id) : undefined;
         if (existing) {
-          setPart(turnId, p.id, { state: 'unverified', subId: existing.id, error: t('assistant.savedUnverified') });
+          setPart(chatId, turnId, p.id, { state: 'unverified', subId: existing.id, error: t('assistant.savedUnverified') });
           return false;
         }
       }
@@ -302,12 +278,12 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       const verified = r.verification?.status === 'verified';
       // 已由助手新建：不再提供回到旧草稿的返回，避免重复添加
       if (p.tool === 'create_subscription') endHandoff();
-      setPart(turnId, p.id, {
+      setPart(chatId, turnId, p.id, {
         state: verified ? 'applied' : 'unverified',
         subId: r.subscription?.id,
         error: verified ? undefined : t('assistant.savedUnverified'),
       });
-      setChat((c) => ({
+      updateChat(chatId, (c) => ({
         ...c,
         history: [
           ...c.history,
@@ -328,7 +304,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     } catch (e) {
       const status = (e as { status?: number }).status;
       const uncertain = status == null || status >= 500;
-      setPart(turnId, p.id, { state: uncertain ? 'unverified' : 'error', error: uncertain ? t('assistant.saveUnknown') : (e as Error).message });
+      setPart(chatId, turnId, p.id, { state: uncertain ? 'unverified' : 'error', error: uncertain ? t('assistant.saveUnknown') : (e as Error).message });
       return false;
     } finally {
       confirmingRef.current = false;
@@ -353,36 +329,50 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       toast(t('mcp.error.staleRecord'));
       return;
     }
+    const chatId = chat.id;
     // Start from the validated record, including generated ids, history, contract,
     // settlement, intro, perks and future phases. Do not rebuild from tool input.
     const draft = structuredClone(after);
     onDraftCreated.set(draft, (saved) => {
-      setPart(turnId, p.id, { state: 'applied', subId: saved.id, error: undefined });
-      setChat((c) =>
-        c.id === chat.id
-          ? {
-              ...c,
-              history: [
-                ...c.history,
-                {
-                  role: 'user',
-                  content: `[note] The user edited and saved this draft as subscription ${saved.id}. Read the saved record for its current details.`,
-                },
-              ],
-            }
-          : c,
-      );
+      setPart(chatId, turnId, p.id, { state: 'applied', subId: saved.id, error: undefined });
+      updateChat(chatId, (c) => ({
+        ...c,
+        history: [
+          ...c.history,
+          {
+            role: 'user',
+            content: `[note] The user edited and saved this draft as subscription ${saved.id}. Read the saved record for its current details.`,
+          },
+        ],
+      }));
     });
     endHandoff();
     window.dispatchEvent(new CustomEvent('ledger:add', { detail: draft }));
   };
 
-  /** 新对话：只是开新的一段，之前的留在上面（服务端也还在）；真正清空在设置里 */
+  /** 新对话：保存当前会话进历史列表，开启独立的新会话；若当前有流式回复则在后台继续 */
   const reset = () => {
-    abort.current?.abort();
-    if (chat.turns.length) setPast((p) => [...p.filter((c) => c.id !== chat.id), chat]);
-    setChat(newChat());
+    rememberChat(chat);
+    selectChat(newChat());
     setAtBottom(true);
+  };
+
+  const openHistoryChat = (target: Saved) => {
+    if (target.id === chat.id) {
+      setHistoryOpen(false);
+      return;
+    }
+    rememberChat(chat);
+    selectChat(getRunningChat(target.id) ?? target);
+    setAtBottom(true);
+    setHistoryOpen(false);
+  };
+
+  const removeHistoryChat = (targetId: string) => {
+    setPast((p) => p.filter((x) => x.id !== targetId));
+    stopChat(targetId);
+    if (targetId === chat.id) selectChat(newChat());
+    void api(`/api/assistant/chats/${targetId}`, { method: 'DELETE' }).catch(() => {});
   };
 
   /** 返回进入 AI 助手前的新建订阅弹窗，并恢复离开前的页面与表单草稿 */
@@ -401,8 +391,14 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
   };
 
   const empty = !chat.turns.length;
-  const noop = () => {};
   const ready = !!cfg?.configured;
+  const allChats = (() => {
+    const map = new Map<string, Saved>();
+    for (const c of past) if (c.turns.length) map.set(c.id, getRunningChat(c.id) ?? c);
+    if (chat.turns.length) map.set(chat.id, chat);
+    return [...map.values()].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+  })();
+  const hasHistory = allChats.length > 0;
   return (
     <>
       <Toolbar
@@ -421,6 +417,11 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
         switcher={switcher}
       >
         <span className="as-tb">
+          {hasHistory && (
+            <IconButton onClick={() => setHistoryOpen(true)} title={t('assistant.history')} aria-label={t('assistant.history')}>
+              <Clock size={16} />
+            </IconButton>
+          )}
           {!empty && (
             <IconButton onClick={reset} title={t('assistant.new')} aria-label={t('assistant.new')}>
               <SquarePen size={16} />
@@ -434,24 +435,26 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
       <div className="as">
         <div className="as-scroll">
           <div className="as-col">
-            {shownPast.map((c) => (
-              <div key={c.id} className="as-past">
-                <div className="as-past-head">{fmtWhen(c.createdAt, state.settings.timezone, today)}</div>
-                {c.turns.map((turn) =>
+            <section ref={session} className="as-session">
+              {empty ? (
+                <Welcome ready={ready} cfg={cfg} onSetup={() => setSetup(true)} />
+              ) : (
+                chat.turns.map((turn, i) =>
                   turn.role === 'user' ? (
                     <UserBubble key={turn.id} turn={turn} onPreviewImage={setPreviewImg} />
                   ) : (
                     <BotMessage
                       key={turn.id}
-                      turn={turn.status === 'streaming' ? { ...turn, status: 'stopped' } : turn}
+                      turn={turn}
                       state={state}
-                      last={false}
+                      last={i === chat.turns.length - 1}
                       confirming={confirming}
+                      onRetry={retry}
                       onSetup={() => setSetup(true)}
-                      onApply={noop}
-                      onEdit={noop}
-                      onDismiss={noop}
-                      onApplyAll={noop}
+                      onApply={(p) => void applyProposal(turn.id, p)}
+                      onEdit={(p) => editProposal(turn.id, p)}
+                      onDismiss={(p) => setPart(chat.id, turn.id, p.id, { state: 'dismissed' })}
+                      onApplyAll={() => void applyAll(turn.id)}
                       onOpen={(id) => {
                         const s = state.subscriptions.find((x) => x.id === id);
                         if (s) onOpen(s);
@@ -459,37 +462,8 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
                       onOpenFile={openFile}
                     />
                   ),
-                )}
-              </div>
-            ))}
-            <section ref={session} className={`as-session ${shownPast.length ? 'fresh' : ''}`} style={shownPast.length ? { minHeight: fill } : undefined}>
-              {shownPast.length > 0 && <div className="as-past-head">{fmtWhen(chat.createdAt, state.settings.timezone, today)}</div>}
-              {empty
-                ? pastLoaded && <Welcome ready={ready} cfg={cfg} onSetup={() => setSetup(true)} />
-                : chat.turns.map((turn, i) =>
-                    turn.role === 'user' ? (
-                      <UserBubble key={turn.id} turn={turn} onPreviewImage={setPreviewImg} />
-                    ) : (
-                      <BotMessage
-                        key={turn.id}
-                        turn={turn}
-                        state={state}
-                        last={i === chat.turns.length - 1}
-                        confirming={confirming}
-                        onRetry={retry}
-                        onSetup={() => setSetup(true)}
-                        onApply={(p) => void applyProposal(turn.id, p)}
-                        onEdit={(p) => editProposal(turn.id, p)}
-                        onDismiss={(p) => setPart(turn.id, p.id, { state: 'dismissed' })}
-                        onApplyAll={() => void applyAll(turn.id)}
-                        onOpen={(id) => {
-                          const s = state.subscriptions.find((x) => x.id === id);
-                          if (s) onOpen(s);
-                        }}
-                        onOpenFile={openFile}
-                      />
-                    ),
-                  )}
+                )
+              )}
             </section>
           </div>
         </div>
@@ -506,12 +480,62 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
           provider={cfg?.provider}
           model={cfg?.model}
           onSend={(text, imgs) => void send(text, imgs)}
-          onStop={() => abort.current?.abort()}
+          onStop={() => stopChat(chat.id)}
           onSettings={() => setSetup(true)}
+          onHistory={hasHistory ? () => setHistoryOpen(true) : undefined}
           onReset={empty ? undefined : reset}
           onPreviewImage={setPreviewImg}
         />
       </div>
+      {historyOpen && (
+        <Sheet narrow title={t('assistant.history')} onClose={() => setHistoryOpen(false)}>
+          <div className="stack">
+            <Group>
+              <button
+                type="button"
+                className="cell topup-more"
+                onClick={() => {
+                  reset();
+                  setHistoryOpen(false);
+                }}
+              >
+                <span className="cell-l">{t('assistant.new')}</span>
+                <span className="cell-r muted">
+                  <SquarePen size={15} />
+                </span>
+              </button>
+            </Group>
+            {allChats.length ? (
+              <Group>
+                {allChats.map((c) => {
+                  const running = isChatRunning(c.id);
+                  return (
+                    <div key={c.id} className="as-history-row">
+                      <button type="button" className="as-history-pick" onClick={() => openHistoryChat(c)}>
+                        <span className="as-history-main">
+                          <span className="as-history-title">{chatTitle(c)}</span>
+                          <span className="as-history-meta">
+                            {fmtWhen(c.createdAt, state.settings.timezone, today)}
+                            {running && <Loader2 size={12} className="spin" />}
+                          </span>
+                        </span>
+                        {c.id === chat.id && <Check size={15} />}
+                      </button>
+                      <IconButton aria-label={t('assistant.deleteChat')} onClick={() => removeHistoryChat(c.id)}>
+                        <X size={14} />
+                      </IconButton>
+                    </div>
+                  );
+                })}
+              </Group>
+            ) : (
+              <p className="muted" style={{ textAlign: 'center', padding: '16px 0' }}>
+                {t('assistant.historyEmpty')}
+              </p>
+            )}
+          </div>
+        </Sheet>
+      )}
       {previewFile &&
         createPortal(
           <FileSheet
@@ -538,9 +562,8 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
             setAssistantConfigured(!!c.configured);
           }}
           onClearChats={() => {
-            abort.current?.abort();
+            stopAllChats();
             setPast([]);
-            setChat(newChat());
           }}
         />
       )}
@@ -656,17 +679,27 @@ export function BotMessage(props: {
   const duplicate = pending > 1 && duplicateCreation(turn.parts.filter((p) => p.kind === 'proposal'));
   const incomplete = turn.outcome && turn.outcome.status !== 'complete';
   const lastText = turn.parts.findLastIndex((p) => p.kind === 'text');
+  const lastProposal = turn.parts.findLastIndex((p) => p.kind === 'proposal');
   const text = turn.parts.flatMap((p, i) => (p.kind === 'text' && (!incomplete || i !== lastText) ? [p.text] : [])).join('\n\n');
   const waiting = turn.status === 'streaming' && !turn.parts.length;
+  const showApplyAll = pending > 1 && turn.status !== 'streaming';
+  const applyAllBar = showApplyAll ? (
+    <div key="applyall" className="as-applyall">
+      <span>{duplicate ? t('core.insight.dup.title', { names: duplicate }) : t('assistant.card.pendingCount', { count: pending })}</span>
+      <button className="btn primary" onClick={props.onApplyAll} disabled={props.confirming || !canApplyAll(turn)}>
+        <Check size={14} /> {t('assistant.card.applyAll')}
+      </button>
+    </div>
+  ) : null;
   return (
     <div className="as-bot">
       <div className="as-bot-body">
         {waiting && <Dots />}
-        {turn.parts.map((p, i) => {
-          if (p.kind === 'reasoning') return <Reasoning key={i} part={p} live={turn.status === 'streaming' && p.ms == null} />;
-          if (p.kind === 'text') return incomplete && i === lastText ? null : <Markdown key={i} text={p.text} streaming={turn.status === 'streaming'} />;
-          if (p.kind === 'tool') return <ToolCard key={`tool:${p.id}`} part={p} state={props.state} onOpen={props.onOpen} onOpenFile={props.onOpenFile} />;
-          return (
+        {turn.parts.flatMap((p, i) => {
+          if (p.kind === 'reasoning') return [<Reasoning key={i} part={p} live={turn.status === 'streaming' && p.ms == null} />];
+          if (p.kind === 'text') return incomplete && i === lastText ? [] : [<Markdown key={i} text={p.text} streaming={turn.status === 'streaming'} />];
+          if (p.kind === 'tool') return [<ToolCard key={`tool:${p.id}`} part={p} state={props.state} onOpen={props.onOpen} onOpenFile={props.onOpenFile} />];
+          const node = (
             <Proposal
               key={`proposal:${p.id}`}
               part={p}
@@ -680,6 +713,7 @@ export function BotMessage(props: {
               onOpenFile={props.onOpenFile}
             />
           );
+          return i === lastProposal && applyAllBar ? [node, applyAllBar] : [node];
         })}
         {incomplete && (
           <div className="as-incomplete" role="status">
@@ -690,14 +724,6 @@ export function BotMessage(props: {
                 {t(`mcp.tool.${f.name}`) === `mcp.tool.${f.name}` ? f.name : t(`mcp.tool.${f.name}`)}: {f.error}
               </div>
             ))}
-          </div>
-        )}
-        {pending > 1 && turn.status !== 'streaming' && (
-          <div className="as-applyall">
-            <span>{duplicate ? t('core.insight.dup.title', { names: duplicate }) : t('assistant.card.pendingCount', { count: pending })}</span>
-            <button className="btn primary" onClick={props.onApplyAll} disabled={props.confirming || !canApplyAll(turn)}>
-              <Check size={14} /> {t('assistant.card.applyAll')}
-            </button>
           </div>
         )}
         {turn.status === 'error' && turn.error && <ErrorCard error={turn.error} onRetry={props.onRetry} onSetup={props.onSetup} />}
@@ -873,6 +899,7 @@ export function Composer({
   onSend,
   onStop,
   onSettings,
+  onHistory,
   onReset,
   onPreviewImage,
   above,
@@ -885,6 +912,8 @@ export function Composer({
   onSend: (text: string, images: string[]) => void;
   onStop: () => void;
   onSettings: () => void;
+  /** 窄屏工具栏放不下，「历史对话」放在输入框里 */
+  onHistory?: () => void;
   /** 有会话时才有：窄屏工具栏放不下，「新对话」放在输入框里 */
   onReset?: () => void;
   onPreviewImage?: (src: string) => void;
@@ -1047,6 +1076,11 @@ export function Composer({
           <button className="as-model" onClick={onSettings} title={t('assistant.settings')}>
             {modelDisplayName(provider, model)}
           </button>
+          {onHistory && (
+            <IconButton className="as-icon m-only" onClick={onHistory} title={t('assistant.history')} aria-label={t('assistant.history')}>
+              <Clock size={16} />
+            </IconButton>
+          )}
           {onReset && (
             <IconButton className="as-icon m-only" onClick={onReset} title={t('assistant.new')} aria-label={t('assistant.new')}>
               <SquarePen size={16} />

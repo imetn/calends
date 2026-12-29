@@ -652,6 +652,32 @@ function Tips({ state, today, onOpen }: { state: AppState; today: string; onOpen
 export { perLabel };
 
 /** 账单头：深色底，左边负 MRR，右边订阅星图（圆的面积 = 每月成本） */
+export function statementSparkPaths(values: number[], ti: number): { past: string; ahead: string; area: string } {
+  if (!values.length) return { past: '', ahead: '', area: '' };
+  const cum = values.reduce<number[]>((acc, v) => [...acc, (acc[acc.length - 1] ?? 0) + v], []);
+  const lo = Math.min(0, ...cum);
+  const hi = Math.max(0, ...cum);
+  const span = Math.max(1, hi - lo);
+  const xOf = (i: number) => (cum.length <= 1 ? 0 : (i / (cum.length - 1)) * 100);
+  const yOf = (v: number) => 30 - ((v - lo) / span) * 28;
+  const pt = (i: number) => `${xOf(i).toFixed(2)},${yOf(cum[i]).toFixed(2)}`;
+  const clampedTi = Math.max(0, Math.min(ti, cum.length - 1));
+  const past = cum
+    .slice(0, clampedTi + 1)
+    .map((_, i) => `${i ? 'L' : 'M'}${pt(i)}`)
+    .join('');
+  const ahead =
+    clampedTi < cum.length - 1
+      ? cum
+          .slice(clampedTi)
+          .map((_, i) => `${i ? 'L' : 'M'}${pt(clampedTi + i)}`)
+          .join('')
+      : '';
+  const baseY = lo < 0 ? yOf(0).toFixed(2) : '32';
+  const area = `${past}L${xOf(clampedTi).toFixed(2)},${baseY}L0,${baseY}Z`;
+  return { past, ahead, area };
+}
+
 function Statement({ state, today, onOpen }: { state: AppState; today: string; onOpen: (s: Subscription) => void }) {
   const captureRef = useRef<HTMLElement>(null);
   useSnapshotRender(captureRef, () => <Statement state={state} today={today} onOpen={onOpen} />);
@@ -703,21 +729,14 @@ function Statement({ state, today, onOpen }: { state: AppState; today: string; o
   }, []);
   const h = bubbles[0]?.h ?? 1;
   // 当月累计：每天加上当天的扣款，终点即当月合计；今天以后是待扣，画虚线
-  const cum = month.days.reduce<number[]>((acc, x) => [...acc, (acc[acc.length - 1] ?? 0) + x.v], []);
-  const cumMax = Math.max(1, cum[cum.length - 1] ?? 0);
-  const pt = (i: number) => `${((i / (cum.length - 1)) * 100).toFixed(2)},${(30 - (cum[i] / cumMax) * 28).toFixed(2)}`;
   const ti = Math.max(
     0,
     month.days.findIndex((x) => x.d === today),
   );
-  const past = cum
-    .slice(0, ti + 1)
-    .map((_, i) => `${i ? 'L' : 'M'}${pt(i)}`)
-    .join('');
-  const ahead = cum
-    .slice(ti)
-    .map((_, i) => `${i ? 'L' : 'M'}${pt(ti + i)}`)
-    .join('');
+  const { past, ahead, area } = statementSparkPaths(
+    month.days.map((x) => x.v),
+    ti,
+  );
   const [hover, setHover] = useState<number | null>(null);
   const hv = hover != null ? live[hover] : undefined;
 
@@ -744,9 +763,9 @@ function Statement({ state, today, onOpen }: { state: AppState; today: string; o
           )}
         </div>
         <svg className="stmt-spark" viewBox="0 0 100 32" preserveAspectRatio="none">
-          <path d={`${past}L${((ti / (cum.length - 1)) * 100).toFixed(2)},32L0,32Z`} fill="url(#stmt-g)" />
+          <path d={area} fill="url(#stmt-g)" />
           <path d={past} fill="none" stroke="currentColor" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
-          {ti < cum.length - 1 && (
+          {ahead && (
             <path d={ahead} className="ahead" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
           )}
           <defs>

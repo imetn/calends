@@ -323,5 +323,8 @@
     "pendingDues": "К получению",
     "nextCollection": "Следующий сбор",
     "settled": "Оплачено"
-  }
+  },
+  "history": "История чатов",
+  "historyEmpty": "Нет сохранённых чатов",
+  "deleteChat": "Удалить чат"
 }

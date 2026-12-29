@@ -450,4 +450,46 @@ test('合租到期前提醒不会出现 {headline} 占位符或 0 项，单条�
   const dc = buildDaily(state([ytSub([paidAnnual('m1', '预告成员'), overdueMember])]), '2026-12-29')!;
   assert.ok(dc.title!.startsWith('逾期成员 的 YouTube Premium 该收钱了'), dc.title);
   assert.ok(dc.title!.endsWith('等 2 项'), dc.title);
+
+  // 逐类独立触发检查（ending / expires / lowBalance / trial / due / renew / 合租 d=7 与 d=3）：绝不泄露未插值占位符或负计数
+  const isolatedCases: Array<[string, AppState, string]> = [
+    [
+      'ending',
+      state([sub({ id: 'i-end', name: 'EndOnly', cycle: { unit: 'year', every: 1 }, start: '2026-01-15', end: '2027-01-01', remindDays: 3 })]),
+      '2026-12-29',
+    ],
+    [
+      'expires',
+      {
+        ...state([]),
+        methods: [{ id: 'w-exp', name: 'ExpWallet', kind: 'giftcard', currency: 'USD', balance: 20, balanceAsOf: '2026-12-01', balanceExpires: '2027-01-01' }],
+      },
+      '2026-12-29',
+    ],
+    [
+      'lowBalance',
+      {
+        ...state([sub({ id: 'i-low', name: 'LowSub', price: 30, currency: 'USD', methodId: 'w-low', start: '2026-01-01', remindDays: 0 })]),
+        methods: [{ id: 'w-low', name: 'LowWallet', kind: 'prepaid', currency: 'USD', balance: 10, balanceAsOf: '2026-12-28', lowRunwayDays: 30 }],
+      },
+      '2026-12-29',
+    ],
+    ['trial', state([sub({ id: 'i-tri', name: 'TrialOnly', status: 'trial', trialEnd: '2027-01-01', start: '2026-12-15', remindDays: 3 })]), '2026-12-29'],
+    ['due', state([sub({ id: 'i-due', name: 'DueToday', start: '2026-01-29', remindDays: 0 })]), '2026-12-29'],
+    ['renew', state([sub({ id: 'i-ren', name: 'RenewSoon', start: '2026-01-01', remindDays: 3 })]), '2026-12-29'],
+    ['carpool-d7', state([ytSub([paidAnnual('m1', 'D7成员')])]), '2026-12-25'],
+    ['carpool-d3', state([ytSub([paidAnnual('m1', 'D3成员')])]), '2026-12-29'],
+  ];
+  for (const loc of ['zh-CN', 'en'] as const) {
+    loadLocale(loc);
+    for (const [label, st, day] of isolatedCases) {
+      const msg = buildDaily(st, day);
+      assert.ok(msg, `${loc} ${label} should emit a reminder`);
+      const rendered = renderEmail(msg!, SITE);
+      for (const field of [msg!.subject, msg!.title ?? '', rendered.html, rendered.text]) {
+        assert.ok(!/\{[a-zA-Z0-9_]+\}/.test(field), `${loc} ${label} leaked placeholder: ${field}`);
+        assert.ok(!/(?:等\s*(?:0|-\d+)\s*项|\+\s*(?:0|-\d+)\s*more)/.test(field), `${loc} ${label} bad count: ${field}`);
+      }
+    }
+  }
 });

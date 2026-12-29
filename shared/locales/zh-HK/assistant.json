@@ -312,5 +312,8 @@
     "pendingDues": "待收金額",
     "nextCollection": "下次收款",
     "settled": "已結清"
-  }
+  },
+  "history": "歷史對話",
+  "historyEmpty": "暫無歷史對話",
+  "deleteChat": "刪除這段對話"
 }

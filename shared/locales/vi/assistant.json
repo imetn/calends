@@ -312,5 +312,8 @@
     "pendingDues": "Còn phải thu",
     "nextCollection": "Kỳ thu tới",
     "settled": "Đã thanh toán"
-  }
+  },
+  "history": "Lịch sử trò chuyện",
+  "historyEmpty": "Chưa có cuộc trò chuyện nào",
+  "deleteChat": "Xóa cuộc trò chuyện"
 }

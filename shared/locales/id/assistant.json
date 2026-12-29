@@ -312,5 +312,8 @@
     "pendingDues": "Tagihan tertunda",
     "nextCollection": "Penagihan berikutnya",
     "settled": "Lunas"
-  }
+  },
+  "history": "Riwayat chat",
+  "historyEmpty": "Belum ada riwayat",
+  "deleteChat": "Hapus percakapan"
 }

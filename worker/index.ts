@@ -139,7 +139,7 @@ import {
 } from './autobackup.ts';
 import { countServer, countUsage, reportTelemetry, saveTelemetry, viewTelemetry } from './telemetry.ts';
 import { cleanCounts } from '../shared/telemetry.ts';
-import { apply, applyErrorStatus, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
+import { apply, applyErrorStatus, chat, clearChats, deleteChat, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
 import { PRIMARY_SKILL_URI, renderStandaloneSkillMd } from './ai/mcp-skills.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { WriteConflict, withWriteGuard } from './write-guard.ts';
@@ -1170,6 +1170,10 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       } catch (e) {
         return bad(e instanceof Error ? e.message : String(e));
       }
+    }
+    if (cm && method === 'DELETE') {
+      await deleteChat(env, cm[1]);
+      return json({ ok: true });
     }
   }
   if (path === '/api/assistant/chat' && method === 'POST') {

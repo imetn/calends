@@ -114,6 +114,6 @@ test('back from assistant keeps the local draft: returnTo carries the original f
   assert.match(assistant, /endHandoff\(\);\s*window\.dispatchEvent\(new CustomEvent\('ledger:add', \{ detail: draft \}\)\);/);
   // 并清掉离开表单时留下的本地草稿，否则「编辑后添加」会被旧草稿盖掉
   assert.match(assistant, /if \(returnTo\) writeDraft\(draftKey\(true, ''\), undefined\);/);
-  // 返回按钮改变顶栏高度：对齐历史分割线的测量随之重跑
-  assert.match(assistant, /\[fill, past, chat\.id, atBottom, jump, !!returnTo\]/);
+  // 独立会话视图不再维护历史分割线对齐高度
+  assert.doesNotMatch(assistant, /headAlignDelta|as-past-head/);
 });

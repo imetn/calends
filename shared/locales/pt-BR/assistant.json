@@ -317,5 +317,8 @@
     "pendingDues": "Pendente",
     "nextCollection": "Próxima cobrança",
     "settled": "Quitado"
-  }
+  },
+  "history": "Histórico",
+  "historyEmpty": "Nenhuma conversa anterior",
+  "deleteChat": "Excluir conversa"
 }

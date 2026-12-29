@@ -13,8 +13,14 @@
     "estimate": "Tahmini ödeme"
   },
   "title": "Cüzdan",
-  "sub": { "one": "{count} ödeme yöntemi", "other": "{count} ödeme yöntemi" },
-  "subDrag": { "one": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin", "other": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin" },
+  "sub": {
+    "one": "{count} ödeme yöntemi",
+    "other": "{count} ödeme yöntemi"
+  },
+  "subDrag": {
+    "one": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin",
+    "other": "{count} ödeme yöntemi\nSıralamak için kartları sürükleyin"
+  },
   "add": "Ekle",
   "orderSaved": "Sıralama kaydedildi",
   "runwayGroup": "Bakiye ömrü",
@@ -23,24 +29,41 @@
   "unassigned": "Ödeme yöntemi gerekli\n{count}",
   "runway": {
     "drain": "Ayda yaklaşık {amount}",
-    "scale": { "today": "Bugün", "m3": "3 ay", "m6": "6 ay", "m9": "9 ay", "y1": "1 yıl" },
+    "scale": {
+      "today": "Bugün",
+      "m3": "3 ay",
+      "m6": "6 ay",
+      "m9": "9 ay",
+      "y1": "1 yıl"
+    },
     "noSubs": "Bağlı ücretli abonelik yok.",
     "shortNow": "{date} tarihindeki {name} ödemesi ({amount}) için yetmiyor ({rel}). Tam bir yıl yetmesi için {topup} yükleyin.",
     "shortLater": "{periods} karşılar, ardından {date} tarihindeki {name} ödemesinden önce biter ({rel}). Tam bir yıl yetmesi için {topup} yükleyin.",
     "ok": "Önümüzdeki 3 yıla yeter; {periods} karşılar.",
-    "periods": { "one": "{count} ödeme", "other": "{count} ödeme" },
+    "periods": {
+      "one": "{count} ödeme",
+      "other": "{count} ödeme"
+    },
     "projFoot": "Sonraki ödemeler karşılanmayacak. Tam bir yıl yetmesi için {amount} yükleyin."
   },
   "card": {
     "cashback": "%{pct} iade",
     "balance": "Bakiye",
     "monthlySpend": "Aylık",
-    "subs": { "one": "{count} abonelik", "other": "{count} abonelik" },
+    "subs": {
+      "one": "{count} abonelik",
+      "other": "{count} abonelik"
+    },
     "noCharges": "Ödeme yok",
-    "periodsLeft": { "one": "{count} ödeme kaldı", "other": "{count} ödeme kaldı" },
+    "periodsLeft": {
+      "one": "{count} ödeme kaldı",
+      "other": "{count} ödeme kaldı"
+    },
     "low": "Yetersiz",
     "enough": "Yeterli",
-    "noBalance": "Bakiye belirtilmedi"
+    "noBalance": "Bakiye belirtilmedi",
+    "subsWithFallback": "{direct} ({indirect} yedek)",
+    "subsFallbackOnly": "{count} yedek abonelik"
   },
   "sheet": {
     "topup": "Yükle / bakiyeyi düzelt",
@@ -117,7 +140,10 @@
     "nextCharge": "{date} tarihli {name} ({amount}) da bu bakiyeden çekilecek, geriye {after} kalacak. Zaten çekildiyse önce kaydedin.",
     "todayIncluded": "Bugünkü {name} ({amount}) bu bakiyeye dahil sayılır. Henüz çekilmediyse yarın güncelleyin.",
     "lowAlert": "Düşük bakiye uyarısı",
-    "lowAlertOpt": { "one": "{count} gün önce", "other": "{count} gün önce" },
+    "lowAlertOpt": {
+      "one": "{count} gün önce",
+      "other": "{count} gün önce"
+    },
     "lowAlertAria": "Bakiye uyarısı",
     "notes": "Notlar"
   },
@@ -133,8 +159,14 @@
   },
   "delete": {
     "title": "“{name}” sil",
-    "usedBy": { "one": "{count} abonelik bu ödeme yöntemini kullanıyor.", "other": "{count} abonelik bu ödeme yöntemini kullanıyor." },
-    "usedInHistory": { "one": "{count} abonelik daha geçmişinde bunu kullandı.", "other": "{count} abonelik daha geçmişinde bunu kullandı." },
+    "usedBy": {
+      "one": "{count} abonelik bu ödeme yöntemini kullanıyor.",
+      "other": "{count} abonelik bu ödeme yöntemini kullanıyor."
+    },
+    "usedInHistory": {
+      "one": "{count} abonelik daha geçmişinde bunu kullandı.",
+      "other": "{count} abonelik daha geçmişinde bunu kullandı."
+    },
     "isDefault": "Yeni abonelikler için varsayılan ödeme yöntemidir.",
     "moveTo": "Referansları taşı",
     "clear": "Temizle (ödeme yöntemi yok)",

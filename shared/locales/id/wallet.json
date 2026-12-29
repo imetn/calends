@@ -13,8 +13,12 @@
     "estimate": "Estimasi tagihan"
   },
   "title": "Dompet",
-  "sub": { "other": "{count} metode pembayaran" },
-  "subDrag": { "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan" },
+  "sub": {
+    "other": "{count} metode pembayaran"
+  },
+  "subDrag": {
+    "other": "{count} metode pembayaran\nSeret kartu untuk mengurutkan"
+  },
   "add": "Tambah",
   "orderSaved": "Urutan disimpan",
   "runwayGroup": "Daya tahan saldo",
@@ -23,24 +27,38 @@
   "unassigned": "Perlu metode pembayaran\n{count}",
   "runway": {
     "drain": "Sekitar {amount}/bln",
-    "scale": { "today": "Hari ini", "m3": "3 bln", "m6": "6 bln", "m9": "9 bln", "y1": "1 thn" },
+    "scale": {
+      "today": "Hari ini",
+      "m3": "3 bln",
+      "m6": "6 bln",
+      "m9": "9 bln",
+      "y1": "1 thn"
+    },
     "noSubs": "Tidak ada langganan berbayar yang terhubung.",
     "shortNow": "Tidak cukup untuk {amount} {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "shortLater": "Cukup untuk {periods}, lalu habis sebelum {name} pada {date} ({rel}). Top up {topup} agar cukup setahun penuh.",
     "ok": "Cukup untuk 3 tahun ke depan, mencakup {periods}.",
-    "periods": { "other": "{count} tagihan" },
+    "periods": {
+      "other": "{count} tagihan"
+    },
     "projFoot": "Tagihan setelahnya tidak tercukupi. Top up {amount} agar cukup setahun penuh."
   },
   "card": {
     "cashback": "Cashback {pct}%",
     "balance": "Saldo",
     "monthlySpend": "Per bulan",
-    "subs": { "other": "{count} langganan" },
+    "subs": {
+      "other": "{count} langganan"
+    },
     "noCharges": "Tidak ada tagihan",
-    "periodsLeft": { "other": "Sisa {count} tagihan" },
+    "periodsLeft": {
+      "other": "Sisa {count} tagihan"
+    },
     "low": "Tidak cukup",
     "enough": "Cukup",
-    "noBalance": "Saldo belum diatur"
+    "noBalance": "Saldo belum diatur",
+    "subsWithFallback": "{direct} ({indirect} cadangan)",
+    "subsFallbackOnly": "{count} langganan cadangan"
   },
   "sheet": {
     "topup": "Top up / sesuaikan saldo",
@@ -117,7 +135,9 @@
     "nextCharge": "{name} ({amount}) pada {date} juga akan dipotong dari saldo ini, sisa {after}. Jika sudah terpotong, catat dulu.",
     "todayIncluded": "{name} ({amount}) hari ini dianggap sudah termasuk dalam saldo ini. Jika belum terpotong, perbarui besok.",
     "lowAlert": "Peringatan saldo rendah",
-    "lowAlertOpt": { "other": "{count} hari sebelumnya" },
+    "lowAlertOpt": {
+      "other": "{count} hari sebelumnya"
+    },
     "lowAlertAria": "Peringatan saldo",
     "notes": "Catatan"
   },

@@ -314,5 +314,8 @@
     "pendingDues": "Bekleyen alacak",
     "nextCollection": "Sonraki tahsilat",
     "settled": "Ödendi"
-  }
+  },
+  "history": "Sohbet geçmişi",
+  "historyEmpty": "Geçmiş sohbet yok",
+  "deleteChat": "Sohbeti sil"
 }

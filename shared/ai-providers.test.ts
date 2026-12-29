@@ -240,8 +240,8 @@ test('Issue #46：OpenCode Go 端点识别、会话头构造与错误判定', ()
   assert.equal(isMissingOpenCodeSessionError({ statusCode: 400, message: 'invalid model' }), false);
 
   // 前端对话请求把稳定的 chat.id 作为 sessionId 传给服务端
-  const ui = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
-  assert.match(ui, /stream\(\{[^}]*sessionId:\s*chat\.id/);
+  const ui = readFileSync(new URL('../app/src/views/assistant-chat.ts', import.meta.url), 'utf8');
+  assert.match(ui, /transport\(\{[^}]*sessionId:\s*chatId/);
 });
 
 test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反代携带稳定 x-opencode-session，且不影响其他供应商', async () => {

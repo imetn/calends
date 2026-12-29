@@ -117,12 +117,14 @@ export function AreaChart({
 }) {
   const W = 1000;
   // 刻度至少到 10，小额时不出现取整后重复的标签；留 8% 余量，曲线不贴顶
+  const lo = Math.min(0, ...values);
   const ticks = fmt ? niceTicks(Math.max(10, ...values) * 1.08, 3).slice(1) : [];
   const max = fmt ? ticks[ticks.length - 1] : Math.max(1, ...values) * 1.12;
-  const grid = fmt ? ticks.map((v) => v / max) : [0.25, 0.5, 0.75];
+  const span = Math.max(1, max - lo);
+  const grid = fmt ? ticks.map((v) => (v - lo) / span) : [0.25, 0.5, 0.75];
   const n = values.length;
   const x = (i: number) => (n === 1 ? W / 2 : (i / (n - 1)) * W);
-  const y = (v: number) => height - (v / max) * height;
+  const y = (v: number) => (lo < 0 ? height - ((v - lo) / span) * height : height - (v / max) * height);
   // 实线终点：今天，或最后一个点
   const end = !n || (now && now.at < 0) ? undefined : now ? { at: Math.min(now.at, n - 1), value: now.value } : { at: n - 1, value: values[n - 1] };
   const path = (p: Array<[number, number]>) => p.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
@@ -133,7 +135,8 @@ export function AreaChart({
   ];
   const line = done.length ? path(done) : '';
   const rest = todo.length > 1 ? path(todo) : '';
-  const area = end && end.at > 0 ? `${line}L${x(end.at).toFixed(1)},${height}L0,${height}Z` : '';
+  const baseY = lo < 0 ? y(0).toFixed(1) : String(height);
+  const area = end && end.at > 0 ? `${line}L${x(end.at).toFixed(1)},${baseY}L0,${baseY}Z` : '';
   const step = Math.max(1, Math.ceil(n / 8));
   const [box, w] = useWidth();
   useSnapshotRender(box, () => <AreaChart values={values} labels={labels} height={height} tip={tip} markers={markers} months={months} now={now} fmt={fmt} />);

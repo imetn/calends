@@ -488,17 +488,26 @@ test('points input round-trips through wallet controls and Worker in fiat, stale
     h.state = await api('/api/state');
     const render = walletSheet(h, m, '2026-01-06');
     const field = () => render().find((x) => x.props.autoFocus)!.props;
-    const seg = (i: number) => render().filter((x) => x.type === 'Seg')[i].props;
-    seg(0).onChange(mode);
+    const seg = () => {
+      const segs = render().filter((x) => x.type === 'Seg');
+      assert.equal(segs.length, 1);
+      return segs[0].props;
+    };
+    const unitBtn = (u: string) => render().find((x) => x.props['data-unit'] === u)!.props;
+    seg().onChange(mode);
     field().onChange({ target: { value: '5000' } });
-    seg(1).onChange('fiat');
+    unitBtn('fiat').onClick();
     assert.equal(field().value, '50');
-    seg(1).onChange('points');
+    unitBtn('points').onClick();
     assert.equal(field().value, '5000');
-    if (mode === 'add')
+    if (mode === 'add') {
+      render()
+        .find((x) => x.props.className === 'cell topup-more')!
+        .props.onClick();
       render()
         .find((x) => x.type === 'MoneyInput')!
         .props.onChange({ target: { value: '45' } });
+    }
     await render()
       .find((x) => x.props.children === 'wallet.topup.save')!
       .props.onClick();

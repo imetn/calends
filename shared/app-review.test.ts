@@ -302,20 +302,20 @@ test('Issue #27：当前对话超过一屏时贴底不再被拉回历史分割�
   assert.equal(headAlignDelta({ headTop: -2400, barBottom: 0, sessionHeight: 3100, fill: 700 }), 0);
   assert.equal(headAlignDelta({ headTop: -2400, barBottom: 56, sessionHeight: 3100, fill: 640 }), 0);
   assert.equal(headAlignDelta({ headTop: -100, barBottom: 0, sessionHeight: 702, fill: 700 }), 0);
-  // 页面里确实用当前会话的实际高度与最小高度判断
+  // 独立会话视图不再拼接历史对话或用 headAlignDelta 拉回分割线，切页也不再中止进行中的流
   const page = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
-  assert.match(page, /headAlignDelta\(\{[^}]*sessionHeight: el\.offsetHeight, fill \}\)/);
+  assert.doesNotMatch(page, /shownPast|as-past-head|as-past\b/);
+  assert.doesNotMatch(page, /abort\.current\?\.abort\(\)/);
 });
 
 test('侧边栏再点一次「助手」停在最新对话，不回到顶部的旧历史', () => {
   const app = readFileSync(new URL('../app/src/app.tsx', import.meta.url), 'utf8');
   const route = app.slice(app.indexOf('function useRoute('), app.indexOf('/** 整页提示'));
   assert.match(route, /if \(!\(same && next === 'assistant'\)\) window\.scrollTo\(\{ top: 0 \}\);/);
-  // 助手页自己回到底部并重跑历史分割线的对齐
+  // 助手页回到当前对话底部
   const assistant = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
   assert.match(assistant, /onRoute\(\(\) => \{\s*if \(currentRoute\(\) !== 'assistant'\) return;\s*setAtBottom\(true\);\s*setJump\(\(n\) => n \+ 1\);/);
-  assert.match(assistant, /\}, \[chat, atBottom, fill, past, jump\]\);/);
-  assert.match(assistant, /\}, \[fill, past, chat\.id, atBottom, jump, !!returnTo\]\);/);
+  assert.match(assistant, /\}, \[chat, atBottom, jump\]\);/);
 });
 
 test('Issue #28：生成中往上滚一点就停止贴底跟随，滚回底部才恢复；程序滚动不算用户操作', () => {
@@ -362,8 +362,9 @@ test('助手 H1：流式期间确认草稿追加的备注不被本轮结束时�
   assert.deepEqual(retryHistory([...sent, ...done, note], 2), [...sent, note]);
   assert.deepEqual(retryHistory([...sent, note], 2), [...sent, note]);
   const src = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /history: \[\.\.\.history, \.\.\.done\]/);
-  assert.match(src, /appendTurn\(c\.history, history, done\)/);
+  const chatSrc = readFileSync(new URL('../app/src/views/assistant-chat.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(chatSrc, /history: \[\.\.\.history, \.\.\.done\]/);
+  assert.match(chatSrc, /appendTurn\(c\.history, history, done\)/);
   assert.match(src, /retryHistory\(chat\.history, u\.at\)/);
 });
 
@@ -415,4 +416,104 @@ test('助手 H3：新建草稿缺价格或币种时取预览的值，仍缺则�
   assert.doesNotMatch(proposal, /String\(a\.currency\)\)/);
   const page = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /Number\(a\.price \?\? 0\)/);
+});
+
+test('概览退款月火花线：所有 SVG 坐标落在 [2, 32] 内，不再向上或向下穿出卡片', async () => {
+  const { transformSync } = await import('oxc-transform-react');
+  const { extractUiFunction } = await import('../scripts/ui-test-source.ts');
+  const source = extractUiFunction(new URL('../app/src/views/Overview.tsx', import.meta.url), 'statementSparkPaths');
+  const code = transformSync('Overview.ts', source, { lang: 'ts' }).code.replace(/export /g, '');
+  const statementSparkPaths = new Function(`${code}; return statementSparkPaths;`)() as (
+    values: number[],
+    ti: number,
+  ) => { past: string; ahead: string; area: string };
+  const ysOf = (d: string) => [...d.matchAll(/[ML][\d.-]+,([\d.-]+)/g)].map((m) => Number(m[1]));
+  // 复现 2026-12：1 号扣款 15.66，24 号退款 20.00，期末净额 -4.34
+  const days = Array(31).fill(0);
+  days[0] = 15.66;
+  days[23] = -20;
+  const refund = statementSparkPaths(days, 28);
+  for (const d of [refund.past, refund.ahead, refund.area]) {
+    const ys = ysOf(d);
+    assert.ok(ys.length > 0);
+    for (const y of ys) assert.ok(y >= 2 && y <= 32, `y=${y} out of bounds in ${d}`);
+  }
+  // 零消费月与普通正消费月也保持合法边界
+  for (const arr of [Array(30).fill(0), [10, 0, 5, 0, 20]]) {
+    const res = statementSparkPaths(arr, 2);
+    for (const y of [...ysOf(res.past), ...ysOf(res.ahead), ...ysOf(res.area)]) {
+      assert.ok(y >= 2 && y <= 32, `y=${y} out of bounds`);
+    }
+  }
+});
+
+test('助手后台保活与多会话切换：流式请求在切会话后继续完成并保存，显式停止才会中止', async () => {
+  const chatMod = await import('../app/src/views/assistant-chat.ts');
+  const first = chatMod.newChat();
+  chatMod.selectChat(first);
+  let resolveStream!: () => void;
+  let capturedSignal!: AbortSignal;
+  const saved: Array<{ id: string; text: string }> = [];
+  const task = chatMod.runChatTurn({
+    chat: first,
+    text: 'Check subscriptions',
+    images: [],
+    onSaveServer: (c) =>
+      saved.push({
+        id: c.id,
+        text: c.turns.at(-1)?.role === 'assistant' ? (c.turns.at(-1) as { parts: Array<{ text?: string }> }).parts.map((p) => p.text ?? '').join('') : '',
+      }),
+    transport: async (_body, signal, on) => {
+      capturedSignal = signal;
+      on({ type: 'text', delta: 'Part 1 ' });
+      await new Promise<void>((r) => {
+        resolveStream = r;
+      });
+      on({ type: 'text', delta: 'Part 2' });
+      on({
+        type: 'done',
+        messages: [
+          { role: 'user', content: 'Check subscriptions' },
+          { role: 'assistant', content: 'Part 1 Part 2' },
+        ],
+      });
+    },
+  });
+  // 切换到新会话，不中止后台正在运行的会话
+  const second = chatMod.newChat();
+  chatMod.selectChat(second);
+  assert.equal(capturedSignal.aborted, false);
+  assert.equal(chatMod.isChatRunning(first.id), true);
+  assert.equal(chatMod.getActiveChat().id, second.id);
+  resolveStream();
+  await task;
+  assert.equal(chatMod.isChatRunning(first.id), false);
+  assert.deepEqual(saved, [{ id: first.id, text: 'Part 1 Part 2' }]);
+
+  // 显式 stopChat 会中止正在运行的请求
+  let stopSignal!: AbortSignal;
+  const third = chatMod.newChat();
+  chatMod.selectChat(third);
+  const stopTask = chatMod.runChatTurn({
+    chat: third,
+    text: 'Cancel me',
+    images: [],
+    onSaveServer: () => {},
+    transport: async (_body, signal) => {
+      stopSignal = signal;
+      await new Promise((_res, rej) => signal.addEventListener('abort', () => rej(new Error('aborted'))));
+    },
+  });
+  chatMod.stopChat(third.id);
+  await stopTask;
+  assert.equal(stopSignal.aborted, true);
+  assert.equal(chatMod.isChatRunning(third.id), false);
+});
+
+test('BotMessage：多张草稿后跟长文总结时，全部确认条紧贴最后一张草稿而不是被长文推到最底', () => {
+  const src = readFileSync(new URL('../app/src/views/Assistant.tsx', import.meta.url), 'utf8');
+  const idxLastProp = src.indexOf('const lastProposal = turn.parts.findLastIndex');
+  const idxApplySlot = src.indexOf('i === lastProposal && applyAllBar ? [node, applyAllBar] : [node]');
+  const idxIncomplete = src.indexOf('{incomplete && (');
+  assert.ok(idxLastProp > 0 && idxApplySlot > idxLastProp && idxApplySlot < idxIncomplete);
 });
