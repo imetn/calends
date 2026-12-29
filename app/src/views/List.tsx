@@ -15,6 +15,7 @@ import {
   manualDue,
   monthlyMine,
   nextRenewals,
+  pointsMethodOf,
   priceAt,
   upcomingPhase,
   upcomingPriceChange,
@@ -23,7 +24,7 @@ import {
 } from '../../../shared/billing.ts';
 import { bundleSource, bundleView, childrenOf, displayCycle, followsParent, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { detailHistoryEnd } from './detail-data.ts';
-import { cnDate, cnDateAuto, money, nearDate, relDays } from '../../../shared/format.ts';
+import { cnDate, cnDateAuto, formatMethodAmount, money, nearDate, relDays } from '../../../shared/format.ts';
 import { toBaseOrNaN } from '../../../shared/fx.ts';
 import { registrarIcon } from '../../../shared/icon.ts';
 import type { AppState, Perk, Subscription } from '../../../shared/types.ts';
@@ -129,11 +130,26 @@ export function List({
   const orig = useOrig();
   const money2 = orig ? 'orig' : state.settings.baseCurrency;
   // 显示今天生效的那一段与当天价格：与月均同一口径，未来调价或首期优惠到期另用角标/变更行提示
-  const shown = (s: Subscription): { value: number; ccy: string; sub?: string } => {
+  const shown = (s: Subscription): { value: number; ccy: string; pointsText?: string; sub?: string } => {
     const cur = currentPhase(s, today);
     const price = currentPrice(s, today);
     const live = !['lifetime', 'ended', 'terminated'].includes(effectiveStatus(s, today));
+    const ptsM = pointsMethodOf(state.methods, cur.methodId, cur.currency);
     if (money2 === 'orig' || cur.currency === money2) {
+      if (ptsM && money2 === 'orig') {
+        return {
+          value: price,
+          ccy: cur.currency,
+          pointsText: formatMethodAmount(price, ptsM),
+          sub: cur.proxy
+            ? t('list.proxyExcluded')
+            : cur.currency === base && cur.cycle.unit === 'month' && cur.cycle.every === 1
+              ? money(price, cur.currency)
+              : live
+                ? t('list.perMonthApprox', { amount: money(mo(s), base, { compact: true }) })
+                : money(price, cur.currency),
+        };
+      }
       return {
         value: price,
         ccy: cur.currency,
@@ -141,13 +157,15 @@ export function List({
           ? t('list.proxyExcluded')
           : live && (cur.currency !== base || cur.cycle.unit !== 'month' || cur.cycle.every !== 1)
             ? t('list.perMonthApprox', { amount: money(mo(s), base, { compact: true }) })
-            : undefined,
+            : ptsM
+              ? t('list.originalPrice', { amount: formatMethodAmount(price, ptsM) })
+              : undefined,
       }; // 外币或不是按月付的，都折成每月多少
     }
     return {
       value: toBaseOrNaN(state, price, cur.currency, undefined, money2),
       ccy: money2,
-      sub: t('list.originalPrice', { amount: money(price, cur.currency) }),
+      sub: t('list.originalPrice', { amount: ptsM ? formatMethodAmount(price, ptsM) : money(price, cur.currency) }),
     };
   };
   const base = state.settings.baseCurrency;
@@ -457,7 +475,7 @@ export function List({
                         </>
                       ) : (
                         <>
-                          <Amount plain value={v.value} ccy={v.ccy} />
+                          {v.pointsText ? <span className="amt">{v.pointsText}</span> : <Amount plain value={v.value} ccy={v.ccy} />}
                           <span className="sc-per">/{perLabel(cur)}</span>
                         </>
                       )}
@@ -565,10 +583,12 @@ export function List({
                       ) : (
                         <>
                           <span>
-                            <Amount plain value={v.value} ccy={v.ccy} />
+                            {v.pointsText ? <span className="amt">{v.pointsText}</span> : <Amount plain value={v.value} ccy={v.ccy} />}
                             <small>/{perLabel(cur)}</small>
                           </span>
-                          {money2 !== 'orig' && s.currency !== money2 && <small>{v.sub}</small>}
+                          {((money2 !== 'orig' && s.currency !== money2) || (money2 === 'orig' && v.pointsText) || (money2 !== 'orig' && v.sub)) && v.sub && (
+                            <small>{v.sub}</small>
+                          )}
                         </>
                       )}
                     </span>

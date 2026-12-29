@@ -26,7 +26,9 @@ import {
   nextCharge,
   overdueBills,
   phaseSubs,
+  pointsMethodOf,
   priceAt,
+  roundPointsInput,
   stopSummary,
   upcomingPhase,
   type Charge,
@@ -229,6 +231,8 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
   const parallel = view.phases?.length ? activePhases(view, today).filter((v) => v.start !== cur.start) : [];
   const bundleParent = cur.bundle?.parentId ? bundleSource(s, st.subscriptions, today)?.parent : undefined;
   const linkedChildren = childrenOf(s.id, st.subscriptions, today);
+  const curPrice = next && (!cur.end || next < cur.end) ? priceAt(view, next) : cur.price;
+  const curPts = pointsMethodOf(st.methods, cur.methodId, cur.currency);
   return {
     id: s.id,
     name: s.name,
@@ -250,7 +254,8 @@ export function row(st: AppState, s: Subscription, today: string, out?: string) 
     tags: s.tags,
     status: effectiveStatus(view, today),
     kind: kindOf(s),
-    price: money(st, next && (!cur.end || next < cur.end) ? priceAt(view, next) : cur.price, cur.currency, undefined, out),
+    price: money(st, curPrice, cur.currency, undefined, out),
+    ...(curPts ? { points_price: { amount: roundPointsInput(curPrice, curPts.points), unit: curPts.points.unit } } : {}),
     cycle: cycleLabel(displayCycle(cur, today)),
     monthly: { ...money(st, monthly, cur.currency, undefined, out), ...partialOut(monthlyPriceTotal(st, view, today, out ?? st.settings.baseCurrency)) },
     my_share_factor: round(myShareFactor(cur, today)),

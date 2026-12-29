@@ -28,7 +28,9 @@ import {
   myShareFactor,
   nextCharge,
   phaseSubs,
+  pointsMethodOf,
   priceAt,
+  roundPointsInput,
   runwayFor,
   stopSummary,
   totals,
@@ -320,16 +322,20 @@ export const get_subscription: Tool = {
           case 'price_history':
             return phases.flatMap((p) => (p.priceHistory ?? []).map((x) => ({ ...x, phase: p.start })));
           case 'phases':
-            return phases.map((p) => ({
-              start: p.start,
-              end: p.end,
-              price: p.price,
-              currency: p.currency,
-              cycle: p.cycle,
-              note: 'note' in p ? p.note : undefined,
-              method: p.methodId ?? null,
-              planned: p.planned,
-            }));
+            return phases.map((p) => {
+              const pm = pointsMethodOf(st.methods, p.methodId, p.currency);
+              return {
+                start: p.start,
+                end: p.end,
+                price: p.price,
+                ...(pm ? { points_price: { amount: roundPointsInput(p.price, pm.points), unit: pm.points.unit } } : {}),
+                currency: p.currency,
+                cycle: p.cycle,
+                note: 'note' in p ? p.note : undefined,
+                method: p.methodId ?? null,
+                planned: p.planned,
+              };
+            });
           case 'members':
             return (s.share?.members ?? []).map(({ receipts: _r, waivers: _w, ...member }) => member);
           case 'receipts':

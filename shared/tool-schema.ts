@@ -4,6 +4,7 @@ import { validDay } from './billing.ts';
 
 // 校验时把空串当作 null（清空）的标记。Symbol 键随展开拷贝和 nullable() 保留，但 JSON.stringify/Object.keys 看不到：Gemini 拒绝 enum 中的空串
 const EMPTY_AS_NULL: unique symbol = Symbol('emptyAsNull');
+const REQUIRE_ONE_OF: unique symbol = Symbol('requireOneOf');
 
 export type Schema = {
   type?: string | string[];
@@ -20,6 +21,7 @@ export type Schema = {
   maxItems?: number;
   [key: string]: unknown;
   [EMPTY_AS_NULL]?: true;
+  [REQUIRE_ONE_OF]?: readonly string[];
 };
 export const objectSchema = (properties: Record<string, Schema>, required: string[] = []): Schema => ({
   type: 'object',
@@ -36,6 +38,7 @@ export const nullable = (s: Schema): Schema => {
 };
 /** 可清空的字段：null 或空串都表示重置，enum 里只列真实取值 */
 export const clearable = (s: Schema): Schema => ({ ...nullable(s), [EMPTY_AS_NULL]: true });
+export const requireOneOf = (s: Schema, keys: readonly string[]): Schema => ({ ...s, [REQUIRE_ONE_OF]: keys });
 export const billingSchema: Schema = {
   type: 'string',
   enum: ['postpaid'],
@@ -92,6 +95,10 @@ export function validateToolInput(schema: Schema, value: unknown, path = 'argume
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const record = value as Record<string, unknown>;
     for (const key of schema.required ?? []) if (!Object.hasOwn(record, key)) fail(`${path}.${key}`);
+    if (schema[REQUIRE_ONE_OF]) {
+      const present = schema[REQUIRE_ONE_OF].filter((k) => Object.hasOwn(record, k) && record[k] !== undefined);
+      if (present.length !== 1) fail(`${path}.${schema[REQUIRE_ONE_OF][0]}`);
+    }
     for (const [key, v] of Object.entries(record)) {
       if (v === undefined && !(schema.required ?? []).includes(key)) continue;
       const child = schema.properties && Object.hasOwn(schema.properties, key) ? schema.properties[key] : undefined;

@@ -1,7 +1,7 @@
 import { ConfirmButton } from './ConfirmButton.tsx';
 import { popupOpen, sheetSubmitKey } from '../keyboard.ts';
 import { useId, useState } from 'react';
-import { addDays, addMonths, nextCharge, nthCharge, phaseSubs } from '../../../shared/billing.ts';
+import { addDays, addMonths, fromPoints, nextCharge, nthCharge, phaseSubs, pointsMethodOf, roundPointsInput } from '../../../shared/billing.ts';
 import { linkableParents } from '../../../shared/bundle.ts';
 import {
   changePrice,
@@ -17,7 +17,7 @@ import {
   upgradeQuote,
   type UpgradeMode,
 } from '../../../shared/phases.ts';
-import { cnDateAuto, money } from '../../../shared/format.ts';
+import { cnDateAuto, formatMethodAmount, money } from '../../../shared/format.ts';
 import type { AppState, Cycle, Subscription } from '../../../shared/types.ts';
 import { DatePicker } from './DatePicker.tsx';
 import { History } from './History.tsx';
@@ -65,11 +65,14 @@ export function ChangePanel({
   const [pointError, setPointError] = useState('');
   const pointErrorId = useId();
   const pointPhase = point && phaseSubs(f).find((v) => v.start === point.start);
+  const pointPts = pointPhase ? pointsMethodOf(state.methods, pointPhase.methodId, pointPhase.currency) : undefined;
   const openPoint = (start: string, from: string) => {
     if (pointError) return;
     if (point?.start === start && point.from === from) return setPoint(null);
     const v = phaseSubs(f).find((v) => v.start === start)!;
-    setPoint({ start, from, date: from, amount: String(pricePoints(v).find((p) => p.from === from)!.amount) });
+    const ptsM = pointsMethodOf(state.methods, v.methodId, v.currency);
+    const amt = pricePoints(v).find((p) => p.from === from)!.amount;
+    setPoint({ start, from, date: from, amount: String(ptsM ? roundPointsInput(amt, ptsM.points) : amt) });
     setPointError('');
     setMode(null);
   };
@@ -79,7 +82,11 @@ export function ChangePanel({
     setPoint(draft);
     try {
       if (!draft.amount.trim()) throw new Error(t('editor.change.needPrice'));
-      const next = editPricePoint(syncPhase(f, today), draft.start, draft.from, { from: draft.date, amount: Number(draft.amount) });
+      const raw = Number(draft.amount);
+      const next = editPricePoint(syncPhase(f, today), draft.start, draft.from, {
+        from: draft.date,
+        amount: pointPts ? fromPoints(raw, pointPts.points) : raw,
+      });
       setF(next);
       setPoint({ ...draft, from: draft.date });
       setPointError('');
@@ -120,6 +127,7 @@ export function ChangePanel({
   const [payEdit, setPayEdit] = useState<Record<string, string>>({});
   const ended = !!f.end || f.status === 'cancelled' || f.status === 'terminated';
   const phases = phaseSubs(f).length;
+  const formPts = mode === 'price' ? pointsMethodOf(state.methods, f.methodId, f.currency) : pointsMethodOf(state.methods, methodId || undefined);
 
   const open = (m: Mode) => {
     if (pointError) return;
@@ -127,9 +135,10 @@ export function ChangePanel({
     setMode(m);
     // 生效日要晚于当前阶段的开始日：今天就开始的新订阅，默认放到下次续费（或第二天）
     const lastStart = phaseSubs(f).pop()!.start;
+    const initPts = pointsMethodOf(state.methods, f.methodId, f.currency);
     setDate(today > lastStart ? today : (nextCharge(f, addDays(lastStart, 1), false) ?? addDays(lastStart, 1)));
-    setPrice(m === 'price' ? '' : String(f.price));
-    setCurrency(f.currency);
+    setPrice(m === 'price' ? '' : String(initPts ? roundPointsInput(f.price, initPts.points) : f.price));
+    setCurrency(initPts ? initPts.currency : f.currency);
     setPlanCycle(f.cycle);
     setCustomCycle(!presetCycleKey(f.cycle));
     setBilling(f.billing ?? 'prepaid');
@@ -160,12 +169,19 @@ export function ChangePanel({
       toast(e instanceof Error ? e.message : String(e), 'error');
     }
   };
+  const effPrice = price !== '' && Number(price) >= 0 ? (formPts ? fromPoints(Number(price), formPts.points) : Number(price)) : NaN;
+  const effCurrency = formPts ? formPts.currency : currency;
   const quote =
     mode === 'switch' && !keep && !planned && price !== '' && Number(price) >= 0
       ? upgradeQuote(
           f,
           date,
-          { price: Number(price), currency, cycle: planCycle, billing: planCycle.unit !== 'lifetime' && billing === 'postpaid' ? 'postpaid' : undefined },
+          {
+            price: effPrice,
+            currency: effCurrency,
+            cycle: planCycle,
+            billing: planCycle.unit !== 'lifetime' && billing === 'postpaid' ? 'postpaid' : undefined,
+          },
           today,
           state.subscriptions,
         )
@@ -175,16 +191,18 @@ export function ChangePanel({
   const renewalLabel = quote
     ? t('editor.change.renewal', { date: cnDateAuto(renewalMode === 'keep' && quote.keep ? quote.keep.nextCharge : nthCharge(date, planCycle, 1), today) })
     : '';
-  const payKey = [date, price, currency, `${planCycle.unit}:${planCycle.every}`, billing, renewalMode].join('|');
-  const pay = payEdit[payKey] ?? String(quote ? (renewalMode === 'keep' ? quote.keep!.amount : quote.reset) : '');
+  const payKey = [date, price, effCurrency, `${planCycle.unit}:${planCycle.every}`, billing, renewalMode].join('|');
+  const payDefault = quote ? (renewalMode === 'keep' ? quote.keep!.amount : quote.reset) : undefined;
+  const pay = payEdit[payKey] ?? (payDefault != null ? String(formPts ? roundPointsInput(payDefault, formPts.points) : payDefault) : '');
 
   const apply = () => {
-    const n = Number(price);
-    if (!(n >= 0) || price === '') return toast(t('editor.change.needPrice'), 'error');
+    const raw = Number(price);
+    if (!(raw >= 0) || price === '') return toast(t('editor.change.needPrice'), 'error');
+    const n = formPts ? fromPoints(raw, formPts.points) : raw;
     try {
       const plan = {
         price: n,
-        currency,
+        currency: effCurrency,
         cycle: planCycle,
         billing: planCycle.unit !== 'lifetime' && billing === 'postpaid' ? ('postpaid' as const) : undefined,
         methodId: methodId || undefined,
@@ -193,12 +211,13 @@ export function ChangePanel({
         bundle: bundleParentId ? { parentId: bundleParentId, ...(bundleFollow ? {} : { follow: false }) } : undefined,
       };
       if (useCredit && !(pay.trim() !== '' && Number(pay) >= 0)) return toast(t('editor.change.needPrice'), 'error');
+      const effPay = formPts ? fromPoints(Number(pay), formPts.points) : Number(pay);
       const next =
         mode === 'price'
           ? changePrice(f, date, n)
           : mode === 'switch'
             ? useCredit
-              ? upgradePlan(f, date, plan, today, renewalMode, Number(pay), state.subscriptions)
+              ? upgradePlan(f, date, plan, today, renewalMode, effPay, state.subscriptions)
               : switchPlan(f, date, plan, keep ? keepUntil : undefined)
             : resume(f, date, plan);
       setF(next);
@@ -253,7 +272,7 @@ export function ChangePanel({
                       />
                     </label>
                     <label>
-                      {t('editor.change.newPrice', { currency: pointPhase.currency })}
+                      {t('editor.change.newPrice', { currency: pointPts ? pointPts.points.unit : pointPhase.currency })}
                       <input
                         inputMode="decimal"
                         value={point.amount}
@@ -314,7 +333,11 @@ export function ChangePanel({
             />
           </label>
           <label>
-            {mode === 'price' ? t('editor.change.newPrice', { currency: f.currency }) : t('editor.change.priceLabel')}
+            {mode === 'price'
+              ? t('editor.change.newPrice', { currency: formPts ? formPts.points.unit : f.currency })
+              : formPts
+                ? `${t('editor.change.priceLabel')} (${formPts.points.unit})`
+                : t('editor.change.priceLabel')}
             <input inputMode="decimal" value={price} autoFocus placeholder="0.00" onChange={(e) => setPrice((e.target as HTMLInputElement).value)} />
           </label>
           {mode !== 'price' && (
@@ -367,10 +390,19 @@ export function ChangePanel({
                     </>
                   );
                 })()}
-              <label>
-                {t('editor.field.currency')}
-                <CurrencySelect value={currency} onChange={setCurrency} />
-              </label>
+              {formPts ? (
+                <label>
+                  {t('editor.field.currency')}
+                  <span className="muted" style={{ fontWeight: 600 }}>
+                    {formPts.points.unit} ({formPts.currency})
+                  </span>
+                </label>
+              ) : (
+                <label>
+                  {t('editor.field.currency')}
+                  <CurrencySelect value={currency} onChange={setCurrency} />
+                </label>
+              )}
               <label>
                 {t('editor.field.cycle')}
                 <Picker
@@ -427,7 +459,15 @@ export function ChangePanel({
               )}
               <label>
                 {t('editor.field.method')}
-                <MethodPicker methods={state.methods} value={methodId || undefined} onChange={(id) => setMethodId(id ?? '')} />
+                <MethodPicker
+                  methods={state.methods}
+                  value={methodId || undefined}
+                  onChange={(id) => {
+                    const nextPts = pointsMethodOf(state.methods, id);
+                    setMethodId(id ?? '');
+                    if (nextPts) setCurrency(nextPts.currency);
+                  }}
+                />
               </label>
               <label>
                 {t('editor.field.region')}
@@ -447,8 +487,12 @@ export function ChangePanel({
               {quote && (
                 <div className="change-keep">
                   <div className="change-keep-row">
-                    <span>{t('editor.change.credit', { amount: money(quote.credit, currency) })}</span>
-                    <Toggle checked={credit} onChange={setCredit} label={t('editor.change.credit', { amount: money(quote.credit, currency) })} />
+                    <span>{t('editor.change.credit', { amount: formPts ? formatMethodAmount(quote.credit, formPts) : money(quote.credit, effCurrency) })}</span>
+                    <Toggle
+                      checked={credit}
+                      onChange={setCredit}
+                      label={t('editor.change.credit', { amount: formPts ? formatMethodAmount(quote.credit, formPts) : money(quote.credit, effCurrency) })}
+                    />
                   </div>
                 </div>
               )}
@@ -467,7 +511,9 @@ export function ChangePanel({
                     />
                   </label>
                   <label>
-                    {t(renewalMode === 'keep' ? 'editor.change.adjustPay' : 'editor.change.firstPay', { currency })}
+                    {t(renewalMode === 'keep' ? 'editor.change.adjustPay' : 'editor.change.firstPay', {
+                      currency: formPts ? formPts.points.unit : effCurrency,
+                    })}
                     <input inputMode="decimal" value={pay} onChange={(e) => setPayEdit({ ...payEdit, [payKey]: (e.target as HTMLInputElement).value })} />
                   </label>
                 </>

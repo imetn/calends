@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
-import { contractFits, migrateRenewalRules } from '../../../../shared/billing.ts';
+import { contractFits, migrateRenewalRules, pointsMethodOf } from '../../../../shared/billing.ts';
 import { toEditForm } from '../../../../shared/phases.ts';
 import { stopForm, type StopForm } from '../../../../shared/stop-form.ts';
 import { onDraftCreated } from '../../handoff.ts';
@@ -12,7 +12,14 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
   const [isNew] = useState(() => !state.subscriptions.some((s) => s.id === sub.id));
   const key = isNew && onDraftCreated.has(sub) ? `ledger:draft:assistant:${sub.id}` : draftKey(isNew, sub.id);
   // 有多个阶段时，表单显示今天所在的阶段
-  const [initialForm] = useState(() => toEditForm(migrateRenewalRules(structuredClone(sub)), today));
+  const [initialForm] = useState(() => {
+    const form = toEditForm(migrateRenewalRules(structuredClone(sub)), today);
+    if (isNew && !form.bundle?.parentId) {
+      const pm = pointsMethodOf(state.methods, form.methodId);
+      if (pm && form.currency !== pm.currency && form.price === 0) return { ...form, currency: pm.currency };
+    }
+    return form;
+  });
   const [initial] = useState(() => sig(initialForm));
   // 新建的草稿不看 base（每次新建 id 都不同）；预填关联主订阅时不套无关的旧新建草稿；编辑的要求订阅没被别处改过
   const [draft] = useState(() => {
@@ -65,8 +72,11 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
     setPriceValid(true);
     setHistoryReset((n) => n + 1);
     setLinked(EMPTY_LINKED);
+    const defaultPts = pointsMethodOf(state.methods, state.settings.defaultMethodId);
     const fresh =
-      isNew && !initialForm.bundle?.parentId ? toEditForm(newSub(today, state.settings.defaultMethodId, state.settings.baseCurrency), today) : initialForm;
+      isNew && !initialForm.bundle?.parentId
+        ? toEditForm(newSub(today, state.settings.defaultMethodId, defaultPts?.currency ?? state.settings.baseCurrency), today)
+        : initialForm;
     setFRaw(fresh);
     setBasePrice(fresh.price);
     setStop(fresh.stop || fresh.end || ['cancelled', 'terminated'].includes(fresh.status) ? stopForm(fresh, today, state) : undefined);

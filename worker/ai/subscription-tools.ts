@@ -5,12 +5,15 @@ import {
   setSettlement,
   cashChargesBetween,
   currentPhase,
+  fromPoints,
   isManual,
   isSeparate,
   effectiveStatus,
   isStopped,
   pauseDay,
   phaseSubs,
+  pointsMethodOf,
+  type PointsPaymentMethod,
   uid,
 } from '../../shared/billing.ts';
 import {
@@ -45,7 +48,7 @@ import { editStop } from '../../shared/stop-form.ts';
 import { iconInput } from '../../shared/icon.ts';
 import type { Payment, Perk, Subscription } from '../../shared/types.ts';
 import { t } from '../../shared/i18n.ts';
-import { billingSchema, drySchema, nullable, objectSchema as obj, renewalSchema } from '../../shared/tool-schema.ts';
+import { billingSchema, drySchema, nullable, objectSchema as obj, renewalSchema, requireOneOf } from '../../shared/tool-schema.ts';
 import { BONUS_DESCRIPTION, SETTLED_BEFORE, SETTLEMENT, SUBSCRIPTION_SCHEMA } from '../../shared/subscription-schema.ts';
 import { prepareSubWrite } from '../../shared/sub-write.ts';
 import { validateCurrency, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
@@ -150,110 +153,151 @@ function perksInput(st: AppState, raw: unknown): Perk[] | undefined {
   });
 }
 
+function resolvePointsWallet(st: AppState, methodId: string | undefined, explicitCurrency: string | undefined, field: string): PointsPaymentMethod {
+  if (!methodId) throw new Error(t('mcp.error.invalidInput', { field: `${field} requires a points wallet` }));
+  const pm = pointsMethodOf(st.methods, methodId);
+  if (!pm) throw new Error(t('mcp.error.invalidInput', { field: `${field} requires a payment method with points configured` }));
+  if (explicitCurrency && explicitCurrency.toUpperCase() !== pm.currency) {
+    throw new Error(t('mcp.error.invalidInput', { field: `${field} currency must match ${pm.currency}` }));
+  }
+  return pm;
+}
+
+function resolvePointsIntro(
+  raw: Record<string, unknown>,
+  st: AppState,
+  methodId: string | undefined,
+  currency: string,
+  field: string,
+): NonNullable<Subscription['intro']> {
+  const hasPrice = raw.price != null;
+  const hasPts = raw.points_price != null;
+  if (hasPrice === hasPts) throw new Error(t('mcp.error.invalidInput', { field: `${field} (pass exactly one of price or points_price)` }));
+  const until = date(raw.until, `${field}.until`);
+  if (!hasPts) return { price: num(raw.price, `${field}.price`), until };
+  const pm = resolvePointsWallet(st, methodId, currency, `${field}.points_price`);
+  return { price: fromPoints(num(raw.points_price, `${field}.points_price`), pm.points), until };
+}
+
 export const create_subscription: Tool = {
   name: 'create_subscription',
   description:
-    'Create a subscription. price is per cycle in the given currency (0 for a free perk bundled with a parent subscription). currency and cycle are required unless bundle is provided (they default from the parent subscription’s current phase). Pass renewal="manual" (with optional next_due) for manual-renewal subscriptions that do not auto-charge on expiry. For a free bundled perk (bundle + price 0, no positive intro), omitting method leaves it without a payment method instead of applying the default card. Same name and start date with explicitly different login accounts are independent subscriptions. Otherwise a possible duplicate requires force=true. Use dry_run=true to preview first. When icon is omitted, a name or alias exactly matching a common service (see search_services) fills icon, url if omitted and category if omitted; service_match reports the result, and icon="" skips it. Call list_categories first and reuse an existing code/name. Unknown categories fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one. Past records can be created already stopped: status=cancelled with end = last service day, or status=cancelled / terminated without end when the stop date is unknown. method=null creates it without a payment method (no default). For a complete record with phases or stop details use save_subscription.',
+    'Create a subscription. Provide price (fiat per cycle) OR points_price (points per cycle when method is a points wallet; currency defaults to the wallet currency and converts deterministically via points.rate). price is 0 for a free perk bundled with a parent subscription. currency and cycle are required unless bundle is provided (they default from the parent subscription’s current phase) or points_price is provided. Pass renewal="manual" (with optional next_due) for manual-renewal subscriptions that do not auto-charge on expiry. For a free bundled perk (bundle + price 0, no positive intro), omitting method leaves it without a payment method instead of applying the default card. Same name and start date with explicitly different login accounts are independent subscriptions. Otherwise a possible duplicate requires force=true. Use dry_run=true to preview first. When icon is omitted, a name or alias exactly matching a common service (see search_services) fills icon, url if omitted and category if omitted; service_match reports the result, and icon="" skips it. Call list_categories first and reuse an existing code/name. Unknown categories fail; use save_category action=create or create_category=true with optional category_icon/category_color to explicitly create one. Past records can be created already stopped: status=cancelled with end = last service day, or status=cancelled / terminated without end when the stop date is unknown. method=null creates it without a payment method (no default). For a complete record with phases or stop details use save_subscription.',
   write: true,
-  inputSchema: obj(
-    {
-      name: { type: 'string' },
-      price: { type: 'number', minimum: 0 },
-      currency: { type: 'string', description: 'ISO code, e.g. USD, CNY, TRY. Optional when bundle is given (defaults to parent currency).' },
-      cycle: { ...CYCLE, description: `${CYCLE.description} Optional when bundle is given (defaults to parent cycle).` },
-      bundle: {
-        ...BUNDLE,
-        properties: {
-          ...BUNDLE.properties,
-          end: DATE,
-          after: obj({ price: { type: 'number', minimum: 0 }, currency: { type: 'string' }, cycle: CYCLE, method: { type: 'string' } }, ['price']),
-          from_perk: { type: 'string', description: 'Parent perk id or unique exact name to activate in the same transaction.' },
+  inputSchema: requireOneOf(
+    obj(
+      {
+        name: { type: 'string' },
+        price: { type: 'number', minimum: 0 },
+        points_price: {
+          type: 'number',
+          minimum: 0,
+          description: 'Per-cycle price in points units (mutually exclusive with price; requires a points wallet method).',
         },
-      },
-      billing: billingSchema,
-      renewal: RENEWAL_INPUT,
-      remind_days: {
-        type: 'integer',
-        minimum: 0,
-        maximum: 60,
-        description: 'Days before the due date to remind the user. 0 means on the due date. Omit to use the global setting.',
-      },
-      next_due: {
-        ...DATE,
-        description:
-          'Next regular charge date. For a prorated calendar month or year, give the first full billing date, keep renewal automatic unless explicitly manual, and record the partial first charge in payments.',
-      },
-      start: {
-        ...DATE,
-        description:
-          'First service / purchase date (postpaid: first service day); with chargeLeadDays the first charge is that many days earlier. Defaults to today.',
-      },
-      category: { ...CATEGORY, description: `${CATEGORY.description} Defaults to the existing Tools category; if absent, specify an existing category.` },
-      ...CATEGORY_CREATE,
-      tags: { type: 'array', items: { type: 'string' } },
-      method: {
-        type: ['string', 'null'],
-        description: 'Payment method id or name. Omitted uses the default payment method; null means no payment method.',
-      },
-      region: { type: 'string', description: 'ISO country code for region-priced stores (App Store TR, NG…).' },
-      url: {
-        type: 'string',
-        description: 'For a website, supply its homepage URL and omit icon. Calends derives the favicon automatically. Never guess an icon URL.',
-      },
-      icon: { type: 'string', description: ICON_DESCRIPTION },
-      notes: { type: 'string' },
-      manage_url: { type: 'string' },
-      show_on_public: {
-        type: 'boolean',
-        description:
-          'Only controls whether a domain name is unmasked on the public page. To hide or show the entire subscription, use update_settings.visibility.',
-      },
-      perks: PERKS_INPUT,
-      account: { type: 'string', description: 'Login account: email, phone number (for carriers) or username shown on the receipt.' },
-      status: {
-        type: 'string',
-        enum: ['active', 'trial', 'cancelled', 'terminated'],
-        default: 'active',
-        description:
-          'cancelled / terminated: already stopped. cancelled + end: did not renew after end (last service day). terminated + end: the provider disabled it on end. Without end the stop date is unknown.',
-      },
-      trial_end: { ...DATE, description: 'Use with status=trial. The first paid day after the initial free period.' },
-      bonus: { ...obj({ from: DATE, until: DATE }, ['from', 'until']), description: BONUS_DESCRIPTION },
-      chargeLeadDays: { type: 'integer', minimum: 0, maximum: 3660, description: LEAD_CHARGE },
-      cancelLeadDays: { type: 'integer', minimum: 0, maximum: 3660, description: LEAD_CANCEL },
-      contract: CONTRACT,
-      end: { ...DATE, description: 'Last inclusive service date. For a final free interval this is one day BEFORE bonus.until.' },
-      intro: {
-        type: 'object',
-        properties: { price: { type: 'number' }, until: DATE },
-        required: ['price', 'until'],
-        description: 'Intro price until a date.',
-      },
-      payments: {
-        type: 'array',
-        description:
-          'Actual past charges with their real amounts (e.g. a monthly bill history). When given they become the whole charge history, so include EVERY period, including ones equal to price; future charges continue at price from the last one. Dates on or after start and not after today.',
-        items: obj(
-          {
-            date: DATE,
-            amount: { type: 'number', minimum: 0, description: 'Positive; refunds are stored negative.' },
-            kind: { type: 'string', enum: ['charge', 'refund', 'adjust', 'failed'], default: 'charge' },
-            method: {
-              type: ['string', 'null'],
-              description: 'Payment method id or name used for this one charge; omitted or null uses the subscription method.',
-            },
-            settled: obj({ amount: { type: 'number', minimum: 0 }, currency: { type: 'string' } }, ['amount', 'currency']),
-            funding: FUNDING,
-            note: { type: 'string' },
+        currency: { type: 'string', description: 'ISO code, e.g. USD, CNY, TRY. Optional when bundle is given (defaults to parent currency).' },
+        cycle: { ...CYCLE, description: `${CYCLE.description} Optional when bundle is given (defaults to parent cycle).` },
+        bundle: {
+          ...BUNDLE,
+          properties: {
+            ...BUNDLE.properties,
+            end: DATE,
+            after: obj({ price: { type: 'number', minimum: 0 }, currency: { type: 'string' }, cycle: CYCLE, method: { type: 'string' } }, ['price']),
+            from_perk: { type: 'string', description: 'Parent perk id or unique exact name to activate in the same transaction.' },
           },
-          ['date', 'amount'],
+        },
+        billing: billingSchema,
+        renewal: RENEWAL_INPUT,
+        remind_days: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 60,
+          description: 'Days before the due date to remind the user. 0 means on the due date. Omit to use the global setting.',
+        },
+        next_due: {
+          ...DATE,
+          description:
+            'Next regular charge date. For a prorated calendar month or year, give the first full billing date, keep renewal automatic unless explicitly manual, and record the partial first charge in payments.',
+        },
+        start: {
+          ...DATE,
+          description:
+            'First service / purchase date (postpaid: first service day); with chargeLeadDays the first charge is that many days earlier. Defaults to today.',
+        },
+        category: { ...CATEGORY, description: `${CATEGORY.description} Defaults to the existing Tools category; if absent, specify an existing category.` },
+        ...CATEGORY_CREATE,
+        tags: { type: 'array', items: { type: 'string' } },
+        method: {
+          type: ['string', 'null'],
+          description: 'Payment method id or name. Omitted uses the default payment method; null means no payment method.',
+        },
+        region: { type: 'string', description: 'ISO country code for region-priced stores (App Store TR, NG…).' },
+        url: {
+          type: 'string',
+          description: 'For a website, supply its homepage URL and omit icon. Calends derives the favicon automatically. Never guess an icon URL.',
+        },
+        icon: { type: 'string', description: ICON_DESCRIPTION },
+        notes: { type: 'string' },
+        manage_url: { type: 'string' },
+        show_on_public: {
+          type: 'boolean',
+          description:
+            'Only controls whether a domain name is unmasked on the public page. To hide or show the entire subscription, use update_settings.visibility.',
+        },
+        perks: PERKS_INPUT,
+        account: { type: 'string', description: 'Login account: email, phone number (for carriers) or username shown on the receipt.' },
+        status: {
+          type: 'string',
+          enum: ['active', 'trial', 'cancelled', 'terminated'],
+          default: 'active',
+          description:
+            'cancelled / terminated: already stopped. cancelled + end: did not renew after end (last service day). terminated + end: the provider disabled it on end. Without end the stop date is unknown.',
+        },
+        trial_end: { ...DATE, description: 'Use with status=trial. The first paid day after the initial free period.' },
+        bonus: { ...obj({ from: DATE, until: DATE }, ['from', 'until']), description: BONUS_DESCRIPTION },
+        chargeLeadDays: { type: 'integer', minimum: 0, maximum: 3660, description: LEAD_CHARGE },
+        cancelLeadDays: { type: 'integer', minimum: 0, maximum: 3660, description: LEAD_CANCEL },
+        contract: CONTRACT,
+        end: { ...DATE, description: 'Last inclusive service date. For a final free interval this is one day BEFORE bonus.until.' },
+        intro: requireOneOf(
+          {
+            type: 'object',
+            properties: {
+              price: { type: 'number', minimum: 0 },
+              points_price: { type: 'number', minimum: 0 },
+              until: DATE,
+            },
+            required: ['until'],
+            description: 'Intro price until a date (pass exactly one of price or points_price).',
+          },
+          ['price', 'points_price'],
         ),
+        payments: {
+          type: 'array',
+          description:
+            'Actual past charges with their real amounts (e.g. a monthly bill history). When given they become the whole charge history, so include EVERY period, including ones equal to price; future charges continue at price from the last one. Dates on or after start and not after today.',
+          items: obj(
+            {
+              date: DATE,
+              amount: { type: 'number', minimum: 0, description: 'Positive; refunds are stored negative.' },
+              kind: { type: 'string', enum: ['charge', 'refund', 'adjust', 'failed'], default: 'charge' },
+              method: {
+                type: ['string', 'null'],
+                description: 'Payment method id or name used for this one charge; omitted or null uses the subscription method.',
+              },
+              settled: obj({ amount: { type: 'number', minimum: 0 }, currency: { type: 'string' } }, ['amount', 'currency']),
+              funding: FUNDING,
+              note: { type: 'string' },
+            },
+            ['date', 'amount'],
+          ),
+        },
+        force: { type: 'boolean', default: false },
+        id: { type: 'string', description: 'Internal: keep this id (used when confirming an earlier draft).' },
+        dry_run: drySchema,
       },
-      force: { type: 'boolean', default: false },
-      id: { type: 'string', description: 'Internal: keep this id (used when confirming an earlier draft).' },
-      dry_run: drySchema,
-    },
-    ['name', 'price'],
+      ['name'],
+    ),
+    ['price', 'points_price'],
   ),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
@@ -262,7 +306,15 @@ export const create_subscription: Tool = {
     const bundle = bundleInput(st, a.bundle);
     const parent = bundle ? st.subscriptions.find((x) => x.id === bundle.parentId) : undefined;
     const parentCur = parent ? currentPhase(parent, today) : undefined;
-    const currency = (str(a.currency) ?? parentCur?.currency ?? '').toUpperCase();
+    const hasPrice = a.price != null;
+    const hasPointsPrice = a.points_price != null;
+    if (hasPrice === hasPointsPrice) {
+      throw new Error(t('mcp.error.invalidInput', { field: 'pass exactly one of price or points_price' }));
+    }
+    const explicitCurrency = str(a.currency)?.toUpperCase();
+    const resolvedInputMethodId = a.method === null ? undefined : a.method !== undefined ? methodRef(st, a.method) : st.settings.defaultMethodId;
+    const pointsWallet = hasPointsPrice ? resolvePointsWallet(st, resolvedInputMethodId, explicitCurrency, 'points_price') : undefined;
+    const currency = (explicitCurrency ?? pointsWallet?.currency ?? parentCur?.currency ?? '').toUpperCase();
     if (!currency) throw new Error(t('mcp.error.invalidInput', { field: 'currency' }));
     const cyc = (a.cycle ?? parentCur?.cycle) as { unit?: Subscription['cycle']['unit']; every?: number } | undefined;
     if (!cyc?.unit) throw new Error(t('mcp.error.invalidInput', { field: 'cycle' }));
@@ -292,10 +344,8 @@ export const create_subscription: Tool = {
     if (!a.force) assertNotDuplicate(st, name, start, account);
     const service = a.icon === undefined ? serviceFill(st, name, { url: a.url !== undefined, category: a.category !== undefined }) : undefined;
     const category = a.category === undefined ? { name: service?.category ?? defaultCategory(st) } : subscriptionCategory(st, a.category, a);
-    const price = num(a.price, 'price');
-    const intro = a.intro
-      ? { price: num((a.intro as { price: unknown }).price, 'intro.price'), until: date((a.intro as { until: unknown }).until, 'intro.until') }
-      : undefined;
+    const price = pointsWallet ? fromPoints(num(a.points_price, 'points_price'), pointsWallet.points) : num(a.price, 'price');
+    const intro = a.intro ? resolvePointsIntro(a.intro as Record<string, unknown>, st, resolvedInputMethodId, currency, 'intro') : undefined;
     const freeBundle = isFreeBundlePhase({ bundle, price, intro });
     const perks = perksInput(st, a.perks);
     let sub: Subscription = {
@@ -551,12 +601,15 @@ export const update_subscription: Tool = {
             'Only controls whether a domain name is unmasked on the public page. To hide or show the entire subscription, use update_settings.visibility.',
         },
         start: { ...DATE, description: 'Service start (single-phase only). Keeps the billing anchor unless shift_billing=true.' },
-        intro: {
-          type: ['object', 'null'],
-          properties: { price: { type: 'number', minimum: 0 }, until: DATE },
-          required: ['price', 'until'],
-          additionalProperties: false,
-        },
+        intro: requireOneOf(
+          {
+            type: ['object', 'null'],
+            properties: { price: { type: 'number', minimum: 0 }, points_price: { type: 'number', minimum: 0 }, until: DATE },
+            required: ['until'],
+            additionalProperties: false,
+          },
+          ['price', 'points_price'],
+        ),
         bonus: {
           type: ['object', 'null'],
           properties: { from: DATE, until: DATE },
@@ -635,7 +688,11 @@ export const update_subscription: Tool = {
     if ('icon' in set) put('icon', iconInput(set.icon));
     if ('show_on_public' in set) put('showOnPublic', set.show_on_public as boolean);
     if ('start' in set) changed.push('start');
-    if ('intro' in set) put('intro', set.intro == null ? undefined : (set.intro as Subscription['intro']));
+    // Validate intro against targetMethodId and explicit/current currency before applying.
+    if ('intro' in set) {
+      const targetMethodId = 'method' in set ? methodRef(st, set.method) : next.methodId;
+      put('intro', set.intro == null ? undefined : resolvePointsIntro(set.intro as Record<string, unknown>, st, targetMethodId, next.currency, 'set.intro'));
+    }
     if ('bonus' in set) put('bonus', set.bonus == null ? undefined : (set.bonus as Subscription['bonus']));
     if ('name' in set) put('name', String(set.name).trim());
     const category = 'category' in set ? subscriptionCategory(st, set.category, a) : undefined;
@@ -798,7 +855,7 @@ export const batch_update_subscriptions: Tool = {
 export const change_price: Tool = {
   name: 'change_price',
   description:
-    'Add (default), edit or remove a dated price point in an existing plan. edit/remove require phase and original_from. The initial price can be edited but not removed. Dates must be within the phase and unique. Past estimated charges are recalculated; recorded payments stay unchanged. Preview reports affected_estimated_charges.',
+    'Add (default), edit or remove a dated price point in an existing plan. Provide amount (fiat) OR points_amount (points units when the target phase uses a points wallet). edit/remove require phase and original_from. The initial price can be edited but not removed. Dates must be within the phase and unique. Past estimated charges are recalculated; recorded payments stay unchanged. Preview reports affected_estimated_charges.',
   write: true,
   inputSchema: obj(
     {
@@ -811,6 +868,11 @@ export const change_price: Tool = {
       phase: { ...DATE, description: 'Exact phase start; required for edit/remove, including single-phase subscriptions.' },
       original_from: { ...DATE, description: 'Original effective date; required for edit/remove.' },
       amount: { type: 'number', minimum: 0 },
+      points_amount: {
+        type: 'number',
+        minimum: 0,
+        description: 'New price in points units (mutually exclusive with amount; requires a points wallet on the target phase).',
+      },
       from: { ...DATE, description: 'Effective date; defaults to today for add, original_from for edit.' },
       dry_run: drySchema,
     },
@@ -822,12 +884,27 @@ export const change_price: Tool = {
     const action = a.action ?? 'add';
     const phase = action === 'add' ? undefined : date(a.phase, 'phase');
     const original = action === 'add' ? undefined : date(a.original_from, 'original_from');
+    let nextAmount = 0;
+    if (action !== 'remove') {
+      const hasAmt = a.amount != null;
+      const hasPts = a.points_amount != null;
+      if (hasAmt === hasPts) throw new Error(t('mcp.error.invalidInput', { field: 'pass exactly one of amount or points_amount' }));
+      if (hasPts) {
+        const effDay = date(a.from, 'from', action === 'edit' ? original : today);
+        const targetPhase = action === 'edit' ? phaseSubs(s).find((p) => p.start === phase) : currentPhase(s, effDay);
+        if (!targetPhase) throw new Error(t('mcp.error.invalidTarget'));
+        const pm = resolvePointsWallet(st, targetPhase.methodId, targetPhase.currency, 'points_amount');
+        nextAmount = fromPoints(num(a.points_amount, 'points_amount'), pm.points);
+      } else {
+        nextAmount = num(a.amount, 'amount');
+      }
+    }
     const after =
       action === 'remove'
         ? removePricePoint(s, phase!, original!)
         : action === 'edit'
-          ? editPricePoint(s, phase!, original!, { from: date(a.from, 'from', original), amount: num(a.amount, 'amount') })
-          : changePrice(s, date(a.from, 'from', today), num(a.amount, 'amount'));
+          ? editPricePoint(s, phase!, original!, { from: date(a.from, 'from', original), amount: nextAmount })
+          : changePrice(s, date(a.from, 'from', today), nextAmount);
     return { ...(await commit(ctx, st, today, after, a.dry_run, ['price'])), affected_estimated_charges: affectedPriceCharges(s, after, today) };
   },
 };
@@ -847,6 +924,7 @@ export const change_plan: Tool = {
         start: { ...DATE, description: 'New phase start; keeps the billing anchor unless shift_billing=true.' },
         end: { type: ['string', 'null'], format: 'date' },
         price: { type: 'number', minimum: 0 },
+        points_price: { type: 'number', minimum: 0, description: 'Per-cycle price in points units (mutually exclusive with price; requires a points wallet).' },
         currency: { type: 'string' },
         cycle: CYCLE,
         billing: nullable(billingSchema),
@@ -862,12 +940,15 @@ export const change_plan: Tool = {
             'Full replacement, retaining the initial effective date; use change_price action=edit to move that initial date. Latest amount becomes phase price.',
           items: obj({ from: DATE, amount: { type: 'number', minimum: 0 } }, ['from', 'amount']),
         },
-        intro: {
-          type: ['object', 'null'],
-          properties: { price: { type: 'number', minimum: 0 }, until: DATE },
-          required: ['price', 'until'],
-          additionalProperties: false,
-        },
+        intro: requireOneOf(
+          {
+            type: ['object', 'null'],
+            properties: { price: { type: 'number', minimum: 0 }, points_price: { type: 'number', minimum: 0 }, until: DATE },
+            required: ['until'],
+            additionalProperties: false,
+          },
+          ['price', 'points_price'],
+        ),
         bonus: {
           type: ['object', 'null'],
           properties: { from: DATE, until: DATE },
@@ -878,13 +959,18 @@ export const change_plan: Tool = {
         contract: nullable(CONTRACT),
         bundle: nullable(BUNDLE),
       }),
-      plan: obj(
-        {
+      plan: requireOneOf(
+        obj({
           price: { type: 'number', minimum: 0 },
+          points_price: {
+            type: 'number',
+            minimum: 0,
+            description: 'Per-cycle price in points units (mutually exclusive with price; requires a points wallet).',
+          },
           currency: {
             type: 'string',
             description:
-              'ISO code. Omitted values inherit the parent currency for bundles or the current phase currency for other switches. Required for standalone resume and earlier.',
+              'ISO code. Omitted values inherit the parent currency for bundles, the wallet currency for points_price, or the current phase currency for other switches. Required for standalone resume and earlier.',
           },
           cycle: { ...CYCLE, description: `${CYCLE.description} Optional when plan.bundle is given (defaults to parent cycle).` },
           bundle: {
@@ -897,8 +983,8 @@ export const change_plan: Tool = {
           region: { type: 'string' },
           note: { type: 'string' },
           planned: { type: 'boolean' },
-        },
-        ['price'],
+        }),
+        ['price', 'points_price'],
       ),
       renew: obj({
         anchor: {
@@ -908,7 +994,9 @@ export const change_plan: Tool = {
         },
         periods: { type: 'integer', minimum: 1, maximum: 120, description: 'Number of periods to renew (default 1).' },
         paid_amount: { type: 'number', minimum: 0, description: 'Actual total paid in currency (defaults to price × periods).' },
+        points_paid_amount: { type: 'number', minimum: 0, description: 'Actual total paid in points units (mutually exclusive with paid_amount).' },
         price: { type: 'number', minimum: 0, description: 'New per-period price (optional unless cycle changes).' },
+        points_price: { type: 'number', minimum: 0, description: 'New per-period price in points units (mutually exclusive with price).' },
         currency: { type: 'string', description: 'ISO code (defaults to current phase currency).' },
         cycle: { ...CYCLE, description: 'New billing cycle (requires renew.price when changed).' },
         method: { type: ['string', 'null'], description: 'Payment method id or name; null clears.' },
@@ -951,6 +1039,19 @@ export const change_plan: Tool = {
         patch.methodId = methodRef(st, patch.method) ?? null;
         delete patch.method;
       }
+      if ('points_price' in patch) {
+        if ('price' in patch) throw new Error(t('mcp.error.invalidInput', { field: 'set.price / set.points_price (mutually exclusive)' }));
+        const targetMethodId = 'methodId' in patch ? (patch.methodId == null ? undefined : String(patch.methodId)) : phases[index].methodId;
+        const targetCurrency = patch.currency ? String(patch.currency).toUpperCase() : phases[index].currency;
+        const pm = resolvePointsWallet(st, targetMethodId, targetCurrency, 'set.points_price');
+        patch.price = fromPoints(num(patch.points_price, 'set.points_price'), pm.points);
+        delete patch.points_price;
+      }
+      if ('intro' in patch && patch.intro != null) {
+        const targetMethodId = 'methodId' in patch ? (patch.methodId == null ? undefined : String(patch.methodId)) : phases[index].methodId;
+        const targetCurrency = patch.currency ? String(patch.currency).toUpperCase() : phases[index].currency;
+        patch.intro = resolvePointsIntro(patch.intro as Record<string, unknown>, st, targetMethodId, targetCurrency, 'set.intro');
+      }
       if (patch.currency) validateCurrency(st, String(patch.currency));
       if (patch.contract != null) patch.contract = contractInput(patch.contract);
       if ('bundle' in patch) patch.bundle = patch.bundle == null ? null : bundleInput(st, patch.bundle);
@@ -977,20 +1078,42 @@ export const change_plan: Tool = {
       const cur = currentPhase(s, today);
       const p = (a.plan as Record<string, unknown> | undefined) ?? {};
       const r = (a.renew as Record<string, unknown> | undefined) ?? {};
-      const currency = (str(r.currency) ?? str(p.currency) ?? cur.currency).toUpperCase();
+      const rawPrice = r.price ?? p.price;
+      const rawPointsPrice = r.points_price ?? p.points_price;
+      if (rawPrice != null && rawPointsPrice != null)
+        throw new Error(t('mcp.error.invalidInput', { field: 'renew.price / renew.points_price (mutually exclusive)' }));
+      if (r.paid_amount != null && r.points_paid_amount != null)
+        throw new Error(t('mcp.error.invalidInput', { field: 'renew.paid_amount / renew.points_paid_amount (mutually exclusive)' }));
+      const methodId = 'method' in r ? methodRef(st, r.method) : 'method' in p ? methodRef(st, p.method) : cur.methodId;
+      const explicitCurrency = (str(r.currency) ?? str(p.currency))?.toUpperCase();
+      const needsPts = rawPointsPrice != null || r.points_paid_amount != null;
+      const ptsWallet = needsPts
+        ? resolvePointsWallet(st, methodId, explicitCurrency, rawPointsPrice != null ? 'renew.points_price' : 'renew.points_paid_amount')
+        : undefined;
+      const currency = (explicitCurrency ?? ptsWallet?.currency ?? cur.currency).toUpperCase();
       if (!st.fx.rates[currency]) throw new Error(t('mcp.error.unsupportedCurrency', { code: currency }));
       const cyc = (r.cycle ?? p.cycle ?? cur.cycle) as { unit?: Subscription['cycle']['unit']; every?: number };
       if (!cyc?.unit) throw new Error(t('mcp.error.invalidInput', { field: 'renew.cycle' }));
       const nextCycle: Subscription['cycle'] = { unit: cyc.unit, every: Math.max(1, Number(cyc.every ?? 1)) };
       const cycleChanged = nextCycle.unit !== cur.cycle.unit || nextCycle.every !== cur.cycle.every;
       const currencyChanged = currency !== cur.currency;
-      const rawPrice = r.price ?? p.price;
-      if ((cycleChanged || currencyChanged) && rawPrice == null) throw new Error(t('mcp.error.invalidInput', { field: 'renew.price' }));
-      const price = rawPrice != null ? num(rawPrice, 'renew.price') : cur.price;
+      if ((cycleChanged || currencyChanged) && rawPrice == null && rawPointsPrice == null)
+        throw new Error(t('mcp.error.invalidInput', { field: 'renew.price' }));
+      const price =
+        rawPointsPrice != null
+          ? fromPoints(num(rawPointsPrice, 'renew.points_price'), ptsWallet!.points)
+          : rawPrice != null
+            ? num(rawPrice, 'renew.price')
+            : cur.price;
+      const paidAmount =
+        r.points_paid_amount != null
+          ? fromPoints(num(r.points_paid_amount, 'renew.points_paid_amount'), ptsWallet!.points)
+          : r.paid_amount != null
+            ? num(r.paid_amount, 'renew.paid_amount')
+            : undefined;
       const settledRaw = r.settled as { amount: unknown; currency: unknown } | undefined;
       const settledCcy = settledRaw ? String(settledRaw.currency).toUpperCase() : undefined;
       if (settledCcy && !st.fx.rates[settledCcy]) throw new Error(t('mcp.error.unsupportedCurrency', { code: settledCcy }));
-      const methodId = 'method' in r ? methodRef(st, r.method) : 'method' in p ? methodRef(st, p.method) : cur.methodId;
       const region = 'region' in r ? str(r.region)?.toUpperCase() : 'region' in p ? str(p.region)?.toUpperCase() : cur.region;
       const after = renewManual(
         s,
@@ -998,7 +1121,7 @@ export const change_plan: Tool = {
           payDate: at,
           anchor: (r.anchor as 'payDate' | 'due' | undefined) ?? undefined,
           price,
-          paidAmount: r.paid_amount != null ? num(r.paid_amount, 'renew.paid_amount') : undefined,
+          paidAmount,
           currency,
           cycle: nextCycle,
           periods: r.periods != null ? Number(r.periods) : undefined,
@@ -1019,10 +1142,16 @@ export const change_plan: Tool = {
     const bundle = 'bundle' in p ? bundleInput(st, p.bundle) : act === 'switch' ? cur.bundle : undefined;
     const parent = bundle ? st.subscriptions.find((x) => x.id === bundle.parentId) : undefined;
     const parentCur = parent ? currentPhase(parent, today) : undefined;
-    const price = num(p.price, 'plan.price');
+    const hasPlanPrice = p.price != null;
+    const hasPlanPoints = p.points_price != null;
+    if (hasPlanPrice === hasPlanPoints) throw new Error(t('mcp.error.invalidInput', { field: 'plan: pass exactly one of price or points_price' }));
+    const explicitCurrency = str(p.currency)?.toUpperCase();
+    const methodIdForPts = 'method' in p ? methodRef(st, p.method) : cur.methodId;
+    const planPts = hasPlanPoints ? resolvePointsWallet(st, methodIdForPts, explicitCurrency, 'plan.points_price') : undefined;
+    const price = planPts ? fromPoints(num(p.points_price, 'plan.points_price'), planPts.points) : num(p.price, 'plan.price');
     // Keep existing bundle inheritance. Only a missing field can default to the current phase.
     const fallback = act === 'switch' && p.currency === undefined ? cur.currency : '';
-    const currency = (str(p.currency) ?? parentCur?.currency ?? fallback).toUpperCase();
+    const currency = (explicitCurrency ?? planPts?.currency ?? parentCur?.currency ?? fallback).toUpperCase();
     if (!currency) throw new Error(t('mcp.error.invalidInput', { field: 'plan.currency' }));
     const cyc = (p.cycle ?? parentCur?.cycle) as { unit?: Subscription['cycle']['unit']; every?: number } | undefined;
     if (!cyc?.unit) throw new Error(t('mcp.error.invalidInput', { field: 'plan.cycle' }));

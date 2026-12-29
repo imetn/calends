@@ -5,6 +5,7 @@ import {
   estimateFeeAdded,
   estimateMethodSettlement,
   fromPoints,
+  phaseSubs,
   runwayFor,
   subscriptionsViaMethod,
   toPoints,
@@ -231,4 +232,170 @@ test('preview includes other same-day draws without counting its own schedule tw
   const preview = paymentEstimate(state([pass, card]), pass, 10, 'USD', date, date, sub.id);
   assert.equal(preview.suggested_funding, undefined);
   assert.deepEqual(preview.estimated_settled, { amount: 10, currency: 'USD', method_id: card.id });
+});
+
+test('pointsMethodOf, roundPointsInput and formatMethodFlow match points wallet contract', async () => {
+  const { pointsMethodOf, roundPointsInput } = await import('./billing.ts');
+  const { formatMethodFlow, setSignedAmounts } = await import('./format.ts');
+  const pts: PaymentMethod = {
+    id: 'pts',
+    name: 'Reward Points',
+    kind: 'prepaid',
+    currency: 'USD',
+    balance: 130,
+    balanceAsOf: today,
+    points: { unit: 'pt', rate: 100 },
+  };
+  assert.equal(pointsMethodOf([pts, card], 'pts')?.id, 'pts');
+  assert.equal(pointsMethodOf([pts, card], 'pts', 'USD')?.id, 'pts');
+  assert.equal(pointsMethodOf([pts, card], 'pts', 'CNY'), undefined);
+  assert.equal(pointsMethodOf([pts, card], 'card'), undefined);
+  assert.equal(roundPointsInput(5.0000000001, pts.points!), 500);
+  setSignedAmounts(true);
+  assert.equal(formatMethodFlow(-5, pts), '−500 pt');
+  assert.equal(formatMethodFlow(5, pts), '+500 pt');
+  setSignedAmounts(false);
+  assert.equal(formatMethodFlow(-5, pts), '500 pt');
+  setSignedAmounts(true);
+});
+
+test('MCP points subscription tools create, read, reprice, switch and renew via points_price / points_amount', async () => {
+  const { TOOLS } = await import('../worker/ai/mcp-tools.ts');
+  const { flatten, setLocale } = await import('./i18n.ts');
+  const { readFileSync } = await import('node:fs');
+  const msgs: Record<string, string> = {};
+  flatten('mcp', JSON.parse(readFileSync(new URL('./locales/en/mcp.json', import.meta.url), 'utf8')), msgs);
+  setLocale('en', [msgs]);
+  const pts: PaymentMethod = {
+    id: 'pts',
+    name: 'Reward Points Wallet',
+    kind: 'prepaid',
+    currency: 'USD',
+    balance: 130,
+    balanceAsOf: today,
+    points: { unit: 'pt', rate: 100 },
+  };
+  let cur: AppState = {
+    ...state([pts, card], []),
+    settings: { ...DEFAULT_SETTINGS, timezone: 'UTC', baseCurrency: 'USD', categories: [{ name: 'Tools', icon: 'wrench', color: '#444' }] },
+  };
+  const ctx = {
+    env: {} as never,
+    today,
+    overlay: new Map(),
+    access: { client: 'mcp' as const, scope: 'write' as const },
+    store: {
+      loadState: async () => structuredClone(cur),
+      saveLedgerEdit: async (patch: Partial<AppState>, deletedMethods: string[], deletedSubscriptions: string[]) => {
+        if (patch.methods) cur.methods = structuredClone(patch.methods);
+        if (deletedMethods.length) cur.methods = cur.methods.filter((m) => !deletedMethods.includes(m.id));
+        if (patch.subscriptions) {
+          for (const s of patch.subscriptions) {
+            const idx = cur.subscriptions.findIndex((x) => x.id === s.id);
+            if (idx >= 0) cur.subscriptions[idx] = structuredClone(s);
+            else cur.subscriptions.push(structuredClone(s));
+          }
+        }
+        if (deletedSubscriptions.length) cur.subscriptions = cur.subscriptions.filter((s) => !deletedSubscriptions.includes(s.id));
+      },
+    },
+    managedProjection: true,
+  };
+  const call = (name: string, args: Record<string, unknown>) => {
+    const tool = TOOLS.find((x) => x.name === name)!;
+    return tool.run(args, ctx as never);
+  };
+  const created = (await call('create_subscription', {
+    name: 'Points SaaS',
+    points_price: 500,
+    cycle: { unit: 'month', every: 1 },
+    method: 'pts',
+    start: today,
+    category: 'Tools',
+    renewal: 'manual',
+    next_due: '2026-02-01',
+    intro: { points_price: 300, until: '2026-03-01' },
+  })) as { subscription: { id: string; price: { amount: number; currency: string }; points_price: { amount: number; unit: string } } };
+  assert.equal(created.subscription.price.currency, 'USD');
+  assert.deepEqual(created.subscription.points_price, { amount: 300, unit: 'pt' });
+  const subId = created.subscription.id;
+  assert.equal(cur.subscriptions[0].price, 5);
+  assert.equal(cur.subscriptions[0].currency, 'USD');
+  assert.equal(cur.subscriptions[0].intro?.price, 3);
+
+  const fetched = (await call('get_subscription', { subscription: subId })) as {
+    points_price: { amount: number; unit: string };
+    intro: { price: number };
+  };
+  assert.deepEqual(fetched.points_price, { amount: 300, unit: 'pt' });
+  assert.equal(fetched.intro.price, 3);
+
+  const phases = (await call('get_subscription', { subscription: subId, section: 'phases' })) as {
+    items: Array<{ price: number; points_price?: { amount: number; unit: string } }>;
+  };
+  assert.deepEqual(phases.items[0].points_price, { amount: 500, unit: 'pt' });
+
+  const methods = (await call('list_payment_methods', {})) as {
+    items: Array<{ id: string; balance?: number; points_balance?: number | null; runway?: { points_monthly_drain?: number | null } | null }>;
+  };
+  const ptsItem = methods.items.find((m) => m.id === 'pts');
+  assert.equal(ptsItem?.points_balance, 13000);
+  assert.equal(ptsItem?.runway?.points_monthly_drain, 300);
+
+  await assert.rejects(
+    () => call('create_subscription', { name: 'Bad Both', price: 5, points_price: 500, cycle: { unit: 'month', every: 1 }, method: 'pts' }),
+    /arguments\.price|price or points_price/,
+  );
+  await assert.rejects(
+    () => call('create_subscription', { name: 'Bad Card', points_price: 500, cycle: { unit: 'month', every: 1 }, method: 'card' }),
+    /points configured/,
+  );
+  await assert.rejects(
+    () => call('create_subscription', { name: 'Bad Ccy', points_price: 500, currency: 'CNY', cycle: { unit: 'month', every: 1 }, method: 'pts' }),
+    /must match USD/,
+  );
+
+  await call('change_price', { subscription: subId, points_amount: 600, from: '2026-02-01' });
+  assert.equal(cur.subscriptions[0].price, 6);
+
+  await call('change_plan', {
+    subscription: subId,
+    action: 'renew',
+    at: '2026-02-01',
+    renew: { points_price: 800, periods: 2, points_paid_amount: 1500 },
+  });
+  assert.equal(phaseSubs(cur.subscriptions[0]).at(-1)?.price, 8);
+  assert.equal(phaseSubs(cur.subscriptions[0]).at(-1)?.payments?.at(-1)?.amount, 15);
+  await call('change_plan', {
+    subscription: subId,
+    action: 'switch',
+    at: '2026-04-01',
+    plan: { points_price: 900, cycle: { unit: 'month', every: 1 }, method: 'pts' },
+  });
+  assert.equal(cur.subscriptions[0].phases?.at(-1)?.price, 9);
+  assert.equal(cur.subscriptions[0].phases?.at(-1)?.currency, 'USD');
+
+  await assert.rejects(() => call('change_price', { subscription: subId, amount: 5, points_amount: 500 }), /amount or points_amount/);
+  await assert.rejects(
+    () =>
+      call('change_plan', {
+        subscription: subId,
+        action: 'switch',
+        at: '2026-05-01',
+        plan: { price: 5, points_price: 500, cycle: { unit: 'month', every: 1 } },
+      }),
+    /arguments\.plan\.price|price or points_price/,
+  );
+
+  const { validateToolInput } = await import('./tool-schema.ts');
+  const createTool = TOOLS.find((x) => x.name === 'create_subscription')!;
+  const planTool = TOOLS.find((x) => x.name === 'change_plan')!;
+  assert.throws(() => validateToolInput(createTool.inputSchema, { name: 'Missing Price' }));
+  assert.throws(() => validateToolInput(createTool.inputSchema, { name: 'Both Prices', price: 5, points_price: 500 }));
+  validateToolInput(createTool.inputSchema, { name: 'Only Points', points_price: 500 });
+  assert.throws(() => validateToolInput(planTool.inputSchema, { subscription: subId, action: 'switch', at: '2026-05-01', plan: { note: 'Missing' } }));
+  assert.throws(() =>
+    validateToolInput(planTool.inputSchema, { subscription: subId, action: 'switch', at: '2026-05-01', plan: { price: 5, points_price: 500 } }),
+  );
+  validateToolInput(planTool.inputSchema, { subscription: subId, action: 'switch', at: '2026-05-01', plan: { points_price: 500 } });
 });

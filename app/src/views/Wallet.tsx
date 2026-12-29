@@ -32,7 +32,7 @@ import {
   isStopped,
 } from '../../../shared/billing.ts';
 import { bundleView } from '../../../shared/bundle.ts';
-import { formatMethodAmount, flow, cnDate, cnDateAuto, cnDateFull, money, relDays } from '../../../shared/format.ts';
+import { formatMethodAmount, formatMethodFlow, flow, cnDate, cnDateAuto, cnDateFull, money, relDays } from '../../../shared/format.ts';
 import { toBaseAt } from '../../../shared/fx.ts';
 import { intlLocale } from '../../../shared/i18n.ts';
 import { BALANCE_KINDS, type AppState, type CardNetwork, type MethodKind, type PaymentMethod, type Subscription, type TopUp } from '../../../shared/types.ts';
@@ -77,7 +77,12 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
           <div style={{ fontWeight: 600 }}>{m.name}</div>
           {!detailsOnly && (
             <div className="muted" style={{ fontSize: 'var(--fs-1)' }}>
-              {t('wallet.runway.drain', { amount: formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }) })}
+              {t('wallet.runway.drain', {
+                amount:
+                  m.points && !r.partial.monthlyDrain.incomplete
+                    ? formatMethodFlow(-r.monthlyDrain, m)
+                    : formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }),
+              })}
             </div>
           )}
         </div>
@@ -120,8 +125,9 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
               date: <b>{cnDateAuto(r.shortfall.date, today)}</b>,
               rel: relDays(daysLeft),
               name: r.shortfall.sub.name,
-              amount: money(r.shortfall.amount, r.shortfall.currency),
-              topup: <b>{money(r.topUp12m, m.currency, { compact: true })}</b>,
+              amount:
+                m.points && r.shortfall.currency === m.currency ? formatMethodAmount(r.shortfall.amount, m) : money(r.shortfall.amount, r.shortfall.currency),
+              topup: <b>{m.points ? formatMethodAmount(r.topUp12m, m) : money(r.topUp12m, m.currency, { compact: true })}</b>,
             })}
           </>
         ) : r.shortfall && r.topUp12m > 0 ? (
@@ -131,7 +137,7 @@ function RunwayCard({ r, today, state, flat, detailsOnly }: { r: Runway; today: 
               date: <b>{cnDateAuto(r.shortfall.date, today)}</b>,
               rel: relDays(daysLeft),
               name: r.shortfall.sub.name,
-              topup: <b>{money(r.topUp12m, m.currency, { compact: true })}</b>,
+              topup: <b>{m.points ? formatMethodAmount(r.topUp12m, m) : money(r.topUp12m, m.currency, { compact: true })}</b>,
             })}
           </>
         ) : (
@@ -152,7 +158,7 @@ function projFoot(r: Runway, m: PaymentMethod): string | undefined {
   // 列表截断在不足那一期之前（如余额到期后才断供）时，不能说「之后都不够扣」
   const rows = projRows(r);
   if (!r.shortfall || !(rows[rows.length - 1]?.balanceAfter < 0)) return undefined;
-  return t('wallet.runway.projFoot', { amount: money(r.topUp12m, m.currency, { compact: true }) });
+  return t('wallet.runway.projFoot', { amount: m.points ? formatMethodAmount(r.topUp12m, m) : money(r.topUp12m, m.currency, { compact: true }) });
 }
 
 /** 这张卡正在付的订阅：按当前阶段归属（换区后新旧两段并行时，两张卡各算各的）；代付的钱不算我的支出。卡面与卡片详情同一口径 */
@@ -289,13 +295,20 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
                             ) : (
                               <FxAmount plain total={r.partial.current} ccy={m.currency} />
                             )
+                          ) : m.points && !monthly.incomplete ? (
+                            <span className="pc-points">{formatMethodFlow(-monthly.value, m)}</span>
                           ) : (
                             <FxAmount total={monthly} direction={-1} ccy={m.currency} />
                           )
                         }
                         right={
                           r && r.monthlyDrain > 0
-                            ? t('wallet.runway.drain', { amount: formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }) })
+                            ? t('wallet.runway.drain', {
+                                amount:
+                                  m.points && !r.partial.monthlyDrain.incomplete
+                                    ? formatMethodFlow(-r.monthlyDrain, m)
+                                    : formatTotal(r.partial.monthlyDrain, m.currency, { direction: -1, compact: true }),
+                              })
                             : subsLabel
                         }
                         rightSub={
@@ -507,7 +520,11 @@ function MethodSheet({
         {r && liveExpiry(m, today) && (
           <Group>
             <Cell label={t('wallet.editor.expires')}>{cnDateAuto(m.balanceExpires!, today)}</Cell>
-            {r.expiring && <Cell label={t('wallet.sheet.forfeit')}>{money(r.expiring.amount, m.currency, { compact: true })}</Cell>}
+            {r.expiring && (
+              <Cell label={t('wallet.sheet.forfeit')}>
+                {m.points ? formatMethodAmount(r.expiring.amount, m) : money(r.expiring.amount, m.currency, { compact: true })}
+              </Cell>
+            )}
           </Group>
         )}
         {r && r.upcoming.length > 0 && (
@@ -526,13 +543,19 @@ function MethodSheet({
                 }
                 onClick={() => onOpen(state.subscriptions.find((x) => x.id === c.sub.id) ?? c.sub)}
               >
-                <span className={c.amountInMethod < 0 ? 'green' : undefined}>{formatTotal(c.partial, m.currency, { direction: -1, compact: true })}</span>
+                <span className={c.amountInMethod < 0 ? 'green' : undefined}>
+                  {m.points && !c.partial.incomplete
+                    ? formatMethodFlow(-c.amountInMethod, m)
+                    : formatTotal(c.partial, m.currency, { direction: -1, compact: true })}
+                </span>
                 {/* 两个金额并排时写明右边是扣后余额，手机上也分得清 */}
                 <b style={{ color: c.balanceAfter < 0 ? 'var(--red)' : 'var(--label)', fontWeight: 600, minWidth: 80 }}>
                   <small className="soft" style={{ fontSize: 'var(--fs-1)', fontWeight: 400 }}>
                     {t('wallet.card.balance')}
                   </small>{' '}
-                  {formatTotal(c.balancePartial, m.currency, { compact: true })}
+                  {m.points && !c.balancePartial.incomplete
+                    ? formatMethodAmount(c.balanceAfter, m)
+                    : formatTotal(c.balancePartial, m.currency, { compact: true })}
                 </b>
               </Cell>
             ))}
@@ -555,9 +578,11 @@ function MethodSheet({
               {(() => {
                 const vs = bundleView(s, state.subscriptions);
                 const cur = currentPhase(vs, today);
+                const p = currentPrice(vs, today);
                 return (
                   <>
-                    {money(currentPrice(vs, today), cur.currency)} <span className="copy-gap" aria-hidden="true" /> {cycleLabel(cur.cycle)}
+                    {m.points && cur.currency === m.currency ? formatMethodAmount(p, m) : money(p, cur.currency)}{' '}
+                    <span className="copy-gap" aria-hidden="true" /> {cycleLabel(cur.cycle)}
                   </>
                 );
               })()}
@@ -583,6 +608,7 @@ function MethodSheet({
 /** 校准前说清楚：校准后已扣了多少，近几天还有哪笔要从这个余额扣 */
 function calibrationNote(after: Runway | undefined, m: PaymentMethod, today: string, included: Runway['dueToday'] = []) {
   if (!after) return undefined;
+  const fmt = (n: number) => (m.points ? formatMethodAmount(n, m) : money(n, m.currency));
   const notes: string[] = [];
   // 已过期作废的钱不算「已扣」，单独写出来，校准值 = 已扣 + 作废 + 现在
   const gone = after.expiring && after.expiring.date < today ? after.expiring : undefined;
@@ -590,19 +616,19 @@ function calibrationNote(after: Runway | undefined, m: PaymentMethod, today: str
   if (gone)
     notes.push(
       t('wallet.editor.spentForfeit', {
-        spent: money(Math.max(0, spent), m.currency),
+        spent: fmt(Math.max(0, spent)),
         date: cnDateAuto(gone.date, today),
-        forfeit: money(gone.amount, m.currency),
-        current: money(after.current, m.currency),
+        forfeit: fmt(gone.amount),
+        current: fmt(after.current),
       }),
     );
-  else if (spent > 0.005) notes.push(t('wallet.editor.spentSince', { spent: money(spent, m.currency), current: money(after.current, m.currency) }));
+  else if (spent > 0.005) notes.push(t('wallet.editor.spentSince', { spent: fmt(spent), current: fmt(after.current) }));
   const includedTotal = included.reduce((a, c) => a + c.amountInMethod, 0);
   if (included.length && Number.isFinite(includedTotal))
     notes.push(
       t('wallet.editor.todayIncluded', {
         name: new Intl.ListFormat(intlLocale()).format(included.map((c) => c.sub.name)),
-        amount: money(includedTotal, m.currency),
+        amount: fmt(includedTotal),
       }),
     );
   const next = after.forecast.find((c) => !c.kind && c.amountInMethod > 0);
@@ -611,8 +637,8 @@ function calibrationNote(after: Runway | undefined, m: PaymentMethod, today: str
       t('wallet.editor.nextCharge', {
         date: cnDateAuto(next.date, today),
         name: next.sub.name,
-        amount: money(next.amountInMethod, m.currency),
-        after: money(next.balanceAfter, m.currency),
+        amount: fmt(next.amountInMethod),
+        after: fmt(next.balanceAfter),
       }),
     );
   return notes.length ? notes.join(' ') : undefined;

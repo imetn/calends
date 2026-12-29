@@ -151,6 +151,11 @@ export function formatMethodAmount(amount: number, method: PaymentMethod): strin
   return numberFormat(intlLocale(), { maximumFractionDigits: 8 }).format(toPoints(amount, method.points)) + ' ' + method.points.unit;
 }
 
+export function formatMethodFlow(n: number, method: PaymentMethod, opts: { compact?: boolean } = {}): string {
+  if (!method.points || !Number.isFinite(n)) return flow(n, method.currency, opts);
+  return `${flowSign(n)}${formatMethodAmount(Math.abs(n), method)}`;
+}
+
 /** 带币种符号的金额；compact 去掉多余小数。数字分组跟随当前语言 */
 export function money(n: number, ccy: string, opts: MoneyOptions = {}): string {
   if (!Number.isFinite(n)) return '—';

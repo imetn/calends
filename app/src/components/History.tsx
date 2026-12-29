@@ -1,7 +1,7 @@
 import { durationLabel } from '../../../shared/billing.ts';
-import { addDays, coveredUntil, cycleLabel, diffDays, isGap, isPostpaid, phaseLanes, phaseSubs } from '../../../shared/billing.ts';
+import { addDays, coveredUntil, cycleLabel, diffDays, isGap, isPostpaid, phaseLanes, phaseSubs, pointsMethodOf } from '../../../shared/billing.ts';
 import { displayCycle, isFreeBundlePhase } from '../../../shared/bundle.ts';
-import { cnDateFull, money } from '../../../shared/format.ts';
+import { cnDateFull, formatMethodAmount, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { pricePoints } from '../../../shared/phases.ts';
@@ -51,6 +51,8 @@ export function History({
     const parallel = i > 0 && until && until > v.start ? diffDays(v.start, v.end && v.end < until ? v.end : until) : 0;
     const live = !v.end || v.end > today;
     const hist = pricePoints(v);
+    const ptsM = pointsMethodOf(state.methods, v.methodId, v.currency);
+    const fmtPrice = (amt: number) => (ptsM ? formatMethodAmount(amt, ptsM) : money(amt, v.currency));
     const showPrices = hist.length > 1 || !!onPrice;
     const raw = sub.phases?.find((p) => p.start === v.start);
     const isLast = i === vs.length - 1;
@@ -94,7 +96,7 @@ export function History({
         )}
         <div className="h-plan">
           {v.region && <span className="badge">{v.region}</span>}
-          {!showPrices && <b>{isFreeBundlePhase(v) ? t('list.badge.included') : money(v.price, v.currency)}</b>} {cycleLabel(displayCycle(v, today))}
+          {!showPrices && <b>{isFreeBundlePhase(v) ? t('list.badge.included') : fmtPrice(v.price)}</b>} {cycleLabel(displayCycle(v, today))}
           {v.bundle?.parentId && (
             <span className="badge">
               {(() => {
@@ -115,7 +117,7 @@ export function History({
                 const content = (
                   <>
                     <span className="h-price-date">{label}</span>
-                    <b>{money(p.amount, v.currency)}</b>
+                    <b>{fmtPrice(p.amount)}</b>
                     {k > 0 && hist[k - 1].amount > 0 && p.amount !== hist[k - 1].amount && (
                       <em className={p.amount > hist[k - 1].amount ? 'up' : 'down'}>
                         {p.amount > hist[k - 1].amount ? '+' : ''}

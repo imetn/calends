@@ -2,7 +2,8 @@ import { CopyImageButton } from '../components/CopyImageButton.tsx';
 import { usePluginRowActions } from '../plugins/PluginNav.tsx';
 import { PluginSectionSlot } from '../plugins/SectionSlot.tsx';
 import { Icon } from '../components/icons.tsx';
-import { isStopped, pauseDay } from '../../../shared/billing.ts';
+import { isStopped, pauseDay, pointsMethodOf } from '../../../shared/billing.ts';
+import { formatMethodAmount, money } from '../../../shared/format.ts';
 import { bundleSource, bundleView, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { amountTotal, formatTotal, sumTotals } from '../../../shared/fx-total.ts';
 import { perkStatus, resalesForPerk, resaleValue } from '../../../shared/perks.ts';
@@ -191,7 +192,14 @@ export function Detail({
   const showForecast = !forecast.sparse && forecast.charges.length > 0;
   const once = view.cycle.unit === 'lifetime' && phaseSubs(view).length === 1;
   // 买断按买下那天的汇率折算，与扣款记录、摊到每月同一口径；按今天汇率会和记录里的金额对不上
-  const big = pair(nowPrice, cur.currency, { compact: false, plain: true, date: once ? history[0]?.date : undefined });
+  const ptsChannel = pointsMethodOf(state.methods, cur.methodId, cur.currency);
+  const fiatBig = pair(nowPrice, cur.currency, { compact: false, plain: true, date: once ? history[0]?.date : undefined });
+  const big = ptsChannel
+    ? {
+        main: formatMethodAmount(nowPrice, ptsChannel),
+        alt: fiatBig.alt ? `${money(nowPrice, cur.currency)} / ${fiatBig.alt}` : money(nowPrice, cur.currency),
+      }
+    : fiatBig;
 
   const editPay = (c: Charge) => {
     // 同一天可能有多笔（如重复扣款），用当天在同一段里的序号定位；并行的两段各算各的

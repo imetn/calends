@@ -13,6 +13,7 @@ import {
   currentPhase,
   cycleLabel,
   defaultManualDue,
+  fromPoints,
   isManual,
   isPostpaid,
   isSeparate,
@@ -21,7 +22,9 @@ import {
   pauseDay,
   perLabel,
   phaseSubs,
+  pointsMethodOf,
   preserveRenewalHistory,
+  roundPointsInput,
   setSettlement,
 } from '../../../../shared/billing.ts';
 import { bundleView, followsParent, hasAnyBundleLink, isFreeBundlePhase, linkableParents } from '../../../../shared/bundle.ts';
@@ -72,6 +75,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
   const currentParent = currentParentId ? state.subscriptions.find((x) => x.id === currentParentId) : undefined;
   const showBundle = !f.proxy && !hasChildren && (parents.length > 0 || !!currentParentId);
   const freeFollow = isFreeBundlePhase(f) && followsParent(f);
+  const ptsMethod = pointsMethodOf(state.methods, f.methodId, f.currency);
   const parentOptions = [
     { value: '', label: t('editor.bundle.none') },
     ...parents.map((p) => ({
@@ -143,10 +147,26 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
           />
         </Cell>
       )}
-      <Cell label={t('editor.field.amount')}>
+      <Cell label={t('editor.field.amount')} sub={ptsMethod && f.price > 0 ? money(f.price, ptsMethod.currency) : undefined}>
         <span className="ed-amount">
-          <NumInput ccy={f.currency} className="num" value={f.price || undefined} placeholder="0.00" onValue={(n) => up({ price: n ?? 0 })} />
-          <CurrencySelect value={f.currency} onChange={(c) => up({ currency: c })} />
+          {ptsMethod ? (
+            <>
+              <NumInput
+                className="num"
+                value={f.price ? roundPointsInput(f.price, ptsMethod.points) : undefined}
+                placeholder="0"
+                onValue={(n) => up({ price: n == null ? 0 : fromPoints(n, ptsMethod.points), currency: ptsMethod.currency })}
+              />
+              <span className="muted" style={{ fontWeight: 600, flexShrink: 0, padding: '0 6px' }}>
+                {ptsMethod.points.unit}
+              </span>
+            </>
+          ) : (
+            <>
+              <NumInput ccy={f.currency} className="num" value={f.price || undefined} placeholder="0.00" onValue={(n) => up({ price: n ?? 0 })} />
+              <CurrencySelect value={f.currency} onChange={(c) => up({ currency: c })} />
+            </>
+          )}
         </span>
       </Cell>
       {freeFollow ? (
@@ -255,13 +275,25 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
         <MethodPicker
           methods={state.methods}
           value={f.methodId}
-          onChange={(id) =>
+          onChange={(id) => {
+            const target = state.methods.find((m) => m.id === id);
+            const prevPts = pointsMethodOf(state.methods, f.methodId);
+            const nextPts = pointsMethodOf(state.methods, id);
+            let pricePatch: { price?: number } = {};
+            if (isNew && plans?.picked == null && f.price > 0) {
+              if (!prevPts && nextPts) pricePatch = { price: fromPoints(f.price, nextPts.points) };
+              else if (prevPts && nextPts && prevPts.points.rate !== nextPts.points.rate) {
+                pricePatch = { price: fromPoints(roundPointsInput(f.price, prevPts.points), nextPts.points) };
+              } else if (prevPts && !nextPts) pricePatch = { price: roundPointsInput(f.price, prevPts.points) };
+            }
             up({
               methodId: id,
-              ...(isNew && f.cancelLeadDays == null && state.methods.find((m) => m.id === id)?.kind === 'appstore' ? { cancelLeadDays: 1 } : {}),
-              ...(!f.region && state.methods.find((m) => m.id === id)?.region ? { region: state.methods.find((m) => m.id === id)!.region } : {}),
-            })
-          }
+              ...pricePatch,
+              ...(nextPts ? { currency: nextPts.currency } : {}),
+              ...(isNew && f.cancelLeadDays == null && target?.kind === 'appstore' ? { cancelLeadDays: 1 } : {}),
+              ...(!f.region && target?.region ? { region: target.region } : {}),
+            });
+          }}
         />
       </Cell>
       <Cell label={startLabel}>
@@ -531,6 +563,7 @@ function IconField({ f, up, pick }: { f: Subscription; up: (p: Partial<Subscript
 
 export function MoreFields({ context, iconPick }: { context: ReturnType<typeof useEditorFields>; iconPick: ReturnType<typeof useIconUpload> }) {
   const { isNew, f, up, state, today, val, lt, setTransfer, setPerk, linkedItems, setBundleSheet, more } = context;
+  const ptsMethod = pointsMethodOf(state.methods, f.methodId, f.currency);
   // 下次扣款日按保存后的样子显示：改了周期或提前天数，这里跟着重算；手动改的直接存成下次扣款日
   const saved = state.subscriptions.find((s) => s.id === f.id);
   const manualDue =
@@ -635,8 +668,21 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
               </Cell>
               {f.intro && (
                 <>
-                  <Cell label={t('editor.intro.price')}>
-                    <NumInput ccy={f.currency} className="num" value={f.intro.price} onValue={(n) => up({ intro: { ...f.intro!, price: n ?? 0 } })} />
+                  <Cell label={t('editor.intro.price')} sub={ptsMethod && f.intro.price > 0 ? money(f.intro.price, ptsMethod.currency) : undefined}>
+                    {ptsMethod ? (
+                      <span className="ed-amount">
+                        <NumInput
+                          className="num"
+                          value={roundPointsInput(f.intro.price, ptsMethod.points)}
+                          onValue={(n) => up({ intro: { ...f.intro!, price: n == null ? 0 : fromPoints(n, ptsMethod.points) } })}
+                        />
+                        <span className="muted" style={{ fontWeight: 600, flexShrink: 0, padding: '0 6px' }}>
+                          {ptsMethod.points.unit}
+                        </span>
+                      </span>
+                    ) : (
+                      <NumInput ccy={f.currency} className="num" value={f.intro.price} onValue={(n) => up({ intro: { ...f.intro!, price: n ?? 0 } })} />
+                    )}
                   </Cell>
                   <Cell label={t('editor.intro.until')}>
                     <DatePicker value={f.intro.until} onChange={(v) => up({ intro: { ...f.intro!, until: v ?? today } })} />

@@ -3017,6 +3017,18 @@ export function subscriptionsViaMethod(state: AppState, cardId: string, today?: 
 export const toPoints = (amount: number, points: MethodPoints) => amount * points.rate;
 export const fromPoints = (amount: number, points: MethodPoints) => amount / points.rate;
 
+export type PointsPaymentMethod = PaymentMethod & { points: MethodPoints };
+
+export function pointsMethodOf(methods: readonly PaymentMethod[], methodId: string | undefined, currency?: string): PointsPaymentMethod | undefined {
+  if (!methodId) return undefined;
+  const m = methods.find((x) => x.id === methodId);
+  if (!m?.points || !(m.points.rate > 0) || !m.points.unit.trim()) return undefined;
+  if (currency !== undefined && m.currency !== currency) return undefined;
+  return m as PointsPaymentMethod;
+}
+
+export const roundPointsInput = (amount: number, points: MethodPoints) => Math.round(toPoints(amount, points) * 1e6) / 1e6;
+
 function feeTerms(state: AppState, m: PaymentMethod, currency: string, day?: string) {
   const fee = m.fee;
   if (!fee || (fee.foreignOnly && currency === m.currency)) return { fixed: 0, rate: 0 };

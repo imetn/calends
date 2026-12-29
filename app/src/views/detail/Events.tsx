@@ -23,10 +23,10 @@ import {
   Users,
   type LucideIcon,
 } from '../../components/ui-icons.tsx';
-import { addDays, coveredUntil, cycleLabel, diffDays, isGap, phaseSubs, servedTime, upcomingPhase } from '../../../../shared/billing.ts';
+import { addDays, coveredUntil, cycleLabel, diffDays, isGap, phaseSubs, pointsMethodOf, servedTime, upcomingPhase } from '../../../../shared/billing.ts';
 import { displayCycle, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { contractEvents } from '../../../../shared/contract.ts';
-import { cnDateFull, money } from '../../../../shared/format.ts';
+import { cnDateFull, formatMethodAmount, money } from '../../../../shared/format.ts';
 import { transfersOf } from '../../../../shared/transfers.ts';
 import { resalesOf } from '../../../../shared/perks.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
@@ -59,12 +59,13 @@ export function Events({ sub, state, today }: { sub: Subscription; state: AppSta
   const vs = phaseSubs(sub);
   const plan = (v: Subscription) => {
     const m = methodOf(state, v.methodId);
+    const ptsM = pointsMethodOf(state.methods, v.methodId, v.currency);
     const fb = methodOf(state, m?.fallbackMethodId);
     const methodLabel = m ? (fb ? `${m.name} -> ${fb.name}` : m.name) : undefined;
     const parent = v.bundle?.parentId ? state.subscriptions.find((x) => x.id === v.bundle!.parentId)?.name : undefined;
     const pricePart = isFreeBundlePhase(v)
       ? `${t('list.badge.included')} ${cycleLabel(displayCycle(v, today))}`
-      : `${money(pricePoints(v)[0].amount, v.currency)} ${cycleLabel(v.cycle)}`;
+      : `${ptsM ? formatMethodAmount(pricePoints(v)[0].amount, ptsM) : money(pricePoints(v)[0].amount, v.currency)} ${cycleLabel(v.cycle)}`;
     return (
       <span className="dt-inline">
         {v.region && <Region cc={v.region} />}
@@ -94,6 +95,8 @@ export function Events({ sub, state, today }: { sub: Subscription; state: AppSta
         future: v.start > today,
       });
     const hist = pricePoints(v);
+    const ptsM = pointsMethodOf(state.methods, v.methodId, v.currency);
+    const fmt = (amt: number) => (ptsM ? formatMethodAmount(amt, ptsM) : money(amt, v.currency));
     hist.forEach((p, k) => {
       if (!k || p.from === v.start) return;
       const prev = hist[k - 1].amount;
@@ -101,7 +104,7 @@ export function Events({ sub, state, today }: { sub: Subscription; state: AppSta
         date: p.from,
         icon: p.amount > prev ? TrendingUp : TrendingDown,
         title: t('detail.ev.price'),
-        sub: `${money(prev, v.currency)} → ${money(p.amount, v.currency)}${prev > 0 ? ` (${p.amount > prev ? '+' : '−'}${Math.round(Math.abs(p.amount / prev - 1) * 100)}%)` : ''}`,
+        sub: `${fmt(prev)} → ${fmt(p.amount)}${prev > 0 ? ` (${p.amount > prev ? '+' : '−'}${Math.round(Math.abs(p.amount / prev - 1) * 100)}%)` : ''}`,
         tone: p.amount > prev ? 'bad' : 'ok',
         future: p.from > today,
       });

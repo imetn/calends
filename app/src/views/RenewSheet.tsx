@@ -1,6 +1,16 @@
 import { useState } from 'react';
-import { addDays, currentPhase, currentPrice, durationLabel, manualDueOf, nthCharge } from '../../../shared/billing.ts';
-import { cnDateFull, currencyDecimals, money } from '../../../shared/format.ts';
+import {
+  addDays,
+  currentPhase,
+  currentPrice,
+  durationLabel,
+  fromPoints,
+  manualDueOf,
+  nthCharge,
+  pointsMethodOf,
+  roundPointsInput,
+} from '../../../shared/billing.ts';
+import { cnDateFull, currencyDecimals, formatMethodAmount, money } from '../../../shared/format.ts';
 import { settlementCurrencyOf } from '../../../shared/fx.ts';
 import { t } from '../../../shared/i18n.ts';
 import { manualRenewPreview, renewManual, type ManualRenewInput } from '../../../shared/phases.ts';
@@ -49,6 +59,7 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
   const lt = cycle.unit === 'lifetime';
   const preset = CYCLES.find(([, c]) => c.unit === cycle.unit && c.every === cycle.every)?.[0];
   const cycleKey = customCycle || !preset ? 'custom' : preset;
+  const activePts = pointsMethodOf(state.methods, methodId, currency);
   const settledCcy = settledCcyOverride ?? settlementCurrencyOf(state, methodId);
   const cardCcy = state.methods.find((m) => m.id === methodId)?.currency;
   const cross = !!cardCcy && cardCcy !== currency;
@@ -150,10 +161,25 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
               />
             </Cell>
           )}
-          <Cell label={t('editor.field.amount')}>
+          <Cell label={t('editor.field.amount')} sub={activePts && effectivePrice > 0 ? money(effectivePrice, activePts.currency) : undefined}>
             <span className="ed-amount">
-              <NumInput ccy={currency} className="num" value={price} onValue={setPrice} />
-              <CurrencySelect value={currency} onChange={setCurrency} />
+              {activePts ? (
+                <>
+                  <NumInput
+                    className="num"
+                    value={price != null ? roundPointsInput(price, activePts.points) : undefined}
+                    onValue={(n) => setPrice(n == null ? undefined : fromPoints(n, activePts.points))}
+                  />
+                  <span className="muted" style={{ fontWeight: 600, flexShrink: 0, padding: '0 6px' }}>
+                    {activePts.points.unit}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <NumInput ccy={currency} className="num" value={price} onValue={setPrice} />
+                  <CurrencySelect value={currency} onChange={setCurrency} />
+                </>
+              )}
             </span>
           </Cell>
           <Cell label={t('editor.field.cycle')}>
@@ -213,15 +239,40 @@ export function RenewSheet({ sub, today, onClose }: { sub: Subscription; today: 
             </Cell>
           )}
           {!lt && periods > 1 && (
-            <Cell label={t('detail.renew.paidAmount')} sub={money(autoTotal, currency)}>
-              <NumInput ccy={currency} className="num" value={customPaid} placeholder={String(autoTotal)} onValue={setCustomPaid} />
+            <Cell
+              label={t('detail.renew.paidAmount')}
+              sub={activePts ? `${formatMethodAmount(autoTotal, activePts)} (${money(autoTotal, currency)})` : money(autoTotal, currency)}
+            >
+              {activePts ? (
+                <span className="ed-amount">
+                  <NumInput
+                    className="num"
+                    value={customPaid != null ? roundPointsInput(customPaid, activePts.points) : undefined}
+                    placeholder={String(roundPointsInput(autoTotal, activePts.points))}
+                    onValue={(n) => setCustomPaid(n == null ? undefined : fromPoints(n, activePts.points))}
+                  />
+                  <span className="muted" style={{ fontWeight: 600, flexShrink: 0, padding: '0 6px' }}>
+                    {activePts.points.unit}
+                  </span>
+                </span>
+              ) : (
+                <NumInput ccy={currency} className="num" value={customPaid} placeholder={String(autoTotal)} onValue={setCustomPaid} />
+              )}
             </Cell>
           )}
         </Group>
 
         <Group>
           <Cell label={t('editor.field.method')}>
-            <MethodPicker methods={state.methods} value={methodId} onChange={setMethodId} />
+            <MethodPicker
+              methods={state.methods}
+              value={methodId}
+              onChange={(id) => {
+                const nm = pointsMethodOf(state.methods, id);
+                setMethodId(id);
+                if (nm) setCurrency(nm.currency);
+              }}
+            />
           </Cell>
           {cross && (
             <Cell label={t('proxy.table.charged')}>
