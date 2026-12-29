@@ -493,13 +493,12 @@ test('points input round-trips through wallet controls and Worker in fiat, stale
       assert.equal(segs.length, 1);
       return segs[0].props;
     };
-    const unitBtn = (u: string) => render().find((x) => x.props['data-unit'] === u)!.props;
+    assert.equal(
+      render().find((x) => x.props['data-unit']),
+      undefined,
+    );
     seg().onChange(mode);
     field().onChange({ target: { value: '5000' } });
-    unitBtn('fiat').onClick();
-    assert.equal(field().value, '50');
-    unitBtn('points').onClick();
-    assert.equal(field().value, '5000');
     if (mode === 'add') {
       render()
         .find((x) => x.props.className === 'cell topup-more')!

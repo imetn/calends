@@ -15,8 +15,8 @@ setLocale('en', [messages]);
 
 // Pin the v4 additions alongside the existing catalogue fixture, including serialized property order.
 const updatedHashes: Record<string, string> = {
-  list_payment_methods: '34e74c9613fd807a6a6c1300a4066cc1b7ea44af4b74044433f1f8d540298f9b',
-  update_payment_method: 'ee73028d31bc8754c65a48eb8a73d17d5e0deabc004fa1c483b93bb81729850e',
+  list_payment_methods: '55117a615980c35a2f6f77de34a29e4bfd7df779880046bbab4b00b032684e05',
+  update_payment_method: '4b2f6447f42504f6da73b0af4606fe4bee1331cd0b6d104628ca793b42336267',
   update_settings: 'c134fe676e7c930f4555bc3d4f80208b9bec8e8731d15ff1e0ecedf5832f753d',
   record_transfer: '4f909ebf5baab0dc134e215ef278f9b419ba4827980fe912fb18af4c9191f654',
   save_share_member: '5a0d652cf38c4e6c6e5bd1128afc9fd14926fe40529360c566a8e2022f71a3d9',
@@ -131,4 +131,97 @@ test('phase2 tool modules have no circular imports', () => {
     visited.add(file);
   };
   walk('mcp-tools.ts', []);
+});
+
+test('points wallets are restricted to POINTS_KINDS on MCP enable and expose points read fields', async () => {
+  const { FALLBACK_FX } = await import('./billing.ts');
+  const { DEFAULT_SETTINGS } = await import('./types.ts');
+  const update = TOOLS.find((x) => x.name === 'update_payment_method')!;
+  const list = TOOLS.find((x) => x.name === 'list_payment_methods')!;
+  let st = {
+    subscriptions: [
+      {
+        id: 's1',
+        name: 'Cloud Sub',
+        category: 'Cloud',
+        tags: [],
+        price: 10,
+        currency: 'USD',
+        cycle: { unit: 'month' as const, every: 1 },
+        start: '2026-12-01',
+        methodId: 'gift',
+        status: 'active' as const,
+      },
+    ],
+    methods: [] as Array<Record<string, unknown>>,
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD', timezone: 'UTC' },
+    fx: FALLBACK_FX,
+  };
+  const ctx = {
+    env: {} as Env,
+    overlay: new Map(),
+    access: { client: 'mcp' as const, scope: 'write' as const },
+    store: {
+      loadState: async () => structuredClone(st),
+      saveLedgerEdit: async (patch: { methods?: Array<Record<string, unknown>> }) => {
+        if (patch.methods) {
+          for (const m of patch.methods) {
+            const idx = st.methods.findIndex((x) => x.id === m.id);
+            if (idx >= 0) st.methods[idx] = m;
+            else st.methods.push(m);
+          }
+        }
+      },
+    },
+  };
+  for (const kind of ['appstore', 'credit', 'debit', 'alipay', 'wechat']) {
+    await assert.rejects(
+      () =>
+        update.run(
+          { action: 'create', id: `bad-${kind}`, set: { name: `Bad ${kind}`, kind, currency: 'USD', points: { unit: 'pt', rate: 100 } } },
+          ctx as never,
+        ),
+      /set\.points/,
+    );
+  }
+  for (const kind of ['prepaid', 'giftcard', 'other']) {
+    const id = kind === 'giftcard' ? 'gift' : `ok-${kind}`;
+    await update.run(
+      {
+        action: 'create',
+        id,
+        set: {
+          name: `Points ${kind}`,
+          kind,
+          currency: 'USD',
+          points: { unit: 'pt', rate: 100 },
+          balanceAsOf: '2026-12-29',
+        },
+        points_balance: 500,
+      },
+      ctx as never,
+    );
+  }
+  await update.run(
+    {
+      method: 'gift',
+      top_up: { points: 200, date: '2026-12-29', cost: 2, cost_currency: 'USD' },
+    },
+    ctx as never,
+  );
+  const res = (await list.run({ topup_months: 6 }, ctx as never)) as {
+    items: Array<{
+      id: string;
+      points_balance: number;
+      top_ups: Array<{ points?: number; amount: number }>;
+      runway: { points_monthly_drain?: number } | null;
+      topup: { points_need?: number; points_min_need?: number } | null;
+    }>;
+  };
+  const gift = res.items.find((x) => x.id === 'gift')!;
+  assert.equal(gift.top_ups[0].points, 200);
+  assert.equal(gift.top_ups[0].amount, 2);
+  assert.equal(gift.runway?.points_monthly_drain, 1000);
+  assert.ok(gift.topup && typeof gift.topup.points_need === 'number' && gift.topup.points_need > 0);
+  assert.ok(typeof gift.topup.points_min_need === 'number' && gift.topup.points_min_need > 0);
 });

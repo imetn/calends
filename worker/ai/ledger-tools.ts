@@ -19,6 +19,7 @@ import {
   editRecord,
   excludedAccess,
   personEdit,
+  POINTS_KINDS,
   safeSettings,
   settingsEdit,
   validateCurrency,
@@ -39,7 +40,7 @@ export const paymentMethodTool: Tool = {
   write: true,
   destructive: true,
   description:
-    'Create (action=create), update (default), or delete (action=delete) a payment method/wallet. set uses PaymentMethod fields: name, kind, currency, balance/balanceAsOf, balanceExpires (day the whole balance expires; later balance is forfeited; null clears), logo, notes, card details, order, etc. Create requires name/kind/currency in set. Use fallback_method (id or name, null or empty to clear) or set.fallbackMethodId (also accepts id or name) for one fallback hop. set.fee predicts percent and fixed charges in fee.currency (default wallet currency), optionally foreignOnly. set.points.rate is units per fiat unit. Balance and credits always use fiat in storage; prefer points_balance and top_up.points for points wallets (converted deterministically via points.rate, mutually exclusive with balance / set.balance / top_up.amount). Delete blocks ALL channel/subscription/phase/default-method references unless migrate_to names an existing target; returns references and lost top-up history. top_up appends and recalibrates current balance; top_up_action=update|delete with zero-based top_up_index edits stored history only, preserving the calibrated balance unless balance/set.balance/points_balance is explicitly supplied. Read stored records and indices with list_payment_methods. Currency edits relabel the wallet, never convert historical amounts. Preview first.',
+    'Create (action=create), update (default), or delete (action=delete) a payment method/wallet. set uses PaymentMethod fields: name, kind, currency, balance/balanceAsOf, balanceExpires (day the whole balance expires; later balance is forfeited; null clears), logo, notes, card details, order, etc. Create requires name/kind/currency in set. Use fallback_method (id or name, null or empty to clear) or set.fallbackMethodId (also accepts id or name) for one fallback hop. set.fee predicts percent and fixed charges in fee.currency (default wallet currency), optionally foreignOnly. set.points ({unit, rate}, units per wallet currency) is allowed only for prepaid, giftcard, or other wallets. A points wallet holds one single balance denominated in points (not separate points and fiat balances); currency plus points.rate is purely the fiat valuation ratio. Stored fields use fiat; prefer points_balance and top_up.points for points wallets (converted deterministically via points.rate, mutually exclusive with balance / set.balance / top_up.amount). Delete blocks ALL channel/subscription/phase/default-method references unless migrate_to names an existing target; returns references and lost top-up history. top_up appends and recalibrates current balance; top_up_action=update|delete with zero-based top_up_index edits stored history only, preserving the calibrated balance unless balance/set.balance/points_balance is explicitly supplied. Read stored records and indices with list_payment_methods. Currency edits relabel the wallet, never convert historical amounts. Preview first.',
   inputSchema: obj({
     action: action(['create', 'update', 'delete']),
     id: { ...text, description: 'Stable new id when confirming a create draft.' },
@@ -51,7 +52,7 @@ export const paymentMethodTool: Tool = {
     points_balance: nullable({
       type: 'number',
       description:
-        'Calibrate wallet balance directly in set.points units (converted to fiat via points.rate). Mutually exclusive with balance and set.balance; null clears balance.',
+        'Calibrate the single balance of a prepaid/giftcard/other points wallet directly in set.points units (converted to stored fiat via points.rate). Mutually exclusive with balance and set.balance; null clears balance.',
     }),
     name: text,
     region: text,
@@ -62,7 +63,7 @@ export const paymentMethodTool: Tool = {
         points: {
           type: 'number',
           minimum: 0,
-          description: 'Top-up amount in wallet points units (converted to fiat via points.rate). Mutually exclusive with top_up.amount.',
+          description: 'Top-up amount in points units for a points wallet (converted to stored fiat via points.rate). Mutually exclusive with top_up.amount.',
         },
         cost_currency: nullable(text),
       },
@@ -108,6 +109,7 @@ export const paymentMethodTool: Tool = {
     if (typeof a.name === 'string') next.name = a.name;
     if (typeof a.region === 'string') next.region = a.region || undefined;
     validateMethod(st, next);
+    if (next.points && !old?.points && !POINTS_KINDS.includes(next.kind)) throw new Error(t('mcp.error.invalidInput', { field: 'set.points' }));
     const hasPointsBalance = 'points_balance' in a;
     if (hasPointsBalance && (a.balance !== undefined || 'balance' in set)) throw new Error(t('mcp.error.invalidInput', { field: 'points_balance' }));
     const explicitBalance = !creating && (a.balance !== undefined || 'balance' in set || hasPointsBalance);

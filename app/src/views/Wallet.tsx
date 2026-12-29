@@ -52,7 +52,7 @@ import { IconStudioSheet } from '../components/IconStudioSheet.tsx';
 import type { StudioInput } from '../icon-studio.ts';
 import type { IconFormatState } from '../../../shared/icon-format.ts';
 import { faviconOf, isImageIcon } from '../../../shared/icon.ts';
-import { methodReferences } from '../../../shared/ledger-edit.ts';
+import { methodReferences, POINTS_KINDS } from '../../../shared/ledger-edit.ts';
 import { go } from '../router.ts';
 import { BANKS } from '../../../shared/banks.ts';
 import { CurrencySelect, CurrencyTag, Picker, RegionSelect } from '../components/Picker.tsx';
@@ -631,8 +631,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   m = live;
   current = liveCurrent;
   const [mode, setMode] = useState<'add' | 'set'>(hasBalance ? 'add' : 'set');
-  const [unit, setUnit] = useState<'fiat' | 'points'>(live.points ? 'points' : 'fiat');
-  const points = unit === 'points' ? live.points : undefined;
+  const points = live.points;
   const currentBasis = JSON.stringify([hasBalance, live.currency, live.points]);
   const [draftBasis, setDraftBasis] = useState(currentBasis);
   const [val, setVal] = useState('');
@@ -740,32 +739,9 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
                   placeholder="0.00"
                 />
               )}
-              {m.points ? (
-                <span className="unit-pill" role="group">
-                  <button
-                    type="button"
-                    data-unit="points"
-                    className={unit === 'points' ? 'on' : ''}
-                    onClick={() => {
-                      if (unit === 'points') return;
-                      setVal(Number.isFinite(n) ? String(toPoints(n, m.points!)) : '');
-                      setUnit('points');
-                    }}
-                  >
-                    {m.points.unit}
-                  </button>
-                  <button
-                    type="button"
-                    data-unit="fiat"
-                    className={unit === 'fiat' ? 'on' : ''}
-                    onClick={() => {
-                      if (unit === 'fiat') return;
-                      setVal(Number.isFinite(n) ? String(n) : '');
-                      setUnit('fiat');
-                    }}
-                  >
-                    {m.currency}
-                  </button>
+              {points ? (
+                <span className="muted" style={{ fontWeight: 600, flexShrink: 0 }}>
+                  {points.unit}
                 </span>
               ) : (
                 <CurrencyTag code={m.currency} />
@@ -971,9 +947,14 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
   // 打开时决定：编辑期间这张卡在别处被删，保存时报错而不是当新卡建回来
   const [isNew] = useState(() => !state.methods.some((x) => x.id === m.id));
   const [logoBusy, setLogoBusy] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(() => Boolean(m.fee || m.points));
   const up = (p: Partial<PaymentMethod>) => setF((prev) => ({ ...prev, ...p }));
   const balanceKind = BALANCE_KINDS.includes(f.kind);
   const targets = state.methods.filter((x) => x.id !== m.id && !x.fallbackMethodId);
+  const canFallback = targets.length > 0 && !state.methods.some((x) => x.fallbackMethodId === m.id);
+  const pointsAllowed = POINTS_KINDS.includes(f.kind) || Boolean(f.points);
+  const activePoints = f.points && f.points.rate > 0 && f.points.unit.trim() ? f.points : undefined;
+  const showMoreGroup = moreOpen || Boolean(f.fee || f.points || (!balanceKind && f.fallbackMethodId));
   const patchFee = (p: PaymentMethod['fee']) => up({ fee: { ...f.fee, ...p } });
   const day = today();
   const recalibrated = f.balanceAsOf === day && (f.balance !== m.balance || m.balanceAsOf !== day);
@@ -1057,7 +1038,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           <Cell label={t('wallet.editor.kind')}>
             <Picker
               value={f.kind}
-              onChange={(k) => up({ kind: k })}
+              onChange={(k) => up({ kind: k, ...(!POINTS_KINDS.includes(k) && !m.points ? { points: undefined } : {}) })}
               options={(Object.keys(KIND_LABEL) as MethodKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
               ariaLabel={t('wallet.editor.kind')}
             />
@@ -1145,14 +1126,35 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           <Group title={t('wallet.editor.balanceGroup')} foot={balanceFoot}>
             <Cell label={t('wallet.editor.balance')}>
               <span className="contact-field">
-                <NumInput
-                  className="num"
-                  ccy={f.currency}
-                  value={f.balance}
-                  placeholder={t('wallet.editor.optional')}
-                  onValue={(n) => up({ ...editedBalance(m, n, day, pickedAsOf), ...(n == null ? { balanceExpires: undefined } : {}) })}
-                />
-                <CurrencyTag code={f.currency} />
+                {activePoints ? (
+                  <>
+                    <NumInput
+                      className="num"
+                      value={f.balance != null ? Math.round(toPoints(f.balance, activePoints) * 1e6) / 1e6 : undefined}
+                      placeholder={t('wallet.editor.optional')}
+                      onValue={(n) =>
+                        up({
+                          ...editedBalance(m, n == null ? undefined : fromPoints(n, activePoints), day, pickedAsOf),
+                          ...(n == null ? { balanceExpires: undefined } : {}),
+                        })
+                      }
+                    />
+                    <span className="muted" style={{ fontWeight: 600, flexShrink: 0 }}>
+                      {activePoints.unit.trim()}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <NumInput
+                      className="num"
+                      ccy={f.currency}
+                      value={f.balance}
+                      placeholder={t('wallet.editor.optional')}
+                      onValue={(n) => up({ ...editedBalance(m, n, day, pickedAsOf), ...(n == null ? { balanceExpires: undefined } : {}) })}
+                    />
+                    <CurrencyTag code={f.currency} />
+                  </>
+                )}
               </span>
             </Cell>
             <Cell label={t('wallet.editor.asOf')}>
@@ -1178,64 +1180,88 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
                 ariaLabel={t('wallet.editor.lowAlertAria')}
               />
             </Cell>
+            {canFallback && (
+              <Cell label={t('wallet.chain.fallback')}>
+                <Picker
+                  ariaLabel={t('wallet.chain.fallback')}
+                  value={f.fallbackMethodId ?? ''}
+                  onChange={(id) => up({ fallbackMethodId: id || undefined })}
+                  options={[
+                    { value: '', label: t('wallet.sheet.none') },
+                    ...targets.map((x) => ({ value: x.id, label: x.name, hint: x.last4 ?? x.currency, icon: <MethodMark m={x} size={20} /> })),
+                  ]}
+                />
+              </Cell>
+            )}
           </Group>
         )}
-        {targets.length > 0 && !state.methods.some((x) => x.fallbackMethodId === m.id) && (
-          <Group title={t('wallet.chain.fallback')}>
-            <Cell label={t('wallet.chain.fallback')}>
-              <Picker
-                ariaLabel={t('wallet.chain.fallback')}
-                value={f.fallbackMethodId ?? ''}
-                onChange={(id) => up({ fallbackMethodId: id || undefined })}
-                options={[
-                  { value: '', label: t('wallet.sheet.none') },
-                  ...targets.map((x) => ({ value: x.id, label: x.name, hint: x.last4 ?? x.currency, icon: <MethodMark m={x} size={20} /> })),
-                ]}
-              />
+        {showMoreGroup ? (
+          <Group title={t('editor.more.title')}>
+            {!balanceKind && canFallback && Boolean(f.fallbackMethodId) && (
+              <Cell label={t('wallet.chain.fallback')}>
+                <Picker
+                  ariaLabel={t('wallet.chain.fallback')}
+                  value={f.fallbackMethodId ?? ''}
+                  onChange={(id) => up({ fallbackMethodId: id || undefined })}
+                  options={[
+                    { value: '', label: t('wallet.sheet.none') },
+                    ...targets.map((x) => ({ value: x.id, label: x.name, hint: x.last4 ?? x.currency, icon: <MethodMark m={x} size={20} /> })),
+                  ]}
+                />
+              </Cell>
+            )}
+            <Cell label={t('wallet.chain.fee')}>
+              <Toggle checked={!!f.fee} label={t('wallet.chain.fee')} onChange={(v) => up({ fee: v ? {} : undefined })} />
             </Cell>
+            {f.fee && (
+              <>
+                <Cell label={t('wallet.chain.percent')}>
+                  <span className="contact-field">
+                    <NumInput className="num" value={f.fee.percent} onValue={(percent) => patchFee({ percent })} placeholder="0" />%
+                  </span>
+                </Cell>
+                <Cell label={t('wallet.chain.fixed')}>
+                  <span className="contact-field">
+                    <NumInput className="num" ccy={f.fee.currency ?? f.currency} value={f.fee.fixed} onValue={(fixed) => patchFee({ fixed })} placeholder="0" />
+                    <CurrencySelect value={f.fee.currency ?? f.currency} onChange={(currency) => patchFee({ currency })} />
+                  </span>
+                </Cell>
+                <Cell label={t('wallet.chain.foreign')}>
+                  <Toggle checked={!!f.fee.foreignOnly} label={t('wallet.chain.foreign')} onChange={(foreignOnly) => patchFee({ foreignOnly })} />
+                </Cell>
+              </>
+            )}
+            {pointsAllowed && (
+              <>
+                <Cell label={t('wallet.chain.points')}>
+                  <Toggle checked={!!f.points} label={t('wallet.chain.points')} onChange={(v) => up({ points: v ? { unit: '', rate: 1 } : undefined })} />
+                </Cell>
+                {f.points && (
+                  <>
+                    <Cell label={t('wallet.chain.unit')}>
+                      <input maxLength={16} value={f.points.unit} onChange={(e) => up({ points: { ...f.points!, unit: val(e) } })} />
+                    </Cell>
+                    <Cell label={'1 ' + f.currency + ' ='}>
+                      <span className="contact-field">
+                        <NumInput className="num" value={f.points.rate || undefined} onValue={(rate) => up({ points: { ...f.points!, rate: rate ?? 0 } })} />
+                        {f.points.unit}
+                      </span>
+                    </Cell>
+                  </>
+                )}
+              </>
+            )}
+          </Group>
+        ) : (
+          <Group>
+            <button type="button" className="cell topup-more" aria-expanded={false} onClick={() => setMoreOpen(true)}>
+              <span className="cell-l">{t('editor.more.title')}</span>
+              <span className="cell-r muted">
+                <Icon name="down" />
+              </span>
+            </button>
           </Group>
         )}
-        <Group title={t('wallet.chain.fee')}>
-          <Cell label={t('wallet.chain.fee')}>
-            <Toggle checked={!!f.fee} label={t('wallet.chain.fee')} onChange={(v) => up({ fee: v ? {} : undefined })} />
-          </Cell>
-          {f.fee && (
-            <>
-              <Cell label={t('wallet.chain.percent')}>
-                <span className="contact-field">
-                  <NumInput className="num" value={f.fee.percent} onValue={(percent) => patchFee({ percent })} placeholder="0" />%
-                </span>
-              </Cell>
-              <Cell label={t('wallet.chain.fixed')}>
-                <span className="contact-field">
-                  <NumInput className="num" ccy={f.fee.currency ?? f.currency} value={f.fee.fixed} onValue={(fixed) => patchFee({ fixed })} placeholder="0" />
-                  <CurrencySelect value={f.fee.currency ?? f.currency} onChange={(currency) => patchFee({ currency })} />
-                </span>
-              </Cell>
-              <Cell label={t('wallet.chain.foreign')}>
-                <Toggle checked={!!f.fee.foreignOnly} label={t('wallet.chain.foreign')} onChange={(foreignOnly) => patchFee({ foreignOnly })} />
-              </Cell>
-            </>
-          )}
-        </Group>
-        <Group title={t('wallet.chain.points')}>
-          <Cell label={t('wallet.chain.points')}>
-            <Toggle checked={!!f.points} label={t('wallet.chain.points')} onChange={(v) => up({ points: v ? { unit: '', rate: 1 } : undefined })} />
-          </Cell>
-          {f.points && (
-            <>
-              <Cell label={t('wallet.chain.unit')}>
-                <input maxLength={16} value={f.points.unit} onChange={(e) => up({ points: { ...f.points!, unit: val(e) } })} />
-              </Cell>
-              <Cell label={'1 ' + f.currency + ' ='}>
-                <span className="contact-field">
-                  <NumInput className="num" value={f.points.rate || undefined} onValue={(rate) => up({ points: { ...f.points!, rate: rate ?? 0 } })} />
-                  {f.points.unit}
-                </span>
-              </Cell>
-            </>
-          )}
-        </Group>
         <Group title={t('wallet.editor.notes')}>
           <div className="cell">
             <span className="cell-r">

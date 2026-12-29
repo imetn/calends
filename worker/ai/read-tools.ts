@@ -719,7 +719,7 @@ export const get_trends: Tool = {
 export const list_payment_methods: Tool = {
   name: 'list_payment_methods',
   description:
-    'Payment methods with current fiat and points balances, fee rules, fallback switch, bound channels, indirect subscriptions, monthly drain, first shortfall and a top-up suggestion.',
+    'Payment methods with current balance (denominated in points for points wallets, with fiat valuation), fee rules, fallback switch, bound channels, indirect subscriptions, monthly drain, first shortfall and a top-up suggestion.',
   inputSchema: obj({ topup_months: { type: 'integer', default: 6 } }),
   async run(a, ctx) {
     const { st, today } = await state(ctx);
@@ -730,7 +730,7 @@ export const list_payment_methods: Tool = {
         const p = plans.find((x) => x.method.id === m.id);
         return {
           record: m,
-          top_ups: (m.topUps ?? []).map((p, index) => ({ index, ...p })),
+          top_ups: (m.topUps ?? []).map((tp, index) => ({ index, ...(m.points ? { points: fin(toPoints(tp.amount, m.points)) } : {}), ...tp })),
           id: m.id,
           name: m.name,
           kind: m.kind,
@@ -757,6 +757,7 @@ export const list_payment_methods: Tool = {
                 ...partialOut(r.partial.monthlyDrain),
                 totals: { current: partialOut(r.partial.current), monthly_drain: partialOut(r.partial.monthlyDrain), topup: partialOut(r.partial.topUp12m) },
                 monthly_drain: fin(r.monthlyDrain),
+                ...(m.points ? { points_monthly_drain: fin(toPoints(r.monthlyDrain, m.points)) } : {}),
                 // 余额估算或月耗用到了折算不了的扣款：数字为 null，不当成 0
                 incomplete: !Number.isFinite(r.current) || !Number.isFinite(r.monthlyDrain) || ('incomplete' in r && !!r.incomplete),
                 fallback_switch: r.fallbackSwitch
@@ -776,7 +777,13 @@ export const list_payment_methods: Tool = {
             : null,
           topup:
             p && (p.need > 0 || !Number.isFinite(p.need))
-              ? { ...partialOut(p.partial.need), need: fin(p.need), min_need: fin(p.minNeed), deadline: p.deadline ?? null }
+              ? {
+                  ...partialOut(p.partial.need),
+                  need: fin(p.need),
+                  min_need: fin(p.minNeed),
+                  ...(m.points ? { points_need: fin(toPoints(p.need, m.points)), points_min_need: fin(toPoints(p.minNeed, m.points)) } : {}),
+                  deadline: p.deadline ?? null,
+                }
               : null,
         };
       }),

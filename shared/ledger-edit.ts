@@ -3,13 +3,26 @@ import { CURRENCY_CODE, newShapeError } from './billing.ts';
 // Ledger references and non-secret settings. Pure functions; no storage or platform APIs.
 import { categoryList, cleanCategories, renameInSubs, type Category } from './categories.ts';
 import { mergePeople, refsFor, syncPerson } from './people.ts';
-import { channelsOf, DEFAULT_SETTINGS, type AppState, type Payment, type PaymentMethod, type Person, type Settings, type Subscription } from './types.ts';
+import {
+  channelsOf,
+  DEFAULT_SETTINGS,
+  type AppState,
+  type MethodKind,
+  type Payment,
+  type PaymentMethod,
+  type Person,
+  type Settings,
+  type Subscription,
+} from './types.ts';
 import { PREF_KEYS, mergePrefs } from './prefs.ts';
 import { isLocale, t } from './i18n.ts';
 import { clearable, objectSchema, textSchema, daySchema, nullable } from './tool-schema.ts';
 import { PUBLIC_TITLE_MAX, validPublicAvatar, validPublicPage } from './public-layout.ts';
 
 const START_PAGE_PATHS = ['overview', 'list', 'calendar', 'report', 'wallet', 'family', 'behalf', 'assistant', 'connect'];
+
+/** 只有商家余额、礼品卡与其他类型可启用虚拟点数计价；银行卡、商店账户、支付宝/微信、话费等不提供虚拟点数。 */
+export const POINTS_KINDS: readonly MethodKind[] = ['prepaid', 'giftcard', 'other'];
 
 export const METHOD_FIELDS = objectSchema({
   name: textSchema,
@@ -27,7 +40,11 @@ export const METHOD_FIELDS = objectSchema({
       foreignOnly: { type: 'boolean' },
     }),
   ),
-  points: nullable(objectSchema({ unit: textSchema, rate: { type: 'number', minimum: 0 } }, ['unit', 'rate'])),
+  points: nullable({
+    ...objectSchema({ unit: textSchema, rate: { type: 'number', minimum: 0 } }, ['unit', 'rate']),
+    description:
+      'Optional single-balance virtual points denomination ({unit, rate}, units per wallet currency). Allowed only for prepaid, giftcard, or other wallets.',
+  }),
   balance: nullable({ type: 'number' }),
   balanceAsOf: nullable(daySchema),
   balanceExpires: nullable(daySchema),
