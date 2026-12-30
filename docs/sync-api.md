@@ -1,6 +1,6 @@
 # App sync API (v1)
 
-[Architecture](../ARCHITECTURE.md) · [Self-hosting](self-hosting.md)
+[Architecture](../ARCHITECTURE.md) | [Self-hosting](self-hosting.md)
 
 Native apps keep a full local copy of the ledger and sync it with the server through two endpoints. The web app does not use them, and they change nothing about existing routes. Implementation: [worker/sync.ts](../worker/sync.ts) (request flow), [worker/sync-ops.ts](../worker/sync-ops.ts) (operations), [worker/sync-store.ts](../worker/sync-store.ts) (in-memory snapshot) and [shared/sync-check.ts](../shared/sync-check.ts) (shared constants). Schema: migrations `0009_sync.sql`, `0010_sync_tokens.sql` and `0013_sync_mode.sql`, which only add tables; the change-tracking triggers are installed at runtime by [worker/sync-mode.ts](../worker/sync-mode.ts) when sync is enabled (see [Dormant until enabled](#dormant-until-enabled)).
 

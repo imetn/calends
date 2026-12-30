@@ -9,11 +9,11 @@
 </p>
 
 <p align="center">
-  <a href="https://calends.date">Web Sitesi</a> ·
-  <a href="https://demo.calends.date">Canlı Demo</a> ·
-  <a href="#hızlı-başlangıç">Hızlı Başlangıç</a> ·
-  <a href="#yapay-zeka-ve-mcp">Yapay Zeka ve MCP</a> ·
-  <a href="README.md">English</a> ·
+  <a href="https://calends.date">Web Sitesi</a> |
+  <a href="https://demo.calends.date">Canlı Demo</a> |
+  <a href="#hızlı-başlangıç">Hızlı Başlangıç</a> |
+  <a href="#yapay-zeka-ve-mcp">Yapay Zeka ve MCP</a> |
+  <a href="README.md">English</a> |
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
@@ -21,7 +21,7 @@
   <img src="docs/screenshots/overview.png" alt="Calends genel görünüm" width="49%" />
   <img src="docs/screenshots/timeline.png" alt="Faturalandırma dönemleri, plan değişiklikleri ve ödeme yöntemleriyle Calends abonelik zaman çizelgesi" width="49%" />
 </p>
-<p align="center"><sub>Genel görünüm ve abonelik zaman çizelgesi · Kurgusal demo verileri</sub></p>
+<p align="center"><sub>Genel görünüm ve abonelik zaman çizelgesi — Kurgusal demo verileri</sub></p>
 
 ---
 
@@ -37,6 +37,7 @@ Ne ödediğinizi, ne zaman yenileneceğini ve kimin size borçlu olduğunu takip
 - **Bakiyeler ve ortak planlar** — ön ödemeli kredileri ve hediye kartlarını takip edin, bakiyelerin ne zaman tükeneceğini tahmin edin ve arkadaşlarınız için ödemeleri yönetin. Ortak planlarda tarihli tahsilat kuralları, üye geçersiz kılmaları, atlanan dönem tahsilatıyla dönem bazlı makbuzlar, ön ödemeler ve feragatler, gecikme takibi ve çıkış iadeleri bulunur; üye sayfası tıklamayla makbuz ayrıntılarını gösteren aylık dönem ızgarası, ön ödemeler ve feragatler sunar; kişiler ise özel avatarlara, özel renklere ve her plan için ayrı bir hesaba sahiptir.
 - **Raporlar ve takvim** — harcama eğilimleri, isteğe bağlı 3B çubuklu günlük ısı haritası, nakit ve tahakkuk, fon akışları, bölge ve kategori profilleri, ön ödemeli değer, iptal tasarrufları, abonelik kontrolleri ve paylaşılabilir yıl özeti. Aylık/yıllık takvimler ve özel bir ICS akışı içerir.
 - **Arama** — abonelik listesinde, komut paletinde ve seçicilerde Çince adları tam pinyin, baş harfler veya karma hecelerle bulun.
+- **Dahil edilen ayrıcalıklar ve yeniden satış gelirleri** — abonelik dışı ayrıcalıkları (kotalar, API kredileri, kuponlar) takip edin, bunları bağlantılı veya promosyon-tam fiyatlı aboneliklere dönüştürün ve gerçek net maliyeti veya net kazancı görmek için yeniden satış nakdini kaydedin.
 - **Yenileme hatırlatıcıları** — e-posta, Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan ve özel webhook'lar.
 - **Yapay zeka erişimi** — izin kapsamı sınırlandırılmış token'lar ve yazma işlemleri için önizlemelerle, MCP uyumlu bir asistandan defterinizi sorgulayın ve güncelleyin.
 - **Dosyalar** — faturaları, makbuzları ve sözleşmeleri aboneliklerle birlikte saklayın, ödemelere veya sözleşme sürelerine bağlayın, görselleri ve PDF'leri önizleyin ve dosya içerikleriyle tam yedek dışa aktarın.

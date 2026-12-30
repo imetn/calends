@@ -9,11 +9,11 @@
 </p>
 
 <p align="center">
-  <a href="https://calends.date">Website</a> ·
-  <a href="https://demo.calends.date">Live demo</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#ai--mcp">AI &amp; MCP</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="https://calends.date">Website</a> |
+  <a href="https://demo.calends.date">Live demo</a> |
+  <a href="#quick-start">Quick start</a> |
+  <a href="#ai--mcp">AI &amp; MCP</a> |
+  <a href="README.zh-CN.md">简体中文</a> |
   <a href="README.tr.md">Türkçe</a>
 </p>
 
@@ -21,7 +21,7 @@
   <img src="docs/screenshots/overview.png" alt="Calends overview" width="49%" />
   <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" width="49%" />
 </p>
-<p align="center"><sub>Overview and subscription timeline · Fictional demo data</sub></p>
+<p align="center"><sub>Overview and subscription timeline — Fictional demo data</sub></p>
 
 ---
 

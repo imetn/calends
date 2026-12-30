@@ -2,18 +2,18 @@
   <img src="app/public/icons/logo.svg" width="96" height="96" alt="Calends" />
 </p>
 
-<h1 align="center">Calends · 订阅账本</h1>
+<h1 align="center">Calends 订阅账本</h1>
 
 <p align="center">
   在自己的服务器上记录订阅扣款、合租收款与预付余额。
 </p>
 
 <p align="center">
-  <a href="https://calends.date">官网</a> ·
-  <a href="https://demo.calends.date">在线演示</a> ·
-  <a href="#快速开始">快速开始</a> ·
-  <a href="#ai-与-mcp">AI 与 MCP</a> ·
-  <a href="README.md">English</a> ·
+  <a href="https://calends.date">官网</a> |
+  <a href="https://demo.calends.date">在线演示</a> |
+  <a href="#快速开始">快速开始</a> |
+  <a href="#ai-与-mcp">AI 与 MCP</a> |
+  <a href="README.md">English</a> |
   <a href="README.tr.md">Türkçe</a>
 </p>
 
@@ -21,7 +21,7 @@
   <img src="docs/screenshots/overview.zh-CN.png" alt="Calends 概览" width="49%" />
   <img src="docs/screenshots/timeline.zh-CN.png" alt="Calends 订阅时间轴：计费时段、套餐变更与支付方式" width="49%" />
 </p>
-<p align="center"><sub>概览与订阅时间轴 · 虚构演示数据</sub></p>
+<p align="center"><sub>概览与订阅时间轴 — 虚构演示数据</sub></p>
 
 ---
 
