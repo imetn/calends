@@ -605,6 +605,16 @@ test('AI skill card text keeps a real flex basis so its actions wrap below on ph
   assert.match(rule('.ai-skill-badge'), /white-space:\s*nowrap/);
 });
 
+test('payment picker check styles stay off the account mark, so logo-less marks remain centred and light', () => {
+  const rules = cssRules(allCss);
+  // 后代选择器会把 margin-left: auto 和文字色也套到 .mmark 里的钱包图标上
+  assert.equal(
+    rules.some(([s]) => s === '.mp-opt .i'),
+    false,
+  );
+  assert.match(rules.find(([s]) => s === '.mp-opt > .i')?.[1] ?? '', /margin-left:\s*auto/);
+});
+
 test('subscription card keeps price and approx inline on desktop, stacked on mobile, with footer dedicated to date', () => {
   const [, , listSrc] = sources.find(([file]) => file === 'views/List.tsx');
   assert.match(
