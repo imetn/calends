@@ -20,16 +20,12 @@
   <a href="#yapay-zeka-ve-mcp">Yapay Zeka ve MCP</a>
 </p>
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/overview.png" alt="Calends genel görünüm" />
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/timeline.png" alt="Faturalandırma dönemleri, plan değişiklikleri ve ödeme yöntemleriyle Calends abonelik zaman çizelgesi" />
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="Calends genel görünüm" width="100%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/timeline.png" alt="Faturalandırma dönemleri, plan değişiklikleri ve ödeme yöntemleriyle Calends abonelik zaman çizelgesi" width="100%" />
+</p>
 <p align="center"><sub>Genel görünüm ve abonelik zaman çizelgesi — Kurgusal demo verileri</sub></p>
 
 ---
@@ -40,20 +36,20 @@ Ne ödediğinizi, ne zaman yenileneceğini ve kimin size borçlu olduğunu takip
 
 - **Esnek faturalandırma** — aylık, yıllık, özel döngüler ve ömür boyu satın alımlar; faturalandırmadan bağımsız isteğe bağlı sözleşme süreleri ve yenileme bildirimleri, deneme süreleri, giriş fiyatları, bonus dönemler, duraklatmalar, faturalı ödemeler, ayrı fatura/ödeme takibi, peşin tahsilat ve iptal son tarihleri.
 - **Kullanım sayaçları** — dönem bazlı kullanımı veya kümülatif okumaları herhangi bir birimde takip edin; abonelikler arası paylaşılan sayaçlar, kullanım metrikleri, hizalanmış grafikler ve ödeme kayıtlarında kullanım bilgisi.
-- **Faturalandırma geçmişi** — fiyat, plan ve bölge değişikliklerini, boşlukları ve çakışan abonelikleri saklayın; yükseltmeler eski planın kullanılmayan kısmını kredi olarak düşebilir. Toplam harcamayı, gerçek aylık maliyeti ve her bir ödemeyi görün.
+- **Faturalandırma geçmişi** — fiyat, plan ve bölge değişikliklerini, boşlukları ve çakışan abonelikleri saklayın; güncel fiyat ile planlanan fiyat değişikliklerini netçe ayırın ve bağlı paket aboneliklerini izleyin; yükseltmeler eski planın kullanılmayan kısmını kredi olarak düşebilir. Toplam harcamayı, gerçek aylık maliyeti ve her bir ödemeyi görün.
 - **Devirler ve bölünmüş ödemeler** — ikinci el devralmaları ve yeniden satışları net maliyete dahil edin, bir ödemeyi birden fazla ödeme yöntemine bölün.
 - **Çoklu para birimi** — geçmiş ödemeler için tarihsel döviz kurları, tahminler için güncel kurlar ve seçtiğiniz görüntüleme para birimi.
-- **Bakiyeler ve ortak planlar** — ön ödemeli kredileri ve hediye kartlarını takip edin, bakiyelerin ne zaman tükeneceğini tahmin edin ve arkadaşlarınız için ödemeleri yönetin. Ortak planlarda tarihli tahsilat kuralları, üye geçersiz kılmaları, atlanan dönem tahsilatıyla dönem bazlı makbuzlar, ön ödemeler ve feragatler, gecikme takibi ve çıkış iadeleri bulunur; üye sayfası tıklamayla makbuz ayrıntılarını gösteren aylık dönem ızgarası, ön ödemeler ve feragatler sunar; kişiler ise özel avatarlara, özel renklere ve her plan için ayrı bir hesaba sahiptir.
+- **Bakiyeler ve ortak planlar** — ön ödemeli kredileri, hediye kartlarını, ön ödemeli kartları, puan cüzdanlarını ve telefon kredilerini takip edin, bakiyelerin ne zaman tükeneceğini tahmin edin, tükenen bakiyeleri tek adımlı yedek karta yönlendirin, yabancı para işlem ücretlerini tahmin edin ve arkadaşlarınız için ödemeleri yönetin. Ortak planlarda tarihli tahsilat kuralları, üye geçersiz kılmaları, atlanan dönem tahsilatıyla dönem bazlı makbuzlar, ön ödemeler ve feragatler, gecikme takibi ve çıkış iadeleri bulunur; üye sayfası tıklamayla makbuz ayrıntılarını gösteren aylık dönem ızgarası, ön ödemeler ve feragatler sunar; kişiler ise özel avatarlara, özel renklere ve her plan için ayrı bir hesaba sahiptir.
 - **Raporlar ve takvim** — harcama eğilimleri, isteğe bağlı 3B çubuklu günlük ısı haritası, nakit ve tahakkuk, fon akışları, bölge ve kategori profilleri, ön ödemeli değer, iptal tasarrufları, abonelik kontrolleri ve paylaşılabilir yıl özeti. Aylık/yıllık takvimler ve özel bir ICS akışı içerir.
 - **Arama** — abonelik listesinde, komut paletinde ve seçicilerde Çince adları tam pinyin, baş harfler veya karma hecelerle bulun.
 - **Dahil edilen ayrıcalıklar ve yeniden satış gelirleri** — abonelik dışı ayrıcalıkları (kotalar, API kredileri, kuponlar) takip edin, bunları bağlantılı veya promosyon-tam fiyatlı aboneliklere dönüştürün ve gerçek net maliyeti veya net kazancı görmek için yeniden satış nakdini kaydedin.
-- **Yenileme hatırlatıcıları** — e-posta, Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan ve özel webhook'lar.
-- **Yapay zeka erişimi** — izin kapsamı sınırlandırılmış token'lar ve yazma işlemleri için önizlemelerle, MCP uyumlu bir asistandan defterinizi sorgulayın ve güncelleyin.
+- **Yenileme hatırlatıcıları** — e-posta (Docker/Node üzerinde satır içi simgelerle yerel SMTP dahil), Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan ve özel webhook'lar.
+- **Yapay zekâ asistanı ve MCP** — tekli ve toplu onay kartları, zengin kart önizlemeleri ve eklenti eylemleri sunan çok oturumlu yerleşik asistan; ayrıca OAuth 2.1, izin kapsamı sınırlandırılmış token'lar, MCP Apps, Skills ve `dry_run` yazma önizlemeleri sunan durumsuz bir MCP uç noktası.
 - **Dosyalar** — faturaları, makbuzları ve sözleşmeleri aboneliklerle birlikte saklayın, ödemelere veya sözleşme sürelerine bağlayın, görselleri ve PDF'leri önizleyin ve dosya içerikleriyle tam yedek dışa aktarın.
 - **Harici defterleri içe aktarma** — tarayıcınızda Wallos ve diğer hizmetlerden CSV dosyalarını, ZIP yedeklerini ve veritabanlarını önizleyin ve içe aktarın.
 - **Herkese açık sayfa düzenleyicisi** — salt okunur herkese açık sayfanızın başlığını özelleştirin ve ızgara tuval üzerinde bileşenleri (widget) düzenleyin.
 - **Otomatik şifreli yedeklemeler** — parola tabanlı şifreleme, dönen saklama süresi ve bir defteri geri yüklemeden veya değiştirmeden önce güvenlik yedeği ile S3 uyumlu depolamaya veya WebDAV'a yedekleyin.
-- **Depolama ve erişim** — parola ve geçiş anahtarı (passkey) ile oturum açma, uzaktan cihaz oturumu kapatma, sunucu tarafı maskeleme ile isteğe bağlı herkese açık paylaşım, JSON yedekleme/geri yükleme ve CSV içe/dışa aktarma. Avustralya İngilizcesi bölgesel biçimlendirmesiyle birlikte 14 dilde kullanılabilir.
+- **Depolama, eşitleme ve güncellemeler** — parola ve geçiş anahtarı (passkey) ile oturum açma, uzaktan cihaz oturumu kapatma, Cihaz bağlantıları üzerinden Calends mobil uygulamalarıyla kendi sunucunuzda QR / eşleştirme koduyla doğrudan eşitleme (gerçek zamanlı push, yalnızca eşitlemeye özel belirteçler), sunucu tarafı maskeleme ile isteğe bağlı herkese açık paylaşım, JSON yedekleme/geri yükleme, CSV içe/dışa aktarma ve Cloudflare Workers, Docker ve systemd için imzalı uygulama içi tek tıkla güncelleme, otomatik güncelleme ve tek tıkla geri alma. Avustralya İngilizcesi bölgesel biçimlendirmesiyle birlikte 14 dilde kullanılabilir.
 
 ## Hızlı başlangıç
 
@@ -85,11 +81,23 @@ Calends `127.0.0.1:8787` adresinde başlar; kendi ters vekil sunucunuzu (reverse
 
 Yükseltmeler, HTTPS, yapılandırma ve diğer seçenekler için [kendi sunucunuzda barındırma kılavuzuna](docs/self-hosting.md) bakın.
 
+### Bırakın yapay zekâ sizin için kursun
+
+Bu istemi komut çalıştırabilen bir yapay zekâ kodlama asistanına (Claude Code veya Codex gibi) kopyalayın:
+
+```text
+Benim için kendi sunucumda barındırabileceğim bir abonelik defteri olan Calends'i (https://github.com/imetn/calends) kur:
+1. Önce Cloudflare Workers mı yoksa Docker mı istediğimi sor, ardından README.tr.md ve docs/self-hosting.md dosyalarını okuyarak kurulumu tamamla.
+2. Bana URL'yi ve kurulum belirtecini nasıl alacağımı söyle, parolamı tarayıcıda belirlememi bekle; benden parolamı veya belirtecimi sohbete yapıştırmamı asla isteme.
+3. Yapay zekâ erişimi sayfasında (/connect) MCP bağlantısını (OAuth 2.1 veya okuma/yazma belirteci) kurmamda bana rehberlik et.
+4. E-postadan abonelik aktarmamı istersem tüm makbuz ve yenileme bildirimlerini (ad, fiyat, para birimi, döngü, başlangıç tarihi, ödeme yöntemi) topla ve eklemeden önce her birini onay için dry_run ile önizle.
+```
+
 ## Yapay zeka ve MCP
 
 “Haftaya ne yenileniyor?”, “Bu yıl ne kadar harcadım?” veya “Netflix bugünden itibaren $17.99 oldu.” diye sorun. Calends, Streamable HTTP kullanarak `/mcp` uç noktasında durumsuz (stateless) bir [MCP](https://modelcontextprotocol.io) üzerinden 43 araç sunar.
 
-**Yapay zekâ erişimi** sayfasında (`/connect`) salt okunur veya okuma/yazma belirteci oluşturun, ardından istemcinizi bağlayın. Tarayıcıda `/mcp` açmak sizi bu sayfaya yönlendirir; MCP istemcileri `/mcp` uç noktasını kullanır:
+**Yapay zekâ erişimi** sayfasında (`/connect`) istemcilerinizi **OAuth 2.1** ile yetkilendirin veya salt okunur / okuma/yazma belirteci oluşturun. Tarayıcıda `/mcp` açmak sizi bu sayfaya yönlendirir; MCP istemcileri `/mcp` uç noktasını kullanır:
 
 **Claude Code**
 
@@ -104,15 +112,19 @@ export CALENDS_TOKEN='<token>'
 codex mcp add calends --url https://your-domain/mcp --bearer-token-env-var CALENDS_TOKEN
 ```
 
-Codex'i başlatan ortamda `CALENDS_TOKEN` değişkenini hazır bulundurun. Araçlar; abonelikleri, harcamaları, eğilimleri, alacakları ve içgörüleri, ayrıca fiyat, plan, durum ve ödeme değişikliklerini kapsar. Her yazma aracı `dry_run` destekler; yapay zeka erişimi Ayarlar'dan kapatılabilir.
+Codex'i başlatan ortamda `CALENDS_TOKEN` değişkenini hazır bulundurun. Araçlar; abonelikleri, harcamaları, eğilimleri, alacakları ve içgörüleri, ayrıca fiyat, plan, durum ve ödeme değişikliklerini kapsar. Her yazma aracı `dry_run` önizlemelerini destekler; yerleşik asistan ise yazma işlemlerini uygulamadan önce tekli veya toplu kartlarla her zaman onay ister; yapay zeka erişimi Ayarlar'dan kapatılabilir.
 
 Yerleşik asistan DeepSeek, OpenAI, Anthropic, Gemini ve Ollama dahil sağlayıcı ön ayarlarını, ayrıca özel OpenAI ve Anthropic uyumlu uç noktaları destekler.
+
+## Eklentiler
+
+Yerleşik eklenti pazarında temalar, çeviriler, ana uygulama tarafından yerel olarak işlenen kartlar ve takvimler, abonelik ayrıntı yuvaları, bağımsız sayfalar ve uzak kancalar için resmî ve üçüncü taraf eklentilere göz atabilirsiniz. Eklenti yazma işlemleri sürüm denetimi ve onay önerileri kullanır; tanımlanan eklenti eylemleri yerleşik asistan ve MCP üzerinden keşfedilip çalıştırılabilir. Bkz. [eklenti geliştirici kılavuzu](docs/plugins.md) ve [`@calends/plugin-sdk`](packages/plugin-sdk/README.md).
 
 ## Gizlilik
 
 Calends günde bir kez [telemetry.calends.date](https://telemetry.calends.date) adresine anonim kullanım istatistikleri gönderir: rastgele bir kurulum kimliği, uygulama sürümü, nasıl çalıştığı (Cloudflare, Docker/Node veya yükleyici), arayüz dili ve günlük uygulama açılışı, sayfa görüntüleme, asistan mesajı ve MCP araç çağrısı sayıları. Abonelik adlarını, fiyatları, ödemeleri, notları, hesap ayrıntılarını veya yazdığınız hiçbir şeyi asla göndermez. Sayımlar kendi sunucunuz tarafından gönderilir; tarayıcı yalnızca sayfa görüntülemelerini sunucuya bildirir.
 
-Bunu Ayarlar → Anonim kullanım istatistikleri altından kapatın veya dağıtırken `CALENDS_TELEMETRY=0` (ya da `DO_NOT_TRACK=1`) ayarlayın; bu ayar da seçeneği kilitli olarak kapalı tutar. Geliştirme derlemeleri asla veri göndermez.
+Bunu Ayarlar → Anonim kullanım istatistikleri altından kapatın veya dağıtırken `CALENDS_TELEMETRY=0` (ya da `DO_NOT_TRACK=1`) ayarlayın; bu ayar Ayarlar'daki ilgili bölümün tamamını gizler. Geliştirme derlemeleri asla veri göndermez.
 
 ## Katkıda bulunma
 

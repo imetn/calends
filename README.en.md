@@ -20,16 +20,12 @@
   <a href="#ai--mcp">AI &amp; MCP</a>
 </p>
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/overview.png" alt="Calends overview" />
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" />
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="Calends overview" width="100%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" width="100%" />
+</p>
 <p align="center"><sub>Overview and subscription timeline — Fictional demo data</sub></p>
 
 ---
@@ -40,20 +36,20 @@ Track what you pay, when it renews, and who owes you. Calends brings subscriptio
 
 - **Flexible billing** — monthly, yearly, custom cycles and lifetime purchases, with optional contract terms and renewal notices independent of billing, trials, intro prices, bonus periods, pauses, postpaid billing, separate bill/payment tracking, advance charging and cancellation deadlines.
 - **Usage meters** — track per-period usage or cumulative readings in any unit, with shared meters across subscriptions, usage metrics, aligned charts and usage in charge records.
-- **Billing history** — keep price, plan and region changes, gaps and overlapping subscriptions; upgrades can credit the unused part of the old plan. See total spent, actual monthly cost and every charge.
+- **Billing history** — keep price, plan and region changes, gaps and overlapping subscriptions, with clear separation of current vs. scheduled price changes and linked bundle subscriptions; upgrades can credit the unused part of the old plan. See total spent, actual monthly cost and every charge.
 - **Transfers and split payments** — count second-hand takeovers and resales in net cost, and split a charge across multiple payment methods.
 - **Multiple currencies** — historical exchange rates for past charges, current rates for forecasts, and your choice of display currency.
 - **Balances and shared plans** — track prepaid credit, gift cards, prepaid cards, points wallets and phone credit, estimate when balances run out, route exhausted channels to a single-hop fallback card, model predicted foreign transaction fees and manage payments for friends. Shared plans have dated collection rules, member overrides, per-period receipts with skipped-period collection, prepayments and waivers, overdue tracking and exit refunds; the member sheet uses a monthly period grid with receipt details on click, prepayments and waivers, while people have private avatars, custom colors and a separate account for each plan.
 - **Reports and calendar** — spending trends, a daily heatmap with optional 3D bars, cash vs. accrual, funding flows, region and category profiles, prepaid value, cancellation savings, subscription checkups and a shareable year in review. Includes month/year calendars and a private ICS feed.
 - **Search** — find Chinese names by full pinyin, initials or mixed syllables in the subscription list, command palette and pickers.
 - **Included perks and resale proceeds** — track non-subscription perks (quotas, API credits, vouchers), activate them into linked or promo-to-full-price subscriptions, and record resale cash to see real net cost or net gain.
-- **Renewal reminders** — email, Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan and custom webhooks.
-- **AI access** — query and update your ledger from an MCP-compatible assistant, with scoped tokens and previews for write operations.
+- **Renewal reminders** — email (including native SMTP with inline icons on Docker/Node), Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan and custom webhooks.
+- **AI assistant and MCP** — built-in multi-session assistant with single and batch confirmation cards, rich card previews and plugin actions, plus a stateless MCP endpoint with OAuth 2.1, scoped tokens, MCP Apps, Skills and `dry_run` write previews.
 - **Files** — keep invoices, receipts and contracts with subscriptions, link them to charges or contract terms, preview images and PDFs, and export a full backup with file content.
 - **Import external ledgers** — preview and import CSV files, ZIP backups and databases from Wallos and other services in your browser.
 - **Public page editor** — arrange widgets on a grid canvas and customize the header of your read-only public page.
 - **Automatic encrypted backups** — back up to S3-compatible storage or WebDAV with passphrase-based encryption, rolling retention and a safety backup before restoring or replacing a ledger.
-- **Storage and access** — password and passkey sign-in, remote device sign-out, optional public sharing with server-side masking, JSON backup/restore, CSV import/export and signed in-app one-click updates across Cloudflare, Docker and systemd. Available in 14 languages, with Australian English regional formatting.
+- **Storage, sync and updates** — password and passkey sign-in, remote device sign-out, QR / pairing-code sync with Calends mobile apps directly against your own server (real-time push, dedicated sync-only tokens), optional public sharing with server-side masking, JSON backup/restore, CSV import/export and signed in-app one-click updates, optional auto-updates and one-click rollback across Cloudflare Workers, Docker and systemd. Available in 14 languages, with Australian English regional formatting.
 
 ## Quick start
 
@@ -101,7 +97,7 @@ Deploy Calends (https://github.com/imetn/calends), a self-hosted subscription le
 
 Ask “What renews next week?”, “How much did I spend this year?” or “Netflix went up to $17.99 from today.” Calends provides 43 tools over a stateless [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` using Streamable HTTP.
 
-On the **AI access** page (`/connect`), create a read-only or read/write token, then connect your client. Opening `/mcp` in a browser takes you to this page; MCP clients use the `/mcp` endpoint:
+On the **AI access** page (`/connect`), authorize clients with **OAuth 2.1** or create a read-only or read/write token. Opening `/mcp` in a browser takes you to this page; MCP clients use the `/mcp` endpoint:
 
 **Claude Code**
 
@@ -116,13 +112,13 @@ export CALENDS_TOKEN='<token>'
 codex mcp add calends --url https://your-domain/mcp --bearer-token-env-var CALENDS_TOKEN
 ```
 
-Keep `CALENDS_TOKEN` available in the environment that launches Codex. Tools cover subscriptions, spending, trends, receivables and insights, plus changes to prices, plans, status and payments. Every write tool supports `dry_run`; AI access can be turned off in Settings.
+Keep `CALENDS_TOKEN` available in the environment that launches Codex. Tools cover subscriptions, spending, trends, receivables and insights, plus changes to prices, plans, status and payments. Every write tool supports `dry_run` previews, while the built-in assistant always asks for confirmation via single or batch cards before applying writes; AI access can be turned off in Settings.
 
 The built-in assistant supports provider presets including DeepSeek, OpenAI, Anthropic, Gemini and Ollama, plus custom OpenAI- and Anthropic-compatible endpoints.
 
 ## Plugins
 
-Themes, translations, cards, standalone pages and remote hooks can be added as sandboxed plugins. See the [plugin developer guide](docs/plugins.md) and [`@calends/plugin-sdk`](packages/plugin-sdk/README.md).
+Browse official and third-party plugins in the built-in marketplace for themes, translations, host-rendered native cards and calendars, subscription detail slots, standalone pages and remote hooks. Plugin writes use version checks and confirmation proposals, and declared plugin actions can be discovered and run through the built-in assistant and MCP. See the [plugin developer guide](docs/plugins.md) and [`@calends/plugin-sdk`](packages/plugin-sdk/README.md).
 
 ## Privacy
 
