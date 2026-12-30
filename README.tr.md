@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="Calends genel görünüm" width="48%" align="top" />
-  <img src="docs/screenshots/timeline.png" alt="Faturalandırma dönemleri, plan değişiklikleri ve ödeme yöntemleriyle Calends abonelik zaman çizelgesi" width="48%" align="top" />
+  <img src="docs/screenshots/overview.png" alt="Calends genel görünüm" width="50.89%" align="top" />
+  <img src="docs/screenshots/timeline.png" alt="Faturalandırma dönemleri, plan değişiklikleri ve ödeme yöntemleriyle Calends abonelik zaman çizelgesi" width="46.11%" align="top" />
 </p>
 <p align="center"><sub>Genel görünüm ve abonelik zaman çizelgesi — Kurgusal demo verileri</sub></p>
 
