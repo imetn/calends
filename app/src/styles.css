@@ -5972,7 +5972,8 @@ button.h-price-row:focus-visible {
 .mp-opt.sel {
   background: var(--fill-2);
 }
-.mp-opt .i {
+/* 只管行尾的勾；账户标志里的图标由 .mmark 居中和着色 */
+.mp-opt > .i {
   width: 16px;
   height: 16px;
   margin-left: auto;
