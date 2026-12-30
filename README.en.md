@@ -21,10 +21,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="Calends overview" width="100%" />
-</p>
-<p align="center">
-  <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" width="100%" />
+  <img src="docs/screenshots/overview.png" alt="Calends overview" width="48%" align="top" />
+  <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" width="48%" align="top" />
 </p>
 <p align="center"><sub>Overview and subscription timeline — Fictional demo data</sub></p>
 

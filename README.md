@@ -21,10 +21,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.zh-CN.png" alt="Calends 概览" width="100%" />
-</p>
-<p align="center">
-  <img src="docs/screenshots/timeline.zh-CN.png" alt="Calends 订阅时间轴：计费时段、套餐变更与支付方式" width="100%" />
+  <img src="docs/screenshots/overview.zh-CN.png" alt="Calends 概览" width="48%" align="top" />
+  <img src="docs/screenshots/timeline.zh-CN.png" alt="Calends 订阅时间轴：计费时段、套餐变更与支付方式" width="48%" align="top" />
 </p>
 <p align="center"><sub>概览与订阅时间轴 — 图中均为虚构演示数据</sub></p>
 
