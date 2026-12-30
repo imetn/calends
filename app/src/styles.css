@@ -8,7 +8,7 @@
 :root {
   --font: 'MiSans Latin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-num: 'MiSans Latin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', sans-serif;
-  --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --side-w: 260px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -60,8 +60,8 @@ a {
   text-decoration: none;
 }
 .i {
-  width: 18px;
-  height: 18px;
+  width: var(--ico-s, 18px);
+  height: var(--ico-s, 18px);
   flex-shrink: 0;
 }
 .muted {
@@ -5701,6 +5701,11 @@ button.h-price-row:focus-visible {
   height: 64%;
   object-fit: contain;
 }
+.mmark > .i {
+  max-width: 70%;
+  max-height: 70%;
+  color: var(--white-a12);
+}
 .mmark b {
   font-size: var(--fs-1);
   font-weight: 700;
@@ -5938,7 +5943,7 @@ button.h-price-row:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mp-btn .i {
+.mp-btn > .i {
   width: 14px;
   height: 14px;
   color: var(--label-3);
@@ -6795,7 +6800,7 @@ a.car-toggle {
 .facet.has-icon {
   padding-left: 7px;
 }
-.facet .i {
+.facet > .i {
   width: 13px;
   height: 13px;
   stroke-width: 2;
@@ -6819,7 +6824,7 @@ a.car-toggle {
 .facet.on::before {
   background: var(--ink);
 }
-.facet.on .i,
+.facet.on > .i,
 .facet.on .n {
   color: inherit;
   opacity: 0.7;
@@ -8321,7 +8326,7 @@ button.ld-row:hover:not(:disabled):not(.ld-th) {
   place-items: center;
   flex-shrink: 0;
 }
-.pk-ico .i {
+.pk-ico > .i {
   width: 16px;
   height: 16px;
   color: var(--label-2);

@@ -60,7 +60,7 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com|icons\.duckduckgo\.com/.test(url.host)) {
+  if (url.origin === location.origin || url.host === 'icons.duckduckgo.com') {
     e.respondWith(
       match(SHELL, req).then((hit) => hit && !isPage(hit) ? hit : fetch(req).then((res) => {
         if (res.type === 'opaque' || (res.ok && !isPage(res))) {

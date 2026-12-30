@@ -102,7 +102,7 @@ export function KubaiIcon({ iconKey, size, strokeWidth = 1.8, active = false, pu
       height={size}
       aria-hidden={ariaHidden}
       className={className}
-      style={style}
+      style={size != null ? ({ '--ico-s': `${size}px`, ...style } as CSSProperties) : style}
       dangerouslySetInnerHTML={{ __html: inner }}
     />
   );

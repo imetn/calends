@@ -48,7 +48,7 @@ const D: Record<keyof typeof L, string> = {
   ok: '#4ade80',
 };
 
-const FONT = "'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',Roboto,Helvetica,Arial,sans-serif";
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',Roboto,Helvetica,Arial,sans-serif";
 /** 按钮底色：深浅两种模式下都用品牌蓝，白字对比度足够 */
 const BUTTON = '#3e63dd';
 
@@ -482,7 +482,6 @@ ${esc(t('notify.email.footer'))} ${esc(t('notify.email.off'))}<br>
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
 <title>${esc(d.subject)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>${STYLE}</style>
 </head>
 <body class="bg-page" style="margin:0;padding:0;background:${L.page};font-family:${FONT};-webkit-font-smoothing:antialiased">

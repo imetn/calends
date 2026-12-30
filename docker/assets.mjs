@@ -26,6 +26,14 @@ const TYPES = {
   '.xml': 'application/xml; charset=utf-8',
 };
 
+const STATIC_ASSET_DIRS = /^\/(ai|banks|brands|channels|flags|fonts|icons|mail|networks)\//;
+
+function cacheControl(pathname, hit) {
+  if (hit && pathname.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
+  if (hit && STATIC_ASSET_DIRS.test(pathname)) return 'public, max-age=86400, stale-while-revalidate=604800';
+  return 'public, max-age=0, must-revalidate';
+}
+
 export function createAssets(dir) {
   const files = new Map();
   for (const name of readdirSync(dir, { recursive: true })) {
@@ -47,8 +55,8 @@ export function createAssets(dir) {
       const entry = hit ?? index;
       const headers = {
         'content-type': hit ? (TYPES[extname(pathname).toLowerCase()] ?? 'application/octet-stream') : TYPES['.html'],
-        // /assets/ 下的文件名带内容哈希，内容变了地址就变；其余文件每次回源校验
-        'cache-control': hit && pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate',
+        // /assets/ 下的文件名带内容哈希；静态图标和字体缓存 1 天；其余文件与 SPA 回退每次回源校验
+        'cache-control': cacheControl(pathname, hit),
         etag: entry.etag,
       };
       if (req.headers.get('if-none-match') === entry.etag) return new Response(null, { status: 304, headers });

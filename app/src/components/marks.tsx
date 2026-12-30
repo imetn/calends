@@ -196,7 +196,7 @@ export function MethodMark({ m, size = 36, proxied, flag = true }: { m: PaymentM
 /** 标记底色：白色 logo 放在卡面色上，彩色 logo 放在白底上 */
 export function markBg(m: PaymentMethod, logo: string | undefined, onColor: boolean | undefined): string {
   if (onColor) return KIND_BG[m.kind] ?? KIND_BG.other;
-  if (logo) return m.color && m.logo ? paletteColor(m.color) : 'var(--white-a12)';
+  if (logo) return m.logo && m.kind !== 'phone' ? paletteColor(m.color, KIND_BG[m.kind] || KIND_BG.other) : 'var(--white-a12)';
   return paletteColor(m.color, KIND_BG[m.kind] || KIND_BG.other);
 }
 

@@ -2846,3 +2846,74 @@ test('dark share cards keep translucent dark metric tiles, dark-theme surfaces, 
   const [, , subShareSrc] = sources.find(([f]) => f === 'views/SubShare.tsx');
   assert.match(subShareSrc, /m\.status === 'upcoming'\s*\?\s*'—'\s*:\s*m\.active < 1\s*\?\s*t\('detail\.kpi\.startedToday'\)/);
 });
+
+test('icons, payment marks, custom white wordmark background, and short-viewport sheet popover placement', () => {
+  const styles = readFileSync(new URL('styles.css', root), 'utf8');
+  assert.match(styles, /\.i\s*\{\s*width:\s*var\(--ico-s,\s*18px\);\s*height:\s*var\(--ico-s,\s*18px\);/);
+  assert.match(styles, /\.mmark\s*>\s*\.i\s*\{[^}]*max-width:\s*70%;[^}]*max-height:\s*70%;[^}]*color:\s*var\(--white-a12\);/);
+  for (const sel of ['.mp-btn > .i', '.facet > .i', '.facet.on > .i,', '.pk-ico > .i']) {
+    assert.ok(styles.includes(sel), sel);
+  }
+  const [, kubaiAst, kubaiSrc] = sources.find(([f]) => f === 'components/KubaiIcon.tsx');
+  const kubaiCompiled = transformSync('KubaiIcon.tsx', kubaiSrc.slice(...functionRange(kubaiAst, 'KubaiIcon')), {
+    lang: 'tsx',
+    jsx: { runtime: 'classic' },
+    reactCompiler: false,
+  });
+  const KubaiFn = new Function(
+    'React',
+    'useEffect',
+    'useId',
+    'useRef',
+    'attachIconMotion',
+    'renderKubaiLineInner',
+    'KUBAI_LINE',
+    'TRIGGER_SELECTOR',
+    `${kubaiCompiled.code}; return KubaiIcon;`,
+  )(
+    React,
+    React.useEffect,
+    React.useId,
+    React.useRef,
+    () => ({ hover() {}, playOnce() {}, destroy() {} }),
+    () => '',
+    {},
+    'button',
+  );
+  assert.match(renderToStaticMarkup(React.createElement(KubaiFn, { iconKey: 'upload', size: 28, className: 'i' })), /--ico-s:28px/);
+  const [, marksAst, marksSrc] = sources.find(([f]) => f === 'components/marks.tsx');
+  const markBgCompiled = transformSync('marks.tsx', marksSrc.slice(...functionRange(marksAst, 'markBg')), {
+    lang: 'tsx',
+    jsx: { runtime: 'classic' },
+    reactCompiler: false,
+  });
+  const markBg = new Function('KIND_BG', 'paletteColor', `${markBgCompiled.code}; return markBg;`)(
+    { credit: 'bg-credit', phone: 'bg-phone', other: 'bg-other' },
+    (color, fallback) => color || fallback,
+  );
+  assert.equal(markBg({ kind: 'credit', logo: 'data:image/svg+xml,...' }, 'data:image/svg+xml,...', false), 'bg-credit');
+  assert.equal(markBg({ kind: 'credit' }, '/banks/cmb.svg', false), 'var(--white-a12)');
+  assert.equal(markBg({ kind: 'phone', logo: 'data:image/svg+xml,...' }, 'data:image/svg+xml,...', false), 'var(--white-a12)');
+  const [, popAst, popSrc] = sources.find(([f]) => f === 'components/Pop.tsx');
+  const fitCompiled = transformSync('Pop.tsx', popSrc.slice(...functionRange(popAst, 'fitBelowSheetHead')), {
+    lang: 'tsx',
+    jsx: { runtime: 'classic' },
+    reactCompiler: false,
+  });
+  const fitBelowSheetHead = new Function('OFFSET', 'PADDING', `${fitCompiled.code}; return fitBelowSheetHead;`)(6, 8);
+  const origWin = globalThis.window;
+  globalThis.window = { innerWidth: 1120, innerHeight: 390 };
+  try {
+    const fakeHead = { getBoundingClientRect: () => ({ bottom: 80 }) };
+    const fakeDlg = { querySelector: (s) => (s === '.sheet-head' ? fakeHead : null) };
+    const fakeTrigger = {
+      closest: (s) => (s === '.sheet-dlg' ? fakeDlg : null),
+      getBoundingClientRect: () => ({ top: 240, bottom: 272, right: 780 }),
+    };
+    const fit = fitBelowSheetHead(fakeTrigger, 420);
+    assert.equal(fit.placement, 'right bottom');
+    assert.equal(fit.maxHeight, 374);
+  } finally {
+    globalThis.window = origWin;
+  }
+});

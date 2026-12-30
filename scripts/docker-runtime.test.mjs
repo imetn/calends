@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { createAssets } from '../docker/assets.mjs';
 import { openD1 } from '../docker/d1.mjs';
 import { clientIp, proxyTrust } from '../docker/client-ip.mjs';
 import { createFront, maxBodyFor } from '../docker/front.mjs';
@@ -1005,4 +1006,23 @@ test('运行时（Docker supervisor 模式）：直接持久化自动更新策�
   } finally {
     await stop(run);
   }
+});
+
+test('静态资源缓存策略：/assets immutable、图标字体缓存 1 天、SPA 回退回源校验', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'calends-assets-cache-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'assets'), { recursive: true });
+  mkdirSync(join(dir, 'fonts'), { recursive: true });
+  mkdirSync(join(dir, 'banks'), { recursive: true });
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Calends</title>');
+  writeFileSync(join(dir, 'assets', 'app-abc123.js'), 'console.log(1);');
+  writeFileSync(join(dir, 'fonts', 'misans-latin.css'), '@font-face{}');
+  writeFileSync(join(dir, 'banks', 'cmb.svg'), '<svg/>');
+  const assets = createAssets(dir);
+  const cc = async (path) => (await assets.fetch(new Request(`http://127.0.0.1${path}`))).headers.get('cache-control');
+  assert.equal(await cc('/assets/app-abc123.js'), 'public, max-age=31536000, immutable');
+  assert.equal(await cc('/fonts/misans-latin.css'), 'public, max-age=86400, stale-while-revalidate=604800');
+  assert.equal(await cc('/banks/cmb.svg'), 'public, max-age=86400, stale-while-revalidate=604800');
+  assert.equal(await cc('/fonts/missing.woff2'), 'public, max-age=0, must-revalidate');
+  assert.equal(await cc('/settings'), 'public, max-age=0, must-revalidate');
 });

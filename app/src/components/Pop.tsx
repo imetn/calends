@@ -41,6 +41,12 @@ export function fitBelowSheetHead(trigger: HTMLElement | null, max: number) {
   const viewport = window.visualViewport?.height ?? window.innerHeight;
   const below = viewport - rect.bottom - OFFSET - PADDING;
   const above = rect.top - top - OFFSET - PADDING;
+  const dlg = trigger.closest('.sheet-dlg');
+  const vw = window.visualViewport?.width ?? window.innerWidth;
+  const minRoom = Math.min(max, 260);
+  if (dlg && below < minRoom && above < minRoom && vw - rect.right - OFFSET - PADDING >= 280) {
+    return { placement: 'right bottom' as const, maxHeight: Math.min(max, viewport - PADDING * 2) };
+  }
   return below >= max || below >= above
     ? { placement: 'bottom end' as const, maxHeight: Math.min(max, below) }
     : { placement: 'top end' as const, maxHeight: Math.min(max, above) };
