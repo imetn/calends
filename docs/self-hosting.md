@@ -1,8 +1,8 @@
 # Self-hosting Calends
 
-[← README](../README.md) | [简体中文](self-hosting.zh-CN.md)
+[← README](../README.en.md) | [简体中文](self-hosting.zh-CN.md)
 
-Start with the [Cloudflare or Docker quick start](../README.md#quick-start). This guide covers configuration and deployment options beyond the first launch.
+Start with the [Cloudflare or Docker quick start](../README.en.md#quick-start). This guide covers configuration and deployment options beyond the first launch.
 
 Open Calends at `/` and sign in at `/login`. After signing in, `/` redirects to your configured start page, defaulting to `/overview`. Public sharing is optional: enable it in Settings to make the read-only page available at `/public`. See [routes and login redirects](../ARCHITECTURE.md#web-requests-and-state) for details. Add a passkey after setup in **Settings → Security**.
 
@@ -33,7 +33,7 @@ Open `http://localhost:8787/` and use the setup token printed in the logs on the
 
 For production, pin a full version tag such as `xizozhe/calends:1.108.1` and change it deliberately when upgrading. `latest` tracks the latest stable release; `main` follows the main branch; `1.108` follows releases in that minor series. These moving tags are convenient for updates but do not pin a specific release. You can replace `xizozhe/calends` with `ghcr.io/imetn/calends` in these commands.
 
-If you use the [Compose file from the quick start](../README.md#docker) or `docker run`, you can update directly under **Settings → General** (with an optional **Automatic updates** toggle, off by default) without mounting `docker.sock` or installing Watchtower: Calends verifies the signed release manifest and checksum, unpacks the release under `/data/updater` on your persistent volume (so recreating the container keeps the updated version), backs up your SQLite ledger, and rolls back automatically if health checks fail. Pulling a newer Docker image later (`docker compose pull && docker compose up -d`) automatically takes precedence and cleans up older overlays. Set `CALENDS_IN_APP_UPDATE=0` if you prefer strictly immutable containers managed externally.
+If you use the [Compose file from the quick start](../README.en.md#docker) or `docker run`, you can update directly under **Settings → General** (with an optional **Automatic updates** toggle, off by default) without mounting `docker.sock` or installing Watchtower: Calends verifies the signed release manifest and checksum, unpacks the release under `/data/updater` on your persistent volume (so recreating the container keeps the updated version), backs up your SQLite ledger, and rolls back automatically if health checks fail. Pulling a newer Docker image later (`docker compose pull && docker compose up -d`) automatically takes precedence and cleans up older overlays. Set `CALENDS_IN_APP_UPDATE=0` if you prefer strictly immutable containers managed externally.
 
 To upgrade an installation using `latest`, pull the new image, then recreate the container with the same volume:
 
@@ -176,7 +176,7 @@ For Cloudflare, set variables and bindings in your Wrangler configuration and us
 | `OLD_HOSTS`                                                    | Variable                    | Not forwarded by the image entrypoint              | Comma-separated old domains. With `SITE_URL` set, pages on these hosts redirect there with HTTP 301; API, MCP and calendar feeds remain accessible.                                  |
 | `BASE_PATH`                                                    | Variable                    | Build argument and environment variable            | Optional subpath without a trailing slash, e.g. `/calends`. Use the same value at build time and runtime; see [subpath deployment](#subpath-deployment).                             |
 | `CALENDS_APP_PROMO`                                            | Variable                    | Environment variable                               | On by default. `false`, `0` or `off` hides the App invitation, including the folded entry. Device management, pairing and sync still work.                                           |
-| `CALENDS_TELEMETRY`, `DO_NOT_TRACK`                            | Variable                    | Environment variable                               | `CALENDS_TELEMETRY=0` or `DO_NOT_TRACK=1` turns off anonymous usage statistics and hides the group in Settings; see [Privacy](../README.md#privacy).                                 |
+| `CALENDS_TELEMETRY`, `DO_NOT_TRACK`                            | Variable                    | Environment variable                               | `CALENDS_TELEMETRY=0` or `DO_NOT_TRACK=1` turns off anonymous usage statistics and hides the group in Settings; see [Privacy](../README.en.md#privacy).                              |
 | `FILES`                                                        | R2 bucket binding           | Built in, stored under `DATA_DIR/files`            | Storage for the Files page. Without the binding on Cloudflare, uploads are turned off.                                                                                               |
 | `FILES_LIMIT_MB`                                               | Variable                    | Environment variable                               | Total file storage limit in MB; default `300`. Each file is at most 10 MB.                                                                                                           |
 | `CALENDS_IN_APP_UPDATE`                                        | —                           | Environment variable                               | Default enabled in Docker (`1`). Set `0` to turn off in-app one-click and automatic updates when managing upgrades externally (e.g. Watchtower).                                     |
@@ -288,7 +288,7 @@ Copy this prompt into Claude Code, Codex, Cursor or another coding agent with te
 
 ```text
 Deploy Calends (https://github.com/imetn/calends), a self-hosted subscription ledger, for me.
-Read the README and docs/self-hosting.md first.
+Read README.en.md and docs/self-hosting.md first.
 1. Ask whether I want Cloudflare Workers or Docker, and whether I have a custom domain.
 2. Cloudflare: clone the repo, run npm ci, verify Wrangler login, generate a random SETUP_TOKEN,
    set it with node scripts/wrangler.mjs secret put SETUP_TOKEN, then run npm run deploy.

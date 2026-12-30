@@ -1,6 +1,6 @@
 # Architecture
 
-[README](README.md) | [Contributing](CONTRIBUTING.md) | [Code standards](docs/code-standards.md) | [Self-hosting](docs/self-hosting.md)
+[README (EN)](README.en.md) | [中文](README.md) | [Contributing](CONTRIBUTING.md) | [Code standards](docs/code-standards.md) | [Self-hosting](docs/self-hosting.md)
 
 Calends is a single-owner subscription ledger built around one TypeScript domain layer and one Worker backend. React renders the interface, `shared/` holds the accounting and domain rules shared by browser and server, and D1 provides the persistence API. Docker and systemd installs run the same Worker bundle on Node with `node:sqlite`, rather than maintaining a second server implementation.
 

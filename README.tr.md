@@ -9,12 +9,15 @@
 </p>
 
 <p align="center">
+  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <strong>Türkçe</strong>
+</p>
+
+<p align="center">
   <a href="https://calends.date">Web Sitesi</a> |
   <a href="https://demo.calends.date">Canlı Demo</a> |
+  <a href="https://docs.calends.date/tr/">Belgeler</a> |
   <a href="#hızlı-başlangıç">Hızlı Başlangıç</a> |
-  <a href="#yapay-zeka-ve-mcp">Yapay Zeka ve MCP</a> |
-  <a href="README.md">English</a> |
-  <a href="README.zh-CN.md">简体中文</a>
+  <a href="#yapay-zeka-ve-mcp">Yapay Zeka ve MCP</a>
 </p>
 
 <p align="center">

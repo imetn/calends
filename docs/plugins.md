@@ -1,6 +1,6 @@
 # Building Calends plugins
 
-[← README](../README.md) | [简体中文](plugins.zh-CN.md) | [`@calends/plugin-sdk`](../packages/plugin-sdk/README.md)
+[← README](../README.en.md) | [简体中文](plugins.zh-CN.md) | [`@calends/plugin-sdk`](../packages/plugin-sdk/README.md)
 
 This handbook covers plugin API `^1.0`. Every number below comes from the host source: the contract in [`shared/plugin-contract.ts`](../shared/plugin-contract.ts), the data projections in [`shared/plugin-mask.ts`](../shared/plugin-mask.ts), the interface nodes in [`shared/plugin-ui.ts`](../shared/plugin-ui.ts), the Worker side in [`worker/plugins/`](../worker/plugins/) and the host side in [`app/src/plugins/`](../app/src/plugins/). When this guide and the code disagree, the code wins; please open an issue.
 

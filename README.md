@@ -1,58 +1,51 @@
 <p align="center">
-  <img src="app/public/icons/logo.svg" width="96" height="96" alt="Calends logo" />
+  <img src="app/public/icons/logo.svg" width="96" height="96" alt="Calends" />
 </p>
 
 <h1 align="center">Calends</h1>
 
 <p align="center">
-  Track subscription charges, shared payments and prepaid balances on your own server.
+  跑在自己服务器上的订阅与合租账本：多区汇率、拼车按期催收、预付卡余额续航、一句话 AI 记账。
 </p>
 
 <p align="center">
-  <a href="https://calends.date">Website</a> |
-  <a href="https://demo.calends.date">Live demo</a> |
-  <a href="#quick-start">Quick start</a> |
-  <a href="#ai--mcp">AI &amp; MCP</a> |
-  <a href="README.zh-CN.md">简体中文</a> |
-  <a href="README.tr.md">Türkçe</a>
+  <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="README.tr.md">Türkçe</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="Calends overview" width="49%" />
-  <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" width="49%" />
+  <a href="https://calends.date">官网</a> |
+  <a href="https://demo.calends.date">在线演示（免登录）</a> |
+  <a href="https://docs.calends.date">使用文档</a> |
+  <a href="#快速开始">快速开始</a> |
+  <a href="#ai-与-mcp">AI 与 MCP</a>
 </p>
-<p align="center"><sub>Overview and subscription timeline — Fictional demo data</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/overview.zh-CN.png" alt="Calends 概览" width="49%" />
+  <img src="docs/screenshots/timeline.zh-CN.png" alt="Calends 订阅时间轴：计费时段、套餐变更与支付方式" width="49%" />
+</p>
+<p align="center"><sub>概览与订阅时间轴 — 图中均为虚构演示数据</sub></p>
 
 ---
 
-## Billing and payment history
+## 能解决什么问题
 
-Track what you pay, when it renews, and who owes you. Calends brings subscriptions, shared plans and prepaid balances into one private, single-owner ledger, with an optional read-only public page and AI access through MCP.
+- **多区与多币种混订**：美区、土区、尼区、日区混着订也能算清总账。历史扣款锁定当日汇率，未来续费按实时汇率预估，随时切换人民币或任意本位币查看；缺失汇率如实留空，绝不当成 0 糊弄总账。
+- **合租拼车与替人代付**：车头可按生效日调整收款规则，成员支持单独定价、跳期收款、预收、免收与中途退车退费，按月网格一眼看清谁还没交钱；人员支持私密头像、自选颜色与每辆车独立账号。替朋友代付单独记账，不混入个人开销。
+- **预付卡、礼品卡、兜底扣款与手续费**：追踪 App Store / Google Play 余额、礼品卡、预付卡（U 卡）、积分点数与手机话费的余额续航；支持余额耗尽自动切到兜底银行卡，以及外币百分比 + 固定手续费预估，见底前主动提醒。
+- **不改历史的订阅时间轴**：涨价、换套餐、换区、暂停、断订重开、升级折抵旧套餐余额、二手买入卖出转让、附带权益（配额 / API 额度 / 礼券）与转卖回血全按时间轴分段留存，改现在的套餐绝不覆盖过去花过的钱。
+- **贴合真实账单的计费规则**：月付、年付、自定义周期与买断，支持试用、首期特惠、赠送时长、后付费、账单与缴费分开记（水电宽带 / 物业费）、手动续订（到期只提醒不假扣）、提前扣款、取消截止日，以及跨订阅共享的自定义用量读数。
+- **报告、日历与 11 种提醒渠道**：支出趋势、逐日热力图、现金与权责对比、资金流向桑基图、地区分布、订阅体检与可分享的年度回顾；提供私密 ICS 日历订阅，支持邮件、Telegram、飞书、钉钉、企业微信、Slack、Discord、Bark、ntfy、Server酱与自定义 Webhook。
+- **一句话 AI 记账与 43 个 MCP 工具**：内置支持 DeepSeek、OpenAI、Anthropic、Gemini、Ollama 等供应商的对话助手（所有写入强制先出确认卡，点确认才落库）；同时在 `/mcp` 提供无状态 Streamable HTTP 接口（OAuth 2.1 与读写作用域令牌），直接接入 Claude Code、Codex、Cursor。
+- **票据存档、加密备份、插件与一键更新**：发票、收据、合同与扣款或合租收款关联存档（支持图片与 PDF 预览）；支持浏览器内导入 Wallos 等外部账本、S3 / WebDAV 客户端口令加密自动备份、服务端白名单脱敏的只读公开页、沙箱插件扩展，以及 Cloudflare / Docker / systemd 签名校验一键更新。支持 14 种语言与中文全拼 / 首字母搜索。
 
-- **Flexible billing** — monthly, yearly, custom cycles and lifetime purchases, with optional contract terms and renewal notices independent of billing, trials, intro prices, bonus periods, pauses, postpaid billing, separate bill/payment tracking, advance charging and cancellation deadlines.
-- **Usage meters** — track per-period usage or cumulative readings in any unit, with shared meters across subscriptions, usage metrics, aligned charts and usage in charge records.
-- **Billing history** — keep price, plan and region changes, gaps and overlapping subscriptions; upgrades can credit the unused part of the old plan. See total spent, actual monthly cost and every charge.
-- **Transfers and split payments** — count second-hand takeovers and resales in net cost, and split a charge across multiple payment methods.
-- **Multiple currencies** — historical exchange rates for past charges, current rates for forecasts, and your choice of display currency.
-- **Balances and shared plans** — track prepaid credit and gift cards, estimate when balances run out, and manage payments for friends. Shared plans have dated collection rules, member overrides, per-period receipts with skipped-period collection, prepayments and waivers, overdue tracking and exit refunds; the member sheet uses a monthly period grid with receipt details on click, prepayments and waivers, while people have private avatars, custom colors and a separate account for each plan.
-- **Reports and calendar** — spending trends, a daily heatmap with optional 3D bars, cash vs. accrual, funding flows, region and category profiles, prepaid value, cancellation savings, subscription checkups and a shareable year in review. Includes month/year calendars and a private ICS feed.
-- **Search** — find Chinese names by full pinyin, initials or mixed syllables in the subscription list, command palette and pickers.
-- **Included perks and resale proceeds** — track non-subscription perks (quotas, API credits, vouchers), activate them into linked or promo-to-full-price subscriptions, and record resale cash to see real net cost or net gain.
-- **Renewal reminders** — email, Telegram, Lark/Feishu, DingTalk, WeCom, Slack, Discord, Bark, ntfy, ServerChan and custom webhooks.
-- **AI access** — query and update your ledger from an MCP-compatible assistant, with scoped tokens and previews for write operations.
-- **Files** — keep invoices, receipts and contracts with subscriptions, link them to charges or contract terms, preview images and PDFs, and export a full backup with file content.
-- **Import external ledgers** — preview and import CSV files, ZIP backups and databases from Wallos and other services in your browser.
-- **Public page editor** — arrange widgets on a grid canvas and customize the header of your read-only public page.
-- **Automatic encrypted backups** — back up to S3-compatible storage or WebDAV with passphrase-based encryption, rolling retention and a safety backup before restoring or replacing a ledger.
-- **Storage and access** — password and passkey sign-in, remote device sign-out, optional public sharing with server-side masking, JSON backup/restore and CSV import/export. Available in 14 languages, with Australian English regional formatting.
+## 快速开始
 
-## Quick start
-
-Want a look first? [Try the live demo](https://demo.calends.date).
+想先体验？直接打开**[在线演示](https://demo.calends.date)**（虚构数据，免登录随便点）。
 
 ### Cloudflare
 
-[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/imetn/calends), add a long random `SETUP_TOKEN` secret to the Worker, then open its URL, enter the token and set your password. To deploy from source, see the [Cloudflare guide](docs/self-hosting.md#cloudflare-from-source).
+[一键部署到 Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/imetn/calends)，给 Worker 添加一个足够长的随机密钥 `SETUP_TOKEN`，然后打开它的地址，输入令牌并设置密码。从源码部署见 [Cloudflare 指南](docs/self-hosting.zh-CN.md#从源码部署-cloudflare)。
 
 ### Docker
 
@@ -62,69 +55,79 @@ docker compose up -d
 docker compose logs calends
 ```
 
-Open `http://localhost:8787/`, enter the setup token from the logs and set your password.
+打开 `http://localhost:8787/`，输入日志中的初始化令牌并设置密码。
 
-### One-line install
-
-On Debian or Ubuntu with systemd:
+### 一键部署（Debian / Ubuntu）
 
 ```bash
 curl -fsSL https://calends.date/install.sh | sudo bash
 ```
 
-Calends starts on `127.0.0.1:8787`; point your own reverse proxy at it. Run the same command to upgrade.
+Calends 会在 `127.0.0.1:8787` 启动，反向代理由你自己配置。升级可在「设置 → 通用」点击一键更新，或重复运行同一条命令。
 
-For upgrades, HTTPS, configuration and other options, see the [self-hosting guide](docs/self-hosting.md).
+升级、HTTPS、配置项和其他部署方式见[自托管指南](docs/self-hosting.zh-CN.md)。
 
-## AI & MCP
+### 让 AI 帮你装
 
-Ask “What renews next week?”, “How much did I spend this year?” or “Netflix went up to $17.99 from today.” Calends provides 43 tools over a stateless [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` using Streamable HTTP.
+把下面这段复制给能在你电脑上运行命令的 AI 助手（如 Claude Code 或 Codex）：
 
-On the **AI access** page (`/connect`), create a read-only or read/write token, then connect your client. Opening `/mcp` in a browser takes you to this page; MCP clients use the `/mcp` endpoint:
+```text
+帮我部署 Calends（https://github.com/imetn/calends），一个可自托管的订阅账本：
+1. 先问我部署到 Cloudflare Workers 还是 Docker，再读仓库 README.md 和 docs/self-hosting.zh-CN.md 按步骤完成部署。
+2. 部署完只告诉我访问地址和查看初始化令牌的方法，等我在页面里自己设好密码；不要让我把密码或令牌贴进聊天。
+3. 在「连接」页（/connect）引导我完成 MCP 接入（OAuth 或读写令牌）。
+4. 接入后如果需要我从邮箱整理订阅，先找出所有付款收据和续费通知（名称、价格、币种、周期、开始日期、支付方式），每条先用 dry_run 给我确认，再写入账本。
+```
+
+## AI 与 MCP
+
+你可以直接问「下周有什么要续费」「今年一共花了多少」，也可以说「Netflix 从今天起涨到 17.99 美元」。Calends 在 `/mcp` 提供无状态的 [MCP](https://modelcontextprotocol.io) 接口（Streamable HTTP），内置 **43 个工具**（18 个只读、25 个写入）。
+
+在 Calends 的「连接」页（`/connect`）使用 OAuth 2.1 或创建只读 / 读写令牌接入客户端。浏览器打开 `/mcp` 会跳转到此页；MCP 客户端直接连接 `/mcp` 接口：
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport http calends https://your-domain/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http calends https://你的域名/mcp --header "Authorization: Bearer <令牌>"
 ```
 
 **Codex**
 
 ```bash
-export CALENDS_TOKEN='<token>'
-codex mcp add calends --url https://your-domain/mcp --bearer-token-env-var CALENDS_TOKEN
+export CALENDS_TOKEN='<令牌>'
+codex mcp add calends --url https://你的域名/mcp --bearer-token-env-var CALENDS_TOKEN
 ```
 
-Keep `CALENDS_TOKEN` available in the environment that launches Codex. Tools cover subscriptions, spending, trends, receivables and insights, plus changes to prices, plans, status and payments. Every write tool supports `dry_run`; AI access can be turned off in Settings.
+启动 Codex 的环境中需要保留 `CALENDS_TOKEN`。所有写操作都支持 `dry_run` 预览，内置助手的所有写入更会强制弹出确认卡；不需要时可在设置中关闭 AI 连接。
 
-The built-in assistant supports provider presets including DeepSeek, OpenAI, Anthropic, Gemini and Ollama, plus custom OpenAI- and Anthropic-compatible endpoints.
+内置助手支持 DeepSeek、OpenAI、Anthropic、Gemini、Ollama 等供应商预设，也可填写自定义 OpenAI 或 Anthropic 兼容地址。
 
-## Plugins
+## 插件
 
-Themes, translations, cards, standalone pages and remote hooks can be added as sandboxed plugins. See the [plugin developer guide](docs/plugins.md) and [`@calends/plugin-sdk`](packages/plugin-sdk/README.md).
+主题、翻译、卡片、独立页面与远程钩子都可以作为沙箱插件添加。见[插件开发手册](docs/plugins.zh-CN.md)与 [`@calends/plugin-sdk`](packages/plugin-sdk/README.md)。
 
-## Privacy
+## 隐私
 
-Calends sends anonymous usage statistics once a day to [telemetry.calends.date](https://telemetry.calends.date): a random install ID, the app version, how it runs (Cloudflare, Docker/Node or the installer), the interface language and daily counts of app opens, page views, assistant messages and MCP tool calls. It never sends subscription names, prices, payments, notes, account details or anything you type. The counts are sent by your own server; the browser only reports page views to it.
+Calends 每天向 [telemetry.calends.date](https://telemetry.calends.date) 发送一次匿名使用统计：随机生成的安装 ID、版本号、运行方式（Cloudflare、Docker/Node 或一键安装）、界面语言，以及每天打开应用、打开各页面、助手消息和 MCP 工具调用的次数。绝不发送订阅名称、价格、付款、备注、账号信息或任何输入内容。统计由你自己的服务器发送，浏览器只把页面打开次数交给它。
 
-Turn it off under Settings → Anonymous usage stats, or set `CALENDS_TELEMETRY=0` (or `DO_NOT_TRACK=1`) when deploying, which hides the entire group in Settings. Development builds never send.
+可在「设置 → 匿名使用统计」关闭；部署时设置 `CALENDS_TELEMETRY=0`（或 `DO_NOT_TRACK=1`）会强制关闭并隐藏整个统计分组。开发环境从不发送。
 
-## Contributing
+## 参与贡献
 
-Bug reports, translations and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, checks and contribution guidelines.
+欢迎提交问题、改进翻译或发起 Pull Request。本地开发、检查命令与贡献约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-Start with the [architecture](ARCHITECTURE.md) and [code standards](docs/code-standards.md) before changing a subsystem. Coding agents use [AGENTS.md](AGENTS.md); `CLAUDE.md` imports the same instructions.
+修改子系统前可参考 [ARCHITECTURE.md](ARCHITECTURE.md) 与 [docs/code-standards.md](docs/code-standards.md)。编码助手入口为 [AGENTS.md](AGENTS.md)（`CLAUDE.md` 自动引入同一份文件）。
 
-Built with React 19, Vite, HeroUI / React Aria, shadcn/ui and Cloudflare Workers + D1 (SQLite). Billing, exchange rates and other domain logic are shared between the browser and Worker in `shared/`.
+技术栈为 React 19、Vite、HeroUI / React Aria、shadcn/ui，以及 Cloudflare Workers + D1（SQLite）。计费、汇率等领域逻辑位于 `shared/`，由浏览器和 Worker 共用。
 
-Translations live in `shared/locales/<locale>/<namespace>.json`, with English and Simplified Chinese as the source languages.
+翻译位于 `shared/locales/<locale>/<namespace>.json`，以英文和简体中文为源语言。
 
-## About the name
+## 名字由来
 
-_Calends_ were the first day of every Roman month, when accounts were settled and debts called in. It is also where the word _calendar_ comes from.
+Calends 是罗马历每个月的第一天，那天结清账目、收回欠款；英文的 calendar（日历）就由它而来。
 
-## License
+## 许可
 
-Calends is open source under the MIT License; see [LICENSE](LICENSE). You may use, modify and redistribute it, including commercially, provided you retain the copyright and license notices in copies or substantial portions of the software. If you fork Calends, please use a distinct name and credit Calends as the upstream source so users can distinguish your version from this project.
+Calends 以 MIT 许可开源，详见 [LICENSE](LICENSE)。你可以使用、修改和分发它，包括用于商业用途，但须在软件副本或实质性部分中保留版权与许可声明。如果你 Fork Calends，请使用独立的项目名称，并注明 Calends 是上游来源，让用户能够区分你的版本与本项目。
 
-The Latin letters and numerals use Xiaomi's [MiSans Latin](https://hyperos.mi.com/font/en/), bundled unmodified in `app/public/fonts/` under the [MiSans license](https://hyperos.mi.com/font/en/download/); it is not covered by the MIT License and may not be modified or redistributed on its own.
+西文与数字使用小米 [MiSans Latin](https://hyperos.mi.com/font/zh/) 字体，未经修改地随附于 `app/public/fonts/`，遵循 [MiSans 字体许可协议](https://hyperos.mi.com/font/zh/download/)；该字体不属于 MIT 许可范围，不得修改或单独分发。

@@ -1,6 +1,6 @@
 # Calends 插件开发手册
 
-[← README](../README.zh-CN.md) | [English](plugins.md) | [`@calends/plugin-sdk`](../packages/plugin-sdk/README.md)
+[← README](../README.md) | [English](plugins.md) | [`@calends/plugin-sdk`](../packages/plugin-sdk/README.md)
 
 本手册对应插件 API `^1.0`。文中每个数字都取自宿主源码：契约在 [`shared/plugin-contract.ts`](../shared/plugin-contract.ts)，数据投影在 [`shared/plugin-mask.ts`](../shared/plugin-mask.ts)，界面节点在 [`shared/plugin-ui.ts`](../shared/plugin-ui.ts)，服务端在 [`worker/plugins/`](../worker/plugins/)，宿主端在 [`app/src/plugins/`](../app/src/plugins/)。手册与代码不一致时以代码为准，欢迎提 issue。
 

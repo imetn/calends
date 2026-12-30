@@ -1,8 +1,8 @@
 # Calends 自托管指南
 
-[← README](../README.zh-CN.md) | [English](self-hosting.md)
+[← README](../README.md) | [English](self-hosting.md)
 
-首次部署请先看 [Cloudflare 或 Docker 快速开始](../README.zh-CN.md#快速开始)。本指南说明初始化之后的配置和其他部署选项。
+首次部署请先看 [Cloudflare 或 Docker 快速开始](../README.md#快速开始)。本指南说明初始化之后的配置和其他部署选项。
 
 从 `/` 打开 Calends，在 `/login` 登录。登录后，`/` 跳转到设置中的启动页，默认是 `/overview`（概览）。在设置中开启公开页后，访客可通过 `/public` 查看只读账本。路由与登录回跳规则见[架构说明](../ARCHITECTURE.md#web-requests-and-state)。 初始化后可在「设置 → 安全」中添加 Passkey。
 
@@ -33,7 +33,7 @@ docker logs calends
 
 生产环境建议固定完整版本标签，如 `xizozhe/calends:1.108.1`，升级时再主动修改。`latest` 跟随最新稳定发布版，`main` 跟随 main 分支，`1.108` 跟随该次版本系列的发布；这类浮动标签方便更新，但不锁定某次发布。以下命令中的 `xizozhe/calends` 也可替换为 `ghcr.io/imetn/calends`。
 
-无论是[快速开始里的 Compose 文件](../README.zh-CN.md#docker)、`docker run` 还是群晖 / 飞牛 / 1Panel / Portainer 等面板部署，都可以直接在 **设置 → 通用** 点击一键更新（并按需开启默认关闭的「自动更新」），无需挂载 `docker.sock` 或额外安装 Watchtower：应用会校验签名发布清单与哈希、将新版解包到持久卷 `/data/updater`（重建容器也不会回退旧版）、自动备份 SQLite 账本，新版本探活失败时自动成对回滚。后续手动拉取更新镜像（`docker compose pull && docker compose up -d`）时会自动以更新的镜像为准并清理旧覆盖层；若由 Watchtower 等外部工具托管升级，可设 `CALENDS_IN_APP_UPDATE=0` 关闭容器内更新。
+无论是[快速开始里的 Compose 文件](../README.md#docker)、`docker run` 还是群晖 / 飞牛 / 1Panel / Portainer 等面板部署，都可以直接在 **设置 → 通用** 点击一键更新（并按需开启默认关闭的「自动更新」），无需挂载 `docker.sock` 或额外安装 Watchtower：应用会校验签名发布清单与哈希、将新版解包到持久卷 `/data/updater`（重建容器也不会回退旧版）、自动备份 SQLite 账本，新版本探活失败时自动成对回滚。后续手动拉取更新镜像（`docker compose pull && docker compose up -d`）时会自动以更新的镜像为准并清理旧覆盖层；若由 Watchtower 等外部工具托管升级，可设 `CALENDS_IN_APP_UPDATE=0` 关闭容器内更新。
 
 使用 `latest` 部署时，先拉取新版镜像，再用同一数据卷重建容器：
 
@@ -176,7 +176,7 @@ Cloudflare 的变量和绑定写在 Wrangler 配置中，凭据使用 secret。D
 | `OLD_HOSTS`                                                    | 变量           | 镜像入口未透传                                   | 逗号分隔的旧域名。设置 `SITE_URL` 后，旧域名的页面以 HTTP 301 跳转到新站；API、MCP 和日历订阅保持可用。                                     |
 | `BASE_PATH`                                                    | 变量           | 构建参数和环境变量                               | 可选子路径（如 `/calends`，不带结尾斜杠），构建与运行时须一致，见[子路径部署](#子路径部署)。                                                |
 | `CALENDS_APP_PROMO`                                            | 变量           | 环境变量                                         | 默认开启。设为 `false`、`0` 或 `off` 时，设置页不显示 Calends App 推荐和底部折叠入口。已有设备仍可管理，配对和同步接口保持可用。            |
-| `CALENDS_TELEMETRY`、`DO_NOT_TRACK`                            | 变量           | 环境变量                                         | `CALENDS_TELEMETRY=0` 或 `DO_NOT_TRACK=1` 关闭匿名使用统计，设置里也无法打开，见[隐私](../README.zh-CN.md#隐私)。                           |
+| `CALENDS_TELEMETRY`、`DO_NOT_TRACK`                            | 变量           | 环境变量                                         | `CALENDS_TELEMETRY=0` 或 `DO_NOT_TRACK=1` 关闭匿名使用统计，设置里也无法打开，见[隐私](../README.md#隐私)。                                 |
 | `FILES`                                                        | R2 存储桶绑定  | 内置，存在 `DATA_DIR/files`                      | 文件页的存储。Cloudflare 上没有这个绑定时不能上传。                                                                                         |
 | `FILES_LIMIT_MB`                                               | 变量           | 环境变量                                         | 文件总容量上限（MB），默认 `300`；单个文件最大 10 MB。                                                                                      |
 | `CALENDS_IN_APP_UPDATE`                                        | —              | 环境变量                                         | Docker 默认开启（`1`）；设为 `0` 可关闭容器内一键更新与自动更新（适合配合 Watchtower 等外部工具）。                                         |
@@ -288,7 +288,7 @@ Telegram、飞书、钉钉、企业微信、Slack、Discord、Bark、ntfy、Serv
 
 ```text
 帮我部署 Calends（https://github.com/imetn/calends），一个可自托管的订阅账本。
-先读 README.zh-CN.md 和 docs/self-hosting.zh-CN.md。
+先读 README.md 和 docs/self-hosting.zh-CN.md。
 1. 问我部署到 Cloudflare Workers 还是 Docker，以及是否使用自定义域名。
 2. Cloudflare：克隆仓库、执行 npm ci、验证 Wrangler 登录，生成随机 SETUP_TOKEN，
    用 node scripts/wrangler.mjs secret put SETUP_TOKEN 设置，再执行 npm run deploy。
