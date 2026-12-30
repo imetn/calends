@@ -7,6 +7,7 @@ import {
   addDays,
   addMonths,
   chargeDay,
+  chargeRefunds,
   chargeServicePeriod,
   chargesBetween,
   historyStart,
@@ -195,27 +196,38 @@ export function Timeline({
   // 图表在柱子太密时按月、季、年汇总，图例里写明一根柱代表多久的合计
   const [bucket, setBucket] = useState(0);
   const ccy = unit === 'orig' && origCcy ? origCcy : base;
-  // 平均线：与用量图一样按全部实际记录算，只画在已发生的柱上；缺汇率的不算进去，不能当 0
-  const average = averageLine(reg.map((c) => (ccy === base ? chargeBaseOrNaN(state, c, base) : c.amount)));
+  const netOf = (c: Charge, refs: Charge[]) => {
+    const gross = ccy === base ? chargeBaseOrNaN(state, c, base) : c.amount;
+    if (!refs.length) return { gross, net: gross };
+    const refundVal = refs.reduce((a, x) => a + (ccy === base ? chargeBaseOrNaN(state, x, base) : x.amount), 0);
+    if (!Number.isFinite(gross) || !Number.isFinite(refundVal)) return { gross, net: Number.NaN };
+    return { gross, net: Math.max(0, Math.round((gross + refundVal) * 1e6) / 1e6) };
+  };
+  // 平均线：与用量图一样按全部实际记录算（扣除当期退款），只画在已发生的柱上；缺汇率的不算进去，不能当 0
+  const average = averageLine(reg.map((c) => netOf(c, chargeRefunds(c, today)).net));
   const ordered = [...past.map((c) => ({ c, future: false })), ...owed.map((c) => ({ c, future: true })), ...future.map((c) => ({ c, future: true }))];
   // 分开记时逾期账单、预缴的未来账单插在中间，要按日期重排；其余订阅保持原有顺序
   const each = (remainder ? ordered.sort((a, b) => a.c.date.localeCompare(b.c.date)) : ordered).map((r) => {
+    const refs = r.future ? [] : chargeRefunds(r.c, today);
     // 缺汇率的是 NaN：图表画占位短柱，也不算进汇总后的平均线
-    const v = ccy === base ? chargeBaseOrNaN(state, r.c, base) : r.c.amount;
+    const { gross, net: v } = netOf(r.c, refs);
+    const refunded = refs.length > 0 && Number.isFinite(gross) && Number.isFinite(v) && gross > v;
     // 首期优惠：这一笔按优惠价扣，原价减去的部分在柱顶画成斜纹（按这一笔同样的折算比例）
     const regularPrice = r.c.sub.intro && r.c.date < r.c.sub.intro.until && !r.c.kind ? priceAt({ ...r.c.sub, intro: undefined }, r.c.date) : undefined;
-    const intro = regularPrice && r.c.amount > 0 && regularPrice > r.c.amount ? (v * regularPrice) / r.c.amount : undefined;
-    // 部分已缴：没缴的部分叠在柱顶画斜纹（与首期优惠同一种画法），整根柱高是本期应缴
+    const intro = regularPrice && r.c.amount > 0 && regularPrice > r.c.amount ? (gross * regularPrice) / r.c.amount : undefined;
+    // 部分已缴或当期已退款：未缴/退回部分叠在柱顶画斜纹（与首期优惠同一种画法）
     const owedPart = remainder?.get(r.c);
-    const full = owedPart ? v + (ccy === base ? chargeBaseOrNaN(state, owedPart, base) : owedPart.amount) : intro;
+    const full = owedPart ? gross + (ccy === base ? chargeBaseOrNaN(state, owedPart, base) : owedPart.amount) : (intro ?? (refunded ? gross : undefined));
     return {
       ...r,
+      refs,
       date: barDay(r.c),
       phase: r.c.sub.start,
       v,
       ref: r.future ? undefined : average,
       full: full != null && Number.isFinite(full) ? full : undefined,
       intro: intro != null,
+      refunded,
       owedPart,
     };
   });
@@ -298,7 +310,7 @@ export function Timeline({
         tip={(idx, summed) => {
           // 汇总柱（太密时按月、季、年合计）：写起止日期、笔数与合计
           if (summed && idx.length > 1) {
-            const sum = chartTotal(idx.map((i) => rows[i].c));
+            const sum = chartTotal(idx.flatMap((i) => [rows[i].c, ...rows[i].refs]));
             return (
               <>
                 <div className="cc-tip-h">
@@ -319,7 +331,7 @@ export function Timeline({
           }
           // 挨在一起的几笔（换方案、换卡、并行方案）：逐笔列出
           if (idx.length > 1) {
-            const sum = chartTotal(idx.map((i) => rows[i].c));
+            const sum = chartTotal(idx.flatMap((i) => [rows[i].c, ...rows[i].refs]));
             return (
               <>
                 <div className="cc-tip-h">
@@ -338,7 +350,7 @@ export function Timeline({
                             .join('\n'),
                         )}
                       </span>
-                      <b>{spent(chartTotal([r.c]))}</b>
+                      <b>{spent(chartTotal([r.c, ...r.refs]))}</b>
                     </div>
                   );
                 })}
@@ -374,18 +386,23 @@ export function Timeline({
         }}
       />
       {/* 实色是已扣、斜纹是预计，一看就知道，图例只写看不出来的事 */}
-      {(end.unknown || bucket > 0 || each.some((r) => r.intro)) && (
-        <div className="dt-legend">
-          {end.unknown && <span>{t('detail.chart.unknownEnd')}</span>}
-          {bucket > 0 && <span>{t(`detail.chart.bucket.m${bucket}`)}</span>}
-          {each.some((r) => r.intro) && (
-            <span>
-              <i className="k-f" />
-              {t('detail.chart.saved')}
-            </span>
-          )}
-        </div>
-      )}
+      {(() => {
+        const hasIntro = each.some((r) => r.intro);
+        const hasRefund = each.some((r) => r.refunded);
+        if (!end.unknown && bucket <= 0 && !hasIntro && !hasRefund) return null;
+        return (
+          <div className="dt-legend">
+            {end.unknown && <span>{t('detail.chart.unknownEnd')}</span>}
+            {bucket > 0 && <span>{t(`detail.chart.bucket.m${bucket}`)}</span>}
+            {(hasIntro || hasRefund) && (
+              <span>
+                <i className="k-f" />
+                {hasIntro && hasRefund ? `${t('detail.chart.saved')} / ${t('scope.refunded')}` : t(hasIntro ? 'detail.chart.saved' : 'scope.refunded')}
+              </span>
+            )}
+          </div>
+        );
+      })()}
     </Panel>
   );
 }

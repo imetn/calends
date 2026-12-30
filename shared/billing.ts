@@ -2244,10 +2244,37 @@ export function nonrenewalDate(s: Subscription, today: string): string | undefin
  * 这一笔扣款后来退回的钱：同一阶段、同一币种、日期落在这笔的服务期内的退款（原样返回，金额为负）。
  * 退款、补差这类非周期扣款本身没有对应的退款；终身买断按扣款日之后算
  */
-export function refundsOf(c: Charge): Payment[] {
+export function refundsOf(c: Charge, asOf = '9999-12-31'): Payment[] {
   if (c.kind || c.projected) return [];
-  const p = c.sub.cycle.unit === 'lifetime' ? { from: c.date, until: '9999-12-31' } : chargeServicePeriod(c.sub, c.date, c.serviceDate);
-  return (c.sub.payments ?? []).filter((x) => x.kind === 'refund' && (x.currency ?? c.sub.currency) === c.currency && x.date >= p.from && x.date < p.until);
+  const sameCcy = (x: Payment) => x.kind === 'refund' && x.date <= asOf && (x.currency ?? c.sub.currency) === c.currency;
+  if (c.sub.cycle.unit === 'lifetime') return (c.sub.payments ?? []).filter((x) => sameCcy(x) && x.date >= c.date);
+  if (isPostpaid(c.sub)) {
+    const nextBill =
+      addDays(c.date, 1) <= asOf
+        ? chargesBetween(c.sub, addDays(c.date, 1), asOf, asOf).find((x) => !x.kind && x.amount > 0 && x.sub.start === c.sub.start)?.date
+        : undefined;
+    return (c.sub.payments ?? []).filter((x) => sameCcy(x) && x.date >= c.date && (!nextBill || x.date < nextBill));
+  }
+  const p = chargeServicePeriod(c.sub, c.date, c.serviceDate);
+  const from = c.date < p.from && p.from <= c.sub.start ? c.date : p.from;
+  const stoppedHere = !!c.sub.stop && p.from <= c.sub.stop.date && c.sub.stop.date < p.until;
+  return (c.sub.payments ?? []).filter((x) => sameCcy(x) && x.date >= from && (stoppedHere || x.date < p.until));
+}
+
+/** 将这一笔扣款对应的退款映射为同币种的 refund Charge（供图表折算与汇总使用） */
+export function chargeRefunds(c: Charge, asOf = '9999-12-31'): Charge[] {
+  return refundsOf(c, asOf).map((r) => ({
+    ...c,
+    date: r.date,
+    amount: r.amount,
+    kind: 'refund',
+    settled: r.settled,
+    projected: false,
+    paidOn: undefined,
+    serviceDate: undefined,
+    funding: undefined,
+    valuationParts: undefined,
+  }));
 }
 
 /** 服务覆盖期不随现金日提前；实付落在预定扣款上时恢复原始月末日号。 */

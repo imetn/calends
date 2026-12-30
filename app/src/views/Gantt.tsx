@@ -691,14 +691,17 @@ export function Gantt({
                       // 赠送期起止也断开：与试用期一样自成一截，期内没有扣款也不按周期再切
                       const bonusCuts = g.v.bonus ? [g.v.bonus.from, g.v.bonus.until].filter((d) => d > g.from && d < to) : [];
                       const cycleCuts = new Set([...renewals, ...bonusCuts]);
+                      const stopAtEnd = !!stopped && stopped.date === to;
                       const cuts = [
                         ...new Set([g.from, ...(g.v.priceHistory ?? []).map((p) => p.from), ...(g.v.intro ? [g.v.intro.until] : []), ...cycleCuts, to]),
                       ]
                         .filter((d) => d >= g.from && d <= to)
                         .sort()
-                        // 切出的每一截至少一个正圆宽：离前一个切点或终点不足条高的切点并入相邻那截，不画成细竖线
+                        // 切出的每一截至少一个正圆宽：离前一个切点或终点不足条高的切点并入相邻那截，不画成细竖线；
+                        // 末期停用右端为直角接缝，只要前一期够宽，半圆宽即可保留真实续费切点
                         .reduce<string[]>((kept, d, i, all) => {
-                          if (i === 0 || i === all.length - 1 || (x(d) - x(kept[kept.length - 1]) >= BAR && x(to) - x(d) >= BAR)) kept.push(d);
+                          const tailMin = stopAtEnd && (unused || stopped.kind === 'terminate' || cycleCuts.has(d)) ? BAR / 2 : BAR;
+                          if (i === 0 || i === all.length - 1 || (x(d) - x(kept[kept.length - 1]) >= BAR && x(to) - x(d) >= tailMin)) kept.push(d);
                           return kept;
                         }, []);
                       const priceRun = (d: string) =>
@@ -744,17 +747,18 @@ export function Gantt({
                           {cuts.slice(0, -1).map((a, n) => {
                             const b = cuts[n + 1];
                             if (b < rStart || a > rEnd) return null;
-                            // 被服务方停用：最后一截至少一个标志宽，直角铺到停用日中线，停用标志以中线为圆心压在上面，四角不露底色
-                            const capped = stopped?.kind === 'terminate' && n === cuts.length - 2 && b === stopped.date;
-                            const pl = capped ? Math.min(x(a), x(b) - STOP_CAP) : x(a);
-                            const pw = Math.max(BAR, x(b) - pl);
+                            const last = n === cuts.length - 2;
+                            // 被服务方停用或主动退订带灰尾巴：末截右端是直角接缝，多期时从起点画到停用日中线（半圆起即可），单期保留满条宽
+                            const capped = stopped?.kind === 'terminate' && last && b === stopped.date;
+                            const joined = last && b === stopped?.date && (unused || capped);
+                            const pl = joined && n === 0 ? Math.min(x(a), x(b) - BAR) : x(a);
+                            const pw = joined ? Math.max(BAR / 2, x(b) - pl) : Math.max(BAR, x(b) - pl);
                             const intro = g.v.intro && a < g.v.intro.until;
                             // 免费时长 [from, until)：与试用期同样叠条纹；整截都在其中时不标金额
                             const bonusL = g.v.bonus && g.v.bonus.until > a && g.v.bonus.from < b ? Math.max(x(g.v.bonus.from), pl) : undefined;
                             const bonusW = bonusL != null && g.v.bonus ? Math.min(x(g.v.bonus.until), pl + pw) - bonusL : 0;
                             const free = !!g.v.bonus && a >= g.v.bonus.from && b <= g.v.bonus.until;
                             const price = priceAt(g.v, a);
-                            const last = n === cuts.length - 2;
                             const pnow = paidUntil >= b ? pw : paidUntil <= a ? 0 : Math.min(pw, Math.max(0, x(paidUntil) - pl));
                             // 已发生的账单标实际净额；柱子本身就是周期，只有一截盖住多个周期时才带单位
                             const { actual, multiCycle, pending } = bills[n];
@@ -773,7 +777,7 @@ export function Gantt({
                             return (
                               <span
                                 key={a}
-                                className={`gt-seg ${g.v.planned ? 'planned' : ''} ${last && g.open ? 'open' : ''} ${n > 0 && !cycleCuts.has(a) ? 'cont' : ''} ${!last && !cycleCuts.has(b) ? 'cut' : ''} ${last && (unused || capped) ? 'joined' : ''} ${intro ? 'intro' : ''} ${pnow === 0 ? 'ahead' : ''}`}
+                                className={`gt-seg ${g.v.planned ? 'planned' : ''} ${last && g.open ? 'open' : ''} ${n > 0 && !cycleCuts.has(a) ? 'cont' : ''} ${!last && !cycleCuts.has(b) ? 'cut' : ''} ${joined ? 'joined' : ''} ${intro ? 'intro' : ''} ${pnow === 0 ? 'ahead' : ''}`}
                                 style={{ left: pl, width: pw, top, '--c': color(g.v), '--now': `${pnow}px` } as Record<string, string | number>}
                                 title={ptip || tip}
                               >

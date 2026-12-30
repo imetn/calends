@@ -11,6 +11,7 @@ import {
   FALLBACK_FX,
   migrateLegacyRefunds,
   migrateStored,
+  chargeRefunds,
   refundsOf,
   monthlyGross,
   monthlyMine,
@@ -894,4 +895,66 @@ test('扣款对应的退款：同阶段同币种、落在服务期内的才算�
     [-1],
   );
   assert.deepEqual(refundsOf(charges.find((c) => !c.kind && c.date === '2026-04-13')!), []);
+});
+
+test('refundsOf / chargeRefunds 支持 asOf 截止、停用后晚到退款与后付费账单退款', () => {
+  const stopped: Subscription = {
+    id: 'fictional-stop-ref',
+    name: 'Stopped Sub',
+    category: 'AI',
+    tags: [],
+    price: 100,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    start: '2026-10-10',
+    end: '2026-12-23',
+    status: 'terminated',
+    stop: { kind: 'terminate', date: '2026-12-23', paidThrough: '2027-01-09' },
+    payments: [
+      { date: '2026-10-10', amount: 100 },
+      { date: '2026-11-10', amount: 100 },
+      { date: '2026-12-10', amount: 100 },
+      { date: '2027-01-15', amount: -60, kind: 'refund' },
+    ],
+  };
+  const dec = chargesBetween(stopped, '2026-12-01', '2026-12-31', '2026-12-31').find((c) => !c.kind && c.date === '2026-12-10')!;
+  assert.deepEqual(refundsOf(dec, '2026-12-31'), [], 'asOf 之前的视角不包含未来退款');
+  assert.deepEqual(
+    refundsOf(dec, '2027-02-01').map((r) => r.amount),
+    [-60],
+    '停用期之后的晚到退款归属停用所在账期',
+  );
+  assert.deepEqual(
+    chargeRefunds(dec, '2027-02-01').map((r) => [r.kind, r.date, r.amount]),
+    [['refund', '2027-01-15', -60]],
+  );
+
+  const postpaid: Subscription = {
+    id: 'fictional-postpaid-ref',
+    name: 'Postpaid Utility',
+    category: 'Home',
+    tags: [],
+    price: 100,
+    currency: 'CNY',
+    billing: 'postpaid',
+    cycle: { unit: 'month', every: 1 },
+    start: '2026-08-01',
+    status: 'active',
+    payments: [
+      { date: '2026-09-01', amount: 150 },
+      { date: '2026-09-10', amount: -20, kind: 'refund' },
+      { date: '2026-10-01', amount: 120 },
+      { date: '2026-10-05', amount: -10, kind: 'refund' },
+    ],
+  };
+  const sepBill = chargesBetween(postpaid, '2026-08-01', '2026-10-31', '2026-10-31').find((c) => !c.kind && c.date === '2026-09-01')!;
+  const octBill = chargesBetween(postpaid, '2026-08-01', '2026-10-31', '2026-10-31').find((c) => !c.kind && c.date === '2026-10-01')!;
+  assert.deepEqual(
+    refundsOf(sepBill, '2026-10-31').map((r) => r.amount),
+    [-20],
+  );
+  assert.deepEqual(
+    refundsOf(octBill, '2026-10-31').map((r) => r.amount),
+    [-10],
+  );
 });

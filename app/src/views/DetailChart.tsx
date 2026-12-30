@@ -162,8 +162,8 @@ export function ChargeBars({
   const fullOf = (g: Group) => (g.idx.length === 1 ? (bars[g.idx[0]].full ?? 0) : 0);
   const maxV = Math.max(0, ...groups.map((g) => Math.max(peakOf(g), fullOf(g), refOf(g) ?? 0))) || 1;
   // 有纵轴时顶端取整齐的刻度，最高一条线有数可读
-  // 全是 0 或都缺汇率时不画刻度，不给没有数据的图造一把尺
-  const ticks = axis && groups.some((g) => peakOf(g) > 0) ? niceTicks(maxV, 3) : [];
+  // 全是 0 或都缺汇率时不画刻度，不给没有数据的图造一把尺；全额退款柱仍有原扣高度（full）
+  const ticks = axis && groups.some((g) => peakOf(g) > 0 || fullOf(g) > 0) ? niceTicks(maxV, 3) : [];
   const top = ticks.length ? ticks[ticks.length - 1] : maxV;
   const headroom = axis ? 0 : PEAK;
   const y = (v: number) => T + headroom + (1 - v / top) * (H - T - headroom - 6);
@@ -292,17 +292,20 @@ export function ChargeBars({
                 const sum = g.idx.reduce((a, i) => a + val(i), 0);
                 const by = ok ? Math.min(y(sum), y(0) - 2) : y(0) - 4;
                 const full = g.idx.length === 1 ? bars[g.idx[0]].full : undefined;
+                const allRefunded = ok && !g.future && sum <= 0 && full != null && full > 0;
                 return (
                   <g key={gi}>
-                    {/* 首期优惠：先画一整根原价高度的未扣柱（与预测同一种斜纹），实际扣的实色柱从底部涨到它的金额为止 */}
+                    {/* 首期优惠或当期退款：先画一整根原价/原扣高度的斜纹柱，实际净支出的实色柱从底部涨到它的金额为止；全额退完时仅保留斜纹柱 */}
                     {ok && full != null && full > sum && (
                       <GlidePath className={`cc-bar future ${on}`} style={{ fill: `url(#${hatch})` }} d={barPath(g.x - bw / 2, y(full), bw, y(0) - y(full))} />
                     )}
-                    <GlidePath
-                      className={`cc-bar ${g.future ? 'future' : ''} ${ok ? '' : 'unknown'} ${on}`}
-                      style={g.future && ok ? { fill: `url(#${hatch})` } : undefined}
-                      d={barPath(g.x - bw / 2, by, bw, y(0) - by)}
-                    />
+                    {!allRefunded && (
+                      <GlidePath
+                        className={`cc-bar ${g.future ? 'future' : ''} ${ok ? '' : 'unknown'} ${on}`}
+                        style={g.future && ok ? { fill: `url(#${hatch})` } : undefined}
+                        d={barPath(g.x - bw / 2, by, bw, y(0) - by)}
+                      />
+                    )}
                   </g>
                 );
               }

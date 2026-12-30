@@ -1150,3 +1150,65 @@ test('柱上账单：后付费待出账标记为 pending，提前付的首期归
   const resumed: Subscription = { ...base, start: '2026-06-01', end: '2026-09-10', payments: [{ date: '2026-08-15', amount: 100 }] };
   assert.equal(gantt.ganttCutBills(resumed, ['2026-09-20', '2026-10-15'], today)[0].actual, undefined);
 });
+
+test('紧凑长跨度时间轴：两期后第 3 期用半月停用仍拆成 3 截，胶囊零重叠且不误标多周期', () => {
+  const today = '2026-12-30';
+  const host = mount('all', 950, today);
+  const longSpan: Subscription = {
+    ...host.sub,
+    id: 'fictional-long',
+    name: 'Long Span',
+    start: '2025-04-01',
+    end: '2026-12-20',
+    status: 'terminated',
+    currency: 'CNY',
+    price: 20,
+    stop: { kind: 'terminate', date: '2026-12-20', paidThrough: '2026-12-31' },
+  };
+  const makeStopped = (id: string, refund?: number): Subscription => ({
+    ...host.sub,
+    id,
+    name: id,
+    start: '2026-10-10',
+    end: '2026-12-23',
+    status: 'terminated',
+    price: 100,
+    stop: { kind: 'terminate', date: '2026-12-23', paidThrough: '2027-01-09' },
+    payments: [
+      { date: '2026-10-10', amount: 100 },
+      { date: '2026-11-10', amount: 100 },
+      { date: '2026-12-10', amount: 100 },
+      ...(refund != null ? [{ date: '2026-12-25', amount: -refund, kind: 'refund' as const }] : []),
+    ],
+  });
+  const unrefunded = makeStopped('fictional-unrefunded');
+  const fullRefund = makeStopped('fictional-full-refund', 100);
+  const scale = 950 / billing.diffDays('2025-04-01', '2026-12-30');
+  const stopX = billing.diffDays('2025-04-01', '2026-12-23') * scale;
+  // Pass compact via custom Gantt render check: verify via standard all-range on the same 20-month span
+  const nodes = host.render([longSpan, unrefunded, fullRefund]);
+  const rows = nodes.filter((el) => el.props.className === 'gt-row');
+  for (const [idx, label] of [
+    [1, 'unrefunded'],
+    [2, 'full-refund'],
+  ] as const) {
+    const segs = all(rows[idx]).filter((el) => el.props.className?.split(' ').includes('gt-seg'));
+    assert.equal(segs.length, 3, `${label}: expected 3 capsules`);
+    for (let i = 1; i < segs.length; i++) {
+      const prevEnd = segs[i - 1].props.style.left + segs[i - 1].props.style.width;
+      assert.ok(prevEnd <= segs[i].props.style.left + 0.01, `${label}: capsules ${i - 1} and ${i} must not overlap`);
+    }
+    const lastSeg = segs[2];
+    assert.ok(lastSeg.props.className.split(' ').includes('joined'), `${label}: final segment joins stop marker`);
+    // In 'all' mode for all-terminated scope, window ends at 2027-01-01; verify exact alignment to stop marker center
+    const mark = all(rows[idx]).find((el) => el.props.className === 'gt-stop')!;
+    assert.ok(Math.abs(lastSeg.props.style.left + lastSeg.props.style.width - (mark.props.style.left + 11)) < 0.01, `${label}: right edge aligns to stop day`);
+    const texts = all(rows[idx])
+      .filter((el) => el.type === 'em')
+      .flatMap(all)
+      .filter((el) => el.type === 'span')
+      .map((el) => (el.children as unknown[]).join(''));
+    assert.ok(!texts.some((s) => s.includes('/mo')), `${label}: period 2 must not be labeled multi-cycle: ${texts}`);
+  }
+  assert.ok(stopX > 0);
+});

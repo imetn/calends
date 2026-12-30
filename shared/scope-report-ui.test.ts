@@ -5326,3 +5326,119 @@ test('assistant Proposal formats update_payment_method cleanly and warns on upda
   assert.ok(!/"children":"ng-store"/.test(methodCardText));
   assert.ok(!methodCardText.includes(',"ng-store"'));
 });
+
+test('ChargeBars renders full-refund bar as pure hatch without 2px solid stub and keeps y-axis ticks', () => {
+  const r = harness(
+    '../app/src/views/DetailChart.tsx',
+    'ChargeBars',
+    {},
+    {
+      useWidth: () => [null, 700],
+      BAR: { ratio: 0.5, max: 24, radius: 6 },
+      niceTicks: (m: number) => [0, m / 2, m],
+      HatchPattern: () => null,
+      diffDays: billing.diffDays,
+    },
+  );
+  const nodes = r.render('ChargeBars', {
+    bars: [
+      { date: '2026-10-10', v: 0, full: 100, phase: 'p' },
+      { date: '2026-11-10', v: 0, full: 100, phase: 'p' },
+    ],
+    from: '2026-10-01',
+    to: '2026-12-01',
+    today: '2026-12-01',
+    todayLabel: '',
+    fmt: String,
+    tick: String,
+    lanes: [],
+    tip: () => null,
+  });
+  const barNodes = nodes.filter((n) => n.props.d && /^cc-bar(\s|$)/.test(String(n.props.className ?? '')));
+  assert.equal(barNodes.length, 2, 'only hatched full bars, no 2px solid stubs');
+  assert.ok(barNodes.every((n) => String(n.props.className).includes('future')));
+  const ticks = nodes.filter((n) => n.props.className === 'cc-tk');
+  assert.ok(ticks.length >= 2, 'y-axis ticks remain visible when all periods are fully refunded');
+});
+
+test('Timeline subtracts same-period refunds for partial and full bars, lowers average, and shows refunded legend', () => {
+  const today = '2026-12-30';
+  const makeSub = (refund: number): Subscription => ({
+    id: 'fictional-refund-chart',
+    name: 'Fictional',
+    category: 'AI',
+    tags: [],
+    price: 100,
+    currency: 'USD',
+    cycle: { unit: 'month', every: 1 },
+    start: '2026-10-10',
+    end: '2026-12-23',
+    status: 'terminated',
+    stop: { kind: 'terminate', date: '2026-12-23', paidThrough: '2027-01-09' },
+    payments: [
+      { date: '2026-10-10', amount: 100 },
+      { date: '2026-11-10', amount: 100 },
+      { date: '2026-12-10', amount: 100 },
+      { date: '2026-12-25', amount: -refund, kind: 'refund' },
+    ],
+  });
+  const ChargeBars = 'ChargeBars';
+  const r = harness(
+    '../app/src/views/detail/ChargeTimeline.tsx',
+    'Timeline',
+    {},
+    {
+      useSnapshotRender: () => {},
+      detailForecast,
+      detailHistoryEnd,
+      regular: (h: billing.Charge[]) => h.filter((c) => !c.kind && c.amount > 0),
+      meterView: (s: Subscription) => s,
+      meterRows: () => [],
+      meterDecimals: () => 0,
+      ChargeTip: () => null,
+      Panel: 'Panel',
+      Seg: 'Seg',
+      Region: 'Region',
+      methodOf: () => undefined,
+      LANE_COLORS: ['#3b82f6'],
+      t: (k: string) => k,
+      ...fxTotals,
+      ...fx,
+      ...format,
+      ChargeBars,
+    },
+  );
+  const state: AppState = {
+    subscriptions: [],
+    methods: [],
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD' },
+    fx: billing.FALLBACK_FX,
+  };
+
+  const partial = makeSub(60);
+  const partialTree = r.render('Timeline', { sub: partial, state, today, history: billing.chargesBetween(partial, partial.start, today, today) });
+  const partialProps = partialTree.find((n) => n.type === ChargeBars)!.props;
+  assert.deepEqual(
+    partialProps.bars.map((b: any) => [b.v, b.full, b.refunded]),
+    [
+      [100, undefined, false],
+      [100, undefined, false],
+      [40, 100, true],
+    ],
+  );
+  assert.equal(partialProps.bars[0].ref, 80);
+  assert.ok(partialTree.some((n) => n.props.className === 'dt-legend' && JSON.stringify(n).includes('scope.refunded')));
+
+  const full = makeSub(100);
+  const fullTree = r.render('Timeline', { sub: full, state, today, history: billing.chargesBetween(full, full.start, today, today) });
+  const fullProps = fullTree.find((n) => n.type === ChargeBars)!.props;
+  assert.deepEqual(
+    fullProps.bars.map((b: any) => [b.v, b.full, b.refunded]),
+    [
+      [100, undefined, false],
+      [100, undefined, false],
+      [0, 100, true],
+    ],
+  );
+  assert.equal(Math.round(fullProps.bars[0].ref * 100) / 100, 66.67);
+});
