@@ -20,10 +20,16 @@
   <a href="#ai-与-mcp">AI 与 MCP</a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/overview.zh-CN.png" alt="Calends 概览" width="49%" />
-  <img src="docs/screenshots/timeline.zh-CN.png" alt="Calends 订阅时间轴：计费时段、套餐变更与支付方式" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/overview.zh-CN.png" alt="Calends 概览" />
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/timeline.zh-CN.png" alt="Calends 订阅时间轴：计费时段、套餐变更与支付方式" />
+    </td>
+  </tr>
+</table>
 <p align="center"><sub>概览与订阅时间轴 — 图中均为虚构演示数据</sub></p>
 
 ---

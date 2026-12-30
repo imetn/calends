@@ -20,10 +20,16 @@
   <a href="#ai--mcp">AI &amp; MCP</a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/overview.png" alt="Calends overview" width="49%" />
-  <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/overview.png" alt="Calends overview" />
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/timeline.png" alt="Calends subscription timeline with billing periods, plan changes and payment methods" />
+    </td>
+  </tr>
+</table>
 <p align="center"><sub>Overview and subscription timeline — Fictional demo data</sub></p>
 
 ---

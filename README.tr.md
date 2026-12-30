@@ -20,10 +20,16 @@
   <a href="#yapay-zeka-ve-mcp">Yapay Zeka ve MCP</a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/overview.png" alt="Calends genel görünüm" width="49%" />
-  <img src="docs/screenshots/timeline.png" alt="Faturalandırma dönemleri, plan değişiklikleri ve ödeme yöntemleriyle Calends abonelik zaman çizelgesi" width="49%" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/overview.png" alt="Calends genel görünüm" />
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/timeline.png" alt="Faturalandırma dönemleri, plan değişiklikleri ve ödeme yöntemleriyle Calends abonelik zaman çizelgesi" />
+    </td>
+  </tr>
+</table>
 <p align="center"><sub>Genel görünüm ve abonelik zaman çizelgesi — Kurgusal demo verileri</sub></p>
 
 ---
