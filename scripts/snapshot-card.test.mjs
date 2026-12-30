@@ -222,6 +222,24 @@ test('failed rendering removes its isolated document and leaves the source alone
   assert.equal(source.removed, undefined);
 });
 
+test('a font stylesheet that fails to load falls back to system fonts, while a missing app stylesheet still fails', async () => {
+  class Link extends Element {
+    tagName = 'LINK';
+    set onerror(fn) {
+      queueMicrotask(fn);
+    }
+  }
+  const exportWith = (link) => {
+    const h = harness();
+    h.document.querySelectorAll = (selector) => (selector.includes('style,') ? [link] : []);
+    return h.snapshot(new Element());
+  };
+  const font = new Link();
+  font.setAttribute('data-font', '');
+  assert.ok((await exportWith(font)) instanceof Blob);
+  await assert.rejects(exportWith(new Link()), /Snapshot stylesheet/);
+});
+
 test('text that fits one line on the page cannot wrap or gain an ellipsis when the image re-lays out its glyphs', () => {
   const line = (top, height = 18) => ({ top, bottom: top + height });
   const text = (textContent, ...rects) => ({ nodeType: 3, textContent, rects });
