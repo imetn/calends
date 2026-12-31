@@ -32,6 +32,7 @@ import { intlLocale, locale, setLocale } from './i18n.ts';
 import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated, chargeValue } from './fx.ts';
 import { FALLBACK_FX, addMonths, phaseSubs, diffDays } from './billing.ts';
 import { DEFAULT_SETTINGS } from './types.ts';
+import { implicitSettingsFlags } from './prefs.ts';
 import * as billing from './billing.ts';
 import * as bundle from './bundle.ts';
 import * as perks from './perks.ts';
@@ -175,10 +176,12 @@ test('Root applies loaded/changed signed settings before rendering and changes t
     React,
     useStore: () => ({ state }),
     useState: (value: unknown) => [value, () => {}],
+    useRef: (current: unknown) => ({ current }),
     useEffect() {},
     locale,
     preferredLocale: () => 'en',
     setSignedAmounts,
+    implicitSettingsFlags,
     App: 'App',
     ErrorBoundary: 'ErrorBoundary',
   });

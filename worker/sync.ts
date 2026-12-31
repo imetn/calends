@@ -25,6 +25,7 @@ import { SCHEMA_FIELDS, inspectLedgerRequirements, projectDoc, type ProjectionCo
 import type { Env } from './env.ts';
 import type { SyncIdentity } from './sync-auth.ts';
 import { ensureMigrated } from './migrate.ts';
+import { parseStoredRates } from './fx.ts';
 import { loadState, rotateGenerationStmts } from './store.ts';
 import { expandSyncMutations, isMethodDelete, OP_VERSIONS, parseOpName, SyncExec, type PinnedDelete, type SyncOp } from './sync-ops.ts';
 import { BatchStore, batchReadStmts } from './sync-store.ts';
@@ -414,7 +415,7 @@ export async function changesSince(
       WHEN 'sub' THEN (SELECT data FROM subscriptions WHERE id = o.id)
       WHEN 'method' THEN (SELECT data FROM methods WHERE id = o.id)
       WHEN 'kv' THEN (SELECT value FROM kv WHERE key = o.id)
-      WHEN 'fx' THEN (SELECT json_object('rates', json(rates), 'source', source) FROM fx_daily WHERE date = o.id) END`;
+      WHEN 'fx' THEN (SELECT json_object('rawRates', rates, 'source', source) FROM fx_daily WHERE date = o.id) END`;
   const [g, rows, fx, m, ...stateRows] = await env.DB.batch([
     env.DB.prepare("SELECT value FROM sync_meta WHERE key = 'generation'"),
     env.DB.prepare(
@@ -439,6 +440,11 @@ export async function changesSince(
   for (const r of list) {
     const key = `${r.kind}/${r.id}`;
     let d: unknown = r.deleted || r.doc == null ? null : JSON.parse(r.doc);
+    if (r.kind === 'fx' && d && typeof d === 'object' && !Array.isArray(d)) {
+      const fxDoc = d as { rawRates?: unknown; source?: unknown };
+      const parsed = typeof fxDoc.rawRates === 'string' ? parseStoredRates(fxDoc.rawRates) : undefined;
+      d = parsed?.ok ? { rates: parsed.rates, source: fxDoc.source } : null;
+    }
     d = projectDoc(key, d, projection) ?? null;
     const text = d === null ? '' : JSON.stringify(d);
     const size = utf8.encode(key).length + utf8.encode(text).length;

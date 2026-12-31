@@ -113,8 +113,15 @@ async function sessionHash(req: Request): Promise<string> {
 /** 访客 IP：Cloudflare 自己写 cf-connecting-ip；自托管由 docker/front.mjs 算好后写入，这里不读 X-Forwarded-For */
 const clientIp = (req: Request) => req.headers.get('cf-connecting-ip') ?? '';
 
+/** 请求是否经过 HTTPS：兼容多层反向代理拼接的 X-Forwarded-Proto（如 "https, http"） */
+export function isHttpsRequest(req: Request): boolean {
+  if (new URL(req.url).protocol === 'https:') return true;
+  const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  return proto === 'https';
+}
+
 /** 只有 https 访问时才给 Cookie 加 Secure，否则局域网里用 http 自托管时浏览器存不下登录状态 */
-const secure = (req: Request) => (new URL(req.url).protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https' ? '; Secure' : '');
+const secure = (req: Request) => (isHttpsRequest(req) ? '; Secure' : '');
 
 /** Cloudflare 按 IP 给出的大致位置，如「Tokyo, JP」；自托管时没有 */
 function locationOf(req: Request): string {
@@ -315,13 +322,23 @@ export async function renameSession(req: Request, env: Env, id: string): Promise
   return Response.json({ ok: true });
 }
 
-/** 写操作必须同源（SameSite=Lax 之外再加一道） */
-export function sameOrigin(req: Request): boolean {
+/** 写操作必须同源（SameSite=Lax 之外再加一道）；显式配置 SITE_URL 时按完整 origin（含协议与端口）核对，不信任客户端转发头 */
+export function sameOrigin(req: Request, configuredSiteUrl?: string): boolean {
   const origin = req.headers.get('origin');
   if (!origin) return true;
   // 「Origin: null」等无法解析的来源一律视为跨站
   try {
-    return new URL(origin).host === new URL(req.url).host;
+    const originUrl = new URL(origin);
+    const reqUrl = new URL(req.url);
+    if ((reqUrl.protocol === 'https:' || isHttpsRequest(req)) && originUrl.protocol !== 'https:') return false;
+    if (configuredSiteUrl) {
+      const cfg = new URL(configuredSiteUrl);
+      if (originUrl.host === cfg.host) return originUrl.origin === cfg.origin;
+    }
+    if (originUrl.host === reqUrl.host) {
+      return reqUrl.protocol !== 'https:' || originUrl.protocol === 'https:';
+    }
+    return false;
   } catch {
     return false;
   }

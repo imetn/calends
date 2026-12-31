@@ -147,3 +147,10 @@ export function chargeValue(state: AppState, c: ChargeLike, to = state.settings.
 export function settlementCurrencyOf(state: Pick<AppState, 'methods' | 'settings'>, methodId?: string): string {
   return state.methods.find((m) => m.id === methodId)?.currency ?? state.settings.baseCurrency;
 }
+
+/** 比较两份汇率表时间戳：incoming 比 current 更旧（或 incoming 时间戳无效而 current 有效）时返回 true */
+export function isOlderFx(current: FxTable | undefined, incoming: FxTable): boolean {
+  const curTs = Date.parse(current?.fetchedAt ?? '');
+  const nextTs = Date.parse(incoming.fetchedAt);
+  return Number.isFinite(curTs) && (!Number.isFinite(nextTs) || nextTs < curTs);
+}

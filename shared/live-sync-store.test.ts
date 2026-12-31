@@ -84,6 +84,9 @@ async function client(t: TestContext, broadcast = true, boot = true) {
   let expired = false;
   let nextState: (() => Promise<Response>) | undefined;
   let nextWrite: (() => Promise<Response>) | undefined;
+  let nextFxRefresh: (() => Promise<Response>) | undefined;
+  let nextFxBackfill: ((init: RequestInit) => Promise<Response>) | undefined;
+  const backfillBodies: unknown[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     const path = url.replace('/ledger/api/', '');
     requests.push(path);
@@ -97,7 +100,22 @@ async function client(t: TestContext, broadcast = true, boot = true) {
       return Response.json(state);
     }
     if (path === 'rev') return Response.json({ rev: state.rev });
-    if (path === 'fx/backfill') return Response.json({ filled: 0, remaining: 0 });
+    if (path === 'fx/refresh') {
+      if (nextFxRefresh) {
+        const fn = nextFxRefresh;
+        nextFxRefresh = undefined;
+        return fn();
+      }
+      const from = state.rev!;
+      state.fx = { base: 'USD', fetchedAt: new Date(Date.now()).toISOString(), rates: { ...state.fx.rates, CNY: 7.25 } };
+      state.rev!++;
+      return Response.json(state.fx, { headers: { 'x-calends-rev-from': String(from), 'x-calends-rev': String(state.rev) } });
+    }
+    if (path === 'fx/backfill') {
+      backfillBodies.push(typeof init.body === 'string' && init.body ? JSON.parse(init.body) : undefined);
+      if (nextFxBackfill) return nextFxBackfill(init);
+      return Response.json({ filled: 0, remaining: 0 });
+    }
     if (path === 'logout') return Response.json({ ok: true });
     if (nextWrite) {
       const fn = nextWrite;
@@ -151,6 +169,13 @@ async function client(t: TestContext, broadcast = true, boot = true) {
     delayWrite(fn: () => Promise<Response>) {
       nextWrite = fn;
     },
+    delayFxRefresh(fn: () => Promise<Response>) {
+      nextFxRefresh = fn;
+    },
+    mockFxBackfill(fn: (init: RequestInit) => Promise<Response>) {
+      nextFxBackfill = fn;
+    },
+    backfillBodies,
   };
 }
 
@@ -400,4 +425,98 @@ test('登录失效与退出登录统一清掉本机私有数据：账本缓存�
   await assert.rejects(() => c.store.saveMethod({ id: 'm', name: 'Local card', currency: 'USD', kind: 'bank' }));
   for (const k of keys) assert.equal(c.values.has(k), false, k);
   for (const k of others) assert.equal(c.values.has(k), true, k);
+});
+
+test('boot 后 syncFx 发现汇率过期（如 FALLBACK_FX）时先调 fx/refresh 再跑 fx/backfill，20 小时内不重复刷新', async (t) => {
+  const c = await client(t, true, false);
+  t.mock.timers.setTime(Date.parse('2026-12-31T04:00:00Z'));
+  await c.store.boot();
+  await c.store.syncFx();
+  assert.deepEqual(c.requests, ['state', 'fx/refresh', 'fx/backfill', 'state']);
+  assert.equal(c.store.getState().fx.rates.CNY, 7.25);
+  assert.equal(c.store.getState().rev, c.state.rev);
+
+  c.requests.length = 0;
+  await c.store.syncFx();
+  assert.deepEqual(c.requests, ['fx/backfill']);
+  await c.store.logout();
+});
+
+test('syncFx 遇到 fx 缺失或 fx/refresh 502 失败时仍继续执行 fx/backfill 且不抛错', async (t) => {
+  const c = await client(t, true, false);
+  t.mock.timers.setTime(Date.parse('2026-12-31T04:00:00Z'));
+  delete (c.state as Partial<AppState>).fx;
+  c.delayFxRefresh(async () => Response.json({ error: 'fx error' }, { status: 502 }));
+  await c.store.boot();
+  await assert.doesNotReject(() => c.store.syncFx());
+  assert.deepEqual(c.requests, ['state', 'fx/refresh', 'fx/backfill']);
+  await c.store.logout();
+});
+
+test('后台 syncFx 延迟返回的旧汇率不会覆盖期间手动刷新写入的较新汇率', async (t) => {
+  const c = await client(t, true, false);
+  t.mock.timers.setTime(Date.parse('2026-12-31T04:00:00Z'));
+  let resolveSlow!: (r: Response) => void;
+  c.delayFxRefresh(() => new Promise((resolve) => (resolveSlow = resolve)));
+  await c.store.boot();
+  const pendingSync = c.store.syncFx();
+  await settle();
+  // 期间手动刷新获得更新的时间戳与汇率
+  c.state.fx = { base: 'USD', fetchedAt: '2026-12-31T04:05:00.000Z', rates: { ...c.state.fx.rates, CNY: 7.33 } };
+  c.store.patchState((s) => ({ ...s, fx: c.state.fx }));
+  // 后台旧请求此时才返回
+  resolveSlow(Response.json({ base: 'USD', fetchedAt: '2026-12-31T03:59:00.000Z', rates: { ...c.state.fx.rates, CNY: 7.11 } }));
+  await pendingSync;
+  assert.equal(c.store.getState().fx.rates.CNY, 7.33);
+  assert.equal(c.store.getState().fx.fetchedAt, '2026-12-31T04:05:00.000Z');
+  await c.store.logout();
+});
+
+test('手动 refreshFx 延迟返回的旧汇率不会覆盖 store 中已有的较新汇率', async (t) => {
+  const c = await client(t, true, false);
+  t.mock.timers.setTime(Date.parse('2026-12-31T04:00:00Z'));
+  c.state.fx = { base: 'USD', fetchedAt: '2026-12-31T03:30:00.000Z', rates: { ...c.state.fx.rates, CNY: 7.2 } };
+  await c.store.boot();
+  await c.store.syncFx();
+  assert.equal(c.requests.includes('fx/refresh'), false);
+
+  let delayCalled = false;
+  let manualDone = false;
+  let resolveSlow!: (r: Response) => void;
+  c.delayFxRefresh(() => {
+    delayCalled = true;
+    return new Promise((resolve) => (resolveSlow = resolve));
+  });
+  const pendingManual = c.store.refreshFx().then(() => {
+    manualDone = true;
+  });
+  await settle();
+  assert.equal(delayCalled, true);
+  assert.equal(manualDone, false);
+
+  c.state.fx = { base: 'USD', fetchedAt: '2026-12-31T04:05:00.000Z', rates: { ...c.state.fx.rates, CNY: 7.33 } };
+  c.store.patchState((s) => ({ ...s, fx: c.state.fx }));
+  resolveSlow(Response.json({ base: 'USD', fetchedAt: '2026-12-31T03:59:00.000Z', rates: { ...c.state.fx.rates, CNY: 7.11 } }));
+  await pendingManual;
+  assert.equal(c.store.getState().fx.rates.CNY, 7.33);
+  assert.equal(c.store.getState().fx.fetchedAt, '2026-12-31T04:05:00.000Z');
+  await c.store.logout();
+});
+
+test('syncFx 多批回填携带 tried 越过无改善批次，untried 为 0 时停止', async (t) => {
+  const c = await client(t, true, false);
+  t.mock.timers.setTime(Date.parse('2026-12-31T04:00:00Z'));
+  c.state.fx = { base: 'USD', fetchedAt: '2026-12-31T03:30:00.000Z', rates: { ...c.state.fx.rates, CNY: 7.2 } };
+  await c.store.boot();
+  await c.store.syncFx();
+  c.backfillBodies.length = 0;
+  let call = 0;
+  c.mockFxBackfill(async () => {
+    if (++call === 1) return Response.json({ filled: 0, remaining: 25, untried: 1, tried: ['2026-06-15'] });
+    return Response.json({ filled: 1, remaining: 24, untried: 0, tried: ['2026-05-22'] });
+  });
+  await c.store.syncFx();
+  assert.equal(call, 2);
+  assert.deepEqual(c.backfillBodies, [undefined, { tried: ['2026-06-15'] }]);
+  await c.store.logout();
 });

@@ -9,6 +9,7 @@ import { dockerLiveHub } from '../worker/live.ts';
 import { normalizeBasePath } from '../shared/base.ts';
 import { isUpdateActive, isUpdateWriteBlocked, parseUpdatePolicy, parseUpdateState } from '../shared/update.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
+import { warmFxOnBoot } from '../worker/fx.ts';
 import { disasterRecovery } from '../worker/sync.ts';
 import { createAssets } from './assets.mjs';
 import { openD1 } from './d1.mjs';
@@ -250,6 +251,20 @@ function scheduleNext() {
 }
 scheduleNext();
 
+// 启动或休眠唤醒后后台自检汇率：未到整点也尽快摆脱内置兜底表并补齐历史日
+let bootFxTimer;
+const bootFxDelay = Number(process.env.CALENDS_BOOT_FX_DELAY_MS ?? 5000);
+if (Number.isFinite(bootFxDelay) && bootFxDelay > 0) {
+  bootFxTimer = setTimeout(() => {
+    if (stopping) return;
+    const job = warmFxOnBoot(env)
+      .then((wrote) => (wrote && dockerLiveHub.size ? dockerLiveHub.notifyIfChanged(env) : undefined))
+      .catch((e) => log('boot fx warm-up failed:', e));
+    ctx.waitUntil(job);
+  }, bootFxDelay);
+  bootFxTimer.unref?.();
+}
+
 // Docker 容器自动更新检查：仅在 supervisor 守护且用户打开开关时定期通知 supervisor 执行 auto-check
 let autoUpdateTimer;
 if (supervised && env.UPDATER && writeInboxFn && signalSupervisorFn) {
@@ -284,6 +299,7 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearTimeout(timer);
+  clearTimeout(bootFxTimer);
   clearTimeout(autoUpdateTimer);
   // 实时提醒的长连接不会自己结束：先关掉（不发 bye），App 稍后重连。响应写完、连接变空闲要几个事件循环，
   // 稍后再收一次空闲连接，server.close 才不用等满 10 秒

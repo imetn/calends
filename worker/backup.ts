@@ -10,6 +10,7 @@ import { migrateRenewalRules } from '../shared/billing.ts';
 import { t } from '../shared/i18n.ts';
 import { restorablePublicPage } from '../shared/public-layout.ts';
 import { backupFileRows, exportFiles, type BackupFile } from './files.ts';
+import { parseStoredRates } from './fx.ts';
 import { getFx, getPeople, getRev, getSettings, restoreLedger } from './store.ts';
 import { WriteConflict } from './write-guard.ts';
 import { getPluginRev, retryIfSchemaAppeared } from './plugins/schema.ts';
@@ -84,7 +85,10 @@ async function readAll(env: Env, pluginRev: number, withSecrets: boolean): Promi
     people: await getPeople(env),
     settings: await getSettings(env),
     fx: await getFx(env),
-    fxDaily: fxDaily.results.map((r) => ({ date: r.date, rates: JSON.parse(r.rates) as Record<string, number>, source: r.source })),
+    fxDaily: fxDaily.results.flatMap((r) => {
+      const p = parseStoredRates(r.rates);
+      return p.ok ? [{ date: r.date, rates: p.rates, source: r.source }] : [];
+    }),
     files: await exportFiles(env),
     ...(plugins ? { plugins } : {}),
     ...(pluginSecrets.length ? { pluginSecrets } : {}),

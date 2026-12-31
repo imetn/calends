@@ -5,6 +5,7 @@ import { configurePrefs, notifyPrefs, mirrorPrefs, migratePrefs } from './prefs.
 
 import { BASE_PATH, base } from './base.ts';
 import { useSyncExternalStore } from 'react';
+import { isOlderFx } from '../../shared/fx.ts';
 import { todayIn } from '../../shared/billing.ts';
 import type { AppState } from '../../shared/types.ts';
 
@@ -388,20 +389,49 @@ if (typeof document !== 'undefined') {
   }
 }
 
+const FX_STALE_MS = 20 * 3_600_000;
+
+function isFxStale(fx: AppState['fx'] | undefined, now = Date.now()): boolean {
+  if (!fx) return true;
+  const fetchedAt = Date.parse(fx.fetchedAt);
+  return !Number.isFinite(fetchedAt) || now - fetchedAt > FX_STALE_MS;
+}
+
 let syncing: Promise<void> | undefined;
 
-/** 补齐扣款日的历史汇率：后台分批，补到新数据后刷新一次 */
+/** 刷新过期当前汇率并补齐扣款日的历史汇率：后台分批，补齐后拉取一次完整快照 */
 export function syncFx(): Promise<void> {
   if (syncing) return syncing;
   syncing = (async () => {
+    if (!store.state || store.state.readonly) return;
+    let refreshed = false;
+    if (isFxStale(store.state.fx)) {
+      const fx = await api<AppState['fx']>('/api/fx/refresh', { method: 'POST' }).catch(() => undefined);
+      if (fx && typeof fx.fetchedAt === 'string' && fx.rates && typeof fx.rates === 'object' && store.state) {
+        let applied = false;
+        patchState((s) => {
+          if (isOlderFx(s.fx, fx)) return s;
+          applied = true;
+          return { ...s, fx };
+        });
+        if (applied) refreshed = true;
+      }
+    }
     let filled = 0;
+    const tried: string[] = [];
     for (let i = 0; i < 30; i++) {
-      const r = await api<{ filled: number; remaining: number }>('/api/fx/backfill', { method: 'POST' }).catch(() => undefined);
+      if (!store.state || store.state.readonly) break;
+      const r = await api<{ filled: number; remaining: number; tried?: string[]; untried?: number }>(
+        '/api/fx/backfill',
+        tried.length ? { method: 'POST', body: JSON.stringify({ tried }) } : { method: 'POST' },
+      ).catch(() => undefined);
       if (!r) break;
       filled += r.filled;
-      if (r.remaining <= 0 || r.filled === 0) break;
+      if (r.tried?.length) tried.push(...r.tried);
+      const more = r.untried !== undefined ? r.untried > 0 : r.remaining > 0 && r.filled > 0;
+      if (!more) break;
     }
-    if (filled > 0) {
+    if ((refreshed || filled > 0) && store.state && !store.state.readonly) {
       const state = await freshState().catch(() => undefined);
       if (state) replaceSyncedState(state);
     }
@@ -513,6 +543,7 @@ export const {
   deletePerson,
   mergePerson,
   saveSettings,
+  saveImplicitSettings,
   saveCategories,
   rotateIcs,
   importData,

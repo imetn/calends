@@ -5,6 +5,7 @@ import { mergePeople, syncPerson } from '../../shared/people.ts';
 import { resyncShares } from '../../shared/carpool.ts';
 import { deleteMethodData, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
 import { renameInSubs, type Category } from '../../shared/categories.ts';
+import { isOlderFx } from '../../shared/fx.ts';
 import { t } from '../../shared/i18n.ts';
 import { orphanFiles } from '../../shared/files.ts';
 import { writePref } from './prefs.ts';
@@ -269,6 +270,14 @@ export function createLedgerWrites(
     );
   }
 
+  function saveImplicitSettings(patch: { languageSeen?: string; siteUrl?: string }) {
+    return write(
+      (s) => ({ ...s, settings: { ...s.settings, ...patch } }),
+      () => api<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify({ ...patch, _implicit: true }) }),
+      (s, settings) => ({ ...s, settings }),
+    );
+  }
+
   /**
    * 保存分类表（顺序即显示顺序）。renames 是旧名 → 新名：改名、删除分类时把订阅移过去，服务端一次改写所有相关订阅。
    * 返回改动了几个订阅。
@@ -298,7 +307,9 @@ export function createLedgerWrites(
 
   async function refreshFx() {
     const fx = await api<AppState['fx']>('/api/fx/refresh', { method: 'POST' });
-    patchState((s) => ({ ...s, fx }));
+    if (fx && typeof fx.fetchedAt === 'string' && fx.rates && typeof fx.rates === 'object') {
+      patchState((s) => (isOlderFx(s.fx, fx) ? s : { ...s, fx }));
+    }
   }
 
   return {
@@ -314,6 +325,7 @@ export function createLedgerWrites(
     deletePerson,
     mergePerson,
     saveSettings,
+    saveImplicitSettings,
     saveCategories,
     rotateIcs,
     importData,

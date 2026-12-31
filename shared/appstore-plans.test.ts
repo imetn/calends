@@ -117,3 +117,31 @@ test('name suggestions fall back to a direct browser request only when the serve
   await assert.rejects(searchWithFallback(fail(502), link, 'us', limited), (e: { status?: number }) => e.status === 502);
   assert.deepEqual(await searchWithFallback(async () => [{ name: 'server' }], link, 'us', direct), [{ name: 'server' }]);
 });
+
+test('App Store requests carry AbortSignal and convert timeouts to 502 / empty plans', async () => {
+  const { searchAppStore, appStorePlans } = await import('../worker/appstore.ts');
+  const saved = globalThis.fetch;
+  const signals: Array<AbortSignal | null | undefined> = [];
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    signals.push(init?.signal);
+    throw Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+  }) as typeof fetch;
+  try {
+    await assert.rejects(searchAppStore('Spotify', 'us'), (e: { status?: number }) => e.status === 502);
+    assert.deepEqual(await appStorePlans('1642682818', 'us'), { currency: undefined, plans: [] });
+    assert.equal(signals.length, 3);
+    for (const signal of signals) assert.ok(signal instanceof AbortSignal);
+
+    // 响应头返回 200 后在正文读取阶段超时，仍须抛 502 以触发前端直连降级
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        throw Object.assign(new Error('body timeout'), { name: 'TimeoutError' });
+      },
+    })) as unknown as typeof fetch;
+    await assert.rejects(searchAppStore('Spotify', 'us'), (e: { status?: number }) => e.status === 502);
+  } finally {
+    globalThis.fetch = saved;
+  }
+});

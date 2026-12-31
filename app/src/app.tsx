@@ -15,10 +15,11 @@ import { AskLayer, TipLayer, Toasts } from './components/overlays.tsx';
 import { Icon } from './components/icons.tsx';
 import { SubIcon } from './components/marks.tsx';
 import { useMedia } from './components/inputs.tsx';
-import { authStatus, boot, login, loginPasskey, saveSettings, setupPassword, startPasskeyAutofill, today, useStore } from './store.ts';
+import { authStatus, boot, login, loginPasskey, saveImplicitSettings, saveSettings, setupPassword, startPasskeyAutofill, today, useStore } from './store.ts';
 import { run } from './toast.ts';
 import { autoCheckUpdate, availableUpdate, useUpdateState } from './update-check.ts';
 import { usePref } from './prefs.ts';
+import { createImplicitSettingsTracker, implicitSettingsFlags } from '../../shared/prefs.ts';
 import { allCurrencies, setOrig, usedCurrencies, useOrig } from './display.ts';
 import { syncCategories } from './derive.ts';
 import { CurrencyPicker } from './components/CurrencyPicker.tsx';
@@ -771,7 +772,7 @@ function App() {
 
 /** 语言跟着设置走：设置变了就加载新语言包，并整棵树重新挂载 */
 function Root() {
-  const { state } = useStore();
+  const { phase, state } = useStore();
   const [loc, setLoc] = useState(locale());
   const want = state ? preferredLocale(state.settings.language) : loc;
   const signed = state?.settings.signedAmounts !== false;
@@ -790,17 +791,14 @@ function Root() {
         setLoc(want);
       });
     document.title = t('app.name');
-    // 跟随浏览器时，把实际用的语言记到设置里，提醒邮件和 MCP 用同一种
-    if (state && !state.readonly && !state.settings.language && state.settings.languageSeen !== want) void saveSettings({ languageSeen: want }).catch(() => {});
-    // 记下站点地址，定时提醒里的链接要用（本地开发不记）
-    if (
-      state &&
-      !state.readonly &&
-      state.settings.siteUrl !== `${location.origin}${base('/').replace(/\/$/, '')}` &&
-      !/^http:\/\/(localhost|127\.)/.test(location.origin)
-    )
-      void saveSettings({ siteUrl: `${location.origin}${base('/').replace(/\/$/, '')}` }).catch(() => {});
   }, [want, loc]);
+  const trackerRef = useRef<ReturnType<typeof createImplicitSettingsTracker> | null>(null);
+  const { hasLanguageSeen, siteIsHttps } = implicitSettingsFlags(state?.settings);
+  useEffect(() => {
+    trackerRef.current ??= createImplicitSettingsTracker();
+    const patch = trackerRef.current.next(state, phase, want, location.origin, base('/'));
+    if (patch) void saveImplicitSettings(patch).catch(() => {});
+  }, [phase, state?.readonly, state?.settings.language, hasLanguageSeen, siteIsHttps, want]);
   return (
     <ErrorBoundary>
       <App key={overlayKey ? `${loc}:${signed}:${overlayKey}` : `${loc}:${signed}`} />

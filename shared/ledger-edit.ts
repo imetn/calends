@@ -1,4 +1,5 @@
 import { validatePeopleAvatars } from './avatar.ts';
+import { isValidSiteUrl, siteUrl } from './base.ts';
 import { CURRENCY_CODE, newShapeError } from './billing.ts';
 // Ledger references and non-secret settings. Pure functions; no storage or platform APIs.
 import { categoryList, cleanCategories, renameInSubs, type Category } from './categories.ts';
@@ -327,6 +328,9 @@ export function checkSettings(st: Pick<AppState, 'fx' | 'methods' | 'subscriptio
       throw new Error(t('mcp.error.invalidInput', { field: 'timezone' }));
     }
   if (next.language && changed('language') && !isLocale(next.language)) throw new Error(t('mcp.error.invalidInput', { field: 'language' }));
+  if (next.languageSeen !== undefined && changed('languageSeen') && !isLocale(next.languageSeen))
+    throw new Error(t('mcp.error.invalidInput', { field: 'languageSeen' }));
+  if (next.siteUrl !== undefined && changed('siteUrl') && !isValidSiteUrl(next.siteUrl)) throw new Error(t('mcp.error.invalidInput', { field: 'siteUrl' }));
   if (next.gainColor !== undefined && changed('gainColor') && next.gainColor !== 'green' && next.gainColor !== 'red')
     throw new Error(t('mcp.error.invalidInput', { field: 'gainColor' }));
   if (next.startPage && changed('startPage') && !START_PAGE_PATHS.includes(next.startPage))
@@ -350,8 +354,9 @@ export function settingsEdit(
   // startPage 的空串与 null 一样删除该键（回到概览），不把 "" 存进设置
   const normalized = patch.startPage === '' ? { ...patch, startPage: null } : patch;
   const patched = { ...DEFAULT_SETTINGS, ...applyFields(st.settings, normalized) };
-  // 先校验本次改动（新加的非法值报错），再剔除早已失效的旧引用
+  // 先校验本次改动（新加的非法值报错），规范化合法 siteUrl 协议大小写并剔除末尾斜杠，再剔除早已失效的旧引用
   checkSettings(st, prev, patched);
+  if (typeof patched.siteUrl === 'string' && isValidSiteUrl(patched.siteUrl)) patched.siteUrl = siteUrl(patched.siteUrl);
   const settings = pruneSettingsRefs(patched, st.subscriptions, st.methods);
   if (switches.length) {
     const channels = channelsOf(settings);

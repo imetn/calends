@@ -13,7 +13,8 @@ import {
   viewCfUpdateStatus,
 } from './cf-updater.ts';
 import { validateAvatar, validatePeopleAvatars } from '../shared/avatar.ts';
-import { normalizeBasePath, stripBase, siteUrl, withBase } from '../shared/base.ts';
+import { isValidSiteUrl, normalizeBasePath, stripBase, siteUrl, withBase } from '../shared/base.ts';
+import { isLocale, t } from '../shared/i18n.ts';
 import { esc } from '../shared/format.ts';
 import { addDays, todayIn } from '../shared/billing.ts';
 import { bundleLinkError } from '../shared/bundle.ts';
@@ -143,7 +144,6 @@ import { apply, applyErrorStatus, chat, clearChats, deleteChat, listChats, saveC
 import { PRIMARY_SKILL_URI, renderStandaloneSkillMd } from './ai/mcp-skills.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { WriteConflict, withWriteGuard } from './write-guard.ts';
-import { t } from '../shared/i18n.ts';
 import { ensureMigrated } from './migrate.ts';
 import { HttpError, readJson } from './http.ts';
 import { applyHtmlSecurityHeaders } from './security-headers.ts';
@@ -318,7 +318,7 @@ async function syncFiles(req: Request, env: Env, suffix: string): Promise<Respon
   return Response.json({ error: 'method_not_allowed' }, { status: 405, headers: { allow, 'cache-control': 'no-store' } });
 }
 
-async function api(req: Request, env: Env, path: string): Promise<Response> {
+async function api(req: Request, env: Env, path: string, configuredSiteUrl?: string): Promise<Response> {
   const method = req.method;
   // 实时提醒（docs/sync-api.md「Live updates」）：同步令牌鉴权的 SSE，只发「有变化」，数据仍走 POST sync
   if (path === '/api/sync/v1/live' && nodeLive(env)) {
@@ -425,7 +425,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   // 本地开发免登录：DEV_BYPASS_AUTH 只写在 .dev.vars（不随部署上传）。
   // wrangler dev 会把请求 URL 改写成线上路由域名，所以这里无法按 localhost 判断。
   const dev = env.DEV_BYPASS_AUTH === '1';
-  if (method === 'POST' && path.startsWith('/api/auth/') && !dev && !sameOrigin(req)) return bad('forbidden', 403);
+  if (method === 'POST' && path.startsWith('/api/auth/') && !dev && !sameOrigin(req, configuredSiteUrl)) return bad('forbidden', 403);
   if (path === '/api/auth/setup' && method === 'POST') return setup(req, env);
   if (path === '/api/auth/passkey/login/options' && method === 'POST') return passkeyLoginOptions(req, env);
   if (path === '/api/auth/passkey/login' && method === 'POST') return passkeyLoginVerify(req, env);
@@ -452,7 +452,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (!authed) return bad('unauthorized', 401);
   if (path === '/api/rev' && method === 'GET') return json({ rev: await getRev(env) });
   if (path === '/api/state' && method === 'GET') return json(await loadState(env));
-  if (method !== 'GET' && !dev && !sameOrigin(req)) return bad('forbidden', 403);
+  if (method !== 'GET' && !dev && !sameOrigin(req, configuredSiteUrl)) return bad('forbidden', 403);
   // The provider call must run once. saveFxChanges retries only the local write.
   const pluginFx = method === 'POST' && /^\/api\/plugins\/[^/]+\/fx\/sync$/.test(path);
   if (method === 'GET' || UNGUARDED.has(path) || pluginFx) return routes(req, env, path);
@@ -932,7 +932,30 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   }
   if (path === '/api/settings' && method === 'PUT') {
     const cur = await getSettings(env);
-    const patch = (await readJson(req)) as Partial<Settings>;
+    const rawBody = await readJson(req);
+    const rawPatch = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? { ...(rawBody as Record<string, unknown>) } : {};
+    const implicitKey = '_implicit';
+    const implicit = rawPatch[implicitKey] === true;
+    delete rawPatch[implicitKey];
+    let patch: Partial<Settings> = rawPatch as Partial<Settings>;
+    if (implicit) {
+      const filtered: Partial<Settings> = {};
+      if (typeof rawPatch.languageSeen === 'string' && !isLocale(cur.language) && !isLocale(cur.languageSeen)) {
+        filtered.languageSeen = rawPatch.languageSeen;
+      }
+      if (typeof rawPatch.siteUrl === 'string') {
+        const curSite = isValidSiteUrl(cur.siteUrl) ? cur.siteUrl : '';
+        if (!curSite || (/^http:\/\//i.test(curSite) && /^https:\/\//i.test(rawPatch.siteUrl))) {
+          filtered.siteUrl = rawPatch.siteUrl;
+        }
+      }
+      if (filtered.languageSeen === undefined && filtered.siteUrl === undefined) {
+        const refs = { subscriptions: await loadSubs(env), methods: await loadMethods(env) };
+        const pruned = pruneSettingsRefs({ ...DEFAULT_SETTINGS, ...cur }, refs.subscriptions, refs.methods);
+        return json(pruned, 200, await getRev(env));
+      }
+      patch = filtered;
+    }
     const next = { ...DEFAULT_SETTINGS, ...cur, ...patch, icsToken: cur.icsToken };
     // null 表示清空这个设置
     for (const k of Object.keys(next) as Array<keyof Settings>) if (next[k] === null) delete next[k];
@@ -945,6 +968,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     } catch (e) {
       return bad(e instanceof Error ? e.message : t('server.invalidAvatar'));
     }
+    if (typeof next.siteUrl === 'string' && isValidSiteUrl(next.siteUrl)) next.siteUrl = siteUrl(next.siteUrl);
     const pruned = pruneSettingsRefs(next, refs.subscriptions, refs.methods);
     const rev = await putKv(env, 'settings', pruned);
     if (next.maxSessions !== cur.maxSessions) await pruneSessions(req, env, next.maxSessions ?? DEFAULT_MAX_SESSIONS);
@@ -1141,7 +1165,28 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ...st, missing: st.missing.slice(0, 50) });
   }
   if (path === '/api/fx/backfill' && method === 'POST') {
-    const result = await backfill(env, await loadState(env));
+    const raw = await req.text().catch(() => '');
+    let tried: Set<string> | undefined;
+    if (raw.trim()) {
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return bad(t('server.invalidJson'));
+      }
+      const list = body && typeof body === 'object' && !Array.isArray(body) ? (body as { tried?: unknown }).tried : undefined;
+      if (Array.isArray(list)) {
+        const seen = new Set<string>();
+        for (const d of list) {
+          if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+            seen.add(d);
+            if (seen.size >= 2_000) break;
+          }
+        }
+        if (seen.size) tried = seen;
+      }
+    }
+    const result = await backfill(env, await loadState(env), 24, tried);
     return json(result, 200, await getRev(env));
   }
   if (path === '/api/fx/refresh' && method === 'POST') {
@@ -1240,13 +1285,15 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   return bad('not found', 404);
 }
 
-async function scheduledNotifications(env: Env, now: number): Promise<void> {
+async function scheduledNotifications(env: Env, now: number): Promise<AppState> {
   const state = await loadState(env);
   applyLocale(settingsLocale(state.settings));
-  // 定时任务没有请求地址：用后台最近一次访问时记下的地址
-  env = { ...env, SITE_URL: siteUrl(env.SITE_URL || state.settings.siteUrl || '', env.BASE_PATH) };
+  // 定时任务没有请求地址：用后台最近一次访问时记下的合法地址
+  const savedSite = isValidSiteUrl(state.settings.siteUrl) ? state.settings.siteUrl : '';
+  env = { ...env, SITE_URL: siteUrl(env.SITE_URL || savedSite, env.BASE_PATH) };
   const log = await runScheduled(env, state, now);
   if (log.length) console.log('[notify]', log.join('; '));
+  return state;
 }
 
 /** 写后检查（Docker / Node 且有实时订阅时）：同步头变了就提醒 App；失败只记日志，不影响已算好的响应 */
@@ -1291,10 +1338,11 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
       url.pathname === '/oauth/revoke';
     if (!keep) return Response.redirect(`${siteUrl(env.SITE_URL, prefix)}${url.pathname}${url.search}`, 301);
   }
+  const configuredSiteUrl = env.SITE_URL ? siteUrl(env.SITE_URL, prefix) : undefined;
   // 没配置 SITE_URL 时，以当前访问的地址作为站点地址（提醒、日历、OAuth 元信息里的链接）；反代 HTTPS 时保留 https 协议
   const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
   const reqOrigin = forwardedProto === 'https' && url.protocol === 'http:' ? `https://${url.host}` : url.origin;
-  env = { ...env, SITE_URL: siteUrl(env.SITE_URL || reqOrigin, prefix) };
+  env = { ...env, SITE_URL: configuredSiteUrl || siteUrl(reqOrigin, prefix) };
   try {
     // OAuth 2.1 发现元信息（RFC 9728 & RFC 8414）：同时兼容根目录路径插入形式（/.well-known/.../<base>）与子路径挂载形式（/<base>/.well-known/...）
     const isProtectedResourceMeta =
@@ -1323,7 +1371,7 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
         applyLocale(url.pathname === '/mcp' ? settingsLocale(s) : requestLocale(req, s));
       }
     }
-    if (url.pathname.startsWith('/api/')) return await api(req, env, url.pathname);
+    if (url.pathname.startsWith('/api/')) return await api(req, env, url.pathname, configuredSiteUrl);
     if (url.pathname === '/mcp') {
       // 在浏览器里打开 MCP 地址时，带去连接页查看令牌和配置
       if (req.method === 'GET' && req.headers.get('accept')?.includes('text/html')) return Response.redirect(`${env.SITE_URL}/connect`, 302);
@@ -1378,17 +1426,31 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   await ensureMigrated(env);
   // 通知每刻钟检查；原有的每日维护仍只在 UTC 整点执行。
   if (new Date(controller.scheduledTime).getUTCMinutes() >= 15) {
-    await scheduledNotifications(env, controller.scheduledTime);
+    await scheduledNotifications(env, controller.scheduledTime).catch((e) => console.error('[notify]', e));
     await scheduledAutoBackup(env, controller.scheduledTime);
     if (!(await pluginsDormant(env).catch(() => false))) await scheduledOutbox(env, controller.scheduledTime);
     await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
     return;
   }
   const fx = await getFx(env);
-  if (Date.now() - Date.parse(fx.fetchedAt) > 20 * 3_600_000) {
-    ctx.waitUntil(refreshFx(env).catch((e) => console.error('[fx]', e)));
+  const state = await scheduledNotifications(env, controller.scheduledTime).catch(async (e) => {
+    console.error('[notify]', e);
+    return loadState(env, false);
+  });
+  if (state.subscriptions.length || state.methods.length) {
+    let refreshing: Promise<FxTable | undefined> | undefined;
+    if (!(Date.now() - Date.parse(fx.fetchedAt) <= 20 * 3_600_000)) {
+      refreshing = refreshFx(env).catch((e) => {
+        console.error('[fx]', e);
+        return undefined;
+      });
+      ctx.waitUntil(refreshing);
+    }
+    await (async () => {
+      const nextFx = refreshing ? await refreshing : undefined;
+      await backfill(env, nextFx ? { ...state, fx: nextFx } : state);
+    })().catch((e) => console.error('[fx:backfill]', e));
   }
-  await scheduledNotifications(env, controller.scheduledTime);
   await scheduledAutoBackup(env, controller.scheduledTime);
   // 零插件短路：从没装过插件且插件表为空时，孤儿清扫、事件投递与更新检查都不跑（零写库、零对象存储列举、零出站）
   const dormant = await pluginsDormant(env).catch(() => false);

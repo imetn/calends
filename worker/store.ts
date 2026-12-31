@@ -8,7 +8,7 @@ import { migrateReceivables } from '../shared/receivables-legacy.ts';
 import type { Prefs } from '../shared/prefs.ts';
 import type { Env } from './env.ts';
 import { filesEnabled, listFilesStmt, orphanFilesStmt, restoreFilesStmts, rowsToFiles, type FileRow } from './files.ts';
-import { keepSet, putFxDayStmt, slimFxHistory } from './fx.ts';
+import { keepSet, parseStoredRates, putFxDayStmt, slimFxHistory, staleRow, validFxRate } from './fx.ts';
 import { evaluateCreditReconciliation, legacyCredit, verifyCredit, type KernelReceiptRecord } from '../shared/ledger-kernel.ts';
 import { CLEAR_CHECKPOINTS, syncEnabled } from './sync-mode.ts';
 import { WriteConflict, currentGuard, guardStmts, isConflictError } from './write-guard.ts';
@@ -406,7 +406,26 @@ const activeCheckpoints = "FROM ledger_command_receipts WHERE checkpoint_json IS
 
 type LocalWrites = LedgerWrites & { fxDaily?: Map<string, string | null>; creditedMethods?: string[]; calibratedMethods?: string[] };
 type FxDay = { date: string; rates: Record<string, number>; source: string };
-type FxChange = { fill: FxDay; current?: FxTable } | { replace: FxDay[] } | { removeSource: string };
+type FxChange = { fill: FxDay; current?: FxTable } | { replace: FxDay[]; used?: Set<string> } | { removeSource: string };
+
+function mergeHistoricalRow(
+  existing: { source: string; rates: string },
+  incomingRates: Record<string, number>,
+  incomingSource: string,
+): { rates: Record<string, number>; source: string } | undefined {
+  const parsed = parseStoredRates(existing.rates);
+  const merged: Record<string, number> = { ...parsed.rates };
+  let added = 0;
+  for (const [k, v] of Object.entries(incomingRates)) {
+    if (validFxRate(v) && !(k in merged)) {
+      merged[k] = v;
+      added++;
+    }
+  }
+  if (added === 0 && !((!parsed.ok || parsed.hasInvalid) && Object.keys(merged).length > 0)) return undefined;
+  const source = incomingSource === 'ecb' && existing.source !== 'ecb' ? existing.source : incomingSource;
+  return { rates: merged, source };
+}
 
 /** Retry only the local transaction. Network calls and rate validation have already finished. */
 export async function saveFxChanges(env: Env, change: FxChange): Promise<number> {
@@ -421,16 +440,62 @@ export async function saveFxChanges(env: Env, change: FxChange): Promise<number>
       if (fxDaily.size) stmts.push(env.DB.prepare('DELETE FROM fx_daily WHERE source = ?1').bind(change.removeSource));
     } else if ('fill' in change) {
       const { date, rates, source } = change.fill;
-      if (change.current) writes.kv.push({ key: 'fx', value: JSON.stringify(change.current) });
+      if (change.current) {
+        const stored = await getKv<FxTable>(env, 'fx');
+        const storedTs = stored ? Date.parse(stored.fetchedAt) : NaN;
+        const nextTs = Date.parse(change.current.fetchedAt);
+        if (!(Number.isFinite(storedTs) && Number.isFinite(nextTs) && nextTs <= storedTs)) {
+          writes.kv.push({ key: 'fx', value: JSON.stringify(change.current) });
+        }
+      }
       if (!(await env.DB.prepare('SELECT 1 FROM fx_daily WHERE date = ?1').bind(date).first())) {
         const data = JSON.stringify(rates);
         fxDaily.set(date, data);
         stmts.push(env.DB.prepare('INSERT INTO fx_daily (date, rates, source) VALUES (?1, ?2, ?3) ON CONFLICT(date) DO NOTHING').bind(date, data, source));
       }
     } else {
-      for (const { date, rates, source } of change.replace) {
-        fxDaily.set(date, JSON.stringify(rates));
-        stmts.push(putFxDayStmt(env, date, rates, source));
+      if (change.used) {
+        const dates = change.replace.map((d) => d.date);
+        const existingRows = dates.length
+          ? (
+              await env.DB.prepare(`SELECT date, source, rates FROM fx_daily WHERE date IN (${dates.map((_, i) => `?${i + 1}`).join(', ')})`)
+                .bind(...dates)
+                .all<{ date: string; source: string; rates: string }>()
+            ).results
+          : [];
+        const byDate = new Map(existingRows.map((r) => [r.date, r]));
+        for (const { date, rates, source } of change.replace) {
+          const existing = byDate.get(date);
+          if (!existing) {
+            const clean: Record<string, number> = {};
+            for (const [k, v] of Object.entries(rates)) {
+              if (validFxRate(v)) clean[k] = v;
+            }
+            const data = JSON.stringify(clean);
+            fxDaily.set(date, data);
+            stmts.push(env.DB.prepare('INSERT INTO fx_daily (date, rates, source) VALUES (?1, ?2, ?3) ON CONFLICT(date) DO NOTHING').bind(date, data, source));
+          } else if (staleRow(existing, change.used)) {
+            const merged = mergeHistoricalRow(existing, rates, source);
+            if (merged) {
+              const data = JSON.stringify(merged.rates);
+              fxDaily.set(date, data);
+              stmts.push(
+                env.DB.prepare('UPDATE fx_daily SET rates = ?2, source = ?3 WHERE date = ?1 AND source = ?4 AND rates = ?5').bind(
+                  date,
+                  data,
+                  merged.source,
+                  existing.source,
+                  existing.rates,
+                ),
+              );
+            }
+          }
+        }
+      } else {
+        for (const { date, rates, source } of change.replace) {
+          fxDaily.set(date, JSON.stringify(rates));
+          stmts.push(putFxDayStmt(env, date, rates, source));
+        }
       }
     }
     if (!stmts.length && !writes.kv.length) return 0;

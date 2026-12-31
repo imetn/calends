@@ -48,7 +48,7 @@ const children = new Set();
 async function start(data, env = {}, entry = bundle) {
   const port = await freePort();
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', entry], {
-    env: { PATH: process.env.PATH, PORT: String(port), DATA_DIR: data, ASSETS_DIR: dist, ...env },
+    env: { PATH: process.env.PATH, PORT: String(port), DATA_DIR: data, ASSETS_DIR: dist, CALENDS_BOOT_FX_DELAY_MS: '0', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   children.add(child);
