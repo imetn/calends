@@ -121,7 +121,9 @@
   "removeImage": "Hapus gambar",
   "send": "Kirim",
   "stop": "Berhenti",
-  "imageFailed": "Gagal membaca gambar",
+  "imageFailed": "Lampiran tidak dapat dibaca. Pilih gambar atau PDF.",
+  "imageLimit": "Maksimal {count} gambar per pesan. Setiap halaman PDF dihitung sebagai satu gambar.",
+  "pdfLimit": "Hanya {count} halaman pertama dari setiap PDF yang disertakan.",
   "disclaimer": "Dibuat oleh AI. Periksa jumlah dan tanggal sebelum menambahkan.",
   "thinking": "Berpikir…",
   "thought": {

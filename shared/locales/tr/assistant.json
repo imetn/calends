@@ -121,7 +121,9 @@
   "removeImage": "Görseli kaldır",
   "send": "Gönder",
   "stop": "Durdur",
-  "imageFailed": "Görsel okunamadı",
+  "imageFailed": "Ek okunamadı. Bir görsel veya PDF seçin.",
+  "imageLimit": "Her mesaja en fazla {count} görsel eklenebilir. Her PDF sayfası bir görsel sayılır.",
+  "pdfLimit": "Her PDF dosyasının yalnızca ilk {count} sayfası eklenir.",
   "disclaimer": "Yapay zeka tarafından oluşturuldu. Eklemeden önce tutar ve tarihleri kontrol edin.",
   "thinking": "Düşünüyor…",
   "thought": {

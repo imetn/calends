@@ -923,6 +923,15 @@ test('controls that sit in toolbars and rows share the pill shape instead of mix
     assert.match(last(sel) ?? '', /radius-pill|999px/, sel);
 });
 
+test('attachment previews size the composer row and only the remove control floats above them', () => {
+  const rules = leafRules(readFileSync(new URL('views/assistant.css', root), 'utf8'));
+  const floating = rules.filter(([, body]) => /position:\s*absolute/.test(body)).flatMap(([selector]) => selector.split(',').map((s) => s.trim()));
+  assert.deepEqual(
+    floating.filter((s) => /^\.as-att\b/.test(s)),
+    ['.as-att .icon-btn'],
+  );
+});
+
 test('assistant tool output and its proposal have distinct stable sibling keys', () => {
   const [, ast, source] = sources.find(([file]) => file === 'views/Assistant.tsx');
   const result = transformSync('BotMessage.tsx', source.slice(...functionRange(ast, 'BotMessage')), {

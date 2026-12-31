@@ -735,31 +735,40 @@
 .as-atts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 14px 0;
+  gap: 16px;
+  padding: 16px 18px 0;
 }
 .as-att {
   position: relative;
+  /* 窄屏一行也能放四张，保留删除按钮的触控间距。 */
+  flex: 0 0 min(64px, (100% - 3 * 16px) / 4);
+  min-width: 0;
 }
 .as-att img {
   display: block;
-  width: 64px;
-  height: 64px;
-  object-fit: cover;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: var(--fill-2);
   border-radius: var(--radius-md);
-  outline: var(--hairline) solid var(--focus-ring);
-  outline-offset: -1px;
 }
-.as-att button {
+/* 预览按钮撑开附件行，只有删除按钮浮在图片右上角。 */
+.as-att .icon-btn {
   position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  border: var(--hairline) solid var(--card);
-  background: var(--label);
+  top: 6px;
+  right: 6px;
+  translate: 50% -50%;
+  background: none;
+  box-shadow: none;
   color: var(--bg);
-  cursor: pointer;
+}
+.as-att .icon-btn svg {
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border: var(--hairline) solid var(--card);
+  border-radius: var(--radius-pill);
+  background: var(--label);
 }
 .as-input textarea {
   display: block;
@@ -780,6 +789,31 @@
 .as-input textarea::placeholder {
   color: var(--label-3);
 }
+.as-atts ~ textarea {
+  /* 文字在输入框内滚动时，首行与缩略图仍有间距。 */
+  margin-top: 12px;
+  padding-top: 3px;
+  min-height: 40px;
+}
+/* 小屏贴图后优先给正文和发送按钮留出空间。 */
+@media (max-height: 680px) {
+  .as:has(.as-atts) .as-welcome:not(:has(.as-setup-cta)),
+  .as-composer:has(.as-atts) .as-suggest {
+    display: none;
+  }
+  .as-atts ~ textarea {
+    max-height: 24dvh;
+  }
+}
+@media (max-height: 520px) {
+  .as-composer:has(.as-atts) .as-foot {
+    display: none;
+  }
+  .as-atts {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+}
 .as-input-bar {
   display: flex;
   align-items: center;
@@ -799,6 +833,9 @@
   display: none;
 }
 .as-model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   height: var(--ctl-h-md);
   padding: 3px 10px;
   border: 0;
@@ -1100,7 +1137,6 @@
 }
 .as-att-btn {
   width: 100%;
-  height: 100%;
 }
 .as-lightbox {
   display: flex;

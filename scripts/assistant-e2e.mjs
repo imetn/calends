@@ -190,6 +190,69 @@ async function runBrowser(url, assignments, { due, start, year, bonus }) {
   try {
     await resize(390, 844);
     await open();
+    await page.fill('.as-input textarea', '先核对金额');
+    await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 4000;
+      canvas.height = 1;
+      const png = await new Promise((resolve) => canvas.toBlob(resolve));
+      const file = new File([png], 'receipt.png', { type: 'image/png' });
+      const broken = new File(['invalid'], 'broken.png', { type: 'image/png' });
+      for (const batch of [[file, broken, file], Array.from({ length: 7 }, () => file)]) {
+        const clipboardData = new DataTransfer();
+        for (const item of batch) clipboardData.items.add(item);
+        document.querySelector('.as-input textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      }
+    });
+    await page.waitForFunction(() => document.querySelectorAll('.as-att img').length === 8 && document.body.innerText.includes('最多添加 8 张'));
+    const fits = () => {
+      const box = document.querySelector('.as-input').getBoundingClientRect();
+      const area = document.querySelector('.as-input textarea');
+      const tiles = [...document.querySelectorAll('.as-att')];
+      return (
+        area.value === '先核对金额' &&
+        tiles.length === 8 &&
+        tiles.every((tile, i) => {
+          const img = tile.querySelector('img');
+          const r = img.getBoundingClientRect();
+          const x = tile.querySelector('.icon-btn').getBoundingClientRect();
+          const prior = tiles[i - 1]?.getBoundingClientRect();
+          return (
+            img.naturalHeight === 1 &&
+            r.width > 0 &&
+            r.bottom <= area.getBoundingClientRect().top + 0.5 &&
+            x.left >= r.left &&
+            x.right <= box.right &&
+            x.top >= box.top &&
+            (!prior || prior.right <= r.left || prior.bottom <= r.top)
+          );
+        })
+      );
+    };
+    await page.waitForFunction(fits);
+    await page.fill('.as-input textarea', '核对金额和日期\n'.repeat(12));
+    for (const [w, h] of [
+      [320, 568],
+      [844, 390],
+    ]) {
+      await resize(w, h);
+      await page.waitForFunction(() => {
+        const send = document.querySelector('.as-send').getBoundingClientRect();
+        const dock = document.querySelector('.dock:not(.hide)');
+        return dock && send.bottom <= dock.getBoundingClientRect().top && document.body.scrollWidth <= innerWidth + 1;
+      });
+    }
+    await page.fill('.as-input textarea', '先核对金额');
+    await resize(1200, 820);
+    await page.waitForFunction(fits);
+    await page.click('.as-att:first-child .as-att-btn');
+    await page.waitForSelector('.as-lightbox');
+    await page.click('[role=dialog] button[aria-label="关闭"]');
+    await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+    for (let i = 0; i < 8; i++) await page.click('.as-att:first-child .icon-btn');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.as-att').length), 0);
+    console.log('PASS attachment paste, partial failures, limit, preview, removal and mobile/desktop layout');
+    await resize(390, 844);
     await ask('请添加 Fictional Studio，提前 60 天提醒。');
     assert.match(await page.evaluate(() => document.querySelector('.as-card.pending').innerText), /提前 60 天/);
     assert.equal((await state()).length, 0);

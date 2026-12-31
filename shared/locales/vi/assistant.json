@@ -121,7 +121,9 @@
   "removeImage": "Xóa ảnh",
   "send": "Gửi",
   "stop": "Dừng",
-  "imageFailed": "Không đọc được ảnh",
+  "imageFailed": "Không thể đọc tệp đính kèm. Hãy chọn ảnh hoặc tệp PDF.",
+  "imageLimit": "Mỗi tin nhắn được đính kèm tối đa {count} ảnh. Mỗi trang PDF được tính là một ảnh.",
+  "pdfLimit": "Chỉ lấy {count} trang đầu tiên của mỗi tệp PDF.",
   "disclaimer": "Do AI tạo ra. Hãy kiểm tra số tiền và ngày trước khi thêm.",
   "thinking": "Đang suy nghĩ…",
   "thought": {

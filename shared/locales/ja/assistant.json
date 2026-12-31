@@ -121,7 +121,9 @@
   "removeImage": "画像を削除",
   "send": "送信",
   "stop": "停止",
-  "imageFailed": "画像を読み込めませんでした",
+  "imageFailed": "添付ファイルを読み込めません。画像または PDF を選択してください。",
+  "imageLimit": "1 回に送信できる画像は {count} 枚までです。PDF は 1 ページを 1 枚として数えます。",
+  "pdfLimit": "各 PDF の最初の {count} ページのみを読み込みます。",
   "disclaimer": "AI が生成した内容です。追加前に金額と日付をご確認ください。",
   "thinking": "考え中…",
   "thought": {

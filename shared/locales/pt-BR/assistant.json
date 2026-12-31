@@ -121,7 +121,9 @@
   "removeImage": "Remover imagem",
   "send": "Enviar",
   "stop": "Parar",
-  "imageFailed": "Não foi possível ler a imagem",
+  "imageFailed": "Não foi possível ler o anexo. Selecione uma imagem ou um PDF.",
+  "imageLimit": "Até {count} imagens por mensagem. Cada página de PDF conta como uma imagem.",
+  "pdfLimit": "Apenas as primeiras {count} páginas de cada PDF são incluídas.",
   "disclaimer": "Gerado por IA. Confira valores e datas antes de adicionar.",
   "thinking": "Pensando…",
   "thought": {

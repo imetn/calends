@@ -121,7 +121,9 @@
   "removeImage": "이미지 삭제",
   "send": "보내기",
   "stop": "중지",
-  "imageFailed": "이미지를 읽지 못했습니다",
+  "imageFailed": "첨부 파일을 읽을 수 없습니다. 이미지 또는 PDF를 선택하세요.",
+  "imageLimit": "메시지당 이미지는 최대 {count}장입니다. PDF 한 페이지는 이미지 한 장으로 계산됩니다.",
+  "pdfLimit": "각 PDF의 처음 {count}페이지만 불러옵니다.",
   "disclaimer": "AI가 생성한 내용입니다. 추가 전에 금액과 날짜를 확인하세요.",
   "thinking": "생각하는 중…",
   "thought": {

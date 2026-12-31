@@ -180,9 +180,17 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     }
     if (atBottom) autoScroll(document.documentElement.scrollHeight);
   }, [chat, atBottom, jump]);
-  const session = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     lastY.current = window.scrollY;
+    // 横屏贴图后，整块输入区可能比标题下方的空间还高。只滚过底部被挡住的部分。
+    const input = panel.current?.querySelector('.as-composer');
+    const observer = new ResizeObserver(() => {
+      if (!input?.querySelector('.as-atts')) return;
+      const overflow = input.getBoundingClientRect().bottom - window.innerHeight;
+      if (overflow > 1) autoScroll(window.scrollY + overflow);
+    });
+    if (input) observer.observe(input);
     const onScroll = () => {
       const el = document.documentElement;
       const y = window.scrollY;
@@ -199,6 +207,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
+      observer.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('wheel', onWheel);
     };
@@ -433,10 +442,10 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
           </IconButton>
         </span>
       </Toolbar>
-      <div className="as">
+      <div className="as" ref={panel}>
         <div className="as-scroll">
           <div className="as-col">
-            <section ref={session} className="as-session">
+            <section className="as-session">
               {empty ? (
                 <Welcome ready={ready} cfg={cfg} onSetup={() => setSetup(true)} />
               ) : (
@@ -468,7 +477,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
             </section>
           </div>
         </div>
-        {!atBottom && (
+        {!empty && !atBottom && (
           <IconButton className="as-bottom" onClick={() => setAtBottom(true)} aria-label={t('assistant.toBottom')}>
             <ArrowDown size={16} />
           </IconButton>
@@ -891,6 +900,9 @@ export interface ComposerHandle {
   prefill: (text: string, images?: string[]) => void;
 }
 
+const MAX_IMAGES = 8;
+const MAX_PDF_PAGES = 2;
+
 export function Composer({
   ref,
   busy,
@@ -924,6 +936,7 @@ export function Composer({
   const [text, setText] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [attaching, setAttaching] = useState(false);
+  const pendingFiles = useRef<File[] | null>(null);
   const [drag, setDrag] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -931,7 +944,7 @@ export function Composer({
   useImperativeHandle(ref, () => ({ prefill }));
   function prefill(s: string, imgs: string[] = []) {
     setText(s);
-    if (imgs.length) setImages(imgs.slice(0, 8));
+    if (imgs.length) setImages(imgs.slice(0, MAX_IMAGES));
     requestAnimationFrame(() => {
       const el = area.current;
       if (!el) return;
@@ -964,32 +977,55 @@ export function Composer({
     };
   }, [text, placeholder]);
 
-  const isSupportedAttachment = (f: File) => f.type.startsWith('image/') || f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+  const isPdf = (f: File) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+  const supported = (f: File) => f.type.startsWith('image/') || isPdf(f);
   const addFiles = async (files: Iterable<File>) => {
-    const room = 8 - images.length;
-    if (room <= 0) return;
-    const list = [...files].filter(isSupportedAttachment).slice(0, room);
+    const list = [...files];
     if (!list.length) return;
+    // 连续粘贴时追加到正在读取的批次，按顺序共用剩余名额。
+    if (pendingFiles.current) {
+      pendingFiles.current.push(...list);
+      return;
+    }
+    pendingFiles.current = list;
+    const room = MAX_IMAGES - images.length;
+    const next: string[] = [];
+    const notices = new Set<string>();
+    const limit = t('assistant.imageLimit', { count: MAX_IMAGES });
     setAttaching(true);
     try {
-      const next: string[] = [];
       for (const f of list) {
-        if (next.length >= room) break;
-        if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
-          if (f.size > FILE_MAX_BYTES) {
-            toast(t('core.file.tooLarge'), 'error');
+        const remaining = room - next.length;
+        if (!remaining) {
+          notices.add(limit);
+          break;
+        }
+        if (!supported(f)) {
+          notices.add(t('assistant.imageFailed'));
+          continue;
+        }
+        try {
+          if (!isPdf(f)) {
+            next.push(await compress(f));
             continue;
           }
-          const rendered = await renderPdfToImages(f, Math.min(2, room - next.length));
-          next.push(...rendered.images);
-        } else {
-          next.push(await compress(f));
+          if (f.size > FILE_MAX_BYTES) {
+            notices.add(t('core.file.tooLarge'));
+            continue;
+          }
+          const { images: pages, pages: total } = await renderPdfToImages(f, Math.min(MAX_PDF_PAGES, remaining));
+          next.push(...pages);
+          if (total > pages.length) {
+            notices.add(remaining < MAX_PDF_PAGES ? limit : t('assistant.pdfLimit', { count: MAX_PDF_PAGES }));
+          }
+        } catch {
+          notices.add(t('assistant.imageFailed'));
         }
       }
-      if (next.length) setImages((x) => [...x, ...next].slice(0, 8));
-    } catch {
-      toast(t('assistant.imageFailed'), 'error');
+      if (next.length) setImages((x) => [...x, ...next].slice(0, MAX_IMAGES));
+      for (const message of notices) toast(message, { kind: next.length || message === limit ? 'warning' : 'error', position: 'top-center' });
     } finally {
+      pendingFiles.current = null;
       setAttaching(false);
     }
   };
@@ -1019,7 +1055,7 @@ export function Composer({
       {above}
       <div className="as-input">
         {images.length > 0 && (
-          <div className="as-atts">
+          <div className="as-atts" ref={dragScroll}>
             {images.map((src, i) => (
               <span key={i} className="as-att">
                 <button type="button" className="as-att-btn" onClick={() => onPreviewImage?.(base(src))} aria-label={t('assistant.widget.previewImage')}>
@@ -1040,8 +1076,8 @@ export function Composer({
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
-            const files = [...e.clipboardData.files].filter(isSupportedAttachment);
-            if (files.length) {
+            const files = [...e.clipboardData.files];
+            if (files.length && (files.some(supported) || !e.clipboardData.types.includes('text/plain'))) {
               e.preventDefault();
               void addFiles(files);
             }
@@ -1096,7 +1132,7 @@ export function Composer({
             <IconButton
               className="as-send accent"
               onClick={submit}
-              disabled={disabled || (!text.trim() && !images.length)}
+              disabled={disabled || attaching || (!text.trim() && !images.length)}
               title={t('assistant.send')}
               aria-label={t('assistant.send')}
             >

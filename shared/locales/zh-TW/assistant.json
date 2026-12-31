@@ -121,7 +121,9 @@
   "removeImage": "移除圖片",
   "send": "傳送",
   "stop": "停止",
-  "imageFailed": "圖片讀取失敗",
+  "imageFailed": "無法讀取附件，請選擇圖片或 PDF。",
+  "imageLimit": "每則訊息最多可加入 {count} 張圖片，PDF 每頁算一張。",
+  "pdfLimit": "每份 PDF 只讀取前 {count} 頁。",
   "disclaimer": "由 AI 生成，新增前請核對金額與日期。",
   "thinking": "思考中…",
   "thought": {

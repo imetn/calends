@@ -121,7 +121,9 @@
   "removeImage": "Bild entfernen",
   "send": "Senden",
   "stop": "Stoppen",
-  "imageFailed": "Bild konnte nicht gelesen werden",
+  "imageFailed": "Anhang konnte nicht gelesen werden. Wähle ein Bild oder eine PDF-Datei.",
+  "imageLimit": "Bis zu {count} Bilder pro Nachricht. Jede PDF-Seite zählt als ein Bild.",
+  "pdfLimit": "Nur die ersten {count} Seiten jeder PDF-Datei werden übernommen.",
   "disclaimer": "Von KI erstellt. Prüfe Beträge und Daten vor dem Hinzufügen.",
   "thinking": "Denkt nach …",
   "thought": {

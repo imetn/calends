@@ -121,7 +121,9 @@
   "removeImage": "Retirer l’image",
   "send": "Envoyer",
   "stop": "Arrêter",
-  "imageFailed": "Impossible de lire cette image",
+  "imageFailed": "Impossible de lire la pièce jointe. Choisissez une image ou un PDF.",
+  "imageLimit": "Maximum de {count} images par message. Chaque page PDF compte pour une image.",
+  "pdfLimit": "Seules les {count} premières pages de chaque PDF sont incluses.",
   "disclaimer": "Généré par l’IA. Vérifiez les montants et dates avant d’ajouter.",
   "thinking": "Réflexion…",
   "thought": {
