@@ -31,7 +31,7 @@ async function getJson(url: string): Promise<unknown> {
   return res.json();
 }
 
-/** 少于 4 个币种的返回视为不完整 */
+/** 历史汇率按需裁剪，少于 4 个币种的返回视为不完整 */
 const complete = (r: Record<string, number> | undefined) => (r && Object.keys(r).length > 3 ? r : undefined);
 
 /** 实时汇率只收 ISO 法定货币与项目兼容代码（静态表兜底），避免任何源的代币列表污染货币选择器 */
@@ -51,7 +51,9 @@ export const FIAT_KEEP: Set<string> = (() => {
   return out;
 })();
 
-const CORE_LIVE_CURRENCIES = ['USD', 'CNY', 'EUR'] as const;
+// 实时刷新会整表替换，与客户端和官方云一样，在过滤无效值和代币后检查覆盖范围。
+const FX_MIN_CURRENCIES = 100;
+const CORE_LIVE_CURRENCIES = ['USD', 'EUR', 'CNY', 'JPY', 'GBP'] as const;
 
 function validLiveRates(raw: Record<string, number> | undefined): Record<string, number> | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
@@ -63,7 +65,7 @@ function validLiveRates(raw: Record<string, number> | undefined): Record<string,
   }
   if (typeof out.USD !== 'number' || Math.abs(out.USD - 1) >= 1e-6) return undefined;
   out.USD = 1;
-  if (!complete(out)) return undefined;
+  if (Object.keys(out).length < FX_MIN_CURRENCIES) return undefined;
   for (const code of CORE_LIVE_CURRENCIES) {
     if (!(out[code] > 0)) return undefined;
   }
@@ -77,8 +79,8 @@ export const erApi: LiveFxAdapter = {
     const res = await fetch('https://open.er-api.com/v6/latest/USD', withTimeout(edgeCache(3600)));
     // 非 2xx（限流、上游故障页）不去解析正文，直接按汇率接口出错处理，交由下一个源降级或保持原表不变
     if (!res.ok) throw new Error(t('server.fxApiError'));
-    const body = (await res.json().catch(() => ({}))) as { result?: string; rates?: Record<string, number> };
-    const rates = body.result === 'success' ? validLiveRates(body.rates) : undefined;
+    const body = (await res.json().catch(() => ({}))) as { result?: string; base_code?: string; rates?: Record<string, number> };
+    const rates = body.result === 'success' && body.base_code === 'USD' ? validLiveRates(body.rates) : undefined;
     if (!rates) throw new Error(t('server.fxApiError'));
     return rates;
   },

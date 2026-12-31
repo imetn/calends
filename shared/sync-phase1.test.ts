@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { parsers } from 'prettier/plugins/typescript';
 import { openD1 } from '../docker/d1.mjs';
+import { liveRates } from '../scripts/fx-fixtures.ts';
 import type { Env } from '../worker/env.ts';
 import { sha256 } from '../worker/auth.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
@@ -1599,7 +1600,7 @@ for (const via of ['kv', 'refresh', 'backfill']) {
     if (via === 'kv') await putKv(f.env, 'fx', fxAt(2));
     else {
       const api = await webApi(f.env);
-      t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', rates: rates(2), usd: rates(2) }));
+      t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', base_code: 'USD', rates: liveRates({ EUR: 2 }), usd: rates(2) }));
       const res = await api('POST', 'fx/' + via);
       assert.equal(res.status, 200, await res.clone().text());
       if (via === 'backfill') assert.ok((await res.json()).filled > 0);
@@ -1614,7 +1615,7 @@ for (const via of ['kv', 'refresh', 'backfill']) {
 test('refresh commits live FX with daily FX, repriced wallets and receipts or rolls everything back', async (t) => {
   const f = await fxWallet();
   const before = await f.state();
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', rates: rates(2) }));
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', base_code: 'USD', rates: liveRates({ EUR: 2 }) }));
   const { refreshFx } = await import('../worker/fx.ts');
   await f.env.DB.prepare("CREATE TRIGGER fail_fx BEFORE INSERT ON fx_daily BEGIN SELECT RAISE(ABORT, 'fixture_fx_error'); END").run();
   await assert.rejects(refreshFx(f.env), /fixture_fx_error/);

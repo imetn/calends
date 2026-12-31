@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { liveRates } from '../scripts/fx-fixtures.ts';
 import { MIGRATIONS } from '../worker/migrations.gen.ts';
 import type { Env } from '../worker/env.ts';
 import { getRev, loadState, putKv, remove, replaceAll, saveSettingsWithSubs, upsert, writePeople } from '../worker/store.ts';
@@ -180,7 +181,7 @@ test('store writes increment rev atomically, bulk people/settings writes and del
 
 test('backup restore, import, current FX, historical FX and cron writes advance rev; conflict no-op does not', async (t) => {
   const f = fixture();
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', rates: { USD: 1, CNY: 7, EUR: 0.9, GBP: 0.8 } }));
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', base_code: 'USD', rates: liveRates() }));
   try {
     await putKv(f.env, 'settings', settings);
     await upsert(f.env, 'subscriptions', 'sub', sub());

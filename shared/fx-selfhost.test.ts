@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { liveRates } from '../scripts/fx-fixtures.ts';
 import { addDays, FALLBACK_FX, todayIn } from './billing.ts';
 import { CURRENCIES } from './format.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
@@ -76,9 +77,8 @@ function fixture() {
 }
 
 const fullCurrencyApiUsd = (cny: number): Record<string, number> => {
-  const usd: Record<string, number> = { usd: 1, cny, eur: 0.92, gbp: 0.78, jpy: 155, btc: 0.00001, '1inch': 2.5, usdt: 1.0 };
-  for (const code of CURRENCIES) usd[code.toLowerCase()] ??= code === 'CNY' ? cny : 1.5;
-  return usd;
+  const usd = Object.fromEntries(Object.entries(liveRates({ CNY: cny })).map(([code, rate]) => [code.toLowerCase(), rate]));
+  return { ...usd, btc: 0.00001, '1inch': 2.5, usdt: 1.0 };
 };
 
 const sub = (id: string, start: string): Subscription => ({
@@ -139,6 +139,41 @@ test('LIVE_FX_ADAPTERS 按序注册 open.er-api.com 与 currency-api 双镜像�
   assert.equal(JSON.parse(row.rates).CNY, 7.28);
 });
 
+test('实时汇率主源成功返回四币种残表时改用完整镜像，日元仍可折算', async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  await putKv(f.env, 'fx', { base: 'USD', fetchedAt: '2026-10-19', rates: liveRates({ JPY: 150 }) });
+  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    if (String(input).includes('er-api.com')) {
+      return Response.json({ result: 'success', base_code: 'USD', rates: { USD: 1, EUR: 0.9, CNY: 6.82, GBP: 0.78 } });
+    }
+    return Response.json({ usd: fullCurrencyApiUsd(7.28) });
+  });
+  const fx = await refreshFx(f.env);
+  assert.equal(toBaseOrNaN(await loadState(f.env, false), 155, 'JPY', undefined, 'USD'), 1);
+  assert.equal(fx.rates.CNY, 7.28);
+});
+
+test('实时汇率三个来源都返回残表时保留原表、更新时间和历史记录', async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  const before = { base: 'USD', fetchedAt: '2026-10-19', rates: liveRates() };
+  await putKv(f.env, 'fx', before);
+  const rev = await getRev(f.env);
+  const missingJpy = fullCurrencyApiUsd(6.82);
+  delete missingJpy.jpy;
+  const small = { USD: 1, EUR: 0.9, CNY: 6.82, GBP: 0.78, JPY: 155 };
+  const fetch = t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+    if (String(input).includes('er-api.com')) return Response.json({ result: 'success', base_code: 'USD', rates: small });
+    return Response.json({ usd: missingJpy });
+  });
+  await assert.rejects(refreshFx(f.env));
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.deepEqual(await getKv(f.env, 'fx'), before);
+  assert.equal(await getRev(f.env), rev);
+  assert.equal(f.db.prepare('SELECT 1 FROM fx_daily').get(), undefined);
+});
+
 test('er-api 正常时不请求后备镜像并记录 er-api；三个实时源均失败时抛错且原表不变', async (t) => {
   const f = fixture();
   t.after(() => f.db.close());
@@ -149,7 +184,7 @@ test('er-api 正常时不请求后备镜像并记录 er-api；三个实时源均
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
     const url = String(input);
     seen.push(url);
-    return Response.json({ result: 'success', rates: { USD: 1, CNY: 7.31, EUR: 0.91, GBP: 0.78 } });
+    return Response.json({ result: 'success', base_code: 'USD', rates: liveRates({ CNY: 7.31 }) });
   });
   const okFx = await refreshFx(f.env);
   assert.deepEqual(seen, ['https://open.er-api.com/v6/latest/USD']);
@@ -176,7 +211,9 @@ test('er-api 缺少核心币种、USD 基准非 1 或掺入非 ISO 代币时触�
     const url = String(input);
     seen.push(url);
     if (url === 'https://open.er-api.com/v6/latest/USD') {
-      return Response.json({ result: 'success', rates: { USD: 1, EUR: 0.92, GBP: 0.78, JPY: 155 } });
+      const rates = liveRates();
+      delete rates.CNY;
+      return Response.json({ result: 'success', base_code: 'USD', rates });
     }
     if (url === 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json') {
       return Response.json({ usd: fullCurrencyApiUsd(7.29) });
@@ -193,7 +230,7 @@ test('er-api 缺少核心币种、USD 基准非 1 或掺入非 ISO 代币时触�
     const url = String(input);
     seen.push(url);
     if (url === 'https://open.er-api.com/v6/latest/USD') {
-      return Response.json({ result: 'success', rates: { USD: 2, CNY: 7.2, EUR: 0.92, GBP: 0.78, BTC: 0.00001 } });
+      return Response.json({ result: 'success', base_code: 'USD', rates: liveRates({ USD: 2, BTC: 0.00001 }) });
     }
     if (url === 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json') {
       const bad = fullCurrencyApiUsd(7.24);
@@ -225,9 +262,7 @@ test('纯 App / MCP 场景：UTC 整点定时维护按需刷新过期汇率并�
     const url = String(input);
     if (isFxUrl(url)) fxCalls.push(url);
     if (url === 'https://open.er-api.com/v6/latest/USD') {
-      const rates: Record<string, number> = { USD: 1, CNY: 7.24, EUR: 0.92, GBP: 0.78, JPY: 155 };
-      for (const code of CURRENCIES) rates[code] ??= 1.5;
-      return Response.json({ result: 'success', rates });
+      return Response.json({ result: 'success', base_code: 'USD', rates: liveRates({ CNY: 7.24 }) });
     }
     if (url.includes('currency-api@') && url.endsWith('/v1/currencies/usd.min.json')) {
       return Response.json({ usd: fullCurrencyApiUsd(7.22) });
@@ -473,9 +508,7 @@ test('并发 refreshFx 发生 CAS 重试时较旧 fetchedAt 不会覆写较新 k
   } as unknown as Env;
 
   let call = 0;
-  t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ result: 'success', rates: { USD: 1, CNY: ++call === 1 ? 7.11 : 7.33, EUR: 0.92, GBP: 0.78 } }),
-  );
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: 'success', base_code: 'USD', rates: liveRates({ CNY: ++call === 1 ? 7.11 : 7.33 }) }));
 
   const pA = refreshFx(envA);
   await started;
@@ -560,9 +593,7 @@ test('settings 校验非法类型、多端 _implicit 补记防降级防互写，
   await upsert(f.env, 'subscriptions', 's1', sub('s1', '2026-06-10'));
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
     if (String(input) === 'https://open.er-api.com/v6/latest/USD') {
-      const rates: Record<string, number> = { USD: 1, CNY: 7.24, EUR: 0.92, GBP: 0.78, JPY: 155 };
-      for (const code of CURRENCIES) rates[code] ??= 1.5;
-      return Response.json({ result: 'success', rates });
+      return Response.json({ result: 'success', base_code: 'USD', rates: liveRates({ CNY: 7.24 }) });
     }
     return Response.json({ usd: fullCurrencyApiUsd(7.24) });
   });
